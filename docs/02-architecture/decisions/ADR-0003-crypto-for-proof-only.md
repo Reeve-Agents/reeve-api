@@ -1,6 +1,6 @@
 # ADR-0003: Crypto for proof only, never payment
 
-- **Status:** Accepted
+- **Status:** Accepted, amended by [ADR-0005](ADR-0005-optional-crypto-checkout-outside-indonesia.md)
 - **Date:** 2026-12-18 (recorded; the rule predates it)
 - **Decided by:** Hans
 

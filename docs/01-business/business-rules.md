@@ -82,13 +82,13 @@ Rules BR-001 to BR-020 were recorded on 2026-12-18 from code that already ran in
 - **Tests:** `packages/broker/test/payments.test.ts`.
 - **Decided:** Hans, before 2026-12-18 (recorded 2026-12-18).
 
-### BR-010: No crypto payments; crypto is for proof only
-- **Rule:** Indonesian users never pay or get paid in crypto. A blockchain is used only to anchor the ledger's Merkle root, on a testnet, in a zero-value transaction.
+### BR-010: Testnet crypto anchoring for proof
+- **Rule:** Indonesian users never pay or get paid in crypto. The proof anchor records the ledger's Merkle root on a testnet in a zero-value transaction; optional foreign crypto checkout is a separate roadmap item under BR-021.
 - **Example:** Root of 119 receipts anchored on Monad testnet.
-- **Exception:** none. Crypto stays out of the Hult Prize deck.
+- **Exception:** optional foreign checkout may appear only on the global roadmap slide under BR-021.
 - **Code:** `packages/anchor/src/index.ts:8`, `packages/anchor/src/index.ts:12`.
 - **Tests:** `packages/anchor/test/anchor.test.ts`.
-- **Decided:** Hans, before 2026-12-18 (recorded 2026-12-18). See ADR-0003.
+- **Decided:** Hans, before 2026-12-18 (recorded 2026-12-18). See ADR-0003, amended by ADR-0005.
 
 ## Messages and content
 
@@ -175,3 +175,12 @@ Rules BR-001 to BR-020 were recorded on 2026-12-18 from code that already ran in
 - **Code:** `apps/api/src/operator-llm.ts:29`, `apps/cli/src/token-bench.ts:37`, `apps/cli/src/gotong-demo.ts:33`.
 - **Tests:** `apps/api/test/operator-llm.test.ts`, `apps/cli/test/token-bench.test.ts`.
 - **Decided:** Hans, 2026-12-18 (Rp0 cap); caps in code before 2026-12-18.
+
+
+### BR-021: Payment rails by jurisdiction (roadmap)
+- **Rule:** Indonesian users pay only through rupiah rails such as QRIS, bank transfer and local payment gateways and never see crypto checkout. Outside Indonesia, regular global payments may be complemented by optional crypto or stablecoin checkout only where legal and through a licensed processor. Legal review comes before any build.
+- **Example:** A foreign user in an approved jurisdiction may be offered an optional crypto checkout alongside regular global payments after legal review.
+- **Exception:** none for Indonesian users. This checkout is not built; BR-009 test-mode restrictions remain.
+- **Code:** not implemented.
+- **Tests:** not yet applicable.
+- **Decided:** Hans, 2026-12-19; ADR-0005.

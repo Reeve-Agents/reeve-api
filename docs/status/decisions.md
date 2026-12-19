@@ -4,6 +4,7 @@ Newest first. Pending decisions live in the queue at the top of the [tracker](tr
 
 | Date | Decision | Decided by | Where |
 |---|---|---|---|
+| 2026-12-19 | Indonesian rupiah rails; optional licensed crypto checkout outside Indonesia, roadmap only and legal review first | Hans | [ADR-0005](../02-architecture/decisions/ADR-0005-optional-crypto-checkout-outside-indonesia.md) |
 | 2026-12-19 | Focus on Hult Prize 2027; ContextCon is no longer a goal, its finished work is kept only where it helps Hult | Hans | tracker |
 | 2026-12-18 | Working protocol adopted: docs hub in reeve-api, business rules with BR IDs, checkers, decision queue | Hans | CLAUDE.md |
 | 2026-12-18 | Funding target: Hult Prize 2027 | Hans | tracker |
@@ -12,7 +13,7 @@ Newest first. Pending decisions live in the queue at the top of the [tracker](tr
 | 2026-12-18 | Project fully in English; private vault in Indonesian | Hans | CLAUDE.md |
 | 2026-12-18 | Reeve becomes an active one-person company of agent departments | Hans | [ADR-0004](../02-architecture/decisions/ADR-0004-agent-departments.md) |
 | 2026-12-18 | Supabase Postgres for deployed storage | Hans | [ADR-0002](../02-architecture/decisions/ADR-0002-supabase-postgres.md) |
-| 2026-12-18 | Crypto only for proof, never for payments | Hans | [ADR-0003](../02-architecture/decisions/ADR-0003-crypto-for-proof-only.md) |
+| 2026-12-18 | Crypto only for proof, never for payments (historical; amended by ADR-0005) | Hans | [ADR-0003](../02-architecture/decisions/ADR-0003-crypto-for-proof-only.md) |
 | 2026-12-18 | Local commits only; only Hans merges; push, PR and deploy are asked | Hans | CLAUDE.md |
 | 2026-12-18 | Doc file names in English kebab case (agent choice, reversible) | Orchestrator | this log |
 | 2026-12-18 | Pre-commit hook is opt-in (`npm run hooks:install`) so it never changes a checkout without consent (agent choice, reversible) | Orchestrator | this log |

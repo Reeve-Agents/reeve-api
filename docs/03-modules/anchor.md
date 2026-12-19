@@ -3,10 +3,10 @@
 Checked against code: 2026-12-18 @ 13b85c9.
 
 ## Purpose
-Publishes the ledger's Merkle root on a public testnet as proof that the ledger was not rewritten later. Each anchor is a zero-value transaction from the anchor wallet to itself; its data is `REEVE1`, the 32-byte root and the number of receipts. Proof only: never a payment (ADR-0003).
+Publishes the ledger's Merkle root on a public testnet as proof that the ledger was not rewritten later. Each anchor is a zero-value transaction from the anchor wallet to itself; its data is `REEVE1`, the 32-byte root and the number of receipts. The anchor is proof only, never a payment. Optional foreign crypto checkout is a separate, unbuilt roadmap item (ADR-0005).
 
 ## Business rules
-- [BR-010: No crypto payments; crypto is for proof only](../01-business/business-rules.md)
+- [BR-010: Testnet crypto anchoring for proof](../01-business/business-rules.md)
 
 ## Code location
 - Folder: `packages/anchor/src/` (1 files, 91 lines)

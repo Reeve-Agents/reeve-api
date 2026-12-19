@@ -59,10 +59,12 @@ Every change compares against the last row. A drop in passed tests blocks the co
 
 - [ ] Team of 2 to 4 students aged 18+ (needs Hans). NEW.
 - [ ] Registration (needs Hans). NEW.
-- [ ] 1-minute video, 2-minute pitch, deck without crypto. NEW.
+- [ ] 1-minute video, 2-minute pitch and deck: verifiable ledger as trust layer; optional foreign crypto checkout only on the global roadmap slide, never the headline (ADR-0005). NEW.
 - [ ] Impact evidence: real owner interviews and SOP accuracy on real cases. NEW.
 - [ ] Reliability with real users: Telegram bot on the live demo (needs Hans: bot token and webhook) and live billing tick (needs Hans: tick secret). NEW.
 - [~] Cost meter and WhatsApp link, to show near-zero cost per run. Evidence: branch `feat/cost-meter-wa-link` in reeve-api and reeve-web, not merged. IN PROGRESS.
+
+- [ ] Optional crypto or stablecoin checkout outside Indonesia only, where legal and through a licensed processor. Roadmap only, not built; legal review before any build. Indonesian users see only rupiah rails (ADR-0005, BR-021). NEW.
 
 ## ContextCon 2027 (no longer a goal, Hans 2026-12-19)
 
@@ -73,7 +75,7 @@ Finished work kept as evidence for the Hult pitch. No new work is planned for th
 
 ## Working protocol
 
-- [x] Docs hub, business rules BR-001 to BR-020, module cards, ADR-0001 to ADR-0004. Evidence: branch `docs/protocol-setup` in reeve-api. IN PROGRESS until pushed.
+- [x] Docs hub, business rules BR-001 to BR-021, module cards, ADR-0001 to ADR-0005. Evidence: branch `docs/protocol-setup` in reeve-api. IN PROGRESS until pushed.
 - [x] Checkers (`npm run check`, all pass) and opt-in git hooks. Evidence: `scripts/checks/`, `.githooks/`, CI step. IN PROGRESS until merged.
 - [x] Same CLAUDE.md and AGENTS.md in the other 7 repos, plus a docs pointer. Evidence: local commits on branch `docs/protocol-setup` in each repo, not pushed. IN PROGRESS until merged.
 - [x] OpenBot routines: daily digest 08:00, test health 20:00, docs and vault audit Friday 16:00, backlog review Monday 09:00, Hult progress Wednesday 19:00 (WIB). Evidence: created in OpenBot on 2026-12-19; the ContextCon routine was dropped the same day. VERIFIED.

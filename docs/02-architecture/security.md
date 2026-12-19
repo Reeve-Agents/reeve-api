@@ -13,7 +13,7 @@ Checked against code: 2026-12-18 @ 13b85c9.
 
 ## Payments and proof
 - Test-mode rails only; live keys are refused: `apps/api/src/server.ts:125` (BR-009).
-- Crypto only for anchoring, testnets only, zero-value transaction: `packages/anchor/src/index.ts:8` (BR-010).
+- Proof anchoring uses testnets and zero-value transactions: `packages/anchor/src/index.ts:8` (BR-010). Optional foreign crypto checkout is a separate unbuilt roadmap item, subject to legal review and a licensed processor; Indonesian users never see it (BR-021, ADR-0005).
 
 ## Accounts
 - A passkey is the account; a Supabase magic link is the backup: `apps/api/src/accounts.ts:15`. One workspace per account.
