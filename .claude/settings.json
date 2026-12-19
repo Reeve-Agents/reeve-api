@@ -1,0 +1,14 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo 'Reeve: reread CLAUDE.md and the decision queue in docs/status/tracker.md before any work. Run npm run check before every commit.'"
+          }
+        ]
+      }
+    ]
+  }
+}

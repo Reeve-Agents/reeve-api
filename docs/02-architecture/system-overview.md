@@ -2,7 +2,7 @@
 
 Reeve turns a business SOP into software that runs on its own and checks itself.
 Two agents (Builder and Auditor) in a maker-checker pair, with the Owner as final approver.
-Design notes live in the Obsidian vault: `vault/12 Brainstorm/Reeve - *.md`.
+Checked against code: 2026-12-18 @ 13b85c9. Module cards: [../03-modules/README.md](../03-modules/README.md). Security: [security.md](security.md).
 
 ## Principles
 
@@ -34,7 +34,7 @@ reeve/
 ├── runtime/
 │   └── reeve_runtime/  Python simulation engine shipped into every sandbox run (implemented)
 ├── contracts/      On-chain receipt anchor (Solidity) (next)
-└── docs/           This file + decisions
+└── docs/           Documentation hub (docs/README.md)
 ```
 
 ## MVP pipeline (implemented in this slice)
@@ -57,7 +57,7 @@ One sandbox per job keeps the CreateOS Free plan happy (1 concurrent sandbox, 10
 | LLM ← SOP text | SOP wording, rule-card schema | Tenant data, payments |
 | Sandbox ← job bundle | Generated code, runtime, scenario data | API keys |
 | Sandbox → host | `results.json` (aggregates, events) | Raw secrets |
-| Broker → providers | Real keys, after mandate + approval checks | — |
+| Broker → providers | Real keys, after mandate + approval checks | Nothing else |
 
 ## Environment
 

@@ -1,0 +1,69 @@
+# Tracker
+
+Last update: 2026-12-19. Statuses: NEW, IN PROGRESS, DEPLOYED, VERIFIED. Checkboxes: `[x]` done with evidence, `[~]` partly done, `[ ]` not started.
+
+## Decision queue (read this first)
+
+```
+DECISION #1: Push the protocol branches and open PRs
+Context: 8 repos have a local branch docs/protocol-setup with the docs hub, rules and checkers. Nothing is pushed. Each PR is docs and scripts only, no product code.
+| Option | Gain | Cost | Money/time | Reversible? |
+| A. Push all 8 and open 8 PRs | Hans reviews on GitHub; CI runs npm run check | 8 reviews | Rp0, about 30 min of review | Yes, close the PRs |
+| B. Push reeve-api only first | One review, the others follow its shape | Other repos wait | Rp0 | Yes |
+| C. Keep local | No review load now | Rules exist only on this machine | Rp0 | Yes |
+Recommendation: B, because reeve-api holds all the content and the other 7 only add two identical files and a pointer.
+If unanswered by 2026-12-22: C (stay local).
+```
+
+```
+DECISION #2: Which Postgres is production
+Context: ADR-0002 records Supabase. The API README deploy notes name a CreateOS Postgres. Agents cannot check without reading production env, which is not allowed.
+| Option | Gain | Cost | Money/time | Reversible? |
+| A. Hans checks the DATABASE_URL host name and tells the agent (host only, no secret) | Docs become exact | 1 minute | Rp0 | Yes |
+| B. Leave as AWAITING DATA | No work | Docs stay unsure | Rp0 | Yes |
+Recommendation: A.
+If unanswered by 2026-12-22: B.
+```
+
+```
+DECISION #3: Owner exceptions storage
+Context: held actions that the owner resolves later need their own storage. Today they live inside the workspace JSON. A separate table needs a schema change.
+| Option | Gain | Cost | Money/time | Reversible? |
+| A. Keep inside the workspace JSON | No migration | Harder to query | Rp0 | Yes |
+| B. New table with SQL + rollback | Queryable, auditable | Schema change, needs approval | Rp0, about 1 day | Yes, with the down script |
+Recommendation: A until after ContextCon (freeze starts 2027-01-15), then B.
+If unanswered by 2027-01-05: A.
+```
+
+## Baseline
+
+| Date | Commit | typecheck | vitest | test:py | check |
+|---|---|---|---|---|---|
+| 2026-12-18 | 13b85c9 | pass | 408 passed, 1 skipped (52 files + 1 skipped) | not run that day | not yet built |
+| 2026-12-19 | docs/protocol-setup (no product code changed) | pass | 408 passed, 1 skipped | 7 passed | pass (1 warning: no test named after a BR yet) |
+
+Every change compares against the last row. A drop in passed tests blocks the commit.
+
+## ContextCon 2027 (deadline 2027-01-18 14:59 WIB)
+
+- [x] Meko-backed demo seeded on Meko Cloud. Evidence: README live section, seeded 2026-11-23, 118 public decisions verify. VERIFIED.
+- [x] Decision trace page and Rapor live. Evidence: `?view=jejak` on reeve-web, public report on the API. DEPLOYED.
+- [~] Cost meter and WhatsApp link. Evidence: branch `feat/cost-meter-wa-link` in reeve-api and reeve-web, not merged. IN PROGRESS.
+- [ ] Telegram bot connected to the live demo (needs Hans: bot token and webhook). NEW.
+- [ ] Live billing tick turned on (needs Hans: tick secret on the deployment). NEW.
+- [ ] Submission text, video and eligibility check (needs Hans). NEW.
+
+## Hult Prize 2027 (deadline 2027-02-28 23:59 GMT)
+
+- [ ] Team of 2 to 4 students aged 18+ (needs Hans). NEW.
+- [ ] Registration (needs Hans). NEW.
+- [ ] 1-minute video, 2-minute pitch, deck without crypto. NEW.
+
+## Working protocol
+
+- [x] Docs hub, business rules BR-001 to BR-020, module cards, ADR-0001 to ADR-0004. Evidence: branch `docs/protocol-setup` in reeve-api. IN PROGRESS until pushed.
+- [~] Checkers (`npm run check`) and pre-commit hook. Evidence: `scripts/checks/`. IN PROGRESS.
+- [ ] Same CLAUDE.md and AGENTS.md in the other 7 repos. NEW.
+- [ ] OpenBot routines (digest, test health, docs audit, backlog review, ContextCon, Hult). NEW.
+
+See also: [backlog](backlog.md), [decisions](decisions.md), [assumptions](assumptions.md), [E2E log](e2e-log.md), [reports](reports/).

@@ -1,0 +1,17 @@
+# Decision log
+
+Newest first. Pending decisions live in the queue at the top of the [tracker](tracker.md).
+
+| Date | Decision | Decided by | Where |
+|---|---|---|---|
+| 2026-12-18 | Working protocol adopted: docs hub in reeve-api, business rules with BR IDs, checkers, decision queue | Hans | CLAUDE.md |
+| 2026-12-18 | Funding target: Hult Prize 2027 | Hans | tracker |
+| 2026-12-18 | New paid services capped at Rp0 per month; any spend is asked first | Hans | BR-020 |
+| 2026-12-18 | Freeze 2027-01-15 00:00 to 2027-01-18 15:00 WIB | Hans | CLAUDE.md |
+| 2026-12-18 | Project fully in English; private vault in Indonesian | Hans | CLAUDE.md |
+| 2026-12-18 | Reeve becomes an active one-person company of agent departments | Hans | [ADR-0004](../02-architecture/decisions/ADR-0004-agent-departments.md) |
+| 2026-12-18 | Supabase Postgres for deployed storage | Hans | [ADR-0002](../02-architecture/decisions/ADR-0002-supabase-postgres.md) |
+| 2026-12-18 | Crypto only for proof, never for payments | Hans | [ADR-0003](../02-architecture/decisions/ADR-0003-crypto-for-proof-only.md) |
+| 2026-12-18 | Local commits only; only Hans merges; push, PR and deploy are asked | Hans | CLAUDE.md |
+| 2026-12-18 | Doc file names in English kebab case (agent choice, reversible) | Orchestrator | this log |
+| 2026-12-18 | Pre-commit hook is opt-in (`npm run hooks:install`) so it never changes a checkout without consent (agent choice, reversible) | Orchestrator | this log |

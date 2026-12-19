@@ -7,7 +7,7 @@
 - **Owner**: approves with a passkey (web app, next slice)
 - **Proof**: every run leaves a receipt; Merkle roots go into an append-only, hash-chained ledger
 
-Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Design notes live in the private reeve-vault repo.
+Documentation hub: [docs/README.md](docs/README.md). Architecture: [docs/02-architecture/system-overview.md](docs/02-architecture/system-overview.md).
 
 ## Reeve on Meko (ContextCon 2027, challenge 07 "Show Your Work")
 
@@ -377,7 +377,7 @@ The revision needs its own passkey approval. Until then, the approved version ke
 
 ### Owner app (mobile, PWA)
 
-Phones, and the installed app, open the owner view; `?view=owner` forces it on desktop and the **Studio** / **Owner app** buttons switch between the two. Four tabs: **Today** (money collected against the target, rooms paid, late fees, exit notices, and what Reeve did on a simulated day), **Approvals** (approve the audited rulebook with your fingerprint, plus the Auditor's questions), **Rooms** (30 rooms on any day; tap one for what it owes) and **Ledger** (the signed track record). Every figure is read from the run's simulation events, and the nouns, statuses and KPIs come from the rulebook's **domain pack** (`@reeve/core/packs`; rent collection is pack 1). See `docs/PACKS.md`, including the plan for pack 2 (minimarket stock and expiry).
+Phones, and the installed app, open the owner view; `?view=owner` forces it on desktop and the **Studio** / **Owner app** buttons switch between the two. Four tabs: **Today** (money collected against the target, rooms paid, late fees, exit notices, and what Reeve did on a simulated day), **Approvals** (approve the audited rulebook with your fingerprint, plus the Auditor's questions), **Rooms** (30 rooms on any day; tap one for what it owes) and **Ledger** (the signed track record). Every figure is read from the run's simulation events, and the nouns, statuses and KPIs come from the rulebook's **domain pack** (`@reeve/core/packs`; rent collection is pack 1). See `docs/03-modules/domain-packs.md`, including the plan for pack 2 (minimarket stock and expiry).
 
 To try it as an installable app, build and serve the production bundle (the service worker only runs there):
 

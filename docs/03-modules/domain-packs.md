@@ -2,9 +2,8 @@
 
 Reeve's pipeline is the same for every SOP: compile → simulate → audit → approve → run →
 maintain. A **domain pack** is everything that changes from one kind of SOP to another. The
-vault's rule ("Reeve - SOP Inputs and Rule Types", *Domains outside finance*): any process with
-a clear trigger, condition and action fits; only the connector and the egress allowlist change,
-plus the vocabulary the owner reads.
+rule: any process with a clear trigger, condition and action fits; only the connector and the
+egress allowlist change, plus the vocabulary the owner reads.
 
 ## The contract (`@reeve/core/packs`)
 
@@ -73,10 +72,9 @@ scenario, the studio's result view). Every model provider and the owner app need
 
 ## Pack 2 plan: minimarket stock and expiry
 
-From the vault: the inventory example ("stock below 20 → PO to supplier A; A 3 days late →
-switch to B"), the expiry-stock waste row in "Reeve - Sustainability and Crypto Layer"
-(markdown at H-30 / H-14, stop reordering slow movers; data from POS or Sheets is `measured`),
-and the connector ladder in "Reeve - Connectors and Composio".
+Design inputs: the inventory example ("stock below 20 → PO to supplier A; A 3 days late →
+switch to B"), expiry-stock waste (markdown at H-30 / H-14, stop reordering slow movers; data
+from POS or Sheets is `measured`), and the connector ladder (Composio first, MCP for the rest).
 
 ### Owner-facing (the pack definition)
 
