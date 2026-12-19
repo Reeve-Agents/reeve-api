@@ -62,8 +62,8 @@ Every change compares against the last row. A drop in passed tests blocks the co
 ## Working protocol
 
 - [x] Docs hub, business rules BR-001 to BR-020, module cards, ADR-0001 to ADR-0004. Evidence: branch `docs/protocol-setup` in reeve-api. IN PROGRESS until pushed.
-- [~] Checkers (`npm run check`) and pre-commit hook. Evidence: `scripts/checks/`. IN PROGRESS.
-- [ ] Same CLAUDE.md and AGENTS.md in the other 7 repos. NEW.
+- [x] Checkers (`npm run check`, all pass) and opt-in git hooks. Evidence: `scripts/checks/`, `.githooks/`, CI step. IN PROGRESS until merged.
+- [x] Same CLAUDE.md and AGENTS.md in the other 7 repos, plus a docs pointer. Evidence: local commits on branch `docs/protocol-setup` in each repo, not pushed. IN PROGRESS until merged.
 - [ ] OpenBot routines (digest, test health, docs audit, backlog review, ContextCon, Hult). NEW.
 
 See also: [backlog](backlog.md), [decisions](decisions.md), [assumptions](assumptions.md), [E2E log](e2e-log.md), [reports](reports/).
