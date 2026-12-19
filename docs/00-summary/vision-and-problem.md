@@ -32,5 +32,5 @@ A small-business owner in Indonesia (a boarding house, a minimarket, a tutoring 
 
 | Target | Deadline | Status |
 |---|---|---|
-| ContextCon 2027, HackerEarth Challenge 07 "Best auditability" | 2027-01-18 14:59 WIB | Submission in progress; freeze from 2027-01-15 00:00 WIB |
-| Hult Prize 2027 | 2027-02-28 23:59 GMT | `[AWAITING DATA: student team of 2 to 4 and registration]` |
+| Hult Prize 2027 (main goal) | 2027-02-28 23:59 GMT | `[AWAITING DATA: student team of 2 to 4 and registration]` |
+| ContextCon 2027, HackerEarth Challenge 07 | 2027-01-18 14:59 WIB | No longer a goal (Hans, 2026-12-19); the finished demo is reused as Hult evidence |

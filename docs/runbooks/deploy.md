@@ -40,7 +40,7 @@ Deploy `reeve-runtime` main before `reeve-api`: the API's Auditor needs the runt
 
 ## Freeze
 
-No deploys from 15 Jan 2027 00:00 to 18 Jan 2027 15:00 WIB (ContextCon judging), except a fix Hans asks for.
+No deploys from 15 Jan 2027 00:00 to 18 Jan 2027 15:00 WIB (set for ContextCon judging; under review in DECISION #4 of the tracker), except a fix Hans asks for.
 
 ## If it goes wrong
 

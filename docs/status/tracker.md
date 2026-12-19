@@ -31,8 +31,19 @@ Context: held actions that the owner resolves later need their own storage. Toda
 | Option | Gain | Cost | Money/time | Reversible? |
 | A. Keep inside the workspace JSON | No migration | Harder to query | Rp0 | Yes |
 | B. New table with SQL + rollback | Queryable, auditable | Schema change, needs approval | Rp0, about 1 day | Yes, with the down script |
-Recommendation: A until after ContextCon (freeze starts 2027-01-15), then B.
+Recommendation: A until the Hult video and deck are done, then B.
 If unanswered by 2027-01-05: A.
+```
+
+```
+DECISION #4: Keep the 2027-01-15 to 2027-01-18 freeze?
+Context: Hans set the freeze for ContextCon judging. On 2026-12-19 Hans said the focus is Hult Prize 2027 and ContextCon is no longer a goal. The freeze now blocks merges and deploys for 4 days with no judging to protect.
+| Option | Gain | Cost | Money/time | Reversible? |
+| A. Drop the freeze | 4 more working days before Hult | None if ContextCon is not submitted | Rp0 | Yes, add it back |
+| B. Keep it | Safe if Hans still submits to ContextCon | 4 days without merges or deploys | Rp0 | Yes |
+| C. Move it to the Hult deadline (2027-02-25 to 2027-02-28) | Protects the Hult demo while judges look | 4 days without merges near the end | Rp0 | Yes |
+Recommendation: C, because the Hult demo is what judges will open now.
+If unanswered by 2027-01-10: B (keep the freeze as written).
 ```
 
 ## Baseline
@@ -44,26 +55,27 @@ If unanswered by 2027-01-05: A.
 
 Every change compares against the last row. A drop in passed tests blocks the commit.
 
-## ContextCon 2027 (deadline 2027-01-18 14:59 WIB)
-
-- [x] Meko-backed demo seeded on Meko Cloud. Evidence: README live section, seeded 2026-11-23, 118 public decisions verify. VERIFIED.
-- [x] Decision trace page and Rapor live. Evidence: `?view=jejak` on reeve-web, public report on the API. DEPLOYED.
-- [~] Cost meter and WhatsApp link. Evidence: branch `feat/cost-meter-wa-link` in reeve-api and reeve-web, not merged. IN PROGRESS.
-- [ ] Telegram bot connected to the live demo (needs Hans: bot token and webhook). NEW.
-- [ ] Live billing tick turned on (needs Hans: tick secret on the deployment). NEW.
-- [ ] Submission text, video and eligibility check (needs Hans). NEW.
-
-## Hult Prize 2027 (deadline 2027-02-28 23:59 GMT)
+## Hult Prize 2027 (deadline 2027-02-28 23:59 GMT), main goal
 
 - [ ] Team of 2 to 4 students aged 18+ (needs Hans). NEW.
 - [ ] Registration (needs Hans). NEW.
 - [ ] 1-minute video, 2-minute pitch, deck without crypto. NEW.
+- [ ] Impact evidence: real owner interviews and SOP accuracy on real cases. NEW.
+- [ ] Reliability with real users: Telegram bot on the live demo (needs Hans: bot token and webhook) and live billing tick (needs Hans: tick secret). NEW.
+- [~] Cost meter and WhatsApp link, to show near-zero cost per run. Evidence: branch `feat/cost-meter-wa-link` in reeve-api and reeve-web, not merged. IN PROGRESS.
+
+## ContextCon 2027 (no longer a goal, Hans 2026-12-19)
+
+Finished work kept as evidence for the Hult pitch. No new work is planned for this event.
+
+- [x] Meko-backed demo seeded on Meko Cloud. Evidence: README live section, seeded 2026-11-23, 118 public decisions verify. VERIFIED.
+- [x] Decision trace page and public report live. Evidence: `?view=jejak` on reeve-web, public report on the API. DEPLOYED.
 
 ## Working protocol
 
 - [x] Docs hub, business rules BR-001 to BR-020, module cards, ADR-0001 to ADR-0004. Evidence: branch `docs/protocol-setup` in reeve-api. IN PROGRESS until pushed.
 - [x] Checkers (`npm run check`, all pass) and opt-in git hooks. Evidence: `scripts/checks/`, `.githooks/`, CI step. IN PROGRESS until merged.
 - [x] Same CLAUDE.md and AGENTS.md in the other 7 repos, plus a docs pointer. Evidence: local commits on branch `docs/protocol-setup` in each repo, not pushed. IN PROGRESS until merged.
-- [ ] OpenBot routines (digest, test health, docs audit, backlog review, ContextCon, Hult). NEW.
+- [x] OpenBot routines: daily digest 08:00, test health 20:00, docs and vault audit Friday 16:00, backlog review Monday 09:00, Hult progress Wednesday 19:00 (WIB). Evidence: created in OpenBot on 2026-12-19; the ContextCon routine was dropped the same day. VERIFIED.
 
 See also: [backlog](backlog.md), [decisions](decisions.md), [assumptions](assumptions.md), [E2E log](e2e-log.md), [reports](reports/).

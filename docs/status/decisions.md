@@ -4,6 +4,7 @@ Newest first. Pending decisions live in the queue at the top of the [tracker](tr
 
 | Date | Decision | Decided by | Where |
 |---|---|---|---|
+| 2026-12-19 | Focus on Hult Prize 2027; ContextCon is no longer a goal, its finished work is kept only where it helps Hult | Hans | tracker |
 | 2026-12-18 | Working protocol adopted: docs hub in reeve-api, business rules with BR IDs, checkers, decision queue | Hans | CLAUDE.md |
 | 2026-12-18 | Funding target: Hult Prize 2027 | Hans | tracker |
 | 2026-12-18 | New paid services capped at Rp0 per month; any spend is asked first | Hans | BR-020 |
