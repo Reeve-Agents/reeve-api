@@ -15,7 +15,7 @@ Every element in this pack (feature, process, diagram) has at least one task. Ta
 | [connectors/connectors-backlog.md](connectors/connectors-backlog.md) | Connector catalogue | Worker 2 |
 | [features/UX-backlog.md](features/UX-backlog.md), [DC-backlog.md](features/DC-backlog.md) | Features in those areas | Worker 3 |
 | [features/PL-backlog.md](features/PL-backlog.md) | Platform features | Worker 2 |
-| `features/AS-backlog.md` (not written yet) | Asset features | Worker 1 |
+| [features/AS-backlog.md](features/AS-backlog.md) | Asset features | Worker 1 |
 | [ux/ux-backlog.md](ux/ux-backlog.md) | Screens and decision messages | Worker 3 |
 | [platform/platform-backlog.md](platform/platform-backlog.md) | Rust foundation and apps | Worker 3 |
 
