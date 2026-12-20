@@ -30,3 +30,5 @@ pub mod schedule;
 pub mod send_record;
 pub mod unknown_answer;
 pub mod version_summary;
+
+pub mod status_view;

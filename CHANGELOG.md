@@ -13,6 +13,7 @@ All notable changes to reeve-api. Format: [Keep a Changelog](https://keepachange
 - Updated 15 packages in `package-lock.json` (patch and minor only) to clear all 9 `npm audit` advisories, 2 critical (`cross-spawn`, `vite`). No `package.json` change.
 
 ### Added
+- T-PL-902: bilingual safe status view with fixed reason codes; connector error text is never copied. Caller supplies health and cost facts.
 - T-WF-900: single-process durable checkpoint store and conservative run-once hook for one action. Unknown outcomes stay held; production wiring and cross-process exclusion remain open.
 - T-AG-900: deterministic budget route decisions with bilingual hold reasons. Caller must persist decisions and atomically reserve budget; rates and estimates are caller supplied.
 - feat(control): the held P2 approval card for one audited version (T-CT-802). `crates/reeve-control/src/p2_card.rs` builds one card from the version summary, the proof badge, the cost lines and an open 24-hour hold, with 4 options (one recommended, shared Explain first label), the default and the undo note, in English and Indonesian. The passkey is on only when every field renders and both the check and the cost allow approval. A failed check or a cost above the cap still shows the card with Not yet recommended. Library only; rendering waits for D-07.
