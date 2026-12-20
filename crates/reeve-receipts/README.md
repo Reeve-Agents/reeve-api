@@ -42,8 +42,18 @@ Shared fixtures are in `docs/06-design/rnd/fixtures/`: `canonical-vectors.json` 
 
 `run_scenario` (`src/scenario.rs`) writes one "send invoice reminders" run for five invented customers: one sent, one skipped for quiet hours, one stopped by the amount check, one undone by the owner, one whose send fails. Invoices are only the example; bills, subscriptions or posts follow the same steps. Real names, phones and emails stay in the input and in the message handed to the mock sender. The ledger gets aliases (`K01`..), short codes and hashes, through the privacy gate and the write-ahead append. `tests/scenario.rs` checks that every step has a receipt, that the raw ledger text holds no real value, that a ledger failure at any of the 19 write points leaves no unrecorded send (T-VF-851), and writes `docs/06-design/rnd/fixtures/receipt-scenario-inc1.jsonl`, which `packages/receipts/test/rust-scenario.test.ts` verifies with the TypeScript ledger.
 
+## Auditor parity suite
+
+Ten chains (119 entries) cover every body kind, all 14 operation events, all 6 lifecycle events, anchors, odd text (quotes, accents, emoji, control characters, CJK, Arabic, a 300-character string), extreme numbers (0, negative, 9007199254740991) and a 50-entry mixed chain. The bodies are in `docs/06-design/rnd/fixtures/auditor-parity/bodies.json`. Chains 1 to 5 were written by Rust, chains 6 to 10 by TypeScript, so each side also reads the other's output.
+
+- Both sides rebuild every chain from its bodies and match the committed `.jsonl` file byte for byte.
+- Both sides verify all ten; the `verify-ledger` command exits 0 on each and exits 1, naming the entry, on a one-byte change.
+- Thousands of single-field changes, removals and additions, and every swap of two entries, are found by both sides.
+- Rust: `tests/auditor_parity.rs`. TypeScript: `packages/receipts/test/auditor-parity.test.ts`.
+- To rewrite a side's files after a deliberate change: `REEVE_UPDATE_FIXTURES=1` with the Rust test or the TypeScript test.
+- Result at the time of writing: no mismatch between Rust and TypeScript on any of the ten.
+
 ## Not done yet
 
 - T-VF-851: the P2 pause card. The library returns the error; showing the card is left for the app increment.
-- T-VF-852: the 10-fixture Auditor parity suite (one 20-entry chain and the canonical vectors exist).
 - One writer per ledger file is assumed; there is no file lock.

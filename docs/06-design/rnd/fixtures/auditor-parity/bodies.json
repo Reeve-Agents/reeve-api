@@ -1,0 +1,184 @@
+{
+ "about": "Bodies for the 10 Auditor parity chains (T-VF-852). Synthetic. 'builder' says which side writes the .jsonl file; the other side rebuilds it from these bodies and must get the same bytes.",
+ "chains": [
+  {
+   "name": "kinds-one-each",
+   "builder": "rust",
+   "bodies": [
+    {"at":"2026-12-01T09:00:00.000Z","kind":"receipt","receipt_hash":"ac6d3d22664f36b668f4d92031466c792a5b932df509bbb11a06994368f419f8","run_id":"run-000","verdict":"pass"},
+    {"anchor":"local-ledger","at":"2026-12-01T09:01:00.000Z","kind":"anchor","leaves":4,"merkle_root":"3de0c6d1959ece558ec030f37292e383a9c95f497e8235b89701b914be9bd1fb"},
+    {"at":"2026-12-01T09:02:00.000Z","credential_id":"cred-demo-01","kind":"approval","receipt_hash":"4099c0d16a5c3c7380e26dd85abf92a237947b799363da44ef7b4d7e2efa4e2d","rulebook_id":"invoice-reminders"},
+    {"at":"2026-12-01T09:03:00.000Z","event":"message_logged","kind":"operation","operation_id":"op-001","rail":"mock","receipt_hash":"5f34e666d53c0fc5ab0d0266a94e8df043084e6c13bd8e48bf519ad7b562a870"},
+    {"agent":"operator","at":"2026-12-01T09:04:00.000Z","conversation_id":"conv-004","kind":"decision","run_id":"run-004","trace_hash":"01258ea1f02576f00f611f28789f76e44197f2b0fa3243a62070cd5de7838c44","workspace":"demo"},
+    {"at":"2026-12-01T09:05:00.000Z","event":"schedule_started","kind":"lifecycle","run_id":"run-005"}
+   ]
+  },
+  {
+   "name": "operation-events",
+   "builder": "rust",
+   "bodies": [
+    {"at":"2026-12-01T09:00:00.000Z","event":"invoice_created","kind":"operation","operation_id":"op-000","rail":"mock","receipt_hash":"43a20c82a640f6fe6003a3a6e1a6180712a40d726f667a2e729414d019b29699","tenant":"K01"},
+    {"at":"2026-12-01T09:01:00.000Z","event":"payment_received","kind":"operation","operation_id":"op-000","rail":"mock","receipt_hash":"7d3c6b8d51ac8ec79a2adbf98045944f934c1279a57f689cd5ce997fc223b48e","tenant":"K02"},
+    {"at":"2026-12-01T09:02:00.000Z","event":"message_logged","kind":"operation","operation_id":"op-001","rail":"mock","receipt_hash":"2465a128ca302ed5d3a3a2c232fa6895f02c62fb632deb33193ea12d4224dba7","tenant":"K03"},
+    {"at":"2026-12-01T09:03:00.000Z","event":"send_started","kind":"operation","operation_id":"op-001","rail":"mock","receipt_hash":"5f34e666d53c0fc5ab0d0266a94e8df043084e6c13bd8e48bf519ad7b562a870","tenant":"K04"},
+    {"at":"2026-12-01T09:04:00.000Z","event":"message_sent","kind":"operation","operation_id":"op-002","rail":"mock","receipt_hash":"ff440b71efa89943fc99d004692505be563006033fe5340c127ec3936be7400a","tenant":"K05"},
+    {"at":"2026-12-01T09:05:00.000Z","event":"message_prepared","kind":"operation","operation_id":"op-002","rail":"mock","receipt_hash":"603177a2746366a62c4e176ca3ef38572f0439fac169de9f4a1b23bfe9bb8118","tenant":"K01"},
+    {"at":"2026-12-01T09:06:00.000Z","event":"message_sent_by_owner","kind":"operation","operation_id":"op-003","rail":"mock","receipt_hash":"444523f39461970c202f2191ca0ec6138c7518ba887d3e275fa61f22404c40c8","tenant":"K02"},
+    {"at":"2026-12-01T09:07:00.000Z","event":"reply_received","kind":"operation","operation_id":"op-003","rail":"mock","receipt_hash":"75fa55d184adc3074440967a4235c26d81b745c2141387ce2005faf664162811","tenant":"K03"},
+    {"at":"2026-12-01T09:08:00.000Z","event":"reply_actioned","kind":"operation","operation_id":"op-004","rail":"mock","receipt_hash":"077565082fc5a06df817f906deb430ab8873f08c2721eaffc205ad3c5803e2a3","tenant":"K04"},
+    {"at":"2026-12-01T09:09:00.000Z","event":"exception_raised","kind":"operation","operation_id":"op-004","rail":"mock","receipt_hash":"ba8bef83eb01c43aed06b381f50a746fb250464dfd14b723ea009736baff4eef","tenant":"K05"},
+    {"at":"2026-12-01T09:10:00.000Z","event":"refund_issued","kind":"operation","operation_id":"op-005","rail":"mock","receipt_hash":"35e6f9e36beeeaf1b2757efee169f06712a288f9998b1956dbef41b1db7acb6e","tenant":"K01"},
+    {"at":"2026-12-01T09:11:00.000Z","event":"credit_kept","kind":"operation","operation_id":"op-005","rail":"mock","receipt_hash":"d078c4cd82e596a881988ef0fa530bb5c1107f492e92c46d589ae9b4963f089c","tenant":"K02"},
+    {"at":"2026-12-01T09:12:00.000Z","event":"blocked","kind":"operation","operation_id":"op-006","rail":"mock","receipt_hash":"086272f2766d6a5469bfbfde2d135b8ee275644eb02332bc41890dd85ef06266","tenant":"K03"},
+    {"at":"2026-12-01T09:13:00.000Z","event":"rules_upgraded","kind":"operation","operation_id":"op-006","rail":"mock","receipt_hash":"ed7c00dbf6b93111168680b27f00b3979f57bcfe6750c341d48c1ee645c28512","tenant":"K04"}
+   ]
+  },
+  {
+   "name": "lifecycle-events",
+   "builder": "rust",
+   "bodies": [
+    {"at":"2026-12-01T09:00:00.000Z","event":"schedule_started","kind":"lifecycle","run_id":"run-000"},
+    {"at":"2026-12-01T09:01:00.000Z","event":"schedule_skipped","kind":"lifecycle","operation_id":"op-001","reason":"quiet_hours","run_id":"run-001"},
+    {"at":"2026-12-01T09:02:00.000Z","event":"validator_passed","kind":"lifecycle","receipt_hash":"ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb","run_id":"run-002"},
+    {"at":"2026-12-01T09:03:00.000Z","event":"validator_failed","kind":"lifecycle","reason":"amount_mismatch","run_id":"run-003"},
+    {"at":"2026-12-01T09:04:00.000Z","event":"outbox_staged","kind":"lifecycle","operation_id":"op-002","receipt_hash":"3e23e8160039594a33894f6564e1b1348bbd7a0088d42c4acb73eeaed59c009d","run_id":"run-004"},
+    {"at":"2026-12-01T09:05:00.000Z","event":"outbox_undone","kind":"lifecycle","operation_id":"op-002","reason":"duplicate","run_id":"run-005"}
+   ]
+  },
+  {
+   "name": "anchors",
+   "builder": "rust",
+   "bodies": [
+    {"anchor":"local-ledger","at":"2026-12-01T09:00:00.000Z","kind":"anchor","leaves":4,"merkle_root":"d0508cb8ac4296ebff9aafb902978f0ef167b6c03aa332bef035b521aabe6a18"},
+    {"anchor":"local-ledger","at":"2026-12-01T09:01:00.000Z","kind":"anchor","leaves":0,"merkle_root":"3de0c6d1959ece558ec030f37292e383a9c95f497e8235b89701b914be9bd1fb"},
+    {"anchor":"testnet","at":"2026-12-01T09:02:00.000Z","chain_id":10143,"explorer":"https://explorer.example/tx","from":"demo-wallet","kind":"anchor","leaves":4,"merkle_root":"bf59d6a4564f9f49964ef377f398e35c7da2413e9d792c97dfdbbc9687ce8abc","tx":"1b5b9ccb3e8d006a5230de9bda23ff91edc794d4f56410560830b418528e446c"},
+    {"anchor":"local-ledger","at":"2026-12-01T09:03:00.000Z","kind":"anchor","leaves":1000000,"merkle_root":"591843df2c4cfefdb70e85ae547ecfc13e8288581d2d7037b82eb3af8abca2f0"},
+    {"anchor":"testnet","at":"2026-12-01T09:04:00.000Z","chain_id":1,"kind":"anchor","leaves":4,"merkle_root":"aca17907c545d49a6f17db1f2f0498423dd109ab3450b3cca6464c5993108043"}
+   ]
+  },
+  {
+   "name": "text-edge-cases",
+   "builder": "rust",
+   "bodies": [
+    {"at":"2026-12-01T09:00:00.000Z","event":"blocked","kind":"operation","operation_id":"op-000","rail":"mock","receipt_hash":"43a20c82a640f6fe6003a3a6e1a6180712a40d726f667a2e729414d019b29699","ref":"Bill \"March\" café 😀"},
+    {"at":"2026-12-01T09:01:00.000Z","event":"blocked","kind":"operation","operation_id":"op-000","rail":"mock","receipt_hash":"7d3c6b8d51ac8ec79a2adbf98045944f934c1279a57f689cd5ce997fc223b48e","ref":"back\\slash and /slash"},
+    {"at":"2026-12-01T09:02:00.000Z","event":"blocked","kind":"operation","operation_id":"op-001","rail":"mock","receipt_hash":"2465a128ca302ed5d3a3a2c232fa6895f02c62fb632deb33193ea12d4224dba7","ref":"tab\tnew\nline\rreturn"},
+    {"at":"2026-12-01T09:03:00.000Z","event":"blocked","kind":"operation","operation_id":"op-001","rail":"mock","receipt_hash":"5f34e666d53c0fc5ab0d0266a94e8df043084e6c13bd8e48bf519ad7b562a870","ref":"\u0001\u001f control"},
+    {"at":"2026-12-01T09:04:00.000Z","event":"blocked","kind":"operation","operation_id":"op-002","rail":"mock","receipt_hash":"ff440b71efa89943fc99d004692505be563006033fe5340c127ec3936be7400a","ref":""},
+    {"at":"2026-12-01T09:05:00.000Z","event":"blocked","kind":"operation","operation_id":"op-002","rail":"mock","receipt_hash":"603177a2746366a62c4e176ca3ef38572f0439fac169de9f4a1b23bfe9bb8118","ref":"é́ 中文 العربية"},
+    {"at":"2026-12-01T09:06:00.000Z","event":"blocked","kind":"operation","operation_id":"op-003","rail":"mock","receipt_hash":"444523f39461970c202f2191ca0ec6138c7518ba887d3e275fa61f22404c40c8","ref":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"},
+    {"action":"hold <b> & \"quoted\"","agent":"operator","at":"2026-12-01T09:07:00.000Z","conversation_id":"conv-007","kind":"decision","run_id":"run-007","trace_hash":"3ab83f55d15ee09a4bd48c0a2b61053b6dc61dd492ddc4a3d87cc0044ace5ef2","workspace":"demo"}
+   ]
+  },
+  {
+   "name": "numbers-edge",
+   "builder": "ts",
+   "bodies": [
+    {"amount":0,"at":"2026-12-01T09:00:00.000Z","event":"invoice_created","kind":"operation","operation_id":"op-000","rail":"mock","receipt_hash":"43a20c82a640f6fe6003a3a6e1a6180712a40d726f667a2e729414d019b29699"},
+    {"amount":1,"at":"2026-12-01T09:01:00.000Z","event":"invoice_created","kind":"operation","operation_id":"op-000","rail":"mock","receipt_hash":"7d3c6b8d51ac8ec79a2adbf98045944f934c1279a57f689cd5ce997fc223b48e"},
+    {"amount":-1500000,"at":"2026-12-01T09:02:00.000Z","event":"refund_issued","kind":"operation","operation_id":"op-001","rail":"mock","receipt_hash":"2465a128ca302ed5d3a3a2c232fa6895f02c62fb632deb33193ea12d4224dba7"},
+    {"amount":9007199254740991,"at":"2026-12-01T09:03:00.000Z","event":"payment_received","kind":"operation","operation_id":"op-001","rail":"mock","receipt_hash":"5f34e666d53c0fc5ab0d0266a94e8df043084e6c13bd8e48bf519ad7b562a870"},
+    {"amount":-9007199254740991,"at":"2026-12-01T09:04:00.000Z","event":"credit_kept","kind":"operation","operation_id":"op-002","rail":"mock","receipt_hash":"ff440b71efa89943fc99d004692505be563006033fe5340c127ec3936be7400a"},
+    {"anchor":"local-ledger","at":"2026-12-01T09:05:00.000Z","kind":"anchor","leaves":0,"merkle_root":"061580443ca34741a17131bf9c5f518d7e003254a42315051cb6d7a6c562c199"},
+    {"anchor":"testnet","at":"2026-12-01T09:06:00.000Z","chain_id":9007199254740991,"kind":"anchor","leaves":9007199254740991,"merkle_root":"99dea5600419b85faaf243d42980600438d61a2bd3609521eaaebd4d59dff0bc"}
+   ]
+  },
+  {
+   "name": "decision-traces",
+   "builder": "ts",
+   "bodies": [
+    {"agent":"operator","at":"2026-12-01T09:00:00.000Z","conversation_id":"conv-000","kind":"decision","run_id":"run-000","trace_hash":"581821dc888cdb05ab84155bb752462b3afcc76f04a4f46a35c13fdb9848f8b9","workspace":"demo"},
+    {"action":"hold","agent":"operator","at":"2026-12-01T09:01:00.000Z","conversation_id":"conv-001","kind":"decision","run_id":"run-001","trace_hash":"1f10668b5f1cb897d57faf08cfe58c668060f14ce32077c43011c862fea5f5c7","workspace":"demo"},
+    {"action":"remind","action_class":"reminder","agent":"operator","at":"2026-12-01T09:02:00.000Z","conversation_id":"conv-002","kind":"decision","run_id":"run-002","trace_hash":"81a43b8822c3f60070d8203e2f1ebfdcf2c4e83b5c6a323c9769af4793286bbc","workspace":"demo"},
+    {"action":"remind","action_class":"reminder","agent":"operator","at":"2026-12-01T09:03:00.000Z","conversation_id":"conv-003","kind":"decision","run_id":"run-003","subject":"K03","trace_hash":"bf6a50e8f414e526e51f7a73a1910a5d3423b28f8a2d80cae92f55e832c3ec7b","workspace":"demo"},
+    {"agent":"operator","at":"2026-12-01T09:04:00.000Z","conversation_id":"conv-004","kind":"decision","run_id":"run-004","subject":"K01","trace_hash":"01258ea1f02576f00f611f28789f76e44197f2b0fa3243a62070cd5de7838c44","workspace":"demo"},
+    {"action_class":"payment","agent":"operator","at":"2026-12-01T09:05:00.000Z","conversation_id":"conv-005","kind":"decision","run_id":"run-005","trace_hash":"db062f23982bf0005c22f6c6b85d76ba7d66f13481f6f005a2f944da72d70773","workspace":"demo"}
+   ]
+  },
+  {
+   "name": "invoice-flow",
+   "builder": "ts",
+   "bodies": [
+    {"at":"2026-12-01T09:00:00.000Z","credential_id":"cred-demo-01","kind":"approval","receipt_hash":"ac6d3d22664f36b668f4d92031466c792a5b932df509bbb11a06994368f419f8","rulebook_id":"invoice-reminders"},
+    {"at":"2026-12-01T09:01:00.000Z","event":"schedule_started","kind":"lifecycle","run_id":"run-001"},
+    {"amount":1500000,"at":"2026-12-01T09:02:00.000Z","event":"invoice_created","kind":"operation","operation_id":"op-001","rail":"mock","receipt_hash":"2465a128ca302ed5d3a3a2c232fa6895f02c62fb632deb33193ea12d4224dba7","ref":"INV-001","tenant":"K01"},
+    {"at":"2026-12-01T09:03:00.000Z","channel":"mock","event":"send_started","kind":"operation","operation_id":"op-001","rail":"mock","receipt_hash":"5f34e666d53c0fc5ab0d0266a94e8df043084e6c13bd8e48bf519ad7b562a870","tenant":"K01"},
+    {"at":"2026-12-01T09:04:00.000Z","channel":"mock","event":"message_sent","kind":"operation","operation_id":"op-002","rail":"mock","receipt_hash":"ff440b71efa89943fc99d004692505be563006033fe5340c127ec3936be7400a","tenant":"K01"},
+    {"at":"2026-12-01T09:05:00.000Z","channel":"mock","event":"reply_received","kind":"operation","operation_id":"op-002","rail":"mock","receipt_hash":"603177a2746366a62c4e176ca3ef38572f0439fac169de9f4a1b23bfe9bb8118","tenant":"K01"},
+    {"at":"2026-12-01T09:06:00.000Z","event":"reply_actioned","kind":"operation","operation_id":"op-003","rail":"mock","receipt_hash":"444523f39461970c202f2191ca0ec6138c7518ba887d3e275fa61f22404c40c8","tenant":"K01"},
+    {"amount":1500000,"at":"2026-12-01T09:07:00.000Z","event":"payment_received","kind":"operation","operation_id":"op-003","rail":"mock","receipt_hash":"75fa55d184adc3074440967a4235c26d81b745c2141387ce2005faf664162811","tenant":"K01"},
+    {"at":"2026-12-01T09:08:00.000Z","kind":"receipt","receipt_hash":"07f7c41921676ed2f5c3d627e2338368ece16e881e12e8a1ac7e2d11300651a7","run_id":"run-008","verdict":"pass"}
+   ]
+  },
+  {
+   "name": "owner-sent-flow",
+   "builder": "ts",
+   "bodies": [
+    {"at":"2026-12-01T09:00:00.000Z","event":"schedule_started","kind":"lifecycle","run_id":"run-000"},
+    {"at":"2026-12-01T09:01:00.000Z","event":"validator_passed","kind":"lifecycle","receipt_hash":"4c94485e0c21ae6c41ce1dfe7b6bfaceea5ab68e40a2476f50208e526f506080","run_id":"run-001"},
+    {"at":"2026-12-01T09:02:00.000Z","channel":"whatsapp_link","event":"message_prepared","kind":"operation","operation_id":"op-001","rail":"mock","receipt_hash":"2465a128ca302ed5d3a3a2c232fa6895f02c62fb632deb33193ea12d4224dba7","tenant":"K02"},
+    {"at":"2026-12-01T09:03:00.000Z","channel":"whatsapp_link","event":"message_sent_by_owner","kind":"operation","operation_id":"op-001","rail":"mock","receipt_hash":"5f34e666d53c0fc5ab0d0266a94e8df043084e6c13bd8e48bf519ad7b562a870","tenant":"K02"},
+    {"at":"2026-12-01T09:04:00.000Z","event":"exception_raised","kind":"operation","operation_id":"op-002","rail":"mock","receipt_hash":"ff440b71efa89943fc99d004692505be563006033fe5340c127ec3936be7400a","ref":"send_failed","tenant":"K02"},
+    {"at":"2026-12-01T09:05:00.000Z","event":"blocked","kind":"operation","operation_id":"op-002","rail":"mock","receipt_hash":"603177a2746366a62c4e176ca3ef38572f0439fac169de9f4a1b23bfe9bb8118","ref":"amount_mismatch","tenant":"K03"},
+    {"at":"2026-12-01T09:06:00.000Z","event":"rules_upgraded","kind":"operation","operation_id":"op-003","rail":"mock","receipt_hash":"444523f39461970c202f2191ca0ec6138c7518ba887d3e275fa61f22404c40c8"},
+    {"at":"2026-12-01T09:07:00.000Z","kind":"receipt","receipt_hash":"5ad630fe48840daa589b7cb1ad1e3ed2ff47c8a091e7c18eaf680b0aca6defc6","run_id":"run-007","verdict":"fail"}
+   ]
+  },
+  {
+   "name": "long-chain-50",
+   "builder": "ts",
+   "bodies": [
+    {"at":"2026-12-01T09:00:00.000Z","kind":"receipt","receipt_hash":"ac6d3d22664f36b668f4d92031466c792a5b932df509bbb11a06994368f419f8","run_id":"run-000","verdict":"pass"},
+    {"amount":1000,"at":"2026-12-01T09:01:00.000Z","event":"payment_received","kind":"operation","operation_id":"op-000","rail":"mock","receipt_hash":"7d3c6b8d51ac8ec79a2adbf98045944f934c1279a57f689cd5ce997fc223b48e","tenant":"K02"},
+    {"at":"2026-12-01T09:02:00.000Z","event":"validator_passed","kind":"lifecycle","run_id":"run-002"},
+    {"action":"remind","agent":"operator","at":"2026-12-01T09:03:00.000Z","conversation_id":"conv-003","kind":"decision","run_id":"run-003","trace_hash":"bf6a50e8f414e526e51f7a73a1910a5d3423b28f8a2d80cae92f55e832c3ec7b","workspace":"demo"},
+    {"anchor":"local-ledger","at":"2026-12-01T09:04:00.000Z","kind":"anchor","leaves":4,"merkle_root":"aca17907c545d49a6f17db1f2f0498423dd109ab3450b3cca6464c5993108043"},
+    {"at":"2026-12-01T09:05:00.000Z","credential_id":"cred-demo-01","kind":"approval","receipt_hash":"d78f43c8898f7657e3f5ddb28da92d2e1e2c7d39ad7ead5853ffb9c98094c518","rulebook_id":"invoice-reminders"},
+    {"at":"2026-12-01T09:06:00.000Z","kind":"receipt","receipt_hash":"5f9ac5db6f245e5ab665352caf8e925138d536c0d3411f4a9f5e399f320663b9","run_id":"run-006","verdict":"pass"},
+    {"amount":7000,"at":"2026-12-01T09:07:00.000Z","event":"reply_received","kind":"operation","operation_id":"op-003","rail":"mock","receipt_hash":"75fa55d184adc3074440967a4235c26d81b745c2141387ce2005faf664162811","tenant":"K03"},
+    {"at":"2026-12-01T09:08:00.000Z","event":"validator_passed","kind":"lifecycle","run_id":"run-008"},
+    {"action":"remind","agent":"operator","at":"2026-12-01T09:09:00.000Z","conversation_id":"conv-009","kind":"decision","run_id":"run-009","trace_hash":"d61d9566ecea1a4a548628abe813000117b3a3d0e33eb8814a76c5e20b101464","workspace":"demo"},
+    {"anchor":"local-ledger","at":"2026-12-01T09:10:00.000Z","kind":"anchor","leaves":10,"merkle_root":"a088f35f7b6ece42055a26f19b6bacbbb9d2db2f03f513399a74c319eb9d37d1"},
+    {"at":"2026-12-01T09:11:00.000Z","credential_id":"cred-demo-01","kind":"approval","receipt_hash":"6650bd8b471756a6bb0b314ddc9c00b72470c0050cc123f1c3f4f3d52886e450","rulebook_id":"invoice-reminders"},
+    {"at":"2026-12-01T09:12:00.000Z","kind":"receipt","receipt_hash":"0adee3277d7287a9d8d75e3ca01e49696611d71045f99ff23d2dd320da210fd3","run_id":"run-012","verdict":"pass"},
+    {"amount":13000,"at":"2026-12-01T09:13:00.000Z","event":"rules_upgraded","kind":"operation","operation_id":"op-006","rail":"mock","receipt_hash":"ed7c00dbf6b93111168680b27f00b3979f57bcfe6750c341d48c1ee645c28512","tenant":"K04"},
+    {"at":"2026-12-01T09:14:00.000Z","event":"validator_passed","kind":"lifecycle","run_id":"run-014"},
+    {"action":"remind","agent":"operator","at":"2026-12-01T09:15:00.000Z","conversation_id":"conv-015","kind":"decision","run_id":"run-015","trace_hash":"e37b5b1d734f468781619263ae676d4c0c5be9d8237df8cfa515b13d9a3de8e6","workspace":"demo"},
+    {"anchor":"local-ledger","at":"2026-12-01T09:16:00.000Z","kind":"anchor","leaves":16,"merkle_root":"3c1138a52d08ca41ec9b27b4b9c9b1171cc8422154ed9a81185222c231ad6b1c"},
+    {"at":"2026-12-01T09:17:00.000Z","credential_id":"cred-demo-01","kind":"approval","receipt_hash":"a15f7066fd20fd853238b5148caa764e5b989daf009118c90ca7ffba739c3557","rulebook_id":"invoice-reminders"},
+    {"at":"2026-12-01T09:18:00.000Z","kind":"receipt","receipt_hash":"6ac4e292fd5f752be171c7a74a080bc753780826d880330c3699ec7cf90758f6","run_id":"run-018","verdict":"pass"},
+    {"amount":19000,"at":"2026-12-01T09:19:00.000Z","event":"message_prepared","kind":"operation","operation_id":"op-009","rail":"mock","receipt_hash":"8f62dd619f840dbaaec6d883f296e0c6af920f8995e29409ad2e32d74c40633e","tenant":"K05"},
+    {"at":"2026-12-01T09:20:00.000Z","event":"validator_passed","kind":"lifecycle","run_id":"run-020"},
+    {"action":"remind","agent":"operator","at":"2026-12-01T09:21:00.000Z","conversation_id":"conv-021","kind":"decision","run_id":"run-021","trace_hash":"98eedc878c858f0a4fc63d45c88426eb53f10863ef4a20a562bc18140630b337","workspace":"demo"},
+    {"anchor":"local-ledger","at":"2026-12-01T09:22:00.000Z","kind":"anchor","leaves":22,"merkle_root":"f4975e2e32f6cf342deda8bae584367c8f643f19d39bce2b630dfc30b284d9f3"},
+    {"at":"2026-12-01T09:23:00.000Z","credential_id":"cred-demo-01","kind":"approval","receipt_hash":"ad22e9f196f48d3b0442b07ca536ec0cc7c1acb59e2b1f910426916d18724474","rulebook_id":"invoice-reminders"},
+    {"at":"2026-12-01T09:24:00.000Z","kind":"receipt","receipt_hash":"bee7fd83876a72205609b1dc029dd6b36a6c989e7ae4e05a7435ed6682a025b1","run_id":"run-024","verdict":"pass"},
+    {"amount":25000,"at":"2026-12-01T09:25:00.000Z","event":"credit_kept","kind":"operation","operation_id":"op-012","rail":"mock","receipt_hash":"2df5734ff3cd2053d1532a8aa216fc5c1cc6db5962efd796dffbe2f56307dd17","tenant":"K01"},
+    {"at":"2026-12-01T09:26:00.000Z","event":"validator_passed","kind":"lifecycle","run_id":"run-026"},
+    {"action":"remind","agent":"operator","at":"2026-12-01T09:27:00.000Z","conversation_id":"conv-027","kind":"decision","run_id":"run-027","trace_hash":"b2ccbb80c2293fa3be3090736bdc6af812ec76f73d4ce09bb0c01c9f3cb2afab","workspace":"demo"},
+    {"anchor":"local-ledger","at":"2026-12-01T09:28:00.000Z","kind":"anchor","leaves":28,"merkle_root":"50948027a7e39227b65de5c54d9e4cda2c6d70cd019677eae3c88ffa95f043bd"},
+    {"at":"2026-12-01T09:29:00.000Z","credential_id":"cred-demo-01","kind":"approval","receipt_hash":"02daa42cccdb4509ac7a494e69f270dcb6586c3e73cade78da94c43b1babbc89","rulebook_id":"invoice-reminders"},
+    {"at":"2026-12-01T09:30:00.000Z","kind":"receipt","receipt_hash":"b4be479578cbedd25ecf594104610eec40549978876db25729f67a64cd005a1f","run_id":"run-030","verdict":"pass"},
+    {"amount":31000,"at":"2026-12-01T09:31:00.000Z","event":"send_started","kind":"operation","operation_id":"op-015","rail":"mock","receipt_hash":"271a980a55cd18036253166f9a80e64110fa772cdc88208b48a00b86a5823709","tenant":"K02"},
+    {"at":"2026-12-01T09:32:00.000Z","event":"validator_passed","kind":"lifecycle","run_id":"run-032"},
+    {"action":"remind","agent":"operator","at":"2026-12-01T09:33:00.000Z","conversation_id":"conv-033","kind":"decision","run_id":"run-033","trace_hash":"bc173bde0c970d89254f0c8c3529a578ffea3c40db4de74204ea9b2ca47d7540","workspace":"demo"},
+    {"anchor":"local-ledger","at":"2026-12-01T09:34:00.000Z","kind":"anchor","leaves":34,"merkle_root":"893c110d10be7eae6c798b9e5fb424f25e10cb4e88d469624dc9dae27ea1366a"},
+    {"at":"2026-12-01T09:35:00.000Z","credential_id":"cred-demo-01","kind":"approval","receipt_hash":"8ca32300993131f4b8a290372f217739c420afe68712e800e3956155bf53e603","rulebook_id":"invoice-reminders"},
+    {"at":"2026-12-01T09:36:00.000Z","kind":"receipt","receipt_hash":"35131e5156fd531d3fd2af5f3a24ad676ab9baeb9776e41be1825418cd4c12b0","run_id":"run-036","verdict":"pass"},
+    {"amount":37000,"at":"2026-12-01T09:37:00.000Z","event":"exception_raised","kind":"operation","operation_id":"op-018","rail":"mock","receipt_hash":"a13b40418ee1d2ef310851a3a6cdb8b7f725a9e3dee855530249484768cb0c2f","tenant":"K03"},
+    {"at":"2026-12-01T09:38:00.000Z","event":"validator_passed","kind":"lifecycle","run_id":"run-038"},
+    {"action":"remind","agent":"operator","at":"2026-12-01T09:39:00.000Z","conversation_id":"conv-039","kind":"decision","run_id":"run-039","trace_hash":"ada7983ab2882fdc7e49a55bde286634d563fc5b35ac316330a9fa33eaa4ea84","workspace":"demo"},
+    {"anchor":"local-ledger","at":"2026-12-01T09:40:00.000Z","kind":"anchor","leaves":40,"merkle_root":"446377f84a72d34f0c9f58cb73668e91510e9c1dd107b030640367ac955b6b98"},
+    {"at":"2026-12-01T09:41:00.000Z","credential_id":"cred-demo-01","kind":"approval","receipt_hash":"cc510a52f8c9c2036f5a279e4abda57906c509aa089974fc2f0486085bbfbaeb","rulebook_id":"invoice-reminders"},
+    {"at":"2026-12-01T09:42:00.000Z","kind":"receipt","receipt_hash":"d101f31eb77ed455f6b3c60e834f64ea7f95fead46bd7cc4cce5897af123af10","run_id":"run-042","verdict":"pass"},
+    {"amount":43000,"at":"2026-12-01T09:43:00.000Z","event":"payment_received","kind":"operation","operation_id":"op-021","rail":"mock","receipt_hash":"60502414419fb5f5de9f6f0e8f861e0150ca6565007688fc77c44d90448ba4a9","tenant":"K04"},
+    {"at":"2026-12-01T09:44:00.000Z","event":"validator_passed","kind":"lifecycle","run_id":"run-044"},
+    {"action":"remind","agent":"operator","at":"2026-12-01T09:45:00.000Z","conversation_id":"conv-045","kind":"decision","run_id":"run-045","trace_hash":"7c6af14bc2a9a59f6b6180b60549ed65f60edc217135f1c13eb9b50110447979","workspace":"demo"},
+    {"anchor":"local-ledger","at":"2026-12-01T09:46:00.000Z","kind":"anchor","leaves":46,"merkle_root":"8aeec83a6d546dbc07198b860e1ab25b12dd704a35072cd23d9b458702dfefbc"},
+    {"at":"2026-12-01T09:47:00.000Z","credential_id":"cred-demo-01","kind":"approval","receipt_hash":"26ff1679d9c131b03381f2a2a4756c905f19c108534ad2d883862fe2c45b4a90","rulebook_id":"invoice-reminders"},
+    {"at":"2026-12-01T09:48:00.000Z","kind":"receipt","receipt_hash":"24971c3a15d173796c35858e72ed8c1d0799391e0558e56f0911e52cc52f2b80","run_id":"run-048","verdict":"pass"},
+    {"amount":49000,"at":"2026-12-01T09:49:00.000Z","event":"reply_received","kind":"operation","operation_id":"op-024","rail":"mock","receipt_hash":"99a71b65329f1669360e9338f25828149a1bc7eff4cae1e9b3de1a977c6eb3b4","tenant":"K05"}
+   ]
+  }
+ ]
+}
