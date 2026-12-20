@@ -21,6 +21,7 @@ fn add(l: &mut Ledger<MemoryStore>, hash: &str, passed: bool, score: u8) {
             version_hash: hash,
             passed,
             score,
+            counts: None,
         },
     )
     .expect("append");
@@ -121,6 +122,8 @@ fn receipt_without_score_shows_no_count() {
         verdict: "pass".into(),
         score: None,
         position: Some("Auditor".into()),
+        planted: None,
+        caught: None,
     })
     .expect("append");
     assert_eq!(
@@ -139,6 +142,8 @@ fn receipt_from_someone_else_is_not_a_check() {
         verdict: "pass".into(),
         score: Some(100),
         position: Some("Builder".into()),
+        planted: None,
+        caught: None,
     })
     .expect("append");
     assert_eq!(
@@ -259,4 +264,106 @@ fn all_built_badges_pass_the_checks_in_both_languages() {
             assert!(check_badge(&b).is_empty(), "{:?}", check_badge(&b));
         }
     }
+}
+
+fn add_counts(
+    l: &mut Ledger<MemoryStore>,
+    hash: &str,
+    passed: bool,
+    score: u8,
+    counts: Option<(u32, u32)>,
+) {
+    append_audit(
+        l,
+        &PiiScanner::new(["K03"]),
+        &AuditResult {
+            at: "2026-12-21T08:00:00Z",
+            run_id: "run-1",
+            version_hash: hash,
+            passed,
+            score,
+            counts,
+        },
+    )
+    .expect("append");
+}
+
+#[test]
+fn raw_count_is_read_directly_even_above_100_planted() {
+    let mut l = ledger();
+    // 250 planted, 248 caught: the score alone (99) fits several counts.
+    add_counts(&mut l, V1, false, 99, Some((250, 248)));
+    let b = badge(&entries(&l), V1, 0, Lang::English).expect("badge");
+    assert_eq!((b.planted, b.caught), (250, 248));
+    assert!(b.result_line.contains("caught 248 of 250"));
+    assert!(!b.may_approve());
+    assert!(b.show(&entries(&l)).is_ok());
+}
+
+#[test]
+fn raw_count_wins_over_the_number_the_caller_passes() {
+    let mut l = ledger();
+    add_counts(&mut l, V1, true, 100, Some((6, 6)));
+    let b = badge(&entries(&l), V1, 9, Lang::English).expect("badge");
+    assert_eq!((b.planted, b.caught), (6, 6));
+    assert!(b.may_approve());
+}
+
+#[test]
+fn old_receipt_without_counts_still_reads_through_the_score() {
+    let mut l = ledger();
+    add_counts(&mut l, V1, true, 100, None);
+    let b = badge(&entries(&l), V1, 5, Lang::English).expect("badge");
+    assert_eq!((b.planted, b.caught), (5, 5));
+    // Above 100 planted the old way stays refused.
+    let mut l = ledger();
+    add_counts(&mut l, V1, false, 1, None);
+    assert_eq!(
+        badge(&entries(&l), V1, 200, Lang::English),
+        Err(BadgeBlock::CountNotExact)
+    );
+}
+
+#[test]
+fn zero_planted_in_the_receipt_is_nothing_to_count() {
+    let mut l = ledger();
+    add_counts(&mut l, V1, false, 0, Some((0, 0)));
+    assert_eq!(
+        badge(&entries(&l), V1, 4, Lang::English),
+        Err(BadgeBlock::NothingPlanted)
+    );
+}
+
+#[test]
+fn score_that_disagrees_with_the_saved_count_is_refused() {
+    let mut l = ledger();
+    // 3 of 4 is 75, not 90.
+    add_counts(&mut l, V1, false, 90, Some((4, 3)));
+    assert_eq!(
+        badge(&entries(&l), V1, 4, Lang::English),
+        Err(BadgeBlock::Disagrees)
+    );
+}
+
+#[test]
+fn pass_with_missing_catches_in_the_saved_count_is_refused() {
+    let mut l = ledger();
+    add_counts(&mut l, V1, true, 75, Some((4, 3)));
+    assert_eq!(
+        badge(&entries(&l), V1, 4, Lang::English),
+        Err(BadgeBlock::Disagrees)
+    );
+}
+
+#[test]
+fn tampered_count_breaks_the_history() {
+    let mut l = ledger();
+    add_counts(&mut l, V1, true, 100, Some((6, 6)));
+    let mut e = entries(&l);
+    e[0].fields_mut()
+        .insert("caught".to_string(), serde_json::json!(5));
+    assert_eq!(
+        badge(&e, V1, 6, Lang::English),
+        Err(BadgeBlock::BrokenHistory)
+    );
 }

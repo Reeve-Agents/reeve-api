@@ -18,6 +18,7 @@
 //! clock. Data and copy only, in English and Indonesian: no screen framework (decision D-07 is
 //! still open), no network, no model.
 
+use crate::clarify::explain_label;
 use crate::p2_defs::{check, Choice, OnSilence, P2Template, Undo, JARGON};
 use reeve_api::requests::wib_timestamp;
 use reeve_receipts::{append_checked, sha256_hex, Body, DecisionBody, Ledger, PiiScanner, Store};
@@ -102,13 +103,6 @@ impl ConfirmError {
             (_, Lang::English) => "Nothing changed. Please try again in a moment.",
             (_, Lang::Indonesian) => "Tidak ada yang berubah. Coba lagi sebentar lagi.",
         }
-    }
-}
-
-fn explain_label(lang: Lang) -> &'static str {
-    match lang {
-        Lang::English => "Explain first",
-        Lang::Indonesian => "Jelaskan dulu",
     }
 }
 

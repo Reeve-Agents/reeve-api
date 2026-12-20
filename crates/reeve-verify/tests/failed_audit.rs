@@ -544,3 +544,20 @@ fn a_leak_blocks_the_repair() {
     assert!(out.feedback_sent.is_empty());
     assert_eq!(out.reports.len(), 1);
 }
+
+#[test]
+fn the_receipt_saves_the_raw_catch_count() {
+    let mut l = ledger();
+    let v = hash(1);
+    let run = RunInfo {
+        at: "2026-12-01T09:00:00.000Z",
+        run_id: "run-001",
+        version_hash: &v,
+    };
+    let done = complete(&mut l, &scanner(), &run, &bad(), Lang::English);
+    assert!(done.saved());
+    assert_eq!(
+        reeve_verify::audit_counts_of(&l.store().stored[0]),
+        Some((26, 24))
+    );
+}

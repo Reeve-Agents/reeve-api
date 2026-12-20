@@ -24,6 +24,8 @@ fn body(n: usize) -> Body {
             verdict: "pass".into(),
             score: None,
             position: None,
+            planted: None,
+            caught: None,
         },
         1 if n >= 10 => Body::Decision(DecisionBody {
             at: at(n),
