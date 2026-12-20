@@ -196,10 +196,10 @@ All tasks for this increment: 9, of which DONE: 0.
 
 | Item | Count |
 |---|---|
-| Lines with an open data marker | 86 |
+| Lines with an open data marker | 87 |
 | Lines with an open decision marker | 25 |
-| Lines with any open marker | 103 |
-| Research questions in the R&D register | 51 |
+| Lines with any open marker | 104 |
+| Research questions in the R&D register | 52 |
 | Research questions with a written finding | 36 |
 
 Files with the most open markers:

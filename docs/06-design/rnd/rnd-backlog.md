@@ -64,6 +64,8 @@ Order: rows that block INC-0 and INC-1 come first (T-RD-001 to T-RD-016), then t
 | T-RD-054 | Voice notes | List transcription providers and compare local Indonesian synthetic voice transcription. | Provider findings list free tier, price, language and source; local test reports per-clip WER, speed and memory; real voice awaits data | RQ-050 | Worker 3 | AUDIT |
 | T-RD-055 | Brand kit | List brand-kit fields that change message wording, and say where each attaches to the recipe. | Finding file has one row per field with an example and the recipe step it changes | RQ-051 | Worker 5 | AUDIT |
 
+| T-RD-056 | Candidate runtime isolation | Spike a capability-restricted runtime for candidate units on supported hosts, with no ambient network, filesystem or environment access. | Automated adversarial tests demonstrate denied network, filesystem and parent environment access, declared handle access, and a durable block receipt; document platform limits and fail closed where unavailable. | RQ-052, T-PL-800 | Worker 3 | TODO |
+
 ## Draft decision messages
 
 One question, two to four options, one recommendation. "Explain first" is never the recommendation. Rows marked `[AWAITING DECISION]` wait for their research task before the message is sent. A message is sent only through the normal decision queue.
