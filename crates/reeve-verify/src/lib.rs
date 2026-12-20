@@ -83,8 +83,9 @@ pub use freeze::{Draft, FreezeError, Frozen, VersionStore};
 pub use gate::{draft_hash, require_receipt, Gate, GateError, MockChat, Outbox};
 pub use intake::{receive, IntakeError, Received, REFUSED_BUNDLE_MISMATCH};
 pub use ledger_bridge::{
-    append_audit, append_decision, audit_body, audit_of, decision_body, decision_of, decisions_for,
-    AuditResult, BridgeError, DecisionRecord, OwnerDecision, AUDITOR_POSITION,
+    append_audit, append_decision, audit_body, audit_counts_of, audit_of, decision_body,
+    decision_of, decisions_for, AuditResult, BridgeError, DecisionRecord, OwnerDecision,
+    AUDITOR_POSITION,
 };
 pub use plant::{
     defects, equivalent_defects, plant, run, Class, Defect, Planted, Recipe, Tracker, Verdict,

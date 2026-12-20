@@ -13,6 +13,8 @@ fn receipt(n: usize) -> Body {
         verdict: "pass".into(),
         score: None,
         position: None,
+        planted: None,
+        caught: None,
     }
 }
 

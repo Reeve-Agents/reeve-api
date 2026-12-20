@@ -4,11 +4,15 @@
 //! mistakes the checker caught. The count is never typed in. It is read from the audit receipt in
 //! the hash-chained ledger, for the exact version the owner is about to approve.
 //!
-//! The receipt stores the pass or fail verdict and a score from 0 to 100 (the share of planted
-//! mistakes caught, `crates/reeve-verify/src/audit_report.rs:58`). It does not store the raw count.
-//! So the caller passes how many mistakes were planted in that audit, and the count is worked back
-//! from the score. That is exact only when the answer is unique, which holds for up to 100 planted
-//! mistakes. For more, or when no whole number fits the score, the badge refuses to show a count.
+//! A new receipt stores the raw count next to the score: how many mistakes were planted and how
+//! many were caught. The badge reads that count directly, so it is exact for any number of planted
+//! mistakes, and the `planted` number the caller passes is ignored.
+//!
+//! An older receipt stores only the pass or fail verdict and a score from 0 to 100 (the share
+//! caught). For those, the caller passes how many mistakes were planted and the count is worked
+//! back from the score. That is exact only when the answer is unique, which holds for up to 100
+//! planted mistakes. For more, or when no whole number fits the score, the badge refuses to show a
+//! count.
 //!
 //! The badge is shown only when the ledger chain verifies, a receipt for this version exists, and
 //! the verdict agrees with the count. Otherwise the owner gets a plain sentence and approval stays
@@ -19,7 +23,7 @@
 //! notice or a post.
 
 use reeve_receipts::{verify, Entry};
-use reeve_verify::{audit_of, Lang};
+use reeve_verify::{audit_counts_of, audit_of, Lang};
 
 /// The badge title in English.
 pub const LABEL_EN: &str = "Checked by a separate Reeve checker";
@@ -168,11 +172,31 @@ pub fn badge(
     let Some((seq, _, passed, score)) = found else {
         return Err(BadgeBlock::NoCheck);
     };
-    let score = score.ok_or(BadgeBlock::NoScore)?;
+    let raw = entries
+        .iter()
+        .find(|e| e.seq() == seq)
+        .and_then(audit_counts_of);
+    let (planted, caught) = match raw {
+        // The receipt carries the raw count: read it, ignore the caller's number.
+        Some((p, c)) => {
+            // A saved score that does not match the saved count is not trusted.
+            if p > 0 && score.is_some_and(|s| s != i64::from(c) * 100 / i64::from(p)) {
+                return Err(BadgeBlock::Disagrees);
+            }
+            (p, c)
+        }
+        None => {
+            let score = score.ok_or(BadgeBlock::NoScore)?;
+            if planted == 0 {
+                return Err(BadgeBlock::NothingPlanted);
+            }
+            let caught = caught_from_score(score, planted).ok_or(BadgeBlock::CountNotExact)?;
+            (planted, caught)
+        }
+    };
     if planted == 0 {
         return Err(BadgeBlock::NothingPlanted);
     }
-    let caught = caught_from_score(score, planted).ok_or(BadgeBlock::CountNotExact)?;
     if passed && caught != planted {
         return Err(BadgeBlock::Disagrees);
     }

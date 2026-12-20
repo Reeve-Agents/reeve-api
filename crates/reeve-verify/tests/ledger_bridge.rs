@@ -31,6 +31,7 @@ fn audit<'a>(t: &'a str, run: &'a str, v: &'a str, passed: bool, score: u8) -> A
         version_hash: v,
         passed,
         score,
+        counts: None,
     }
 }
 
@@ -243,4 +244,56 @@ fn the_fixture_matches_and_verifies_from_disk() {
         "fixture differs: rerun with REEVE_UPDATE_FIXTURES=1 if the change is deliberate"
     );
     assert_eq!(verify(&read_entries(&path).unwrap()), Ok(()));
+}
+
+#[test]
+fn raw_counts_are_saved_next_to_the_score_and_read_back() {
+    let mut l = Ledger::open(MemoryStore::default()).unwrap();
+    let s = scanner();
+    let v = version(1);
+    let t = at(0);
+    let mut r = audit(&t, "run-001", &v, true, 100);
+    r.counts = Some((250, 250));
+    let e = append_audit(&mut l, &s, &r).unwrap();
+    assert_eq!(e.fields().get("planted"), Some(&Value::from(250)));
+    assert_eq!(e.fields().get("caught"), Some(&Value::from(250)));
+    assert_eq!(reeve_verify::audit_counts_of(&e), Some((250, 250)));
+    assert_eq!(verify(&l.store().stored), Ok(()));
+}
+
+#[test]
+fn receipt_without_counts_has_no_count_fields_and_reads_none() {
+    let mut l = Ledger::open(MemoryStore::default()).unwrap();
+    let e = append_audit(
+        &mut l,
+        &scanner(),
+        &audit(&at(0), "run-001", &version(1), true, 91),
+    )
+    .unwrap();
+    assert_eq!(e.fields().get("planted"), None);
+    assert_eq!(e.fields().get("caught"), None);
+    assert_eq!(reeve_verify::audit_counts_of(&e), None);
+}
+
+#[test]
+fn caught_above_planted_is_refused() {
+    let mut l = Ledger::open(MemoryStore::default()).unwrap();
+    let (t, v) = (at(0), version(1));
+    let mut r = audit(&t, "run-001", &v, true, 100);
+    r.counts = Some((3, 4));
+    assert!(matches!(
+        append_audit(&mut l, &scanner(), &r),
+        Err(BridgeError::Invalid(_))
+    ));
+    assert!(l.store().stored.is_empty());
+}
+
+#[test]
+fn counts_are_not_read_from_a_receipt_that_is_not_an_audit() {
+    let entries = build();
+    for e in &entries {
+        if audit_of(e).is_none() {
+            assert_eq!(reeve_verify::audit_counts_of(e), None);
+        }
+    }
 }
