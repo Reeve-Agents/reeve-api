@@ -37,7 +37,7 @@ Reeve wants to remind 3 tenants whose rent is 5 days late.
 [ Let me edit the message ]
 [ Explain first ]
 
-Impact: likely Rp4.500.000 collected sooner.  Risk: one tenant already paid in cash; Reeve will skip anyone you mark as paid.
+Impact: 3 tenants get a polite reminder about Rp4.500.000 of late rent; payment is not guaranteed.  Risk: one tenant may already have paid in cash; Reeve skips anyone you mark as paid.
 Cost: free.  If you do not answer by 18:00: Reeve waits until Monday.
 ```
 
