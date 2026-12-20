@@ -504,6 +504,7 @@ fn item(class: ActionClass, origin: Origin) -> OutboxItem {
         due_at: NOW + UNDO_WINDOW_SECS,
         status: ItemStatus::Staged,
         origin,
+        resend_of: None,
     }
 }
 

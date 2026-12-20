@@ -14,9 +14,9 @@
 //! mid-sweep) becomes `Unknown` and raises the same single owner card. Nothing is ever resent
 //! because of a restart.
 //!
-//! Not built here: acting on the owner's answer to the card (marking it sent, or sending again
-//! on purpose). That is `[AWAITING DECISION]` for a later step. The cards are defined in English
-//! and Indonesian, in plain business words, and checked by [`check_unknown_card`].
+//! Acting on the owner's answer to the card (hold, "it was sent", "send it again") lives in
+//! [`crate::unknown_answer`] (T-WF-855). The cards are defined in English and Indonesian, in plain
+//! business words, and checked by [`check_unknown_card`].
 //!
 //! The same steps fit a rent reminder, an invoice, a bill, a subscription notice or a post.
 //! Library only: no network, no clock of its own, no model calls.
@@ -86,6 +86,8 @@ pub fn send_trail<S: Store>(ledger: &Ledger<S>, key: &IdempotencyKey) -> Option<
                 trail.attempts += 1;
             }
             (Some("operation"), Some("message_sent"), _) => trail.state = SendState::Sent,
+            // The owner checked and says it went out (T-WF-855). Counts as sent: no resend.
+            (Some("operation"), Some("message_sent_by_owner"), _) => trail.state = SendState::Sent,
             (Some("operation"), Some("exception_raised"), Some(REF_FAILED)) => {
                 trail.state = SendState::Failed
             }
@@ -179,8 +181,8 @@ pub fn unknown_card(lang: Lang) -> P2Template {
             question: "Not sure the reminder went out. Check before retrying?".to_string(),
             choices: vec![
                 choice("Hold it", true),
-                choice("It went out", false),
-                choice("Send again", false),
+                choice("It was sent", false),
+                choice("Send it again", false),
                 choice("Explain first", false),
             ],
             reason: "Reeve lost the answer after sending, so sending again could reach the person twice.".to_string(),
