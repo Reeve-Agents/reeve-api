@@ -102,9 +102,9 @@ flowchart LR
 
 | ID | Question | Unblocks | Method | Spike task | Finding | Source |
 |---|---|---|---|---|---|---|
-| RQ-035 | Which licences and permits does each business type need, by place? | F-DP-10, BP-8.1 | desk research | T-RD-045 |  | `06-design/processes/L1-08-stay-compliant-and-protected.md` |
+| RQ-035 | Which licences and permits does each business type need, by place? | F-DP-10, BP-8.1 | desk research | T-RD-045 | Desk research only, not legal advice: [Business licences in Kota Yogyakarta](findings/business-licences.md) (OSS-RBA under PP 28/2025, Kota Yogyakarta Pondokan Perda 1/2017 & Perwali 36/2020, Permendag 19/2026, PerBPOM 4/2024 SPP-IRT, Halal PP 42/2024 & PP 40/2026); legal reviewer confirmation open in T-RD-048 (Hans) | `06-design/processes/L1-08-stay-compliant-and-protected.md` |
 | RQ-036 | Which document types should a lawyer or notary read before signing? | F-DP-10, F-DC-03, BP-8.2 | desk research | T-RD-046 |  | `06-design/processes/L1-08-stay-compliant-and-protected.md` |
-| RQ-037 | How long must records be kept before a customer's data may be erased? | F-DP-10, BP-8.3 | desk research | T-RD-047 |  | `06-design/processes/L1-08-stay-compliant-and-protected.md` |
+| RQ-037 | How long must records be kept before a customer's data may be erased? | F-DP-10, BP-8.3 | desk research | T-RD-047 | Desk research only, not legal advice: [Record retention and erasure rules](findings/retention.md) (10 years for KUP tax, UU 8/1997 financial docs, and PP 80/2019 financial PMSE data; 5 years for non-financial PMSE & legacy PSE floor; UU PDP erasure & notice rules); legal reviewer confirmation open in T-RD-048 (Hans) | `06-design/processes/L1-08-stay-compliant-and-protected.md` |
 | RQ-038 | Who confirms the legal checklist, and at what cost? | F-DP-10, RQ-035, RQ-036, RQ-037 | decision for Hans | T-RD-048 |  | `06-design/features/DP.md` |
 
 ## Operations
