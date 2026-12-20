@@ -1,5 +1,5 @@
 //! Verification helpers for INC-1a (W1-S1: T-VF-800, T-VF-802, T-VF-817; Wave 3: T-VF-803, T-VF-815;
-//! Wave 5: T-AG-809, T-WF-809, T-WF-810).
+//! Wave 5: T-AG-809, T-WF-809, T-WF-810; Wave 6: T-WF-808).
 //!
 //! Plain code only: no model call, no network, no clock. Each check answers yes or no, so a test can
 //! plant a bad input and prove it was caught.
@@ -39,14 +39,17 @@
 //!   manifest), checked for completeness before the Auditor starts (T-AG-809).
 //! - [`freeze`]: freeze a version under its canonical SHA-256; an edit after freezing fails and needs
 //!   a new draft (T-WF-809).
+//! - [`attachments`]: test and simulation pass/fail summaries and a timestamp are attached to the
+//!   candidate before it freezes; missing or failing ones refuse the freeze (T-WF-808).
 //! - [`intake`]: the Auditor recomputes the hash on arrival and aborts with a mismatch receipt
 //!   (T-WF-810).
 
+pub mod attachments;
 pub mod audit_report;
 pub mod audit_run;
 pub mod auditor;
-pub mod feedback;
 pub mod bundle;
+pub mod feedback;
 pub mod freeze;
 pub mod gate;
 pub mod intake;
@@ -61,11 +64,12 @@ pub mod score;
 pub mod validator;
 pub mod verdict_copy;
 
+pub use attachments::{AttachmentError, Attachments, SimulationSummary, TestSummary, MAX_NOTE};
 pub use audit_report::{complete, Completed, RunInfo};
 pub use audit_run::{AuditRun, Call, CallError, CostGate, SpendRefusal, REFUSED_SPEND};
 pub use auditor::{bundle_hash, AuditorContext, BootError};
-pub use feedback::{leaks, Feedback, Leak as FeedbackLeak, Problem};
 pub use bundle::{Bundle, BundleError, Section, TestEntry, FORMAT, SECTIONS};
+pub use feedback::{leaks, Feedback, Leak as FeedbackLeak, Problem};
 pub use freeze::{Draft, FreezeError, Frozen, VersionStore};
 pub use gate::{draft_hash, require_receipt, Gate, GateError, MockChat, Outbox};
 pub use intake::{receive, IntakeError, Received, REFUSED_BUNDLE_MISMATCH};

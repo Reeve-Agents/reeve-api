@@ -7,8 +7,9 @@ use reeve_connectors::{approved_tools, pin_tools};
 use reeve_receipts::{Ledger, MemoryStore, PiiScanner};
 use reeve_verify::plant::{plant, sample_recipe};
 use reeve_verify::{
-    audit_of, receive, AuditorContext, Bundle, BundleError, Draft, FreezeError, Frozen,
-    IntakeError, Section, TestEntry, VersionStore, FORMAT, REFUSED_BUNDLE_MISMATCH, SECTIONS,
+    audit_of, receive, Attachments, AuditorContext, Bundle, BundleError, Draft, FreezeError,
+    Frozen, IntakeError, Section, SimulationSummary, TestEntry, TestSummary, VersionStore, FORMAT,
+    REFUSED_BUNDLE_MISMATCH, SECTIONS,
 };
 use serde_json::{json, Value};
 
@@ -34,6 +35,28 @@ fn bundle() -> Bundle {
         ],
         tools: pin_tools(&approved_tools()).unwrap(),
     }
+}
+
+/// A draft with passing results attached for this exact bundle.
+fn ready(b: Bundle) -> Draft {
+    let mut d = Draft::new(b);
+    let hash = d.bundle_hash().unwrap_or_default();
+    d.attach(Attachments::new(
+        &hash,
+        TestSummary {
+            total: 2,
+            passed: 2,
+            failed: 0,
+        },
+        SimulationSummary {
+            runs: 10,
+            passed: 10,
+            failed: 0,
+            note: "10 invented records, 0 messages sent".into(),
+        },
+        AT,
+    ));
+    d
 }
 
 fn scanner() -> PiiScanner {
@@ -145,7 +168,7 @@ fn builder_only_fields_never_enter_the_bundle() {
     let mut b = bundle();
     b.tests[0].input = json!({"scratchpad": "BUILDER-NOTE-FAKE-2"});
     assert!(matches!(
-        Frozen::freeze(&Draft::new(b)).unwrap_err(),
+        Frozen::freeze(&ready(b)).unwrap_err(),
         FreezeError::Bundle(BundleError::BuilderField(_))
     ));
 }
@@ -182,7 +205,7 @@ fn the_recipe_part_feeds_the_defect_planter() {
 
 #[test]
 fn freezing_takes_the_canonical_hash_and_keeps_the_content() {
-    let frozen = Frozen::freeze(&Draft::new(bundle())).unwrap();
+    let frozen = Frozen::freeze(&ready(bundle())).unwrap();
     assert_eq!(frozen.hash(), bundle().hash().unwrap());
     assert_eq!(frozen.hash().len(), 64);
     assert_eq!(frozen.bundle(), &bundle().canonical());
@@ -194,7 +217,7 @@ fn an_incomplete_draft_cannot_be_frozen() {
     let mut b = bundle();
     b.code.clear();
     assert!(matches!(
-        Frozen::freeze(&Draft::new(b)).unwrap_err(),
+        Frozen::freeze(&ready(b)).unwrap_err(),
         FreezeError::Bundle(BundleError::Incomplete(_))
     ));
 }
@@ -202,7 +225,7 @@ fn an_incomplete_draft_cannot_be_frozen() {
 #[test]
 fn an_edit_after_freezing_fails_and_asks_for_a_new_draft() {
     let mut store = VersionStore::new();
-    let hash = store.freeze(&Draft::new(bundle())).unwrap();
+    let hash = store.freeze(&ready(bundle())).unwrap();
     let mut edited = bundle();
     edited.code.push('!');
     let err = store.update(&hash, edited.clone()).unwrap_err();
@@ -223,10 +246,14 @@ fn an_edit_after_freezing_fails_and_asks_for_a_new_draft() {
 #[test]
 fn a_new_draft_becomes_a_new_version_and_the_old_one_stays_readable() {
     let mut store = VersionStore::new();
-    let v1 = store.freeze(&Draft::new(bundle())).unwrap();
+    let v1 = store.freeze(&ready(bundle())).unwrap();
     let mut draft = store.new_draft(&v1).unwrap();
     assert_eq!(draft.parent.as_deref(), Some(v1.as_str()));
+    assert!(draft.attachments.is_none(), "old results do not carry over");
     draft.bundle.code.push_str(" // fix");
+    let hash = draft.bundle_hash().unwrap();
+    draft.attach(ready(draft.bundle.clone()).attachments.unwrap());
+    assert_eq!(draft.attachments.as_ref().unwrap().bundle_hash, hash);
     let v2 = store.freeze(&draft).unwrap();
     assert_ne!(v1, v2);
     assert_eq!(store.get(&v2).unwrap().parent(), Some(v1.as_str()));
@@ -238,17 +265,17 @@ fn a_new_draft_becomes_a_new_version_and_the_old_one_stays_readable() {
 #[test]
 fn freezing_the_same_content_twice_gives_one_version() {
     let mut store = VersionStore::new();
-    let a = store.freeze(&Draft::new(bundle())).unwrap();
+    let a = store.freeze(&ready(bundle())).unwrap();
     let mut reversed = bundle();
     reversed.tests.reverse();
-    let b = store.freeze(&Draft::new(reversed)).unwrap();
+    let b = store.freeze(&ready(reversed)).unwrap();
     assert_eq!(a, b);
     assert_eq!(store.hashes().len(), 1);
 }
 
 #[test]
 fn one_byte_changed_after_freezing_is_refused_when_the_version_is_read_back() {
-    let frozen = Frozen::freeze(&Draft::new(bundle())).unwrap();
+    let frozen = Frozen::freeze(&ready(bundle())).unwrap();
     let text = frozen.to_json();
     assert_eq!(Frozen::from_json(&text).unwrap(), frozen);
 
@@ -268,10 +295,11 @@ fn one_byte_changed_after_freezing_is_refused_when_the_version_is_read_back() {
     let first = frozen.hash().chars().next().unwrap();
     let swapped = if first == 'a' { 'b' } else { 'a' };
     let tampered = text.replacen(
-        frozen.hash(),
-        &format!("{swapped}{}", &frozen.hash()[1..]),
+        &format!("\"hash\":\"{}\"", frozen.hash()),
+        &format!("\"hash\":\"{swapped}{}\"", &frozen.hash()[1..]),
         1,
     );
+    assert_ne!(tampered, text);
     assert!(matches!(
         Frozen::from_json(&tampered).unwrap_err(),
         FreezeError::HashMismatch { .. }
@@ -291,7 +319,7 @@ fn one_byte_changed_after_freezing_is_refused_when_the_version_is_read_back() {
 
 #[test]
 fn an_intact_bundle_is_received_and_the_auditor_can_start() {
-    let frozen = Frozen::freeze(&Draft::new(bundle())).unwrap();
+    let frozen = Frozen::freeze(&ready(bundle())).unwrap();
     let mut l = ledger();
     let got = receive(
         &mut l,
@@ -310,7 +338,7 @@ fn an_intact_bundle_is_received_and_the_auditor_can_start() {
 
 #[test]
 fn one_byte_altered_in_transit_aborts_with_a_mismatch_receipt() {
-    let frozen = Frozen::freeze(&Draft::new(bundle())).unwrap();
+    let frozen = Frozen::freeze(&ready(bundle())).unwrap();
     let mut transit: Value = frozen.to_value();
     // One byte: "remind" becomes "remine" inside the code part.
     let code = transit["code"]
@@ -347,9 +375,10 @@ fn one_byte_altered_in_transit_aborts_with_a_mismatch_receipt() {
 #[test]
 fn an_older_version_sent_by_mistake_is_also_a_mismatch() {
     let mut store = VersionStore::new();
-    let v1 = store.freeze(&Draft::new(bundle())).unwrap();
+    let v1 = store.freeze(&ready(bundle())).unwrap();
     let mut draft = store.new_draft(&v1).unwrap();
     draft.bundle.code.push_str(" // fix");
+    draft.attach(ready(draft.bundle.clone()).attachments.unwrap());
     let v2 = store.freeze(&draft).unwrap();
     let mut l = ledger();
     let old = store.get(&v1).unwrap().to_value();
@@ -360,7 +389,7 @@ fn an_older_version_sent_by_mistake_is_also_a_mismatch() {
 
 #[test]
 fn a_mismatch_still_aborts_when_the_ledger_refuses_the_receipt() {
-    let frozen = Frozen::freeze(&Draft::new(bundle())).unwrap();
+    let frozen = Frozen::freeze(&ready(bundle())).unwrap();
     let mut l = Ledger::open(MemoryStore {
         fail_writes: true,
         ..MemoryStore::default()
@@ -374,7 +403,7 @@ fn a_mismatch_still_aborts_when_the_ledger_refuses_the_receipt() {
 
 #[test]
 fn a_bad_expected_hash_or_run_id_is_malformed_and_writes_nothing() {
-    let frozen = Frozen::freeze(&Draft::new(bundle())).unwrap();
+    let frozen = Frozen::freeze(&ready(bundle())).unwrap();
     let mut l = ledger();
     for (run, hash) in [("run-5", "not-a-hash"), ("", frozen.hash())] {
         let err = receive(&mut l, &scanner(), AT, run, &frozen.to_value(), hash).unwrap_err();

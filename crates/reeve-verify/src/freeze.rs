@@ -6,10 +6,16 @@
 //! A frozen version read back from text ([`Frozen::from_json`]) is hashed again, so one changed
 //! byte is refused.
 //!
+//! T-WF-808: a draft also carries the test and simulation results of running that exact bundle
+//! ([`Attachments`]). Freezing is refused when they are missing, empty, failing, undated or about a
+//! different bundle. The results are kept beside the hash, not inside the hashed bundle, and they
+//! are checked again when a frozen version is read back.
+//!
 //! An edit after freezing never changes the version. [`VersionStore::update`] always refuses and
 //! says to start a new draft; [`VersionStore::new_draft`] copies a frozen version into a draft that
 //! remembers its parent. Old versions stay readable.
 
+use crate::attachments::{AttachmentError, Attachments};
 use crate::bundle::{Bundle, BundleError};
 use crate::sanitize::check_auditor_payload;
 use serde_json::{json, Value};
@@ -22,6 +28,8 @@ pub struct Draft {
     pub bundle: Bundle,
     /// The frozen version this draft started from, if any.
     pub parent: Option<String>,
+    /// Results of running this bundle. Without them the draft cannot be frozen.
+    pub attachments: Option<Attachments>,
 }
 
 impl Draft {
@@ -29,7 +37,18 @@ impl Draft {
         Draft {
             bundle,
             parent: None,
+            attachments: None,
         }
+    }
+
+    /// Attach test and simulation results. They replace any earlier ones.
+    pub fn attach(&mut self, attachments: Attachments) {
+        self.attachments = Some(attachments);
+    }
+
+    /// Hash of the bundle as it would be frozen: the value attachments must carry.
+    pub fn bundle_hash(&self) -> Result<String, BundleError> {
+        self.bundle.canonical().hash()
     }
 }
 
@@ -41,6 +60,8 @@ pub enum FreezeError {
     Frozen,
     /// The frozen text does not match its hash: something changed after freezing.
     HashMismatch { expected: String, actual: String },
+    /// The test and simulation results are missing or not good enough to freeze.
+    Attachments(AttachmentError),
     /// The frozen text is not readable.
     Unreadable,
     /// No version has this hash.
@@ -52,6 +73,7 @@ impl FreezeError {
     pub fn owner_message(&self) -> String {
         match self {
             FreezeError::Bundle(e) => e.owner_message(),
+            FreezeError::Attachments(e) => e.owner_message(),
             FreezeError::Frozen => {
                 "This version is locked because it was sent for checking. Start a new draft to change it."
                     .to_string()
@@ -68,6 +90,7 @@ impl fmt::Display for FreezeError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             FreezeError::Bundle(e) => write!(f, "{e}"),
+            FreezeError::Attachments(e) => write!(f, "attachments refused: {e}"),
             FreezeError::Frozen => write!(f, "version is frozen; make a new draft"),
             FreezeError::HashMismatch { expected, actual } => {
                 write!(f, "frozen hash {expected} does not match content {actual}")
@@ -86,27 +109,45 @@ impl From<BundleError> for FreezeError {
     }
 }
 
-/// A version that cannot change, with the hash it was frozen under.
+impl From<AttachmentError> for FreezeError {
+    fn from(e: AttachmentError) -> FreezeError {
+        FreezeError::Attachments(e)
+    }
+}
+
+/// A version that cannot change, with the hash it was frozen under and the results that let it
+/// freeze.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Frozen {
     bundle: Bundle,
     hash: String,
     parent: Option<String>,
+    attachments: Attachments,
 }
 
 impl Frozen {
-    /// Freeze a draft. Refused when the bundle is incomplete or holds a Builder-only field.
+    /// Freeze a draft. Refused when the bundle is incomplete or holds a Builder-only field, and
+    /// when the attached test and simulation results are missing, failing, undated or about
+    /// another bundle.
     pub fn freeze(draft: &Draft) -> Result<Frozen, FreezeError> {
         draft.bundle.check()?;
         check_auditor_payload(&draft.bundle.to_value())
             .map_err(|e| FreezeError::Bundle(BundleError::BuilderField(e)))?;
         let bundle = draft.bundle.canonical();
         let hash = bundle.hash()?;
+        let attachments = draft.attachments.clone().ok_or(AttachmentError::Missing)?;
+        attachments.check(&hash)?;
         Ok(Frozen {
             bundle,
             hash,
             parent: draft.parent.clone(),
+            attachments,
         })
+    }
+
+    /// The test and simulation results this version was frozen with.
+    pub fn attachments(&self) -> &Attachments {
+        &self.attachments
     }
 
     pub fn bundle(&self) -> &Bundle {
@@ -129,8 +170,13 @@ impl Frozen {
 
     /// The frozen version as text, with its hash beside the bundle.
     pub fn to_json(&self) -> String {
-        json!({ "hash": self.hash, "parent": self.parent, "bundle": self.bundle.to_value() })
-            .to_string()
+        json!({
+            "hash": self.hash,
+            "parent": self.parent,
+            "attachments": self.attachments,
+            "bundle": self.bundle.to_value(),
+        })
+        .to_string()
     }
 
     /// Read a frozen version back. The bundle is hashed again; any difference from the stored hash
@@ -147,15 +193,23 @@ impl Frozen {
             Some(Value::Null) | None => None,
             Some(_) => return Err(FreezeError::Unreadable),
         };
+        let attachments: Attachments = match v.get("attachments") {
+            Some(a) if !a.is_null() => {
+                serde_json::from_value(a.clone()).map_err(|_| FreezeError::Unreadable)?
+            }
+            _ => return Err(AttachmentError::Missing.into()),
+        };
         let bundle = Bundle::from_value(v.get("bundle").ok_or(FreezeError::Unreadable)?)?;
         let actual = bundle.hash()?;
         if actual != expected {
             return Err(FreezeError::HashMismatch { expected, actual });
         }
+        attachments.check(&actual)?;
         Ok(Frozen {
             bundle,
             hash: actual,
             parent,
+            attachments,
         })
     }
 }
@@ -209,9 +263,11 @@ impl VersionStore {
     /// A new draft that starts as a copy of a frozen version and remembers it as its parent.
     pub fn new_draft(&self, hash: &str) -> Result<Draft, FreezeError> {
         let frozen = self.versions.get(hash).ok_or(FreezeError::Unknown)?;
+        // The new draft starts without results: the old ones were about the old bundle.
         Ok(Draft {
             bundle: frozen.bundle.clone(),
             parent: Some(frozen.hash.clone()),
+            attachments: None,
         })
     }
 }
