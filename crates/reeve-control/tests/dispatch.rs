@@ -101,7 +101,7 @@ fn one_due_item_is_sent_once_with_its_key_and_exact_text() {
     assert_eq!(call.text, TEXT);
     assert_eq!(call.tenant_alias, "t-01");
     assert_eq!(call.action_class, "outbound_message");
-    assert_eq!(ob.get(&key).unwrap().status, ItemStatus::Sending);
+    assert_eq!(ob.get(&key).unwrap().status, ItemStatus::Sent);
 }
 
 #[test]

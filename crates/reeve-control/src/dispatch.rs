@@ -9,9 +9,12 @@
 //!    receipt cannot be stored, the connector is never called.
 //! 3. Call the connector **once**, in the same step that stored the receipt.
 //! 4. Mark the item `Sending`, so it never shows as due again.
+//! 5. Store what the connector answered (T-WF-854, see [`crate::send_record`]): `message_sent`,
+//!    or `exception_raised` for a refused send (`Failed`, may be tried again, at most
+//!    [`MAX_ATTEMPTS`]) or a send with no answer (`Unknown`: 0 automatic resends, 1 owner card).
 //!
-//! Recording `sent`, `failed` or `unknown` and recovering after a restart is the next step
-//! (T-WF-854); this step only reports what the connector answered.
+//! Before any send the ledger must agree: the message is staged and no send is under way or
+//! finished. A restarted program that is handed the same item again cannot send it twice.
 //!
 //! **No network lives here.** The trait is the only door out, and [`MockConnector`] keeps its
 //! calls in memory. [`audit_calls`] is the Auditor check: it catches a call without a key, a call
@@ -20,10 +23,9 @@
 //! Library only: no clock of its own (time comes in as Unix seconds), no model calls.
 
 use crate::outbox::{class_name, undo_run_id, IdempotencyKey, ItemStatus, Outbox, OutboxItem};
-use reeve_api::requests::wib_timestamp;
-use reeve_receipts::{
-    write_ahead_checked, Body, GuardError, Ledger, OperationBody, OperationEvent, PiiScanner, Store,
-};
+pub use crate::send_record::MAX_ATTEMPTS;
+use crate::send_record::{operation, record_outcome, send_trail, SendState, UnknownCard};
+use reeve_receipts::{write_ahead_checked, GuardError, Ledger, OperationEvent, PiiScanner, Store};
 use reeve_verify::draft_hash;
 use std::collections::VecDeque;
 use std::fmt;
@@ -80,6 +82,10 @@ pub enum Held {
     LedgerUntrusted,
     /// The send receipt could not be stored. Nothing was sent.
     Receipt(GuardError),
+    /// The ledger says a send is under way, finished or unsure for this message. Not sent again.
+    AlreadyStarted,
+    /// A refused message was already tried [`MAX_ATTEMPTS`] times. The owner decides next.
+    TooManyTries,
 }
 
 /// One item that was sent to the connector.
@@ -96,6 +102,11 @@ pub struct DispatchReport {
     pub dispatched: Vec<Dispatched>,
     /// Items not sent, with the reason.
     pub held: Vec<(IdempotencyKey, Held)>,
+    /// One owner card for each send with no answer. Nothing is sent again for these.
+    pub cards: Vec<UnknownCard>,
+    /// Sends that were answered but whose outcome receipt could not be stored. They stay
+    /// `Sending`, are never sent again, and become `Unknown` at the next restart.
+    pub unrecorded: Vec<IdempotencyKey>,
 }
 
 /// The sweep could not start.
@@ -141,9 +152,11 @@ pub fn dispatch_due<S: Store, C: Connector>(
     connector: &mut C,
 ) -> Result<DispatchReport, DispatchError> {
     let now = now.ok_or(DispatchError::ClockUnavailable)?;
-    let due: Vec<OutboxItem> = outbox.due(now).into_iter().cloned().collect();
+    // Fixed at the start: a message refused in this sweep is not tried again in this sweep.
+    let mut todo: Vec<OutboxItem> = outbox.due(now).into_iter().cloned().collect();
+    todo.extend(outbox.failed().into_iter().cloned());
     let mut report = DispatchReport::default();
-    for item in due {
+    for item in todo {
         if let Err(why) = check_item(&item) {
             report.held.push((item.key.clone(), why));
             continue;
@@ -152,17 +165,22 @@ pub fn dispatch_due<S: Store, C: Connector>(
             report.held.push((item.key.clone(), Held::LedgerUntrusted));
             continue;
         }
-        let body = Body::Operation(OperationBody {
-            at: wib_timestamp(now as i64),
-            operation_id: item.key.0.clone(),
-            rail: MOCK_CHANNEL.into(),
-            event: OperationEvent::SendStarted,
-            tenant: Some(item.parts.tenant_alias.clone()),
-            amount: None,
-            r#ref: None,
-            channel: Some(connector.channel().into()),
-            receipt_hash: item.text_hash.clone(),
-        });
+        let Some(trail) = send_trail(ledger, &item.key) else {
+            report.held.push((item.key.clone(), Held::LedgerUntrusted));
+            continue;
+        };
+        let fresh = trail.state == SendState::NotStarted && item.status == ItemStatus::Staged;
+        let retry = trail.state == SendState::Failed && item.status == ItemStatus::Failed;
+        if !(fresh || retry) {
+            report.held.push((item.key.clone(), Held::AlreadyStarted));
+            continue;
+        }
+        if trail.attempts >= MAX_ATTEMPTS {
+            report.held.push((item.key.clone(), Held::TooManyTries));
+            continue;
+        }
+        let channel = connector.channel().to_string();
+        let body = operation(&item, now, OperationEvent::SendStarted, None, &channel);
         let msg = Outgoing {
             idempotency_key: item.key.as_str(),
             tenant_alias: &item.parts.tenant_alias,
@@ -173,11 +191,22 @@ pub fn dispatch_due<S: Store, C: Connector>(
         match write_ahead_checked(ledger, scanner, &body, |_| connector.send(&msg)) {
             Ok(answer) => {
                 outbox.mark(&item.key, ItemStatus::Sending);
-                let outcome = match answer {
-                    Ok(()) => Outcome::Accepted,
-                    Err(SendFailure::NotDelivered(why)) => Outcome::NotDelivered(why),
-                    Err(SendFailure::Unknown) => Outcome::Unknown,
+                let (outcome, status) = match answer {
+                    Ok(()) => (Outcome::Accepted, ItemStatus::Sent),
+                    Err(SendFailure::NotDelivered(why)) => {
+                        (Outcome::NotDelivered(why), ItemStatus::Failed)
+                    }
+                    Err(SendFailure::Unknown) => (Outcome::Unknown, ItemStatus::Unknown),
                 };
+                match record_outcome(ledger, scanner, now, &item, &channel, status) {
+                    Ok(()) => {
+                        outbox.mark(&item.key, status);
+                        if status == ItemStatus::Unknown {
+                            report.cards.push(UnknownCard::for_item(&item));
+                        }
+                    }
+                    Err(_) => report.unrecorded.push(item.key.clone()),
+                }
                 report.dispatched.push(Dispatched {
                     key: item.key.clone(),
                     outcome,
