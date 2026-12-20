@@ -1,5 +1,5 @@
 # Rust workspace for production crates. The spikes under spikes/ are separate, manual builds.
 [workspace]
 resolver = "2"
-members = ["crates/reeve-receipts", "crates/reeve-workflow"]
+members = ["crates/reeve-api", "crates/reeve-control", "crates/reeve-receipts", "crates/reeve-workflow"]
 exclude = ["spikes"]
