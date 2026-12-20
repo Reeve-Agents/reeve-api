@@ -120,6 +120,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "reeve-connectors"
+version = "0.1.0"
+dependencies = [
+ "reeve-receipts",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "reeve-control"
 version = "0.1.0"
 
