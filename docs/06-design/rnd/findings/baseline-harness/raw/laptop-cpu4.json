@@ -1,0 +1,16 @@
+{
+  "browser": "Chrome/155.0.8059.40",
+  "os": "mac",
+  "input": "mouse",
+  "cpuThrottle": 4,
+  "url": "http://127.0.0.1:4173/?view=owner&sample=minimarket",
+  "runs": [
+    {"run":1,"emptyTabMiB":464.486328125,"coldStartMs":214.20000004768372,"fcpMs":180,"idleTabMiB":44,"peakTabMiB":88,"idleTotalMiB":536.626953125,"peakTotalMiB":569.642578125,"idleHeapMiB":2.1269264221191406,"peakHeapMiB":3.241565704345703,"downloadBytes":155646,"requests":11,"tapCount":80,"tapMedianMs":8.99999988079071,"tapP95Ms":13.699999809265137,"tapMaxMs":15.099999904632568},
+    {"run":2,"emptyTabMiB":470.533203125,"coldStartMs":303.2999999523163,"fcpMs":256,"idleTabMiB":44,"peakTabMiB":87,"idleTotalMiB":449.8916015625,"peakTotalMiB":571.8916015625,"idleHeapMiB":2.0342445373535156,"peakHeapMiB":3.1552352905273438,"downloadBytes":155646,"requests":11,"tapCount":80,"tapMedianMs":8.349999904632568,"tapP95Ms":13.5,"tapMaxMs":17.600000143051147},
+    {"run":3,"emptyTabMiB":470.533203125,"coldStartMs":575.5,"fcpMs":420,"idleTabMiB":44,"peakTabMiB":88,"idleTotalMiB":443.8916015625,"peakTotalMiB":572.611328125,"idleHeapMiB":2.1201820373535156,"peakHeapMiB":3.2467918395996094,"downloadBytes":155646,"requests":11,"tapCount":80,"tapMedianMs":8.100000143051147,"tapP95Ms":12.200000047683716,"tapMaxMs":21.90000009536743},
+    {"run":4,"emptyTabMiB":468.595703125,"coldStartMs":229.29999995231628,"fcpMs":188,"idleTabMiB":44,"peakTabMiB":87,"idleTotalMiB":447.9384765625,"peakTotalMiB":575.9384765625,"idleHeapMiB":2.034099578857422,"peakHeapMiB":3.1673927307128906,"downloadBytes":155646,"requests":11,"tapCount":80,"tapMedianMs":7.100000023841858,"tapP95Ms":11.299999952316284,"tapMaxMs":12.400000095367432},
+    {"run":5,"emptyTabMiB":464.595703125,"coldStartMs":193.79999995231628,"fcpMs":156,"idleTabMiB":44,"peakTabMiB":87,"idleTotalMiB":447.9384765625,"peakTotalMiB":574.9384765625,"idleHeapMiB":2.03411865234375,"peakHeapMiB":3.203643798828125,"downloadBytes":155646,"requests":11,"tapCount":80,"tapMedianMs":7.099999904632568,"tapP95Ms":11.200000047683716,"tapMaxMs":12.799999952316284},
+    {"run":6,"emptyTabMiB":467.564453125,"coldStartMs":281.09999990463257,"fcpMs":224,"idleTabMiB":44,"peakTabMiB":87,"idleTotalMiB":452.689453125,"peakTotalMiB":576.689453125,"idleHeapMiB":2.0341529846191406,"peakHeapMiB":3.202739715576172,"downloadBytes":155646,"requests":11,"tapCount":80,"tapMedianMs":8.350000023841858,"tapP95Ms":12.399999856948853,"tapMaxMs":20.700000047683716},
+    {"run":7,"emptyTabMiB":460.548828125,"coldStartMs":230.19999980926514,"fcpMs":188,"idleTabMiB":44,"peakTabMiB":88,"idleTotalMiB":447.673828125,"peakTotalMiB":577.689453125,"idleHeapMiB":2.0340309143066406,"peakHeapMiB":3.2033653259277344,"downloadBytes":155646,"requests":11,"tapCount":80,"tapMedianMs":8.25,"tapP95Ms":11.400000095367432,"tapMaxMs":20.199999809265137}
+  ]
+}
