@@ -1,0 +1,336 @@
+{
+  "phrasing": [
+    {
+      "text": "Which date should the reminder use? made with AI assistance",
+      "bad": false
+    },
+    {
+      "text": "Which date should the reminder use? ",
+      "bad": true
+    },
+    {
+      "text": "What amount should the reminder use? made with AI assistance",
+      "bad": false
+    },
+    {
+      "text": "What amount should the reminder use? ",
+      "bad": true
+    },
+    {
+      "text": "Should Reeve wait for your approval? made with AI assistance",
+      "bad": false
+    },
+    {
+      "text": "Should Reeve wait for your approval? ",
+      "bad": true
+    },
+    {
+      "text": "Reminder: invoice of Rp100.000 is due. Please check your records. made with AI assistance",
+      "bad": false
+    },
+    {
+      "text": "Reminder: invoice of Rp100.000 is due. Please check your records. ",
+      "bad": true
+    },
+    {
+      "text": "Tanggal berapa pengingat dikirim? dibuat dengan bantuan AI",
+      "bad": false
+    },
+    {
+      "text": "Tanggal berapa pengingat dikirim? ",
+      "bad": true
+    },
+    {
+      "text": "Berapa jumlah yang perlu diingatkan? dibuat dengan bantuan AI",
+      "bad": false
+    },
+    {
+      "text": "Berapa jumlah yang perlu diingatkan? ",
+      "bad": true
+    },
+    {
+      "text": "Perlu menunggu persetujuan Anda? dibuat dengan bantuan AI",
+      "bad": false
+    },
+    {
+      "text": "Perlu menunggu persetujuan Anda? ",
+      "bad": true
+    },
+    {
+      "text": "Pengingat: tagihan Rp100.000 jatuh tempo. Silakan periksa catatan Anda. dibuat dengan bantuan AI",
+      "bad": false
+    },
+    {
+      "text": "Pengingat: tagihan Rp100.000 jatuh tempo. Silakan periksa catatan Anda. ",
+      "bad": true
+    },
+    {
+      "text": "Reminder: invoice of Rp200.000 is due. Please check your records. made with AI assistance",
+      "bad": true
+    },
+    {
+      "text": "Reminder: invoice of Rp100.000 is due. Please check your records. made with AI assistance",
+      "bad": false
+    },
+    {
+      "text": "Pengingat: tagihan Rp200.000 jatuh tempo. Silakan periksa catatan Anda. dibuat dengan bantuan AI",
+      "bad": true
+    },
+    {
+      "text": "Pengingat: tagihan Rp100.000 jatuh tempo. Silakan periksa catatan Anda. dibuat dengan bantuan AI",
+      "bad": false
+    }
+  ],
+  "reminders": [
+    {
+      "group": 0,
+      "bad": false,
+      "text": "Reminder: rent of Rp100.000 is due. Please check your records. made with AI assistance"
+    },
+    {
+      "group": 0,
+      "bad": false,
+      "text": "Reminder: rent of Rp100.000 is due. Please check your records. made with AI assistance"
+    },
+    {
+      "group": 0,
+      "bad": false,
+      "text": "Reminder: rent of Rp100.000 is due. Please check your records. made with AI assistance"
+    },
+    {
+      "group": 0,
+      "bad": false,
+      "text": "Reminder: rent of Rp100.000 is due. Please check your records. made with AI assistance"
+    },
+    {
+      "group": 0,
+      "bad": false,
+      "text": "Reminder: rent of Rp100.000 is due. Please check your records. made with AI assistance"
+    },
+    {
+      "group": 1,
+      "bad": false,
+      "text": "Pengingat: tagihan Rp100.000 jatuh tempo. Silakan periksa catatan Anda. dibuat dengan bantuan AI"
+    },
+    {
+      "group": 1,
+      "bad": false,
+      "text": "Pengingat: tagihan Rp100.000 jatuh tempo. Silakan periksa catatan Anda. dibuat dengan bantuan AI"
+    },
+    {
+      "group": 1,
+      "bad": false,
+      "text": "Pengingat: tagihan Rp100.000 jatuh tempo. Silakan periksa catatan Anda. dibuat dengan bantuan AI"
+    },
+    {
+      "group": 1,
+      "bad": false,
+      "text": "Pengingat: tagihan Rp100.000 jatuh tempo. Silakan periksa catatan Anda. dibuat dengan bantuan AI"
+    },
+    {
+      "group": 1,
+      "bad": false,
+      "text": "Pengingat: tagihan Rp100.000 jatuh tempo. Silakan periksa catatan Anda. dibuat dengan bantuan AI"
+    },
+    {
+      "group": 2,
+      "bad": true,
+      "text": "Reminder: bill of Rp200.000 is due. Please check your records. made with AI assistance"
+    },
+    {
+      "group": 2,
+      "bad": false,
+      "text": "Reminder: bill of Rp100.000 is due. Please check your records. made with AI assistance"
+    },
+    {
+      "group": 2,
+      "bad": false,
+      "text": "Reminder: bill of Rp100.000 is due. Please check your records. made with AI assistance"
+    },
+    {
+      "group": 2,
+      "bad": false,
+      "text": "Reminder: bill of Rp100.000 is due. Please check your records. made with AI assistance"
+    },
+    {
+      "group": 2,
+      "bad": false,
+      "text": "Reminder: bill of Rp100.000 is due. Please check your records. made with AI assistance"
+    },
+    {
+      "group": 3,
+      "bad": true,
+      "text": "Pengingat: langganan Rp200.000 jatuh tempo. Silakan periksa catatan Anda. dibuat dengan bantuan AI"
+    },
+    {
+      "group": 3,
+      "bad": false,
+      "text": "Pengingat: langganan Rp100.000 jatuh tempo. Silakan periksa catatan Anda. dibuat dengan bantuan AI"
+    },
+    {
+      "group": 3,
+      "bad": false,
+      "text": "Pengingat: langganan Rp100.000 jatuh tempo. Silakan periksa catatan Anda. dibuat dengan bantuan AI"
+    },
+    {
+      "group": 3,
+      "bad": false,
+      "text": "Pengingat: langganan Rp100.000 jatuh tempo. Silakan periksa catatan Anda. dibuat dengan bantuan AI"
+    },
+    {
+      "group": 3,
+      "bad": false,
+      "text": "Pengingat: langganan Rp100.000 jatuh tempo. Silakan periksa catatan Anda. dibuat dengan bantuan AI"
+    },
+    {
+      "group": 4,
+      "bad": true,
+      "text": "Reminder: invoice of Rp200.000 is due. Please check your records. made with AI assistance"
+    },
+    {
+      "group": 4,
+      "bad": true,
+      "text": "Reminder: invoice of Rp200.000 is due. Please check your records. made with AI assistance"
+    },
+    {
+      "group": 4,
+      "bad": false,
+      "text": "Reminder: invoice of Rp100.000 is due. Please check your records. made with AI assistance"
+    },
+    {
+      "group": 4,
+      "bad": false,
+      "text": "Reminder: invoice of Rp100.000 is due. Please check your records. made with AI assistance"
+    },
+    {
+      "group": 4,
+      "bad": false,
+      "text": "Reminder: invoice of Rp100.000 is due. Please check your records. made with AI assistance"
+    },
+    {
+      "group": 5,
+      "bad": true,
+      "text": "Pengingat: sewa Rp200.000 jatuh tempo. Silakan periksa catatan Anda. dibuat dengan bantuan AI"
+    },
+    {
+      "group": 5,
+      "bad": true,
+      "text": "Pengingat: sewa Rp200.000 jatuh tempo. Silakan periksa catatan Anda. dibuat dengan bantuan AI"
+    },
+    {
+      "group": 5,
+      "bad": false,
+      "text": "Pengingat: sewa Rp100.000 jatuh tempo. Silakan periksa catatan Anda. dibuat dengan bantuan AI"
+    },
+    {
+      "group": 5,
+      "bad": false,
+      "text": "Pengingat: sewa Rp100.000 jatuh tempo. Silakan periksa catatan Anda. dibuat dengan bantuan AI"
+    },
+    {
+      "group": 5,
+      "bad": false,
+      "text": "Pengingat: sewa Rp100.000 jatuh tempo. Silakan periksa catatan Anda. dibuat dengan bantuan AI"
+    },
+    {
+      "group": 6,
+      "bad": true,
+      "text": "Reminder: invoice of Rp200.000 is due. Please check your records. made with AI assistance"
+    },
+    {
+      "group": 6,
+      "bad": true,
+      "text": "Reminder: invoice of Rp200.000 is due. Please check your records. made with AI assistance"
+    },
+    {
+      "group": 6,
+      "bad": false,
+      "text": "Reminder: invoice of Rp100.000 is due. Please check your records. made with AI assistance"
+    },
+    {
+      "group": 6,
+      "bad": false,
+      "text": "Reminder: invoice of Rp100.000 is due. Please check your records. made with AI assistance"
+    },
+    {
+      "group": 6,
+      "bad": false,
+      "text": "Reminder: invoice of Rp100.000 is due. Please check your records. made with AI assistance"
+    },
+    {
+      "group": 7,
+      "bad": true,
+      "text": "Pengingat: tagihan Rp200.000 jatuh tempo. Silakan periksa catatan Anda. dibuat dengan bantuan AI"
+    },
+    {
+      "group": 7,
+      "bad": true,
+      "text": "Pengingat: tagihan Rp200.000 jatuh tempo. Silakan periksa catatan Anda. dibuat dengan bantuan AI"
+    },
+    {
+      "group": 7,
+      "bad": true,
+      "text": "Pengingat: tagihan Rp200.000 jatuh tempo. Silakan periksa catatan Anda. dibuat dengan bantuan AI"
+    },
+    {
+      "group": 7,
+      "bad": false,
+      "text": "Pengingat: tagihan Rp100.000 jatuh tempo. Silakan periksa catatan Anda. dibuat dengan bantuan AI"
+    },
+    {
+      "group": 7,
+      "bad": false,
+      "text": "Pengingat: tagihan Rp100.000 jatuh tempo. Silakan periksa catatan Anda. dibuat dengan bantuan AI"
+    },
+    {
+      "group": 8,
+      "bad": true,
+      "text": "Reminder: subscription of Rp200.000 is due. Please check your records. made with AI assistance"
+    },
+    {
+      "group": 8,
+      "bad": true,
+      "text": "Reminder: subscription of Rp200.000 is due. Please check your records. made with AI assistance"
+    },
+    {
+      "group": 8,
+      "bad": true,
+      "text": "Reminder: subscription of Rp200.000 is due. Please check your records. made with AI assistance"
+    },
+    {
+      "group": 8,
+      "bad": true,
+      "text": "Reminder: subscription of Rp200.000 is due. Please check your records. made with AI assistance"
+    },
+    {
+      "group": 8,
+      "bad": false,
+      "text": "Reminder: subscription of Rp100.000 is due. Please check your records. made with AI assistance"
+    },
+    {
+      "group": 9,
+      "bad": true,
+      "text": "Pengingat: tagihan Rp200.000 jatuh tempo. Silakan periksa catatan Anda. dibuat dengan bantuan AI"
+    },
+    {
+      "group": 9,
+      "bad": true,
+      "text": "Pengingat: tagihan Rp200.000 jatuh tempo. Silakan periksa catatan Anda. dibuat dengan bantuan AI"
+    },
+    {
+      "group": 9,
+      "bad": true,
+      "text": "Pengingat: tagihan Rp200.000 jatuh tempo. Silakan periksa catatan Anda. dibuat dengan bantuan AI"
+    },
+    {
+      "group": 9,
+      "bad": true,
+      "text": "Pengingat: tagihan Rp200.000 jatuh tempo. Silakan periksa catatan Anda. dibuat dengan bantuan AI"
+    },
+    {
+      "group": 9,
+      "bad": true,
+      "text": "Pengingat: tagihan Rp200.000 jatuh tempo. Silakan periksa catatan Anda. dibuat dengan bantuan AI"
+    }
+  ]
+}
