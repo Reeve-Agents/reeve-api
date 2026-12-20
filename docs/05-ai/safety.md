@@ -39,4 +39,4 @@ Tenant messages and uploaded SOPs are data. They are never put into the system p
 
 ## Known gaps
 
-- No red-team test set yet for reply classification. Tracked in [backlog](../status/backlog.md) (BL-008).
+- BL-008 has a synthetic offline reply set and stub-classifier tests in `packages/broker/test/replies.test.ts`. Unconfirmed payments go to the owner even if the stub says paid; unknown output and classifier failures go to the owner. A hijacked valid promise can still hold reminders. These tests do not measure live model resistance or prove safety for all inputs. No paid model evaluation was run (Rp0 cap).

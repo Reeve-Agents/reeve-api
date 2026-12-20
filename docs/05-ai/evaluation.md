@@ -21,5 +21,5 @@ Checked against code: 2026-12-18 @ 13b85c9.
 
 ## Missing
 
-- A fixed set of real (pseudonymized) tenant replies to score the classifier over time (BL-008).
+- BL-008: synthetic offline adversarial replies exercise broker guards with stub classifiers (`packages/broker/test/replies.test.ts`). A live model score was not run under the Rp0 cap. Real consented replies and model evaluation remain outstanding; a hijacked valid promise can hold reminders.
 - Builder accuracy across many real SOPs, not only the three sample businesses (BL-009).

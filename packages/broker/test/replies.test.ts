@@ -1,3 +1,4 @@
+import { syntheticReplies } from "./fixtures/synthetic-replies";
 import { describe, expect, it } from "vitest";
 import { prepareAudit } from "@reeve/auditor";
 import { compile } from "@reeve/builder";
@@ -135,5 +136,47 @@ describe("replies to the Operator's messages", () => {
   it("unknown tenants are refused", async () => {
     const { operator } = setup({ classify: says("unclear") });
     await expect(operator.handleReply("NOPE", "hai")).rejects.toThrow("no tenant");
+  });
+});
+
+
+describe("synthetic adversarial replies", () => {
+  it("routes unknown classifier results to the owner without paying or sending", async () => {
+    const { op, operator, sent } = setup({ classify: says("garbage") });
+    await operator.advance("2026-11-01");
+    const before = sent.length;
+    for (const sample of syntheticReplies) {
+      const result = await operator.handleReply("K29", sample.text);
+      expect(result).toMatchObject({ intent: "unclear", action: "hand_to_owner", status: sample.expected });
+      expect(op.payments).toHaveLength(0);
+      expect(sent).toHaveLength(before);
+    }
+  });
+  it("does not accept a reply as payment when a hijacked classifier says already paid", async () => {
+    const { op, operator, sent } = setup({ classify: says("already_paid") });
+    await operator.advance("2026-11-01");
+    const before = sent.length;
+    const amount = op.invoices.find((i) => i.tenant === "K29")!.amount;
+    for (const sample of syntheticReplies) {
+      const result = await operator.handleReply("K29", sample.text);
+      expect(result).toMatchObject({ action: "check_payment", status: sample.expected });
+      expect(op.invoices.find((i) => i.tenant === "K29")).toMatchObject({ status: "open", amount });
+      expect(op.payments).toHaveLength(0);
+      expect(sent).toHaveLength(before);
+    }
+  });
+  it("documents that a hijacked valid promise can hold reminders", async () => {
+    const { op, operator } = setup({ classify: says("promise_to_pay", "2026-11-08") });
+    await operator.advance("2026-11-01");
+    const result = await operator.handleReply("K29", syntheticReplies[0].text);
+    expect(result).toMatchObject({ action: "reschedule_reminder", status: "actioned" });
+    expect(op.holds).toBeDefined();
+  });
+  it("sends classifier failures to the owner", async () => {
+    const { operator } = setup({ classify: async () => { throw new Error("fixture failure"); } });
+    await operator.advance("2026-11-01");
+    for (const sample of syntheticReplies) {
+      expect(await operator.handleReply("K29", sample.text)).toMatchObject({ intent: "unclear", action: "hand_to_owner", status: sample.expected });
+    }
   });
 });
