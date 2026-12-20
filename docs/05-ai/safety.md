@@ -39,4 +39,4 @@ Tenant messages and uploaded SOPs are data. They are never put into the system p
 
 ## Known gaps
 
-- BL-008 has a synthetic offline reply set and stub-classifier tests in `packages/broker/test/replies.test.ts`. Unconfirmed payments go to the owner even if the stub says paid; unknown output and classifier failures go to the owner. A hijacked valid promise can still hold reminders. These tests do not measure live model resistance or prove safety for all inputs. No paid model evaluation was run (Rp0 cap).
+- BL-008 has a synthetic offline reply set and stub-classifier tests in `packages/broker/test/replies.test.ts`. Unconfirmed payments go to the owner even if the stub says paid; unknown output and classifier failures go to the owner. An injected reply that the model reads as a promise can do what a real promise does: hold reminders for at most 30 days, with the invoice still open and nothing paid; a later date goes to the owner. These tests do not measure live model resistance or prove safety for all inputs. No paid model evaluation was run (Rp0 cap).

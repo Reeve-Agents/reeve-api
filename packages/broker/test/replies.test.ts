@@ -165,12 +165,18 @@ describe("synthetic adversarial replies", () => {
       expect(sent).toHaveLength(before);
     }
   });
-  it("documents that a hijacked valid promise can hold reminders", async () => {
-    const { op, operator } = setup({ classify: says("promise_to_pay", "2026-11-08") });
+  it("bounds a hijacked promise: reminders hold at most 30 days and nothing is paid", async () => {
+    const { op, operator, sent } = setup({ classify: says("promise_to_pay", "2026-11-08") });
     await operator.advance("2026-11-01");
+    const before = sent.length;
     const result = await operator.handleReply("K29", syntheticReplies[0].text);
     expect(result).toMatchObject({ action: "reschedule_reminder", status: "actioned" });
-    expect(op.holds).toBeDefined();
+    expect(op.invoices.find((i) => i.tenant === "K29")).toMatchObject({ status: "open" });
+    expect(op.payments).toHaveLength(0);
+    expect(sent).toHaveLength(before);
+    const far = setup({ classify: says("promise_to_pay", "2026-12-31") });
+    await far.operator.advance("2026-11-01");
+    expect(await far.operator.handleReply("K29", syntheticReplies[0].text)).toMatchObject({ action: "hand_to_owner", status: "waiting_owner" });
   });
   it("sends classifier failures to the owner", async () => {
     const { operator } = setup({ classify: async () => { throw new Error("fixture failure"); } });
