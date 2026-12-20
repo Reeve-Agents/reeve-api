@@ -1,9 +1,11 @@
 import type { OperationAction, OperationException, OperationInvoice, OperationPayment, OperationRecord, Rulebook, Scenario, SimEvent, Tenant } from "@reeve/core";
 import type { PaymentRail, RailEvent, RailInvoice } from "@reeve/rails";
 import type { OperationBody } from "@reeve/receipts";
+import { clearKeys, isDone, markDone, recordFirst, type ActionKeys } from "./write-ahead";
 import { messageFor, prepareWhatsApp, toolCallFor, WHATSAPP_CHANNEL, type Contact, type Message, type MessageFacts, type MessageKind, type PreparedMessage, type ToolCall } from "./messages";
 
 export { minimarketPack, type SupplierContacts } from "./minimarket";
+export { LEDGER_PAUSED, LedgerWriteError, type ActionKeys } from "./write-ahead";
 export { PAYMENT_TOOLS, PaymentsConnector, withPayments } from "./payments";
 export {
   contactsFromRecords,
@@ -28,7 +30,7 @@ export {
  * A rent operation with the contact details of its tenants (read from the owner's sheet when the run starts)
  * and the messages Reeve prepared as WhatsApp links for the owner to send.
  */
-export type RentOperationRecord = OperationRecord & { contacts?: Record<string, Contact>; replies?: ReplyRecord[]; holds?: Record<string, string>; prepared?: PreparedMessage[] };
+export type RentOperationRecord = OperationRecord & { contacts?: Record<string, Contact>; replies?: ReplyRecord[]; holds?: Record<string, string>; prepared?: PreparedMessage[] } & ActionKeys;
 
 /** What the classifier made of a tenant's reply. Only these four exist; anything else is "unclear". */
 export const REPLY_INTENTS = ["promise_to_pay", "already_paid", "asks_relief", "unclear"] as const;
@@ -79,6 +81,8 @@ export interface OperatorDeps {
   runRules: (scenario: Scenario) => Promise<{ events: SimEvent[]; violations: string[] }>;
   /** Appends to the ledger. */
   record: (body: Omit<OperationBody, "at" | "operation_id" | "rail" | "receipt_hash">) => void;
+  /** Resolves once every receipt so far is stored, rejects if it cannot be. Called before anything is handed to a sender. Absent: no wait. */
+  durable?: () => Promise<void>;
   save: () => void;
   now?: () => Date;
   /**
@@ -221,32 +225,38 @@ export class Operator {
     for (const e of fresh) if (e.type === "payment" && e.note === "applied credit") credit.set(`${e.tenant_id}|${e.date}`, (credit.get(`${e.tenant_id}|${e.date}`) ?? 0) + (e.amount ?? 0));
 
     const done: OperationAction[] = [];
+    const keys = op as RentOperationRecord;
     for (const e of fresh) {
-      const action = await this.execute(e, credit);
+      // A run that paused is advanced again from the same clock: what already went out is not sent a second time.
+      const key = `${e.date}|${e.tenant_id}|${e.type}|${e.invoice_id ?? ""}`;
+      if (isDone(keys, key)) continue;
+      const action = await this.execute(e, credit, key);
       if (action) {
         op.actions.push(action);
         done.push(action);
       }
+      markDone(keys, key);
     }
     op.clock = toDate;
+    clearKeys(keys);
     this.say(`clock at ${toDate}: ${done.filter((a) => a.outcome === "invoiced").length} bills sent, ${done.filter((a) => a.outcome === SENT).length} reminders sent, ${done.filter((a) => a.outcome === "logged").length} messages logged, ${done.filter((a) => a.outcome === PREPARED).length} messages ready as WhatsApp links, ${done.filter((a) => a.outcome === "raised").length} exceptions`);
     return done;
   }
 
-  private async execute(e: SimEvent, credit: Map<string, number>): Promise<OperationAction | null> {
+  private async execute(e: SimEvent, credit: Map<string, number>, key: string): Promise<OperationAction | null> {
     const op = this.op;
     const base = { date: e.date, tenant: e.tenant_id, type: e.type, amount: e.amount };
     switch (e.type) {
       case "invoice": {
         const due = (e.amount ?? 0) - (credit.get(`${e.tenant_id}|${e.date}`) ?? 0);
         if (due <= 0) return { ...base, outcome: "covered_by_credit", detail: `${this.name(e.tenant_id)}: covered by credit, no bill sent` };
-        const inv = await this.bill(e.tenant_id, `${e.invoice_id}`, "rent", due, `Sewa ${e.invoice_id}`, 14);
-        const out = await this.notify(e.tenant_id, "bill", due, `${e.invoice_id}`, inv.payUrl);
+        const inv = await this.bill(e.tenant_id, `${e.invoice_id}`, "rent", due, `Sewa ${e.invoice_id}`, 14, key);
+        const out = await this.notify(e.tenant_id, "bill", due, `${e.invoice_id}`, key, inv.payUrl);
         return { ...base, amount: due, outcome: "invoiced", detail: `${this.name(e.tenant_id)}: rent ${rp(due)} on ${op.rail} (${inv.invoiceId}). ${out.detail}` };
       }
       case "late_fee": {
-        const inv = await this.bill(e.tenant_id, `${e.invoice_id}:fee:${e.date}`, "late_fee", e.amount ?? 0, `Denda keterlambatan ${e.invoice_id}`, 7);
-        const out = await this.notify(e.tenant_id, "late_fee", e.amount ?? 0, `${e.invoice_id}`, inv.payUrl);
+        const inv = await this.bill(e.tenant_id, `${e.invoice_id}:fee:${e.date}`, "late_fee", e.amount ?? 0, `Denda keterlambatan ${e.invoice_id}`, 7, key);
+        const out = await this.notify(e.tenant_id, "late_fee", e.amount ?? 0, `${e.invoice_id}`, key, inv.payUrl);
         return { ...base, outcome: "invoiced", detail: `${this.name(e.tenant_id)}: late fee ${rp(e.amount ?? 0)} on ${op.rail} (${inv.invoiceId}). ${out.detail}` };
       }
       case "reminder":
@@ -258,7 +268,7 @@ export class Operator {
           this.deps.record({ event: "message_logged", tenant: e.tenant_id, amount: e.amount ?? 0, ref: `held:${e.type}:${e.invoice_id}` });
           return { ...base, outcome: "logged", detail: `${this.name(e.tenant_id)}: ${e.type} held, the tenant promised to pay by ${hold}.` };
         }
-        const out = await this.notify(e.tenant_id, e.type, e.amount ?? 0, `${e.invoice_id}`, open?.payUrl);
+        const out = await this.notify(e.tenant_id, e.type, e.amount ?? 0, `${e.invoice_id}`, key, open?.payUrl);
         const what = e.type === "reminder" ? `reminder, ${rp(e.amount ?? 0)} still due` : "formal notice to vacate";
         return { ...base, outcome: out.sent ? SENT : out.prepared ? PREPARED : "logged", detail: `${this.name(e.tenant_id)}: ${what}. ${out.detail}` };
       }
@@ -309,7 +319,7 @@ export class Operator {
    * prepared as a wa.me link for the owner to send from their own WhatsApp; that is never claimed as sent. Only
    * then, or when the number is missing or invalid, it goes to the Log connector and says so.
    */
-  private async notify(tenant: string, kind: MessageKind, amount: number, invoice: string, payUrl?: string): Promise<{ sent: boolean; prepared?: boolean; detail: string }> {
+  private async notify(tenant: string, kind: MessageKind, amount: number, invoice: string, actionKey: string, payUrl?: string): Promise<{ sent: boolean; prepared?: boolean; detail: string }> {
     const t = this.op.tenants.find((x) => x.id === tenant);
     const facts: MessageFacts = { name: t?.name ?? tenant, room: t?.room ?? tenant, amount, payUrl, invoice };
     const msg = messageFor(kind, facts);
@@ -335,6 +345,8 @@ export class Operator {
       return { sent: false, detail: `Message logged, not sent: ${why}${skipped}.` };
     };
     if (call.tool === "LOG" || !this.deps.send) return fallback(call.tool === "LOG" ? "no Telegram chat id or email for this tenant" : "no connector configured");
+    // Write-ahead (gate 11): the receipt is stored before the sender gets the call. If it cannot be, this throws and nothing leaves.
+    await recordFirst(this.op as RentOperationRecord, this.deps, `msg:${actionKey}`, { tenant, amount, ref: `${ref}@${call.tool}`.slice(0, 200) });
     const r = await this.deps.send(call).catch((err) => ({ ok: false, connector: "none", error: err instanceof Error ? err.message : String(err) }));
     if (r.ok && r.connector !== "log") {
       this.deps.record({ event: "message_sent", tenant, amount, ref: `${ref}@${call.tool}:${r.connector}`.slice(0, 200) });
@@ -343,11 +355,12 @@ export class Operator {
     return fallback(r.error ? `${call.tool} failed (${r.error})` : `${call.tool} has no connected account`);
   }
 
-  private async bill(tenant: string, key: string, kind: OperationInvoice["kind"], amount: number, description: string, dueInDays: number) {
+  private async bill(tenant: string, key: string, kind: OperationInvoice["kind"], amount: number, description: string, dueInDays: number, actionKey: string) {
     const op = this.op;
     const existing = op.invoices.find((i) => i.key === key);
     if (existing) return existing;
     const t = this.tenants.find((x) => x.id === tenant);
+    await recordFirst(op as RentOperationRecord, this.deps, `inv:${actionKey}`, { tenant, amount, ref: `invoice:${key}`.slice(0, 200) });
     const inv = await this.deps.rail.createInvoice({
       customer: { ref: tenant, name: t?.name ?? tenant },
       amount,

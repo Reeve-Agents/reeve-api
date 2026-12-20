@@ -83,8 +83,9 @@ Plain reading:
 ## What the code does today
 
 - `packages/receipts/src/index.ts:221` to `:228`: `Ledger.append` builds the entry, then calls `backend.write(entry)`. The file backend (`:197`) writes with `appendFileSync`, so a failed write throws and the caller can stop. Write-ahead is possible with the code as it is, if the caller appends before it sends.
-- `apps/api/src/pg.ts:77`: the hosted Postgres backend keeps the entry in memory, then queues the database insert. `apps/api/src/pg.ts:40` to `:41` only logs a failed insert with `console.error`. So on the hosted path today a failed insert does not stop a run, and the in-memory chain moves on while the durable table misses that entry. Gate 11 ("Cannot write ledger: run stops") is therefore not true for the durable store yet. T-VF-103 and T-VF-851 must make the hosted write awaited and make a failure stop the run.
-- The effect of an awaited hosted write is the "about one round trip" row in the hosted-like table. Measure it for real once the hosted write is awaited, with the real network (this spike did not).
+- `apps/api/src/pg.ts:86` (after BL-018): the hosted Postgres backend keeps ledger rows in an ordered queue and `Ledger.durable()` (`packages/receipts/src/index.ts:243`) waits until every row is stored. A failed insert now stops the send: the operator writes a `send_started` receipt and waits for it before the sender is called (`packages/broker/src/write-ahead.ts:51`). Before BL-018 the insert was queued and a failure was only logged with `console.error`, so a run could move on while the durable table missed the entry.
+- The effect of an awaited hosted write is the "about one round trip" row in the hosted-like table. Measure it for real now that the hosted write is awaited, with the real network (this spike did not, and BL-018 was tested with a mocked database only).
+- Choice made in BL-018: the receipt written first is a separate `send_started` entry. The existing outcome entry (sent, prepared, logged, invoice created, blocked) still follows the call, so a delivered send has two entries. The spike's "one entry per action" is not met, because an entry that says "sent" before the sender answers would be wrong when delivery fails or falls back to a link. Hans can overrule.
 
 ## Limits of this spike
 

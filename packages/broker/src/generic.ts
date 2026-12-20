@@ -1,5 +1,6 @@
 import type { AnyScenario, GenericOperationRecord, GenericScenario, HeldAction, Rulebook, SentAction, SimEvent } from "@reeve/core";
 import { addDays, dayOffset, NeedsPasskeyError, OperatorError, type OperatorDeps } from "./index";
+import { clearKeys, isDone, LedgerWriteError, markDone, recordFirst, type ActionKeys } from "./write-ahead";
 import { prepareWhatsApp, WHATSAPP_CHANNEL, type PreparedMessage, type WhatsAppOffer } from "./messages";
 
 /**
@@ -12,7 +13,7 @@ import { prepareWhatsApp, WHATSAPP_CHANNEL, type PreparedMessage, type WhatsAppO
 export type { GenericOperationRecord, HeldAction, SentAction } from "@reeve/core";
 
 /** A generic operation with the messages Reeve prepared as WhatsApp links (purchase orders to suppliers with a WhatsApp number). */
-export type GenericOperation = GenericOperationRecord & { prepared?: PreparedMessage[] };
+export type GenericOperation = GenericOperationRecord & { prepared?: PreparedMessage[] } & ActionKeys;
 
 export interface GenericDeps {
   runRules: (scenario: AnyScenario) => Promise<{ events: SimEvent[]; violations: string[] }>;
@@ -30,6 +31,8 @@ export interface GenericDeps {
     allowedTools: string[];
   };
   record: OperatorDeps["record"];
+  /** Resolves once every receipt so far is stored, rejects if it cannot be. Called before a tool call goes out. */
+  durable?: OperatorDeps["durable"];
   save: () => void;
   now?: () => Date;
 }
@@ -78,18 +81,26 @@ export class GenericOperator {
       throw new OperatorError(`constraint violated, nothing sent: ${violations.join("; ")}`);
     }
     const fresh = events.filter((e) => e.date > from && e.date <= toDate);
-    for (const e of fresh) await this.handle(e);
+    const keys = op as GenericOperation;
+    for (const e of fresh) {
+      // A run that paused is advanced again from the same clock: what already went out is not sent a second time.
+      const key = `${e.date}|${e.tenant_id}|${e.rule ?? ""}|${e.type}|${e.tool ?? ""}`;
+      if (isDone(keys, key)) continue;
+      await this.handle(e, key);
+      markDone(keys, key);
+    }
     op.clock = toDate;
+    clearKeys(keys);
     this.say(`clock at ${toDate}: ${fresh.filter((e) => e.type === "action").length} actions, ${fresh.filter((e) => e.type === "approval_request").length} waiting for you, ${fresh.filter((e) => e.type === "blocked").length} blocked`);
     return fresh;
   }
 
-  private async handle(e: SimEvent) {
+  private async handle(e: SimEvent, key: string) {
     const op = this.op;
     const base = { date: e.date, key: e.tenant_id, rule: e.rule ?? "?" };
     const offer = (e as SimEvent & { whatsapp?: WhatsAppOffer }).whatsapp;
     if (e.type === "action") {
-      await this.send({ ...base, tool: e.tool!, connector: (e as SimEvent & { connector?: string }).connector ?? "log", args: e.args ?? {}, amount: e.amount }, offer);
+      await this.send({ ...base, tool: e.tool!, connector: (e as SimEvent & { connector?: string }).connector ?? "log", args: e.args ?? {}, amount: e.amount }, key, offer);
     } else if (e.type === "approval_request") {
       const id = `ap-${e.tenant_id}-${e.date}-${op.held.length + 1}`;
       const rule = this.rulebook.cards.find((c) => c.id === e.rule);
@@ -133,7 +144,7 @@ export class GenericOperator {
     return true;
   }
 
-  private async send(a: Omit<SentAction, "ok" | "via" | "error">, offer?: WhatsAppOffer) {
+  private async send(a: Omit<SentAction, "ok" | "via" | "error">, actionKey: string, offer?: WhatsAppOffer) {
     if (!this.allowed.has(a.tool)) {
       this.op.sent.push({ ...a, ok: false, error: `${a.tool} is not in the approved rulebook` });
       this.deps.record({ event: "blocked", tenant: a.key, ref: a.tool });
@@ -146,6 +157,8 @@ export class GenericOperator {
       if (done === true) return;
       skipped = done.skipped;
     }
+    // Write-ahead (gate 11): a call that can leave Reeve gets its receipt stored first. If that fails this throws and nothing is sent.
+    if (a.tool !== "LOG" && a.connector !== "log") await recordFirst(this.op as GenericOperation, this.deps, `send:${actionKey}`, { tenant: a.key, amount: a.amount, ref: `${a.tool}@${a.connector}`.slice(0, 200) });
     let r: Awaited<ReturnType<GenericDeps["execute"]>> = await this.deps.execute(a.connector, a.tool, a.args).catch((err) => ({ ok: false, connector: "none", error: err instanceof Error ? err.message : String(err) }));
     // A message that cannot be delivered (no account connected, no key) becomes a WhatsApp link when the contact has a number, else is kept on the Log connector, as in the rent path; the reason stays on the action.
     if (!r.ok && /SEND_MESSAGE|SEND_EMAIL/.test(a.tool)) {
@@ -178,7 +191,13 @@ export class GenericOperator {
     }
     if (!approved) throw new NeedsPasskeyError("sending an action above the limit needs the owner's passkey");
     h.status = "approved";
-    await this.send({ date: h.date, key: h.key, rule: h.rule, tool: h.tool!, connector: h.connector ?? "log", args: h.args ?? {}, amount: h.amount }, (h as HeldAction & { whatsapp?: WhatsAppOffer }).whatsapp);
+    try {
+      await this.send({ date: h.date, key: h.key, rule: h.rule, tool: h.tool!, connector: h.connector ?? "log", args: h.args ?? {}, amount: h.amount }, `held:${h.id}`, (h as HeldAction & { whatsapp?: WhatsAppOffer }).whatsapp);
+    } catch (err) {
+      // Nothing was sent (the ledger could not take the receipt): the action stays held, ready for another try.
+      if (err instanceof LedgerWriteError) h.status = "open";
+      throw err;
+    }
     return h;
   }
 
