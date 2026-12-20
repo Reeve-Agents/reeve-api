@@ -50,7 +50,7 @@ function generic(s = store()) {
   return { op, operator, calls, s };
 }
 
-const sends = (calls: { tool: string }[]) => calls.filter((c) => c.tool !== "LOG");
+const sends = <T extends { tool: string }>(calls: T[]) => calls.filter((c) => c.tool !== "LOG");
 const key = (c: { tool: string; args: Record<string, unknown> }) => `${c.tool}:${String(c.args.chat_id ?? c.args.recipient_email ?? "")}`;
 
 describe("write-ahead: a send waits for its receipt (gate 11, BL-018)", () => {
