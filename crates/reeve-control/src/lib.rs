@@ -6,3 +6,5 @@ pub mod held_inbox;
 pub mod approval_hold;
 pub mod limits;
 pub mod p2_defs;
+
+pub mod recipe_steps;
