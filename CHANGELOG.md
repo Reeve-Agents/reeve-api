@@ -5,6 +5,7 @@ All notable changes to reeve-api. Format: [Keep a Changelog](https://keepachange
 ## [Unreleased]
 
 ### Added
+- New ledger kind `lifecycle` (schedule start or skip, validator pass or fail, outbox stage or undo) in `packages/receipts` and `crates/reeve-receipts`, with parity vectors and a regenerated 20-entry fixture (T-VF-850).
 - First Rust crate, `crates/reeve-receipts`: the receipt ledger with the same canonical JSON and SHA-256 chain as `packages/receipts`, a write-ahead append that sends 0 times when the write fails, and a `verify-ledger` command. A 20-receipt chain built by Rust passes the Rust and TypeScript verifiers; CI now runs `cargo test` (T-VF-851, T-VF-852; T-VF-850 started). The TypeScript ledger stays the reference.
 - Documentation hub under `docs/` (summary, business rules BR-001 to BR-030, architecture and ADRs, module cards, data, AI, runbooks, status).
 - `CLAUDE.md` and `AGENTS.md` with the working rules.

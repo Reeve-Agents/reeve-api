@@ -99,7 +99,8 @@ export type LedgerEntry =
   | ({ kind: "anchor"; seq: number; prev: string; entry_hash: string } & AnchorBody)
   | { kind: "approval"; seq: number; at: string; rulebook_id: string; receipt_hash: string; credential_id: string; prev: string; entry_hash: string }
   | ({ kind: "operation"; seq: number; prev: string; entry_hash: string } & OperationBody)
-  | ({ kind: "decision"; seq: number; prev: string; entry_hash: string } & DecisionBody);
+  | ({ kind: "decision"; seq: number; prev: string; entry_hash: string } & DecisionBody)
+  | ({ kind: "lifecycle"; seq: number; prev: string; entry_hash: string } & LifecycleBody);
 
 /**
  * One agent turn traced in Meko. `trace_hash` commits to what Meko stores for that turn (input,
@@ -167,12 +168,28 @@ export interface OperationBody {
   receipt_hash: string;
 }
 
+/**
+ * A step of a run that is not a rail action: a schedule starting or being skipped, a validator check, the outbox
+ * holding a message or taking it back. Rail actions stay `operation` events. Nothing here may carry personal data:
+ * `reason` is a short code ("paused", "quiet_hours", "duplicate"), never free text.
+ */
+export interface LifecycleBody {
+  at: string;
+  run_id: string;
+  event: "schedule_started" | "schedule_skipped" | "validator_passed" | "validator_failed" | "outbox_staged" | "outbox_undone";
+  operation_id?: string;
+  /** Short code, for example "paused", "quiet_hours" or "duplicate". Never free text. */
+  reason?: string;
+  receipt_hash?: string;
+}
+
 export type LedgerBody =
   | { kind: "receipt"; at: string; receipt_hash: string; run_id: string; verdict: string }
   | ({ kind: "anchor" } & AnchorBody)
   | { kind: "approval"; at: string; rulebook_id: string; receipt_hash: string; credential_id: string }
   | ({ kind: "operation" } & OperationBody)
-  | ({ kind: "decision" } & DecisionBody);
+  | ({ kind: "decision" } & DecisionBody)
+  | ({ kind: "lifecycle" } & LifecycleBody);
 
 /**
  * Append-only, hash-chained local ledger (the track record).

@@ -68,6 +68,21 @@ fn bodies() -> Vec<Body> {
             explorer: full.then(|| "https://explorer.example/tx".into()),
         })
     };
+    let life = |n: usize,
+                event: LifecycleEvent,
+                operation_id: Option<&str>,
+                reason: Option<&str>,
+                receipt_hash: Option<String>| {
+        Body::Lifecycle(LifecycleBody {
+            at: at(n),
+            run_id: format!("run-{n:03}"),
+            event,
+            operation_id: operation_id.map(String::from),
+            reason: reason.map(String::from),
+            receipt_hash,
+        })
+    };
+    use LifecycleEvent::*;
     vec![
         Body::Receipt {
             at: at(0),
@@ -106,36 +121,29 @@ fn bodies() -> Vec<Body> {
             r#ref: Some("Bill \"March\" caf\u{e9} \u{1f600}".into()),
             ..op(11, Blocked)
         }),
-        Body::Receipt {
-            at: at(12),
-            receipt_hash: hash(12),
-            run_id: "run-012".into(),
-            verdict: "fail".into(),
-        },
+        life(12, ScheduleStarted, None, None, None),
         Body::Operation(OperationBody {
             channel: Some("whatsapp_link".into()),
             ..op(13, MessagePrepared)
         }),
-        Body::Operation(OperationBody {
-            channel: Some("whatsapp_link".into()),
-            ..op(14, MessageSentByOwner)
-        }),
-        Body::Operation(op(15, ReplyReceived)),
-        Body::Operation(OperationBody {
-            amount: Some(250_000),
-            ..op(16, RefundIssued)
-        }),
-        Body::Operation(OperationBody {
-            amount: Some(50_000),
-            ..op(17, CreditKept)
-        }),
+        life(14, ValidatorPassed, None, None, Some(hash(14))),
+        life(15, ValidatorFailed, None, Some("amount_mismatch"), None),
+        life(
+            16,
+            ScheduleSkipped,
+            Some("op-008"),
+            Some("quiet_hours"),
+            None,
+        ),
+        life(17, OutboxStaged, Some("op-008"), None, Some(hash(17))),
         Body::Operation(op(18, RulesUpgraded)),
-        Body::Receipt {
-            at: at(19),
-            receipt_hash: hash(19),
-            run_id: "run-019".into(),
-            verdict: "pass".into(),
-        },
+        life(
+            19,
+            OutboxUndone,
+            Some("op-009"),
+            Some("duplicate"),
+            Some(hash(19)),
+        ),
     ]
 }
 
@@ -230,7 +238,7 @@ fn changing_any_field_of_any_entry_breaks_the_chain_at_that_entry() {
         );
         cases += 1;
     }
-    assert!(cases > 400, "only {cases} cases ran");
+    assert!(cases > 300, "only {cases} cases ran");
 }
 
 #[test]

@@ -31,11 +31,12 @@ Shared fixtures are in `docs/06-design/rnd/fixtures/`: `canonical-vectors.json` 
 5. **No continuity check.** TypeScript does not check that seq counts up, and cannot see a cut-off tail. Rust copies this on purpose (a test shows it). A published anchor or an off-box copy covers the tail.
 6. **Durability.** TypeScript `append` returns before a remote store is durable (`durable()` waits). In Rust `Store::write` returns `Ok` only when durable, so `append` is the write-ahead point.
 7. **File text.** Rust writes each line with sorted keys. TypeScript writes insertion order. Both hash the same, because the hash uses the canonical form.
-8. **Lifecycle kinds.** The TypeScript schema has no kind for schedule start/skip, validator check, or outbox stage/undo. `src/body.rs` marks them `[AWAITING DECISION]` instead of inventing names (T-VF-850 stays open).
+8. **Lifecycle kinds.** The TypeScript schema had no kind for schedule start/skip, validator check, or outbox stage/undo. Decision (orchestrator): one new kind `lifecycle` with an `event` name (`schedule_started`, `schedule_skipped`, `validator_passed`, `validator_failed`, `outbox_staged`, `outbox_undone`), added to TypeScript first and mirrored in `src/body.rs`. Lifecycle entries are not Merkle leaves; only receipts and decisions are. Rail actions stay `operation` events.
+9. **Tail truncation.** See note 5. A cut-off tail needs a published anchor or an off-box copy (backlog T-VF-853).
 
 ## Not done yet
 
 - T-VF-850: the INC-1 scenario run and the privacy-leak suite.
-- T-VF-851: the P2 pause card. The library returns the error; showing the card is the caller's job.
+- T-VF-851: the P2 pause card. The library returns the error; showing the card is left for the app increment.
 - T-VF-852: the 10-fixture Auditor parity suite (one 20-entry chain and the canonical vectors exist).
 - One writer per ledger file is assumed; there is no file lock.

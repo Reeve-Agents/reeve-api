@@ -71,7 +71,7 @@ describe("20-entry chain built by Rust", () => {
       expect(ledgerOf(added).verify(), `added a field to entry ${i}`).toBe(i);
       cases += 1;
     });
-    expect(cases).toBeGreaterThan(400);
+    expect(cases).toBeGreaterThan(300);
   });
 
   it("is found broken at the first of any two entries that are swapped", () => {

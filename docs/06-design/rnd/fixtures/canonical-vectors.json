@@ -109,5 +109,76 @@
    "f": false
   },
   "canonical": "{\"f\":false,\"n\":null,\"t\":true}"
+ },
+ {
+  "name": "lifecycle schedule_started",
+  "input": {
+   "kind": "lifecycle",
+   "at": "2026-12-01T09:00:00.000Z",
+   "run_id": "run-001",
+   "event": "schedule_started"
+  },
+  "canonical": "{\"at\":\"2026-12-01T09:00:00.000Z\",\"event\":\"schedule_started\",\"kind\":\"lifecycle\",\"run_id\":\"run-001\"}"
+ },
+ {
+  "name": "lifecycle schedule_skipped",
+  "input": {
+   "kind": "lifecycle",
+   "at": "2026-12-01T22:30:00.000Z",
+   "run_id": "run-001",
+   "event": "schedule_skipped",
+   "operation_id": "op-008",
+   "reason": "quiet_hours"
+  },
+  "canonical": "{\"at\":\"2026-12-01T22:30:00.000Z\",\"event\":\"schedule_skipped\",\"kind\":\"lifecycle\",\"operation_id\":\"op-008\",\"reason\":\"quiet_hours\",\"run_id\":\"run-001\"}"
+ },
+ {
+  "name": "lifecycle validator_passed",
+  "input": {
+   "kind": "lifecycle",
+   "at": "2026-12-01T09:00:02.000Z",
+   "run_id": "run-001",
+   "event": "validator_passed",
+   "operation_id": "op-001",
+   "receipt_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "canonical": "{\"at\":\"2026-12-01T09:00:02.000Z\",\"event\":\"validator_passed\",\"kind\":\"lifecycle\",\"operation_id\":\"op-001\",\"receipt_hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"run_id\":\"run-001\"}"
+ },
+ {
+  "name": "lifecycle validator_failed",
+  "input": {
+   "kind": "lifecycle",
+   "at": "2026-12-01T09:00:03.000Z",
+   "run_id": "run-001",
+   "event": "validator_failed",
+   "operation_id": "op-002",
+   "reason": "amount_mismatch"
+  },
+  "canonical": "{\"at\":\"2026-12-01T09:00:03.000Z\",\"event\":\"validator_failed\",\"kind\":\"lifecycle\",\"operation_id\":\"op-002\",\"reason\":\"amount_mismatch\",\"run_id\":\"run-001\"}"
+ },
+ {
+  "name": "lifecycle outbox_staged",
+  "input": {
+   "kind": "lifecycle",
+   "at": "2026-12-01T09:00:04.000Z",
+   "run_id": "run-001",
+   "event": "outbox_staged",
+   "operation_id": "op-003",
+   "receipt_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  },
+  "canonical": "{\"at\":\"2026-12-01T09:00:04.000Z\",\"event\":\"outbox_staged\",\"kind\":\"lifecycle\",\"operation_id\":\"op-003\",\"receipt_hash\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"run_id\":\"run-001\"}"
+ },
+ {
+  "name": "lifecycle outbox_undone",
+  "input": {
+   "kind": "lifecycle",
+   "at": "2026-12-01T09:05:00.000Z",
+   "run_id": "run-001",
+   "event": "outbox_undone",
+   "operation_id": "op-003",
+   "reason": "duplicate",
+   "receipt_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  },
+  "canonical": "{\"at\":\"2026-12-01T09:05:00.000Z\",\"event\":\"outbox_undone\",\"kind\":\"lifecycle\",\"operation_id\":\"op-003\",\"reason\":\"duplicate\",\"receipt_hash\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"run_id\":\"run-001\"}"
  }
 ]

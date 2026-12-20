@@ -5,9 +5,8 @@
 //! `undefined`, so both sides hash the same bytes. Amounts and counts are whole numbers.
 //!
 //! The INC-1 lifecycle events map onto these kinds: audit verdict is `receipt`, passkey approval is
-//! `approval`, mock send and failure are `operation` events. [AWAITING DECISION: kinds for schedule
-//! start or skip, validator check, and outbox stage or undo. The TypeScript schema has none yet, and
-//! this crate must not invent one before it does.]
+//! `approval`, mock send and failure are `operation` events, and the steps that are not rail actions
+//! (schedule start or skip, validator check, outbox stage or undo) are `lifecycle` events.
 
 use serde::{Deserialize, Serialize};
 
@@ -34,6 +33,35 @@ pub enum Body {
     Operation(OperationBody),
     /// One traced agent turn.
     Decision(DecisionBody),
+    /// A step of a run that is not a rail action.
+    Lifecycle(LifecycleBody),
+}
+
+/// Mirrors `LifecycleBody` in TypeScript. `reason` is a short code ("paused", "quiet_hours",
+/// "duplicate"), never free text and never personal data.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LifecycleBody {
+    pub at: String,
+    pub run_id: String,
+    pub event: LifecycleEvent,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub operation_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub receipt_hash: Option<String>,
+}
+
+/// Same names as the `event` union in TypeScript `LifecycleBody`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LifecycleEvent {
+    ScheduleStarted,
+    ScheduleSkipped,
+    ValidatorPassed,
+    ValidatorFailed,
+    OutboxStaged,
+    OutboxUndone,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
