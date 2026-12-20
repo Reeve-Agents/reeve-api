@@ -58,7 +58,7 @@ Defined at `apps/api/src/store.ts:86`.
 
 ## Limits
 
-- **Single replica only.** Each workspace is held in memory after its first load (`apps/api/src/pg.ts:19`). Two API processes would each hold their own copy and overwrite each other. Tracked with the tick issue as [BL-004](../status/backlog.md).
+- **Single replica only.** Each workspace is held in memory after its first load (`apps/api/src/pg.ts:19`). Two API processes would each hold their own copy and overwrite each other. Tracked with the tick issue as [BL-004](../status/backlog.md), parked: deploy with exactly one replica.
 - No personal data beyond what the owner enters. Tenant names are replaced before text leaves Reeve (BR-014 in [business rules](../01-business/business-rules.md)).
 
 ## Related
