@@ -22,9 +22,11 @@ pub mod p2_defs;
 pub mod proof_badge;
 
 pub mod recipe_steps;
-pub mod role;
 pub mod recipe_view;
+pub mod role;
 pub mod run_start;
 pub mod schedule;
 pub mod send_record;
 pub mod version_summary;
+
+pub mod status_view;
