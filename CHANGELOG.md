@@ -6,6 +6,7 @@ All notable changes to reeve-api. Format: [Keep a Changelog](https://keepachange
 
 ### Added
 - Auditor parity suite: 10 fixture chains (119 entries, five built by Rust and five by TypeScript) that both ledgers rebuild byte for byte, verify, and break the same way under any field change or swap (T-VF-852). T-VF-850, T-VF-851 and T-VF-852 are now at AUDIT.
+- New crate `crates/reeve-verify` (INC-1a W1-S1): outside text is tagged as untrusted and sentences that give orders are removed (planted injection suite, 14 of 14); the Auditor payload check rejects any Builder note or reasoning field at any depth; real names, phones and units become stable aliases before a model call, the real name returns only to its own recipient, and an egress canary blocks any leak (10 planted values across 20 prompts, 20 of 20 blocked). Plain code, no model call (T-VF-800, T-VF-802, T-VF-817).
 - INC-1 scenario run in `crates/reeve-receipts`: a mock run of invoice reminders writes a receipt for every step with aliases only, stops sending when the ledger fails, and is verified by both the Rust and TypeScript ledgers from one fixture (T-VF-850, T-VF-851).
 - Privacy gate in `crates/reeve-receipts`: a receipt that holds a real name, email, phone, ID or card number is refused before it is stored or sent; a test plants 10 such strings and catches 10 of 10 (T-VF-850).
 - New ledger kind `lifecycle` (schedule start or skip, validator pass or fail, outbox stage or undo) in `packages/receipts` and `crates/reeve-receipts`, with parity vectors and a regenerated 20-entry fixture (T-VF-850).
