@@ -137,6 +137,9 @@ pub struct OperationBody {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub channel: Option<String>,
     pub receipt_hash: String,
+    /// Approved recipe version for a blocked message, when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recipe_version_hash: Option<String>,
 }
 
 /// Same names as the `event` union in TypeScript `OperationBody`.

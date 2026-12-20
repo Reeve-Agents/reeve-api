@@ -12,6 +12,7 @@ pub mod dispatch;
 pub mod health;
 pub mod held_inbox;
 pub mod history;
+pub mod intake;
 pub mod keep_simple;
 pub mod limits;
 pub mod outbox;
@@ -20,6 +21,7 @@ pub mod p2_defs;
 pub mod proof_badge;
 
 pub mod recipe_steps;
+pub mod recipe_view;
 pub mod run_start;
 pub mod schedule;
 pub mod send_record;

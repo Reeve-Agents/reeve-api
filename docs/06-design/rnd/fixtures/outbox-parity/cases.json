@@ -1,0 +1,1110 @@
+{
+  "schema": 1,
+  "about": "One shared list of outbox undo and crash cases. Run by packages/crew/test/outbox-parity.test.ts (TypeScript) and crates/reeve-control/tests/outbox_parity.rs (Rust). Both must give the same item statuses, send counts, refusal reasons and receipt counts for every step. All values are invented; clocks are fixed offsets in seconds from a fake start.",
+  "undo_window_s": 600,
+  "vocabulary": {
+    "levels": [
+      "do",
+      "do_and_report",
+      "ask_if_unusual",
+      "ask"
+    ],
+    "statuses": [
+      "staged",
+      "in_flight",
+      "sent",
+      "failed",
+      "unknown",
+      "undone"
+    ],
+    "connector": [
+      "accept",
+      "not_delivered",
+      "crash"
+    ],
+    "ops": [
+      "stage",
+      "undo",
+      "flush",
+      "restart"
+    ],
+    "verdicts": [
+      "undone",
+      "refused:missing",
+      "refused:already_undone",
+      "refused:too_late"
+    ],
+    "receipts": [
+      "staged",
+      "sent",
+      "undone",
+      "failed",
+      "unknown"
+    ]
+  },
+  "not_covered": "Rust-only paths (no clock, ledger without the staged receipt, receipt write failure, retry of a refused send up to 3 tries, the owner card text) stay in the Rust tests; TypeScript has no counterpart yet.",
+  "cases": [
+    {
+      "id": "undo-at-0959",
+      "title": "Undo 1 second before the window closes cancels it for real; nothing is ever sent",
+      "level": "do",
+      "steps": [
+        {
+          "op": "stage",
+          "item": "K01",
+          "at_s": 0
+        },
+        {
+          "op": "undo",
+          "item": "K01",
+          "at_s": 599,
+          "expect": {
+            "verdict": "undone",
+            "level_after": "do_and_report",
+            "statuses": {
+              "K01": "undone"
+            }
+          }
+        },
+        {
+          "op": "flush",
+          "at_s": 1800,
+          "connector": "accept",
+          "expect": {
+            "statuses": {
+              "K01": "undone"
+            },
+            "calls": 0
+          }
+        }
+      ],
+      "final": {
+        "statuses": {
+          "K01": "undone"
+        },
+        "calls": {
+          "K01": 0
+        },
+        "receipts": {
+          "staged": 1,
+          "sent": 0,
+          "undone": 1,
+          "failed": 0,
+          "unknown": 0
+        },
+        "chain_ok": true
+      }
+    },
+    {
+      "id": "undo-exactly-at-due",
+      "title": "Undo exactly at the due time is already too late; the message then goes out once",
+      "level": "do",
+      "steps": [
+        {
+          "op": "stage",
+          "item": "K01",
+          "at_s": 0
+        },
+        {
+          "op": "undo",
+          "item": "K01",
+          "at_s": 600,
+          "expect": {
+            "verdict": "refused:too_late",
+            "message_id": "Sudah terkirim, tidak bisa dibatalkan.",
+            "statuses": {
+              "K01": "staged"
+            }
+          }
+        },
+        {
+          "op": "flush",
+          "at_s": 600,
+          "connector": "accept",
+          "expect": {
+            "statuses": {
+              "K01": "sent"
+            },
+            "calls": 1
+          }
+        }
+      ],
+      "final": {
+        "statuses": {
+          "K01": "sent"
+        },
+        "calls": {
+          "K01": 1
+        },
+        "receipts": {
+          "staged": 1,
+          "sent": 1,
+          "undone": 0,
+          "failed": 0,
+          "unknown": 0
+        },
+        "chain_ok": true
+      }
+    },
+    {
+      "id": "undo-at-1001",
+      "title": "Undo at 10:01 is refused in plain words; the message goes out once",
+      "level": "do",
+      "steps": [
+        {
+          "op": "stage",
+          "item": "K01",
+          "at_s": 0
+        },
+        {
+          "op": "undo",
+          "item": "K01",
+          "at_s": 601,
+          "expect": {
+            "verdict": "refused:too_late",
+            "message_id": "Sudah terkirim, tidak bisa dibatalkan.",
+            "statuses": {
+              "K01": "staged"
+            }
+          }
+        },
+        {
+          "op": "flush",
+          "at_s": 660,
+          "connector": "accept",
+          "expect": {
+            "statuses": {
+              "K01": "sent"
+            },
+            "calls": 1
+          }
+        },
+        {
+          "op": "flush",
+          "at_s": 720,
+          "connector": "accept",
+          "expect": {
+            "statuses": {
+              "K01": "sent"
+            },
+            "calls": 1
+          }
+        }
+      ],
+      "final": {
+        "statuses": {
+          "K01": "sent"
+        },
+        "calls": {
+          "K01": 1
+        },
+        "receipts": {
+          "staged": 1,
+          "sent": 1,
+          "undone": 0,
+          "failed": 0,
+          "unknown": 0
+        },
+        "chain_ok": true
+      }
+    },
+    {
+      "id": "undo-after-sent",
+      "title": "Undo after the message went out is refused",
+      "level": "do",
+      "steps": [
+        {
+          "op": "stage",
+          "item": "K01",
+          "at_s": 0
+        },
+        {
+          "op": "flush",
+          "at_s": 660,
+          "connector": "accept",
+          "expect": {
+            "statuses": {
+              "K01": "sent"
+            },
+            "calls": 1
+          }
+        },
+        {
+          "op": "undo",
+          "item": "K01",
+          "at_s": 780,
+          "expect": {
+            "verdict": "refused:too_late",
+            "message_id": "Sudah terkirim, tidak bisa dibatalkan.",
+            "statuses": {
+              "K01": "sent"
+            }
+          }
+        }
+      ],
+      "final": {
+        "statuses": {
+          "K01": "sent"
+        },
+        "calls": {
+          "K01": 1
+        },
+        "receipts": {
+          "staged": 1,
+          "sent": 1,
+          "undone": 0,
+          "failed": 0,
+          "unknown": 0
+        },
+        "chain_ok": true
+      }
+    },
+    {
+      "id": "undo-twice",
+      "title": "A second undo is refused and the level does not drop twice; after the window 'already cancelled' still wins",
+      "level": "do",
+      "steps": [
+        {
+          "op": "stage",
+          "item": "K01",
+          "at_s": 0
+        },
+        {
+          "op": "undo",
+          "item": "K01",
+          "at_s": 10,
+          "expect": {
+            "verdict": "undone",
+            "level_after": "do_and_report",
+            "statuses": {
+              "K01": "undone"
+            }
+          }
+        },
+        {
+          "op": "undo",
+          "item": "K01",
+          "at_s": 11,
+          "expect": {
+            "verdict": "refused:already_undone",
+            "message_id": "Sudah dibatalkan.",
+            "statuses": {
+              "K01": "undone"
+            }
+          }
+        },
+        {
+          "op": "undo",
+          "item": "K01",
+          "at_s": 660,
+          "expect": {
+            "verdict": "refused:already_undone",
+            "message_id": "Sudah dibatalkan.",
+            "statuses": {
+              "K01": "undone"
+            }
+          }
+        }
+      ],
+      "final": {
+        "statuses": {
+          "K01": "undone"
+        },
+        "calls": {
+          "K01": 0
+        },
+        "receipts": {
+          "staged": 1,
+          "sent": 0,
+          "undone": 1,
+          "failed": 0,
+          "unknown": 0
+        },
+        "chain_ok": true
+      }
+    },
+    {
+      "id": "undo-unknown-item",
+      "title": "Undo of an item that was never queued is refused as not found",
+      "level": "do",
+      "steps": [
+        {
+          "op": "stage",
+          "item": "K01",
+          "at_s": 0
+        },
+        {
+          "op": "undo",
+          "item": "K99",
+          "at_s": 5,
+          "expect": {
+            "verdict": "refused:missing",
+            "message_id": "Item ini tidak ditemukan.",
+            "statuses": {
+              "K01": "staged"
+            }
+          }
+        }
+      ],
+      "final": {
+        "statuses": {
+          "K01": "staged"
+        },
+        "calls": {
+          "K01": 0
+        },
+        "receipts": {
+          "staged": 1,
+          "sent": 0,
+          "undone": 0,
+          "failed": 0,
+          "unknown": 0
+        },
+        "chain_ok": true
+      }
+    },
+    {
+      "id": "level-drop-from-do",
+      "title": "Undo drops the class from do to do_and_report",
+      "level": "do",
+      "steps": [
+        {
+          "op": "stage",
+          "item": "K01",
+          "at_s": 0
+        },
+        {
+          "op": "undo",
+          "item": "K01",
+          "at_s": 1,
+          "expect": {
+            "verdict": "undone",
+            "level_after": "do_and_report",
+            "statuses": {
+              "K01": "undone"
+            }
+          }
+        }
+      ],
+      "final": {
+        "statuses": {
+          "K01": "undone"
+        },
+        "calls": {
+          "K01": 0
+        },
+        "receipts": {
+          "staged": 1,
+          "sent": 0,
+          "undone": 1,
+          "failed": 0,
+          "unknown": 0
+        },
+        "chain_ok": true
+      }
+    },
+    {
+      "id": "level-drop-from-do_and_report",
+      "title": "Undo drops the class from do_and_report to ask_if_unusual",
+      "level": "do_and_report",
+      "steps": [
+        {
+          "op": "stage",
+          "item": "K01",
+          "at_s": 0
+        },
+        {
+          "op": "undo",
+          "item": "K01",
+          "at_s": 1,
+          "expect": {
+            "verdict": "undone",
+            "level_after": "ask_if_unusual",
+            "statuses": {
+              "K01": "undone"
+            }
+          }
+        }
+      ],
+      "final": {
+        "statuses": {
+          "K01": "undone"
+        },
+        "calls": {
+          "K01": 0
+        },
+        "receipts": {
+          "staged": 1,
+          "sent": 0,
+          "undone": 1,
+          "failed": 0,
+          "unknown": 0
+        },
+        "chain_ok": true
+      }
+    },
+    {
+      "id": "level-drop-from-ask_if_unusual",
+      "title": "Undo drops the class from ask_if_unusual to ask",
+      "level": "ask_if_unusual",
+      "steps": [
+        {
+          "op": "stage",
+          "item": "K01",
+          "at_s": 0
+        },
+        {
+          "op": "undo",
+          "item": "K01",
+          "at_s": 1,
+          "expect": {
+            "verdict": "undone",
+            "level_after": "ask",
+            "statuses": {
+              "K01": "undone"
+            }
+          }
+        }
+      ],
+      "final": {
+        "statuses": {
+          "K01": "undone"
+        },
+        "calls": {
+          "K01": 0
+        },
+        "receipts": {
+          "staged": 1,
+          "sent": 0,
+          "undone": 1,
+          "failed": 0,
+          "unknown": 0
+        },
+        "chain_ok": true
+      }
+    },
+    {
+      "id": "level-drop-from-ask",
+      "title": "Undo drops the class from ask to ask",
+      "level": "ask",
+      "steps": [
+        {
+          "op": "stage",
+          "item": "K01",
+          "at_s": 0
+        },
+        {
+          "op": "undo",
+          "item": "K01",
+          "at_s": 1,
+          "expect": {
+            "verdict": "undone",
+            "level_after": "ask",
+            "statuses": {
+              "K01": "undone"
+            }
+          }
+        }
+      ],
+      "final": {
+        "statuses": {
+          "K01": "undone"
+        },
+        "calls": {
+          "K01": 0
+        },
+        "receipts": {
+          "staged": 1,
+          "sent": 0,
+          "undone": 1,
+          "failed": 0,
+          "unknown": 0
+        },
+        "chain_ok": true
+      }
+    },
+    {
+      "id": "undo-one-of-two",
+      "title": "Undoing one message leaves the other alone; only the other goes out",
+      "level": "do",
+      "steps": [
+        {
+          "op": "stage",
+          "item": "K01",
+          "at_s": 0
+        },
+        {
+          "op": "stage",
+          "item": "K02",
+          "at_s": 0
+        },
+        {
+          "op": "undo",
+          "item": "K01",
+          "at_s": 5,
+          "expect": {
+            "verdict": "undone",
+            "level_after": "do_and_report",
+            "statuses": {
+              "K01": "undone",
+              "K02": "staged"
+            }
+          }
+        },
+        {
+          "op": "flush",
+          "at_s": 600,
+          "connector": "accept",
+          "expect": {
+            "statuses": {
+              "K01": "undone",
+              "K02": "sent"
+            },
+            "calls": 1
+          }
+        }
+      ],
+      "final": {
+        "statuses": {
+          "K01": "undone",
+          "K02": "sent"
+        },
+        "calls": {
+          "K01": 0,
+          "K02": 1
+        },
+        "receipts": {
+          "staged": 2,
+          "sent": 1,
+          "undone": 1,
+          "failed": 0,
+          "unknown": 0
+        },
+        "chain_ok": true
+      }
+    },
+    {
+      "id": "not-due-yet",
+      "title": "Nothing goes out before the window ends",
+      "level": "do",
+      "steps": [
+        {
+          "op": "stage",
+          "item": "K01",
+          "at_s": 0
+        },
+        {
+          "op": "flush",
+          "at_s": 599,
+          "connector": "accept",
+          "expect": {
+            "statuses": {
+              "K01": "staged"
+            },
+            "calls": 0
+          }
+        },
+        {
+          "op": "flush",
+          "at_s": 600,
+          "connector": "accept",
+          "expect": {
+            "statuses": {
+              "K01": "sent"
+            },
+            "calls": 1
+          }
+        }
+      ],
+      "final": {
+        "statuses": {
+          "K01": "sent"
+        },
+        "calls": {
+          "K01": 1
+        },
+        "receipts": {
+          "staged": 1,
+          "sent": 1,
+          "undone": 0,
+          "failed": 0,
+          "unknown": 0
+        },
+        "chain_ok": true
+      }
+    },
+    {
+      "id": "flush-twice-sends-once",
+      "title": "A second sweep never sends the same message again",
+      "level": "do",
+      "steps": [
+        {
+          "op": "stage",
+          "item": "K01",
+          "at_s": 0
+        },
+        {
+          "op": "flush",
+          "at_s": 600,
+          "connector": "accept",
+          "expect": {
+            "statuses": {
+              "K01": "sent"
+            },
+            "calls": 1
+          }
+        },
+        {
+          "op": "flush",
+          "at_s": 1200,
+          "connector": "accept",
+          "expect": {
+            "statuses": {
+              "K01": "sent"
+            },
+            "calls": 1
+          }
+        },
+        {
+          "op": "flush",
+          "at_s": 9000,
+          "connector": "accept",
+          "expect": {
+            "statuses": {
+              "K01": "sent"
+            },
+            "calls": 1
+          }
+        }
+      ],
+      "final": {
+        "statuses": {
+          "K01": "sent"
+        },
+        "calls": {
+          "K01": 1
+        },
+        "receipts": {
+          "staged": 1,
+          "sent": 1,
+          "undone": 0,
+          "failed": 0,
+          "unknown": 0
+        },
+        "chain_ok": true
+      }
+    },
+    {
+      "id": "not-delivered",
+      "title": "A refused send is recorded as failed, not as a clean run (one sweep; retries are Rust-only)",
+      "level": "do",
+      "steps": [
+        {
+          "op": "stage",
+          "item": "K01",
+          "at_s": 0
+        },
+        {
+          "op": "flush",
+          "at_s": 600,
+          "connector": "not_delivered",
+          "expect": {
+            "statuses": {
+              "K01": "failed"
+            },
+            "calls": 1
+          }
+        },
+        {
+          "op": "undo",
+          "item": "K01",
+          "at_s": 700,
+          "expect": {
+            "verdict": "refused:too_late",
+            "message_id": "Sudah terkirim, tidak bisa dibatalkan.",
+            "statuses": {
+              "K01": "failed"
+            }
+          }
+        }
+      ],
+      "final": {
+        "statuses": {
+          "K01": "failed"
+        },
+        "calls": {
+          "K01": 1
+        },
+        "receipts": {
+          "staged": 1,
+          "sent": 0,
+          "undone": 0,
+          "failed": 1,
+          "unknown": 0
+        },
+        "chain_ok": true
+      }
+    },
+    {
+      "id": "crash-mid-send",
+      "title": "The program stops in the middle of a send: after restart the message is unknown and is never sent again",
+      "level": "do",
+      "steps": [
+        {
+          "op": "stage",
+          "item": "K01",
+          "at_s": 0
+        },
+        {
+          "op": "flush",
+          "at_s": 600,
+          "connector": "crash",
+          "expect": {
+            "crashed": true,
+            "persisted": {
+              "K01": "in_flight"
+            },
+            "calls": 1
+          }
+        },
+        {
+          "op": "restart",
+          "at_s": 660,
+          "expect": {
+            "statuses": {
+              "K01": "unknown"
+            }
+          }
+        },
+        {
+          "op": "flush",
+          "at_s": 1260,
+          "connector": "accept",
+          "expect": {
+            "statuses": {
+              "K01": "unknown"
+            },
+            "calls": 1
+          }
+        },
+        {
+          "op": "flush",
+          "at_s": 1860,
+          "connector": "accept",
+          "expect": {
+            "statuses": {
+              "K01": "unknown"
+            },
+            "calls": 1
+          }
+        },
+        {
+          "op": "restart",
+          "at_s": 9000,
+          "expect": {
+            "statuses": {
+              "K01": "unknown"
+            }
+          }
+        },
+        {
+          "op": "flush",
+          "at_s": 9600,
+          "connector": "accept",
+          "expect": {
+            "statuses": {
+              "K01": "unknown"
+            },
+            "calls": 1
+          }
+        },
+        {
+          "op": "undo",
+          "item": "K01",
+          "at_s": 9700,
+          "expect": {
+            "verdict": "refused:too_late",
+            "message_id": "Sudah terkirim, tidak bisa dibatalkan.",
+            "statuses": {
+              "K01": "unknown"
+            }
+          }
+        }
+      ],
+      "final": {
+        "statuses": {
+          "K01": "unknown"
+        },
+        "calls": {
+          "K01": 1
+        },
+        "receipts": {
+          "staged": 1,
+          "sent": 0,
+          "undone": 0,
+          "failed": 0,
+          "unknown": 1
+        },
+        "chain_ok": true
+      }
+    },
+    {
+      "id": "crash-before-send",
+      "title": "A restart before anything started loses nothing: the message still goes out exactly once",
+      "level": "do",
+      "steps": [
+        {
+          "op": "stage",
+          "item": "K01",
+          "at_s": 0
+        },
+        {
+          "op": "restart",
+          "at_s": 100,
+          "expect": {
+            "statuses": {
+              "K01": "staged"
+            }
+          }
+        },
+        {
+          "op": "flush",
+          "at_s": 600,
+          "connector": "accept",
+          "expect": {
+            "statuses": {
+              "K01": "sent"
+            },
+            "calls": 1
+          }
+        },
+        {
+          "op": "restart",
+          "at_s": 700,
+          "expect": {
+            "statuses": {
+              "K01": "sent"
+            }
+          }
+        },
+        {
+          "op": "flush",
+          "at_s": 1300,
+          "connector": "accept",
+          "expect": {
+            "statuses": {
+              "K01": "sent"
+            },
+            "calls": 1
+          }
+        }
+      ],
+      "final": {
+        "statuses": {
+          "K01": "sent"
+        },
+        "calls": {
+          "K01": 1
+        },
+        "receipts": {
+          "staged": 1,
+          "sent": 1,
+          "undone": 0,
+          "failed": 0,
+          "unknown": 0
+        },
+        "chain_ok": true
+      }
+    },
+    {
+      "id": "crash-after-undo",
+      "title": "A restart keeps a cancelled message cancelled",
+      "level": "do",
+      "steps": [
+        {
+          "op": "stage",
+          "item": "K01",
+          "at_s": 0
+        },
+        {
+          "op": "undo",
+          "item": "K01",
+          "at_s": 30,
+          "expect": {
+            "verdict": "undone",
+            "level_after": "do_and_report",
+            "statuses": {
+              "K01": "undone"
+            }
+          }
+        },
+        {
+          "op": "restart",
+          "at_s": 100,
+          "expect": {
+            "statuses": {
+              "K01": "undone"
+            }
+          }
+        },
+        {
+          "op": "flush",
+          "at_s": 900,
+          "connector": "accept",
+          "expect": {
+            "statuses": {
+              "K01": "undone"
+            },
+            "calls": 0
+          }
+        }
+      ],
+      "final": {
+        "statuses": {
+          "K01": "undone"
+        },
+        "calls": {
+          "K01": 0
+        },
+        "receipts": {
+          "staged": 1,
+          "sent": 0,
+          "undone": 1,
+          "failed": 0,
+          "unknown": 0
+        },
+        "chain_ok": true
+      }
+    },
+    {
+      "id": "crash-with-two-waiting",
+      "title": "A crash on the first message does not lose the second: it goes out once after restart",
+      "level": "do",
+      "steps": [
+        {
+          "op": "stage",
+          "item": "K01",
+          "at_s": 0
+        },
+        {
+          "op": "stage",
+          "item": "K02",
+          "at_s": 0
+        },
+        {
+          "op": "flush",
+          "at_s": 600,
+          "connector": "crash",
+          "expect": {
+            "crashed": true,
+            "persisted": {
+              "K01": "in_flight",
+              "K02": "staged"
+            },
+            "calls": 1
+          }
+        },
+        {
+          "op": "restart",
+          "at_s": 660,
+          "expect": {
+            "statuses": {
+              "K01": "unknown",
+              "K02": "staged"
+            }
+          }
+        },
+        {
+          "op": "flush",
+          "at_s": 1260,
+          "connector": "accept",
+          "expect": {
+            "statuses": {
+              "K01": "unknown",
+              "K02": "sent"
+            },
+            "calls": 2
+          }
+        },
+        {
+          "op": "flush",
+          "at_s": 1860,
+          "connector": "accept",
+          "expect": {
+            "statuses": {
+              "K01": "unknown",
+              "K02": "sent"
+            },
+            "calls": 2
+          }
+        }
+      ],
+      "final": {
+        "statuses": {
+          "K01": "unknown",
+          "K02": "sent"
+        },
+        "calls": {
+          "K01": 1,
+          "K02": 1
+        },
+        "receipts": {
+          "staged": 2,
+          "sent": 1,
+          "undone": 0,
+          "failed": 0,
+          "unknown": 1
+        },
+        "chain_ok": true
+      }
+    },
+    {
+      "id": "crash-after-failed",
+      "title": "A restart after a refused send keeps it failed and sends nothing by itself",
+      "level": "do",
+      "steps": [
+        {
+          "op": "stage",
+          "item": "K01",
+          "at_s": 0
+        },
+        {
+          "op": "flush",
+          "at_s": 600,
+          "connector": "not_delivered",
+          "expect": {
+            "statuses": {
+              "K01": "failed"
+            },
+            "calls": 1
+          }
+        },
+        {
+          "op": "restart",
+          "at_s": 700,
+          "expect": {
+            "statuses": {
+              "K01": "failed"
+            }
+          }
+        }
+      ],
+      "final": {
+        "statuses": {
+          "K01": "failed"
+        },
+        "calls": {
+          "K01": 1
+        },
+        "receipts": {
+          "staged": 1,
+          "sent": 0,
+          "undone": 0,
+          "failed": 1,
+          "unknown": 0
+        },
+        "chain_ok": true
+      }
+    }
+  ]
+}
