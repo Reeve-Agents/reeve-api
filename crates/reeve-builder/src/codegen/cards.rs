@@ -74,7 +74,7 @@ pub fn condition_name(p: Predicate) -> &'static str {
     }
 }
 
-fn slug(text: &str) -> String {
+pub(crate) fn slug(text: &str) -> String {
     let mut out = String::new();
     for c in text.trim().to_lowercase().chars() {
         if c.is_ascii_alphanumeric() {
