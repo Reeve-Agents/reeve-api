@@ -129,6 +129,8 @@ fn mismatch<S: Store>(
         verdict: REFUSED_BUNDLE_MISMATCH.to_string(),
         score: None,
         position: Some(AUDITOR_POSITION.to_string()),
+        planted: None,
+        caught: None,
     };
     IntakeError::Mismatch {
         expected: expected.to_string(),

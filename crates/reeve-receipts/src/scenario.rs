@@ -350,6 +350,8 @@ pub fn run_scenario<S: Store>(
         verdict: "pass".into(),
         score: None,
         position: None,
+        planted: None,
+        caught: None,
     };
     r.put(receipt)?;
     report.entries = r.entry_hashes.len();
