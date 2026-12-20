@@ -1,0 +1,398 @@
+//! T-WF-850, T-WF-851: which ticks start a run, and the checks before every run.
+//!
+//! Every value is invented. Times are Unix seconds passed in by the test (fake clock).
+
+use reeve_connectors::{approved_tools, pin_tools};
+use reeve_control::p2_defs::check;
+use reeve_control::run_start::{
+    verify_version, Outcome, PauseFlag, RunStarter, Skip, Tick, WorkflowRecord, WorkflowState,
+};
+use reeve_receipts::{Body, Ledger, LifecycleEvent, MemoryStore, PiiScanner};
+use reeve_verify::plant::sample_recipe;
+use reeve_verify::{Bundle, Draft, Frozen, TestEntry};
+use reeve_workflow::copy::contains_jargon;
+use reeve_workflow::triggers::Trigger;
+use serde_json::json;
+
+const T: u64 = 1_800_000_000;
+
+fn frozen_text(code: &str) -> (String, String) {
+    let bundle = Bundle {
+        recipe: serde_json::to_value(sample_recipe()).unwrap(),
+        code: code.into(),
+        tests: vec![TestEntry {
+            id: "t-a".into(),
+            rule: "Remind from 3 days late".into(),
+            input: json!({"days_late": 4, "paid": false}),
+            expect: json!({"sent": 1}),
+        }],
+        tools: pin_tools(&approved_tools()).unwrap(),
+    };
+    let f = Frozen::freeze(&Draft::new(bundle)).unwrap();
+    (f.to_json(), f.hash().to_string())
+}
+
+fn schedule() -> Trigger {
+    Trigger::Schedule {
+        interval_minutes: 1440,
+        minute_wib: 480,
+    }
+}
+
+fn record(id: &str, state: WorkflowState, trigger: Trigger) -> WorkflowRecord {
+    let (stored_version, approved_hash) = frozen_text("fn remind(items) { /* synthetic */ }");
+    WorkflowRecord {
+        id: id.into(),
+        state,
+        trigger,
+        approved_hash,
+        stored_version,
+    }
+}
+
+fn fixtures() -> Vec<WorkflowRecord> {
+    vec![
+        record("rent-reminders", WorkflowState::Active, schedule()),
+        record("rent-reminders-old", WorkflowState::Retired, schedule()),
+        record("invoice-reminders", WorkflowState::Draft, schedule()),
+        record("reply-to-message", WorkflowState::Active, Trigger::Message),
+    ]
+}
+
+fn ledger() -> Ledger<MemoryStore> {
+    Ledger::open(MemoryStore::default()).unwrap()
+}
+
+fn scanner() -> PiiScanner {
+    PiiScanner::new(["Ani Contoh"])
+}
+
+fn tick(id: &str, n: u64) -> Tick {
+    Tick {
+        workflow_id: id.into(),
+        at: Some(T + n),
+    }
+}
+
+fn events(l: &Ledger<MemoryStore>) -> Vec<(LifecycleEvent, Option<String>)> {
+    l.store()
+        .stored
+        .iter()
+        .filter_map(|e| {
+            serde_json::from_value::<Body>(serde_json::Value::Object(e.fields().clone())).ok()
+        })
+        .filter_map(|b| match b {
+            Body::Lifecycle(l) => Some((l.event, l.reason)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The 5 fixtures of T-WF-850. Returns what is wrong, empty when the matcher is right.
+fn suite(run: impl Fn(&WorkflowRecord, &str) -> bool) -> Vec<&'static str> {
+    // Each case: the record, the id on the tick, and whether a run should start.
+    let recs = fixtures();
+    let cases: [(&WorkflowRecord, &str, bool, &'static str); 5] = [
+        (&recs[0], "rent-reminders", true, "active must start"),
+        (
+            &recs[1],
+            "rent-reminders-old",
+            false,
+            "retired must not start",
+        ),
+        (&recs[2], "invoice-reminders", false, "draft must not start"),
+        (
+            &recs[3],
+            "reply-to-message",
+            false,
+            "non-schedule must not start",
+        ),
+        (&recs[0], "no-such-id", false, "unknown id must not start"),
+    ];
+    cases
+        .iter()
+        .filter(|(rec, id, want, _)| run(rec, id) != *want)
+        .map(|(_, _, _, why)| *why)
+        .collect()
+}
+
+fn real(rec: &WorkflowRecord, id: &str) -> bool {
+    let mut starter = RunStarter::new();
+    let (mut l, s) = (ledger(), scanner());
+    // An unknown id is a tick for an automation the scheduler has never heard of.
+    let list: Vec<WorkflowRecord> = fixtures().into_iter().filter(|r| r.id == rec.id).collect();
+    let list = if id == "no-such-id" { Vec::new() } else { list };
+    let r = starter
+        .tick(&mut l, &s, &list, &tick(id, 0), "rent reminders")
+        .unwrap();
+    matches!(r.outcome, Outcome::Started { .. })
+}
+
+#[test]
+fn five_fixtures_only_the_active_recipe_starts() {
+    assert_eq!(suite(real), Vec::<&str>::new());
+}
+
+#[test]
+fn the_four_others_write_one_parked_or_ignored_receipt_each() {
+    let recs = fixtures();
+    let mut starter = RunStarter::new();
+    let (mut l, s) = (ledger(), scanner());
+    let mut outcomes = Vec::new();
+    for (n, id) in [
+        "rent-reminders",
+        "rent-reminders-old",
+        "invoice-reminders",
+        "reply-to-message",
+        "no-such-id",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let r = starter
+            .tick(&mut l, &s, &recs, &tick(id, n as u64), "rent reminders")
+            .unwrap();
+        assert!(r.card.is_none());
+        outcomes.push(r.outcome);
+    }
+    assert!(matches!(outcomes[0], Outcome::Started { .. }));
+    assert_eq!(outcomes[1], Outcome::Skipped(Skip::Retired));
+    assert_eq!(outcomes[2], Outcome::Skipped(Skip::Draft));
+    assert_eq!(outcomes[3], Outcome::Skipped(Skip::NotSchedule));
+    assert_eq!(outcomes[4], Outcome::Skipped(Skip::Unknown));
+    assert!(Skip::Retired.is_parked() && Skip::Draft.is_parked());
+    assert!(!Skip::NotSchedule.is_parked() && !Skip::Unknown.is_parked());
+    let ev = events(&l);
+    assert_eq!(ev.len(), 5);
+    assert_eq!(ev[0].0, LifecycleEvent::ScheduleStarted);
+    for (e, reason) in &ev[1..] {
+        assert_eq!(*e, LifecycleEvent::ScheduleSkipped);
+        assert!(reason.is_some());
+    }
+}
+
+#[test]
+fn planted_draft_and_retired_matchers_are_caught() {
+    // A matcher that treats a draft as live, and one that treats a retired version as live.
+    let draft_bug = |rec: &WorkflowRecord, id: &str| {
+        real(rec, id) || (id == "invoice-reminders" && rec.state == WorkflowState::Draft)
+    };
+    let retired_bug = |rec: &WorkflowRecord, id: &str| {
+        real(rec, id) || (id == "rent-reminders-old" && rec.state == WorkflowState::Retired)
+    };
+    assert_eq!(suite(draft_bug), vec!["draft must not start"]);
+    assert_eq!(suite(retired_bug), vec!["retired must not start"]);
+}
+
+#[test]
+fn an_unknown_id_is_never_written_into_the_receipt() {
+    let mut starter = RunStarter::new();
+    let (mut l, s) = (ledger(), scanner());
+    let line = l.store().stored.len();
+    assert_eq!(line, 0);
+    starter
+        .tick(&mut l, &s, &fixtures(), &tick("Ani Contoh", 0), "bills")
+        .unwrap();
+    let text: String = l.store().stored[0].line().unwrap();
+    assert!(!text.contains("Ani"));
+}
+
+#[test]
+fn one_changed_byte_starts_nothing_and_raises_one_message() {
+    let mut recs = fixtures();
+    let mut text = recs[0].stored_version.clone().into_bytes();
+    let i = text.iter().position(|b| *b == b'/').unwrap_or(40);
+    text[i] = if text[i] == b'x' { b'y' } else { b'x' };
+    recs[0].stored_version = String::from_utf8(text).unwrap();
+    assert!(verify_version(&recs[0].stored_version, &recs[0].approved_hash).is_err());
+
+    let mut starter = RunStarter::new();
+    let (mut l, s) = (ledger(), scanner());
+    let r = starter
+        .tick(
+            &mut l,
+            &s,
+            &recs,
+            &tick("rent-reminders", 0),
+            "rent reminders",
+        )
+        .unwrap();
+    assert_eq!(r.outcome, Outcome::Skipped(Skip::VersionChanged));
+    let card = r.card.expect("one decision message");
+    assert!(check(&card).is_empty());
+    assert_eq!(card.question, "Resume paused automations?");
+    assert!(card.question.split_whitespace().count() < 20);
+    assert!((2..=4).contains(&card.choices.len()));
+    assert_eq!(card.choices.iter().filter(|c| c.recommended).count(), 1);
+    assert!(!card.explain_first.is_empty() && !card.impact.is_empty());
+    assert!(!card.risk.is_empty() && !card.cost.is_empty());
+    let ev = events(&l);
+    assert_eq!(
+        ev,
+        vec![(
+            LifecycleEvent::ScheduleSkipped,
+            Some("version_changed".into())
+        )]
+    );
+    // The same problem on the next tick: one receipt more, but no second message.
+    let again = starter
+        .tick(
+            &mut l,
+            &s,
+            &recs,
+            &tick("rent-reminders", 60),
+            "rent reminders",
+        )
+        .unwrap();
+    assert!(again.card.is_none());
+    assert_eq!(events(&l).len(), 2);
+}
+
+#[test]
+fn a_swapped_approved_hash_is_refused() {
+    let (text, hash) = frozen_text("fn remind(items) { /* synthetic */ }");
+    let (_, other) = frozen_text("fn remind(items) { /* another */ }");
+    assert!(verify_version(&text, &hash).is_ok());
+    assert!(verify_version(&text, &other).is_err());
+    assert!(verify_version("not a version", &hash).is_err());
+}
+
+#[test]
+fn the_pause_flag_starts_nothing_and_raises_one_message() {
+    let recs = fixtures();
+    let mut starter = RunStarter::new();
+    starter.pause.pause();
+    assert!(starter.pause.is_paused());
+    let (mut l, s) = (ledger(), scanner());
+    let r = starter
+        .tick(
+            &mut l,
+            &s,
+            &recs,
+            &tick("rent-reminders", 0),
+            "rent reminders",
+        )
+        .unwrap();
+    assert_eq!(r.outcome, Outcome::Skipped(Skip::Paused));
+    let card = r.card.expect("one message");
+    assert!(check(&card).is_empty());
+    assert!(contains_jargon(&card.question).is_none());
+    // More ticks while it stays paused: still no run, still one open message.
+    for n in 1..5 {
+        let r = starter
+            .tick(
+                &mut l,
+                &s,
+                &recs,
+                &tick("rent-reminders", n * 60),
+                "rent reminders",
+            )
+            .unwrap();
+        assert!(r.card.is_none());
+    }
+    assert_eq!(starter.open_cards(), vec!["paused"]);
+    assert_eq!(events(&l).len(), 5);
+    assert!(events(&l)
+        .iter()
+        .all(|(e, _)| *e == LifecycleEvent::ScheduleSkipped));
+    // The owner resumes: the next tick runs, because the version still matches.
+    starter.pause.resume();
+    starter.close_card("paused");
+    let r = starter
+        .tick(
+            &mut l,
+            &s,
+            &recs,
+            &tick("rent-reminders", 400),
+            "rent reminders",
+        )
+        .unwrap();
+    assert!(matches!(r.outcome, Outcome::Started { .. }));
+}
+
+#[test]
+fn a_paused_ledger_stops_runs_too() {
+    let recs = fixtures();
+    let mut starter = RunStarter::new();
+    let (mut l, s) = (ledger(), scanner());
+    l.store_mut().fail_writes = true;
+    assert!(starter
+        .tick(&mut l, &s, &recs, &tick("rent-reminders", 0), "bills")
+        .is_err());
+    assert!(l.is_paused());
+    l.store_mut().fail_writes = false;
+    // While the ledger is paused nothing can be recorded, so nothing starts.
+    assert!(starter
+        .tick(&mut l, &s, &recs, &tick("rent-reminders", 1), "bills")
+        .is_err());
+    assert!(events(&l).is_empty());
+}
+
+#[test]
+fn no_clock_decides_nothing_and_writes_nothing() {
+    let recs = fixtures();
+    let mut starter = RunStarter::new();
+    let (mut l, s) = (ledger(), scanner());
+    let t = Tick {
+        workflow_id: "rent-reminders".into(),
+        at: None,
+    };
+    assert!(starter.tick(&mut l, &s, &recs, &t, "bills").is_err());
+    assert!(l.store().stored.is_empty());
+}
+
+#[test]
+fn planted_hash_bypass_and_missing_message_field_are_caught() {
+    // The check: an altered version must be refused, and the message must have every field.
+    fn gate(verify: impl Fn(&str, &str) -> bool, card_ok: bool) -> Vec<&'static str> {
+        let (text, hash) = frozen_text("fn remind(items) { /* synthetic */ }");
+        let altered = text.replacen("synthetic", "synthetiX", 1);
+        let mut bad = Vec::new();
+        if !verify(&text, &hash) {
+            bad.push("the real version was refused");
+        }
+        if verify(&altered, &hash) {
+            bad.push("an altered version was accepted");
+        }
+        if !card_ok {
+            bad.push("the message is missing a field");
+        }
+        bad
+    }
+    let real_verify = |t: &str, h: &str| verify_version(t, h).is_ok();
+    let card = reeve_control::run_start::resume_template("rent reminders", Skip::Paused);
+    assert!(gate(real_verify, check(&card).is_empty()).is_empty());
+    // Planted: a version check that always says yes.
+    assert_eq!(
+        gate(|_, _| true, true),
+        vec!["an altered version was accepted"]
+    );
+    // Planted: a message with its risk line removed.
+    let mut broken = card.clone();
+    broken.risk = String::new();
+    assert_eq!(
+        gate(real_verify, check(&broken).is_empty()),
+        vec!["the message is missing a field"]
+    );
+    let _ = PauseFlag::default();
+}
+
+#[test]
+fn the_same_steps_work_for_other_kinds_of_reminder() {
+    for subject in [
+        "invoice reminders",
+        "subscription renewals",
+        "post schedule",
+    ] {
+        let recs = vec![record("any-due-date", WorkflowState::Active, schedule())];
+        let mut starter = RunStarter::new();
+        starter.pause.pause();
+        let (mut l, s) = (ledger(), scanner());
+        let r = starter
+            .tick(&mut l, &s, &recs, &tick("any-due-date", 0), subject)
+            .unwrap();
+        let card = r.card.unwrap();
+        assert!(check(&card).is_empty());
+        assert!(card.impact.contains(subject));
+    }
+}
