@@ -4,6 +4,7 @@
 //! order the list by business impact. Same text in, same list out. No model is involved:
 //! detection is word matching only, so a gap is never guessed.
 
+pub mod coordinator;
 pub mod rounds;
 
 /// One thing a rule needs before it can be built.
