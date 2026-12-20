@@ -15,7 +15,7 @@ Generated on 2026-12-21 by `npm run design:coverage`. This file is generated: do
 | Business processes, level 2 | 79 | 15 | 64 | 19.0% | 7 | 0 |
 | Business processes, level 3 | 235 | 26 | 209 | 11.1% | 24 | 0 |
 | Business processes, level 4 | 564 | 66 | 498 | 11.7% | 66 | 0 |
-| **All** | 1096 | 325 | 771 | 29.7% | 472 | 10 |
+| **All** | 1096 | 325 | 771 | 29.7% | 473 | 10 |
 
 A task that names several kinds is counted once per kind, so the "Tasks naming them" column does not add up; the last row shows all tasks in the pack. A process counts when a task names it, or when every process directly below it is covered. A task on a level 1 or level 2 process does not cover the level 3 and 4 rows below it.
 
@@ -25,10 +25,10 @@ A task that names several kinds is counted once per kind, so the "Tasks naming t
 |---|---|
 | TODO | 397 |
 | IN PROGRESS | 6 |
-| AUDIT | 42 |
+| AUDIT | 43 |
 | DONE | 10 |
 | ON HOLD | 17 |
-| **All** | 472 |
+| **All** | 473 |
 
 ## Business processes by area
 
@@ -196,10 +196,10 @@ All tasks for this increment: 9, of which DONE: 0.
 
 | Item | Count |
 |---|---|
-| Lines with an open data marker | 86 |
+| Lines with an open data marker | 87 |
 | Lines with an open decision marker | 25 |
-| Lines with any open marker | 103 |
-| Research questions in the R&D register | 51 |
+| Lines with any open marker | 104 |
+| Research questions in the R&D register | 52 |
 | Research questions with a written finding | 36 |
 
 Files with the most open markers:
