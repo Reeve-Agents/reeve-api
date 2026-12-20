@@ -45,8 +45,9 @@ Every element has one ID. An ID is **declared once**, as the first cell of a tab
 | Decision message | `DM-<NN>` | `DM-07` | the decision message catalogue in `ux/` (feature F-DC-01) |
 | Increment | `INC-<n>` | `INC-1` | [delivery method](delivery-method.md) (INC-0, INC-1), then [increment plan](delivery/increments.md) |
 | Research question | `RQ-<NNN>` | `RQ-004` | [R&D register](rnd/README.md) |
+| Decision message | `D-<NN>` | `D-09` | [R&D backlog](rnd/rnd-backlog.md), draft decision headings (`### D-NN`) |
 
-`CX-`, `DM-`, `INC-` and `RQ-` IDs follow the same rule (declared once, mentioned elsewhere). `check-design` does not validate them yet: it only checks `F-`, `BP-`, `DFD-`, `SEQ-` and `T-` IDs, so a typo in one of them is caught by review, not by the script. Adding them to the script is a later task if the catalogues grow.
+`CX-` and `DM-` IDs follow the same rule (declared once, mentioned elsewhere), though `check-design` does not validate them yet. `check-design` validates `F-`, `BP-`, `DFD-`, `SEQ-`, `T-`, `INC-`, `RQ-`, and `D-` IDs (including `T-RD` references to `RQ-` IDs).
 
 Areas:
 

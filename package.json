@@ -14,6 +14,7 @@
     "test": "vitest run",
     "test:py": "cd runtime && python3 -E -s -m unittest discover -s tests -t .",
     "check": "node scripts/check.mjs",
+    "check:design:test": "node --test scripts/checks/check-design.test.mjs",
     "design:coverage": "node scripts/design/coverage.mjs",
     "design:coverage:test": "node --test scripts/design/coverage.test.mjs",
     "hooks:install": "git config core.hooksPath .githooks && echo \"hooks on: .githooks\"",
