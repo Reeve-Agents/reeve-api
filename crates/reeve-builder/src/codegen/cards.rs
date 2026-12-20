@@ -59,7 +59,7 @@ pub struct Generated {
 
 /// Stable name for a checked condition. Adding a variant upstream breaks the build here
 /// on purpose, so no condition can be missed.
-fn condition_name(p: Predicate) -> &'static str {
+pub fn condition_name(p: Predicate) -> &'static str {
     match p {
         Predicate::ThreeDaysBefore => "three_days_before_due",
         Predicate::DueTomorrow => "due_tomorrow",
