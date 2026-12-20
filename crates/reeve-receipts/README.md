@@ -34,9 +34,13 @@ Shared fixtures are in `docs/06-design/rnd/fixtures/`: `canonical-vectors.json` 
 8. **Lifecycle kinds.** The TypeScript schema had no kind for schedule start/skip, validator check, or outbox stage/undo. Decision (orchestrator): one new kind `lifecycle` with an `event` name (`schedule_started`, `schedule_skipped`, `validator_passed`, `validator_failed`, `outbox_staged`, `outbox_undone`), added to TypeScript first and mirrored in `src/body.rs`. Lifecycle entries are not Merkle leaves; only receipts and decisions are. Rail actions stay `operation` events.
 9. **Tail truncation.** See note 5. A cut-off tail needs a published anchor or an off-box copy (backlog T-VF-853).
 
+## Privacy gate
+
+`PiiScanner` looks at every string of a body or a stored entry for known real names, emails, phone numbers, 16-digit ID numbers and card-shaped numbers. `append_checked` and `write_ahead_checked` refuse a body with a finding, so nothing is stored and nothing is sent. A finding names the field and the kind, never the text. Names are found only when the scanner is given them; numbers and emails are found by shape (the same shapes as `packages/meko/src/pseudonym.ts`). `tests/privacy.rs` plants 10 strings and expects 10 of 10 caught (T-VF-850).
+
 ## Not done yet
 
-- T-VF-850: the INC-1 scenario run and the privacy-leak suite.
+- T-VF-850: the INC-1 scenario run (the privacy-leak suite is done).
 - T-VF-851: the P2 pause card. The library returns the error; showing the card is left for the app increment.
 - T-VF-852: the 10-fixture Auditor parity suite (one 20-entry chain and the canonical vectors exist).
 - One writer per ledger file is assumed; there is no file lock.
