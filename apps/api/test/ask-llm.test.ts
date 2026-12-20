@@ -36,7 +36,7 @@ describe("ask LLM", () => {
     expect((err as AskTruncated).usage).toMatchObject({ output_tokens: 5 });
   });
 
-  it("is off unless REEVE_ASK_LLM=on, and the public route has the smaller cap", () => {
+  it("BR-015: is off unless REEVE_ASK_LLM=on, and the public route has the smaller cap", () => {
     const reg = ProviderRegistry.of([provider()]);
     expect(askLlmFromEnv(reg, "chat", { REEVE_ASK_MODEL: "fake:haiku" })).toBeUndefined();
     const pub = askLlmFromEnv(reg, "public", { REEVE_ASK_LLM: "on", REEVE_ASK_MODEL: "fake:haiku" })!;
@@ -49,7 +49,7 @@ describe("ask LLM", () => {
     expect(askLlmFrom(provider(false))).toBeUndefined();
   });
 
-  it("stops at the daily cap and starts again the next WIB day", async () => {
+  it("BR-015: stops at the daily cap and starts again the next WIB day", async () => {
     let t = Date.parse("2026-12-09T10:00:00Z");
     const p = provider();
     const llm = askLlmFrom(p, { dailyCap: 2, now: () => t })!;

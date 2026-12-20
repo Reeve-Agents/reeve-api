@@ -45,7 +45,7 @@ function setup() {
 }
 
 describe("payments as connector tools", () => {
-  it("names the tools, and only answers them when their rail is set up", async () => {
+  it("BR-009: names the tools, and only answers them when their rail is set up", async () => {
     expect(Object.keys(PAYMENT_TOOLS).sort()).toEqual(["MOCK_CREATE_INVOICE", "STRIPE_CREATE_INVOICE", "XENDIT_CREATE_INVOICE"]);
     const { registry } = setup();
     expect((await registry.resolve("payments", "MOCK_CREATE_INVOICE"))?.connector.id).toBe("payments");
@@ -59,6 +59,14 @@ describe("payments as connector tools", () => {
     expect(missing).toMatchObject({ status: "missing_args" });
   });
 
+  it("BR-009: a live Stripe key is refused: the rail is listed as unavailable", () => {
+    // Built at run time so no key-shaped literal sits in the repo.
+    const liveKey = ["sk", "live", "placeholder"].join("_");
+    const list = railEntries({ STRIPE_SECRET_KEY: liveKey }).map((e) => e.info);
+    expect(list.find((r) => r.id === "stripe")).toMatchObject({ available: false, setup: expect.stringContaining("live keys are refused") });
+    expect(JSON.stringify(list)).not.toContain(liveKey);
+  });
+
   it("creates a hosted invoice, refuses bad input, and never bills twice for the same thing", async () => {
     const conn = new PaymentsConnector(() => new MockRail());
     const a = await conn.execute("MOCK_CREATE_INVOICE", { amount: 500000, description: "SPP", customer_name: "Eka", customer_ref: "S05", due_date: "2026-11-01" });
@@ -69,7 +77,7 @@ describe("payments as connector tools", () => {
     expect((await conn.execute("NOT_A_TOOL", {})).ok).toBe(false);
   });
 
-  it("a rule card creates the bill, the payment link is kept, and a bill above the limit waits for the passkey", async () => {
+  it("BR-013: a rule card creates the bill, the payment link is kept, and a bill above the limit waits for the passkey", async () => {
     const { op, operator, created, ledger } = setup();
     await operator.advance("2026-11-02");
     const billed = op.sent.filter((s) => s.tool === "MOCK_CREATE_INVOICE" && s.ok);
@@ -91,7 +99,7 @@ describe("payments as connector tools", () => {
     expect(op.sent.at(-1)).toMatchObject({ key: "S11", tool: "MOCK_CREATE_INVOICE", ok: true });
   });
 
-  it("a payment tool the approved rulebook does not name is never called", async () => {
+  it("BR-009: a payment tool the approved rulebook does not name is never called", async () => {
     const { op, operator, created } = setup();
     const send = (operator as unknown as { send: (a: Record<string, unknown>) => Promise<void> }).send.bind(operator);
     await send({ date: "2026-11-02", key: "X1", rule: "R9", tool: "STRIPE_CREATE_INVOICE", connector: "payments", args: { amount: "1000", customer_name: "X" } });

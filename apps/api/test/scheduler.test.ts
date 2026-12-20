@@ -7,7 +7,7 @@ import { FixtureProvider, ProviderRegistry } from "@reeve/llm";
 import { bimbelRecords, kosMelatiScenario, loadFixtureRulebook, loadFixtureSop, minimarketScenario, PACK_FIXTURE } from "@reeve/pipeline";
 import { Ledger } from "@reeve/receipts";
 import { ConnectorRegistry, inferFields, LogConnector } from "@reeve/connectors";
-import { railEntries } from "@reeve/rails";
+import { MockRail, railEntries } from "@reeve/rails";
 import { LocalSandbox } from "@reeve/sandbox";
 import { createApp } from "../src/app";
 import { businessDate, dueTarget, schedulerFromEnv, type SchedulerConfig } from "../src/scheduler";
@@ -97,6 +97,63 @@ describe("scheduler tick", () => {
     expect((await call("GET", "/operations")).json[0].scheduler.enabled).toBe(true);
     expect((await call("GET", "/scheduler")).json).toEqual({ enabled: true, daySeconds: 10, tickMs: 3_600_000 });
     expect((await call("POST", `/operations/${op.id}/advance`, { to: "2026-11-04" })).status).toBe(202);
+  });
+
+  it("BR-019: after 3 failed advances in a row the operation is paused and the scheduler stops retrying it", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "reeve-sched-pause-"));
+    const store = new Store(null);
+    // The mock rail is up, but every invoice it is asked for fails.
+    class BrokenRail extends MockRail {
+      override async createInvoice(): Promise<never> {
+        throw new Error("rail is down");
+      }
+    }
+    const rails = railEntries({}).map((e) => (e.info.id === "mock" ? { ...e, create: () => new BrokenRail() } : e));
+    const app = createApp({
+      store,
+      providers: ProviderRegistry.of([new FixtureProvider(fixtures)]),
+      sandbox: new LocalSandbox(),
+      ledger: new Ledger(join(dir, "ledger.jsonl")),
+      scenario: (pack: PackId) => (pack === "minimarket" ? minimarketScenario() : kosMelatiScenario()),
+      defaultSop: (pack: PackId) => loadFixtureSop(PACK_FIXTURE[pack]),
+      rails,
+      tenants: () => kosMelatiScenario().tenants,
+      connectors: new ConnectorRegistry([new LogConnector()]),
+      sampleDataset: () => ({ name: "sample", ...bimbelRecords(), fields: inferFields(bimbelRecords().records) }),
+      rp: { id: "localhost", name: "Reeve", origin: "http://localhost:5173" },
+      scheduler: { enabled: true, daySeconds: 10, tickMs: 3_600_000, maxFailures: 3 },
+    });
+    const call = async (method: string, path: string, body?: unknown) => {
+      const res = await app.request(`/api${path}`, { method, headers: { "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
+      return { status: res.status, json: (await res.json()) as any };
+    };
+    const rb = await call("POST", "/sops", { text: loadFixtureSop() });
+    const started = await call("POST", `/rulebooks/${rb.json.id}/runs`, {});
+    let run: any;
+    for (let i = 0; i < 200; i++) {
+      run = (await call("GET", `/runs/${started.json.id}`)).json;
+      if (run.status === "done" || run.status === "error") break;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    expect(run.status).toBe("done");
+    Object.assign(store.data.rulebooks[rb.json.id]!, { status: "approved", approval: { at: "", credentialId: "c", receiptHash: run.receipt.receipt_hash, ledgerSeq: 0 } });
+    const op = (await call("POST", `/rulebooks/${rb.json.id}/operations`, { rail: "mock" })).json;
+    const t0 = Date.parse(op.createdAt);
+
+    // Failures 1 and 2: still retried on the next tick.
+    expect(await app.schedulerTick(t0)).toEqual([]);
+    expect((store.data.operations[op.id] as any).scheduler).toMatchObject({ failures: 1 });
+    expect((store.data.operations[op.id] as any).scheduler?.paused).toBeFalsy();
+    expect(await app.schedulerTick(t0 + 1_000)).toEqual([]);
+    expect((store.data.operations[op.id] as any).scheduler).toMatchObject({ failures: 2 });
+    expect((store.data.operations[op.id] as any).scheduler?.paused).toBeFalsy();
+    // Failure 3: paused, and it keeps its error for the owner to read.
+    expect(await app.schedulerTick(t0 + 2_000)).toEqual([]);
+    expect((store.data.operations[op.id] as any).scheduler).toMatchObject({ failures: 3, paused: true });
+    expect(store.data.operations[op.id]!.status).toBe("error");
+    // A paused operation is not retried: the failure count stays at 3.
+    expect(await app.schedulerTick(t0 + 3_000)).toEqual([]);
+    expect((store.data.operations[op.id] as any).scheduler).toMatchObject({ failures: 3, paused: true });
   });
 
   it("runs operations independently, never twice at once, picks up new ones next tick, and drafts once per kind (30-tenant kos, fake model)", async () => {

@@ -4,7 +4,7 @@ import { msUntilNextTick, startMekoTicker } from "../src/meko-ticker";
 const HOUR = 3_600_000;
 
 describe("msUntilNextTick", () => {
-  it("counts to the next 08:00 WIB (01:00 UTC)", () => {
+  it("BR-005: counts to the next 08:00 WIB (01:00 UTC)", () => {
     expect(msUntilNextTick(Date.parse("2026-12-04T00:00:00Z"))).toBe(1 * HOUR); // 07:00 WIB
     expect(msUntilNextTick(Date.parse("2026-12-04T01:00:00Z"))).toBe(24 * HOUR); // exactly 08:00: tomorrow
     expect(msUntilNextTick(Date.parse("2026-12-04T10:00:00Z"))).toBe(15 * HOUR); // 17:00 WIB

@@ -9,7 +9,7 @@ const rooms = [
 ];
 
 describe("Playbook C: content loop", () => {
-  it("plans, makes, gets approved, publishes, measures and learns which hook works", async () => {
+  it("BR-004, BR-012: plans, makes, gets approved, publishes, measures and learns which hook works", async () => {
     let day = Date.parse("2026-12-01T01:00:00Z");
     const { deps, ws, sent } = await testDeps({ now: () => new Date(day) });
     const loop = new KontenLoop(deps, newState(playbookC()));
@@ -38,7 +38,7 @@ describe("Playbook C: content loop", () => {
     expect(check.message?.reasoning).toMatch(/memory shows "lokasi"/);
   });
 
-  it("does not publish a rejected piece", async () => {
+  it("BR-012: does not publish a rejected piece", async () => {
     const { deps, sent } = await testDeps();
     const loop = new KontenLoop(deps, newState(playbookC()));
     await loop.approveC(DEMO_PASSKEY);

@@ -22,7 +22,7 @@ async function setup() {
 }
 
 describe("outbox: undo window", () => {
-  it("stages without executing; due_at is now + 10 minutes and the stage is a traced decision", async () => {
+  it("BR-003: stages without executing; due_at is now + 10 minutes and the stage is a traced decision", async () => {
     const { box, item, calls, ws, exec } = await setup();
     const i = await item();
     expect(UNDO_WINDOW_MS).toBe(10 * MIN);
@@ -33,7 +33,7 @@ describe("outbox: undo window", () => {
     expect((await verifyDecision(ws, i.stage_receipt)).ok).toBe(true);
   });
 
-  it("undo at 9:59 cancels it for real: never executed, receipt links the stage, class demoted", async () => {
+  it("BR-002, BR-003: undo at 9:59 cancels it for real: never executed, receipt links the stage, class demoted", async () => {
     const { box, item, calls, exec, ws, ladder } = await setup();
     const i = await item();
     const r = await box.undo(i.id, T0 + 9 * MIN + 59_000);
@@ -48,7 +48,7 @@ describe("outbox: undo window", () => {
     await expect(box.undo(i.id, T0 + 9 * MIN + 59_500)).rejects.toThrow(/Sudah dibatalkan/);
   });
 
-  it("undo at 10:01 is refused with a clear message; flush runs it exactly once and logs auto_run", async () => {
+  it("BR-003: undo at 10:01 is refused with a clear message; flush runs it exactly once and logs auto_run", async () => {
     const { box, item, calls, exec, ws, ladder } = await setup();
     const i = await item();
     const err = await box.undo(i.id, T0 + 10 * MIN + 1000).catch((e) => e);
@@ -66,7 +66,7 @@ describe("outbox: undo window", () => {
     await expect(box.undo("nope", T0)).rejects.toThrow(/tidak ditemukan/);
   });
 
-  it("a failed connector is no clean run", async () => {
+  it("BR-001: a failed connector is no clean run", async () => {
     const { box, item, ladder } = await setup();
     await item();
     await box.flush(T0 + 11 * MIN, async () => ({ ok: false, via: "log" }));

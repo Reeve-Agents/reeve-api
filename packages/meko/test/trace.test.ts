@@ -82,14 +82,14 @@ describe("Meko trace", () => {
     expect((msg.metadata as { reeve_lookups: unknown[] }).reeve_lookups).toHaveLength(1);
   });
 
-  it("never sends the real name to Meko", async () => {
+  it("BR-014: never sends the real name to Meko", async () => {
     const { meko } = await chain();
     const everything = JSON.stringify([...meko.convs.values()]) + JSON.stringify(meko.mems);
     expect(everything).not.toContain("Sri Wahyuni");
     expect(everything).toContain("Penghuni K03");
   });
 
-  it("verifies an untouched decision and catches an edited one", async () => {
+  it("BR-016: verifies an untouched decision and catches an edited one", async () => {
     const { meko, ws, d } = await chain();
     expect((await verifyDecision(ws, d.receipt_hash)).ok).toBe(true);
     meko.tamper(d.receipt_hash, { reasoning: "Tidak ada izin, langsung denda." });
@@ -99,7 +99,7 @@ describe("Meko trace", () => {
     expect(after.problem).toMatch(/diubah/);
   });
 
-  it("proves a decision is inside an anchored Merkle root", async () => {
+  it("BR-016: proves a decision is inside an anchored Merkle root", async () => {
     const { ws, ledger, d } = await chain();
     const leaves = anchorLeaves(ledger.entries());
     ledger.append({ kind: "anchor", at: new Date().toISOString(), merkle_root: merkleRoot(leaves), leaves: leaves.length, anchor: "local-ledger" });
@@ -115,7 +115,7 @@ describe("Meko trace", () => {
     expect(cloud.meko.usage[0]).toMatchObject({ model: "fixture", total_tokens: 15, message_id: cloud.d.message_id });
   });
 
-  it("masks NIK and phone numbers", () => {
+  it("BR-014: masks NIK and phone numbers", () => {
     const p = new Pseudonymiser({ Budi: "Prospek P1" });
     expect(p.redact("Budi 081234567890 NIK 3578012345678901")).toBe("Prospek P1 [nomor HP] NIK [NIK]");
   });

@@ -31,7 +31,7 @@ describe("live billing tick", () => {
     await expect(liveTick({ ws: t.ws, store, ladder, outbox: new Outbox(t.ws, store, ladder), execute: async () => ({ ok: true, via: "log" }) })).rejects.toBeInstanceOf(NoBills);
   });
 
-  it("is idempotent per Jakarta day: a second call records nothing new and returns the first result", async () => {
+  it("BR-005: is idempotent per Jakarta day: a second call records nothing new and returns the first result", async () => {
     const { tick, ws, outbox } = await setup("auto");
     const first = await tick(at("2026-12-04"));
     expect(first.repeated).toBeUndefined();
@@ -55,7 +55,7 @@ describe("live billing tick", () => {
     expect(monthStartWib(Date.parse("2026-11-30T18:00:00Z"))).toBe("2026-12-01");
   });
 
-  it("respects the autonomy ladder: a reminder class still at ask is not staged, the owner is asked", async () => {
+  it("BR-001: respects the autonomy ladder: a reminder class still at ask is not staged, the owner is asked", async () => {
     const { tick, outbox, ws } = await setup();
     const r = await tick(at("2026-12-04"));
     expect(r.bills.map((b) => b.decision)).toEqual(["ask_owner", "ask_owner", "ask_owner", "ask_owner"]);
@@ -64,7 +64,7 @@ describe("live billing tick", () => {
     expect(ws.decisions().some((d) => d.action === "auto_stage")).toBe(false);
   });
 
-  it("stages for the 10-minute undo window; nothing runs before it, then it runs exactly once", async () => {
+  it("BR-003: stages for the 10-minute undo window; nothing runs before it, then it runs exactly once", async () => {
     const { tick, outbox, store, calls } = await setup("auto", { token: "TOKEN", chats: { K05: "5555" } });
     const r = await tick(at("2026-12-04"));
     expect(loadOutbox(store.data).every((i) => i.status === "staged")).toBe(true);
@@ -79,7 +79,7 @@ describe("live billing tick", () => {
     expect(r.staged).toHaveLength(4);
   });
 
-  it("sends the reminder through the Telegram Bot API when the token and the tenant's chat are known", async () => {
+  it("BR-011: sends the reminder through the Telegram Bot API when the token and the tenant's chat are known", async () => {
     const { tick, outbox, calls, ws } = await setup("auto", { token: "TOKEN", chats: { K05: "5555" } });
     await tick(at("2026-12-04"));
     await tick(at("2026-12-04", "08:11"));
@@ -94,7 +94,7 @@ describe("live billing tick", () => {
     expect(run).toMatchObject({ action: "auto_run", action_class: "reminder" });
   });
 
-  it("falls back to the Log connector without a token, even when a chat is known", async () => {
+  it("BR-011: falls back to the Log connector without a token, even when a chat is known", async () => {
     const { tick, outbox, calls } = await setup("auto", { chats: { K05: "5555" } });
     await tick(at("2026-12-04"));
     await tick(at("2026-12-04", "08:11"));
@@ -109,7 +109,19 @@ describe("live billing tick", () => {
     expect(outbox.items().find((i) => i.subject === "K05")).toMatchObject({ status: "failed" });
   });
 
-  it("charges the late fee once per bill (a decision, no money moves), with the 3-day grace for 12+ months", async () => {
+  it("BR-008: a bill 14 days late gets the formal notice, once, and the day before does not", async () => {
+    const { tick, store } = await setup("auto");
+    const d14 = await tick(at("2026-12-14"));
+    expect(d14.bills.some((b) => b.action === "notice")).toBe(false);
+    const d15 = await tick(at("2026-12-15"));
+    const notices = d15.bills.filter((b) => b.action === "notice");
+    expect(notices.map((b) => b.id)).toEqual(["K03", "K05", "K08", "K17"]);
+    expect(loadBillBook(store.data)!.bills.filter((b) => !b.paid).length).toBe(4);
+    const d16 = await tick(at("2026-12-16"));
+    expect(d16.bills.some((b) => b.action === "notice")).toBe(false);
+  });
+
+  it("BR-006: charges the late fee once per bill (a decision, no money moves), with the 3-day grace for 12+ months", async () => {
     const { tick, store } = await setup("auto");
     const d8 = await tick(at("2026-12-08"));
     expect(d8.bills.filter((b) => b.action === "charge_fee").map((b) => `${b.id}:${b.amount_idr}`)).toEqual(["K03:75000", "K05:75000", "K17:75000"]);
@@ -275,7 +287,7 @@ describe("recording a payment", () => {
 });
 
 describe("due day", () => {
-  it("the live bills, the monthly roll and the contract share one due day (KOS_DUE_DAY)", async () => {
+  it("BR-005: the live bills, the monthly roll and the contract share one due day (KOS_DUE_DAY)", async () => {
     expect(KOS_DUE_DAY).toBe(1); // SOP: bills go out on the 1st, the fee counts H+7 from it
     expect(dueDateWib(at("2026-12-17"))).toBe("2026-12-01");
     expect(kosDueDate("2027-02")).toBe("2027-02-01");
@@ -287,7 +299,7 @@ describe("due day", () => {
 });
 
 describe("tenant message", () => {
-  it("is Indonesian, names nobody, has the AI label and passes the Validator", () => {
+  it("BR-004, BR-012: is Indonesian, names nobody, has the AI label and passes the Validator", () => {
     for (const template of ["remind", "notice"]) {
       const text = tenantMessage(template, 14);
       expect(text).toContain("14 hari");

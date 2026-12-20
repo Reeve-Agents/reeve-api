@@ -3,7 +3,7 @@ import { aggregate, assertPseudonymised, baselineUser, buildEvents, decideRent, 
 
 describe("ground truth", () => {
   const fee = { due: "2026-09-01", tenure_months: 3, fee_charged: false };
-  it("follows the cards: reminders H+3 and H+10, fee H+7 (+3 for 12 months), notice H+14", () => {
+  it("BR-005, BR-006: follows the cards: reminders H+3 and H+10, fee H+7 (+3 for 12 months), notice H+14", () => {
     expect(decideRent(fee, "2026-09-04", null).action).toBe("remind");
     expect(decideRent(fee, "2026-09-06", null).action).toBe("none");
     expect(decideRent(fee, "2026-09-08", null)).toMatchObject({ action: "charge_fee", amount_idr: 75_000 });

@@ -41,7 +41,7 @@ describe("Tanya usaha with an LLM for open questions", () => {
     expect(a.proofs).toEqual([]);
   });
 
-  it("answers from cited receipts, and a tenant is shown only their own decisions", async () => {
+  it("BR-015: answers from cited receipts, and a tenant is shown only their own decisions", async () => {
     const ws = await seeded();
     const { llm, seen } = fakeLlm((u) => `Anda kena denda Rp75.000 karena telat 8 hari [${tagOf(u, "charge_fee")}].`);
     const a = await new AskBusiness(ws, undefined, llm).ask(OPEN_Q, { role: "tenant", subject: "K05" });
@@ -83,7 +83,7 @@ describe("Tanya usaha with an LLM for open questions", () => {
     ["a valid tag next to one it was not shown", "Denda Anda tercatat [R1, R99]."],
     ["an amount its record does not hold", "Anda harus bayar Rp1.234.567 [R1]."],
     ["another room code", "Kamar Anda sama dengan K08 [R1]."],
-  ])("drops an answer with %s and falls back to the template", async (_, reply) => {
+  ])("BR-015: drops an answer with %s and falls back to the template", async (_, reply) => {
     const ws = await seeded();
     const { llm } = fakeLlm(reply);
     const a = await new AskBusiness(ws, undefined, llm).ask(OPEN_Q, { role: "tenant", subject: "K05" });
@@ -119,7 +119,7 @@ describe("Tanya usaha with an LLM for open questions", () => {
     expect(seen).toHaveLength(0);
   });
 
-  it("skips the model and the Meko fetches once the daily cap is reached", async () => {
+  it("BR-015: skips the model and the Meko fetches once the daily cap is reached", async () => {
     const ws = await seeded();
     const { llm, seen } = fakeLlm("x [R1]");
     llm.remaining = () => 0;
@@ -132,7 +132,7 @@ describe("Tanya usaha with an LLM for open questions", () => {
     expect(fetches).toBe(0);
   });
 
-  it("masks names in the question, and reads tags after a full stop and tag ranges", async () => {
+  it("BR-014: masks names in the question, and reads tags after a full stop and tag ranges", async () => {
     const ws = await seeded();
     const { llm, seen } = fakeLlm("Kamar 3 ditahan karena izin pemilik. [R1-R2] Catatan lain tidak ada.");
     const a = await new AskBusiness(ws, undefined, llm).ask("Apakah Budi Santoso di kamar 3 ditahan?", { role: "owner" });

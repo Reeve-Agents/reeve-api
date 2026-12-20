@@ -13,12 +13,12 @@ describe("canonicalJson", () => {
 describe("merkle", () => {
   const leaves = ["a", "b", "c", "d", "e"].map((x) => sha256(x));
 
-  it("produces a proof that verifies for every leaf", () => {
+  it("BR-016: produces a proof that verifies for every leaf", () => {
     const root = merkleRoot(leaves);
     leaves.forEach((leaf, i) => expect(verifyProof(leaf, merkleProof(leaves, i), root)).toBe(true));
   });
 
-  it("rejects a tampered leaf", () => {
+  it("BR-016: rejects a tampered leaf", () => {
     const root = merkleRoot(leaves);
     expect(verifyProof(sha256("x"), merkleProof(leaves, 0), root)).toBe(false);
   });
@@ -35,7 +35,7 @@ describe("receipt", () => {
 });
 
 describe("ledger", () => {
-  it("detects a rewritten entry", () => {
+  it("BR-016: detects a rewritten entry", () => {
     const path = join(mkdtempSync(join(tmpdir(), "reeve-ledger-")), "ledger.jsonl");
     const ledger = new Ledger(path);
     ledger.append({ kind: "receipt", at: "t0", receipt_hash: "aa", run_id: "r1", verdict: "pass" });
