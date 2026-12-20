@@ -13,24 +13,35 @@
 //!   Builder state (T-VF-803).
 //! - [`gate`]: no draft reaches the outbox or the mock chat without a Validator pass and a validation
 //!   receipt in the ledger (T-VF-815, BR-012).
+//! - [`plant`]: the Auditor plants known defects (wrong amount, missed condition, wrong recipient,
+//!   doubled send, leaked secret and the rest of the TypeScript reference set) into isolated copies of
+//!   a recipe and tracks them (T-VF-804).
+//! - [`audit_run`]: inside the audit run, an unpinned tool and a rupiah spend over the cap or the call
+//!   limit are refused and recorded (T-VF-807, BR-023, BR-028).
 //! - [`retry`]: a failed draft gets exactly one correction; a second failure holds it for the owner
 //!   and nothing is sent (T-VF-818, BP-12.3.2).
 //! - [`ledger_bridge`]: the audit result and the owner's decision become receipts in the hash-chained
 //!   ledger (T-VF-811, T-VF-814, BR-016).
 
+pub mod audit_run;
 pub mod auditor;
 pub mod gate;
 pub mod ledger_bridge;
+pub mod plant;
 pub mod pseudonym;
 pub mod retry;
 pub mod sanitize;
 pub mod validator;
 
+pub use audit_run::{AuditRun, Call, CallError, CostGate, SpendRefusal, REFUSED_SPEND};
 pub use auditor::{bundle_hash, AuditorContext, BootError};
 pub use gate::{draft_hash, require_receipt, Gate, GateError, MockChat, Outbox};
 pub use ledger_bridge::{
     append_audit, append_decision, audit_body, audit_of, decision_body, decision_of, decisions_for,
     AuditResult, BridgeError, DecisionRecord, OwnerDecision, AUDITOR_POSITION,
+};
+pub use plant::{
+    defects, equivalent_defects, plant, run, Class, Defect, Planted, Recipe, Tracker, Verdict,
 };
 pub use pseudonym::{Kind, Leak, Pseudonymizer};
 pub use retry::{FlowOutcome, HeldDraft, HeldInbox, Reason, RetryError, RetryFlow, HELD_REASON};
