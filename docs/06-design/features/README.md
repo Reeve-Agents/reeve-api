@@ -74,6 +74,14 @@ Every Reeve feature, declared once here. Detail (what the owner sees, rules, pro
 | F-CN-08 | Website building and hosting | Planned |
 | F-CN-09 | MCP bridge: any MCP server as a connector | Planned |
 | F-CN-10 | Agent-built HTTP connector, audited before use | Planned |
+| F-CN-11 | Connector health: expiry warnings, reconnect in plain words | Planned |
+| F-CN-12 | Inbound events gateway: forms, webhooks and incoming messages start runs | Partial |
+| F-CN-13 | Files and storage (drive, cloud folders) | Partial |
+| F-CN-14 | Databases and no-code tables | Planned |
+| F-CN-15 | CRM, forms and bookings | Planned |
+| F-CN-16 | Team chat and task tools | Planned |
+| F-CN-17 | Connector request and demand tracker | Planned |
+| F-CN-18 | Shipping and delivery | Planned |
 
 ## DP: Department packs
 
@@ -81,11 +89,17 @@ Every Reeve feature, declared once here. Detail (what the owner sees, rules, pro
 |---|---|---|
 | F-DP-01 | Pack format: nouns, statuses, card types, bounds | Built |
 | F-DP-02 | Finance: bills, reminders, late fees, installments | Built |
-| F-DP-03 | Marketing: content loop, draft only | Planned |
+| F-DP-03 | Marketing: content loop, draft only | Partial (loop and checks exist in reeve-core; rules BR-024 to BR-027 wait for Hans) |
 | F-DP-04 | Customer service: answer prospects and customers | Partial |
-| F-DP-05 | Operations: stock, orders, suppliers | Planned |
+| F-DP-05 | Operations: stock, orders, suppliers | Partial (minimarket pack: stock and expiry) |
 | F-DP-06 | Audit department: scheduled self-checks | Planned |
 | F-DP-07 | Daily digest across departments | Built |
+| F-DP-08 | People: staff schedules, leave, pay drafts | Partial (BR-030, drafts only) |
+| F-DP-09 | Sales: leads, quotes, follow-ups | Planned |
+| F-DP-10 | Compliance and records: licences, contracts, deadlines | Planned |
+| F-DP-11 | Web presence: website and listings kept current | Planned |
+| F-DP-12 | Strategy and reports: goals, weekly review, what to automate next | Partial |
+| F-DP-13 | Pack builder: the owner or an agent defines a new department | Planned |
 
 ## TP: Templates
 
@@ -95,6 +109,9 @@ Every Reeve feature, declared once here. Detail (what the owner sees, rules, pro
 | F-TP-02 | Import workflow files from other automation tools | Planned |
 | F-TP-03 | Share a recipe as a template, without data | Planned |
 | F-TP-04 | Rank templates by real use | Planned |
+| F-TP-05 | Template safety review before a template is listed | Planned |
+| F-TP-06 | Template localisation: language, currency, local apps | Planned |
+| F-TP-07 | Template update notices for owners who use it | Planned |
 
 ## UX: Experience
 
