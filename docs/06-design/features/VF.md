@@ -1,6 +1,6 @@
 # Verification features (VF)
 
-Detail for the features declared in [the catalogue](README.md). Tasks: [VF-backlog.md](VF-backlog.md). Sequences: `sequence/VF.md`. Engine design: `../engine/threat-model.md`.
+Detail for the features declared in [the catalogue](README.md). Tasks: [VF-backlog.md](VF-backlog.md). Sequences: [sequence/VF.md](../sequence/VF.md). Engine design: [threat-model.md](../engine/threat-model.md).
 
 Examples are invented. Decision messages follow the P2 format in [principles](../principles.md#p2-one-decision-at-a-time-with-a-recommendation).
 
@@ -60,7 +60,7 @@ Examples are invented. Decision messages follow the P2 format in [principles](..
 - **Trigger:** a version changes, or a connector or tool definition changes.
 - **Outcome:** every version carries its own tests; a rerun that fails blocks approval and active runs of an unapproved version.
 - **Data touched:** reads D1; writes D3 and D4.
-- **Failure cases:** a test that depends on the clock or on outside data (marked flaky and excluded with a visible note), a tool definition changed (BR-028, version needs a new approval).
+- **Failure cases:** a test that depends on the clock or on outside data (marked flaky and excluded with a visible note), a tool definition changed (BR-028 (proposed), version needs a new approval).
 - **Decision messages:** "A tool changed and 2 tests now fail. Keep the old version running?" Recommend yes; default yes; undo by approving the new version later.
 - **Today:** partial (tests run at audit time; no rerun on connector change). Sequence SEQ-VF-06.
 

@@ -1,6 +1,6 @@
 # Sequences: Agentic (AG)
 
-One diagram per feature in `features/AG.md`. Conventions and participants: [README.md](README.md). Each diagram names the decision message it raises (P2 format).
+One diagram per feature in [features/AG.md](../features/AG.md). Conventions and participants: [README.md](README.md). Each diagram names the decision message it raises (P2 format).
 
 | ID | Serves | What it shows | Decision message |
 |---|---|---|---|

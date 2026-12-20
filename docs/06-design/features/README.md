@@ -72,7 +72,7 @@ Every Reeve feature, declared once here. Detail (what the owner sees, rules, pro
 | F-CN-06 | Social media and marketplaces | Planned |
 | F-CN-07 | Accounting and inventory | Planned |
 | F-CN-08 | Website building and hosting | Planned |
-| F-CN-09 | MCP bridge: any MCP server as a connector | Planned |
+| F-CN-09 | MCP bridge: any MCP server as a connector | Partial (`McpConnector` exists in reeve-connectors; pinning and review not built) |
 | F-CN-10 | Agent-built HTTP connector, audited before use | Planned |
 | F-CN-11 | Connector health: expiry warnings, reconnect in plain words | Planned |
 | F-CN-12 | Inbound events gateway: forms, webhooks and incoming messages start runs | Partial |
@@ -92,9 +92,9 @@ Every Reeve feature, declared once here. Detail (what the owner sees, rules, pro
 | F-DP-03 | Marketing: content loop, draft only | Partial (loop and checks exist in reeve-core; rules BR-024 to BR-027 wait for Hans) |
 | F-DP-04 | Customer service: answer prospects and customers | Partial |
 | F-DP-05 | Operations: stock, orders, suppliers | Partial (minimarket pack: stock and expiry) |
-| F-DP-06 | Audit department: scheduled self-checks | Planned |
+| F-DP-06 | Audit department: scheduled self-checks | Partial (planted-defect audit and ledger report exist; no schedule) |
 | F-DP-07 | Daily digest across departments | Built |
-| F-DP-08 | People: staff schedules, leave, pay drafts | Partial (BR-030, drafts only) |
+| F-DP-08 | People: staff schedules, leave, pay drafts | Partial (BR-030 (proposed), drafts only) |
 | F-DP-09 | Sales: leads, quotes, follow-ups | Planned |
 | F-DP-10 | Compliance and records: licences, contracts, deadlines | Planned |
 | F-DP-11 | Web presence: website and listings kept current | Planned |

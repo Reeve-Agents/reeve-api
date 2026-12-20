@@ -1,6 +1,6 @@
 # Sequences: Verification (VF)
 
-One diagram per feature in `features/VF.md`. Conventions and participants: `README.md` in this folder. Each diagram names the decision message it raises (P2 format).
+One diagram per feature in [features/VF.md](../features/VF.md). Conventions and participants: [README.md](README.md). Each diagram names the decision message it raises (P2 format).
 
 | ID | Serves | What it shows | Decision message |
 |---|---|---|---|

@@ -126,19 +126,19 @@ Each level 1 has one file that declares its levels 3 and 4. Files are named in c
 
 | File | Level 1 | L3 rows | L4 rows |
 |---|---|---|---|
-| `L1-01-run-the-business-day.md` | BP-1 | 13 | 36 |
-| `L1-02-win-customers.md` | BP-2 | 15 | 37 |
-| `L1-03-fulfil-and-deliver.md` | BP-3 | 15 | 39 |
-| `L1-04-serve-customers.md` | BP-4 | 15 | 38 |
-| `L1-05-manage-money.md` | BP-5 | 18 | 44 |
-| `L1-06-manage-people.md` | BP-6 | 15 | 34 |
-| `L1-07-create-content-and-web-presence.md` | BP-7 | 21 | 51 |
-| `L1-08-stay-compliant-and-protected.md` | BP-8 | 14 | 32 |
-| `L1-09-plan-and-improve-the-business.md` | BP-9 | 10 | 21 |
-| `L1-10-onboard-and-set-up-reeve.md` | BP-10 | 15 | 42 |
-| `L1-11-build-an-automation.md` | BP-11 | 15 | 42 |
-| `L1-12-check-and-approve.md` | BP-12 | 13 | 36 |
-| `L1-13-run-and-watch-automations.md` | BP-13 | 15 | 30 |
-| `L1-14-connect-apps.md` | BP-14 | 14 | 28 |
-| `L1-15-bill-and-support-the-owner.md` | BP-15 | 12 | 24 |
-| `L1-16-operate-the-reeve-platform.md` | BP-16 | 15 | 30 |
+| [L1-01-run-the-business-day.md](L1-01-run-the-business-day.md) | BP-1 | 13 | 36 |
+| [L1-02-win-customers.md](L1-02-win-customers.md) | BP-2 | 15 | 37 |
+| [L1-03-fulfil-and-deliver.md](L1-03-fulfil-and-deliver.md) | BP-3 | 15 | 39 |
+| [L1-04-serve-customers.md](L1-04-serve-customers.md) | BP-4 | 15 | 38 |
+| [L1-05-manage-money.md](L1-05-manage-money.md) | BP-5 | 18 | 44 |
+| [L1-06-manage-people.md](L1-06-manage-people.md) | BP-6 | 15 | 34 |
+| [L1-07-create-content-and-web-presence.md](L1-07-create-content-and-web-presence.md) | BP-7 | 21 | 51 |
+| [L1-08-stay-compliant-and-protected.md](L1-08-stay-compliant-and-protected.md) | BP-8 | 14 | 32 |
+| [L1-09-plan-and-improve-the-business.md](L1-09-plan-and-improve-the-business.md) | BP-9 | 10 | 21 |
+| [L1-10-onboard-and-set-up-reeve.md](L1-10-onboard-and-set-up-reeve.md) | BP-10 | 15 | 42 |
+| [L1-11-build-an-automation.md](L1-11-build-an-automation.md) | BP-11 | 15 | 42 |
+| [L1-12-check-and-approve.md](L1-12-check-and-approve.md) | BP-12 | 13 | 36 |
+| [L1-13-run-and-watch-automations.md](L1-13-run-and-watch-automations.md) | BP-13 | 15 | 30 |
+| [L1-14-connect-apps.md](L1-14-connect-apps.md) | BP-14 | 14 | 28 |
+| [L1-15-bill-and-support-the-owner.md](L1-15-bill-and-support-the-owner.md) | BP-15 | 12 | 24 |
+| [L1-16-operate-the-reeve-platform.md](L1-16-operate-the-reeve-platform.md) | BP-16 | 15 | 30 |

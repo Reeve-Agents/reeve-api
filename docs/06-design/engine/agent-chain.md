@@ -65,7 +65,7 @@ Two things this table forbids on purpose: Builder never calls Auditor (it cannot
 | Orchestrator | Write workflow content, run the Auditor's checks itself, approve anything, hold keys |
 | Builder | See the Auditor's spec, mutants or planted defects; approve its own version; call any connector except read-only sample reads during build; run anything outside the sandbox |
 | Auditor | Edit the version under check; share a context or prompt with the Builder; use write tools; mark a version it also built |
-| Department agent | Call a tool not listed and enabled in its contract; send anything not passed by the Validator; spend past its cost gate (BR-023) |
+| Department agent | Call a tool not listed and enabled in its contract; send anything not passed by the Validator; spend past its cost gate (BR-023, proposed) |
 | Validator | Rewrite a message (it only passes or blocks) |
 | Runtime | Decide a branch with a model; call a connector directly; run a version that is not approved and active; retry an irreversible step |
 | Operator | Act without an approval record that matches the exact action hash; hold a key outside the broker process |

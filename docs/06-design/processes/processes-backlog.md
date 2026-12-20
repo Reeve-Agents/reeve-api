@@ -2,6 +2,8 @@
 
 Tasks for the process tree in [README.md](README.md) and the level 3 and 4 files `L1-NN-*.md`. Format and statuses follow [backlog-index.md](../backlog-index.md). Task numbers 401 to 499 belong to this file; the area in the ID is the area of the main feature the process serves.
 
+**Note on the range:** the squash commit of PR #30 says "T-DP-400..437". The real range in this file is `T-xx-401` to `T-xx-437` (no task 400), and `xx` is the area of the feature each process serves, not always DP.
+
 **Granularity:** a process subtree is one element for review. Each level 1 has one review task and one connector-check task, so every process has a task through its level 1 ancestor. If a review finds gaps in one level 2, split a task for that level 2 here.
 
 | ID | Element | Task | Done when | Ref | Owner | Status |
