@@ -88,4 +88,4 @@ Levels, lowest to highest: `ask`, `ask_if_unusual`, `auto_digest`, `auto` (`pack
 | Gates 4 and 8 | Only for departments, in `reeve-core` | For every write step in every workflow |
 | Gate 2 owner pause | Missing | One button that stops every run and every trigger (F-CT-04) |
 | Ladder on departments | Crew action classes only | Department tools carry a class and use the same ladder |
-| Gate 11 stop on ledger failure | Ledger write and send are separate calls | Send is allowed only after the receipt is written (write-ahead), `[AWAITING DECISION: write-ahead receipt or best-effort receipt]` |
+| Gate 11 stop on ledger failure | Ledger write and send are separate calls | Send is allowed only after the receipt is written (write-ahead; Hans, 2026-12-20, D-09). If the write fails, the run pauses with "Reeve could not record this. Paused." Today the hosted ledger write is queued and a failure is only logged (`apps/api/src/pg.ts`), so this gate is not yet true for the durable store (BL-018) |

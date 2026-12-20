@@ -15,7 +15,7 @@ Generated on 2026-12-20 by `npm run design:coverage`. This file is generated: do
 | Business processes, level 2 | 79 | 15 | 64 | 19.0% | 7 | 0 |
 | Business processes, level 3 | 235 | 25 | 210 | 10.6% | 23 | 0 |
 | Business processes, level 4 | 564 | 66 | 498 | 11.7% | 66 | 0 |
-| **All** | 1096 | 324 | 772 | 29.6% | 470 | 6 |
+| **All** | 1096 | 324 | 772 | 29.6% | 470 | 7 |
 
 A task that names several kinds is counted once per kind, so the "Tasks naming them" column does not add up; the last row shows all tasks in the pack. A process counts when a task names it, or when every process directly below it is covered. A task on a level 1 or level 2 process does not cover the level 3 and 4 rows below it.
 
@@ -25,8 +25,8 @@ A task that names several kinds is counted once per kind, so the "Tasks naming t
 |---|---|
 | TODO | 439 |
 | AUDIT | 6 |
-| DONE | 6 |
-| ON HOLD | 19 |
+| DONE | 7 |
+| ON HOLD | 18 |
 | **All** | 470 |
 
 ## Business processes by area
@@ -196,8 +196,8 @@ All tasks for this increment: 8, of which DONE: 0.
 | Item | Count |
 |---|---|
 | Lines with an open data marker | 62 |
-| Lines with an open decision marker | 25 |
-| Lines with any open marker | 79 |
+| Lines with an open decision marker | 24 |
+| Lines with any open marker | 78 |
 | Research questions in the R&D register | 51 |
 | Research questions with a written finding | 8 |
 
@@ -209,8 +209,8 @@ Files with the most open markers:
 | `delivery/increments.md` | 11 |
 | `features/UX.md` | 9 |
 | `features/PL.md` | 8 |
-| `rnd/rnd-backlog.md` | 7 |
 | `connectors/website-builder.md` | 6 |
+| `rnd/rnd-backlog.md` | 6 |
 | `platform/platform.md` | 4 |
 | `features/DC.md` | 3 |
 | `rnd/findings/licences.md` | 3 |
