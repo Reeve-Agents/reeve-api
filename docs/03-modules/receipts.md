@@ -25,6 +25,12 @@ flowchart LR
 ## Data
 Ledger entries: files under `REEVE_HOME` locally, or table `reeve_ledger` in Postgres (see [../04-data/schema.md](../04-data/schema.md)).
 
+## Public decision count and anchor leaves
+
+The public decisions endpoint lists entries with `kind: decision` for its configured workspace (`packages/meko/src/trace.ts`, `apps/api/src/meko.ts`). It does not use a private or withheld flag. The seed also appends the Auditor's run as `kind: receipt` (`apps/cli/src/crew-demo.ts`); that entry is included as an anchor leaf but is not a decision in the public list. The anchor entry itself is not an anchor leaf (`packages/receipts/src/index.ts`). This is an entry-type distinction, not evidence of a withheld decision.
+
+A local synthetic fixture demonstrates **2 anchor leaves and 1 public-list decision**: `npx vitest run packages/meko/test/public-decision-count.test.ts`. It uses a fake transport and does not access a database or paid service. The original 2026-11-23 snapshot is unavailable in the repository, so its reported 119 leaves and 118 decisions cannot be independently reproduced here. The single audit receipt in the seed is consistent with that difference, but the historical entry breakdown remains unconfirmed.
+
 ## Config
 Env names only; values live in the gitignored `.env`.
 - None.

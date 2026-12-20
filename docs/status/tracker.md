@@ -72,7 +72,7 @@ Every change compares against the last row. A drop in passed tests blocks the co
 
 Finished work kept as evidence for the Hult pitch. No new work is planned for this event.
 
-- [x] Meko-backed demo seeded on Meko Cloud. Evidence: README live section, seeded 2026-11-23, 118 public decisions verify. VERIFIED.
+- [x] Meko-backed demo seeded on Meko Cloud. Evidence: README live section, seeded 2026-11-23, 118 public decisions reported verified; historical entry breakdown not reproduced locally. See `docs/03-modules/receipts.md`. VERIFIED for the reported public check.
 - [x] Decision trace page and public report live. Evidence: `?view=jejak` on reeve-web, public report on the API. DEPLOYED.
 
 ## Working protocol
