@@ -132,7 +132,7 @@ impl<'a> Gate<'a> {
             .map_err(|_| GateError::LedgerUntrusted)?;
         if hard_blocked(&entries, run_id, &draft_hash(text)) {
             // No new check can lift the block, and no passing receipt is written for it.
-            let _ = record_refusal(
+            record_refusal(
                 ledger,
                 scanner,
                 at,
@@ -140,7 +140,7 @@ impl<'a> Gate<'a> {
                 run_id,
                 text,
                 self.recipe_version_hash,
-            );
+            )?;
             return Err(GateError::HeldForOwner);
         }
         let mut codes: Vec<String> = validate(text, self.facts, self.rules)
@@ -308,7 +308,7 @@ impl Outbox {
     ) -> Result<(), GateError> {
         match require_receipt(ledger, run_id, text) {
             Err(GateError::HeldForOwner) => {
-                let _ = record_refusal(
+                record_refusal(
                     ledger,
                     scanner,
                     at,
@@ -316,7 +316,7 @@ impl Outbox {
                     run_id,
                     text,
                     self.recipe_version_hash.as_deref(),
-                );
+                )?;
                 return Err(GateError::HeldForOwner);
             }
             other => other?,
@@ -374,7 +374,7 @@ impl MockChat {
     ) -> Result<(), GateError> {
         match require_receipt(ledger, run_id, text) {
             Err(GateError::HeldForOwner) => {
-                let _ = record_refusal(
+                record_refusal(
                     ledger,
                     scanner,
                     at,
@@ -382,7 +382,7 @@ impl MockChat {
                     run_id,
                     text,
                     self.recipe_version_hash.as_deref(),
-                );
+                )?;
                 return Err(GateError::HeldForOwner);
             }
             other => other?,
