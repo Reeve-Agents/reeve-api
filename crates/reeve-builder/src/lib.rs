@@ -18,3 +18,5 @@ pub mod lessons;
 pub mod repair;
 pub mod sources;
 pub mod tests_gen;
+
+pub mod cost_router;
