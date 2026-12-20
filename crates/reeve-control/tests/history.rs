@@ -12,7 +12,7 @@ use reeve_receipts::{
     append_checked, Body, Ledger, LifecycleBody, LifecycleEvent, MemoryStore, PiiScanner,
 };
 use reeve_verify::plant::sample_recipe;
-use reeve_verify::{Bundle, Draft, Frozen, TestEntry};
+use reeve_verify::{Attachments, Bundle, Draft, Frozen, SimulationSummary, TestEntry, TestSummary};
 use reeve_workflow::copy::{contains_jargon, Locale};
 use reeve_workflow::triggers::Trigger;
 use serde_json::json;
@@ -43,7 +43,24 @@ fn frozen_text() -> (String, String) {
         }],
         tools: pin_tools(&approved_tools()).unwrap(),
     };
-    let f = Frozen::freeze(&Draft::new(bundle)).unwrap();
+    let mut draft = Draft::new(bundle);
+    let hash = draft.bundle_hash().unwrap();
+    draft.attach(Attachments::new(
+        &hash,
+        TestSummary {
+            total: 1,
+            passed: 1,
+            failed: 0,
+        },
+        SimulationSummary {
+            runs: 5,
+            passed: 5,
+            failed: 0,
+            note: "5 invented records, 0 messages sent".into(),
+        },
+        "2027-01-01T00:00:00.000Z",
+    ));
+    let f = Frozen::freeze(&draft).unwrap();
     (f.to_json(), f.hash().to_string())
 }
 
