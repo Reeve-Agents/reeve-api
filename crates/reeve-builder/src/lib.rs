@@ -8,4 +8,5 @@
 pub mod codegen;
 pub mod context;
 pub mod gaps;
+pub mod sources;
 pub mod tests_gen;

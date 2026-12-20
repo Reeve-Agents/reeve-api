@@ -74,6 +74,47 @@ pub fn tool(id: &str) -> Option<ToolSpec> {
     approved_tools().into_iter().find(|t| t.id == id)
 }
 
+/// One practice app and the approved tools it offers. The app is the part of a tool id before the
+/// dot, so `mock_chat.send_reminder` belongs to `mock_chat`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AppSpec {
+    pub id: String,
+    /// Plain words for the owner. No tool ids and no jargon.
+    pub description: String,
+    pub tools: Vec<ToolSpec>,
+}
+
+/// The practice apps behind the approved tools, in the order the tools are listed. Every one is a
+/// mock: nothing here reaches a real app.
+pub fn apps() -> Vec<AppSpec> {
+    let mut out: Vec<AppSpec> = Vec::new();
+    for spec in approved_tools() {
+        let app = spec.id.split('.').next().unwrap_or_default().to_string();
+        match out.iter_mut().find(|a| a.id == app) {
+            Some(existing) => existing.tools.push(spec),
+            None => out.push(AppSpec {
+                description: app_description(&app).to_string(),
+                id: app,
+                tools: vec![spec],
+            }),
+        }
+    }
+    out
+}
+
+/// One practice app by id, or `None` when it is not behind an approved tool.
+pub fn app(id: &str) -> Option<AppSpec> {
+    apps().into_iter().find(|a| a.id == id)
+}
+
+fn app_description(app: &str) -> &'static str {
+    match app {
+        "mock_records" => "Your records sheet (practice copy)",
+        "mock_chat" => "Your chat app (practice copy)",
+        _ => "A practice app",
+    }
+}
+
 /// A step bound to one narrow action.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Binding {
@@ -216,5 +257,21 @@ mod tests {
         let e = bind_step(Mode::Write, &["mock_chat.*"], &[]).unwrap_err();
         let m = e.owner_message();
         assert!(!m.contains("mock_") && !m.contains('*'));
+    }
+
+    #[test]
+    fn practice_apps_group_the_approved_tools_and_speak_plainly() {
+        let apps = apps();
+        let ids: Vec<&str> = apps.iter().map(|a| a.id.as_str()).collect();
+        assert_eq!(ids, ["mock_records", "mock_chat"]);
+        assert_eq!(app("mock_chat").unwrap().tools[0].id, WRITE_TOOL);
+        assert!(app("mock_calendar").is_none());
+        for a in &apps {
+            assert!(a.description.contains("practice copy"));
+            assert!(a
+                .tools
+                .iter()
+                .all(|t| t.id.starts_with(&format!("{}.", a.id))));
+        }
     }
 }

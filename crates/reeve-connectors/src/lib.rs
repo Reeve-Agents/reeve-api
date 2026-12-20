@@ -19,7 +19,8 @@ pub mod resolver;
 
 pub use fallback::{check_linked, decide, Availability, Card, Choice, Outcome};
 pub use mock_registry::{
-    approved_tools, bind_step, tool, BindError, Binding, Mode, ToolSpec, READ_TOOL, WRITE_TOOL,
+    app, approved_tools, apps, bind_step, tool, AppSpec, BindError, Binding, Mode, ToolSpec,
+    READ_TOOL, WRITE_TOOL,
 };
 pub use pinning::{
     check_tools, pin_tools, refusal_body, Drift, Manifest, Pin, PinError, REFUSED_TOOL_DRIFT,

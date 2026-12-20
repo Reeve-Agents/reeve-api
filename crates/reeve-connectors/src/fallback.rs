@@ -9,6 +9,7 @@ use reeve_workflow::copy::Locale;
 use serde::Serialize;
 
 /// How long the card waits for an answer before the default applies, in minutes.
+/// Decided by the owner on 2026-12-21: 60 minutes, then the default (pause) applies.
 pub const WAIT_MINUTES: u32 = 60;
 
 /// What the owner can pick.
