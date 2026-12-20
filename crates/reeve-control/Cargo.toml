@@ -1,0 +1,8 @@
+[package]
+name = "reeve-control"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Reeve control modules. Today: limits (what a new automation may do without asking, BR-001)."
+
+[dependencies]
