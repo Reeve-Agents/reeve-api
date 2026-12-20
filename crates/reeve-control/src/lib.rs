@@ -3,9 +3,10 @@
 //! Library only: no network, no clock, no model calls.
 
 pub mod approval_hold;
+pub mod clarify;
 pub mod clock_sim;
-pub mod health;
 pub mod dispatch;
+pub mod health;
 pub mod held_inbox;
 pub mod history;
 pub mod keep_simple;
