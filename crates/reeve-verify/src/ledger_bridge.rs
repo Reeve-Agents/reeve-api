@@ -35,6 +35,9 @@ pub struct AuditResult<'a> {
     pub passed: bool,
     /// Whole number from 0 to 100.
     pub score: u8,
+    /// The raw count: mistakes planted, then mistakes caught. Saved next to the score so a reader
+    /// never has to work it back from the score. `None` writes a receipt without counts.
+    pub counts: Option<(u32, u32)>,
 }
 
 /// What the owner decided.
@@ -102,6 +105,9 @@ pub fn audit_body(r: &AuditResult<'_>) -> Result<Body, BridgeError> {
     if r.run_id.is_empty() {
         return Err(BridgeError::Invalid("run id is empty"));
     }
+    if matches!(r.counts, Some((planted, caught)) if caught > planted) {
+        return Err(BridgeError::Invalid("caught is more than planted"));
+    }
     Ok(Body::Receipt {
         at: r.at.to_string(),
         receipt_hash: r.version_hash.to_string(),
@@ -109,6 +115,8 @@ pub fn audit_body(r: &AuditResult<'_>) -> Result<Body, BridgeError> {
         verdict: if r.passed { "pass" } else { "fail" }.to_string(),
         score: Some(i64::from(r.score)),
         position: Some(AUDITOR_POSITION.to_string()),
+        planted: r.counts.map(|(p, _)| i64::from(p)),
+        caught: r.counts.map(|(_, c)| i64::from(c)),
     })
 }
 
@@ -192,6 +200,17 @@ pub fn audit_of(entry: &Entry) -> Option<(&str, bool, Option<i64>)> {
         passed,
         f.get("score").and_then(Value::as_i64),
     ))
+}
+
+/// The raw count saved in an audit receipt: mistakes planted, then mistakes caught.
+/// `None` for an entry that is not an Auditor receipt, for older receipts that carry no count, and
+/// for a count that does not make sense (negative, or caught above planted).
+pub fn audit_counts_of(entry: &Entry) -> Option<(u32, u32)> {
+    audit_of(entry)?;
+    let f = entry.fields();
+    let planted = u32::try_from(f.get("planted")?.as_i64()?).ok()?;
+    let caught = u32::try_from(f.get("caught")?.as_i64()?).ok()?;
+    (caught <= planted).then_some((planted, caught))
 }
 
 /// The decisions in a chain for one version, oldest first, with their `seq`.

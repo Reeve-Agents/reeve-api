@@ -25,6 +25,13 @@ pub enum Body {
         /// Who gave the verdict, a short code such as "Auditor". Left out when there is none.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         position: Option<String>,
+        /// How many mistakes the Auditor planted for this check. Left out on older receipts and on
+        /// receipts that are not an audit. Only written together with `caught`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        planted: Option<i64>,
+        /// How many of the planted mistakes the Auditor found. Never more than `planted`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        caught: Option<i64>,
     },
     /// A Merkle root over the receipts so far.
     Anchor(AnchorBody),
