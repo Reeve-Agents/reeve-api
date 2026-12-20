@@ -9,3 +9,5 @@ publish = false
 [dependencies]
 wasmtime = { version = "=36.0.2", default-features = false, features = ["cranelift", "runtime", "std", "wat"] }
 reeve-receipts = { path = "../../crates/reeve-receipts" }
+wasmtime-wasi = "=36.0.2"
+tempfile = "3"

@@ -7,3 +7,11 @@ The four refusals are appended to an in-memory receipt store. This does not esta
 Cold start and peak memory: [AWAITING DATA: repeatable measurements]. macOS: tested locally only as described. Linux, Windows and Android: [AWAITING DATA: platform tests]. OS hardening, compiler and runtime vulnerabilities, resource exhaustion outside linear memory, host-function validation and tenant isolation require further evaluation. Do not run untrusted candidates in production on the strength of this spike.
 
 Run `cargo test --manifest-path spikes/rd056/Cargo.toml`. The experiment has no network, filesystem or environment imports and makes no external calls.
+
+## WASI follow-up, partial
+
+The follow-up adds Wasmtime WASI preview 1, with one fresh temporary directory preopened as `.`, empty guest environment, no inherited stdio, and default socket address denial. The guest test creates a file in that directory; `../outside` and `/outside` return an error. Other tests observe zero environment entries and a refused memory growth beyond 1 MiB. The baseline no-WASI fuel test still passes. A separate wrapper rejects a nonempty, unsupported capability list before instantiation, records that block with FileStore, reopens and verifies the ledger, and refuses to start when its initial receipt cannot be written.
+
+Important limits: this does not yet prove a parent canary, an existing host file read, socket attempts, or the complete allowed host-function path under WASI. A WASI call may return an error to the guest without trapping, and this experiment does not record such an error as a block receipt. The error-return tests therefore do not satisfy the requested receipt requirement. It does not harden the host process against runtime or compiler flaws. T-RD-056 and T-PL-800 remain TODO.
+
+On an Apple M5, a release build of `spikes/rd056/examples/timing.rs` made 20 new engines, compiled and instantiated a tiny no-op guest, with fresh WASI context and temp directory each time. Median was 354 microseconds within one already running process; this is not process cold start. `/usr/bin/time -l` reported 12,779,520 bytes peak RSS for the whole benchmark process. Results are one run, not a device baseline. Linux, Windows and Android remain [AWAITING DATA: tests and measurements].
