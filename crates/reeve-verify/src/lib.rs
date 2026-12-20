@@ -18,8 +18,12 @@
 //!   a recipe and tracks them (T-VF-804).
 //! - [`audit_run`]: inside the audit run, an unpinned tool and a rupiah spend over the cap or the call
 //!   limit are refused and recorded (T-VF-807, BR-023, BR-028).
+//! - [`regressions`]: a blocked draft is saved with its refusal reasons and replayed on every re-audit
+//!   or rebuild, so a recipe change cannot let it through (T-VF-820).
 //! - [`retry`]: a failed draft gets exactly one correction; a second failure holds it for the owner
 //!   and nothing is sent (T-VF-818, BP-12.3.2).
+//! - [`verdict_copy`]: the audit result as plain sentences for the owner, one per business risk, with no
+//!   rule ids or stack traces (T-VF-810).
 //! - [`ledger_bridge`]: the audit result and the owner's decision become receipts in the hash-chained
 //!   ledger (T-VF-811, T-VF-814, BR-016).
 
@@ -29,9 +33,11 @@ pub mod gate;
 pub mod ledger_bridge;
 pub mod plant;
 pub mod pseudonym;
+pub mod regressions;
 pub mod retry;
 pub mod sanitize;
 pub mod validator;
+pub mod verdict_copy;
 
 pub use audit_run::{AuditRun, Call, CallError, CostGate, SpendRefusal, REFUSED_SPEND};
 pub use auditor::{bundle_hash, AuditorContext, BootError};
@@ -44,7 +50,11 @@ pub use plant::{
     defects, equivalent_defects, plant, run, Class, Defect, Planted, Recipe, Tracker, Verdict,
 };
 pub use pseudonym::{Kind, Leak, Pseudonymizer};
+pub use regressions::{
+    BlockedCase, Regression, RegressionFound, RegressionSuite, Replay, SaveError, Saved, MAX_CASES,
+};
 pub use retry::{FlowOutcome, HeldDraft, HeldInbox, Reason, RetryError, RetryFlow, HELD_REASON};
 pub use sanitize::{
     check_auditor_payload, strip_builder_notes, tag_untrusted, Pattern, PayloadError, Tagged,
 };
+pub use verdict_copy::{jargon_in, owner_lines, risk_from_raw, AuditSummary, Lang, Risk};
