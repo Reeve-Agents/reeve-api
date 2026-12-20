@@ -14,6 +14,7 @@ Checked against code: 2026-12-18 @ 13b85c9.
 | `03-modules/` | One card per package and app | [03-modules/README.md](03-modules/README.md) |
 | `04-data/` | Tables, storage, migration log | [schema.md](04-data/schema.md) |
 | `05-ai/` | Models, cost caps, AI safety, prompts, evaluation | [safety.md](05-ai/safety.md) |
+| `06-design/` | Design pack: vision, stakeholders, features, processes, DFD, sequences, engine, connectors, screens, platform, backlogs | [README.md](06-design/README.md) |
 | `runbooks/` | Deploy, release, rollback | [deploy.md](runbooks/deploy.md) |
 | `status/` | Tracker, backlog, decision log, assumptions, E2E log, reports | [tracker.md](status/tracker.md) |
 | `../CHANGELOG.md` | What changed per version | [CHANGELOG](../CHANGELOG.md) |
@@ -63,5 +64,6 @@ flowchart LR
 | `check-docs-freshness` | A "Checked against code" hash older than the last change to the code it describes (warning only) |
 | `check-business-rules` | Duplicate or malformed BR IDs, BR entries missing Rule/Example/Decided, BR tests that cite an unknown ID |
 | `check-tracker` | Tracker items marked done without evidence, decision queue entries without a recommendation |
+| `check-design` | Design pack IDs that are malformed or declared twice, backlog rows with an unknown status (refs not declared yet are a warning) |
 
 Opt-in pre-commit hook: `npm run hooks:install` (runs `check-secrets --staged`).
