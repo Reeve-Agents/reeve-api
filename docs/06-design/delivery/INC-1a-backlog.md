@@ -123,7 +123,7 @@ Worker 2 maintains the R&D register (`docs/06-design/rnd/README.md`), so no `RQ`
 
 - **Execution substrate in Rust (`BP-11.3.1.1`, `BP-11.3.2`)**: `delivery-method.md` includes `F-PL-01` (Rust foundation) in `INC-1` while `F-PL-03` (sandbox) is outside the `INC-1` feature list; confirm whether `INC-1` interprets typed recipe graphs in pure Rust or invokes a local sandbox runtime (needs RQ).
 - **Passkey verification across Rust app shells (`BP-12.2.2.2`)**: exact WebAuthn/CTAP passkey flow on Dioxus web/desktop/mobile vs Tauri 2 fallback awaits the `T-PL-700` device spike (needs RQ).
-- **Held approval and held draft persistence (`BP-12.2.3.2`, `BP-12.3.2.2`)**: whether `INC-1` keeps held items in workspace JSON or a dedicated `reeve_` Postgres table awaits `DECISION #3` (needs RQ).
+- **Held approval and held draft persistence (`BP-12.2.3.2`, `BP-12.3.2.2`)**: whether `INC-1` keeps held items in workspace JSON or a dedicated `reeve_` Postgres table awaits `DECISION #3` (needs RQ). Answered 2026-12-20 (D-10): on the owner's account on our servers; the build task picks JSON or a new `reeve_` table.
 - **Voice note intake (`BP-11.1.1.1`)**: deferred past `INC-1`; transcription provider and rupiah cost under the Rp0 cap (needs RQ).
 - **Brand kit integration (`BP-12.3.1.2`)**: `L1-12` links to `F-AS-05`, which is outside `INC-1`; `INC-1` uses fixed boarding-house tone rules (`BR-012`), and owner brand-kit rules wait for a later increment (needs RQ).
 - **Rp0 deterministic phrasing fallback (`BP-11.1.2`, `BP-12.3.2.1`)**: confirm deterministic templates for clarifying questions and single-retry reminder fixes when the monthly AI cap is Rp0 (`BR-020`, `BR-023`) (needs RQ).

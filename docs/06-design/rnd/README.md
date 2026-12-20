@@ -83,7 +83,7 @@ flowchart LR
 
 | ID | Question | Unblocks | Method | Spike task | Finding | Source |
 |---|---|---|---|---|---|---|
-| RQ-028 | Where are an owner's exceptions and held items (approvals and drafts waiting for the owner) stored? | INC-1, F-PL-02, F-AG-06, BP-12.2.3.2, BP-12.3.2.2, DECISION #3 (blocks) | decision for Hans | T-RD-010 |  | `06-design/delivery/INC-1a-backlog.md`<br>`06-design/features/PL.md` |
+| RQ-028 | Where are an owner's exceptions and held items (approvals and drafts waiting for the owner) stored? | INC-1, F-PL-02, F-AG-06, BP-12.2.3.2, BP-12.3.2.2, DECISION #3 (blocks) | decision for Hans | T-RD-010 | Answered 2026-12-20 (D-10, Hans): on the owner's account on our servers, for every department | `06-design/delivery/INC-1a-backlog.md`<br>`06-design/features/PL.md` |
 | RQ-029 | How long does a device keep cached data offline, and who wins when two devices change the same thing? | F-PL-05, F-UX-05, T-PL-701 | decision for Hans | T-RD-038 |  | `06-design/features/PL.md`<br>`06-design/platform/platform.md` |
 | RQ-030 | Which vault product holds connector keys, and where does its master key live? | F-PL-06, T-PL-024 | desk research, then decision for Hans | T-RD-039, T-RD-040 |  | `06-design/features/PL-backlog.md`<br>`06-design/features/PL.md` |
 | RQ-031 | Which backup options exist for hosted data, and what is the cheapest one that restores and verifies the chain? | F-PL-08, T-PL-032 | desk research | T-RD-041 |  | `06-design/features/PL-backlog.md`<br>`06-design/features/PL.md` |
@@ -115,8 +115,8 @@ flowchart LR
 | RQ-040 | What is each department's spending limit for model calls, within the Rp0 rule? | ADR-0004, F-AG-08 | decision for Hans | T-RD-050 |  | `02-architecture/decisions/ADR-0004-agent-departments.md` |
 | RQ-041 | What do app store accounts, update signing and device testing cost, and is a Rp0 route possible? | F-PL-08, T-PL-702, INC-1 release later | desk research | T-RD-051 |  | `02-architecture/decisions/ADR-0006-rust-foundation.md`<br>`06-design/features/PL.md`<br>`06-design/platform/platform.md` |
 | RQ-042 | How many real runs and days must a template have before it shows a use count? | F-TP-04, T-TP-007 | decision for Hans | T-RD-052 |  | `06-design/features/TP-backlog.md`<br>`06-design/features/TP.md` |
-| RQ-047 | Does the rent reminder use a number-of-days field (three days before due) next to BR-005, and what minimal pause switch comes with it? | INC-1, BP-13.1.2, F-WF-03, F-CT-04, BR-005 (blocks) | decision for Hans | T-RD-015 |  | `06-design/delivery/INC-1b-backlog.md` |
-| RQ-048 | Does one passkey approval of the recipe let reminders enter the 10 minute undo list, or must the owner approve each of the first 20 runs (BR-001)? | INC-1, BP-13.2.1, F-CT-01, F-CT-03, BR-001 (blocks) | decision for Hans | T-RD-016 |  | `06-design/delivery/INC-1b-backlog.md` |
+| RQ-047 | Does the rent reminder use a number-of-days field (three days before due) next to BR-005, and what minimal pause switch comes with it? | INC-1, BP-13.1.2, F-WF-03, F-CT-04, BR-005 (blocks) | decision for Hans | T-RD-015 | Answered 2026-12-20 (D-15, Hans): yes, a days-before-due field, 3 by default and changeable by the owner, for every due-date reminder (not only rent); pause switch contract stays in the INC-1b backlog | `06-design/delivery/INC-1b-backlog.md` |
+| RQ-048 | Does one passkey approval of the recipe let reminders enter the 10 minute undo list, or must the owner approve each of the first 20 runs (BR-001)? | INC-1, BP-13.2.1, F-CT-01, F-CT-03, BR-001 (blocks) | decision for Hans | T-RD-016 | Answered 2026-12-20 (D-16, Hans): the owner approves each of the first 20 runs of every new reminder or message class | `06-design/delivery/INC-1b-backlog.md` |
 
 ## Markers that are not questions
 

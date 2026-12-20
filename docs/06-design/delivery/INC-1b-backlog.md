@@ -27,6 +27,7 @@ Covers `BP-13.1.1` (pick the version to run) and `BP-13.1.2` (start on a schedul
 - Missing L4 step under `BP-13.1.2`: compute `H-3` (three days before due date) in `Asia/Jakarta` (WIB) across 28/29/30/31-day months, enforce `08:00 WIB` quiet hours (`BR-005`), handle missed windows after an outage with at most one catch-up decision (`F-WF-03`), and pause after 3 consecutive tick failures (`BR-019`).
 - Missing L4 step under `BP-13.1.1`: write a plain-words run history line (`F-WF-08`) for every started, skipped, or failed scheduled run.
 - Open note (`needs RQ`): confirm whether INC-1's boarding-house rent reminder uses a configurable `days_before_due` rule field (`H-3`) alongside `BR-005` (`H+3` and `H+10` overdue reminders), and confirm the minimal pause flag contract while full `F-CT-04` UI waits for a later increment.
+- Answered 2026-12-20 (D-15, D-16, Hans): the `days_before_due` field exists, 3 by default and changeable by the owner, for every due-date reminder and not only rent; the owner approves each of the first 20 runs. The pause flag contract is still open.
 
 | ID | Element | Task | Done when | Ref | Owner | Status |
 |---|---|---|---|---|---|---|

@@ -16,7 +16,7 @@ Rules BR-022 to BR-030 describe departments that already exist as code in reeve-
 - **Exception:** none. A class cannot skip a level.
 - **Code:** `packages/crew/src/ladder.ts:8` (levels), `packages/crew/src/ladder.ts:19` (ceilings and thresholds).
 - **Tests:** `packages/crew/test/livetick.test.ts`, `packages/crew/test/m5.test.ts`, `packages/crew/test/outbox.test.ts`
-- **Decided:** Hans, before 2026-12-18 (recorded 2026-12-18).
+- **Decided:** Hans, before 2026-12-18 (recorded 2026-12-18). Confirmed 2026-12-20 (D-16): the owner approves each of the first 20 runs of every new reminder or message class, in any department, before it may rise.
 
 ### BR-002: Any override, complaint or undo drops a class one level at once
 - **Rule:** When the owner overrides an action, a tenant complains, or an action is undone, that class drops one level immediately, without asking.
@@ -48,6 +48,8 @@ Rules BR-022 to BR-030 describe departments that already exist as code in reeve-
 - **Rule:** Rent is due on day 1 of each month. An unpaid bill gets a reminder when it is 3 days late and again at 10 days late. Reminders never go out before 08:00 WIB.
 - **Example:** The December bill is due 2026-12-01; unpaid, it gets reminders on 2026-12-04 and 2026-12-11, during the tick at about 08:00 WIB.
 - **Exception:** a late-payment permission the owner gave earlier (found in the context search) holds the fee until that date.
+- **Before due:** one reminder goes out before the due date, 3 days earlier by default; the owner may change the number. The same before-due setting applies to every due-date reminder Reeve sends for an owner (rent, invoices, bills, subscriptions), not only rent (Hans, 2026-12-20, D-15).
+- **Gaps:** the before-due reminder has no code yet; it is built in INC-1 (`RQ-047`).
 - **Code:** `packages/crew/src/tagihan.ts:15`, `packages/crew/src/tagihan.ts:23`, `packages/crew/src/tagihan.ts:102`, `apps/api/src/meko-ticker.ts:11`.
 - **Tests:** `apps/api/test/meko-ticker.test.ts`, `apps/cli/test/token-bench.test.ts`, `packages/crew/test/livetick.test.ts`
 - **Decided:** Hans, before 2026-12-18 (recorded 2026-12-18).

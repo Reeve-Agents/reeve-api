@@ -17,13 +17,13 @@ Order: rows that block INC-0 and INC-1 come first (T-RD-001 to T-RD-016), then t
 | T-RD-007 | ADR-0006 verdict | Compare T-RD-003 and T-RD-004 results with the pass marks and ask Hans to confirm Dioxus or switch to Tauri 2. | Decision message D-07 answered and ADR-0006 status updated to confirmed or switched | RQ-006, T-PL-700 | Hans | ON HOLD |
 | T-RD-008 | Write-ahead spike | On a local test database, send 1000 mock actions with the receipt written before the send, then after it. Measure added delay and what happens when the ledger is unavailable. | Finding file shows the delay in milliseconds for both orders and the outcome of a ledger outage for each | RQ-021 | Worker 2 | TODO |
 | T-RD-009 | Receipt order | Ask Hans whether a send must wait for its receipt (write-ahead) or may be recorded just after (best effort). | Decision message D-09 answered and gate 11 in `logic-flow.md` states the chosen order | RQ-021 | Hans | ON HOLD |
-| T-RD-010 | Exception storage | Ask Hans where an owner's exceptions and held items (approvals and drafts waiting) are stored: the owner's device, the hosted account (a dedicated table), or both. This is DECISION #3. | Decision message D-10 answered and `PL.md` F-PL-02 and the INC-1a backlog state the place | RQ-028, DECISION #3 | Hans | TODO |
+| T-RD-010 | Exception storage | Ask Hans where an owner's exceptions and held items (approvals and drafts waiting) are stored: the owner's device, the hosted account (a dedicated table), or both. This is DECISION #3. | Decision message D-10 answered and `PL.md` F-PL-02 and the INC-1a backlog state the place | RQ-028, DECISION #3 | Hans | DONE |
 | T-RD-011 | Rust substrate | Run the boarding-house rent reminder as a typed graph in pure Rust with a mock clock and mock sender, and compare it with calling the local sandbox runtime. Record start time, memory and which Auditor suites run on each. | Finding file has one table for both ways, and a plain recommendation for INC-1 | RQ-043, T-PL-700 | Worker 2 | TODO |
 | T-RD-012 | Native passkey | Sign in and approve an exact version with a passkey in the Dioxus and Tauri 2 test apps, using a virtual authenticator on the localhost test account only. Check that a changed version is refused. | Finding file lists pass or fail per shell (web, desktop, mobile) and the refusal test for a changed version | RQ-044, T-PL-700 | Worker 2 | ON HOLD |
 | T-RD-013 | Phrasing templates | Write fixed templates for clarifying questions and a one-time reminder fix, then run 20 synthetic cases through the Message Validator and the tone rules with no model calls. | Finding file gives pass and fail counts over the 20 cases and the template list | RQ-045 | Worker 2 | TODO |
 | T-RD-014 | Blocked threshold | Replay 50 synthetic reminder runs with planted bad messages and count false alarms and misses at three candidate thresholds. | Finding file proposes one count or rate with the false alarm and miss counts for all three | RQ-046 | Worker 2 | TODO |
-| T-RD-015 | Reminder timing | Ask Hans whether the rent reminder has a days-before-due field next to the BR-005 reminders, and what minimal pause switch comes with it. | Decision message D-15 answered and `BR-005` or the INC-1 backlog states the rule | RQ-047, BR-005 | Hans | TODO |
-| T-RD-016 | First-run approval | Ask Hans whether one passkey approval of the recipe is enough for reminders to enter the 10 minute undo list, or whether each of the first 20 runs needs its own approval. | Decision message D-16 answered and `BR-001` or the INC-1 backlog states the rule | RQ-048, BR-001 | Hans | TODO |
+| T-RD-015 | Reminder timing | Ask Hans whether the rent reminder has a days-before-due field next to the BR-005 reminders, and what minimal pause switch comes with it. | Decision message D-15 answered and `BR-005` or the INC-1 backlog states the rule | RQ-047, BR-005 | Hans | DONE |
+| T-RD-016 | First-run approval | Ask Hans whether one passkey approval of the recipe is enough for reminders to enter the 10 minute undo list, or whether each of the first 20 runs needs its own approval. | Decision message D-16 answered and `BR-001` or the INC-1 backlog states the rule | RQ-048, BR-001 | Hans | DONE |
 | T-RD-017 | 3D spike | Show one glTF product model with wgpu on the low-end phone and on the laptop and record memory, frame rate and package size. Check Bevy, wgpu and glTF licences. | Finding file has the numbers and a licence line per library | RQ-007, T-PL-700 | Worker 2 | TODO |
 | T-RD-018 | Message prices | Collect current per-message prices for SMS, WhatsApp, bulk email and the other channels listed in the connector catalogue, for Indonesian numbers, with source and date. | Finding file has one row per channel with price, free tier, source link and date retrieved | RQ-008, T-CN-501 | Worker 2 | TODO |
 | T-RD-019 | Model prices | Collect current prices for the models Reeve may call and estimate cost for one drafted text and one Ask Reeve question. | Finding file has a price per million tokens and a worked cost in rupiah for both uses | RQ-009 | Worker 2 | TODO |
@@ -124,6 +124,7 @@ One question, two to four options, one recommendation. "Explain first" is never 
 - **Risk and cost:** Risk: B loses exceptions with the device. Cost: Rp0.
 - **If unanswered:** After 24 hours we use A.
 - **Undo:** You can move exceptions to another place later with an export.
+- **ANSWERED 2026-12-20 (Hans): A.** Held items and exceptions for every department live on the owner's account on our servers.
 
 ### D-15 (T-RD-015): How many days before rent is due does the first reminder go out, and may the owner change it?
 
@@ -135,6 +136,7 @@ One question, two to four options, one recommendation. "Explain first" is never 
 - **Risk and cost:** Risk: A changes BR-005, which only you can do. Cost: Rp0.
 - **If unanswered:** After 24 hours we use B, which changes no rule.
 - **Undo:** You can add the changeable number later.
+- **ANSWERED 2026-12-20 (Hans): A.** Three days before by default, and the owner can change the number. Hans noted the cases are not only rent: the same before-due setting applies to every due-date reminder Reeve sends for an owner (rent, invoices, bills, subscriptions).
 
 ### D-16 (T-RD-016): Is one approval of the recipe enough for reminders to go out, or do you approve each of the first 20?
 
@@ -146,6 +148,7 @@ One question, two to four options, one recommendation. "Explain first" is never 
 - **Risk and cost:** Risk: B asks the owner 20 more times, A lets a wrong reminder wait in the undo list. Cost: Rp0.
 - **If unanswered:** After 24 hours we use B.
 - **Undo:** After 20 clean runs the reminder class runs by itself, and you can change that at any time.
+- **ANSWERED 2026-12-20 (Hans): B.** The owner approves each of the first 20 reminders. This holds for every new reminder or message class, not only rent.
 
 ### D-22 (T-RD-022): Do we buy web addresses for owners?
 

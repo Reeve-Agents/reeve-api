@@ -35,6 +35,7 @@ Context: held actions that the owner resolves later need their own storage. Toda
 | B. New table with SQL + rollback | Queryable, auditable | Schema change, needs approval | Rp0, about 1 day | Yes, with the down script |
 Recommendation: A until the Hult video and deck are done, then B.
 If unanswered by 2027-01-05: A.
+ANSWERED 2026-12-20 (D-10): held items and exceptions live on the owner's account on our servers, not on the device. The storage form (workspace JSON or a new `reeve_` table under the 2026-12-20 table grant) is settled in the INC-1a build task and logged in `docs/04-data/migrations.md` if a table is added.
 ```
 
 ```
