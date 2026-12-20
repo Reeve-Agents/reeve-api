@@ -22,7 +22,7 @@ Examples are invented. Decision messages follow the P2 format in [principles](..
 - **Data touched:** D5 and D4.
 - **Failure cases:** unknown action class (starts at ask), count corrupted (class drops to ask).
 - **Decision messages:** "Reminders went out clean 20 times. Let Reeve send them without asking?" Options: yes with a daily digest, yes fully automatic, keep asking, explain first. Recommend digest; default keep asking; undo: drop one level at any time.
-- **Today:** built (`packages/crew/src/ladder.ts:8`, `:41`); clean-run threshold is `[AWAITING DECISION: clean runs needed before a class rises]`. Sequence SEQ-CT-02.
+- **Today:** built (`packages/crew/src/ladder.ts:8`, `:41`); clean-run threshold: 20 clean runs for reminders and other messages, 50 for money actions (Hans, 2026-12-20), kept as a setting (T-CT-004). Sequence SEQ-CT-02.
 
 ## F-CT-03 Outbox with an undo window
 
@@ -36,7 +36,7 @@ Examples are invented. Decision messages follow the P2 format in [principles](..
 
 ## F-CT-04 Global pause button
 
-- **Who:** Owner presses; Runtime obeys (BR-022, proposed). Who else may press is `[AWAITING DECISION: who may press global pause]`.
+- **Who:** Owner presses; Runtime obeys (BR-022, proposed). The owner and a manager may press it (Hans, 2026-12-20).
 - **Trigger:** the owner presses pause, or a chain break or spending alarm presses it.
 - **Outcome:** zero sends and zero connector calls while paused; every skipped action is recorded; resume is one tap plus a catch-up question.
 - **Data touched:** D5 (switch), D4.
@@ -72,4 +72,4 @@ Examples are invented. Decision messages follow the P2 format in [principles](..
 - **Data touched:** D5, D4.
 - **Failure cases:** deadline passes (default applied and recorded), item changed after it was held (the old approval is refused), too many items (batch by class, never auto-approve).
 - **Decision messages:** "Fee of Rp50.000 for tenant 3 is on hold. Approve?" Options: approve with passkey, decline, ask me tomorrow, explain first. Recommend decline until the tenant confirms; default decline at 24 hours; undo: re-open within the window.
-- **Today:** partial (`apps/api/src/app.ts:1095`, `:1107`, `:1126`); deadline default is DECISION #3. Sequence SEQ-CT-07.
+- **Today:** partial (`apps/api/src/app.ts:1095`, `:1107`, `:1126`); deadline: 24 hours, then the action is declined and recorded (Hans, 2026-12-20); owner exceptions storage is DECISION #3. Sequence SEQ-CT-07.

@@ -34,7 +34,7 @@ Each step table gets a "Today" column: `path:line` of the code that does the ste
 | ID | Element | Task | Done when | Ref | Owner | Status |
 |---|---|---|---|---|---|---|
 | T-PL-200 | DFD-1 | Write `dfd/data-dictionary.md`: one section per store D1 to D7 with fields, who writes, who reads, how long kept, whether it holds personal data | File has seven sections (`grep -c '^## D[1-7] '` prints 7); each section lists writers from the DFD-1 arrows; `npm run check` passes | README.md | Unassigned | TODO |
-| T-PL-201 | DFD-2.6 | Decide where the pause switch lives (D6) and who may press it | Decision message answered by Hans and recorded in [threat-model.md](../engine/threat-model.md); DFD-2.6 and DFD-2.5 step tables match the answer | F-CT-04 | Unassigned | TODO |
+| T-PL-201 | DFD-2.6 | Decide where the pause switch lives (D6); who may press it is answered: owner and manager (Hans, 2026-12-20) | Decision message answered by Hans and recorded in [threat-model.md](../engine/threat-model.md); DFD-2.6 and DFD-2.5 step tables match the answer | F-CT-04 | Unassigned | TODO |
 | T-VF-202 | DFD-2.7 | Decide write-ahead or best-effort receipts and draw the choice | Decision recorded in [logic-flow.md](../engine/logic-flow.md); step 7.4 text matches it | F-VF-03 | Unassigned | TODO |
 | T-CT-202 | DFD-2.8 | List every place a process raises a decision message and name its P2 message | A table in `level-2.md` or a linked file: every arrow into step 8.1 has a message name; none is missing (count of arrows equals count of rows) | F-DC-01 | Unassigned | TODO |
 

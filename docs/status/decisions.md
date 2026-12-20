@@ -4,6 +4,10 @@ Newest first. Pending decisions live in the queue at the top of the [tracker](tr
 
 | Date | Decision | Decided by | Where |
 |---|---|---|---|
+| 2026-12-20 | Rust app framework is ours to pick from existing frameworks, but no PWA: the web app, desktop app and mobile app must be real native builds | Hans | [ADR-0006](../02-architecture/decisions/ADR-0006-rust-foundation.md) |
+| 2026-12-20 | Global pause may be pressed by the owner and a manager | Hans | [ADR-0004](../02-architecture/decisions/ADR-0004-agent-departments.md), [CT features](../06-design/features/CT.md) |
+| 2026-12-20 | Held actions wait 24 hours, then are declined and recorded | Hans | [CT features](../06-design/features/CT.md) |
+| 2026-12-20 | An action class runs by itself after 20 clean runs for reminders and messages, 50 for money | Hans | [CT features](../06-design/features/CT.md) |
 | 2026-12-20 | App screens in English and Indonesian, the owner picks; code, docs, commits and pitch stay English (partly replaces the 2026-12-18 language rule) | Hans | CLAUDE.md, [owner experience](../06-design/ux/experience.md) |
 | 2026-12-20 | Hult Prize work starts on 2027-01-10 (switch date confirmed) | Hans | [product direction](../06-design/00-product-direction.md) |
 | 2026-12-20 | n8n reference data: czlonkowski/n8n-mcp and czlonkowski/n8n-skills (MIT) with attribution, in place of the Zie619 addresses that returned 404 | Hans | [connector catalogue](../06-design/connectors/README.md) |

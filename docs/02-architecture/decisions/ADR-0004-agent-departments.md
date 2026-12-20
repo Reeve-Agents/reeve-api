@@ -19,7 +19,7 @@ Option A. It keeps the maker-checker, ladder and receipts that are Reeve's edge,
 
 ## Open points
 - `[AWAITING DECISION: first departments and their order]`
-- `[AWAITING DECISION: global pause switch and who may press it]`
+- Global pause: the owner and a manager may press it (Hans, 2026-12-20); where the switch is stored is still open (T-PL-201).
 - `[AWAITING DECISION: cost gateway limits per department, within the Rp0 rule]`
 
 ## Consequences (if accepted)

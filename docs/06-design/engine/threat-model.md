@@ -69,4 +69,4 @@ Each message follows P2: one recommended option with a one-line reason, impact i
 
 - `[AWAITING DECISION: write-ahead receipts, so nothing is sent unless it can be recorded]`
 - `[AWAITING DATA: measured detection rate of the Auditor on non-rent workflows, today only the rent and stock demo seeds are measured]`
-- `[AWAITING DECISION: who may press the global pause (owner only, or owner plus named staff)]` (also open in ADR-0004)
+- Answered 2026-12-20 (Hans): the owner and a manager may press the global pause (also in ADR-0004); held actions are declined after 24 hours; a class runs by itself after 20 clean runs for reminders or 50 for money.
