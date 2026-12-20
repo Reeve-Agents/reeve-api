@@ -2,7 +2,7 @@
 
 Checked against code: 2026-12-18 @ 13b85c9.
 
-**In short:** Reeve keeps each owner's whole workspace as one JSON document, plus an append-only ledger of receipts. In production both live in two tables in a hosted Postgres (`DATABASE_URL`). Supabase is the chosen database ([ADR-0002](../02-architecture/decisions/ADR-0002-supabase-postgres.md)); the deploy notes in the README still name a CreateOS Postgres. [AWAITING DATA: which one production uses today] On a laptop they live in plain files.
+**In short:** Reeve keeps each owner's whole workspace as one JSON document, plus an append-only ledger of receipts. In production both live in two tables in a hosted Postgres (`DATABASE_URL`). Production uses Supabase Postgres through its connection pooler ([ADR-0002](../02-architecture/decisions/ADR-0002-supabase-postgres.md)); the API runs on CreateOS and only connects to it. Confirmed 2026-12-20 with a read-only check: both tables exist and hold data. On a laptop they live in plain files.
 
 ## Where data lives
 
