@@ -54,6 +54,7 @@ pub mod attachments;
 pub mod audit_report;
 pub mod audit_run;
 pub mod auditor;
+pub mod block_review;
 pub mod bundle;
 pub mod feedback;
 pub mod freeze;
