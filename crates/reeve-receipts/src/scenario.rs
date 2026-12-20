@@ -186,6 +186,7 @@ impl<S: Store> Run<'_, S> {
         channel: Option<&str>,
     ) -> OperationBody {
         OperationBody {
+            recipe_version_hash: None,
             at: self.at(),
             operation_id: op_id.into(),
             rail: RAIL.into(),

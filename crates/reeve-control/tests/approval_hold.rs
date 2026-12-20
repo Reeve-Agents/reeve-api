@@ -7,6 +7,7 @@ use reeve_control::approval_hold::{
     reminder_text, ApprovalHolds, HoldError, HoldState, DEADLINE_SECS, REMINDER_LEAD_SECS,
     SYSTEM_CREDENTIAL,
 };
+use reeve_control::approval_settlement::{SettlementError, Settlements};
 use reeve_receipts::{Ledger, MemoryStore, PiiScanner};
 use reeve_verify::ledger_bridge::{decision_of, decisions_for, OwnerDecision};
 use reeve_verify::validator::Facts;
@@ -24,6 +25,23 @@ fn ledger() -> Ledger<MemoryStore> {
 
 fn scanner() -> PiiScanner {
     PiiScanner::new(["Ani Contoh"])
+}
+
+fn settle(
+    holds: &mut ApprovalHolds,
+    ledger: &mut Ledger<MemoryStore>,
+    scanner: &PiiScanner,
+    version: &str,
+    now: Option<u64>,
+    decision: OwnerDecision,
+) -> Result<(), SettlementError> {
+    let now = now.ok_or(SettlementError::Hold(HoldError::ClockUnavailable))?;
+    let held = std::mem::take(holds);
+    let chain = std::mem::replace(ledger, self::ledger());
+    let service = Settlements::open(held, chain).expect("trusted ledger opens");
+    let result = service.answer(scanner, version, PASSKEY, now, decision);
+    (*holds, *ledger) = service.into_parts().expect("lock available");
+    result
 }
 
 fn facts() -> Facts {
@@ -117,9 +135,15 @@ fn unapproved_versions_run_zero_times_across_restarts_and_ticks() {
     let mut holds = ApprovalHolds::open(&path).unwrap();
     holds.hold("rent-reminders", V1, Some(T)).unwrap();
     holds.hold("invoices", V2, Some(T)).unwrap();
-    holds
-        .decline(&mut l, &s, V2, PASSKEY, Some(T + 10))
-        .unwrap();
+    settle(
+        &mut holds,
+        &mut l,
+        &s,
+        V2,
+        Some(T + 10),
+        OwnerDecision::Declined,
+    )
+    .unwrap();
 
     assert_eq!(ticks(&holds, &l, V1, T, 100), 0);
     drop(holds);
@@ -147,9 +171,15 @@ fn an_approved_version_runs_and_stays_approved_after_a_restart() {
     let mut holds = ApprovalHolds::open(&path).unwrap();
     holds.hold("rent-reminders", V1, Some(T)).unwrap();
     assert!(!holds.may_run(&l, V1, Some(T)));
-    holds
-        .approve(&mut l, &s, V1, PASSKEY, Some(T + 600))
-        .unwrap();
+    settle(
+        &mut holds,
+        &mut l,
+        &s,
+        V1,
+        Some(T + 600),
+        OwnerDecision::Approved,
+    )
+    .unwrap();
     assert!(holds.may_run(&l, V1, Some(T + 601)));
     drop(holds);
 
@@ -183,9 +213,15 @@ fn doubt_means_do_not_release() {
     let (mut l, s) = (ledger(), scanner());
     let mut holds = ApprovalHolds::open(&path).unwrap();
     holds.hold("rent-reminders", V1, Some(T)).unwrap();
-    holds
-        .approve(&mut l, &s, V1, PASSKEY, Some(T + 60))
-        .unwrap();
+    settle(
+        &mut holds,
+        &mut l,
+        &s,
+        V1,
+        Some(T + 60),
+        OwnerDecision::Approved,
+    )
+    .unwrap();
 
     // No clock.
     assert!(!holds.may_run(&l, V1, None));
@@ -229,7 +265,15 @@ fn storage_down_changes_nothing() {
     holds.fail_saves = false;
     holds.hold("rent-reminders", V1, Some(T)).unwrap();
     holds.fail_saves = true;
-    assert!(holds.approve(&mut l, &s, V1, PASSKEY, Some(T + 5)).is_err());
+    assert!(settle(
+        &mut holds,
+        &mut l,
+        &s,
+        V1,
+        Some(T + 5),
+        OwnerDecision::Approved
+    )
+    .is_err());
     assert_eq!(holds.get(V1).unwrap().state, HoldState::Open);
     assert!(!holds.may_run(&l, V1, Some(T + 6)));
 }
@@ -242,21 +286,43 @@ fn an_item_changed_after_it_was_held_refuses_the_old_approval() {
     holds.hold("rent-reminders", V2, Some(T + 100)).unwrap();
     assert_eq!(holds.get(V1).unwrap().state, HoldState::Replaced);
 
-    let err = holds
-        .approve(&mut l, &s, V1, PASSKEY, Some(T + 200))
-        .unwrap_err();
-    assert!(matches!(err, HoldError::NotOpen(HoldState::Replaced)));
+    let err = settle(
+        &mut holds,
+        &mut l,
+        &s,
+        V1,
+        Some(T + 200),
+        OwnerDecision::Approved,
+    )
+    .unwrap_err();
+    assert!(matches!(
+        err,
+        SettlementError::Hold(HoldError::NotOpen(HoldState::Replaced))
+    ));
     assert!(!holds.may_run(&l, V1, Some(T + 201)));
-    assert!(l.store().stored.is_empty());
+    assert!(decisions_for(&l.store().stored, V1).is_empty());
 
     let unknown = "3333333333333333333333333333333333333333333333333333333333333333";
     assert!(matches!(
-        holds.approve(&mut l, &s, unknown, PASSKEY, Some(T + 200)),
-        Err(HoldError::UnknownVersion)
+        settle(
+            &mut holds,
+            &mut l,
+            &s,
+            unknown,
+            Some(T + 200),
+            OwnerDecision::Approved
+        ),
+        Err(SettlementError::Hold(HoldError::UnknownVersion))
     ));
-    holds
-        .approve(&mut l, &s, V2, PASSKEY, Some(T + 200))
-        .unwrap();
+    settle(
+        &mut holds,
+        &mut l,
+        &s,
+        V2,
+        Some(T + 200),
+        OwnerDecision::Approved,
+    )
+    .unwrap();
     assert!(holds.may_run(&l, V2, Some(T + 201)));
 }
 
@@ -266,13 +332,26 @@ fn an_approval_at_the_deadline_is_refused() {
     let mut holds = ApprovalHolds::in_memory();
     holds.hold("rent-reminders", V1, Some(T)).unwrap();
     assert!(matches!(
-        holds.approve(&mut l, &s, V1, PASSKEY, Some(T + DEADLINE_SECS)),
-        Err(HoldError::PastDeadline)
+        settle(
+            &mut holds,
+            &mut l,
+            &s,
+            V1,
+            Some(T + DEADLINE_SECS),
+            OwnerDecision::Approved
+        ),
+        Err(SettlementError::Hold(HoldError::PastDeadline))
     ));
     assert!(decisions_for(&l.store().stored, V1).is_empty());
-    holds
-        .approve(&mut l, &s, V1, PASSKEY, Some(T + DEADLINE_SECS - 1))
-        .unwrap();
+    settle(
+        &mut holds,
+        &mut l,
+        &s,
+        V1,
+        Some(T + DEADLINE_SECS - 1),
+        OwnerDecision::Approved,
+    )
+    .unwrap();
 }
 
 #[test]
@@ -391,7 +470,50 @@ fn approved_and_declined_versions_leave_the_held_inbox() {
     let mut holds = ApprovalHolds::in_memory();
     holds.hold("rent-reminders", V1, Some(T)).unwrap();
     holds.hold("invoices", V2, Some(T)).unwrap();
-    holds.approve(&mut l, &s, V1, PASSKEY, Some(T + 1)).unwrap();
-    holds.decline(&mut l, &s, V2, PASSKEY, Some(T + 2)).unwrap();
+    settle(
+        &mut holds,
+        &mut l,
+        &s,
+        V1,
+        Some(T + 1),
+        OwnerDecision::Approved,
+    )
+    .unwrap();
+    settle(
+        &mut holds,
+        &mut l,
+        &s,
+        V2,
+        Some(T + 2),
+        OwnerDecision::Declined,
+    )
+    .unwrap();
     assert!(holds.held_inbox().is_empty());
+}
+
+#[test]
+fn an_approval_without_a_settlement_receipt_cannot_activate_a_hold() {
+    use reeve_verify::ledger_bridge::{append_decision, DecisionRecord};
+    let path = temp_file("unsettled-approval");
+    let mut chain = ledger();
+    let mut holds = ApprovalHolds::open(&path).unwrap();
+    holds.hold("invoice", V1, Some(T)).unwrap();
+    drop(holds);
+    let text = std::fs::read_to_string(&path).unwrap();
+    std::fs::write(&path, text.replace("\"open\"", "\"approved\"")).unwrap();
+    append_decision(
+        &mut chain,
+        &scanner(),
+        &DecisionRecord {
+            at: "2027-01-01T00:00:00.000Z",
+            rulebook_id: "invoice",
+            version_hash: V1,
+            credential_id: PASSKEY,
+            decision: OwnerDecision::Approved,
+        },
+    )
+    .unwrap();
+    let holds = ApprovalHolds::open(&path).unwrap();
+    assert!(!holds.may_run(&chain, V1, Some(T + 1)));
+    std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
 }

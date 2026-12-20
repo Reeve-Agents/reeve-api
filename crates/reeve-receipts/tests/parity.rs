@@ -24,6 +24,7 @@ fn at(n: usize) -> String {
 
 fn op(n: usize, event: OperationEvent) -> OperationBody {
     OperationBody {
+        recipe_version_hash: None,
         at: at(n),
         operation_id: format!("op-{:03}", n / 2),
         rail: "mock".into(),

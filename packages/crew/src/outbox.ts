@@ -3,6 +3,8 @@
 // it for real (it is never executed) and, like any undo, drops the class one level. After the window
 // the action has run and cannot be undone. Every step is a traced decision: auto_stage, auto_run, undo.
 // The executor is injected (the Log connector in the demo and the API), so nothing here sends anything.
+// A crash never leads to a second send: the claim ("running") is saved BEFORE the executor is called, and
+// recover() turns a claim that has no outcome into "unknown" (held, never run again) after a restart.
 import type { MekoWorkspace } from "@reeve/meko";
 import type { ExecResult } from "./crew";
 import { Ladder, type Level, UNDO_WINDOW_MS } from "./ladder";
@@ -16,7 +18,7 @@ export interface OutboxItem {
   subject?: string;
   staged_at: string;
   due_at: string;
-  status: "staged" | "running" | "done" | "undone" | "failed";
+  status: "staged" | "running" | "done" | "undone" | "failed" | "unknown";
   /** The auto_stage decision. */
   stage_receipt: string;
   /** The decision that made the action ("remind"...), when the caller has one. */
@@ -58,6 +60,9 @@ export function loadOutbox(data: object): OutboxItem[] {
 const ms = (n: Date | number) => (typeof n === "number" ? n : n.getTime());
 
 export class Outbox {
+  /** Items this process has taken for a flush but not finished (in memory only). */
+  private readonly claimed = new Set<string>();
+
   constructor(
     readonly ws: MekoWorkspace,
     readonly store: StoreLike,
@@ -96,11 +101,17 @@ export class Outbox {
   /** Executes every staged item whose window has passed, exactly once each. Returns what ran. */
   async flush(now: Date | number, execute: Executor): Promise<OutboxItem[]> {
     const at = ms(now);
-    const due = this.items().filter((i) => i.status === "staged" && Date.parse(i.due_at) <= at);
-    // Claim synchronously so a second flush (or an undo) racing this one cannot take the same item.
-    for (const i of due) i.status = "running";
+    const due = this.items().filter((i) => i.status === "staged" && Date.parse(i.due_at) <= at && !this.claimed.has(i.id));
+    // Claim synchronously so a second flush racing this one cannot take the same item.
+    for (const i of due) this.claimed.add(i.id);
     const ran: OutboxItem[] = [];
     for (const i of due) {
+      // An undo that got in before this item's turn wins: the item is not executed.
+      if (i.status !== "staged") continue;
+      // Save the claim BEFORE the executor runs. If the process stops during the send, the saved state
+      // says "running", so a restart never runs it a second time (see recover).
+      i.status = "running";
+      this.store.save();
       let res: ExecResult | null = null;
       try {
         res = await execute(i.tool, i.args);
@@ -135,9 +146,37 @@ export class Outbox {
         i.done_at = new Date(at).toISOString();
         i.done_receipt = d.receipt_hash;
       }
+      this.claimed.delete(i.id);
     }
     if (due.length) this.store.save();
     return ran;
+  }
+
+  /**
+   * The restart step. A "running" item was claimed but never got an outcome (the process stopped
+   * during the send), so nobody knows if the message went out. It becomes "unknown" with one traced
+   * decision and is never run again. Items that are still "staged" are untouched: they never started.
+   */
+  async recover(now: Date | number): Promise<OutboxItem[]> {
+    const at = ms(now);
+    const stuck = this.items().filter((i) => i.status === "running");
+    for (const i of stuck) {
+      const t = await this.trace(`Pulih: ${i.action_class}`);
+      const d = await t.decide({
+        input: `${i.tool} (antrean ${i.id})`,
+        output: { item: i.id, status: "unknown", tool: i.tool },
+        reasoning: "The send started but no answer was saved before the restart, so Reeve cannot tell if it went out. It is held and never run again; the owner decides.",
+        action: "auto_unknown",
+        action_class: i.action_class,
+        subject: i.subject,
+      });
+      i.status = "unknown";
+      i.error = "no answer after the send started";
+      i.done_at = new Date(at).toISOString();
+      i.done_receipt = d.receipt_hash;
+    }
+    if (stuck.length) this.store.save();
+    return stuck;
   }
 
   /** Cancels a staged item before its window ends. The class drops one level and the undo is a receipt. */
