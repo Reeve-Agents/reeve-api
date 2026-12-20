@@ -124,6 +124,7 @@ pub fn decision_body(r: &DecisionRecord<'_>) -> Result<Body, BridgeError> {
         return Err(BridgeError::Invalid("rulebook id is empty"));
     }
     Ok(Body::Approval {
+        settlement_key: None,
         at: r.at.to_string(),
         rulebook_id: r.rulebook_id.to_string(),
         receipt_hash: r.version_hash.to_string(),
