@@ -158,6 +158,7 @@ fn api_router(serve_web: bool, base_port: u16) -> Router {
             let message = match req.choice.as_str() { "send_now" => "Scheduled: 3 reminders queued with a 10-minute undo window.", "wait_monday" => "Waiting until Monday. Nothing was sent.", _ => "No change recorded." };
             Json(DecisionResp { message })
         }))
+        .route("/api/log", post(|body: String| async move { println!("{body}"); StatusCode::NO_CONTENT }))
         .route("/api/metrics", post(|State(st): State<AppState>, Json(req): Json<TapReq>| async move {
             st.inner.lock().unwrap().tap_ms.push(req.tap_ms); StatusCode::NO_CONTENT
         }).get(|State(st): State<AppState>| async move {

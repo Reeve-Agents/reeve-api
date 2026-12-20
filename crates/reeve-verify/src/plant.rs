@@ -10,8 +10,8 @@
 //! are planted: a wrong amount, a missed condition, a wrong recipient, a doubled send and a leaked
 //! secret. `tests/plant.rs` reads the TypeScript files and fails if a reference defect is missing here.
 //!
-//! The recipe below is a small stand-in for the frozen bundle (the real bundle schema, T-AG-809, is not
-//! built yet). It fits any "remind someone about something unpaid" case: rent, an invoice, a bill or a
+//! The recipe below is a small stand-in for the general recipe schema. A bundle's recipe part is read
+//! into it by `Bundle::planting_copy` (T-AG-809). It fits any "remind someone about something unpaid" case: rent, an invoice, a bill or a
 //! subscription. [`run`] is a plain reference interpreter, so each planted copy provably behaves
 //! differently from the original on the fixture. A defect that changes nothing is reported by
 //! [`equivalent_defects`] instead of being counted as planted.
