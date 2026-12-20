@@ -31,7 +31,7 @@ flowchart LR
 
 | ID | Question | Unblocks | Method | Spike task | Finding | Source |
 |---|---|---|---|---|---|---|
-| RQ-001 | Which phones and laptops stand for our owners in the device test? | INC-0, T-PL-700, F-PL-01 (blocks) | decision for Hans | T-RD-001 |  | `02-architecture/decisions/ADR-0006-rust-foundation.md`<br>`06-design/features/PL.md`<br>`06-design/ux/experience.md` |
+| RQ-001 | Which phones and laptops stand for our owners in the device test? | INC-0, T-PL-700, F-PL-01 (blocks) | decision for Hans | T-RD-001 | Answered 2026-12-20: Infinix GT 30 (Android) and a MacBook Pro M5 16 GB as the upper bound; no iPhone, so iPhone results are partial | `02-architecture/decisions/ADR-0006-rust-foundation.md`<br>`06-design/features/PL.md`<br>`06-design/ux/experience.md` |
 | RQ-002 | What does today's TypeScript web app measure on those devices (idle and peak memory, size, cold start)? This is the baseline. | INC-0, T-PL-700, T-PL-004 (blocks) | spike | T-RD-002 |  | `02-architecture/decisions/ADR-0006-rust-foundation.md` |
 | RQ-003 | What do the Dioxus and Tauri 2 packages measure on the same devices, including passkey and accessibility results? | INC-0, T-PL-700, F-PL-01, INC-1 (blocks) | spike | T-RD-003, T-RD-004 |  | `02-architecture/decisions/ADR-0006-rust-foundation.md`<br>`06-design/00-product-direction.md`<br>`06-design/features/PL.md`<br>`06-design/platform/platform.md`<br>`06-design/vision-and-mission.md` |
 | RQ-004 | Which numeric limits (memory, size, start time) must a candidate stay under to pass? | INC-0, T-PL-004, T-PL-700 (blocks) | decision for Hans | T-RD-006 |  | `06-design/features/PL-backlog.md`<br>`06-design/features/PL.md`<br>`06-design/ux/experience.md` |

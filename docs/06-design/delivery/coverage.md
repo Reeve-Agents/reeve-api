@@ -15,7 +15,7 @@ Generated on 2026-12-20 by `npm run design:coverage`. This file is generated: do
 | Business processes, level 2 | 79 | 15 | 64 | 19.0% | 7 | 0 |
 | Business processes, level 3 | 235 | 25 | 210 | 10.6% | 23 | 0 |
 | Business processes, level 4 | 564 | 66 | 498 | 11.7% | 66 | 0 |
-| **All** | 1096 | 324 | 772 | 29.6% | 470 | 0 |
+| **All** | 1096 | 324 | 772 | 29.6% | 470 | 1 |
 
 A task that names several kinds is counted once per kind, so the "Tasks naming them" column does not add up; the last row shows all tasks in the pack. A process counts when a task names it, or when every process directly below it is covered. A task on a level 1 or level 2 process does not cover the level 3 and 4 rows below it.
 
@@ -23,8 +23,9 @@ A task that names several kinds is counted once per kind, so the "Tasks naming t
 
 | Status | Tasks |
 |---|---|
-| TODO | 447 |
+| TODO | 446 |
 | AUDIT | 4 |
+| DONE | 1 |
 | ON HOLD | 19 |
 | **All** | 470 |
 
@@ -198,7 +199,7 @@ All tasks for this increment: 8, of which DONE: 0.
 | Lines with an open decision marker | 25 |
 | Lines with any open marker | 74 |
 | Research questions in the R&D register | 51 |
-| Research questions with a written finding | 0 |
+| Research questions with a written finding | 1 |
 
 Files with the most open markers:
 

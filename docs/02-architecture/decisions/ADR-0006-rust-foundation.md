@@ -27,7 +27,8 @@ Recommend Dioxus with an axum backend, using installable system-webview desktop 
 
 Build the same small recipe list, decision card, local draft and passkey integration on each candidate. Use only synthetic data and mock services. Record exact versions, compiler options, operating system, hardware, screen reader, build commands, sample size and raw results. Measure a cold start, idle and peak resident memory after the same repeated interactions, installed size, download size and responsiveness on representative low-end Android and desktop devices, as well as browser delivery. Include platform webview memory and dependencies, not just the Rust executable. Repeat runs and report variability. Validate keyboard, large text, screen reader, offline restart and recovery.
 
-- Target device and memory ceiling: [AWAITING DATA: Hans selects representative devices and measured baseline].
+- Target devices (Hans, 2026-12-20, D-01 option B): an Infinix GT 30 Android phone, with exact RAM and Android version read from the device at test time; and a MacBook Pro with an Apple M5 chip and 16 GB RAM. The laptop is far above an entry-level laptop, so its raw results are an upper bound; also run it with capped memory and CPU to approximate an entry-level laptop. No iPhone is available, so iPhone results are marked partial until one is added.
+- Memory ceiling: [AWAITING DATA: measured baseline (T-RD-002) and agreed limits (D-06)].
 - Pass mark for idle and peak memory: [AWAITING DATA: measured baseline and agreed numeric ceilings per device].
 - Pass mark for installed and download size: [AWAITING DATA: measured baseline and agreed numeric ceilings per platform].
 - Pass mark for cold start and interaction delay: [AWAITING DATA: baseline and agreed numeric thresholds].

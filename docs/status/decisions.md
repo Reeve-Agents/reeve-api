@@ -4,6 +4,7 @@ Newest first. Pending decisions live in the queue at the top of the [tracker](tr
 
 | Date | Decision | Decided by | Where |
 |---|---|---|---|
+| 2026-12-20 | Device test runs on an Infinix GT 30 Android phone and a MacBook Pro M5 16 GB (upper bound, also run with capped resources); no iPhone, so iPhone results are partial | Hans | [ADR-0006](../02-architecture/decisions/ADR-0006-rust-foundation.md), [R&D register](../06-design/rnd/README.md) |
 | 2026-12-20 | Reeve is built in increments with an R&D track: thin end-to-end slices, level 3 and 4 processes detailed per increment, every open marker becomes a research question | Hans | [ADR-0007](../02-architecture/decisions/ADR-0007-iterative-incremental-delivery.md), [delivery method](../06-design/delivery-method.md) |
 | 2026-12-20 | Rust app framework is ours to pick from existing frameworks, but no PWA: the web app, desktop app and mobile app must be real native builds | Hans | [ADR-0006](../02-architecture/decisions/ADR-0006-rust-foundation.md) |
 | 2026-12-20 | Global pause may be pressed by the owner and a manager | Hans | [ADR-0004](../02-architecture/decisions/ADR-0004-agent-departments.md), [CT features](../06-design/features/CT.md) |
