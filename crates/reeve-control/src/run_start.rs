@@ -235,7 +235,7 @@ impl RunStarter {
         self.open_cards.iter().map(String::as_str).collect()
     }
 
-    fn receipt<S: Store>(
+    pub(crate) fn receipt<S: Store>(
         ledger: &mut Ledger<S>,
         scanner: &PiiScanner,
         at: u64,
@@ -259,7 +259,7 @@ impl RunStarter {
         .map_err(StartError::Receipt)
     }
 
-    fn skip<S: Store>(
+    pub(crate) fn skip<S: Store>(
         &mut self,
         ledger: &mut Ledger<S>,
         scanner: &PiiScanner,
