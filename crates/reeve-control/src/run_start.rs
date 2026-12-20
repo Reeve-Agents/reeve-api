@@ -7,7 +7,7 @@
 //!   writes one receipt and starts nothing.
 //! - **Fail closed before every run.** Before a run starts, the stored version is read back and
 //!   hashed again ([`verify_version`]); one changed byte is refused. The pause switch
-//!   ([`PauseFlag`]) and a paused ledger also stop the run. Each refusal writes one receipt and
+//!   ([`PauseFlag`]) also stops the run. Each refusal writes one receipt and
 //!   raises one decision message, "Resume paused automations?" ([`resume_template`]).
 //! - **Receipt first.** The "started" receipt is written before [`Outcome::Started`] is returned.
 //!   If it cannot be written (a paused ledger refuses every write), nothing starts.
@@ -235,7 +235,7 @@ impl RunStarter {
         self.open_cards.iter().map(String::as_str).collect()
     }
 
-    fn receipt<S: Store>(
+    pub(crate) fn receipt<S: Store>(
         ledger: &mut Ledger<S>,
         scanner: &PiiScanner,
         at: u64,
@@ -259,7 +259,7 @@ impl RunStarter {
         .map_err(StartError::Receipt)
     }
 
-    fn skip<S: Store>(
+    pub(crate) fn skip<S: Store>(
         &mut self,
         ledger: &mut Ledger<S>,
         scanner: &PiiScanner,
