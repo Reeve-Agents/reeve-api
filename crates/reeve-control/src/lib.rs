@@ -9,6 +9,7 @@ pub mod clock_sim;
 pub mod confirm;
 pub mod cost_card;
 pub mod dispatch;
+pub mod draft_release;
 pub mod health;
 pub mod held_inbox;
 pub mod history;
@@ -21,6 +22,7 @@ pub mod p2_defs;
 pub mod proof_badge;
 
 pub mod recipe_steps;
+pub mod role;
 pub mod recipe_view;
 pub mod run_start;
 pub mod schedule;
