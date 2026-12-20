@@ -311,3 +311,51 @@ fn owner_words_are_plain_in_both_languages() {
     }
     assert_ne!(e.owner_message(), e.owner_message_id());
 }
+
+#[test]
+fn review_counts_are_bound_to_versions_and_rebuilt_after_restart() {
+    use reeve_receipts::FileStore;
+    use reeve_verify::block_review::status;
+    let unique = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let path = std::env::temp_dir().join(format!("reeve-block-review-{unique}"));
+    let mut ledger = Ledger::open(FileStore::new(&path)).unwrap();
+    let scanner = scanner();
+    let facts = facts();
+    let mut gate = Gate::new(&facts);
+    let version = "a".repeat(64);
+    let other = "b".repeat(64);
+    for _ in 0..2 {
+        let _ = gate.check(&mut ledger, &scanner, &at(1), RUN, BAD_DISCOUNT);
+    }
+    gate.recipe_version_hash = Some(&version);
+    for n in 2..4 {
+        assert!(!status(&ledger, Some(&version), 2).unwrap().review);
+        assert!(matches!(
+            gate.check(&mut ledger, &scanner, &at(n), RUN, BAD_DISCOUNT),
+            Err(GateError::HeldForOwner)
+        ));
+    }
+    let mut outbox = Outbox::default();
+    outbox.recipe_version_hash = Some(other.clone());
+    let _ = outbox.stage(&mut ledger, &scanner, &at(4), RUN, BAD_DISCOUNT);
+    let mut chat = MockChat::default();
+    chat.recipe_version_hash = Some(other.clone());
+    let _ = chat.deliver_recorded(&mut ledger, &scanner, &at(4), RUN, BAD_DISCOUNT);
+    gate.recipe_version_hash = None;
+    let _ = gate.check(&mut ledger, &scanner, &at(4), RUN, BAD_DISCOUNT);
+    drop(ledger);
+    let reopened = Ledger::open(FileStore::new(&path)).unwrap();
+    let result = status(&reopened, Some(&version), 2).unwrap();
+    assert_eq!(result.blocked, 2);
+    assert!(result.review);
+    assert!(result.owner_en.contains("review"));
+    assert!(result.owner_id.contains("Tinjau"));
+    assert_eq!(status(&reopened, None, 2).unwrap().blocked, 1);
+    assert!(status(&reopened, Some(&other), 2).unwrap().review);
+    assert_eq!(status(&reopened, Some(&other), 2).unwrap().blocked, 2);
+    assert!(status(&reopened, Some("invalid"), 2).is_err());
+    std::fs::remove_file(path).unwrap();
+}

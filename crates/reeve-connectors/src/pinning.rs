@@ -172,6 +172,7 @@ pub fn check_tools(manifest: &Manifest, live: &[ToolSpec]) -> Vec<Drift> {
 /// tool id and the short drift code.
 pub fn refusal_body(drift: &Drift, manifest: &Manifest, at: &str, operation_id: &str) -> Body {
     Body::Operation(OperationBody {
+        recipe_version_hash: None,
         at: at.to_string(),
         operation_id: operation_id.to_string(),
         rail: "mock_connector".to_string(),

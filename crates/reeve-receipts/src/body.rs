@@ -34,6 +34,9 @@ pub enum Body {
         rulebook_id: String,
         receipt_hash: String,
         credential_id: String,
+        /// Stable key for a held approval settlement.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        settlement_key: Option<String>,
         /// Left out when the owner approved. Always read it before treating an entry as approval.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         outcome: Option<ApprovalOutcome>,
@@ -134,6 +137,9 @@ pub struct OperationBody {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub channel: Option<String>,
     pub receipt_hash: String,
+    /// Approved recipe version for a blocked message, when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recipe_version_hash: Option<String>,
 }
 
 /// Same names as the `event` union in TypeScript `OperationBody`.

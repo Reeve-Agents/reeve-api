@@ -3,7 +3,11 @@
 //! Library only: no network, no clock, no model calls.
 
 pub mod approval_hold;
+pub mod clarify;
+pub mod approval_settlement;
 pub mod clock_sim;
+pub mod cost_card;
+pub mod confirm;
 pub mod dispatch;
 pub mod health;
 pub mod held_inbox;
@@ -14,8 +18,10 @@ pub mod limits;
 pub mod outbox;
 pub mod outbox_gate;
 pub mod p2_defs;
+pub mod proof_badge;
 
 pub mod recipe_steps;
 pub mod run_start;
 pub mod schedule;
 pub mod send_record;
+pub mod version_summary;

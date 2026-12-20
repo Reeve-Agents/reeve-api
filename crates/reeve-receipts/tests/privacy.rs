@@ -13,6 +13,7 @@ fn scanner() -> PiiScanner {
 
 fn operation(field: &str, text: &str) -> Body {
     let mut op = OperationBody {
+        recipe_version_hash: None,
         at: "2026-12-01T09:00:00.000Z".into(),
         operation_id: "op-001".into(),
         rail: "mock".into(),
@@ -89,6 +90,7 @@ fn planted() -> Vec<(&'static str, Body)> {
         (
             "national ID number",
             Body::Approval {
+                settlement_key: None,
                 at: "2026-12-01T09:00:00.000Z".into(),
                 rulebook_id: "3171000000000001".into(),
                 receipt_hash: sha256_hex(b"planted"),
