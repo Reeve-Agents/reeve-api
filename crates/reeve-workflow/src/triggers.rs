@@ -1,5 +1,5 @@
 //! Schedule admission and per-bill window checks. Time is minutes since midnight WIB.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Trigger {
     Schedule {
         interval_minutes: u32,

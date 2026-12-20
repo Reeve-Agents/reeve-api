@@ -1,5 +1,5 @@
 //! Closed set of conditions, evaluated without model calls.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Predicate {
     ThreeDaysBefore,
     DueTomorrow,
