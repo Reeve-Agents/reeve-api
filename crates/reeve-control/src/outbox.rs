@@ -174,6 +174,12 @@ pub enum ItemStatus {
     /// The send receipt is stored and the connector was called once (T-CN-850). The item never
     /// shows in [`Outbox::due`] again, so it cannot be dispatched twice.
     Sending,
+    /// The connector accepted it and the `message_sent` receipt is stored (T-WF-854).
+    Sent,
+    /// The connector refused it before anything left. It may be tried again (T-WF-854).
+    Failed,
+    /// No answer after the send started. Never sent again without the owner (T-WF-854).
+    Unknown,
 }
 
 /// One staged message.
@@ -369,6 +375,19 @@ impl Outbox {
         self.items.iter().find(|i| &i.key == key)
     }
 
+    /// Rebuild an outbox from items whose status the ledger has already settled (restart).
+    pub(crate) fn from_items(items: Vec<OutboxItem>) -> Outbox {
+        Outbox { items }
+    }
+
+    /// Items a past send refused. The dispatch step may try them again, within its limit.
+    pub(crate) fn failed(&self) -> Vec<&OutboxItem> {
+        self.items
+            .iter()
+            .filter(|i| i.status == ItemStatus::Failed)
+            .collect()
+    }
+
     /// Mark an item after its send started. Only the dispatch step calls this.
     pub(crate) fn mark(&mut self, key: &IdempotencyKey, status: ItemStatus) {
         if let Some(item) = self.items.iter_mut().find(|i| &i.key == key) {
@@ -454,7 +473,9 @@ impl Outbox {
         match item.status {
             ItemStatus::Undone => return Err(UndoRefused::AlreadyUndone),
             ItemStatus::Staged if item.due_at <= now => return Err(UndoRefused::TooLate),
-            ItemStatus::Sending => return Err(UndoRefused::TooLate),
+            ItemStatus::Sending | ItemStatus::Sent | ItemStatus::Failed | ItemStatus::Unknown => {
+                return Err(UndoRefused::TooLate)
+            }
             ItemStatus::Staged => {}
         }
         // The staged receipt must be in the ledger: that is where the run id comes from.
