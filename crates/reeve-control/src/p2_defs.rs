@@ -16,6 +16,9 @@ pub enum OnSilence {
     Wait,
     /// Skip the step for this run.
     Skip,
+    /// The step goes ahead when the time is up. Only valid while the owner can still undo it
+    /// (`Undo::Minutes`), for example a message waiting out its 10-minute window (BR-003).
+    Proceed,
 }
 
 /// Whether the owner can take the choice back.
@@ -171,6 +174,9 @@ pub fn check(t: &P2Template) -> Vec<String> {
         if text.trim().is_empty() {
             bad.push(format!("{what} is empty"));
         }
+    }
+    if t.on_silence == OnSilence::Proceed && !matches!(t.undo, Undo::Minutes(m) if m > 0) {
+        bad.push("going ahead on silence needs an undo window".to_string());
     }
     let all = format!("{} {} {} {}", t.question, t.impact, t.risk, t.explain_first).to_lowercase();
     if let Some(w) = JARGON
