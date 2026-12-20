@@ -154,11 +154,11 @@ fn second_failure_is_held_for_the_owner_and_never_sent() {
     for text in [BAD_DISCOUNT, STILL_BAD] {
         assert!(matches!(
             outbox.stage(&mut l, &s, &at(5), RUN, text),
-            Err(GateError::NoReceipt)
+            Err(GateError::HeldForOwner)
         ));
         assert!(matches!(
             chat.deliver(&l, RUN, text),
-            Err(GateError::NoReceipt)
+            Err(GateError::HeldForOwner)
         ));
     }
     assert!(outbox.staged().is_empty());

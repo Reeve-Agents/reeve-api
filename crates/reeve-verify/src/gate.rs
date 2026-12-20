@@ -11,13 +11,20 @@
 //!    this exact text, and refuses otherwise. A draft changed by one character after the check has a
 //!    different hash, so it is refused too.
 //!
+//! 3. A hard block sits in front of both exits and in front of [`Gate::check`] (T-VF-819). A run
+//!    with two `validator_failed` receipts, or one held for the owner, is blocked for good, and so
+//!    is any run that carries the exact text of a held draft. A later `validator_passed` receipt,
+//!    from weaker rules or a third draft, does not lift it. Each refusal at an exit writes an
+//!    `operation` receipt with the event `blocked` and the reason `held_for_owner`.
+//!
 //! The same gate fits any text Reeve drafts: a rent reminder, an invoice, a bill, a subscription
 //! notice or a marketing post. The facts and the extra checks decide what is allowed.
 
+use crate::retry::HELD_REASON;
 use crate::validator::{validate, Facts};
 use reeve_receipts::{
-    append_checked, sha256_hex, verify, Body, GuardError, Ledger, LifecycleBody, LifecycleEvent,
-    PiiScanner, Store,
+    append_checked, sha256_hex, verify, Body, Entry, GuardError, Ledger, LifecycleBody,
+    LifecycleEvent, OperationBody, OperationEvent, PiiScanner, Store,
 };
 use std::fmt;
 
@@ -34,6 +41,9 @@ pub enum GateError {
     NoReceipt,
     /// The ledger chain does not verify, so no receipt in it can be trusted.
     LedgerUntrusted,
+    /// The draft, or its run, failed validation twice or was held for the owner. It can never be
+    /// staged or sent from here, whatever receipts come later. Only the owner can decide.
+    HeldForOwner,
     /// The ledger or the privacy gate refused the receipt. Nothing was staged or sent.
     Guard(GuardError),
 }
@@ -46,6 +56,23 @@ impl GateError {
             GateError::NoReceipt | GateError::LedgerUntrusted => {
                 "Reeve did not send this message because it was not checked first."
             }
+            GateError::HeldForOwner => {
+                "Reeve will not send this message. It needs your look first."
+            }
+            GateError::Guard(e) => e.owner_message(),
+        }
+    }
+
+    /// The same words in Indonesian. Codes and hashes stay out.
+    pub fn owner_message_id(&self) -> &'static str {
+        match self {
+            GateError::Failed(_) => "Reeve menahan pesan ini karena melanggar aturan keamanan.",
+            GateError::NoReceipt | GateError::LedgerUntrusted => {
+                "Reeve tidak mengirim pesan ini karena belum diperiksa lebih dulu."
+            }
+            GateError::HeldForOwner => {
+                "Reeve tidak akan mengirim pesan ini. Pesan ini perlu Anda lihat dulu."
+            }
             GateError::Guard(e) => e.owner_message(),
         }
     }
@@ -57,6 +84,7 @@ impl fmt::Display for GateError {
             GateError::Failed(codes) => write!(f, "validator failed: {}", codes.join(",")),
             GateError::NoReceipt => write!(f, "no validation receipt for this draft"),
             GateError::LedgerUntrusted => write!(f, "ledger chain does not verify"),
+            GateError::HeldForOwner => write!(f, "this draft is held for the owner"),
             GateError::Guard(e) => write!(f, "{e}"),
         }
     }
@@ -95,6 +123,15 @@ impl<'a> Gate<'a> {
         run_id: &str,
         text: &str,
     ) -> Result<(), GateError> {
+        let entries = ledger
+            .store()
+            .entries()
+            .map_err(|_| GateError::LedgerUntrusted)?;
+        if hard_blocked(&entries, run_id, &draft_hash(text)) {
+            // No new check can lift the block, and no passing receipt is written for it.
+            let _ = record_refusal(ledger, scanner, at, "validator", run_id, text);
+            return Err(GateError::HeldForOwner);
+        }
         let mut codes: Vec<String> = validate(text, self.facts, self.rules)
             .iter()
             .map(|h| h.rule.to_string())
@@ -146,8 +183,59 @@ pub(crate) fn record<S: Store>(
         .map_err(GateError::Guard)
 }
 
+/// True when the run failed validation twice, was held for the owner, or the text is the exact text
+/// of a draft held for the owner under any run. Reads receipts only; a later pass does not matter.
+fn hard_blocked(entries: &[Entry], run_id: &str, hash: &str) -> bool {
+    let mut failed = 0;
+    for e in entries {
+        let f = e.fields();
+        let text_of = |k: &str| f.get(k).and_then(|v| v.as_str());
+        if text_of("kind") != Some("lifecycle") || text_of("event") != Some("validator_failed") {
+            continue;
+        }
+        let held = text_of("reason") == Some(HELD_REASON);
+        if held && text_of("receipt_hash") == Some(hash) {
+            return true;
+        }
+        if text_of("run_id") == Some(run_id) {
+            if held {
+                return true;
+            }
+            failed += 1;
+        }
+    }
+    failed >= 2
+}
+
+/// The refusal receipt: an `operation` entry, event `blocked`, reason `held_for_owner`, tied to the
+/// run and to the SHA-256 of the refused text. The text itself is never stored.
+fn record_refusal<S: Store>(
+    ledger: &mut Ledger<S>,
+    scanner: &PiiScanner,
+    at: &str,
+    rail: &str,
+    run_id: &str,
+    text: &str,
+) -> Result<(), GateError> {
+    let body = Body::Operation(OperationBody {
+        at: at.into(),
+        operation_id: run_id.into(),
+        rail: rail.into(),
+        event: OperationEvent::Blocked,
+        tenant: None,
+        amount: None,
+        r#ref: Some(HELD_REASON.into()),
+        channel: None,
+        receipt_hash: draft_hash(text),
+    });
+    append_checked(ledger, scanner, &body)
+        .map(|_| ())
+        .map_err(GateError::Guard)
+}
+
 /// The runtime check both exits share: a verified chain with a `validator_passed` receipt for this
-/// run and this exact text.
+/// run and this exact text, and no hard block (twice failed or held for the owner) on the run or the
+/// text. The block is checked first, so a later `validator_passed` receipt cannot lift it.
 pub fn require_receipt<S: Store>(
     ledger: &Ledger<S>,
     run_id: &str,
@@ -159,6 +247,9 @@ pub fn require_receipt<S: Store>(
         .map_err(|_| GateError::LedgerUntrusted)?;
     verify(&entries).map_err(|_| GateError::LedgerUntrusted)?;
     let want = draft_hash(text);
+    if hard_blocked(&entries, run_id, &want) {
+        return Err(GateError::HeldForOwner);
+    }
     let found = entries.iter().any(|e| {
         let f = e.fields();
         let text_of = |k: &str| f.get(k).and_then(|v| v.as_str());
@@ -194,7 +285,13 @@ impl Outbox {
         run_id: &str,
         text: &str,
     ) -> Result<(), GateError> {
-        require_receipt(ledger, run_id, text)?;
+        match require_receipt(ledger, run_id, text) {
+            Err(GateError::HeldForOwner) => {
+                let _ = record_refusal(ledger, scanner, at, "outbox", run_id, text);
+                return Err(GateError::HeldForOwner);
+            }
+            other => other?,
+        }
         record(
             ledger,
             scanner,
@@ -220,7 +317,9 @@ impl MockChat {
         &self.delivered
     }
 
-    /// Show a message in the mock chat: refused unless a passing receipt exists.
+    /// Show a message in the mock chat: refused unless a passing receipt exists. A held draft is
+    /// refused here too, but this form cannot write the refusal receipt; use
+    /// [`MockChat::deliver_recorded`] when the ledger is writable.
     pub fn deliver<S: Store>(
         &mut self,
         ledger: &Ledger<S>,
@@ -228,6 +327,27 @@ impl MockChat {
         text: &str,
     ) -> Result<(), GateError> {
         require_receipt(ledger, run_id, text)?;
+        self.delivered.push(text.to_string());
+        Ok(())
+    }
+
+    /// Like [`MockChat::deliver`], and a refusal for a held draft also writes the `blocked`
+    /// operation receipt (rail `mock_chat`).
+    pub fn deliver_recorded<S: Store>(
+        &mut self,
+        ledger: &mut Ledger<S>,
+        scanner: &PiiScanner,
+        at: &str,
+        run_id: &str,
+        text: &str,
+    ) -> Result<(), GateError> {
+        match require_receipt(ledger, run_id, text) {
+            Err(GateError::HeldForOwner) => {
+                let _ = record_refusal(ledger, scanner, at, "mock_chat", run_id, text);
+                return Err(GateError::HeldForOwner);
+            }
+            other => other?,
+        }
         self.delivered.push(text.to_string());
         Ok(())
     }
