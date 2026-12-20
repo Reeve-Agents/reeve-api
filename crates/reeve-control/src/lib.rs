@@ -18,6 +18,7 @@ pub mod keep_simple;
 pub mod limits;
 pub mod outbox;
 pub mod outbox_gate;
+pub mod p2_card;
 pub mod p2_defs;
 pub mod proof_badge;
 
@@ -27,4 +28,5 @@ pub mod role;
 pub mod run_start;
 pub mod schedule;
 pub mod send_record;
+pub mod unknown_answer;
 pub mod version_summary;
