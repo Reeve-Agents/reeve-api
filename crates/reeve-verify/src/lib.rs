@@ -16,6 +16,12 @@
 //! - [`plant`]: the Auditor plants known defects (wrong amount, missed condition, wrong recipient,
 //!   doubled send, leaked secret and the rest of the TypeScript reference set) into isolated copies of
 //!   a recipe and tracks them (T-VF-804).
+//! - [`audit_report`]: every finished audit gives one plain verdict and one hash-chained receipt; an
+//!   unsaved result never counts as a pass (T-VF-809).
+//! - [`feedback`]: after a failed audit the Builder gets the failed business checks in plain words,
+//!   never the planted defects or the test inputs (T-VF-812).
+//! - [`repair`]: the FAILED AUDIT loop, three rounds at most, then the owner decides, and nothing goes
+//!   live without the owner's approval (T-AG-810, T-AG-811).
 //! - [`audit_run`]: inside the audit run, an unpinned tool and a rupiah spend over the cap or the call
 //!   limit are refused and recorded (T-VF-807, BR-023, BR-028).
 //! - [`regressions`]: a blocked draft is saved with its refusal reasons and replayed on every re-audit
@@ -27,20 +33,25 @@
 //! - [`ledger_bridge`]: the audit result and the owner's decision become receipts in the hash-chained
 //!   ledger (T-VF-811, T-VF-814, BR-016).
 
+pub mod audit_report;
 pub mod audit_run;
 pub mod auditor;
+pub mod feedback;
 pub mod gate;
 pub mod ledger_bridge;
 pub mod plant;
 pub mod pseudonym;
 pub mod regressions;
+pub mod repair;
 pub mod retry;
 pub mod sanitize;
 pub mod validator;
 pub mod verdict_copy;
 
+pub use audit_report::{complete, Completed, RunInfo};
 pub use audit_run::{AuditRun, Call, CallError, CostGate, SpendRefusal, REFUSED_SPEND};
 pub use auditor::{bundle_hash, AuditorContext, BootError};
+pub use feedback::{leaks, Feedback, Leak as FeedbackLeak, Problem};
 pub use gate::{draft_hash, require_receipt, Gate, GateError, MockChat, Outbox};
 pub use ledger_bridge::{
     append_audit, append_decision, audit_body, audit_of, decision_body, decision_of, decisions_for,
@@ -52,6 +63,10 @@ pub use plant::{
 pub use pseudonym::{Kind, Leak, Pseudonymizer};
 pub use regressions::{
     BlockedCase, Regression, RegressionFound, RegressionSuite, Replay, SaveError, Saved, MAX_CASES,
+};
+pub use repair::{
+    drive, AuditorPort, Builder, Config, Next, Outcome, Request, Status, Stop, TransitionError,
+    MAX_ROUNDS,
 };
 pub use retry::{FlowOutcome, HeldDraft, HeldInbox, Reason, RetryError, RetryFlow, HELD_REASON};
 pub use sanitize::{
