@@ -14,6 +14,8 @@
     "test": "vitest run",
     "test:py": "cd runtime && python3 -E -s -m unittest discover -s tests -t .",
     "check": "node scripts/check.mjs",
+    "design:coverage": "node scripts/design/coverage.mjs",
+    "design:coverage:test": "node --test scripts/design/coverage.test.mjs",
     "hooks:install": "git config core.hooksPath .githooks && echo \"hooks on: .githooks\"",
     "demo:live": "tsx --env-file=.env apps/cli/src/main.ts demo --llm=anthropic --sandbox=createos",
     "demo:createos": "tsx --env-file=.env apps/cli/src/main.ts demo --sandbox=createos",
