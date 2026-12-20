@@ -7,8 +7,8 @@
 //! original text is dropped, not echoed.
 //!
 //! The pass line only ever uses real counts: "Checked by a separate checker: 24 of 24 test mistakes
-//! caught". Fewer caught than planted is a fail, whatever the flag says. Scoring itself (T-VF-805,
-//! T-VF-806) is not here; this module only words a result that exists.
+//! caught". Fewer caught than planted is a fail, whatever the flag says. Scoring itself is in
+//! [`crate::score`]; this module only words a result that exists.
 //!
 //! The same sentences fit a rent reminder, an invoice, a bill, a subscription notice or a post.
 

@@ -2,7 +2,7 @@
 //!
 //! The Auditor does not trust a recipe because it reads well. It makes copies, breaks each copy in one
 //! known way, and checks that the tests notice. This module makes the copies and tracks them. It does
-//! not decide who catches what: scoring is Wave 5 (T-VF-805, T-VF-806).
+//! not decide who catches what: [`crate::score`] runs the checks on every copy (T-VF-805, T-VF-806).
 //!
 //! The defect set matches the TypeScript reference suite: the 20 operators in
 //! `docs/06-design/rnd/fixtures/detection/run.ts` and the six mutant kinds in
@@ -10,8 +10,8 @@
 //! are planted: a wrong amount, a missed condition, a wrong recipient, a doubled send and a leaked
 //! secret. `tests/plant.rs` reads the TypeScript files and fails if a reference defect is missing here.
 //!
-//! The recipe below is a small stand-in for the frozen bundle (the real bundle schema, T-AG-809, is not
-//! built yet). It fits any "remind someone about something unpaid" case: rent, an invoice, a bill or a
+//! The recipe below is a small stand-in for the general recipe schema. A bundle's recipe part is read
+//! into it by `Bundle::planting_copy` (T-AG-809). It fits any "remind someone about something unpaid" case: rent, an invoice, a bill or a
 //! subscription. [`run`] is a plain reference interpreter, so each planted copy provably behaves
 //! differently from the original on the fixture. A defect that changes nothing is reported by
 //! [`equivalent_defects`] instead of being counted as planted.
