@@ -13,7 +13,7 @@ One item = one ID = one branch = one goal. Priorities: P1 by 2027-01-31 (evidenc
 | BL-007 | Grow the business rules: departments (content, customer service, finance) | Active-company direction (Hans, 2026-12-18) | P1 | IN PROGRESS: marketing and people rules BR-022 to BR-030 proposed on local branch `docs/br-coverage`, wait for Hans; finance and customer service have no code yet |
 | BL-008 | Red-team set for reply classification (pseudonymized tenant replies) | Measure prompt-injection resistance | P2 | IN PROGRESS 2026-12-20: 10 synthetic replies, offline stub-classifier tests pass; still missing a live model score (Rp0 cap) and real consented replies |
 | BL-009 | Builder accuracy across 20+ real SOPs, not only the 3 samples | Evidence for Hult impact claims | P1 | NEW |
-| BL-010 | Landing page tells the one-person-company story | Hult judges and first owners land there | P2 | NEW |
+| BL-010 | Landing page tells the one-person-company story | Hult judges and first owners land there | P2 | DONE 2026-12-20: reeve-landing #2 (Vercel green); every department labelled live, demo or planned; claim sources in reeve-landing `docs/README.md` |
 | BL-011 | Connect Telegram to the live demo | Real owners and Hult judges can talk to the crew | P1 | NEW, needs Hans |
 | BL-012 | Merge and deploy the cost meter and WhatsApp link branch | Cost per run is the headline number | P1 | DONE 2026-12-20: merged (reeve-api #13, reeve-web #10) after CI; auto-deploys passed |
 | BL-013 | Record why 118 of 119 receipts are public decisions | Auditability claim must be exact | P1 | DONE 2026-12-20: 118 decisions + 1 audit receipt = 119 anchored leaves; confirmed against the production ledger; rule pinned by a test |
