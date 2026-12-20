@@ -5,6 +5,7 @@ All notable changes to reeve-api. Format: [Keep a Changelog](https://keepachange
 ## [Unreleased]
 
 ### Added
+- Two new Rust crates for INC-1a Wave 1 slice S2: `reeve-api::requests` saves an owner's automation request with owner ID, pseudonym and WIB timestamp and refuses empty or unattributed ones (T-AG-800); `reeve-control::limits` starts every message, money change and deletion at "ask" whatever the owner wrote, such as "send automatically without asking", and keeps that wish on record (T-CT-800, BR-001). 13 unit tests; both tasks are now at AUDIT.
 - Auditor parity suite: 10 fixture chains (119 entries, five built by Rust and five by TypeScript) that both ledgers rebuild byte for byte, verify, and break the same way under any field change or swap (T-VF-852). T-VF-850, T-VF-851 and T-VF-852 are now at AUDIT.
 - INC-1 scenario run in `crates/reeve-receipts`: a mock run of invoice reminders writes a receipt for every step with aliases only, stops sending when the ledger fails, and is verified by both the Rust and TypeScript ledgers from one fixture (T-VF-850, T-VF-851).
 - Privacy gate in `crates/reeve-receipts`: a receipt that holds a real name, email, phone, ID or card number is refused before it is stored or sent; a test plants 10 such strings and catches 10 of 10 (T-VF-850).
