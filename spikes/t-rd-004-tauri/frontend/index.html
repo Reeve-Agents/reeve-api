@@ -55,6 +55,11 @@
           <button id="btn-wait" type="button">Wait until Monday</button>
           <button id="btn-explain" type="button">Explain first</button>
         </div>
+        <div class="actions">
+          <button id="btn-approve-exact" class="primary" type="button">Approve exact version (passkey)</button>
+          <button id="btn-approve-tamper" type="button">Test changed version (refusal)</button>
+        </div>
+        <p id="approval-status" class="muted" role="status" aria-live="polite"></p>
         <p class="muted"><strong>Recommended:</strong> Send reminders now, because the message is polite and you can undo for 10 minutes.</p>
         <p class="muted"><strong>Impact:</strong> 3 customers (for example, boarding-house tenants) receive a reminder about Rp4.500.000 due in 3 days.</p>
         <p class="muted"><strong>Risk:</strong> A customer who already paid in cash could receive a message unless marked paid.</p>
@@ -76,69 +81,108 @@
 
   <script>
     const apiBase = () => window.__REEVE_API__ || "";
-    const state = { signedIn: false, passkeyMode: "none", passkeyError: null, lastTapMs: null, readyAt: performance.now() };
+    const recipeText = "recipe:due-date-reminder:v1:3-days-before";
+    const state = { signedIn: false, passkeyMode: "none", passkeyError: null, credentialId: localStorage.getItem("reeve_tauri_cred"), lastTapMs: null, readyAt: performance.now() };
     window.__SPIKE_STATE__ = state;
 
     const toB64Url = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
     const fromB64Url = (str) => Uint8Array.from(atob(str.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+    const sessionParam = () => new URLSearchParams(location.search).get("session");
+
+    async function pollHandoff(action, extra) {
+      const start = await (await fetch(apiBase() + "/api/handoff/start", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action, ...extra })
+      })).json();
+      for (let i = 0; i < 120; i++) {
+        await new Promise((r) => setTimeout(r, 250));
+        const st = await (await fetch(apiBase() + "/api/handoff/status?session=" + encodeURIComponent(start.session_id))).json();
+        if (st && (st.status === "verified" || st.status === "refused")) return st;
+      }
+      return { status: "refused", detail: "Browser handoff timed out." };
+    }
 
     async function mockPasskeySignIn() {
-      const chRes = await fetch(apiBase() + "/api/passkey/challenge", { method: "POST" });
-      const ch = await chRes.json();
-      let mode = "mock-fallback";
-      let credentialId = "mock-owner-cred";
-      let errMsg = null;
+      const sid = sessionParam();
+      let ok = false;
+      let msg = "";
+      let mode = "handoff-browser";
 
-      if (window.PublicKeyCredential && navigator.credentials) {
-        try {
-          const created = await navigator.credentials.create({
-            publicKey: {
-              challenge: fromB64Url(ch.challenge),
-              rp: { name: "Reeve Local Test", id: window.location.hostname || "localhost" },
-              user: { id: new TextEncoder().encode("owner-local"), name: "owner", displayName: "Owner" },
-              pubKeyCredParams: [{ type: "public-key", alg: -7 }],
-              authenticatorSelection: { residentKey: "preferred", userVerification: "required" },
-              timeout: 8000
-            }
-          });
-          if (created) {
-            const asserted = await navigator.credentials.get({
-              publicKey: {
-                challenge: fromB64Url(ch.challenge),
-                rpId: window.location.hostname || "localhost",
-                allowCredentials: [{ type: "public-key", id: created.rawId }],
-                userVerification: "required",
-                timeout: 8000
-              }
-            });
-            if (asserted) {
-              mode = "webauthn-virtual";
-              credentialId = toB64Url(asserted.rawId);
-            }
+      if (location.protocol === "http:" && window.PublicKeyCredential && navigator.credentials) {
+        const ch = await (await fetch(apiBase() + "/api/passkey/challenge", { method: "POST" })).json();
+        const created = await navigator.credentials.create({
+          publicKey: {
+            challenge: fromB64Url(ch.challenge),
+            rp: { name: "Reeve Local Test", id: "localhost" },
+            user: { id: new TextEncoder().encode("owner-local"), name: "owner", displayName: "Owner" },
+            pubKeyCredParams: [{ type: "public-key", alg: -7 }],
+            authenticatorSelection: { residentKey: "preferred", userVerification: "required" },
+            timeout: 8000
           }
-        } catch (err) {
-          errMsg = String(err && err.name ? err.name + ": " + err.message : err);
-        }
+        });
+        const spki = toB64Url(created.response.getPublicKey());
+        const asserted = await navigator.credentials.get({
+          publicKey: { challenge: fromB64Url(ch.challenge), rpId: "localhost", allowCredentials: [{ type: "public-key", id: created.rawId }], userVerification: "required", timeout: 8000 }
+        });
+        state.credentialId = asserted.id;
+        localStorage.setItem("reeve_tauri_cred", asserted.id);
+        const verified = await (await fetch(apiBase() + "/api/passkey/verify", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            credentialId: asserted.id, publicKeySpki: spki, session_id: sid,
+            clientDataJson: toB64Url(asserted.response.clientDataJSON),
+            authenticatorData: toB64Url(asserted.response.authenticatorData),
+            signature: toB64Url(asserted.response.signature)
+          })
+        })).json();
+        ok = !!verified.signedIn;
+        mode = verified.mode;
+        msg = ok ? "Signed in with local test passkey." : (verified.error || "Sign-in refused.");
       } else {
-        errMsg = "PublicKeyCredential unavailable";
+        const st = await pollHandoff("signin", {});
+        ok = st.status === "verified";
+        msg = st.detail;
       }
 
-      const verifyRes = await fetch(apiBase() + "/api/passkey/verify", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode, credentialId, error: errMsg })
-      });
-      const verified = await verifyRes.json();
-      state.signedIn = !!verified.signedIn;
+      state.signedIn = ok;
       state.passkeyMode = mode;
-      state.passkeyError = errMsg;
-      document.getElementById("owner-badge").textContent = "Signed in (" + (mode === "webauthn-virtual" ? "test passkey" : "mock sign-in") + ")";
-      document.getElementById("auth-status").textContent = mode === "webauthn-virtual"
-        ? "Signed in with local test passkey."
-        : "Signed in with local mock fallback (" + (errMsg || "no virtual passkey") + ").";
-      document.getElementById("auth-card").hidden = true;
-      document.getElementById("app-content").hidden = false;
-      await loadOwnerState();
+      document.getElementById("owner-badge").textContent = ok ? "Signed in (test passkey)" : "Refused";
+      document.getElementById("auth-status").textContent = msg + (sid ? " You can return to Reeve." : "");
+      if (ok) {
+        document.getElementById("auth-card").hidden = true;
+        document.getElementById("app-content").hidden = false;
+        await loadOwnerState();
+      }
+    }
+
+    async function approveExactVersion(tamper) {
+      const sid = sessionParam();
+      let msg = "";
+      if (location.protocol === "http:" && window.PublicKeyCredential && navigator.credentials) {
+        const opts = await (await fetch(apiBase() + "/api/approve/options", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ recipe_text: recipeText })
+        })).json();
+        const allow = state.credentialId ? [{ type: "public-key", id: fromB64Url(state.credentialId) }] : [];
+        const asserted = await navigator.credentials.get({
+          publicKey: { challenge: fromB64Url(opts.challenge), rpId: "localhost", allowCredentials: allow, userVerification: "required", timeout: 8000 }
+        });
+        const submitted = tamper ? (recipeText + "!") : recipeText;
+        const ver = await (await fetch(apiBase() + "/api/approve/verify", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            credentialId: asserted.id, recipe_text: submitted, version_hash: opts.version_hash, session_id: sid,
+            clientDataJson: toB64Url(asserted.response.clientDataJSON),
+            authenticatorData: toB64Url(asserted.response.authenticatorData),
+            signature: toB64Url(asserted.response.signature)
+          })
+        })).json();
+        msg = ver.signedIn ? ("Approved exact version " + ver.version_hash.slice(0, 12) + ".") : (ver.error || "Refused.");
+      } else {
+        const st = await pollHandoff("approve", { recipe_text: recipeText });
+        msg = st.detail;
+      }
+      document.getElementById("approval-status").textContent = msg;
     }
 
     async function loadOwnerState() {
@@ -176,6 +220,8 @@
     }
 
     document.getElementById("signin-btn").addEventListener("click", () => { mockPasskeySignIn(); });
+    document.getElementById("btn-approve-exact").addEventListener("click", () => { approveExactVersion(false); });
+    document.getElementById("btn-approve-tamper").addEventListener("click", () => { approveExactVersion(true); });
     document.getElementById("btn-send").addEventListener("click", () => { chooseDecision("send_now"); });
     document.getElementById("btn-wait").addEventListener("click", () => { chooseDecision("wait_monday"); });
     document.getElementById("btn-explain").addEventListener("click", () => {
@@ -194,6 +240,17 @@
       document.getElementById("decision-card").hidden = false;
       document.getElementById("btn-explain").focus();
     });
+    (async () => {
+      const sid = sessionParam();
+      if (sid && location.protocol === "http:") {
+        const st = await (await fetch(apiBase() + "/api/handoff/status?session=" + encodeURIComponent(sid))).json();
+        if (st && st.action === "approve") {
+          document.getElementById("auth-card").hidden = true;
+          document.getElementById("app-content").hidden = false;
+          await loadOwnerState();
+        }
+      }
+    })();
   </script>
 </body>
 </html>
