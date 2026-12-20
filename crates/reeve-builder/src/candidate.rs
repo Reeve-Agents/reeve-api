@@ -8,11 +8,21 @@
 //! hold; the candidate sends a reminder when any of its rules holds. A rule that needs two different
 //! days (a first and a second reminder) is therefore two confirmed recipes, one per day.
 //!
+//! Late fee rules ([`fee`]) and notice rules ([`notice`]) (T-AG-850) compile into the same candidate.
+//! A fee rule only drafts a fee line and a notice rule only drafts a text; both wait for the owner
+//! and the Validator, and neither can charge or send. [`Candidate::outline`] writes all rules as one
+//! stable, integer-only text, so a reminder-only candidate keeps the same text it always had.
+//!
 //! The rent reminder is one labelled example. Invoices, bills and subscriptions use the same shape
 //! with their own conditions.
 
+pub mod fee;
+pub mod notice;
+
 use crate::codegen::cards::{self, condition_name, CardError, Recipe};
 use crate::codegen::{days_until_due, may_send_at, Date};
+use fee::{FeeError, FeeLine, FeeRule, FeeSpec};
+use notice::{NoticeDraft, NoticeError, NoticeFacts, NoticeRule};
 use reeve_workflow::predicates::{compile, Predicate};
 
 /// One yes/no test on a bill. Mirrors the supported conditions of `reeve-workflow` one by one.
@@ -49,18 +59,59 @@ pub enum Decision {
     Skip,
 }
 
+/// Plain words for the owner, in English and Indonesian. Technical detail stays elsewhere.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Reason {
+    pub en: String,
+    pub id: String,
+}
+
+/// Where a drafted fee line or notice stands. There is one state: it waits for the owner.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DraftState {
+    AwaitingOwner,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CandidateError {
     /// Nothing was confirmed, so there is nothing to compile.
     NoRecipes,
     /// A recipe was refused by the card step (empty name, empty audience, unknown condition...).
     Recipe(CardError),
+    /// A late fee was refused; `name` is the fee's name as the owner wrote it.
+    Fee { name: String, why: FeeError },
+    /// A notice text was refused (unknown field, open brace...).
+    Notice { name: String, why: NoticeError },
+    /// Two confirmed rules would get the same card id.
+    DuplicateId(String),
 }
 
-/// The compiled version. Build it with [`compile_recipes`].
+impl CandidateError {
+    /// The refusal in plain words for the owner, when there is one beyond the card question.
+    pub fn reason(&self) -> Option<Reason> {
+        match self {
+            CandidateError::Fee { why, .. } => Some(why.reason()),
+            CandidateError::Notice { why, .. } => Some(why.reason()),
+            _ => None,
+        }
+    }
+}
+
+/// A notice as the owner confirmed it: when it applies (the same conditions as a reminder) and the
+/// text in each language, with named fields.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NoticeSpec {
+    pub recipe: Recipe,
+    pub en: String,
+    pub id: String,
+}
+
+/// The compiled version. Build it with [`compile_recipes`] or [`compile_with`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Candidate {
     pub rules: Vec<Rule>,
+    pub fees: Vec<FeeRule>,
+    pub notices: Vec<NoticeRule>,
 }
 
 fn check_of(p: Predicate) -> Check {
@@ -82,27 +133,75 @@ fn check_of(p: Predicate) -> Check {
 /// Compiles the confirmed recipes. Each one is first checked by the card step (T-AG-808), so a
 /// recipe the card refuses is refused here with the same question for the owner.
 pub fn compile_recipes(recipes: &[Recipe]) -> Result<Candidate, CandidateError> {
-    if recipes.is_empty() {
+    compile_with(recipes, &[], &[])
+}
+
+fn rule_of(recipe: &Recipe) -> Result<Rule, CandidateError> {
+    let generated = cards::generate(recipe).map_err(CandidateError::Recipe)?;
+    let checks = recipe
+        .conditions
+        .iter()
+        .map(|phrase| {
+            compile(phrase)
+                .map(check_of)
+                .expect("the card step already accepted every condition")
+        })
+        .collect();
+    Ok(Rule {
+        card_id: generated.card.id,
+        checks,
+    })
+}
+
+/// Compiles confirmed reminders, late fees and notices into one candidate. Each part is checked
+/// before anything is built, and the first refusal stops the compile with its plain reason.
+pub fn compile_with(
+    recipes: &[Recipe],
+    fees: &[FeeSpec],
+    notices: &[NoticeSpec],
+) -> Result<Candidate, CandidateError> {
+    if recipes.is_empty() && fees.is_empty() && notices.is_empty() {
         return Err(CandidateError::NoRecipes);
     }
-    let mut rules = Vec::with_capacity(recipes.len());
-    for recipe in recipes {
-        let generated = cards::generate(recipe).map_err(CandidateError::Recipe)?;
-        let checks = recipe
-            .conditions
-            .iter()
-            .map(|phrase| {
-                compile(phrase)
-                    .map(check_of)
-                    .expect("the card step already accepted every condition")
-            })
-            .collect();
-        rules.push(Rule {
-            card_id: generated.card.id,
-            checks,
-        });
+    let rules = recipes.iter().map(rule_of).collect::<Result<Vec<_>, _>>()?;
+    let mut fee_rules = Vec::with_capacity(fees.len());
+    for spec in fees {
+        let id = cards::slug(&spec.name);
+        let refuse = |why| CandidateError::Fee {
+            name: spec.name.clone(),
+            why,
+        };
+        if id.is_empty() {
+            return Err(refuse(FeeError::EmptyName));
+        }
+        fee_rules.push(FeeRule::new(format!("FEE-{id}"), spec).map_err(refuse)?);
     }
-    Ok(Candidate { rules })
+    let mut notice_rules = Vec::with_capacity(notices.len());
+    for spec in notices {
+        let rule = rule_of(&spec.recipe)?;
+        let why = |why| CandidateError::Notice {
+            name: spec.recipe.name.clone(),
+            why,
+        };
+        notice_rules.push(NoticeRule::new(rule, &spec.en, &spec.id).map_err(why)?);
+    }
+    let ids = rules
+        .iter()
+        .map(|r| &r.card_id)
+        .chain(fee_rules.iter().map(|f| &f.card_id))
+        .chain(notice_rules.iter().map(|n| &n.rule.card_id));
+    let mut seen = Vec::new();
+    for id in ids {
+        if seen.contains(&id) {
+            return Err(CandidateError::DuplicateId(id.clone()));
+        }
+        seen.push(id);
+    }
+    Ok(Candidate {
+        rules,
+        fees: fee_rules,
+        notices: notice_rules,
+    })
 }
 
 impl Check {
@@ -133,16 +232,47 @@ impl Candidate {
         may_send_at(minute_of_day_wib)
     }
 
-    /// Stable one-line summary per rule, for the version record and for tests.
-    pub fn outline(&self) -> Vec<String> {
-        self.rules
+    /// Drafts the late fee lines due for this bill today. Nothing is charged: each line waits for
+    /// the owner (BR-001) and passes the Validator (BR-012) like any other draft.
+    pub fn draft_fees(&self, bill: &Bill, today: Date) -> Vec<FeeLine> {
+        self.fees
             .iter()
-            .map(|r| {
-                let names: Vec<String> = r.checks.iter().map(|c| check_name(*c)).collect();
-                format!("{}: {}", r.card_id, names.join(" + "))
-            })
+            .enumerate()
+            .filter_map(|(i, f)| f.draft(i, bill, today))
             .collect()
     }
+
+    /// Drafts the notices whose conditions hold for this bill today, in both languages.
+    /// `recipient` is the pseudonym, never a real name. Nothing is sent.
+    pub fn draft_notices(&self, bill: &Bill, today: Date, recipient: &str) -> Vec<NoticeDraft> {
+        let days_from_due = -days_until_due(today, bill.due);
+        let facts = NoticeFacts {
+            recipient,
+            amount_minor: bill.balance_minor,
+            due: bill.due,
+            days_late: days_from_due,
+        };
+        self.notices
+            .iter()
+            .enumerate()
+            .filter(|(_, n)| n.rule.checks.iter().all(|c| c.holds(days_from_due, bill)))
+            .map(|(i, n)| n.draft(i, &facts))
+            .collect()
+    }
+
+    /// Stable one-line summary per rule, for the version record and for tests: reminders first
+    /// (written as they always were), then late fees, then notices. Integers only, so it hashes.
+    pub fn outline(&self) -> Vec<String> {
+        let mut lines: Vec<String> = self.rules.iter().map(rule_outline).collect();
+        lines.extend(self.fees.iter().map(FeeRule::outline));
+        lines.extend(self.notices.iter().map(NoticeRule::outline));
+        lines
+    }
+}
+
+fn rule_outline(r: &Rule) -> String {
+    let names: Vec<String> = r.checks.iter().map(|c| check_name(*c)).collect();
+    format!("{}: {}", r.card_id, names.join(" + "))
 }
 
 fn check_name(c: Check) -> String {
@@ -211,6 +341,174 @@ mod tests {
             ["three_days_late", "unpaid"]
         );
         assert_eq!(c.outline(), ["RC-first-reminder: day_from_due:3 + unpaid"]);
+    }
+
+    fn late_fee(name: &str) -> FeeSpec {
+        FeeSpec {
+            name: name.into(),
+            amount: fee::FeeAmount::Percent {
+                basis_points: 250,
+                rounding: fee::Rounding::HalfUp,
+            },
+            grace_days: 3,
+            cap_minor: 100_000,
+        }
+    }
+
+    fn notice(name: &str, conditions: &[&str], en: &str, id: &str) -> NoticeSpec {
+        NoticeSpec {
+            recipe: recipe(name, conditions),
+            en: en.into(),
+            id: id.into(),
+        }
+    }
+
+    #[test]
+    fn a_reminder_only_candidate_keeps_its_outline() {
+        let r = recipe("First reminder", &["3 days late", "still unpaid"]);
+        let plain = compile_recipes(std::slice::from_ref(&r)).unwrap();
+        let with = compile_with(std::slice::from_ref(&r), &[], &[]).unwrap();
+        assert_eq!(plain, with);
+        assert!(plain.fees.is_empty() && plain.notices.is_empty());
+        assert_eq!(
+            plain.outline(),
+            ["RC-first-reminder: day_from_due:3 + unpaid"]
+        );
+    }
+
+    #[test]
+    fn fees_and_notices_follow_the_reminders_in_the_outline() {
+        let r = recipe("First reminder", &["3 days late", "still unpaid"]);
+        let n = notice(
+            "Late notice",
+            &["3 days late", "still unpaid"],
+            "Hello {recipient}, {amount} is {days_late} days late.",
+            "Halo {recipient}, {amount} terlambat {days_late} hari.",
+        );
+        let c = compile_with(&[r], &[late_fee("Late fee")], &[n]).unwrap();
+        let lines = c.outline();
+        assert_eq!(lines.len(), 3);
+        assert_eq!(lines[0], "RC-first-reminder: day_from_due:3 + unpaid");
+        assert_eq!(
+            lines[1],
+            "fee FEE-late-fee: percent_bp:250 round:half_up grace_days:3 cap:100000"
+        );
+        assert!(lines[2].starts_with("notice RC-late-notice: day_from_due:3 + unpaid | en:"));
+    }
+
+    #[test]
+    fn a_fee_only_or_notice_only_candidate_compiles() {
+        let c = compile_with(&[], &[late_fee("Late fee")], &[]).unwrap();
+        assert!(c.rules.is_empty() && c.notices.is_empty());
+        assert_eq!(c.fees.len(), 1);
+        assert_eq!(compile_with(&[], &[], &[]), Err(CandidateError::NoRecipes));
+    }
+
+    #[test]
+    fn fee_drafts_once_and_only_a_draft() {
+        let c = compile_with(&[], &[late_fee("Late fee")], &[]).unwrap();
+        let bill = Bill {
+            due: d("2027-01-01"),
+            paid: false,
+            balance_minor: 1_000_000,
+        };
+        assert!(c.draft_fees(&bill, d("2027-01-04")).is_empty());
+        let lines = c.draft_fees(&bill, d("2027-01-05"));
+        assert_eq!(lines.len(), 1);
+        assert_eq!(lines[0].amount_minor, 25_000);
+        assert_eq!(lines[0].state, DraftState::AwaitingOwner);
+        assert!(c.draft_fees(&bill, d("2027-01-06")).is_empty());
+        let paid = Bill { paid: true, ..bill };
+        assert!(c.draft_fees(&paid, d("2027-01-05")).is_empty());
+    }
+
+    #[test]
+    fn a_notice_drafts_in_both_languages_when_its_conditions_hold() {
+        let n = notice(
+            "Late notice",
+            &["3 days late", "still unpaid"],
+            "Hello {recipient}, {amount} due {due_date} is {days_late} days late.",
+            "Halo {recipient}, {amount} jatuh tempo {due_date}, terlambat {days_late} hari.",
+        );
+        let c = compile_with(&[], &[], &[n]).unwrap();
+        let bill = Bill {
+            due: d("2027-01-01"),
+            paid: false,
+            balance_minor: 3_250_000,
+        };
+        assert!(c.draft_notices(&bill, d("2027-01-03"), "K01").is_empty());
+        let out = c.draft_notices(&bill, d("2027-01-04"), "K01");
+        assert_eq!(out.len(), 1);
+        assert_eq!(
+            out[0].en,
+            "Hello K01, Rp3,250,000 due 1 January 2027 is 3 days late."
+        );
+        assert_eq!(
+            out[0].id,
+            "Halo K01, Rp3.250.000 jatuh tempo 1 Januari 2027, terlambat 3 hari."
+        );
+        assert_eq!(out[0].state, DraftState::AwaitingOwner);
+        let paid = Bill { paid: true, ..bill };
+        assert!(c.draft_notices(&paid, d("2027-01-04"), "K01").is_empty());
+    }
+
+    #[test]
+    fn an_unknown_notice_field_refuses_the_compile_with_a_plain_reason() {
+        let n = notice(
+            "Late notice",
+            &["3 days late"],
+            "Hello {recipient}, pay {iban}.",
+            "Halo {recipient}.",
+        );
+        let err = compile_with(&[], &[], &[n]).unwrap_err();
+        assert!(matches!(
+            err,
+            CandidateError::Notice {
+                why: NoticeError::UnknownField { .. },
+                ..
+            }
+        ));
+        let reason = err.reason().unwrap();
+        assert!(reason.en.contains("iban") && reason.id.contains("iban"));
+    }
+
+    #[test]
+    fn a_bad_fee_refuses_the_compile_with_a_plain_reason() {
+        let mut spec = late_fee("Late fee");
+        spec.cap_minor = 0;
+        let err = compile_with(&[], &[spec], &[]).unwrap_err();
+        assert!(matches!(
+            err,
+            CandidateError::Fee {
+                why: FeeError::ZeroCap,
+                ..
+            }
+        ));
+        assert!(err.reason().is_some());
+        let err = compile_with(&[], &[late_fee("  !! ")], &[]).unwrap_err();
+        assert!(matches!(
+            err,
+            CandidateError::Fee {
+                why: FeeError::EmptyName,
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn two_rules_with_the_same_id_are_refused() {
+        let err =
+            compile_with(&[], &[late_fee("Late fee"), late_fee("late FEE")], &[]).unwrap_err();
+        assert_eq!(err, CandidateError::DuplicateId("FEE-late-fee".into()));
+        let r = recipe("Late notice", &["3 days late"]);
+        let n = notice(
+            "Late notice",
+            &["3 days late"],
+            "Hi {recipient}",
+            "Halo {recipient}",
+        );
+        let err = compile_with(&[r], &[], &[n]).unwrap_err();
+        assert_eq!(err, CandidateError::DuplicateId("RC-late-notice".into()));
     }
 
     #[test]
