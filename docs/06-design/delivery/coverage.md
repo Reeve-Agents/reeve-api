@@ -23,9 +23,9 @@ A task that names several kinds is counted once per kind, so the "Tasks naming t
 
 | Status | Tasks |
 |---|---|
-| TODO | 427 |
+| TODO | 423 |
 | IN PROGRESS | 3 |
-| AUDIT | 12 |
+| AUDIT | 16 |
 | DONE | 10 |
 | ON HOLD | 18 |
 | **All** | 470 |
@@ -196,11 +196,11 @@ All tasks for this increment: 8, of which DONE: 0.
 
 | Item | Count |
 |---|---|
-| Lines with an open data marker | 71 |
+| Lines with an open data marker | 75 |
 | Lines with an open decision marker | 24 |
-| Lines with any open marker | 87 |
+| Lines with any open marker | 91 |
 | Research questions in the R&D register | 51 |
-| Research questions with a written finding | 18 |
+| Research questions with a written finding | 22 |
 
 Files with the most open markers:
 
@@ -213,8 +213,8 @@ Files with the most open markers:
 | `connectors/website-builder.md` | 6 |
 | `rnd/rnd-backlog.md` | 6 |
 | `platform/platform.md` | 4 |
+| `rnd/findings/connector-apis.md` | 4 |
 | `features/DC.md` | 3 |
 | `rnd/findings/licences.md` | 3 |
-| `rnd/findings/prices.md` | 3 |
 
 Each open marker should become a research question in the [R&D register](../rnd/README.md).
