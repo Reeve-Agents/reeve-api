@@ -13,6 +13,7 @@ All notable changes to reeve-api. Format: [Keep a Changelog](https://keepachange
 - Updated 15 packages in `package-lock.json` (patch and minor only) to clear all 9 `npm audit` advisories, 2 critical (`cross-spawn`, `vite`). No `package.json` change.
 
 ### Added
+- Daily view data for one owner (T-UX-900): `reeve_control::daily_view` builds the owner's day in plain words, English and Indonesian, from held decisions (`p2_card`), recent activity and failures. It takes an owner scope and refuses input that belongs to another owner. A missing or stale money figure reads as unavailable, never zero. A closed question is left out, and the order is the same for any input order. A view model only: the screen waits for D-07.
 - T-PL-903: verify local synthetic flat-file backups and receipt chains before fresh-directory restore. Manifests require independent protection and concurrent filesystem changes are out of scope.
 - T-PL-902: bilingual safe status view with fixed reason codes; connector error text is never copied. Caller supplies health and cost facts.
 - T-WF-900: single-process durable checkpoint store and conservative run-once hook for one action. Unknown outcomes stay held; production wiring and cross-process exclusion remain open.
