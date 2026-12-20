@@ -1,10 +1,12 @@
 # Business rules
 
-Owner: Hans. Agents may propose changes; only Hans changes a rule (see Permissions in `CLAUDE.md`). Each rule is Rule / Example / Exception / Decided, plus where it lives in code and which tests cover it. New tests that check a rule start their name with its ID, for example `it("BR-003: late fee is charged once per bill", ...)`.
+Owner: Hans. Agents may propose changes; only Hans changes a rule (see Permissions in `CLAUDE.md`). Each rule is Rule / Example / Exception / Decided, plus where it lives in code and which tests cover it. New tests that check a rule start their name with its ID, for example `it("BR-003: late fee is charged once per bill", ...)`. A test that proves several rules lists them first: `BR-001, BR-003: ...`. `npm run check` reads these names and fails when a rule has no test, a test names a rule that does not exist, or a `**Tests:**` line and the real test titles disagree. A rule may carry one marker instead of a test: `[UNCOVERED: reason]` (no test yet), `[NOT BUILT: reason]` (no code yet) or `[OTHER REPO: name]` (proved in another repository, kept in sync by hand). An optional `**Gaps:**` line lists what a test does not yet prove.
 
-Checked against code: 2026-12-18 @ 13b85c9.
+Checked against code: 2026-12-20 @ 26691d7 (department rules checked against reeve-core @ 7265d17).
 
-Rules BR-001 to BR-020 were recorded on 2026-12-18 from code that already ran in the ContextCon demo. They were decided earlier, in the SOPs Hans wrote for the demo workspace; the exact dates are `[AWAITING DATA: decision dates from Hans]`. Running examples use the demo boarding house (30 rooms, rent Rp1,500,000).
+Rules BR-001 to BR-021 were recorded on 2026-12-18 from code that already ran in the ContextCon demo. They were decided earlier, in the SOPs Hans wrote for the demo workspace; the exact dates are `[AWAITING DATA: decision dates from Hans]`. Running examples use the demo boarding house (30 rooms, rent Rp1,500,000).
+
+Rules BR-022 to BR-030 describe departments that already exist as code in reeve-core (marketing and people). They were written on 2026-12-20 from that code and its tests. They are proposals: each one waits for Hans before it counts as decided (`[AWAITING DECISION: ...]`). They do not add behavior; each line says only what the code and its tests already do. See "Gaps" at the end for departments that have no code yet.
 
 ## Autonomy and control
 
@@ -13,7 +15,7 @@ Rules BR-001 to BR-020 were recorded on 2026-12-18 from code that already ran in
 - **Example:** Payment reminders may rise after 20 clean runs, up to "do". Late fees, refunds and accepting a tenant never rise above "ask".
 - **Exception:** none. A class cannot skip a level.
 - **Code:** `packages/crew/src/ladder.ts:8` (levels), `packages/crew/src/ladder.ts:19` (ceilings and thresholds).
-- **Tests:** `packages/crew/test/m5.test.ts`, `packages/crew/test/outbox.test.ts`.
+- **Tests:** `packages/crew/test/livetick.test.ts`, `packages/crew/test/m5.test.ts`, `packages/crew/test/outbox.test.ts`
 - **Decided:** Hans, before 2026-12-18 (recorded 2026-12-18).
 
 ### BR-002: Any override, complaint or undo drops a class one level at once
@@ -21,7 +23,7 @@ Rules BR-001 to BR-020 were recorded on 2026-12-18 from code that already ran in
 - **Example:** Reminders run at "do"; the owner undoes one; reminders go back to "do and report in the digest".
 - **Exception:** none.
 - **Code:** `packages/crew/src/ladder.ts:124`.
-- **Tests:** `packages/crew/test/outbox.test.ts`.
+- **Tests:** `packages/crew/test/m5.test.ts`, `packages/crew/test/outbox.test.ts`
 - **Decided:** Hans, before 2026-12-18 (recorded 2026-12-18).
 
 ### BR-003: Automatic actions wait 10 minutes and can be undone for real
@@ -29,7 +31,7 @@ Rules BR-001 to BR-020 were recorded on 2026-12-18 from code that already ran in
 - **Example:** A reminder staged at 08:00 runs at 08:10. Undo at 08:05 means no message is sent.
 - **Exception:** none.
 - **Code:** `packages/crew/src/ladder.ts:31`, `packages/crew/src/outbox.ts:1`.
-- **Tests:** `packages/crew/test/outbox.test.ts`.
+- **Tests:** `packages/crew/test/livetick.test.ts`, `packages/crew/test/m5.test.ts`, `packages/crew/test/outbox.test.ts`
 - **Decided:** Hans, before 2026-12-18 (recorded 2026-12-18).
 
 ### BR-004: Code decides, the model only writes words
@@ -37,7 +39,7 @@ Rules BR-001 to BR-020 were recorded on 2026-12-18 from code that already ran in
 - **Example:** The late fee of Rp75,000 is computed by code; the model writes the sentence around it.
 - **Exception:** the read-only Ask agent (BR-015) may word answers, from cited receipts only.
 - **Code:** `packages/crew/src/tagihan.ts:34`, `packages/crew/src/validator.ts:66`.
-- **Tests:** `packages/crew/test/livetick.test.ts`, `packages/crew/test/konten.test.ts`.
+- **Tests:** `apps/api/test/operator-llm.test.ts`, `packages/crew/test/konten.test.ts`, `packages/crew/test/livetick.test.ts`
 - **Decided:** Hans, before 2026-12-18 (recorded 2026-12-18).
 
 ## Bills and money
@@ -47,7 +49,7 @@ Rules BR-001 to BR-020 were recorded on 2026-12-18 from code that already ran in
 - **Example:** The December bill is due 2026-12-01; unpaid, it gets reminders on 2026-12-04 and 2026-12-11, during the tick at about 08:00 WIB.
 - **Exception:** a late-payment permission the owner gave earlier (found in the context search) holds the fee until that date.
 - **Code:** `packages/crew/src/tagihan.ts:15`, `packages/crew/src/tagihan.ts:23`, `packages/crew/src/tagihan.ts:102`, `apps/api/src/meko-ticker.ts:11`.
-- **Tests:** `packages/crew/test/livetick.test.ts`, `apps/api/test/meko-ticker.test.ts`.
+- **Tests:** `apps/api/test/meko-ticker.test.ts`, `apps/cli/test/token-bench.test.ts`, `packages/crew/test/livetick.test.ts`
 - **Decided:** Hans, before 2026-12-18 (recorded 2026-12-18).
 
 ### BR-006: Late fee 5%, once per bill, from H+7
@@ -55,7 +57,7 @@ Rules BR-001 to BR-020 were recorded on 2026-12-18 from code that already ran in
 - **Example:** Rent Rp1,500,000, unpaid on the 8th: fee Rp75,000. A tenant of 14 months is charged from the 11th (7 + 3 days).
 - **Exception:** a late fee always needs the owner's approval (BR-001 ceiling "ask"). A late-payment permission from the owner holds it; an agreed installment plan waives it when kept (BR-007).
 - **Code:** `packages/crew/src/tagihan.ts:15`, `packages/crew/src/tagihan.ts:34`.
-- **Tests:** `packages/crew/test/livetick.test.ts`.
+- **Tests:** `apps/cli/test/token-bench.test.ts`, `packages/crew/test/livetick.test.ts`, `packages/crew/test/m5.test.ts`
 - **Decided:** Hans, before 2026-12-18 (recorded 2026-12-18).
 
 ### BR-007: Installments: at most 2, paid by the 25th, no fee if on time
@@ -63,7 +65,7 @@ Rules BR-001 to BR-020 were recorded on 2026-12-18 from code that already ran in
 - **Example:** Two payments of Rp750,000 on the 10th and the 20th: no fee.
 - **Exception:** three payments, or paying after the 25th: owner decides.
 - **Code:** `packages/crew/src/cicilan.ts:18`.
-- **Tests:** `packages/crew/test/m5.test.ts`.
+- **Tests:** `packages/crew/test/m5.test.ts`
 - **Decided:** Hans, before 2026-12-18 (recorded 2026-12-18).
 
 ### BR-008: Formal notice at 14 days late
@@ -71,7 +73,7 @@ Rules BR-001 to BR-020 were recorded on 2026-12-18 from code that already ran in
 - **Example:** The December bill unpaid on 2026-12-15: notice day.
 - **Exception:** `[AWAITING DECISION: what the notice says and whether it needs the owner's approval each time]`.
 - **Code:** `packages/crew/src/tagihan.ts:17`, `packages/crew/src/tagihan.ts:101`.
-- **Tests:** `packages/crew/test/livetick.test.ts`.
+- **Tests:** `packages/crew/test/livetick.test.ts`
 - **Decided:** Hans, before 2026-12-18 (recorded 2026-12-18).
 
 ### BR-009: Payments in test mode only; live keys are refused
@@ -79,7 +81,8 @@ Rules BR-001 to BR-020 were recorded on 2026-12-18 from code that already ran in
 - **Example:** A deposit bill in the demo uses the mock rail.
 - **Exception:** none until Hans approves real payments in writing.
 - **Code:** `apps/api/src/server.ts:125`, `packages/broker/src/payments.ts:13`.
-- **Tests:** `packages/broker/test/payments.test.ts`.
+- **Tests:** `packages/broker/test/payments.test.ts`
+- **Gaps:** the test proves that a live Stripe key makes the rail unavailable. The "no VPN" part is a working rule for people and has no test. `[OTHER REPO: reeve-payments]` also tests live-key refusal there; it is not checked from here.
 - **Decided:** Hans, before 2026-12-18 (recorded 2026-12-18).
 
 ### BR-010: Testnet crypto anchoring for proof
@@ -87,7 +90,7 @@ Rules BR-001 to BR-020 were recorded on 2026-12-18 from code that already ran in
 - **Example:** Root of 119 receipts anchored on Monad testnet.
 - **Exception:** optional foreign checkout may appear only on the global roadmap slide under BR-021.
 - **Code:** `packages/anchor/src/index.ts:8`, `packages/anchor/src/index.ts:12`.
-- **Tests:** `packages/anchor/test/anchor.test.ts`.
+- **Tests:** `packages/anchor/test/anchor.test.ts`
 - **Decided:** Hans, before 2026-12-18 (recorded 2026-12-18). See ADR-0003, amended by ADR-0005.
 
 ## Messages and content
@@ -97,7 +100,7 @@ Rules BR-001 to BR-020 were recorded on 2026-12-18 from code that already ran in
 - **Example:** In the demo every message goes to the Log connector.
 - **Exception:** none. Sending a real message to a real person needs Hans's approval with a preview.
 - **Code:** `packages/broker/src/messages.ts:23`, `packages/crew/src/livetick.ts:21`.
-- **Tests:** `packages/broker/test/messages.test.ts`, `apps/api/test/whatsapp.test.ts`.
+- **Tests:** `apps/api/test/whatsapp.test.ts`, `packages/broker/test/messages.test.ts`, `packages/crew/test/livetick.test.ts`
 - **Decided:** Hans, before 2026-12-18 (recorded 2026-12-18).
 
 ### BR-012: Every draft passes the Validator
@@ -105,7 +108,7 @@ Rules BR-001 to BR-020 were recorded on 2026-12-18 from code that already ran in
 - **Example:** "Kamar paling murah se-Jogja!" fails the superlative rule.
 - **Exception:** none.
 - **Code:** `packages/crew/src/validator.ts:23`, `packages/crew/src/validator.ts:25`.
-- **Tests:** `packages/crew/test/konten.test.ts`, `packages/crew/test/audit.test.ts`.
+- **Tests:** `packages/crew/test/audit.test.ts`, `packages/crew/test/konten.test.ts`, `packages/crew/test/livetick.test.ts`
 - **Decided:** Hans, before 2026-12-18 (recorded 2026-12-18).
 
 ### BR-013: Prospect replies only on whitelisted topics
@@ -113,7 +116,7 @@ Rules BR-001 to BR-020 were recorded on 2026-12-18 from code that already ran in
 - **Example:** "Ada parkir motor?" is answered. "Boleh bawa kucing?" goes to the owner.
 - **Exception:** none.
 - **Code:** `packages/crew/src/playbook.ts:65`.
-- **Tests:** `packages/crew/test/audit.test.ts`.
+- **Tests:** `packages/broker/test/payments.test.ts`, `packages/crew/test/audit.test.ts`
 - **Decided:** Hans, before 2026-12-18 (recorded 2026-12-18).
 
 ## Privacy and proof
@@ -123,7 +126,7 @@ Rules BR-001 to BR-020 were recorded on 2026-12-18 from code that already ran in
 - **Example:** A tenant appears as "K03" in a trace.
 - **Exception:** none.
 - **Code:** `packages/meko/src/pseudonym.ts:12`.
-- **Tests:** `packages/meko/test/trace.test.ts`, `packages/crew/test/discovery.test.ts`.
+- **Tests:** `apps/api/test/operator-llm.test.ts`, `packages/crew/test/ask-llm.test.ts`, `packages/crew/test/discovery.test.ts`, `packages/meko/test/trace.test.ts`
 - **Decided:** Hans, before 2026-12-18 (recorded 2026-12-18).
 
 ### BR-015: The Ask agent is read-only
@@ -131,7 +134,7 @@ Rules BR-001 to BR-020 were recorded on 2026-12-18 from code that already ran in
 - **Example:** "Siapa yang belum bayar?" is answered from receipts, names masked.
 - **Exception:** none.
 - **Code:** `packages/crew/src/ask.ts`, `apps/api/src/ask-llm.ts:9`.
-- **Tests:** `packages/crew/test/ask-llm.test.ts`, `apps/api/test/ask-llm.test.ts`.
+- **Tests:** `apps/api/test/ask-llm.test.ts`, `packages/crew/test/ask-llm.test.ts`, `packages/crew/test/m5.test.ts`
 - **Decided:** Hans, before 2026-12-18 (recorded 2026-12-18).
 
 ### BR-016: Every decision leaves a verifiable receipt
@@ -139,7 +142,7 @@ Rules BR-001 to BR-020 were recorded on 2026-12-18 from code that already ran in
 - **Example:** The public traces page has a "Cek" button that recomputes the hashes.
 - **Exception:** none.
 - **Code:** `packages/receipts/src/index.ts`, `packages/meko/src/verify.ts:57`.
-- **Tests:** `packages/receipts/test/receipts.test.ts`, `packages/crew/test/rapor-anchor.test.ts`.
+- **Tests:** `packages/crew/test/rapor-anchor.test.ts`, `packages/meko/test/trace.test.ts`, `packages/receipts/test/receipts.test.ts`, `packages/meko/test/public-decision-count.test.ts`
 - **Decided:** Hans, before 2026-12-18 (recorded 2026-12-18).
 
 ### BR-017: Share links are revocable and stored only as a hash
@@ -147,7 +150,7 @@ Rules BR-001 to BR-020 were recorded on 2026-12-18 from code that already ran in
 - **Example:** The owner shares a report with an auditor and revokes it a week later.
 - **Exception:** none.
 - **Code:** `packages/crew/src/share.ts:3`.
-- **Tests:** `packages/crew/test/share.test.ts`.
+- **Tests:** `packages/crew/test/share.test.ts`
 - **Decided:** Hans, before 2026-12-18 (recorded 2026-12-18).
 
 ## Learning and limits
@@ -157,7 +160,7 @@ Rules BR-001 to BR-020 were recorded on 2026-12-18 from code that already ran in
 - **Example:** Three tenants each got a manual extension in different months: the agents propose a rule.
 - **Exception:** the feature is off unless `REEVE_SOP_AMENDMENTS` is set.
 - **Code:** `packages/crew/src/amend.ts:21`, `packages/crew/src/discovery.ts:504`.
-- **Tests:** `packages/crew/test/amend.test.ts`, `packages/crew/test/discovery.test.ts`.
+- **Tests:** `packages/crew/test/amend.test.ts`, `packages/crew/test/discovery.test.ts`
 - **Decided:** Hans, before 2026-12-18 (recorded 2026-12-18).
 
 ### BR-019: A failing scheduled operation pauses after 3 failures
@@ -165,7 +168,7 @@ Rules BR-001 to BR-020 were recorded on 2026-12-18 from code that already ran in
 - **Example:** The Telegram token expires; after the third failed tick the billing loop pauses.
 - **Exception:** none.
 - **Code:** `apps/api/src/scheduler.ts:18`.
-- **Tests:** `apps/api/test/scheduler.test.ts`.
+- **Tests:** `apps/api/test/scheduler.test.ts`
 - **Decided:** Hans, before 2026-12-18 (recorded 2026-12-18).
 
 ### BR-020: Spending caps and the Rp0 rule
@@ -173,7 +176,8 @@ Rules BR-001 to BR-020 were recorded on 2026-12-18 from code that already ran in
 - **Example:** A free tier is fine; upgrading it is a question for Hans.
 - **Exception:** none.
 - **Code:** `apps/api/src/operator-llm.ts:29`, `apps/cli/src/token-bench.ts:37`, `apps/cli/src/gotong-demo.ts:33`.
-- **Tests:** `apps/api/test/operator-llm.test.ts`, `apps/cli/test/token-bench.test.ts`.
+- **Tests:** `apps/api/test/operator-llm.test.ts`
+- **Gaps:** only the cap of 12 per Operator advance is tested. The US$2.50 token benchmark cap and the 30-call community demo cap have no test yet. The Rp0 monthly rule is a spending rule for people and agents, not code.
 - **Decided:** Hans, 2026-12-18 (Rp0 cap); caps in code before 2026-12-18.
 
 
@@ -182,5 +186,88 @@ Rules BR-001 to BR-020 were recorded on 2026-12-18 from code that already ran in
 - **Example:** A foreign user in an approved jurisdiction may be offered an optional crypto checkout alongside regular global payments after legal review.
 - **Exception:** none for Indonesian users. This checkout is not built; BR-009 test-mode restrictions remain.
 - **Code:** not implemented.
-- **Tests:** not yet applicable.
+- **Tests:** `[NOT BUILT: roadmap, no code yet; BR-009 covers the current test-mode limit]`
 - **Decided:** Hans, 2026-12-19; ADR-0005.
+
+## Departments (proposals, from reeve-core code)
+
+These rules cover the departments that exist in reeve-core today: marketing (content) and people. Test names in reeve-core start with the same IDs; keep them in sync by hand, because this check cannot open another repository. Every department draft stays a draft until the owner approves the exact text.
+
+### BR-022: A department works only inside a valid written contract, with a pause-all switch
+- **Rule:** A department needs a valid contract that names what it may do, what it is denied, its model limits, its cost gate and its approval gate. A missing or invalid contract means it does not run. A pause-all switch stops the department at once.
+- **Example:** The marketing contract allows `draft_only` and denies sending. After pause-all, the next run does nothing.
+- **Exception:** none.
+- **Code:** `src/departments/contract.ts`, `src/departments/marketing/contract.ts`, `src/departments/people/contract.ts` (reeve-core)
+- **Tests:** `[OTHER REPO: reeve-core, test/department-contract.test.ts, test/marketing-loop.test.ts (pause-all switch)]`
+- **Decided:** [AWAITING DECISION: Hans approves this rule, proposed 2026-12-20]
+
+### BR-023: Model spending is checked before the call, in rupiah
+- **Rule:** Before a paid model call the cost gate decides. A call with an unknown price is refused. A call that would pass the cap is refused. A call over the call limit is refused. A paused department is refused. Every allowed call is recorded with owner, department, task, provider and model. With a cap of Rp0 a model call is always refused.
+- **Example:** Both departments ship with Rp0 caps (matches BR-020), so no model call runs.
+- **Exception:** none.
+- **Code:** `src/departments/cost-gate.ts` (reeve-core)
+- **Tests:** `[OTHER REPO: reeve-core, test/marketing-loop.test.ts (cost gate), test/people-actions.test.ts (refuses pay and cost before grant)]`
+- **Decided:** [AWAITING DECISION: Hans approves this rule, proposed 2026-12-20]
+
+### BR-024: Marketing content is a draft only; it is never published by the department
+- **Rule:** The marketing department plans content from sales data. Each number in the plan carries its source. Missing data stays `[AWAITING DATA: ...]`, never a guess. The publish step is a log-only stub (`logged_not_published`); nothing leaves the building.
+- **Example:** A plan without a stated sales figure shows `[AWAITING DATA: ...]` in that place, and the "publish" action only writes a log entry.
+- **Exception:** none.
+- **Code:** `src/departments/marketing/plan.ts`, `src/departments/marketing/loop.ts` (reeve-core)
+- **Tests:** `[OTHER REPO: reeve-core, test/marketing-plan.test.ts, test/marketing-loop.test.ts (loop end to end, log-only publish stub)]`
+- **Decided:** [AWAITING DECISION: Hans approves this rule, proposed 2026-12-20]
+
+### BR-025: Marketing drafts are checked by plain code, never by a model
+- **Rule:** A draft goes through a deterministic checker. 18 planted defects are in the test set and none may survive. A draft that fails is retried once, then held and never sent for approval.
+- **Example:** A draft with an invented discount is held, not approved.
+- **Exception:** none.
+- **Code:** `src/departments/marketing/check.ts`, `src/departments/marketing/planted.ts`, `src/departments/marketing/loop.ts` (reeve-core)
+- **Tests:** `[OTHER REPO: reeve-core, test/marketing-check.test.ts, test/marketing-loop.test.ts (check, retry and hold)]`
+- **Decided:** [AWAITING DECISION: Hans approves this rule, proposed 2026-12-20]
+
+### BR-026: Owner approval is tied to one exact text and one contract
+- **Rule:** An approval is bound to the hash of one exact draft and the hash of one contract. Editing the text voids the approval. A draft that failed its check cannot be approved.
+- **Example:** The owner approves a post, then one word changes: the approval no longer applies and a new one is needed.
+- **Exception:** none.
+- **Code:** `src/departments/marketing/loop.ts` (`requestApproval`, `verifyApproval`) (reeve-core)
+- **Tests:** `[OTHER REPO: reeve-core, test/marketing-loop.test.ts (approval is bound)]`
+- **Decided:** [AWAITING DECISION: Hans approves this rule, proposed 2026-12-20]
+
+### BR-027: An approved action runs only as approved, and only once
+- **Rule:** An approval is bound to the contract, the tool, the arguments, an idempotency key and an expiry (default 15 minutes, at most 24 hours). Replay, a second click, an expired approval and an uncertain earlier outcome are refused. An irreversible tool is refused until a real passkey approval exists; today the approval method is the stub `demo-stub-no-passkey`. 22 planted approval defects must all be caught.
+- **Example:** The same pay action approved once cannot be run twice, and a pay action is refused because no passkey exists yet.
+- **Exception:** none. Real passkey approval is not built.
+- **Code:** `src/departments/action-approval.ts`, `src/departments/guard-audit.ts` (reeve-core)
+- **Tests:** `[OTHER REPO: reeve-core, test/action-approval.test.ts, test/guard-audit.test.ts (planted approval defects), test/marketing-loop.test.ts (idempotency, action guards in the loop), test/people-actions.test.ts]`
+- **Decided:** [AWAITING DECISION: Hans approves this rule, proposed 2026-12-20]
+
+### BR-028: Tools are pinned: any change to a tool is refused
+- **Rule:** Each tool is pinned by description, input schema, mode and scope. A change to any of them, a missing tool or a duplicate tool is refused with a `refused_tool_drift` receipt. 20 planted pin defects must all be caught.
+- **Example:** A tool whose description is edited after pinning is refused, and a receipt records the refusal.
+- **Exception:** none.
+- **Code:** `src/departments/pinning.ts`, `src/departments/guard-audit.ts` (reeve-core)
+- **Tests:** `[OTHER REPO: reeve-core, test/tool-pinning.test.ts, test/guard-audit.test.ts (planted pin defects), test/marketing-loop.test.ts (action guards in the loop)]`
+- **Decided:** [AWAITING DECISION: Hans approves this rule, proposed 2026-12-20]
+
+### BR-029: Every department outcome leaves a hash-chained receipt that can be checked offline
+- **Rule:** Each outcome (done, held, refused) is written as a receipt in a hash chain. The receipt export holds hashes only, no private text. An offline verifier checks the chain and reports one of 29 reason codes; 56 planted defects must all be caught. The verifier proves internal consistency only. It does not prove business facts, that a real person approved, or that the chain is the latest one.
+- **Example:** A receipt file with one changed line fails verification with a named reason code.
+- **Exception:** none.
+- **Code:** `src/departments/receipt-verifier.ts`, `src/departments/marketing/receipts.ts`, `src/departments/receipt-export.ts` (reeve-core)
+- **Tests:** `[OTHER REPO: reeve-core, test/receipt-verifier.test.ts, test/receipt-verifier-cli.test.ts, test/receipt-verifier-page.test.ts, test/marketing-loop.test.ts (receipt chain), test/people-receipt-export.test.ts]`
+- **Decided:** [AWAITING DECISION: Hans approves this rule, proposed 2026-12-20]
+
+### BR-030: The people department drafts schedules and pay only; the owner approves
+- **Rule:** The people department drafts shift schedules and pay drafts. A checker tests daily hours, rest gaps, rolling hours and pay (regular, overtime, total, minimum met) before any approval. A failing draft is held with one receipt (`held_check_failed`) and is never granted. The pay action is refused (no passkey). It never publishes a schedule, sends a payslip or makes a payment. 21 planted audits must be caught. Legal review of the pay rules is pending. Only a synthetic cafe fixture is used; no real staff data.
+- **Example:** A schedule with an 11-hour shift is held, not shown to the owner as approvable.
+- **Exception:** none.
+- **Code:** `src/departments/people/` (reeve-core)
+- **Tests:** `[OTHER REPO: reeve-core, test/people-actions.test.ts, test/people-audit.test.ts, test/people-draft.test.ts, test/people-receipt-export.test.ts]`
+- **Decided:** [AWAITING DECISION: Hans approves this rule, proposed 2026-12-20]
+
+## Gaps
+
+- **Finance department:** no department code exists. Finance-like behavior lives only in BR-005 to BR-008 (billing, fees, deposits) inside the property product. A finance department rule waits for code. `[AWAITING DECISION: Hans decides whether finance becomes a department]`
+- **Customer service department:** no department code exists. The only related code is the prospect reply drafting covered by BR-013 (tests are listed under BR-013). No separate rule is added.
+- **Test names in reeve-core** are not read by this check. They are verified by hand when these rules change.
+- **Real passkey approval, real publishing and real payment** are not built (BR-027, BR-024, BR-030).

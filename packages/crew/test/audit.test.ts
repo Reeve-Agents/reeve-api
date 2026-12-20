@@ -4,7 +4,7 @@ import { auditPlaybook, checkPlaybook, KOS_FACTS, KOS_WHITELIST, kosListingDraft
 const opts = { whitelist: KOS_WHITELIST, facts: KOS_FACTS, good_draft: kosListingDraft("7", "1 Desember") };
 
 describe("playbook auditor", () => {
-  it.each([playbookB(), playbookC()])("$id passes, and every planted violation and bad draft is caught", (pb) => {
+  it.each([playbookB(), playbookC()])("BR-013: $id passes, and every planted violation and bad draft is caught", (pb) => {
     const a = auditPlaybook(pb, opts);
     expect(a.findings).toEqual([]);
     expect(a.planted.survivors).toEqual([]);
@@ -27,7 +27,7 @@ describe("playbook auditor", () => {
     expect(f.map((x) => `${x.code}:${x.step}`)).toEqual(expect.arrayContaining(["UNREACHABLE_STEP:b4_deposit", "UNREACHABLE_STEP:b5_contract", "UNREACHABLE_STEP:b6_accept"]));
   });
 
-  it("refuses a deposit above the bound and a payment with no review", () => {
+  it("BR-013: refuses a deposit above the bound and a payment with no review", () => {
     const pb = playbookB();
     pb.steps[3]!.payment!.amount_idr = 2_000_000;
     pb.steps[3]!.review = "none";
@@ -44,7 +44,7 @@ describe("validator", () => {
   it("reads rupiah figures", () => {
     expect(rupiahIn("Rp1.500.000, deposit Rp 500.000, atau 1,5 juta, Rp2 jt")).toEqual([1_500_000, 500_000, 1_500_000, 2_000_000]);
   });
-  it("passes a clean listing and blocks a wrong price", () => {
+  it("BR-012: passes a clean listing and blocks a wrong price", () => {
     expect(validate(kosListingDraft("7", "1 Desember"), KOS_FACTS)).toEqual([]);
     expect(validate(`Sewa Rp1.200.000 (dibuat dengan bantuan AI)`, KOS_FACTS).map((h) => h.rule)).toEqual(["R10"]);
   });

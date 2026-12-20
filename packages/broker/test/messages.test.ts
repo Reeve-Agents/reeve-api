@@ -27,7 +27,7 @@ function setup(opts: { contacts?: Parameters<typeof newOperation>[0]["contacts"]
 }
 
 describe("rent messages", () => {
-  it("picks Telegram, then Gmail, then the log, and only ever the allow-listed tools", () => {
+  it("BR-011: picks Telegram, then Gmail, then the log, and only ever the allow-listed tools", () => {
     const msg = messageFor("reminder", { name: "Budi", room: "A1", amount: 1_500_000, payUrl: "https://pay/x" });
     expect(msg.body).toContain("https://pay/x");
     expect(msg.body).toContain("Rp1.500.000");
@@ -50,7 +50,7 @@ describe("rent messages", () => {
     expect(keepsFacts("Hai, mohon bayar Rp1.000.000 di https://pay/x", facts)).toBe(false);
   });
 
-  it("bills and reminders reach the tenant with the payment link; tenants without a contact and failed sends fall back to the log", async () => {
+  it("BR-011: bills and reminders reach the tenant with the payment link; tenants without a contact and failed sends fall back to the log", async () => {
     const sent: ToolCall[] = [];
     const send = async (c: ToolCall) => {
       sent.push(c);
@@ -82,7 +82,7 @@ describe("rent messages", () => {
     for (const c of sent) expect(RENT_MESSAGE_TOOLS).toContain(c.tool as (typeof RENT_MESSAGE_TOOLS)[number]);
   });
 
-  it("without a send function everything stays logged", async () => {
+  it("BR-011: without a send function everything stays logged", async () => {
     const { operator } = setup({ contacts: { K29: { telegram_chat_id: "9001" } } });
     await operator.advance("2026-11-01");
     const day4 = await operator.advance("2026-11-04");

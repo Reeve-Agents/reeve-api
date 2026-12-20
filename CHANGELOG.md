@@ -5,10 +5,11 @@ All notable changes to reeve-api. Format: [Keep a Changelog](https://keepachange
 ## [Unreleased]
 
 ### Added
-- Documentation hub under `docs/` (summary, business rules BR-001 to BR-020, architecture and ADRs, module cards, data, AI, runbooks, status).
+- Documentation hub under `docs/` (summary, business rules BR-001 to BR-030, architecture and ADRs, module cards, data, AI, runbooks, status).
 - `CLAUDE.md` and `AGENTS.md` with the working rules.
 - `npm run check`: docs links and code references, docs freshness, business rules, env names, secrets, tracker evidence.
 - Opt-in pre-commit hook (`npm run hooks:install`).
+- Tests carry the rule they prove (`BR-003: ...`); new tests for BR-008, BR-009 and BR-019; `check-business-rules` maps every rule to a test, a marker or another repo.
 
 ### Changed
 - `docs/ARCHITECTURE.md`, `docs/BROKER.md`, `docs/PACKS.md` moved into the hub.

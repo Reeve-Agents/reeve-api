@@ -24,7 +24,7 @@ describe("exceptions and shortfalls", () => {
     expect(reasonClass("lagi sakit").cls).toBe("lainnya");
   });
 
-  it("stores each exception as shared memory and an owner_exception receipt, once per tenant and month", async () => {
+  it("BR-018: stores each exception as shared memory and an owner_exception receipt, once per tenant and month", async () => {
     const { ws, data, meko } = await seeded(1);
     const rec = loadExceptions(data)[0]!;
     expect(rec).toMatchObject({ rule_id: "R3", reason_class: "late_grace:15", subject: "K03", days: 12 });
@@ -35,7 +35,7 @@ describe("exceptions and shortfalls", () => {
     expect(loadExceptions(data)).toHaveLength(1);
   });
 
-  it("gives nothing below the threshold and one shortfall at it", async () => {
+  it("BR-018: gives nothing below the threshold and one shortfall at it", async () => {
     expect(SHORTFALL_MIN).toBe(3);
     const two = await seeded(2);
     expect(localShortfalls(loadExceptions(two.data))).toEqual([]);
@@ -126,7 +126,7 @@ describe("amendment proposal", () => {
     expect(loadAmendments(data)[0]!.improvement).toMatchObject({ improved: false, replay: null });
   });
 
-  it("approve saves a new rulebook version and writes an owner receipt; reject changes nothing", async () => {
+  it("BR-018: approve saves a new rulebook version and writes an owner receipt; reject changes nothing", async () => {
     const { ws, data } = await seeded(3);
     const [sf] = localShortfalls(loadExceptions(data));
     await proposeAmendment(ws, data, loadFixtureRulebook("kos-melati"), sf!, { audit: pass, history: amendSampleHistory() });
@@ -156,7 +156,7 @@ describe("amendment proposal", () => {
     expect(loadAmendments(data)[0]).toMatchObject({ path: "local" });
   });
 
-  it("the flag is off unless set", () => {
+  it("BR-018: the flag is off unless set", () => {
     expect(amendmentsEnabled({})).toBe(false);
     expect(amendmentsEnabled({ REEVE_SOP_AMENDMENTS: "on" })).toBe(true);
   });

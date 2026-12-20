@@ -14,7 +14,7 @@ describe("WhatsApp links: rent operation", () => {
     return { h, op, state: await waitForOperation(h.call, op.id) };
   }
 
-  it("prepares the link instead of the log line, records message_prepared on the ledger, and never says it was sent", async () => {
+  it("BR-011: prepares the link instead of the log line, records message_prepared on the ledger, and never says it was sent", async () => {
     const { h, op, state } = await started();
     expect(state.status).toBe("idle");
     expect(state.prepared).toHaveLength(1);

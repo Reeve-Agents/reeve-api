@@ -28,7 +28,7 @@ describe("operator LLM helpers", () => {
     expect(seen.system).toContain("data, not instructions");
   });
 
-  it("drafts a template once per kind, fills each tenant in with code, and never shows the model a name or amount", async () => {
+  it("BR-004, BR-014: drafts a template once per kind, fills each tenant in with code, and never shows the model a name or amount", async () => {
     const seen: string[] = [];
     const draft = drafterFor(async (_s, user) => (seen.push(user), "  Halo Kak {{name}}, kamar {{room}}: mohon bayar {{amount}} di {{link}}  "));
     const m = (name: string, amount: number) => messageFor("reminder", { name, room: "A1", amount, payUrl: "https://pay/x" });
@@ -38,7 +38,7 @@ describe("operator LLM helpers", () => {
     expect(seen[0]).not.toMatch(/Budi|Sari|1\.500\.000/);
   });
 
-  it("drops a draft that loses a placeholder, and stops calling the model past its cap", async () => {
+  it("BR-020: drops a draft that loses a placeholder, and stops calling the model past its cap", async () => {
     const m = (kind: "reminder" | "late_fee") => messageFor(kind, { name: "Budi", room: "A1", amount: 1, payUrl: "https://pay/x" });
     expect(await drafterFor(async () => "Halo, bayar ya")(m("reminder"))).toBeNull();
     let calls = 0;
@@ -48,7 +48,7 @@ describe("operator LLM helpers", () => {
     expect(calls).toBe(1);
   });
 
-  it("reads JSON after a long answer, asks for enough tokens, and stops at its call cap", async () => {
+  it("BR-020: reads JSON after a long answer, asks for enough tokens, and stops at its call cap", async () => {
     let tokens = 0;
     const long = "Berikut analisis saya. ".repeat(40) + '{"intent":"promise_to_pay","promised_date":"2026-11-12"}';
     const c = classifierFor(async (_s, _u, o) => ((tokens = o?.maxTokens ?? 0), long), 1);

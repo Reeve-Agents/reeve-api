@@ -10,7 +10,7 @@ const bills = (): TenantBill[] => [
 ];
 
 describe("rent tick", () => {
-  it("charges the fee, holds where the owner allowed it, gives tenure grace", async () => {
+  it("BR-006: charges the fee, holds where the owner allowed it, gives tenure grace", async () => {
     const { ws, sent } = await testDeps();
     const run = ws.run("run_tick");
     const owner = await run.agent("owner", "Izin");
@@ -29,7 +29,7 @@ describe("rent tick", () => {
 });
 
 describe("Tanya usaha (read-only)", () => {
-  it("answers 'kenapa saya didenda?' and 'kenapa kamar 3 boleh telat?' from the trace with proof", async () => {
+  it("BR-015: answers 'kenapa saya didenda?' and 'kenapa kamar 3 boleh telat?' from the trace with proof", async () => {
     const { ws } = await testDeps();
     const run = ws.run("run_tick");
     const owner = await run.agent("owner", "Izin");
@@ -51,7 +51,7 @@ describe("Tanya usaha (read-only)", () => {
 });
 
 describe("earned autonomy", () => {
-  it("climbs only on clean receipts with consent, drops on a complaint, undo within 10 minutes", async () => {
+  it("BR-001, BR-002, BR-003: climbs only on clean receipts with consent, drops on a complaint, undo within 10 minutes", async () => {
     const { ws } = await testDeps();
     const ladder = new Ladder(ws);
     expect(ladder.gate("reminder", false)).toBe("ask");
@@ -73,13 +73,13 @@ describe("earned autonomy", () => {
 
 describe("payment-plan bound", () => {
   const bill = { subject: "K05", amount: 1_500_000, month: "2026-12" };
-  it("is audited with planted bad offers", () => {
+  it("BR-007: is audited with planted bad offers", () => {
     const a = auditBound(KOS_PLAN_BOUND, bill);
     expect(a).toMatchObject({ status: "pass", spec: { passed: 3 }, planted: { survivors: [] } });
     expect(auditBound({ ...KOS_PLAN_BOUND, max_installments: 3 }, bill).planted.survivors).toContain("three_installments");
     expect(checkOffer(KOS_PLAN_BOUND, bill, { installments: [{ date: "2026-12-27", amount: 1_500_000 }], waive_fee: true })).toContain("AFTER_DEADLINE");
   });
-  it("offers inside the bound with a receipt, sends the rest to the owner", async () => {
+  it("BR-007: offers inside the bound with a receipt, sends the rest to the owner", async () => {
     const { ws } = await testDeps();
     const run = ws.run("run_nego");
     expect((await approveBound(run, KOS_PLAN_BOUND, bill, DEMO_PASSKEY)).status).toBe("pass");

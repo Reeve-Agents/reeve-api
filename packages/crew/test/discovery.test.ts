@@ -25,7 +25,7 @@ describe("SOP Discovery parsing", () => {
     expect(rows[0]).toMatchObject({ date: "2026-08-01", room: "4", kind: "sewa", amount: 1_500_000 });
   });
 
-  it("pseudonymises every name before mining", () => {
+  it("BR-014: pseudonymises every name before mining", () => {
     const h = history();
     const all = JSON.stringify(h);
     for (const name of ["Ratna", "Joko", "Rina", "Sinta", "Kusuma", "Bagus"]) expect(all).not.toContain(name);
@@ -62,7 +62,7 @@ describe("SOP Discovery mining and replay", () => {
 });
 
 describe("SOP Discovery traced flow", () => {
-  it("traces mining, replay and every owner tap, then audits the confirmed rules with the planted defects", async () => {
+  it("BR-018: traces mining, replay and every owner tap, then audits the confirmed rules with the planted defects", async () => {
     const { ws, ledger } = await testDeps();
     const disc = new SopDiscovery(ws);
     const st = await disc.start({ chat: sample.chat, payments: parsePaymentsCsv(sample.payments), business: "Kos Melati" });
@@ -89,7 +89,7 @@ describe("SOP Discovery traced flow", () => {
     expect(hits.memory.some((x) => /Kamar 3 boleh telat sampai 15 hari/.test(x.text))).toBe(true);
   }, 120_000);
 
-  it("falls back to mode belajar when fewer than 3 rules are confirmed", async () => {
+  it("BR-018: falls back to mode belajar when fewer than 3 rules are confirmed", async () => {
     const { ws } = await testDeps();
     const disc = new SopDiscovery(ws);
     const st = await disc.start({ chat: sample.chat, payments: parsePaymentsCsv(sample.payments) });

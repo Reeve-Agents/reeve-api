@@ -4,7 +4,7 @@ import { listShares, rentTick, revokeShare, shareRapor, sharedRapor } from "../s
 import { testDeps } from "./helpers";
 
 describe("Rapor share links", () => {
-  it("shares metrics only, lets anyone recompute the hashes, and stops once revoked", async () => {
+  it("BR-017: shares metrics only, lets anyone recompute the hashes, and stops once revoked", async () => {
     const { ws, ledger } = await testDeps();
     await rentTick(ws.run("run_t"), [{ id: "K05", room: "5", due: "2026-12-01", paid: false, tenure_months: 4 }], "2026-12-08", { execute: async () => ({ ok: true, via: "log" }) });
     const leaves = anchorLeaves(ledger.entries());

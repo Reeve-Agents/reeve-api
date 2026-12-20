@@ -19,11 +19,11 @@ describe("ChainAnchor", () => {
   const key = generatePrivateKey();
   const me = privateKeyToAccount(key).address;
 
-  it("refuses unknown chains and mainnets", () => {
+  it("BR-010: refuses unknown chains and mainnets", () => {
     expect(() => new ChainAnchor("ethereum", key)).toThrow(/unknown anchor chain/);
   });
 
-  it("sends a zero-value self transaction carrying the root, then verifies it from the chain", async () => {
+  it("BR-010: sends a zero-value self transaction carrying the root, then verifies it from the chain", async () => {
     const sent: { to?: string; value?: bigint; data?: Hex }[] = [];
     const txs = new Map<string, { from: Hex; input: Hex }>();
     const wallet = {
@@ -48,7 +48,7 @@ describe("ChainAnchor", () => {
     expect(await a.verify("0x02", root)).toEqual({ ok: false, reason: "sent by a different wallet" });
   });
 
-  it("is off without a key, and defaults to Monad testnet", () => {
+  it("BR-010: is off without a key, and defaults to Monad testnet", () => {
     expect(anchorFromEnv({})).toBeNull();
     const a = anchorFromEnv({ REEVE_ANCHOR_PRIVATE_KEY: key.slice(2) })!;
     expect([a.chainName, a.chain.id, a.address]).toEqual(["monad-testnet", 10143, me]);

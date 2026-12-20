@@ -17,7 +17,7 @@ const appendLocal = (ledger: Awaited<ReturnType<typeof withDecision>>["ledger"])
 };
 
 describe("Rapor anchor labels", () => {
-  it("calls a root without a tx a local Merkle root, never an on-chain anchor", async () => {
+  it("BR-016: calls a root without a tx a local Merkle root, never an on-chain anchor", async () => {
     const { ws, ledger } = await withDecision();
     appendLocal(ledger);
     const r = await buildRapor(ws);
@@ -35,7 +35,7 @@ describe("Rapor anchor labels", () => {
     expect(text).toContain("0 are inside a Merkle root published on-chain and 1 only inside a local Merkle root");
   });
 
-  it("says on-chain, with the tx link, only when the anchor entry has a tx", async () => {
+  it("BR-016: says on-chain, with the tx link, only when the anchor entry has a tx", async () => {
     const { ws, ledger } = await withDecision();
     const leaves = anchorLeaves(ledger.entries());
     const explorer = "https://testnet.monadexplorer.com/tx/0xabc";
