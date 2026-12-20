@@ -117,6 +117,7 @@ dependencies = [
  "reeve-connectors",
  "reeve-control",
  "reeve-packs",
+ "reeve-receipts",
  "reeve-workflow",
  "serde",
  "serde_json",
