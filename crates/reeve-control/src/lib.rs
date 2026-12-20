@@ -18,6 +18,7 @@ pub mod keep_simple;
 pub mod limits;
 pub mod outbox;
 pub mod outbox_gate;
+pub mod p2_card;
 pub mod p2_defs;
 pub mod proof_badge;
 
