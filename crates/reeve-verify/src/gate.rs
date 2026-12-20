@@ -17,6 +17,15 @@
 //!    from weaker rules or a third draft, does not lift it. Each refusal at an exit writes an
 //!    `operation` receipt with the event `blocked` and the reason `held_for_owner`.
 //!
+//! 4. The owner can lift a hard block for one draft (T-WF-856). [`record_owner_release`] writes one
+//!    `operation` receipt (rail `draft_release`, event `exception_raised`, ref `owner_released:r<hash
+//!    of the written reason>`) tied to the run and the SHA-256 of that exact text. It lifts the block
+//!    for that run and that text only: a different text, or the same text under another run, stays
+//!    blocked. Older failure and hold receipts stay in the ledger. After a release only receipts
+//!    that come later count: the draft must pass the Validator again (a `validator_passed` receipt
+//!    from before the release is ignored), and one new failure blocks it again. The written reason
+//!    is never stored, only a short hash of it.
+//!
 //! The same gate fits any text Reeve drafts: a rent reminder, an invoice, a bill, a subscription
 //! notice or a marketing post. The facts and the extra checks decide what is allowed.
 
@@ -194,11 +203,37 @@ pub(crate) fn record<S: Store>(
         .map_err(GateError::Guard)
 }
 
+/// The rail of an owner release receipt.
+pub const RELEASE_RAIL: &str = "draft_release";
+/// Start of the ref of an owner release receipt. The rest is `r` and 16 hex characters of the
+/// SHA-256 of the written reason. The letter keeps a run of digits from looking like a number.
+pub const RELEASE_REF_PREFIX: &str = "owner_released:";
+
+/// Where the last owner release for this run and this exact text sits in the ledger, if any.
+fn release_index(entries: &[Entry], run_id: &str, hash: &str) -> Option<usize> {
+    entries.iter().rposition(|e| {
+        let f = e.fields();
+        let text_of = |k: &str| f.get(k).and_then(|v| v.as_str());
+        text_of("kind") == Some("operation")
+            && text_of("rail") == Some(RELEASE_RAIL)
+            && text_of("event") == Some("exception_raised")
+            && text_of("operation_id") == Some(run_id)
+            && text_of("receipt_hash") == Some(hash)
+            && text_of("ref").is_some_and(|r| r.starts_with(RELEASE_REF_PREFIX))
+    })
+}
+
 /// True when the run failed validation twice, was held for the owner, or the text is the exact text
 /// of a draft held for the owner under any run. Reads receipts only; a later pass does not matter.
+///
+/// An owner release for this run and this text (T-WF-856) cuts the history: only receipts after it
+/// count, and one new failure is enough to block again.
 fn hard_blocked(entries: &[Entry], run_id: &str, hash: &str) -> bool {
+    let released = release_index(entries, run_id, hash);
+    let start = released.map_or(0, |i| i + 1);
+    let limit = if released.is_some() { 1 } else { 2 };
     let mut failed = 0;
-    for e in entries {
+    for e in &entries[start..] {
         let f = e.fields();
         let text_of = |k: &str| f.get(k).and_then(|v| v.as_str());
         if text_of("kind") != Some("lifecycle") || text_of("event") != Some("validator_failed") {
@@ -215,7 +250,82 @@ fn hard_blocked(entries: &[Entry], run_id: &str, hash: &str) -> bool {
             failed += 1;
         }
     }
-    failed >= 2
+    failed >= limit
+}
+
+/// Why an owner release was refused.
+#[derive(Debug)]
+pub enum ReleaseError {
+    /// This run and this text are not blocked, so there is nothing to release.
+    NotBlocked,
+    /// The ledger chain does not verify.
+    LedgerUntrusted,
+    /// The ledger or the privacy gate refused the receipt. Nothing was released.
+    Guard(GuardError),
+}
+
+impl fmt::Display for ReleaseError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            ReleaseError::NotBlocked => write!(f, "this draft is not blocked"),
+            ReleaseError::LedgerUntrusted => write!(f, "ledger chain does not verify"),
+            ReleaseError::Guard(e) => write!(f, "{e}"),
+        }
+    }
+}
+
+impl std::error::Error for ReleaseError {}
+
+/// True when the ledger verifies and this run and this text hash are hard-blocked right now.
+pub fn is_blocked<S: Store>(
+    ledger: &Ledger<S>,
+    run_id: &str,
+    hash: &str,
+) -> Result<bool, ReleaseError> {
+    let entries = ledger
+        .store()
+        .entries()
+        .map_err(|_| ReleaseError::LedgerUntrusted)?;
+    verify(&entries).map_err(|_| ReleaseError::LedgerUntrusted)?;
+    Ok(hard_blocked(&entries, run_id, hash))
+}
+
+/// The short code of a written reason, as it appears in the release receipt ref.
+pub fn reason_code(reason: &str) -> String {
+    format!("r{}", &sha256_hex(reason.trim().as_bytes())[..16])
+}
+
+/// Lift the hard block for one run and one exact text hash, on the owner's written reason.
+/// Refused when the chain does not verify or the draft is not blocked. The receipt holds the
+/// run, the hash and a short code of the reason, never the text or the reason itself. It adds to
+/// the ledger and changes no earlier receipt. This only lifts the hold: the draft must still pass
+/// the Validator (BR-012).
+pub fn record_owner_release<S: Store>(
+    ledger: &mut Ledger<S>,
+    scanner: &PiiScanner,
+    at: &str,
+    run_id: &str,
+    hash: &str,
+    reason: &str,
+) -> Result<(), ReleaseError> {
+    if !is_blocked(ledger, run_id, hash)? {
+        return Err(ReleaseError::NotBlocked);
+    }
+    let body = Body::Operation(OperationBody {
+        at: at.into(),
+        operation_id: run_id.into(),
+        rail: RELEASE_RAIL.into(),
+        event: OperationEvent::ExceptionRaised,
+        tenant: None,
+        amount: None,
+        r#ref: Some(format!("{RELEASE_REF_PREFIX}{}", reason_code(reason))),
+        channel: None,
+        receipt_hash: hash.into(),
+        recipe_version_hash: None,
+    });
+    append_checked(ledger, scanner, &body)
+        .map(|_| ())
+        .map_err(ReleaseError::Guard)
 }
 
 /// The refusal receipt: an `operation` entry, event `blocked`, reason `held_for_owner`, tied to the
@@ -269,7 +379,9 @@ pub fn require_receipt<S: Store>(
     if hard_blocked(&entries, run_id, &want) {
         return Err(GateError::HeldForOwner);
     }
-    let found = entries.iter().any(|e| {
+    // After an owner release, only a pass that comes later counts (T-WF-856).
+    let after = release_index(&entries, run_id, &want).map_or(0, |i| i + 1);
+    let found = entries[after..].iter().any(|e| {
         let f = e.fields();
         let text_of = |k: &str| f.get(k).and_then(|v| v.as_str());
         text_of("kind") == Some("lifecycle")

@@ -233,6 +233,8 @@ impl<S: Store> Recorder<'_, S> {
             verdict: verdict.to_string(),
             score: None,
             position: Some(SANDBOX_POSITION.to_string()),
+            planted: None,
+            caught: None,
         };
         append_checked(self.ledger, self.scanner, &body).is_ok()
     }
