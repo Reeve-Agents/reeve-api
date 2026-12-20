@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Reeve</title>
+  <style>
+    :root { color-scheme: light; --bg: #f8fafc; --card: #ffffff; --ink: #0f172a; --muted: #475569; --accent: #1d4ed8; --border: #cbd5e1; --ok: #166534; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--ink); line-height: 1.5; }
+    main { max-width: 40rem; margin: 0 auto; padding: 1.25rem; }
+    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
+    h1 { font-size: 1.5rem; margin: 0; }
+    h2 { font-size: 1.2rem; margin: 0 0 0.75rem; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 0.75rem; padding: 1rem; margin-bottom: 1rem; }
+    .muted { color: var(--muted); font-size: 0.95rem; margin: 0.25rem 0; }
+    .badge { display: inline-block; font-size: 0.85rem; padding: 0.15rem 0.5rem; border-radius: 999px; border: 1px solid var(--border); margin-top: 0.35rem; }
+    ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.75rem; }
+    li { border: 1px solid var(--border); border-radius: 0.5rem; padding: 0.75rem; }
+    .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.75rem 0; }
+    button { min-height: 44px; padding: 0.6rem 1rem; font-size: 1rem; border-radius: 0.5rem; border: 1px solid var(--border); background: #fff; color: var(--ink); cursor: pointer; }
+    button.primary { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
+    button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+    .status { color: var(--ok); font-weight: 600; margin-top: 0.5rem; }
+    [hidden] { display: none !important; }
+    @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Reeve</h1>
+      <span id="owner-badge" class="badge" aria-live="polite">Signed out</span>
+    </header>
+
+    <section id="auth-card" class="card" aria-labelledby="auth-heading">
+      <h2 id="auth-heading">Sign in to check your business</h2>
+      <p class="muted">Use your test passkey on this device to view today's recipes and pending choices.</p>
+      <div class="actions">
+        <button id="signin-btn" class="primary" type="button">Sign in with passkey</button>
+      </div>
+      <p id="auth-status" class="muted" role="status" aria-live="polite"></p>
+    </section>
+
+    <section id="app-content" hidden>
+      <section class="card" aria-labelledby="recipes-heading">
+        <h2 id="recipes-heading">Your recipes</h2>
+        <ul id="recipe-list"></ul>
+      </section>
+
+      <section id="decision-card" class="card" aria-labelledby="decision-question">
+        <h2 id="decision-question">Send 3 due-date reminders to customers now?</h2>
+        <div class="actions">
+          <button id="btn-send" class="primary" type="button">Send reminders now (recommended)</button>
+          <button id="btn-wait" type="button">Wait until Monday</button>
+          <button id="btn-explain" type="button">Explain first</button>
+        </div>
+        <p class="muted"><strong>Recommended:</strong> Send reminders now, because the message is polite and you can undo for 10 minutes.</p>
+        <p class="muted"><strong>Impact:</strong> 3 customers (for example, boarding-house tenants) receive a reminder about Rp4.500.000 due in 3 days.</p>
+        <p class="muted"><strong>Risk:</strong> A customer who already paid in cash could receive a message unless marked paid.</p>
+        <p class="muted"><strong>Cost:</strong> Free (Rp0) and takes under 1 minute.</p>
+        <p class="muted"><strong>If unanswered by 18:00:</strong> Reeve waits until Monday.</p>
+        <p class="muted"><strong>Undo:</strong> You can undo for 10 minutes after sending.</p>
+        <p id="decision-status" class="status" role="status" aria-live="polite"></p>
+      </section>
+
+      <section id="explain-card" class="card" aria-labelledby="explain-heading" hidden>
+        <h2 id="explain-heading">Why Reeve is asking</h2>
+        <p>Reeve checked your schedule sheet and found 3 bills (for example, boarding-house rent) due in 3 days. Sending a polite note today gives customers time to pay. Nothing has been sent yet.</p>
+        <div class="actions">
+          <button id="btn-back" class="primary" type="button">Back to decision</button>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <script>
+    const apiBase = () => window.__REEVE_API__ || "";
+    const state = { signedIn: false, passkeyMode: "none", passkeyError: null, lastTapMs: null, readyAt: performance.now() };
+    window.__SPIKE_STATE__ = state;
+
+    const toB64Url = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    const fromB64Url = (str) => Uint8Array.from(atob(str.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+
+    async function mockPasskeySignIn() {
+      const chRes = await fetch(apiBase() + "/api/passkey/challenge", { method: "POST" });
+      const ch = await chRes.json();
+      let mode = "mock-fallback";
+      let credentialId = "mock-owner-cred";
+      let errMsg = null;
+
+      if (window.PublicKeyCredential && navigator.credentials) {
+        try {
+          const created = await navigator.credentials.create({
+            publicKey: {
+              challenge: fromB64Url(ch.challenge),
+              rp: { name: "Reeve Local Test", id: window.location.hostname || "localhost" },
+              user: { id: new TextEncoder().encode("owner-local"), name: "owner", displayName: "Owner" },
+              pubKeyCredParams: [{ type: "public-key", alg: -7 }],
+              authenticatorSelection: { residentKey: "preferred", userVerification: "required" },
+              timeout: 8000
+            }
+          });
+          if (created) {
+            const asserted = await navigator.credentials.get({
+              publicKey: {
+                challenge: fromB64Url(ch.challenge),
+                rpId: window.location.hostname || "localhost",
+                allowCredentials: [{ type: "public-key", id: created.rawId }],
+                userVerification: "required",
+                timeout: 8000
+              }
+            });
+            if (asserted) {
+              mode = "webauthn-virtual";
+              credentialId = toB64Url(asserted.rawId);
+            }
+          }
+        } catch (err) {
+          errMsg = String(err && err.name ? err.name + ": " + err.message : err);
+        }
+      } else {
+        errMsg = "PublicKeyCredential unavailable";
+      }
+
+      const verifyRes = await fetch(apiBase() + "/api/passkey/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode, credentialId, error: errMsg })
+      });
+      const verified = await verifyRes.json();
+      state.signedIn = !!verified.signedIn;
+      state.passkeyMode = mode;
+      state.passkeyError = errMsg;
+      document.getElementById("owner-badge").textContent = "Signed in (" + (mode === "webauthn-virtual" ? "test passkey" : "mock sign-in") + ")";
+      document.getElementById("auth-status").textContent = mode === "webauthn-virtual"
+        ? "Signed in with local test passkey."
+        : "Signed in with local mock fallback (" + (errMsg || "no virtual passkey") + ").";
+      document.getElementById("auth-card").hidden = true;
+      document.getElementById("app-content").hidden = false;
+      await loadOwnerState();
+    }
+
+    async function loadOwnerState() {
+      const res = await fetch(apiBase() + "/api/owner/state");
+      const data = await res.json();
+      const list = document.getElementById("recipe-list");
+      list.innerHTML = "";
+      for (const r of data.recipes) {
+        const li = document.createElement("li");
+        const title = document.createElement("div");
+        title.textContent = r.sentence;
+        const badge = document.createElement("span");
+        badge.className = "badge";
+        badge.textContent = r.status;
+        li.append(title, badge);
+        list.appendChild(li);
+      }
+      document.getElementById("decision-question").textContent = data.decision.question;
+    }
+
+    async function chooseDecision(choice) {
+      const t0 = performance.now();
+      const res = await fetch(apiBase() + "/api/decision", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ choice })
+      });
+      const data = await res.json();
+      document.getElementById("decision-status").textContent = data.message;
+      requestAnimationFrame(() => {
+        const dt = performance.now() - t0;
+        state.lastTapMs = dt;
+        fetch(apiBase() + "/api/metrics", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tapMs: dt }) }).catch(() => {});
+      });
+    }
+
+    document.getElementById("signin-btn").addEventListener("click", () => { mockPasskeySignIn(); });
+    document.getElementById("btn-send").addEventListener("click", () => { chooseDecision("send_now"); });
+    document.getElementById("btn-wait").addEventListener("click", () => { chooseDecision("wait_monday"); });
+    document.getElementById("btn-explain").addEventListener("click", () => {
+      const t0 = performance.now();
+      document.getElementById("decision-card").hidden = true;
+      document.getElementById("explain-card").hidden = false;
+      document.getElementById("btn-back").focus();
+      requestAnimationFrame(() => {
+        const dt = performance.now() - t0;
+        state.lastTapMs = dt;
+        fetch(apiBase() + "/api/metrics", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tapMs: dt }) }).catch(() => {});
+      });
+    });
+    document.getElementById("btn-back").addEventListener("click", () => {
+      document.getElementById("explain-card").hidden = true;
+      document.getElementById("decision-card").hidden = false;
+      document.getElementById("btn-explain").focus();
+    });
+  </script>
+</body>
+</html>

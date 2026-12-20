@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Default capability for the Reeve Tauri 2 spike",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}
