@@ -52,6 +52,6 @@ Task numbers come from fixed ranges so owners never collide:
 ## Order of work
 
 1. Declaration (this pack): features, processes, DFD, sequences, engine, connectors, screens, platform decision.
-2. Rust foundation spike: server and one app shell, measured against the memory budget.
-3. Build by feature, highest value first, each PR closing named task IDs.
+2. From here, work runs in increments with an R&D track, per the [delivery method](delivery-method.md) (ADR-0007). INC-0 holds the research spikes, including the Rust foundation spike (T-PL-700) measured against the memory budget.
+3. Each increment details its own level 3 and 4 processes into tasks before building, then builds, audits and reviews. Each PR closes named task IDs.
 4. Hult Prize work starts on 2027-01-10 (confirmed by Hans on 2026-12-20).

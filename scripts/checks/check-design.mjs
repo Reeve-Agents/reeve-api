@@ -2,7 +2,7 @@
 import { repoFiles, read, withoutFences, report } from "./lib.mjs";
 
 const DIR = "docs/06-design/";
-const AREAS = new Set(["WF", "AG", "VF", "CT", "CN", "DP", "TP", "UX", "PL", "AS", "DC"]);
+const AREAS = new Set(["WF", "AG", "VF", "CT", "CN", "DP", "TP", "UX", "PL", "AS", "DC", "RD"]);
 const STATUSES = new Set(["TODO", "IN PROGRESS", "AUDIT", "DONE", "FAILED AUDIT", "ON HOLD"]);
 
 // Valid IDs: F-WF-01, BP-1 to BP-1.2.3.4, DFD-0, DFD-1, DFD-2.3, SEQ-WF-01, T-WF-001.
