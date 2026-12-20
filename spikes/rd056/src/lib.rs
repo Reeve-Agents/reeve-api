@@ -1,4 +1,5 @@
 //! R&D only: WASI isolation experiment, not a production sandbox.
+pub mod audited;
 use reeve_receipts::{Body, Ledger, LifecycleBody, LifecycleEvent, Store};
 use wasmtime::{
     Config, Engine, Linker, Module, Store as WasmStore, StoreLimits, StoreLimitsBuilder,
