@@ -4,7 +4,7 @@ Scope and exit criteria are defined in [increments](increments.md). All work use
 
 | ID | Element | Task | Done when | Ref | Owner | Wave | Status |
 |---|---|---|---|---|---|---|---|
-| T-WF-900 | BP-13.3 | Resume durable runs | Acceptance: Crash and restart resumes from a checkpoint without repeating a completed action. Auditor check: Inject crashes before and after each checkpoint and assert one action. | F-WF-06, SEQ-WF-06 | Worker 3 | W1 | TODO |
+| T-WF-900 | BP-13.3 | Resume durable runs | Acceptance: Crash and restart resumes from a checkpoint without repeating a completed action. Auditor check: Inject crashes before and after each checkpoint and assert one action. Slice caveats: single-process lock; production runtime wiring open; missing or damaged files fail closed. | F-WF-06, SEQ-WF-06 | Worker 3 | W1 | AUDIT |
 | T-AG-900 | BP-1.3 | Route model work within the approved cost limit | Acceptance: Choose a permitted route or hold the request when budget is exhausted. Auditor check: Test unknown rates and exceeded caps never start model work. | F-AG-07, SEQ-AG-07 | Worker 3 | W1 | AUDIT |
 | T-VF-900 | BP-8.3 | Bind the audit suite to each workflow version | Acceptance: Every changed version requires its own successful audit before activation. Auditor check: Mutate a version and verify the prior result is rejected. | F-VF-06, SEQ-VF-06 | Worker 1 | W1 | TODO |
 | T-VF-901 | BP-8.5 | Pseudonymise external text | Acceptance: Only the minimum required pseudonymised content leaves the system. Auditor check: Plant identifying fields and verify external payload omits them. | F-VF-07, SEQ-VF-07 | Worker 1 | W1 | TODO |
