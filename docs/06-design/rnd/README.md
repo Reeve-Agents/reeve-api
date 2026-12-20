@@ -74,9 +74,9 @@ flowchart LR
 
 | ID | Question | Unblocks | Method | Spike task | Finding | Source |
 |---|---|---|---|---|---|---|
-| RQ-024 | Which Indonesian providers offer QRIS and bank transfer in test mode, and at what fees for a one-person business? | F-CN-05, reeve-payments | desk research | T-RD-034 |  | `06-design/connectors/README.md` |
+| RQ-024 | Which Indonesian providers offer QRIS and bank transfer in test mode, and at what fees for a one-person business? | F-CN-05, reeve-payments | desk research | T-RD-034 | [Payment rails finding](findings/payment-rails.md): Midtrans, DOKU Personal, Duitku, iPaymu, and Mayar Starter all keep Rp0/month and accept individual KTP accounts (Rp0/mo; 0.7% QRIS; Rp 3,000-4,500 VA except DOKU/Duitku BCA VA); Xendit blocks individuals and PT Perorangan | `06-design/connectors/README.md` |
 | RQ-025 | Do we add Midtrans as a second Indonesian payment rail, or stay with Xendit? | F-CN-05 | decision for Hans | T-RD-035 |  | `06-design/connectors/README.md` |
-| RQ-026 | Is Stripe usable for owners in Indonesia, and what are the fees for Stripe, Gumroad and a payment link? | F-CN-05, F-CN-06, F-CN-08 | desk research | T-RD-036 |  | `06-design/connectors/README.md`<br>`06-design/connectors/website-builder.md` |
+| RQ-026 | Is Stripe usable for owners in Indonesia, and what are the fees for Stripe, Gumroad and a payment link? | F-CN-05, F-CN-06, F-CN-08 | desk research | T-RD-036 | [Payment rails finding](findings/payment-rails.md): Stripe is invite-only preview in Indonesia (IDR-only, no cross-border, IDR fees not public); Paddle (5% + $0.50, $0/mo) and Gumroad (10% + $0.50 + processing, $0/mo) are open for global payouts to Indonesia; Midtrans, DOKU, and Mayar offer Rp0/mo IDR payment links; Lemon Squeezy is closed and shuts down 2027-03-31 | `06-design/connectors/README.md`<br>`06-design/connectors/website-builder.md` |
 | RQ-027 | What do bank statement providers charge for read-only access? | F-PL-06, BP-6 | desk research | T-RD-037 |  | `06-design/features/PL.md` |
 
 ## Data
