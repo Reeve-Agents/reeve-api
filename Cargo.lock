@@ -114,6 +114,7 @@ name = "reeve-builder"
 version = "0.1.0"
 dependencies = [
  "reeve-api",
+ "reeve-control",
  "reeve-workflow",
  "serde",
  "serde_json",
