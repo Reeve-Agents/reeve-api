@@ -124,7 +124,7 @@ impl<'a> Gate<'a> {
     }
 }
 
-fn record<S: Store>(
+pub(crate) fn record<S: Store>(
     ledger: &mut Ledger<S>,
     scanner: &PiiScanner,
     at: &str,

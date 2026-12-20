@@ -18,6 +18,8 @@
 //!   a recipe and tracks them (T-VF-804).
 //! - [`audit_run`]: inside the audit run, an unpinned tool and a rupiah spend over the cap or the call
 //!   limit are refused and recorded (T-VF-807, BR-023, BR-028).
+//! - [`retry`]: a failed draft gets exactly one correction; a second failure holds it for the owner
+//!   and nothing is sent (T-VF-818, BP-12.3.2).
 //! - [`ledger_bridge`]: the audit result and the owner's decision become receipts in the hash-chained
 //!   ledger (T-VF-811, T-VF-814, BR-016).
 
@@ -27,6 +29,7 @@ pub mod gate;
 pub mod ledger_bridge;
 pub mod plant;
 pub mod pseudonym;
+pub mod retry;
 pub mod sanitize;
 pub mod validator;
 
@@ -41,6 +44,7 @@ pub use plant::{
     defects, equivalent_defects, plant, run, Class, Defect, Planted, Recipe, Tracker, Verdict,
 };
 pub use pseudonym::{Kind, Leak, Pseudonymizer};
+pub use retry::{FlowOutcome, HeldDraft, HeldInbox, Reason, RetryError, RetryFlow, HELD_REASON};
 pub use sanitize::{
     check_auditor_payload, strip_builder_notes, tag_untrusted, Pattern, PayloadError, Tagged,
 };
