@@ -21,17 +21,30 @@ type Body = Omit<OperationBody, "at" | "operation_id" | "rail" | "receipt_hash">
 export interface WriteAheadDeps {
   record: (body: Body) => void;
   durable?: () => Promise<void>;
+  /** Hands the operation record to storage (the same call the operators already make after a change). */
+  save?: () => void;
+  /** Waits until the latest saved state is stored. Without it, a crash can lose the `sending` mark. */
+  savedState?: () => Promise<void>;
 }
 
 /**
  * Action keys kept on the operation record so a run that paused can be advanced again without sending twice.
- * `started`: the receipt exists, the send is not confirmed (a replay waits for it instead of writing a second one). `done`: the action went out (or was settled); replay skips it.
- * Both are cleared when the clock moves on, so they only ever cover one advance.
+ * `started`: the receipt is stored (a replay waits for it instead of writing a second one); the call may never have been made.
+ * `sending`: the call is about to go out and this mark is already stored (BL-019). If the run stops before `done`, nobody knows
+ * whether it was delivered. `done`: the action went out (or was settled); replay skips it.
+ * All three are cleared when the clock moves on, so they only ever cover one advance.
  */
 export interface ActionKeys {
   started?: string[];
+  sending?: string[];
   done?: string[];
 }
+
+/** What the owner is asked when a send may or may not have gone out. Plain words; the details stay in the receipts. */
+export const WAS_IT_SENT = "Was this already sent?";
+
+/** The call for this key was about to go out in an earlier run that never finished it: delivery is unknown. */
+export const isUncertain = (keys: ActionKeys, key: string) => !!keys.sending?.includes(key) && !isDone(keys, key);
 
 export const isDone = (keys: ActionKeys, key: string) => !!keys.done?.includes(key);
 
@@ -41,6 +54,7 @@ export function markDone(keys: ActionKeys, key: string) {
 
 export function clearKeys(keys: ActionKeys) {
   delete keys.started;
+  delete keys.sending;
   delete keys.done;
 }
 
@@ -56,6 +70,27 @@ export async function recordFirst(keys: ActionKeys, deps: WriteAheadDeps, key: s
     }
     await deps.durable?.();
   } catch {
+    throw new LedgerWriteError();
+  }
+}
+
+/**
+ * Mark the action as "about to be sent" and wait until that mark is stored. A crash right after the call then leaves a trace,
+ * so the replay asks the owner instead of sending a second time. If the mark cannot be stored, nothing is sent and the mark is removed again.
+ */
+export async function markSending(keys: ActionKeys, deps: WriteAheadDeps, key: string): Promise<void> {
+  if (keys.sending?.includes(key)) return;
+  (keys.sending ??= []).push(key);
+  try {
+    deps.save?.();
+    await deps.savedState?.();
+  } catch {
+    keys.sending = keys.sending.filter((k) => k !== key);
+    try {
+      deps.save?.();
+    } catch {
+      /* the original failure is what the owner needs to hear about */
+    }
     throw new LedgerWriteError();
   }
 }

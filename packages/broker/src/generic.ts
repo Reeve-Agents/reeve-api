@@ -1,6 +1,8 @@
 import type { AnyScenario, GenericOperationRecord, GenericScenario, HeldAction, Rulebook, SentAction, SimEvent } from "@reeve/core";
 import { addDays, dayOffset, NeedsPasskeyError, OperatorError, type OperatorDeps } from "./index";
-import { clearKeys, isDone, LedgerWriteError, markDone, recordFirst, type ActionKeys } from "./write-ahead";
+import { createHash } from "node:crypto";
+import { clearKeys, isDone, isUncertain, LedgerWriteError, markDone, markSending, recordFirst, WAS_IT_SENT, type ActionKeys } from "./write-ahead";
+import { PAYMENT_TOOLS } from "./payments";
 import { prepareWhatsApp, WHATSAPP_CHANNEL, type PreparedMessage, type WhatsAppOffer } from "./messages";
 
 /**
@@ -33,6 +35,8 @@ export interface GenericDeps {
   record: OperatorDeps["record"];
   /** Resolves once every receipt so far is stored, rejects if it cannot be. Called before a tool call goes out. */
   durable?: OperatorDeps["durable"];
+  /** Resolves once the latest saved state is stored (BL-019): the "about to send" mark must survive a crash. Absent: no wait. */
+  savedState?: OperatorDeps["savedState"];
   save: () => void;
   now?: () => Date;
 }
@@ -158,8 +162,17 @@ export class GenericOperator {
       skipped = done.skipped;
     }
     // Write-ahead (gate 11): a call that can leave Reeve gets its receipt stored first. If that fails this throws and nothing is sent.
-    if (a.tool !== "LOG" && a.connector !== "log") await recordFirst(this.op as GenericOperation, this.deps, `send:${actionKey}`, { tenant: a.key, amount: a.amount, ref: `${a.tool}@${a.connector}`.slice(0, 200) });
-    let r: Awaited<ReturnType<GenericDeps["execute"]>> = await this.deps.execute(a.connector, a.tool, a.args).catch((err) => ({ ok: false, connector: "none", error: err instanceof Error ? err.message : String(err) }));
+    const leaves = a.tool !== "LOG" && a.connector !== "log";
+    // BL-019: a payment tool takes an idempotency key (the provider returns the same invoice for the same key), so a replay may simply ask again.
+    // Any other tool cannot be checked or made "once only": if an earlier run marked it as about to go out and never finished, the owner is asked.
+    const safeToRepeat = a.tool in PAYMENT_TOOLS;
+    const sendKey = `send:${actionKey}`;
+    const keys = this.op as GenericOperation;
+    if (leaves && !safeToRepeat && isUncertain(keys, sendKey)) return this.askWasSent(a, sendKey);
+    if (leaves) await recordFirst(keys, this.deps, sendKey, { tenant: a.key, amount: a.amount, ref: `${a.tool}@${a.connector}`.slice(0, 200) });
+    if (leaves && !safeToRepeat) await markSending(keys, this.deps, sendKey);
+    const args = safeToRepeat ? { ...a.args, idempotency_key: createHash("sha256").update(`${this.op.id}:${actionKey}`).digest("hex").slice(0, 40) } : a.args;
+    let r: Awaited<ReturnType<GenericDeps["execute"]>> = await this.deps.execute(a.connector, a.tool, args).catch((err) => ({ ok: false, connector: "none", error: err instanceof Error ? err.message : String(err) }));
     // A message that cannot be delivered (no account connected, no key) becomes a WhatsApp link when the contact has a number, else is kept on the Log connector, as in the rent path; the reason stays on the action.
     if (!r.ok && /SEND_MESSAGE|SEND_EMAIL/.test(a.tool)) {
       const reason = r.error ?? "not delivered";
@@ -176,6 +189,27 @@ export class GenericOperator {
     const result = r.ok && r.data && typeof r.data === "object" && "pay_url" in r.data ? { pay_url: (r.data as { pay_url: string | null }).pay_url, invoice_id: (r.data as { invoice_id?: string }).invoice_id } : undefined;
     this.op.sent.push({ ...a, ok: r.ok, via: r.connector, ...(r.error ? { error: r.error } : {}), ...(result ? { result } : {}) } as SentAction);
     this.deps.record({ event: r.connector === "log" ? "message_logged" : r.ok ? (a.tool.endsWith("_CREATE_INVOICE") ? "invoice_created" : "message_sent") : "blocked", tenant: a.key, amount: a.amount, ref: `${a.tool}@${r.connector}${r.ok ? "" : ` failed: ${r.error}`}`.slice(0, 200) });
+    this.deps.save();
+  }
+
+  /** The owner is asked whether an action already went out; Reeve does not send it again. Answering closes the question (decline or approve). */
+  private askWasSent(a: Omit<SentAction, "ok" | "via" | "error">, sendKey: string) {
+    const op = this.op as GenericOperation;
+    const id = `ck-${a.key}-${a.date}-${op.held.length + 1}`;
+    op.held.push({
+      id,
+      date: a.date,
+      key: a.key,
+      rule: a.rule,
+      kind: "send_check",
+      tool: a.tool,
+      amount: a.amount,
+      text: `${a.key}: ${WAS_IT_SENT} Reeve stopped just as ${a.tool} was going out, so it cannot tell. It was not sent a second time. Check your sent messages.`,
+      status: "open",
+      needsPasskey: false,
+    } as unknown as HeldAction); // the shared type has no "send_check" kind yet; it is handled like a note
+    markDone(op, sendKey);
+    this.deps.record({ event: "exception_raised", tenant: a.key, amount: a.amount, ref: id });
     this.deps.save();
   }
 

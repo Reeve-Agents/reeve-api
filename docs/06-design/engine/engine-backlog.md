@@ -39,7 +39,7 @@ Tasks that turn the engine design into code and tests, plus the review of the de
 | T-VF-100 | F-VF-01 | Auditor builds its spec and planted defects for graph versions (conditions, waits, asks) | Planted-defect suite for 3 workflows of 3 different businesses; Auditor catches all planted defects; score published per business | F-WF-02, agent-chain.md | Unassigned | TODO |
 | T-VF-101 | F-VF-01 | Auditor checks tool pins and approval wiring in a version | Test: a version whose write step has no approval level is failed with a plain reason | F-CT-01 | Unassigned | TODO |
 | T-VF-102 | F-VF-01 | Measure detection rate outside the rent and stock demo seeds | Number published in the AI docs with seed, date and sample size; `[AWAITING DATA: measured rate]` replaced | threat-model.md | Unassigned | TODO |
-| T-VF-103 | F-VF-03 | Decide and build write-ahead receipts | Hans decided (D-09, receipt first); hosted TypeScript path built in BL-018 with a mocked database; a test shows no send when the ledger write fails | logic-flow.md | Unassigned | IN PROGRESS |
+| T-VF-103 | F-VF-03 | Decide and build write-ahead receipts | Hans decided (D-09, receipt first); hosted TypeScript path built in BL-018 with a mocked database; a test shows no send when the ledger write fails; BL-019 adds the replay rule (idempotency key for payment invoices, "Was this already sent?" for senders without one) | logic-flow.md | Unassigned | IN PROGRESS |
 | T-VF-104 | F-VF-05 | Rate limits on public endpoints | Test: 100 calls in 10 seconds to an Ask or share route end in refusals after the cap; cap values recorded `[AWAITING DECISION: cap values]` | threat-model.md | Unassigned | TODO |
 
 ## Control

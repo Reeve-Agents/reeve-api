@@ -13,6 +13,7 @@ All notable changes to reeve-api. Format: [Keep a Changelog](https://keepachange
 
 ### Changed
 - A send now waits until its receipt is stored in the hosted ledger. If the store fails, the run pauses with "Reeve could not record this. Paused.", nothing is sent, and held actions go out in order after recovery (BL-018, D-09).
+- A send that may have gone out just before a crash is not sent a second time on replay. Payment invoices carry an idempotency key (test mode only); for messages and email Reeve asks "Was this already sent?" and waits for the owner (BL-019).
 - `docs/ARCHITECTURE.md`, `docs/BROKER.md`, `docs/PACKS.md` moved into the hub.
 
 ## History before this file

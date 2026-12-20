@@ -164,3 +164,42 @@ describe("hosted ledger through the API: a run that cannot record pauses and sen
     expect(pg.rows("w1")).toHaveLength(ledger.entries().length);
   });
 });
+
+describe("hosted state: the 'about to send' mark is stored before the call (BL-019)", () => {
+  const stored = (pg: ReturnType<typeof fakePg>) => (pg.docs.get("w1:state") ?? [...pg.docs.values()][0]) as { railAccounts?: Record<string, string> } | undefined;
+
+  it("Store.durable() waits for the stored snapshot and rejects while Postgres cannot take it", async () => {
+    const { pg, ws } = await workspace();
+    ws.store.data.railAccounts = { mock: "one" };
+    ws.store.save();
+    await ws.store.durable();
+    expect(stored(pg)?.railAccounts).toEqual({ mock: "one" });
+
+    pg.state.failDocs = true;
+    ws.store.data.railAccounts = { mock: "two" };
+    ws.store.save();
+    await expect(ws.store.durable()).rejects.toThrow(/not stored/);
+  });
+
+  it("a snapshot that failed is kept and stored by the next try, not dropped", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { pg, ws } = await workspace();
+    pg.state.failDocs = true;
+    ws.store.data.railAccounts = { mock: "kept" };
+    ws.store.save();
+    await expect(ws.store.durable()).rejects.toThrow();
+    expect(stored(pg)?.railAccounts).toBeUndefined();
+
+    pg.state.failDocs = false;
+    await ws.store.durable(); // nothing new was saved; the kept snapshot is what gets stored
+    expect(stored(pg)?.railAccounts).toEqual({ mock: "kept" });
+    err.mockRestore();
+  });
+
+  it("nothing waits when nothing is pending, and the file store has nothing extra to wait for", async () => {
+    const { ws } = await workspace();
+    await expect(ws.store.durable()).resolves.toBeUndefined();
+    const { Store } = await import("../src/store");
+    await expect(new Store(null).durable()).resolves.toBeUndefined();
+  });
+});

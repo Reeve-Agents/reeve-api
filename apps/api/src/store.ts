@@ -116,7 +116,7 @@ export class Store {
    */
   constructor(
     private readonly path: string | null,
-    private readonly opts: { initial?: StoreData | null; persist?: (data: StoreData) => void } = {},
+    private readonly opts: { initial?: StoreData | null; persist?: (data: StoreData) => void; durable?: () => Promise<void> } = {},
   ) {
     const loaded = opts.persist ? opts.initial : path && existsSync(path) ? (JSON.parse(readFileSync(path, "utf8")) as StoreData) : null;
     if (loaded) {
@@ -148,6 +148,11 @@ export class Store {
       const older = this.data.rulebooks[p]!;
       if (older.status === "approved") Object.assign(older, { status: "superseded", supersededBy: id });
     }
+  }
+
+  /** Resolves once the latest save is stored, rejects if it cannot be (BL-019). The JSON file is written inside `save()`, so only Postgres waits. */
+  async durable(): Promise<void> {
+    await this.opts.durable?.();
   }
 
   save(): void {
