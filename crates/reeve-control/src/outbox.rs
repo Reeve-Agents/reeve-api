@@ -171,6 +171,9 @@ pub enum ItemStatus {
     Staged,
     /// The owner undid it inside the window. It will never be sent.
     Undone,
+    /// The send receipt is stored and the connector was called once (T-CN-850). The item never
+    /// shows in [`Outbox::due`] again, so it cannot be dispatched twice.
+    Sending,
 }
 
 /// One staged message.
@@ -366,6 +369,13 @@ impl Outbox {
         self.items.iter().find(|i| &i.key == key)
     }
 
+    /// Mark an item after its send started. Only the dispatch step calls this.
+    pub(crate) fn mark(&mut self, key: &IdempotencyKey, status: ItemStatus) {
+        if let Some(item) = self.items.iter_mut().find(|i| &i.key == key) {
+            item.status = status;
+        }
+    }
+
     /// Items whose window has closed and that nobody undid: the only ones that may go out.
     /// Exactly at the due time counts as closed.
     pub fn due(&self, now: u64) -> Vec<&OutboxItem> {
@@ -444,6 +454,7 @@ impl Outbox {
         match item.status {
             ItemStatus::Undone => return Err(UndoRefused::AlreadyUndone),
             ItemStatus::Staged if item.due_at <= now => return Err(UndoRefused::TooLate),
+            ItemStatus::Sending => return Err(UndoRefused::TooLate),
             ItemStatus::Staged => {}
         }
         // The staged receipt must be in the ledger: that is where the run id comes from.
@@ -517,7 +528,7 @@ pub(crate) fn staged_in_ledger<S: Store>(
 }
 
 /// The run id on the key's `outbox_staged` receipt, so the undo receipt joins the same run.
-fn undo_run_id<S: Store>(ledger: &Ledger<S>, key: &IdempotencyKey) -> Option<String> {
+pub(crate) fn undo_run_id<S: Store>(ledger: &Ledger<S>, key: &IdempotencyKey) -> Option<String> {
     let entries = ledger.store().entries().ok()?;
     entries.iter().find_map(|e| {
         let f = e.fields();
