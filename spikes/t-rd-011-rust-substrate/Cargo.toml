@@ -1,0 +1,15 @@
+[package]
+name = "reeve-substrate-spike"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+# std only: no crates, builds offline. Not part of CI or `npm run check`.
+[dependencies]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
