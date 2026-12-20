@@ -2,7 +2,7 @@
 
 How much of Reeve's design already has build tasks. An element counts as covered when at least one task names it in the Element or Ref column of a `*-backlog.md` file. A task is finished when its status is DONE. Use this report to plan the next increment and to see the gap shrink ([delivery method](../delivery-method.md#coverage)).
 
-Generated on 2026-12-20 by `npm run design:coverage`. This file is generated: do not edit it by hand; change the design pack or the backlogs and run the command again. `npm run design:coverage -- --check` tells you if it is out of date.
+Generated on 2026-12-21 by `npm run design:coverage`. This file is generated: do not edit it by hand; change the design pack or the backlogs and run the command again. `npm run design:coverage -- --check` tells you if it is out of date.
 
 ## Coverage by kind
 
@@ -23,9 +23,9 @@ A task that names several kinds is counted once per kind, so the "Tasks naming t
 
 | Status | Tasks |
 |---|---|
-| TODO | 429 |
+| TODO | 427 |
 | IN PROGRESS | 3 |
-| AUDIT | 10 |
+| AUDIT | 12 |
 | DONE | 10 |
 | ON HOLD | 18 |
 | **All** | 470 |
@@ -196,11 +196,11 @@ All tasks for this increment: 8, of which DONE: 0.
 
 | Item | Count |
 |---|---|
-| Lines with an open data marker | 70 |
+| Lines with an open data marker | 71 |
 | Lines with an open decision marker | 24 |
-| Lines with any open marker | 86 |
+| Lines with any open marker | 87 |
 | Research questions in the R&D register | 51 |
-| Research questions with a written finding | 16 |
+| Research questions with a written finding | 18 |
 
 Files with the most open markers:
 

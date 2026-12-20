@@ -85,8 +85,8 @@ flowchart LR
 |---|---|---|---|---|---|---|
 | RQ-028 | Where are an owner's exceptions and held items (approvals and drafts waiting for the owner) stored? | INC-1, F-PL-02, F-AG-06, BP-12.2.3.2, BP-12.3.2.2, DECISION #3 (blocks) | decision for Hans | T-RD-010 | Answered 2026-12-20 (D-10, Hans): on the owner's account on our servers, for every department | `06-design/delivery/INC-1a-backlog.md`<br>`06-design/features/PL.md` |
 | RQ-029 | How long does a device keep cached data offline, and who wins when two devices change the same thing? | F-PL-05, F-UX-05, T-PL-701 | decision for Hans | T-RD-038 |  | `06-design/features/PL.md`<br>`06-design/platform/platform.md` |
-| RQ-030 | Which vault product holds connector keys, and where does its master key live? | F-PL-06, T-PL-024 | desk research, then decision for Hans | T-RD-039, T-RD-040 |  | `06-design/features/PL-backlog.md`<br>`06-design/features/PL.md` |
-| RQ-031 | Which backup options exist for hosted data, and what is the cheapest one that restores and verifies the chain? | F-PL-08, T-PL-032 | desk research | T-RD-041 |  | `06-design/features/PL-backlog.md`<br>`06-design/features/PL.md` |
+| RQ-030 | Which vault product holds connector keys, and where does its master key live? | F-PL-06, T-PL-024 | desk research, then decision for Hans | T-RD-039, T-RD-040 | [Vault options](findings/vault-options.md); product selection pending | `06-design/features/PL-backlog.md`<br>`06-design/features/PL.md` |
+| RQ-031 | Which backup options exist for hosted data, and what is the cheapest one that restores and verifies the chain? | F-PL-08, T-PL-032 | desk research | T-RD-041 | [Backup options and synthetic restore](findings/backup-options.md); hosted restore untested | `06-design/features/PL-backlog.md`<br>`06-design/features/PL.md` |
 
 ## UX
 
