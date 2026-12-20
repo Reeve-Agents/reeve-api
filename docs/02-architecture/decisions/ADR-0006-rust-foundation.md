@@ -6,7 +6,7 @@
 
 ## Context
 
-Reeve needs an accessible web, desktop and mobile experience that works on entry-level devices. Rust is the intended shared foundation, but its use alone does not prove small size, low memory use, native controls or accessibility. The existing TypeScript system remains the reference until the corresponding Rust implementation passes the same independent Auditor suites. Migrate one capability at a time, preserve rollback, and do not switch a capability on claims of parity alone.
+Hans requires a real web application and installable desktop and mobile application packages, not a PWA or browser bookmark. Reeve needs an accessible experience that works on entry-level devices. Rust is the intended shared foundation, but its use alone does not prove small size, low memory use, native controls or accessibility. The existing TypeScript system remains the reference until the corresponding Rust implementation passes the same independent Auditor suites. Migrate one capability at a time, preserve rollback, and do not switch a capability on claims of parity alone.
 
 ## Options
 
@@ -21,7 +21,7 @@ Reeve needs an accessible web, desktop and mobile experience that works on entry
 
 ## Recommendation
 
-Prototype A first against B as a control. Retain D as the delivery fallback while Rust is evaluated; do not replace a working feature until its corresponding Auditor suites pass. Make no production framework commitment until the spike has measured device performance, accessibility and platform-specific authentication. A recommendation to prototype is not acceptance of this ADR.
+Recommend Dioxus with an axum backend, using installable system-webview desktop and mobile packages and a browser web application. Prototype A first against B as a control. Retain D as the delivery fallback while Rust is evaluated; do not replace a working feature until its corresponding Auditor suites pass. Make no production framework commitment until the spike has measured device performance, accessibility and platform-specific authentication. The Dioxus mobile webview route needs real-device validation before production. Its native renderer remains experimental and is not a production commitment. If the Dioxus mobile spike fails, use Tauri 2 as the installable webview fallback after testing it; if both fail, evaluate platform-native shells with the shared Rust core. A recommendation is not acceptance of this ADR.
 
 ## Spike and decision gates
 
@@ -38,14 +38,12 @@ Build the same small recipe list, decision card, local draft and passkey integra
 
 The spike needs development time and representative devices. Shared core logic still needs platform integration and independent tests. Keep security decisions and approvals on trusted boundaries, not only in the UI. The cost of store distribution and device testing is [AWAITING DATA: actual cost]; no paid service is authorised by this proposal.
 
-## Decision message for Hans
+## Platform fit and evidence
 
-**Question:** Which app foundation should Reeve test first?
+Dioxus builds Android APK and iOS IPA packages, and desktop packages; web runs in a browser using WebAssembly. Its mobile and desktop UI uses a webview by default. The GPU native renderer is experimental, not a mature replacement. Dioxus describes axum integration in its [official repository](https://github.com/DioxusLabs/dioxus); verify the selected stable release and actual device behaviour. Mobile packaging support is documented, but maturity for Reeve's passkeys, accessibility and low-end devices remains unproven. [AWAITING DATA: phone and laptop RAM and app sizes from the spike].
 
-**Recommended:** Test Dioxus against Tauri on real entry-level devices.
+Tauri 2 creates installable desktop and Android/iOS applications, using the platform webview; the web UI may also run independently in a browser. Its Rust backend can communicate with an axum service over an API; this needs integration testing. Its [mobile documentation](https://v2.tauri.app/start/) describes supported targets; individual plugin maturity varies. [AWAITING DATA: phone and laptop RAM and app sizes from the spike].
 
-- **Test both:** Compare memory, app size and accessibility before choosing. Impact: delays the framework decision while reducing guesswork. Cost: [AWAITING DATA: team time and device availability].
-- **Keep the current UI:** Continue delivery now and defer Rust UI comparison. Impact: two-language maintenance may continue.
-- **Explain first:** See the spike plan and its unmeasured limits.
+Leptos renders a web UI in the browser; a separate shell must package it as a desktop and mobile app, for example Tauri with a system webview. It has no established fully native renderer in this proposal. Its axum integration is described in the [Leptos repository](https://github.com/leptos-rs/leptos). Mobile packaging and device performance depend on the chosen shell. [AWAITING DATA: phone and laptop RAM and app sizes from the spike].
 
-If unanswered, keep the current system and make no framework commitment. This prototype decision is reversible before adoption.
+The existing TypeScript UI in a browser is not a PWA requirement; it needs an installable shell to satisfy the desktop and phone requirement. Tauri is a possible webview shell and an API can connect it to axum. Mobile quality and [AWAITING DATA: phone and laptop RAM and app sizes] require measurement. No alternative is presumed to meet the device budget without a spike.
