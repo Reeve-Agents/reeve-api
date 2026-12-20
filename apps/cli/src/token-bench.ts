@@ -1,3 +1,4 @@
+import { TOTAL_CAP_USD, FIRST_BASELINE_STOP_USD, benchmarkOverEstimate, firstBaselineTooCostly } from "./bench-caps";
 // Token efficiency benchmark: the same Kos Melati months run two ways.
 //
 //   BASELINE  "LLM in the loop": per decision, the model gets the full SOP + the whole pseudonymised
@@ -34,8 +35,6 @@ const runs = Math.max(1, Number(flag("runs") ?? 10));
 const compiles = Math.max(1, Number(flag("compiles") ?? 3));
 const MODEL = "claude-haiku-5-5";
 const MAX_TOKENS = 1200; // same for both arms (Haiku 5.5 may spend part of it on thinking)
-const TOTAL_CAP_USD = 2.5;
-const FIRST_BASELINE_STOP_USD = 0.3;
 const say = (s = "") => console.log(s);
 if (!fake && !useLlm) {
   say("Pass --fake (offline stub, not a measurement) or --llm (real Claude Haiku 5.5, costs money; needs ANTHROPIC_API_KEY).");
@@ -203,7 +202,7 @@ let stopped: string | null = null;
 const last = { baseline: 0, reeve: 0 };
 for (let i = 1; i <= runs && !stopped; i++) {
   for (const arm of (i % 2 ? ["baseline", "reeve"] : ["reeve", "baseline"]) as ("baseline" | "reeve")[]) {
-    if (spent + last[arm] > TOTAL_CAP_USD) {
+    if (benchmarkOverEstimate(spent, last[arm])) {
       stopped = `next ${arm} run would pass the US$${TOTAL_CAP_USD} cap (spent $${spent.toFixed(4)})`;
       break;
     }
@@ -213,7 +212,7 @@ for (let i = 1; i <= runs && !stopped; i++) {
     spent += r.cost_usd;
     last[arm] = r.cost_usd;
     say(`  #${String(i).padStart(2)} ${arm.padEnd(8)} calls ${String(r.calls).padStart(3)}  tokens ${r.input_tokens}/${r.output_tokens}  $${r.cost_usd.toFixed(4)}  ${(r.wall_ms / 1000).toFixed(1)}s  accuracy ${r.scored.accuracy.toFixed(1)}% (${r.scored.correct}/${r.scored.total}, ${r.scored.invalid} invalid)`);
-    if (arm === "baseline" && i === 1 && !fake && r.cost_usd > FIRST_BASELINE_STOP_USD) stopped = `first baseline run cost $${r.cost_usd.toFixed(4)} (> $${FIRST_BASELINE_STOP_USD})`;
+    if (firstBaselineTooCostly(arm, i, fake, r.cost_usd)) stopped = `first baseline run cost $${r.cost_usd.toFixed(4)} (> $${FIRST_BASELINE_STOP_USD})`;
     if (stopped) break;
   }
 }
