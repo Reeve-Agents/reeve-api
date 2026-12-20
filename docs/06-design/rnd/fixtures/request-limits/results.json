@@ -1,0 +1,258 @@
+{
+  "date": "2026-12-21",
+  "node": "v26.13.0",
+  "requests": 1500,
+  "unlimited": {
+    "GET /health": {
+      "n": 1500,
+      "seconds": 0.11,
+      "rps": 13809,
+      "p50": 0.7,
+      "p95": 2.4,
+      "p99": 9.9,
+      "codes": {
+        "200": 1500
+      }
+    },
+    "GET /meko/public/status": {
+      "n": 1500,
+      "seconds": 0.43,
+      "rps": 3519,
+      "p50": 2.3,
+      "p95": 8.1,
+      "p99": 72.9,
+      "codes": {
+        "200": 1500
+      }
+    },
+    "GET /meko/public/decisions": {
+      "n": 1500,
+      "seconds": 0.11,
+      "rps": 13426,
+      "p50": 0.8,
+      "p95": 3.4,
+      "p99": 7,
+      "codes": {
+        "200": 1500
+      }
+    },
+    "GET /meko/public/decisions/:receipt": {
+      "n": 1500,
+      "seconds": 0.44,
+      "rps": 3382,
+      "p50": 4,
+      "p95": 8.6,
+      "p99": 10,
+      "codes": {
+        "200": 1500
+      }
+    },
+    "GET /meko/public/decisions/:receipt/verify": {
+      "n": 1500,
+      "seconds": 0.26,
+      "rps": 5668,
+      "p50": 2.4,
+      "p95": 5,
+      "p99": 6.2,
+      "codes": {
+        "200": 1500
+      }
+    },
+    "GET /meko/public/report": {
+      "n": 1500,
+      "seconds": 0.56,
+      "rps": 2667,
+      "p50": 5.2,
+      "p95": 10.8,
+      "p99": 12.7,
+      "codes": {
+        "200": 1500
+      }
+    },
+    "GET /meko/public/report.html": {
+      "n": 1500,
+      "seconds": 0.66,
+      "rps": 2286,
+      "p50": 5.9,
+      "p95": 12.7,
+      "p99": 14.4,
+      "codes": {
+        "200": 1500
+      }
+    },
+    "GET /meko/public/shared/:token": {
+      "n": 1500,
+      "seconds": 0.75,
+      "rps": 2001,
+      "p50": 6.7,
+      "p95": 14.4,
+      "p99": 17.3,
+      "codes": {
+        "200": 1500
+      }
+    },
+    "POST /auth/passkey/login/options": {
+      "n": 1500,
+      "seconds": 0.08,
+      "rps": 18754,
+      "p50": 0.7,
+      "p95": 2.4,
+      "p99": 3.6,
+      "codes": {
+        "200": 1500
+      }
+    },
+    "POST /auth/passkey/register/options": {
+      "n": 1500,
+      "seconds": 0.08,
+      "rps": 19920,
+      "p50": 0.6,
+      "p95": 2.4,
+      "p99": 3.7,
+      "codes": {
+        "200": 1500
+      }
+    },
+    "POST /auth/email/start": {
+      "n": 1500,
+      "seconds": 0.18,
+      "rps": 8214,
+      "p50": 1.4,
+      "p95": 4.4,
+      "p99": 14.5,
+      "codes": {
+        "200": 1500
+      }
+    }
+  },
+  "emailSendsAsked": 1500,
+  "askWrites": {
+    "ask": {
+      "n": 1000,
+      "seconds": 1.34,
+      "rps": 746,
+      "p50": 6.8,
+      "p95": 34.2,
+      "p99": 59.7,
+      "codes": {
+        "200": 1000
+      }
+    },
+    "ledgerBytesBefore": 13281,
+    "ledgerBytesAfter": 962237,
+    "bytesPerAsk": 474,
+    "statusP50Ms": {
+      "atStart": 0.7,
+      "afterHalf": 17.4,
+      "afterAll": 34
+    },
+    "asks": 2000,
+    "midBytes": 487237
+  },
+  "challengeMemory": {
+    "calls": 300000,
+    "heapMiBBefore": 32,
+    "heapMiBAfter": 69,
+    "bytesPerCall": 129
+  },
+  "sharedBudget": {
+    "answerKindBeforeAbuse": "open",
+    "abuserCalls": 60,
+    "secondsToExhaust": 0.03,
+    "modelCallsMade": 50,
+    "dailyCap": 50,
+    "answersForOtherPeopleAfterwards": {
+      "unknown": 3
+    }
+  },
+  "capTest100In10s": {
+    "sharedLink": {
+      "n": 100,
+      "seconds": 10.21,
+      "rps": 10,
+      "p50": 0.7,
+      "p95": 3.1,
+      "p99": 10.6,
+      "codes": {
+        "200": 21,
+        "429": 79
+      }
+    },
+    "ask": {
+      "n": 100,
+      "seconds": 10.2,
+      "rps": 10,
+      "p50": 0.7,
+      "p95": 2,
+      "p99": 19.6,
+      "codes": {
+        "200": 4,
+        "429": 96
+      }
+    },
+    "verify": {
+      "n": 100,
+      "seconds": 10.27,
+      "rps": 10,
+      "p50": 0.7,
+      "p95": 5.8,
+      "p99": 22.8,
+      "codes": {
+        "200": 12,
+        "429": 88
+      }
+    },
+    "emailStart": {
+      "n": 100,
+      "seconds": 10.24,
+      "rps": 10,
+      "p50": 0.6,
+      "p95": 2.6,
+      "p99": 25.6,
+      "codes": {
+        "200": 3,
+        "429": 97
+      }
+    },
+    "passkeyOptions": {
+      "n": 100,
+      "seconds": 10.47,
+      "rps": 10,
+      "p50": 1.3,
+      "p95": 8.4,
+      "p99": 54.7,
+      "codes": {
+        "200": 10,
+        "429": 90
+      }
+    },
+    "emailSendsReachedService": 3,
+    "ledgerBytesGrowth": 15173
+  },
+  "isolation": {
+    "flood": {
+      "200": 20,
+      "429": 480
+    },
+    "floodRps": 8543,
+    "neighbour": {
+      "200": 5
+    }
+  },
+  "ordinaryVisitor": {
+    "calls": 7,
+    "codes": {
+      "200": 7
+    }
+  },
+  "thirtyPeopleOneAddress": {
+    "shared 200": 20,
+    "ask 200": 3,
+    "ask 429": 27,
+    "shared 429": 10
+  },
+  "rotatingHeaderNotTrusted": {
+    "200": 3,
+    "429": 37
+  }
+}

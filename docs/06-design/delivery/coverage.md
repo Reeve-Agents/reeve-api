@@ -23,9 +23,9 @@ A task that names several kinds is counted once per kind, so the "Tasks naming t
 
 | Status | Tasks |
 |---|---|
-| TODO | 410 |
+| TODO | 409 |
 | IN PROGRESS | 5 |
-| AUDIT | 29 |
+| AUDIT | 30 |
 | DONE | 10 |
 | ON HOLD | 17 |
 | **All** | 471 |
@@ -196,22 +196,22 @@ All tasks for this increment: 9, of which DONE: 0.
 
 | Item | Count |
 |---|---|
-| Lines with an open data marker | 86 |
-| Lines with an open decision marker | 25 |
-| Lines with any open marker | 103 |
-| Research questions in the R&D register | 51 |
-| Research questions with a written finding | 34 |
+| Lines with an open data marker | 92 |
+| Lines with an open decision marker | 31 |
+| Lines with any open marker | 115 |
+| Research questions in the R&D register | 153 |
+| Research questions with a written finding | 105 |
 
 Files with the most open markers:
 
 | File | Lines |
 |---|---|
+| `rnd/rnd-backlog.md` | 18 |
 | `connectors/README.md` | 15 |
 | `delivery/increments.md` | 11 |
 | `features/UX.md` | 9 |
 | `features/PL.md` | 8 |
 | `connectors/website-builder.md` | 6 |
-| `rnd/rnd-backlog.md` | 6 |
 | `rnd/findings/bank-statements.md` | 5 |
 | `platform/platform.md` | 4 |
 | `rnd/findings/connector-apis.md` | 4 |
