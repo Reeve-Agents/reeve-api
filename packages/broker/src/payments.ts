@@ -24,6 +24,7 @@ const INPUT_SCHEMA = {
     customer_email: { type: "string" },
     customer_ref: { type: "string", description: "Your id for the payer (room, customer id)" },
     due_date: { type: "string", description: "YYYY-MM-DD" },
+    idempotency_key: { type: "string", description: "Same key, same invoice: set by the broker so a replayed action never bills twice" },
   },
   required: ["amount", "description", "customer_name"],
 };
@@ -54,7 +55,9 @@ export class PaymentsConnector implements Connector {
     const ref = String(args.customer_ref ?? name);
     const email = String(args.customer_email ?? "").trim();
     // Same card, same payer, same amount and day: the rail hands back the same invoice, never a second bill.
-    const idempotencyKey = createHash("sha256").update(JSON.stringify([tool, ref, amount, dueDate, description])).digest("hex").slice(0, 32);
+    // The broker also passes its action key (BL-019), so one replayed action maps to one invoice even after midnight (the due date defaults to today); payer, amount and text stay in the key, so a changed bill is never mistaken for the old one.
+    const given = String(args.idempotency_key ?? "").trim();
+    const idempotencyKey = createHash("sha256").update(JSON.stringify(given ? [tool, ref, amount, description, given] : [tool, ref, amount, dueDate, description])).digest("hex").slice(0, 32);
     try {
       const inv = await this.railFor(railId).createInvoice({ customer: { ref, name, ...(email ? { email } : {}) }, amount, description, dueDate, idempotencyKey });
       return { ok: true, data: { rail: railId, invoice_id: inv.invoiceId, status: inv.status, amount: inv.amount, pay_url: inv.payUrl ?? null } };

@@ -1,11 +1,11 @@
 import type { OperationAction, OperationException, OperationInvoice, OperationPayment, OperationRecord, Rulebook, Scenario, SimEvent, Tenant } from "@reeve/core";
 import type { PaymentRail, RailEvent, RailInvoice } from "@reeve/rails";
 import type { OperationBody } from "@reeve/receipts";
-import { clearKeys, isDone, markDone, recordFirst, type ActionKeys } from "./write-ahead";
+import { clearKeys, isDone, isUncertain, markDone, markSending, recordFirst, WAS_IT_SENT, type ActionKeys } from "./write-ahead";
 import { messageFor, prepareWhatsApp, toolCallFor, WHATSAPP_CHANNEL, type Contact, type Message, type MessageFacts, type MessageKind, type PreparedMessage, type ToolCall } from "./messages";
 
 export { minimarketPack, type SupplierContacts } from "./minimarket";
-export { LEDGER_PAUSED, LedgerWriteError, type ActionKeys } from "./write-ahead";
+export { LEDGER_PAUSED, LedgerWriteError, WAS_IT_SENT, type ActionKeys } from "./write-ahead";
 export { PAYMENT_TOOLS, PaymentsConnector, withPayments } from "./payments";
 export {
   contactsFromRecords,
@@ -83,6 +83,8 @@ export interface OperatorDeps {
   record: (body: Omit<OperationBody, "at" | "operation_id" | "rail" | "receipt_hash">) => void;
   /** Resolves once every receipt so far is stored, rejects if it cannot be. Called before anything is handed to a sender. Absent: no wait. */
   durable?: () => Promise<void>;
+  /** Resolves once the latest saved state is stored (BL-019): the "about to send" mark must survive a crash. Absent: no wait. */
+  savedState?: () => Promise<void>;
   save: () => void;
   now?: () => Date;
   /**
@@ -346,7 +348,13 @@ export class Operator {
     };
     if (call.tool === "LOG" || !this.deps.send) return fallback(call.tool === "LOG" ? "no Telegram chat id or email for this tenant" : "no connector configured");
     // Write-ahead (gate 11): the receipt is stored before the sender gets the call. If it cannot be, this throws and nothing leaves.
-    await recordFirst(this.op as RentOperationRecord, this.deps, `msg:${actionKey}`, { tenant, amount, ref: `${ref}@${call.tool}`.slice(0, 200) });
+    const sendKey = `msg:${actionKey}`;
+    const keys = this.op as RentOperationRecord;
+    // BL-019: an earlier run marked this call as about to go out and never finished it. Messengers give no way to check
+    // or to send "only once", so the owner is asked instead of the same message going out a second time.
+    if (isUncertain(keys, sendKey)) return this.askWasSent(tenant, amount, kind, ref, sendKey);
+    await recordFirst(keys, this.deps, sendKey, { tenant, amount, ref: `${ref}@${call.tool}`.slice(0, 200) });
+    await markSending(keys, this.deps, sendKey);
     const r = await this.deps.send(call).catch((err) => ({ ok: false, connector: "none", error: err instanceof Error ? err.message : String(err) }));
     if (r.ok && r.connector !== "log") {
       this.deps.record({ event: "message_sent", tenant, amount, ref: `${ref}@${call.tool}:${r.connector}`.slice(0, 200) });
@@ -355,11 +363,33 @@ export class Operator {
     return fallback(r.error ? `${call.tool} failed (${r.error})` : `${call.tool} has no connected account`);
   }
 
+  /** The owner is asked whether a message already went out; Reeve does not send it again. Answering closes the question (keepCredit). */
+  private askWasSent(tenant: string, amount: number, kind: MessageKind, ref: string, sendKey: string) {
+    const op = this.op as RentOperationRecord;
+    const date = op.clock === null ? op.startDate : addDays(op.clock, 1);
+    const ex = {
+      id: `ex-${tenant}-${date}-${op.exceptions.length + 1}`,
+      date,
+      tenant,
+      kind: "send_check",
+      amount,
+      text: `${this.name(tenant)}: ${WAS_IT_SENT} Reeve stopped just as the ${kind === "bill" ? "bill" : "message"} was going out, so it cannot tell. It was not sent a second time. Check your sent messages.`,
+      status: "open",
+      needsPasskey: false,
+    } as unknown as OperationException; // the shared type has no "send_check" kind yet; it is handled like a note
+    op.exceptions.push(ex);
+    markDone(op, sendKey);
+    this.deps.record({ event: "exception_raised", tenant, amount, ref: ex.id });
+    return { sent: false, detail: `Not sent again: ${WAS_IT_SENT.toLowerCase()} Waiting for your answer. (${ref})` };
+  }
+
   private async bill(tenant: string, key: string, kind: OperationInvoice["kind"], amount: number, description: string, dueInDays: number, actionKey: string) {
     const op = this.op;
     const existing = op.invoices.find((i) => i.key === key);
     if (existing) return existing;
     const t = this.tenants.find((x) => x.id === tenant);
+    // BL-019: the provider keeps one invoice per idempotency key (Stripe's Idempotency-Key header, test mode), so a run that stopped
+    // after the call can ask again with the same key and get the same invoice back. No "was it sent?" question is needed here.
     await recordFirst(op as RentOperationRecord, this.deps, `inv:${actionKey}`, { tenant, amount, ref: `invoice:${key}`.slice(0, 200) });
     const inv = await this.deps.rail.createInvoice({
       customer: { ref: tenant, name: t?.name ?? tenant },
@@ -530,7 +560,7 @@ export class Operator {
 
   keepCredit(exceptionId: string): OperationException {
     const ex = this.openException(exceptionId);
-    ex.status = ex.kind === "kpi_alert" ? "noted" : "kept_as_credit";
+    ex.status = ex.kind === "kpi_alert" || (ex.kind as string) === "send_check" ? "noted" : "kept_as_credit";
     this.deps.record({ event: "credit_kept", tenant: ex.tenant, amount: ex.amount, ref: ex.id });
     this.deps.save();
     return ex;
@@ -543,7 +573,7 @@ export class Operator {
    */
   async refund(exceptionId: string, approved: boolean): Promise<OperationException> {
     const ex = this.openException(exceptionId);
-    if (ex.kind === "kpi_alert") throw new OperatorError("a KPI alert has nothing to refund");
+    if (ex.kind === "kpi_alert" || (ex.kind as string) === "send_check") throw new OperatorError("this question has nothing to refund");
     if (ex.needsPasskey && !approved) throw new NeedsPasskeyError(`refunds above ${rp(policyFor(this.rulebook).refundApprovalAbove)} need the owner's passkey`);
     const paid = [...this.op.invoices].reverse().find((i) => i.tenant === ex.tenant && i.status === "paid" && i.amountPaid >= ex.amount);
     if (!paid) throw new OperatorError(`no payment on ${this.op.rail} from ${this.name(ex.tenant)} large enough to refund ${rp(ex.amount)}`);

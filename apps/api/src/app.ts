@@ -662,6 +662,7 @@ export function createApp(rawDeps: AppDeps) {
       runRules: (scenario) => sandboxed(() => runOperate({ repoRoot, rulesPy, constraintsJson, scenario, sandbox: deps.sandbox, onLog })),
       record: (b) => ledger.append({ kind: "operation", at: new Date().toISOString(), operation_id: op.id, rail: op.rail, receipt_hash: op.receiptHash, ...b }),
       durable: () => ledger.durable(),
+      savedState: () => store.durable(),
       save: () => store.save(),
       // Bills, reminders and notices go out through the same connector registry the generic pack uses.
       send: (call) => deps.connectors.execute(call.connector, call.tool, call.args),
@@ -1061,6 +1062,7 @@ export function createApp(rawDeps: AppDeps) {
       },
       record: (b) => ledger.append({ kind: "operation", at: new Date().toISOString(), operation_id: op.id, rail: "connectors", receipt_hash: op.receiptHash, ...b }),
       durable: () => ledger.durable(),
+      savedState: () => store.durable(),
       save: () => store.save(),
     });
   };

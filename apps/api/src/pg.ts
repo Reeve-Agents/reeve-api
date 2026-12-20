@@ -26,7 +26,8 @@ function connection(url: string): pg.PoolConfig {
  * Row Level Security is on with no policies: Supabase's public Data API (anon/authenticated keys) cannot
  * read or write these tables. Only this server's database role can.
  *
- * Document snapshots are saved in the background and may be coalesced. Ledger rows are different (gate 11,
+ * Document snapshots are saved in the background and may be coalesced; a snapshot that failed is kept and retried. `Store.durable()`
+ * waits for the latest one (BL-019: the "about to send" mark is stored before a call that cannot be repeated). Ledger rows are different (gate 11,
  * BL-018): a receipt must be stored before anything is sent. `Ledger.durable()` waits for every row, in order,
  * and rejects while the database cannot take one; nothing is dropped, and the next attempt retries from the
  * first row that failed.
@@ -53,20 +54,35 @@ export async function openPostgres(url: string, client?: PgClient): Promise<Pers
     queue = queue.then(fn).catch((e: unknown) => console.error(`postgres ${label} failed:`, e instanceof Error ? e.message : e));
   };
 
-  // Saves come in bursts; per document, only the latest snapshot needs writing.
+  // Saves come in bursts; per document, only the latest snapshot needs writing. A snapshot stays in `pending` until it is
+  // stored, so a failed write is retried by the next save (or by `docDurable`) instead of being lost.
   const pending = new Map<string, string>();
-  const saveDoc = (id: string, data: unknown) => {
-    const first = !pending.has(id);
-    pending.set(id, JSON.stringify(data));
-    if (!first) return;
+  const scheduled = new Set<string>();
+  const flushDoc = (id: string) => {
+    if (scheduled.has(id)) return;
+    scheduled.add(id);
     enqueue(`save ${id}`, async () => {
-      const json = pending.get(id)!;
-      pending.delete(id);
+      scheduled.delete(id);
+      const json = pending.get(id);
+      if (json === undefined) return;
       await pool.query(
         "insert into reeve_docs (id, data, updated_at) values ($1, $2, now()) on conflict (id) do update set data = excluded.data, updated_at = now()",
         [id, json],
       );
+      if (pending.get(id) === json) pending.delete(id);
     });
+  };
+  const saveDoc = (id: string, data: unknown) => {
+    pending.set(id, JSON.stringify(data));
+    flushDoc(id);
+  };
+  /** BL-019: wait until the latest snapshot of this document is stored; throws while it cannot be. */
+  const docDurable = async (id: string) => {
+    for (let attempt = 0; attempt < 2 && pending.has(id); attempt++) {
+      flushDoc(id);
+      await queue;
+    }
+    if (pending.has(id)) throw new Error(`postgres snapshot ${id} is not stored`);
   };
   const loadDoc = async <T>(id: string) => (await pool.query<{ data: T }>("select data from reeve_docs where id = $1", [id])).rows[0]?.data ?? null;
 
@@ -111,7 +127,7 @@ export async function openPostgres(url: string, client?: PgClient): Promise<Pers
       const initial = await loadDoc<StoreData>(doc);
       const rows = await pool.query<{ entry: LedgerEntry }>("select entry from reeve_ledger where workspace = $1 order by seq", [id]);
       return {
-        store: new Store(null, { initial, persist: (data) => saveDoc(doc, data) }),
+        store: new Store(null, { initial, persist: (data) => saveDoc(doc, data), durable: () => docDurable(doc) }),
         ledger: new Ledger(ledgerSink(id, rows.rows.map((r) => r.entry))),
       };
     },
