@@ -63,7 +63,7 @@ Every change compares against the last row. A drop in passed tests blocks the co
 - [ ] 1-minute video, 2-minute pitch and deck: verifiable ledger as trust layer; optional foreign crypto checkout only on the global roadmap slide, never the headline (ADR-0005). NEW.
 - [ ] Impact evidence: real owner interviews and SOP accuracy on real cases. NEW.
 - [ ] Reliability with real users: Telegram bot on the live demo (needs Hans: bot token and webhook) and live billing tick (needs Hans: tick secret). NEW.
-- [~] Cost meter and WhatsApp link, to show near-zero cost per run. Evidence: branch `feat/cost-meter-wa-link` in reeve-api and reeve-web, not merged. IN PROGRESS.
+- [~] Cost meter and WhatsApp link, to show near-zero cost per run. Evidence: API usage endpoint is on local origin/main; web updates are on `feat/cost-meter-v2`, not merged. IN PROGRESS.
 
 - [ ] Optional crypto or stablecoin checkout outside Indonesia only, where legal and through a licensed processor. Roadmap only, not built; legal review before any build. Indonesian users see only rupiah rails (ADR-0005, BR-021). NEW.
 

@@ -15,6 +15,6 @@ One item = one ID = one branch = one goal. Priorities: P1 by 2027-01-31 (evidenc
 | BL-009 | Builder accuracy across 20+ real SOPs, not only the 3 samples | Evidence for Hult impact claims | P1 | NEW |
 | BL-010 | Landing page tells the one-person-company story | Hult judges and first owners land there | P2 | NEW |
 | BL-011 | Connect Telegram to the live demo | Real owners and Hult judges can talk to the crew | P1 | NEW, needs Hans |
-| BL-012 | Merge and deploy the cost meter and WhatsApp link branch | Cost per run is the headline number | P1 | NEW, needs Hans |
+| BL-012 | Merge and deploy the cost meter and WhatsApp link branch | Cost per run is the headline number | P1 | IN PROGRESS, web review and deployment need Hans |
 | BL-013 | Record why 118 of 119 receipts are public decisions | Auditability claim must be exact | P1 | NEW |
 | BL-014 | Name tests after the rule they prove (`BR-001: ...`) so `check-business-rules` can map all 20 | Today no test carries a BR ID | P1 | NEW |
