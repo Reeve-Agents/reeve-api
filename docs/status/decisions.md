@@ -4,6 +4,7 @@ Newest first. Pending decisions live in the queue at the top of the [tracker](tr
 
 | Date | Decision | Decided by | Where |
 |---|---|---|---|
+| 2026-12-20 | Every send waits until its receipt is written (write-ahead); if the ledger cannot be written, the run pauses and nothing leaves (D-09) | Hans | [write-ahead spike](../06-design/rnd/findings/write-ahead.md), [logic flow](../06-design/engine/logic-flow.md) |
 | 2026-12-20 | Held items and exceptions live on the owner's account on our servers (D-10, DECISION #3) | Hans | [R&D register](../06-design/rnd/README.md), [tracker](tracker.md) |
 | 2026-12-20 | Every due-date reminder (rent, invoices, bills, subscriptions) has a before-due reminder: 3 days by default, the owner may change the number (D-15) | Hans | [BR-005](../01-business/business-rules.md), [R&D register](../06-design/rnd/README.md) |
 | 2026-12-20 | The owner approves each of the first 20 runs of every new reminder or message class (D-16) | Hans | [BR-001](../01-business/business-rules.md), [R&D register](../06-design/rnd/README.md) |

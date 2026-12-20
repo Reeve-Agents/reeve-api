@@ -16,7 +16,7 @@ Order: rows that block INC-0 and INC-1 come first (T-RD-001 to T-RD-016), then t
 | T-RD-006 | Pass marks | Turn the baseline and the two spike tables into proposed numeric limits, then ask Hans to confirm them. | Decision message D-06 answered and the limits written into `T-PL-004` and ADR-0006 | RQ-004, T-PL-004 | Hans | ON HOLD |
 | T-RD-007 | ADR-0006 verdict | Compare T-RD-003 and T-RD-004 results with the pass marks and ask Hans to confirm Dioxus or switch to Tauri 2. | Decision message D-07 answered and ADR-0006 status updated to confirmed or switched | RQ-006, T-PL-700 | Hans | ON HOLD |
 | T-RD-008 | Write-ahead spike | On a local test database, send 1000 mock actions with the receipt written before the send, then after it. Measure added delay and what happens when the ledger is unavailable. | Finding file shows the delay in milliseconds for both orders and the outcome of a ledger outage for each | RQ-021 | Worker 2 | DONE |
-| T-RD-009 | Receipt order | Ask Hans whether a send must wait for its receipt (write-ahead) or may be recorded just after (best effort). | Decision message D-09 answered and gate 11 in `logic-flow.md` states the chosen order | RQ-021 | Hans | ON HOLD |
+| T-RD-009 | Receipt order | Ask Hans whether a send must wait for its receipt (write-ahead) or may be recorded just after (best effort). | Decision message D-09 answered and gate 11 in `logic-flow.md` states the chosen order | RQ-021 | Hans | DONE |
 | T-RD-010 | Exception storage | Ask Hans where an owner's exceptions and held items (approvals and drafts waiting) are stored: the owner's device, the hosted account (a dedicated table), or both. This is DECISION #3. | Decision message D-10 answered and `PL.md` F-PL-02 and the INC-1a backlog state the place | RQ-028, DECISION #3 | Hans | DONE |
 | T-RD-011 | Rust substrate | Run the boarding-house rent reminder as a typed graph in pure Rust with a mock clock and mock sender, and compare it with calling the local sandbox runtime. Record start time, memory and which Auditor suites run on each. | Finding file has one table for both ways, and a plain recommendation for INC-1 | RQ-043, T-PL-700 | Worker 2 | TODO |
 | T-RD-012 | Native passkey | Sign in and approve an exact version with a passkey in the Dioxus and Tauri 2 test apps, using a virtual authenticator on the localhost test account only. Check that a changed version is refused. | Finding file lists pass or fail per shell (web, desktop, mobile) and the refusal test for a changed version | RQ-044, T-PL-700 | Worker 2 | ON HOLD |
@@ -107,11 +107,12 @@ One question, two to four options, one recommendation. "Explain first" is never 
 - A: yes, write the receipt first, then send
 - B: no, send, then write the receipt right after
 - Explain first
-- **Recommended:** [AWAITING DECISION: recommendation depends on the T-RD-008 delay numbers].
+- **Recommended:** A, because the [write-ahead spike](findings/write-ahead.md) shows receipt first adds under 1 ms locally and about one ledger round trip when hosted, while B can leave up to 20 sends without proof that the owner never sees.
 - **Impact:** A sets whether a ledger outage pauses sends or leaves a gap in the proof.
 - **Risk and cost:** Risk: B can leave a send without proof if the ledger fails. Cost: Rp0.
 - **If unanswered:** After 24 hours we use A, the safer order.
 - **Undo:** You can switch the order for one action class later.
+- **ANSWERED 2026-12-20 (Hans): A.** Every send, in every department, waits until its receipt is written. If the ledger cannot be written, the run pauses and nothing leaves.
 
 ### D-10 (T-RD-010): Where do an owner's exceptions and held items live?
 
