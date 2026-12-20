@@ -8,7 +8,9 @@ Every Reeve feature, declared once here. Detail (what the owner sees, rules, pro
 |---|---|
 | WF, AG, VF, CT | Worker 1 |
 | CN, DP, TP | Worker 2 |
-| UX, PL, AS, DC | Worker 3 |
+| UX, DC | Worker 3 (DC tightening by Worker 1) |
+| PL | Worker 2 |
+| AS | Worker 1 |
 
 ## WF: Workflow
 

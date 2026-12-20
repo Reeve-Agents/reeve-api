@@ -14,7 +14,7 @@ Owner decisions that shape this area (Hans, 2026-12-20): the apps are real nativ
 - **Data touched:** reads D1 (recipes and rulebooks used as the test set); writes D4 (parity receipts).
 - **Failure cases:** the mobile spike fails (use the fallback, test it, else evaluate platform shells), a memory or size ceiling is missed (no pass on an unmeasured number), a Rust capability disagrees with the reference (it stays off).
 - **Decision messages:** "Build the Reeve apps on Dioxus after a device test?" Options: test Dioxus first, test Tauri first, keep the current web only, explain first. Recommend test Dioxus first, because one Rust code base for web, desktop and mobile is the cheapest to keep; impact: no change for owners until a test passes; risk: mobile may fail on low-end phones; cost: developer time and devices, [AWAITING DATA: devices and cost]. Default: nothing changes, the current system keeps running; undo: the TypeScript system stays the reference until parity is proven.
-- **Today:** planned, no code yet. The decision is proposed in ADR-0006 and `docs/06-design/platform/platform.md`. [AWAITING DECISION: Hans] [AWAITING DATA: target devices and numeric ceilings]. Sequence SEQ-PL-01.
+- **Today:** planned, no code yet. The framework choice was left to the orchestrator by Hans on 2026-12-20 (never a PWA); ADR-0006 picks Dioxus with axum, subject to the device test, with Tauri 2 as fallback (`docs/06-design/platform/platform.md`). [AWAITING DATA: target devices and numeric ceilings]. Sequence SEQ-PL-01.
 
 ## F-PL-02 Storage: Postgres, `reeve_` tables, migrations with rollback
 
