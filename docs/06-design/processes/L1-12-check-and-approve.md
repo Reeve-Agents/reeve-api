@@ -32,7 +32,7 @@ The maker-checker chain: the Builder makes, an independent Auditor tests with pl
 | BP-12.2.1.3 | Show the cost and the limit | SH-01 | Card ready | What the automation costs per month and the cap it must stay under | F-CT-05, F-AG-07 | none | none |
 | BP-12.2.2 | Collect the owner's decision | SH-01 | Approval card shown | The owner approves, changes or declines with a passkey | F-CT-01, F-DC-02 | Owner's chat app | "Approve this version" |
 | BP-12.2.2.1 | Send the card to the owner's chat app | SH-01 | Approval card ready | The owner can answer from their phone with a button | F-DC-02 | Telegram, WhatsApp | none |
-| BP-12.2.2.2 | Verify the passkey for the exact version | SH-01 | Owner taps approve | Approval is bound to that version only (BR-026) | F-CT-01, F-WF-05 | none | none |
+| BP-12.2.2.2 | Verify the passkey for the exact version | SH-01 | Owner taps approve | Approval is bound to that version only (BR-026, proposed) | F-CT-01, F-WF-05 | none | none |
 | BP-12.2.2.3 | Record the decision as a receipt | SH-10 | Decision made | The approval, decline or change is in the ledger | F-VF-03 | none | none |
 | BP-12.2.3 | Handle no answer or a decline | SH-01, SH-07 | Owner does not answer or says no | Nothing goes live, and the owner is reminded or the work closes cleanly | F-DC-04, F-CT-07 | none | "Still want this automation" |
 | BP-12.2.3.1 | Apply the default: do nothing | SH-07 | Deadline passes | Unanswered approvals never turn into a yes | F-DC-04 | none | none |

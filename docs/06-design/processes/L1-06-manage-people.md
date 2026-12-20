@@ -1,6 +1,6 @@
 # BP-6 Manage people (levels 3 and 4)
 
-Staff are hired, scheduled, paid and given the right access. This file declares the level 3 and level 4 processes under each level 2 of BP-6. The people department only drafts schedules and pay (BR-030): it never pays and never changes access on its own, and the owner approves each exact version.
+Staff are hired, scheduled, paid and given the right access. This file declares the level 3 and level 4 processes under each level 2 of BP-6. The people department only drafts schedules and pay (BR-030, proposed): it never pays and never changes access on its own, and the owner approves each exact version.
 
 Columns: SH is who is involved ([stakeholders.md](../stakeholders.md)); F is the features that serve the step ([features/README.md](../features/README.md)). A decision message is a quoted name in the P2 format ([principles.md](../principles.md)); "none" means no owner decision is needed. Back to the level 1 and 2 index: [README.md](README.md).
 

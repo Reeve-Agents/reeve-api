@@ -6,16 +6,16 @@ Every element in this pack (feature, process, diagram) has at least one task. Ta
 
 | File | Covers | Owner |
 |---|---|---|
-| `features/WF-backlog.md`, `AG-`, `VF-`, `CT-` | Features in those areas | Worker 1 |
-| `engine/engine-backlog.md` | Workflow model, agent chain, threat model | Worker 1 |
-| `dfd/dfd-backlog.md` | Data flow diagrams | Worker 1 |
-| `sequence/sequence-backlog.md` | Sequence conventions and cross-area sequences | Worker 1 |
-| `features/CN-backlog.md`, `DP-`, `TP-` | Features in those areas | Worker 2 |
-| `processes/processes-backlog.md` | Business processes | Worker 2 |
-| `connectors/connectors-backlog.md` | Connector catalogue | Worker 2 |
-| `features/UX-backlog.md`, `PL-`, `AS-`, `DC-` | Features in those areas | Worker 3 |
-| `ux/ux-backlog.md` | Screens and decision messages | Worker 3 |
-| `platform/platform-backlog.md` | Rust foundation and apps | Worker 3 |
+| [features/WF-backlog.md](features/WF-backlog.md), [AG-backlog.md](features/AG-backlog.md), [VF-backlog.md](features/VF-backlog.md), [CT-backlog.md](features/CT-backlog.md) | Features in those areas | Worker 1 |
+| [engine/engine-backlog.md](engine/engine-backlog.md) | Workflow model, agent chain, threat model | Worker 1 |
+| [dfd/dfd-backlog.md](dfd/dfd-backlog.md) | Data flow diagrams | Worker 1 |
+| [sequence/sequence-backlog.md](sequence/sequence-backlog.md) | Sequence conventions and cross-area sequences | Worker 1 |
+| [features/CN-backlog.md](features/CN-backlog.md), [DP-backlog.md](features/DP-backlog.md), [TP-backlog.md](features/TP-backlog.md) | Features in those areas | Worker 2 |
+| [processes/processes-backlog.md](processes/processes-backlog.md) | Business processes | Worker 2 |
+| [connectors/connectors-backlog.md](connectors/connectors-backlog.md) | Connector catalogue | Worker 2 |
+| `features/UX-backlog.md`, `PL-`, `AS-`, `DC-` (not written yet) | Features in those areas | Worker 3 |
+| [ux/ux-backlog.md](ux/ux-backlog.md) | Screens and decision messages | Worker 3 |
+| `platform/platform-backlog.md` (not written yet) | Rust foundation and apps | Worker 3 |
 
 A file appears here when it exists; owners add a link when they create it.
 

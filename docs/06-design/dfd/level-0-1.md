@@ -42,8 +42,8 @@ What the flows mean, in plain words:
 | Flow | Plain meaning | Rule |
 |---|---|---|
 | Goal, SOP, answers | The owner says what to automate, in their own words, and answers questions | P1 |
-| Approval | The owner confirms one exact version with a passkey | BR-018, BR-026, P3 |
-| Pause, limits | One switch stops everything; limits cap spending | BR-020, BR-022 |
+| Approval | The owner confirms one exact version with a passkey | BR-018, BR-026 (proposed), P3 |
+| Pause, limits | One switch stops everything; limits cap spending | BR-020, BR-022 (proposed) |
 | Pseudonymised text | Names and numbers are replaced before text leaves for the model | BR-014 |
 | Merkle root | One fingerprint of many receipts goes to a testnet | BR-010 |
 | Public report | A report anyone can check, with names hidden | BR-014 |

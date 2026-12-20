@@ -1,6 +1,6 @@
 # Workflow features (WF)
 
-Detail for the features declared in [the catalogue](README.md). Engine design: workflow model (`../engine/workflow-model.md`), logic flow (`../engine/logic-flow.md`). Tasks: [WF-backlog.md](WF-backlog.md). Sequences: `sequence/WF.md`.
+Detail for the features declared in [the catalogue](README.md). Engine design: workflow model ([workflow-model.md](../engine/workflow-model.md)), logic flow ([logic-flow.md](../engine/logic-flow.md)). Tasks: [WF-backlog.md](WF-backlog.md). Sequences: [sequence/WF.md](../sequence/WF.md).
 
 Examples are invented (a boarding house, a bakery, a tutoring centre). Decision messages follow the P2 format in [principles](../principles.md#p2-one-decision-at-a-time-with-a-recommendation): one question, 2 to 4 options, one recommendation, impact and risk in plain words, "Explain first", a default, an undo.
 

@@ -8,9 +8,9 @@ One sequence diagram per feature. A sequence shows who talks to whom, in order, 
 |---|---|---|
 | [WF.md](WF.md) | Workflow features | Worker 1 |
 | [AG.md](AG.md) | Agentic features | Worker 1 |
-| `VF.md` | Verification features | Worker 1 |
-| `CT.md` | Control features | Worker 1 |
-| `CN.md`, `DP.md`, `TP.md` | Connectors, delivery, trust and payments | Worker 2 |
+| [VF.md](VF.md) | Verification features | Worker 1 |
+| [CT.md](CT.md) | Control features | Worker 1 |
+| [CN.md](CN.md), [DP.md](DP.md), [TP.md](TP.md) | Connectors, delivery, trust and payments | Worker 2 |
 | `UX.md`, `PL.md`, `AS.md`, `DC.md` | Experience, platform, assets, documents | Worker 3 |
 
 Each file starts with an index table. The first cell of each row declares one `SEQ-<AREA>-<NN>`; the number matches the feature it serves (SEQ-WF-03 serves F-WF-03). One feature, one sequence. A feature with a long path may point to another sequence in its text (for example SEQ-AG-01 continues in SEQ-WF-05) instead of repeating it.
@@ -48,7 +48,7 @@ Each file starts with an index table. The first cell of each row declares one `S
 | Participant | Reason |
 |---|---|
 | Crew members (Operator, Worker, Validator, Ask) | Used in SEQ-AG-04 and the verify and control sequences; they are the F-AG-04 agents and are not the same as Builder or Auditor |
-| Department agent | Used in SEQ-AG-05; works only inside an approved contract (BR-022) |
+| Department agent | Used in SEQ-AG-05; works only inside an approved contract (BR-022, proposed) |
 | Outbox (Runtime) | A label for the Runtime part that holds staged actions during the undo window |
 
 ## Cross-area sequences

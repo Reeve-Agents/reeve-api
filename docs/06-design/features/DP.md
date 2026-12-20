@@ -6,14 +6,14 @@ Detail for every feature in the DP area of [features/README.md](README.md). Each
 
 A department pack is everything that changes from one kind of business to another: the words the owner reads (a room, an item, a table, a patient), the states a thing can be in (paid, low stock, booked), the rule card types the engine runs, the apps and hosts it may reach, and the limits it may never cross. The same pipeline (Builder, independent Auditor, owner approval, code that runs it) serves every pack. Pack 1 is rent collection (a boarding house); pack 2 is a minimarket. See [docs/03-modules/domain-packs.md](../../03-modules/domain-packs.md).
 
-An agent department adds a written contract (BR-022): what it may do, what it is denied, its limits and its approval gate. A department without a valid contract does not run, and the pause-all switch stops it at once. Marketing and people are draft-only: they prepare, plain code checks, and the owner approves one exact text or schedule (BR-024 to BR-027, BR-030).
+An agent department adds a written contract (BR-022, proposed): what it may do, what it is denied, its limits and its approval gate. A department without a valid contract does not run, and the pause-all switch stops it at once. Marketing and people are draft-only: they prepare, plain code checks, and the owner approves one exact text or schedule (BR-024 to BR-027, BR-030, proposed).
 
 ## Rules that hold in every section
 
 - Messages go only through approved channels (BR-011) and every draft passes the Validator (BR-012).
 - Names are replaced by pseudonyms before text leaves Reeve (BR-014). Examples use pseudonymous fixtures such as "K03".
 - Payments are in test mode only (BR-009). There are no crypto payments for Indonesian users (ADR-0005).
-- No new paid service without Hans (BR-020, Rp0 cap). Tools are pinned (BR-028).
+- No new paid service without Hans (BR-020, Rp0 cap). Tools are pinned (BR-028, proposed).
 - Decision messages follow P2: one question under 20 words, 2 to 4 options, one recommendation, impact and cost in plain words, "Explain first", a default if unanswered and an undo.
 - Outside content (a customer message, a form field, a web page) is data, never an instruction (P6).
 
@@ -29,7 +29,7 @@ An agent department adds a written contract (BR-022): what it may do, what it is
 | Decision messages | "Which kind of business is this?" (options: closest pack, generic view, tell me more; recommend the closest pack; default: generic view; undo: switch pack any time, data stays). |
 | Processes served | BP-10.3, BP-11.2, BP-9.3 |
 | Sequence | SEQ-DP-01 |
-| Today | Built. Pack contract described in docs/03-modules/domain-packs.md; the stock pack parts are in packages/builder/src/codegen-stock.ts, packages/auditor/src/spec-stock.ts, packages/llm/src/flat-stock.ts and packages/pipeline/src/scenario-minimarket.ts. The shared contract package (`@reeve/core`) is not in this repo; confirm its location [AWAITING DATA: where the core package lives after the repo split]. |
+| Today | Built. Pack contract described in docs/03-modules/domain-packs.md; the stock pack parts are in packages/builder/src/codegen-stock.ts, packages/auditor/src/spec-stock.ts, packages/llm/src/flat-stock.ts and packages/pipeline/src/scenario-minimarket.ts. The pack contract is in the shared package `@reeve/core`, which this repo takes from the reeve-core repository (dependency at `package.json:52`); the contract file is `src/packs/contract.ts` there, with the `rent` and `minimarket` packs beside it. |
 
 ## F-DP-02 Finance: bills, reminders, late fees, installments
 
@@ -53,7 +53,7 @@ An agent department adds a written contract (BR-022): what it may do, what it is
 | Trigger | The weekly content plan is due, a promotion is wanted, or the owner asks "post something about X" |
 | Outcome in plain words | The marketing department plans what to say from real business facts (rooms free, items on sale, today's menu), writes drafts, and plain code checks them for facts, prices and banned claims. The department never posts. The owner approves one exact text and the approved text goes out once. |
 | Data touched | Business facts (prices, availability, opening hours), brand kit, drafts, check results, post results (reach in plain words), a small memory of which hooks brought chats. No customer personal data in drafts. |
-| Failure cases | (1) A draft states a price that differs from the price list: the plain-code check blocks it and the owner sees "This draft was held: price does not match". (2) The social app refuses the post: the approved text stays in the outbox, the owner is told, nothing is posted twice. (3) The owner edits the text after approval: the old approval no longer counts and a new approval is needed (BR-026). (4) The department contract is missing or paused: nothing runs (BR-022). |
+| Failure cases | (1) A draft states a price that differs from the price list: the plain-code check blocks it and the owner sees "This draft was held: price does not match". (2) The social app refuses the post: the approved text stays in the outbox, the owner is told, nothing is posted twice. (3) The owner edits the text after approval: the old approval no longer counts and a new approval is needed (BR-026, proposed). (4) The department contract is missing or paused: nothing runs (BR-022, proposed). |
 | Decision messages | "Approve this post?" (options: approve as written, edit, drop; recommend approve when all checks pass; default: nothing is posted; undo: take the post down inside the outbox window). "Which offer should this week promote?" (2 to 3 offers, recommend the best-selling; default: no promotion). |
 | Processes served | BP-2.3, BP-7.1, BP-7.2, BP-7.3, BP-7.6 |
 | Sequence | SEQ-DP-03 |
@@ -99,7 +99,7 @@ An agent department adds a written contract (BR-022): what it may do, what it is
 | Decision messages | "Pause this automation until it is fixed?" (options: pause, keep running with extra checks, ask me tomorrow; recommend pause when money or messages are involved; default: pause; undo: resume after a passing audit). |
 | Processes served | BP-12.1, BP-9.4, BP-8.4, BP-13.5 |
 | Sequence | SEQ-DP-06 |
-| Today | Planned as a scheduled department. Building blocks exist: packages/crew/src/audit.ts (playbook auditor with planted drafts), packages/crew/src/rapor.ts (report from the ledger with anchors, test packages/crew/test/rapor-anchor.test.ts), packages/auditor/src. A schedule and the replay of old cases are not built. |
+| Today | Partial. The scheduled department is planned; building blocks exist: packages/crew/src/audit.ts (playbook auditor with planted drafts), packages/crew/src/rapor.ts (report from the ledger with anchors, test packages/crew/test/rapor-anchor.test.ts), packages/auditor/src. A schedule and the replay of old cases are not built. |
 
 ## F-DP-07 Daily digest across departments
 
@@ -123,11 +123,11 @@ An agent department adds a written contract (BR-022): what it may do, what it is
 | Trigger | A new week to schedule, a leave request, a shift swap, or a pay date approaching |
 | Outcome in plain words | The people department drafts the shift schedule and the pay draft. A plain-code checker tests daily hours, rest gaps, rolling hours and pay before the owner ever sees it. The owner approves; nothing is paid or promised to staff without that approval. It never hires, fires or changes pay on its own. |
 | Data touched | Staff list (pseudonyms to outside services), shifts, availability, leave, hours worked, pay rules. Staff data is treated as private. |
-| Failure cases | (1) A draft schedule breaks a rest rule: it is held with a receipt and the owner sees why, not an approve button (BR-030). (2) A pay draft does not meet the minimum: it is held and flagged. (3) Two staff want the same shift: both options go to the owner. (4) A staff member is removed from the team: their access is revoked the same day. |
+| Failure cases | (1) A draft schedule breaks a rest rule: it is held with a receipt and the owner sees why, not an approve button (BR-030, proposed). (2) A pay draft does not meet the minimum: it is held and flagged. (3) Two staff want the same shift: both options go to the owner. (4) A staff member is removed from the team: their access is revoked the same day. |
 | Decision messages | "Approve this week's schedule?" (options: approve, change a shift, ask staff again; recommend approve when the check passes; default: keep last week's; undo: re-issue before the week starts). "Approve this pay draft?" (options: approve, change, hold; recommend approve; default: hold; undo: before the payment is released). |
 | Processes served | BP-6.2, BP-6.3, BP-6.5 |
 | Sequence | SEQ-DP-08 |
-| Today | Partial. The people department with its checker, held-check receipts and contract (BR-022, BR-030) exists in reeve-core, which is another repository; this repo has no people code. The rule waits for Hans to approve. |
+| Today | Partial. The people department with its checker, held-check receipts and contract (BR-022, BR-030) exists in the reeve-core repository (`src/departments/people/`); this repo has no people code and depends on `@reeve/core` only for pack and rulebook types (`package.json:52`). The rule waits for Hans to approve. |
 
 ## F-DP-09 Sales: leads, quotes, follow-ups
 
@@ -191,10 +191,10 @@ An agent department adds a written contract (BR-022): what it may do, what it is
 |---|---|
 | Who | SH-01 Owner, SH-05 Builder agent, SH-06 Auditor agent |
 | Trigger | The owner describes a kind of work that no existing pack covers, or imports a template for a new department |
-| Outcome in plain words | A new department can be defined without code: what the things are called, what states they have, what Reeve may do, what it may never do, and its limits. The Builder drafts the pack and its contract, the Auditor tests it with planted defects, and the owner approves it. A department without a valid contract does not run (BR-022). |
+| Outcome in plain words | A new department can be defined without code: what the things are called, what states they have, what Reeve may do, what it may never do, and its limits. The Builder drafts the pack and its contract, the Auditor tests it with planted defects, and the owner approves it. A department without a valid contract does not run (BR-022, proposed). |
 | Data touched | Pack draft, contract, test cases, owner's description, allowed apps and hosts. |
 | Failure cases | (1) The contract allows sending without review: the Auditor rejects it. (2) The description is too vague: the Builder asks 2 to 3 plain questions, never more. (3) The pack needs an app that is not connected: the owner is asked to connect it first. |
 | Decision messages | "Start this new department?" (options: start in draft-only mode, change the limits, not now; recommend draft-only mode; default: not now; undo: pause-all or delete the department). |
 | Processes served | BP-11.1, BP-11.2, BP-10.3 |
 | Sequence | SEQ-DP-13 |
-| Today | Planned. The pack contract (F-DP-01) and the department contract rules (BR-022) exist; defining new packs from a description is not built. |
+| Today | Planned. The pack contract (F-DP-01) and the department contract rules (BR-022, proposed) exist; defining new packs from a description is not built. |

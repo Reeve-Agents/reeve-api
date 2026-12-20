@@ -1,14 +1,14 @@
 # Control features (CT)
 
-Detail for the features declared in [the catalogue](README.md). Tasks: [CT-backlog.md](CT-backlog.md). Sequences: `sequence/CT.md`. Engine design: `../engine/logic-flow.md`.
+Detail for the features declared in [the catalogue](README.md). Tasks: [CT-backlog.md](CT-backlog.md). Sequences: [sequence/CT.md](../sequence/CT.md). Engine design: [logic-flow.md](../engine/logic-flow.md).
 
 Examples are invented. Decision messages follow the P2 format in [principles](../principles.md#p2-one-decision-at-a-time-with-a-recommendation).
 
 ## F-CT-01 Passkey approval of an exact version
 
-- **Who:** Owner approves; Runtime refuses anything that was not approved (BR-026).
+- **Who:** Owner approves; Runtime refuses anything that was not approved (BR-026, proposed).
 - **Trigger:** a new or changed workflow version that passed the Auditor.
-- **Outcome:** the owner sees a plain summary of exactly this version and approves with a passkey; the approval is tied to the hash of that version and runs only as approved (BR-027).
+- **Outcome:** the owner sees a plain summary of exactly this version and approves with a passkey; the approval is tied to the hash of that version and runs only as approved (BR-027, proposed).
 - **Data touched:** reads D1; writes D6 (passkey use) and D4 (approval receipt).
 - **Failure cases:** version changed after the summary was shown (approval refused, new summary), passkey missing (set up first), approval expired (asked again).
 - **Decision messages:** "Start this workflow? It reminds tenants on day 3 and asks you before any fee." Options: approve with passkey, change something, not now, explain first. Recommend approve if the checker passed; default: nothing starts; undo: pause or roll back to the previous version.
@@ -36,7 +36,7 @@ Examples are invented. Decision messages follow the P2 format in [principles](..
 
 ## F-CT-04 Global pause button
 
-- **Who:** Owner presses; Runtime obeys (BR-022). Who else may press is `[AWAITING DECISION: who may press global pause]`.
+- **Who:** Owner presses; Runtime obeys (BR-022, proposed). Who else may press is `[AWAITING DECISION: who may press global pause]`.
 - **Trigger:** the owner presses pause, or a chain break or spending alarm presses it.
 - **Outcome:** zero sends and zero connector calls while paused; every skipped action is recorded; resume is one tap plus a catch-up question.
 - **Data touched:** D5 (switch), D4.
@@ -46,7 +46,7 @@ Examples are invented. Decision messages follow the P2 format in [principles](..
 
 ## F-CT-05 Spend limits and cost meter
 
-- **Who:** Owner sets limits in rupiah; code checks before each paid call (BR-020, BR-023).
+- **Who:** Owner sets limits in rupiah; code checks before each paid call (BR-020, BR-023, proposed).
 - **Trigger:** any model call, connector call with a price, or payment test.
 - **Outcome:** a visible meter ("Rp80.000 of Rp100.000 this month"); a call over the limit is refused before it happens; code steps cost Rp0.
 - **Data touched:** D7.

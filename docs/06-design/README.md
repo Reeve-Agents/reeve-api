@@ -16,13 +16,13 @@ The full declaration of what Reeve is and does: vision, people, features, busine
 
 | Folder | Holds | Owner |
 |---|---|---|
-| `features/` | Feature catalogue and one detail file per area | Orchestrator (catalogue), area owners (detail) |
-| `processes/` | Business processes from level 1 (largest) to level 4 (smallest) | Worker 2 |
-| `dfd/` | Data flow diagrams, level 0 to level 2 | Worker 1 |
-| `sequence/` | One sequence diagram per feature | Worker 1 |
-| `engine/` | Workflow model, agent positions and chain, logic flow, threat model | Worker 1 |
-| `connectors/` | Connector catalogue and the website builder case | Worker 2 |
-| `ux/` | Screens, navigation, decision messages, accessibility | Worker 3 |
+| [features/](features/README.md) | Feature catalogue and one detail file per area | Orchestrator (catalogue), area owners (detail) |
+| [processes/](processes/README.md) | Business processes from level 1 (largest) to level 4 (smallest) | Worker 2 |
+| [dfd/](dfd/README.md) | Data flow diagrams, level 0 to level 2 | Worker 1 |
+| [sequence/](sequence/README.md) | One sequence diagram per feature | Worker 1 |
+| [engine/](engine/README.md) | Workflow model, agent positions and chain, logic flow, threat model | Worker 1 |
+| [connectors/](connectors/README.md) | Connector catalogue and the website builder case | Worker 2 |
+| [ux/](ux/experience.md) | Screens, navigation, decision messages, accessibility | Worker 3 |
 | `platform/` | Rust foundation, apps for web, desktop and mobile, 3D and creative assets | Worker 3 |
 
 The Rust foundation decision is [ADR-0006](../02-architecture/decisions/) once written. Worker 1 is worker-Sonnet, Worker 2 is Worker-Sonnet2, Worker 3 is Worker-6.1Terra (OpenBot worker agents). Sequence diagrams are split by area: each area owner writes `sequence/<AREA>.md`; Worker 1 owns `sequence/README.md` (conventions and participants).
@@ -38,6 +38,10 @@ Every element has one ID. An ID is **declared once**, as the first cell of a tab
 | Data flow diagram | `DFD-0`, `DFD-1`, `DFD-2.<n>` | `DFD-2.4` | `dfd/README.md` |
 | Sequence diagram | `SEQ-<AREA>-<NN>` | `SEQ-VF-02` | `sequence/README.md` |
 | Backlog task | `T-<AREA>-<NNN>` | `T-CN-014` | the area's `*-backlog.md` |
+| Connector | `CX-<slug>` (lower case, letters and hyphens) | `CX-google-sheets` | `connectors/README.md`, ranked catalogue (the Rank column stays for ordering only) |
+| Decision message | `DM-<NN>` | `DM-07` | the decision message catalogue in `ux/` (feature F-DC-01) |
+
+`CX-` and `DM-` IDs follow the same rule (declared once, mentioned elsewhere). `check-design` does not validate them yet: it only checks `F-`, `BP-`, `DFD-`, `SEQ-` and `T-` IDs, so a typo in a `CX-` or `DM-` ID is caught by review, not by the script. Adding them to the script is a later task if the catalogues grow.
 
 Areas:
 

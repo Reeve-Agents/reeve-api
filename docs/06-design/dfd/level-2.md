@@ -288,12 +288,12 @@ flowchart TB
 
 | Step | In plain words | Failure |
 |---|---|---|
-| 6.1 | Only tools named in the contract and unchanged since approval (BR-028) | Tool changed: refuse |
+| 6.1 | Only tools named in the contract and unchanged since approval (BR-028, proposed) | Tool changed: refuse |
 | 6.2 | Every message is checked by plain code (BR-012) | Fails: back to the draft, never sent |
-| 6.3 | Cost checked before the call, in rupiah (BR-023, BR-020) | Over limit: stop and ask |
+| 6.3 | Cost checked before the call, in rupiah (BR-020, BR-023 proposed) | Over limit: stop and ask |
 | 6.4 | The ladder decides: ask first, wait 10 minutes then send, or send (BR-001, BR-003) | Unknown action class: ask first |
 | 6.5 | Hold or queue with an undo window | Store down: do not send |
-| 6.6 | The approved text and the executed text must match (BR-026, BR-027) | Mismatch: refuse |
+| 6.6 | The approved text and the executed text must match (BR-026, BR-027, proposed) | Mismatch: refuse |
 | 6.7 | The connector does the one narrow thing | Outside error: record, retry with the same key |
 | 6.8 | Undo inside the window is real; any undo drops the class one level (BR-002) | Window passed: say so plainly |
 

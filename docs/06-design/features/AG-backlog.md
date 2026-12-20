@@ -1,6 +1,6 @@
 # Agent backlog
 
-Feature-level tasks for the AG area (numbers 001 to 099). Engine tasks for the same features are in engine-backlog.md (`../engine/engine-backlog.md`) (100 to 199). Format and statuses: [backlog index](../backlog-index.md). Feature detail: [AG.md](AG.md).
+Feature-level tasks for the AG area (numbers 001 to 099). Engine tasks for the same features are in [engine-backlog.md](../engine/engine-backlog.md) (100 to 199). Format and statuses: [backlog index](../backlog-index.md). Feature detail: [AG.md](AG.md).
 
 "Done when" is a check another agent can run. Model calls in every test are mocked.
 
