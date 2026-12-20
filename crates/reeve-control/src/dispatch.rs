@@ -133,9 +133,8 @@ impl std::error::Error for DispatchError {}
 
 /// Check one item before it goes out: key from declared fields, text unchanged.
 pub fn check_item(item: &OutboxItem) -> Result<(), Held> {
-    match IdempotencyKey::derive(&item.parts) {
-        Ok(k) if k == item.key => {}
-        _ => return Err(Held::KeyNotDeclared),
+    if !item.key_is_declared() {
+        return Err(Held::KeyNotDeclared);
     }
     if draft_hash(&item.text) != item.text_hash {
         return Err(Held::TextChanged);
@@ -175,7 +174,7 @@ pub fn dispatch_due<S: Store, C: Connector>(
             report.held.push((item.key.clone(), Held::AlreadyStarted));
             continue;
         }
-        if trail.attempts >= MAX_ATTEMPTS {
+        if trail.attempts >= item.max_attempts() {
             report.held.push((item.key.clone(), Held::TooManyTries));
             continue;
         }
