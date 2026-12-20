@@ -16,6 +16,8 @@
 //! The rent reminder is one labelled example. Invoices, bills and subscriptions use the same shape
 //! with their own conditions.
 
+pub mod bundle;
+pub mod cases;
 pub mod fee;
 pub mod notice;
 
