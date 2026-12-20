@@ -653,6 +653,7 @@ fn an_answer_is_stale_when_the_ledger_says_the_message_is_not_unsure() {
             r#ref: None,
             channel: Some("mock".into()),
             receipt_hash: draft_hash(TEXT),
+            recipe_version_hash: None,
         }),
     )
     .unwrap();
