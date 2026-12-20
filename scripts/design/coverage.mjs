@@ -83,7 +83,14 @@ export function parseDesign(files) {
     if (isRegister) rq.present = true;
     const lines = withoutFences(text);
     let header = null;
+    let heading = null; // increment named by the last "## INC-n: Name" heading
     lines.forEach((raw) => {
+      // Later increments are written as a heading plus a "- **Scope:** ..." bullet, not as table rows.
+      const h = /^#{2,3}\s+(INC-\d+)\s*[:.-]\s*(.*)$/.exec(raw);
+      if (h) heading = { id: h[1], name: h[2].trim() };
+      else if (/^#{1,6}\s/.test(raw)) heading = null;
+      const sc = heading && /^\s*[-*]\s+\*\*Scope:?\*\*:?\s*(.*)$/.exec(raw);
+      if (sc && !increments.some((i) => i.id === heading.id)) increments.push({ ...heading, scope: sc[1], path });
       const noCode = raw.replace(/`[^`]*`/g, "");
       if (path !== OUT && MARKER.test(noCode)) {
         const d = /\[AWAITING DATA:/.test(noCode), q = /\[AWAITING DECISION:/.test(noCode);

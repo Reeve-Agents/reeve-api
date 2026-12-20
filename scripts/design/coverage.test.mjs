@@ -39,6 +39,10 @@ const files = [
       "| INC-1 | First | g | BP-1.1, F-AA-01 | e |",
     ].join("\n"),
   },
+  {
+    path: `${D}delivery/increments.md`,
+    text: ["# Plan", "", "## INC-2: Later", "", "- **Owner example:** x", "- **Scope:** F-AA-02; BP-1.", "- **Size:** L"].join("\n"),
+  },
   { path: `${D}notes.md`, text: "Open: [AWAITING DATA: x]\nAnd [AWAITING DECISION: y]\n`[AWAITING DATA: in code]`\n" },
   { path: `${D}rnd/README.md`, text: ["| ID | Question | Finding |", "|---|---|---|", "| RQ-001 | Why? | Because |", "| RQ-002 | How? | |"].join("\n") },
 ];
@@ -65,7 +69,7 @@ test("parseDesign counts declared elements, tasks and markers", () => {
   assert.equal(data.markers.decision, 1);
   assert.equal(data.rq.rows, 2);
   assert.equal(data.rq.answered, 1);
-  assert.deepEqual(data.increments.map((i) => i.id), ["INC-0", "INC-1"]);
+  assert.deepEqual(data.increments.map((i) => i.id), ["INC-0", "INC-1", "INC-2"]);
 });
 
 test("coverage counts exact IDs only and counts DONE tasks", () => {
@@ -86,6 +90,13 @@ test("an increment brings the processes below a listed one and the sequence of a
   const s0 = incrementScope(data, inc0);
   assert.deepEqual(s0.listedTasks, ["T-AA-003"]);
   assert.deepEqual(s0.unknown, ["F-ZZ-09"]);
+});
+
+test("a later increment is read from its heading and Scope bullet", () => {
+  const data = parseDesign(files);
+  const inc2 = data.increments.find((i) => i.id === "INC-2");
+  assert.equal(inc2.name, "Later");
+  assert.deepEqual(incrementScope(data, inc2).elements, ["BP-1", "BP-1.1", "BP-1.1.1", "BP-1.1.1.1", "BP-1.1.1.2", "F-AA-02", "SEQ-AA-02"]);
 });
 
 test("render is stable, has no em dash, and only the date line changes", () => {

@@ -57,6 +57,14 @@ Each cell is processes with a task / processes declared.
 |---|---|---|---|---|---|---|---|
 | INC-0 | Research spikes | 0 | 0 | 0 | n/a | 1 | 0 |
 | INC-1 | First trustworthy recipe | 135 | 27 | 108 | 20.0% | 72 | 0 |
+| INC-2 | Safe daily view | 245 | 42 | 203 | 17.1% | 73 | 0 |
+| INC-3 | Safe connected reminders | 214 | 45 | 169 | 21.0% | 73 | 0 |
+| INC-4 | Customer requests and orders | 197 | 24 | 173 | 12.2% | 34 | 0 |
+| INC-5 | Money and people drafts | 173 | 12 | 161 | 6.9% | 19 | 0 |
+| INC-6 | Creative drafts and presence | 109 | 19 | 90 | 17.4% | 35 | 0 |
+| INC-7 | Installed apps and offline drafts | 41 | 6 | 35 | 14.6% | 9 | 0 |
+| INC-8 | Reusable recipes and broader tools | 170 | 40 | 130 | 23.5% | 61 | 0 |
+| INC-9 | Public proof | 34 | 4 | 30 | 11.8% | 5 | 0 |
 
 Scope is read from the increment tables in the [delivery method](../delivery-method.md#increments) and the [increment plan](increments.md). A listed process brings the level 3 and 4 rows below it; a listed feature brings its sequence. Tasks are those naming an element in scope, plus tasks the scope lists itself.
 
@@ -80,13 +88,115 @@ All tasks for this increment: 1, of which DONE: 0.
 
 All tasks for this increment: 72, of which DONE: 0.
 
+### INC-2: Safe daily view
+
+| Kind | In scope | With a task | Without a task | Coverage | Tasks naming them | Of those DONE |
+|---|---|---|---|---|---|---|
+| Features | 18 | 18 | 0 | 100.0% | 60 | 0 |
+| Sequences | 18 | 18 | 0 | 100.0% | 45 | 0 |
+| Business processes, level 1 | 4 | 4 | 0 | 100.0% | 10 | 0 |
+| Business processes, level 2 | 20 | 2 | 18 | 10.0% | 4 | 0 |
+| Business processes, level 3 | 57 | 0 | 57 | 0.0% | 0 | 0 |
+| Business processes, level 4 | 128 | 0 | 128 | 0.0% | 0 | 0 |
+
+All tasks for this increment: 73, of which DONE: 0.
+
+### INC-3: Safe connected reminders
+
+| Kind | In scope | With a task | Without a task | Coverage | Tasks naming them | Of those DONE |
+|---|---|---|---|---|---|---|
+| Features | 20 | 20 | 0 | 100.0% | 62 | 0 |
+| Sequences | 20 | 20 | 0 | 100.0% | 35 | 0 |
+| Business processes, level 1 | 3 | 3 | 0 | 100.0% | 7 | 0 |
+| Business processes, level 2 | 15 | 2 | 13 | 13.3% | 3 | 0 |
+| Business processes, level 3 | 44 | 0 | 44 | 0.0% | 0 | 0 |
+| Business processes, level 4 | 112 | 0 | 112 | 0.0% | 0 | 0 |
+
+All tasks for this increment: 73, of which DONE: 0.
+
+### INC-4: Customer requests and orders
+
+| Kind | In scope | With a task | Without a task | Coverage | Tasks naming them | Of those DONE |
+|---|---|---|---|---|---|---|
+| Features | 10 | 10 | 0 | 100.0% | 27 | 0 |
+| Sequences | 10 | 10 | 0 | 100.0% | 18 | 0 |
+| Business processes, level 1 | 3 | 3 | 0 | 100.0% | 6 | 0 |
+| Business processes, level 2 | 15 | 1 | 14 | 6.7% | 1 | 0 |
+| Business processes, level 3 | 45 | 0 | 45 | 0.0% | 0 | 0 |
+| Business processes, level 4 | 114 | 0 | 114 | 0.0% | 0 | 0 |
+
+All tasks for this increment: 34, of which DONE: 0.
+
+### INC-5: Money and people drafts
+
+| Kind | In scope | With a task | Without a task | Coverage | Tasks naming them | Of those DONE |
+|---|---|---|---|---|---|---|
+| Features | 4 | 4 | 0 | 100.0% | 12 | 0 |
+| Sequences | 4 | 4 | 0 | 100.0% | 6 | 0 |
+| Business processes, level 1 | 3 | 3 | 0 | 100.0% | 7 | 0 |
+| Business processes, level 2 | 15 | 1 | 14 | 6.7% | 1 | 0 |
+| Business processes, level 3 | 45 | 0 | 45 | 0.0% | 0 | 0 |
+| Business processes, level 4 | 102 | 0 | 102 | 0.0% | 0 | 0 |
+
+All tasks for this increment: 19, of which DONE: 0.
+
+### INC-6: Creative drafts and presence
+
+| Kind | In scope | With a task | Without a task | Coverage | Tasks naming them | Of those DONE |
+|---|---|---|---|---|---|---|
+| Features | 9 | 9 | 0 | 100.0% | 32 | 0 |
+| Sequences | 9 | 9 | 0 | 100.0% | 27 | 0 |
+| Business processes, level 1 | 1 | 1 | 0 | 100.0% | 2 | 0 |
+| Business processes, level 2 | 7 | 0 | 7 | 0.0% | 0 | 0 |
+| Business processes, level 3 | 24 | 0 | 24 | 0.0% | 0 | 0 |
+| Business processes, level 4 | 59 | 0 | 59 | 0.0% | 0 | 0 |
+
+All tasks for this increment: 35, of which DONE: 0.
+
+### INC-7: Installed apps and offline drafts
+
+| Kind | In scope | With a task | Without a task | Coverage | Tasks naming them | Of those DONE |
+|---|---|---|---|---|---|---|
+| Features | 3 | 3 | 0 | 100.0% | 9 | 0 |
+| Sequences | 3 | 3 | 0 | 100.0% | 8 | 0 |
+| Business processes, level 2 | 3 | 0 | 3 | 0.0% | 0 | 0 |
+| Business processes, level 3 | 9 | 0 | 9 | 0.0% | 0 | 0 |
+| Business processes, level 4 | 23 | 0 | 23 | 0.0% | 0 | 0 |
+
+All tasks for this increment: 9, of which DONE: 0.
+
+### INC-8: Reusable recipes and broader tools
+
+| Kind | In scope | With a task | Without a task | Coverage | Tasks naming them | Of those DONE |
+|---|---|---|---|---|---|---|
+| Features | 17 | 17 | 0 | 100.0% | 56 | 0 |
+| Sequences | 17 | 17 | 0 | 100.0% | 23 | 0 |
+| Business processes, level 1 | 2 | 2 | 0 | 100.0% | 5 | 0 |
+| Business processes, level 2 | 14 | 4 | 10 | 28.6% | 5 | 0 |
+| Business processes, level 3 | 38 | 0 | 38 | 0.0% | 0 | 0 |
+| Business processes, level 4 | 82 | 0 | 82 | 0.0% | 0 | 0 |
+
+All tasks for this increment: 61, of which DONE: 0.
+
+### INC-9: Public proof
+
+| Kind | In scope | With a task | Without a task | Coverage | Tasks naming them | Of those DONE |
+|---|---|---|---|---|---|---|
+| Features | 2 | 2 | 0 | 100.0% | 5 | 0 |
+| Sequences | 2 | 2 | 0 | 100.0% | 3 | 0 |
+| Business processes, level 2 | 3 | 0 | 3 | 0.0% | 0 | 0 |
+| Business processes, level 3 | 9 | 0 | 9 | 0.0% | 0 | 0 |
+| Business processes, level 4 | 18 | 0 | 18 | 0.0% | 0 | 0 |
+
+All tasks for this increment: 5, of which DONE: 0.
+
 ## Open markers and research questions
 
 | Item | Count |
 |---|---|
-| Lines with an open data marker | 46 |
-| Lines with an open decision marker | 20 |
-| Lines with any open marker | 58 |
+| Lines with an open data marker | 55 |
+| Lines with an open decision marker | 21 |
+| Lines with any open marker | 68 |
 | Research questions in the R&D register | 0 |
 | Research questions with a written finding | 0 |
 
@@ -95,6 +205,7 @@ Files with the most open markers:
 | File | Lines |
 |---|---|
 | `connectors/README.md` | 15 |
+| `delivery/increments.md` | 11 |
 | `features/UX.md` | 9 |
 | `features/PL.md` | 8 |
 | `connectors/website-builder.md` | 6 |
@@ -103,6 +214,5 @@ Files with the most open markers:
 | `connectors/connectors-backlog.md` | 2 |
 | `features/AS.md` | 2 |
 | `features/TP-backlog.md` | 2 |
-| `delivery/increments.md` | 1 |
 
 The R&D register has no questions yet, so none of these markers is tracked as a research question.
