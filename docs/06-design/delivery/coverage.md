@@ -15,7 +15,7 @@ Generated on 2026-12-20 by `npm run design:coverage`. This file is generated: do
 | Business processes, level 2 | 79 | 15 | 64 | 19.0% | 7 | 0 |
 | Business processes, level 3 | 235 | 25 | 210 | 10.6% | 23 | 0 |
 | Business processes, level 4 | 564 | 66 | 498 | 11.7% | 66 | 0 |
-| **All** | 1096 | 324 | 772 | 29.6% | 470 | 1 |
+| **All** | 1096 | 324 | 772 | 29.6% | 470 | 2 |
 
 A task that names several kinds is counted once per kind, so the "Tasks naming them" column does not add up; the last row shows all tasks in the pack. A process counts when a task names it, or when every process directly below it is covered. A task on a level 1 or level 2 process does not cover the level 3 and 4 rows below it.
 
@@ -23,9 +23,9 @@ A task that names several kinds is counted once per kind, so the "Tasks naming t
 
 | Status | Tasks |
 |---|---|
-| TODO | 446 |
+| TODO | 445 |
 | AUDIT | 4 |
-| DONE | 1 |
+| DONE | 2 |
 | ON HOLD | 19 |
 | **All** | 470 |
 
@@ -195,11 +195,11 @@ All tasks for this increment: 8, of which DONE: 0.
 
 | Item | Count |
 |---|---|
-| Lines with an open data marker | 57 |
+| Lines with an open data marker | 60 |
 | Lines with an open decision marker | 25 |
-| Lines with any open marker | 74 |
+| Lines with any open marker | 77 |
 | Research questions in the R&D register | 51 |
-| Research questions with a written finding | 1 |
+| Research questions with a written finding | 2 |
 
 Files with the most open markers:
 
@@ -213,7 +213,7 @@ Files with the most open markers:
 | `connectors/website-builder.md` | 6 |
 | `platform/platform.md` | 4 |
 | `features/DC.md` | 3 |
+| `rnd/findings/licences.md` | 3 |
 | `connectors/connectors-backlog.md` | 2 |
-| `features/AS.md` | 2 |
 
 Each open marker should become a research question in the [R&D register](../rnd/README.md).
