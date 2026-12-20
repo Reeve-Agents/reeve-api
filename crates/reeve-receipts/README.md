@@ -38,9 +38,12 @@ Shared fixtures are in `docs/06-design/rnd/fixtures/`: `canonical-vectors.json` 
 
 `PiiScanner` looks at every string of a body or a stored entry for known real names, emails, phone numbers, 16-digit ID numbers and card-shaped numbers. `append_checked` and `write_ahead_checked` refuse a body with a finding, so nothing is stored and nothing is sent. A finding names the field and the kind, never the text. Names are found only when the scanner is given them; numbers and emails are found by shape (the same shapes as `packages/meko/src/pseudonym.ts`). `tests/privacy.rs` plants 10 strings and expects 10 of 10 caught (T-VF-850).
 
+## INC-1 scenario
+
+`run_scenario` (`src/scenario.rs`) writes one "send invoice reminders" run for five invented customers: one sent, one skipped for quiet hours, one stopped by the amount check, one undone by the owner, one whose send fails. Invoices are only the example; bills, subscriptions or posts follow the same steps. Real names, phones and emails stay in the input and in the message handed to the mock sender. The ledger gets aliases (`K01`..), short codes and hashes, through the privacy gate and the write-ahead append. `tests/scenario.rs` checks that every step has a receipt, that the raw ledger text holds no real value, that a ledger failure at any of the 19 write points leaves no unrecorded send (T-VF-851), and writes `docs/06-design/rnd/fixtures/receipt-scenario-inc1.jsonl`, which `packages/receipts/test/rust-scenario.test.ts` verifies with the TypeScript ledger.
+
 ## Not done yet
 
-- T-VF-850: the INC-1 scenario run (the privacy-leak suite is done).
 - T-VF-851: the P2 pause card. The library returns the error; showing the card is left for the app increment.
 - T-VF-852: the 10-fixture Auditor parity suite (one 20-entry chain and the canonical vectors exist).
 - One writer per ledger file is assumed; there is no file lock.
