@@ -62,6 +62,10 @@ export interface AppDeps {
 }
 
 const CHALLENGE_TTL_MS = 5 * 60_000;
+const SEND_CHECK_WORDING = {
+  en: { question: "Was this already sent?", already_sent: "Yes, it was sent", send_again: "No, send again" },
+  id: { question: "Apakah ini sudah terkirim?", already_sent: "Ya, sudah terkirim", send_again: "Belum, kirim lagi" },
+};
 
 /** The deliberate Builder defect for "inject a bug", one per pack. */
 const INJECTED_BUG = { "rent-collection": "ignore_tenure_grace", minimarket: "ignore_markdown_floor", generic: "ignore_never_rules" } as const;
@@ -718,22 +722,35 @@ export function createApp(rawDeps: AppDeps) {
 
   const schedulerCfg: SchedulerConfig = deps.scheduler ?? { enabled: false, daySeconds: 86_400, tickMs: 60_000, maxFailures: 3 };
   /** The operation as the studio sees it: the stored record plus where the scheduler's clock stands. */
+  // Expiry is swept on reads, owner decisions and scheduler ticks; an offline process cannot update storage.
+  const expireSendChecks = async (op: OperationRecord | GenericOperationRecord, nowMs = Date.now()) => {
+    const items = "held" in op ? op.held : op.exceptions;
+    let changed = false;
+    for (const item of items) {
+      if (item.kind !== "send_check" || item.status !== "open" || !item.sendCheck) continue;
+      const created = Date.parse(item.sendCheck.createdAt);
+      if (!Number.isFinite(created) || nowMs - created < 24 * 60 * 60 * 1000) continue;
+      item.status = "declined"; // Claim synchronously before awaiting storage.
+      ledger.append({ kind: "operation", at: new Date(nowMs).toISOString(), operation_id: op.id, rail: "held" in op ? "connectors" : op.rail, receipt_hash: op.receiptHash, event: "blocked", ref: "Unanswered send check expired" });
+      changed = true;
+    }
+    if (changed) { await ledger.durable(); store.save(); await store.durable(); }
+  };
   const withScheduler = (op: OperationRecord | GenericOperationRecord) => ({ ...op, scheduler: schedulerView(op as Scheduled<typeof op>, schedulerCfg, Date.now()) });
 
   app.get("/scheduler", (c) => c.json({ enabled: schedulerCfg.enabled, daySeconds: schedulerCfg.daySeconds, tickMs: schedulerCfg.tickMs }));
 
-  app.get("/operations", (c) =>
-    c.json(
-      [...Object.values(store.data.operations), ...Object.values(store.data.genericOperations)]
-        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-        .slice(0, 20)
-        .map(withScheduler),
-    ),
-  );
+  app.get("/operations", async (c) => {
+    const ops = [...Object.values(store.data.operations), ...Object.values(store.data.genericOperations)].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 20);
+    try { for (const op of ops) await expireSendChecks(op); } catch (err) { return operationError(c, err); }
+    return c.json(ops.map(withScheduler));
+  });
 
-  app.get("/operations/:id", (c) => {
+  app.get("/operations/:id", async (c) => {
     const op = store.data.operations[c.req.param("id")] ?? store.data.genericOperations[c.req.param("id")];
-    return op ? c.json(withScheduler(op)) : c.json({ error: "not found" }, 404);
+    if (!op) return c.json({ error: "not found" }, 404);
+    try { await expireSendChecks(op); } catch (err) { return operationError(c, err); }
+    return c.json(withScheduler(op));
   });
 
   // The owner says they sent a prepared WhatsApp message from their own phone. Reeve cannot see WhatsApp, so this is the
@@ -1157,6 +1174,67 @@ export function createApp(rawDeps: AppDeps) {
     }
   });
 
+  // The owner approves the selected answer and the exact preserved action with a passkey.
+  const sendCheckTarget = (operationId: string, itemId: string) => {
+    const generic = store.data.genericOperations[operationId];
+    const held = generic?.held.find((h) => h.id === itemId && h.kind === "send_check");
+    if (generic && held) return { item: held, resolve: (choice: "already_sent" | "send_again") => genericOperatorFor(generic).resolveSendCheck(itemId, choice, true) };
+    const operation = store.data.operations[operationId];
+    const exception = operation?.exceptions.find((ex) => ex.id === itemId && ex.kind === "send_check");
+    if (operation && exception) return { item: exception, resolve: (choice: "already_sent" | "send_again") => operatorFor(operation).resolveSendCheck(itemId, choice, true) };
+    return null;
+  };
+  const sendCheckBinding = (operationId: string, itemId: string, item: { status: string; sendCheck?: unknown }, choice: string) =>
+    createHash("sha256").update(JSON.stringify({ operationId, itemId, item, choice })).digest("hex");
+
+  app.get("/operations/:id/send-check/:itemId", async (c) => {
+    const operationId = c.req.param("id"), itemId = c.req.param("itemId");
+    const target = sendCheckTarget(operationId, itemId);
+    if (!target) return c.json({ error: "not found" }, 404);
+    const current = store.data.genericOperations[operationId] ?? store.data.operations[operationId];
+    try { if (current) await expireSendChecks(current); } catch (err) { return operationError(c, err); }
+    return c.json({ status: target.item.status, wording: SEND_CHECK_WORDING });
+  });
+
+  app.post("/operations/:id/send-check/:itemId/options", async (c) => {
+    const operationId = c.req.param("id"), itemId = c.req.param("itemId");
+    const target = sendCheckTarget(operationId, itemId);
+    const { choice } = await c.req.json<{ choice?: string }>().catch(() => ({ choice: undefined }));
+    if (!target) return c.json({ error: "not found" }, 404);
+    const current = store.data.genericOperations[operationId] ?? store.data.operations[operationId];
+    try { if (current) await expireSendChecks(current); } catch (err) { return operationError(c, err); }
+    if (target.item.status !== "open") return c.json({ error: "This question is no longer open" }, 409);
+    if (choice !== "already_sent" && choice !== "send_again") return c.json({ error: "Choose an answer" }, 400);
+    if (store.data.passkeys.length === 0) return c.json({ error: "Register the owner's passkey first" }, 409);
+    const binding = sendCheckBinding(operationId, itemId, target.item, choice);
+    const nonce = crypto.getRandomValues(new Uint8Array(16));
+    const challenge = createHash("sha256").update(binding).update(nonce).digest();
+    const options = await generateAuthenticationOptions({ rpID: deps.rp.id, challenge: new Uint8Array(challenge), userVerification: "required", allowCredentials: store.data.passkeys.map((p) => ({ id: p.id, transports: p.transports })) });
+    store.data.challenges.refunds[`send-check:${operationId}:${itemId}`] = { challenge: options.challenge, amount: 0, at: Date.now(), binding, choice };
+    store.save();
+    return c.json({ options, choice, wording: SEND_CHECK_WORDING });
+  });
+
+  app.post("/operations/:id/send-check/:itemId/verify", async (c) => {
+    const operationId = c.req.param("id"), itemId = c.req.param("itemId");
+    const key = `send-check:${operationId}:${itemId}`;
+    const target = sendCheckTarget(operationId, itemId);
+    const pending = store.data.challenges.refunds[key];
+    if (!target) return c.json({ error: "not found" }, 404);
+    if (!pending?.choice || !pending.binding || Date.now() - pending.at > CHALLENGE_TTL_MS || pending.binding !== sendCheckBinding(operationId, itemId, target.item, pending.choice)) return c.json({ error: "Approval expired or the action changed" }, 400);
+    const { response } = await c.req.json<{ response: Parameters<typeof verifyAuthenticationResponse>[0]["response"] }>();
+    const passkey = store.data.passkeys.find((p) => p.id === response.id);
+    if (!passkey) return c.json({ error: "unknown passkey" }, 400);
+    if (store.data.challenges.refunds[key] !== pending) return c.json({ error: "Approval already used" }, 409);
+    delete store.data.challenges.refunds[key]; // Consume before verification so parallel requests cannot reuse it.
+    store.save();
+    const result = await verifyAuthenticationResponse({ response, expectedChallenge: pending.challenge, expectedOrigin: deps.rp.origin, expectedRPID: deps.rp.id, credential: { id: passkey.id, publicKey: new Uint8Array(Buffer.from(passkey.publicKey, "base64url")), counter: passkey.counter, transports: passkey.transports }, requireUserVerification: true });
+    if (!result.verified) return c.json({ error: "passkey could not be verified" }, 400);
+    if (pending.binding !== sendCheckBinding(operationId, itemId, target.item, pending.choice)) return c.json({ error: "The action changed" }, 409);
+    passkey.counter = result.authenticationInfo.newCounter;
+    try { return c.json({ item: await target.resolve(pending.choice) }); } catch (err) { return operationError(c, err); }
+  });
+
   // Rail webhooks: verified with the rail's secret, matched to the operation that sent the bill.
   app.post("/webhooks/:rail", async (c) => {
     const id = c.req.param("rail");
@@ -1195,6 +1273,7 @@ export function createApp(rawDeps: AppDeps) {
   /** One pass over the operations as they are now (new ones are picked up on the next pass). Returns the ids advanced. */
   const schedulerTick = async (nowMs = Date.now()): Promise<string[]> => {
     const ops: Scheduled<OperationRecord | GenericOperationRecord>[] = [...Object.values(store.data.operations), ...Object.values(store.data.genericOperations)];
+    for (const op of ops) await expireSendChecks(op, nowMs);
     const results = await Promise.all(ops.map((op) => (inFlight.has(op.id) ? null : scheduleOne(op, nowMs))));
     return results.filter((id): id is string => !!id);
   };
@@ -1257,7 +1336,7 @@ export function createApp(rawDeps: AppDeps) {
     }
     return null;
   };
-  if (schedulerCfg.enabled) setInterval(() => void schedulerTick(), schedulerCfg.tickMs).unref();
+  if (schedulerCfg.enabled) setInterval(() => { void schedulerTick().catch(() => console.error("Scheduler could not complete this pass.")); }, schedulerCfg.tickMs).unref();
 
   return Object.assign(app, { schedulerTick });
 }

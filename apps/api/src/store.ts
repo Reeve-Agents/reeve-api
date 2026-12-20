@@ -102,7 +102,7 @@ export interface StoreData {
     registration?: { challenge: string; at: number };
     approvals: Record<string, { challenge: string; receiptHash: string; runId: string; at: number }>;
     /** Keyed by `${operationId}:${exceptionId}`: the passkey challenge for one refund (or one held action). */
-    refunds: Record<string, { challenge: string; amount: number; at: number }>;
+    refunds: Record<string, { challenge: string; amount: number; at: number; binding?: string; choice?: "already_sent" | "send_again" }>;
   };
 }
 

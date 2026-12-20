@@ -43,6 +43,7 @@ function generic(e = env(), op = newGenericOperation({ id: "op_g", rulebookId: "
         throw new Error("process died");
       }
     },
+    durable: async () => undefined,
     savedState: async () => {
       e.order.push("stored");
       if (e.state.savedStateFails) throw new Error("store unavailable");
@@ -78,18 +79,36 @@ describe("replay: a send that may have gone out is not sent again (BL-019, gener
     // The uncertain send was not repeated; everything else went out once. Total sends equal a clean run.
     expect(sends(e.calls)).toHaveLength(total);
     expect(sends(e.calls).map(key)).toEqual(sends(clean.calls).map(key));
-    const asked = stored.held.filter((h) => (h.kind as string) === "send_check");
+    const asked = stored.held.filter((h) => h.kind === "send_check");
     expect(asked).toHaveLength(1);
-    expect(asked[0]!).toMatchObject({ status: "open", needsPasskey: false });
+    expect(asked[0]!).toMatchObject({ status: "open", needsPasskey: true });
     expect(asked[0]!.text).toContain(WAS_IT_SENT);
     const raised = (x: { entries: { event: string }[] }) => x.entries.filter((y) => y.event === "exception_raised").length;
     expect(raised(e)).toBe(raised(clean) + 1); // the approval requests of a clean run, plus the one question
 
     // Answering closes it as noted. Nothing is sent by the answer.
     const before = sends(e.calls).length;
-    const closed = await second.operator.decline(asked[0]!.id);
+    const closed = await second.operator.resolveSendCheck(asked[0]!.id, "already_sent", true);
     expect(closed.status).toBe("noted");
     expect(sends(e.calls)).toHaveLength(before);
+  });
+
+  it("uses the original saved call when replay produces different arguments", async () => {
+    const e = env();
+    e.state.crashOn = "message_sent,message_logged";
+    const { op, operator } = generic(e);
+    (operator as unknown as { allowed: Set<string> }).allowed.add("MESSAGE_TOOL");
+    const send = (operator as unknown as { send: (a: Record<string, unknown>, k: string) => Promise<void> }).send.bind(operator);
+    const action = { date: "2026-11-02", key: "sample", rule: "R1", tool: "MESSAGE_TOOL", connector: "mock", args: { text: "Original invoice reminder" } };
+    await expect(send(action, "original-key")).rejects.toThrow("process died");
+    const second = generic(e, structuredClone(op));
+    (second.operator as unknown as { allowed: Set<string> }).allowed.add("MESSAGE_TOOL");
+    const retry = (second.operator as unknown as { send: (a: Record<string, unknown>, k: string) => Promise<void> }).send.bind(second.operator);
+    await retry({ ...action, args: { text: "Changed reminder" } }, "original-key");
+    const held = second.op.held.find((h) => h.kind === "send_check")!;
+    expect(held.args).toEqual({ text: "Original invoice reminder" });
+    await second.operator.resolveSendCheck(held.id, "send_again", true);
+    expect(e.calls.map((call) => call.args)).toEqual([{ text: "Original invoice reminder" }, { text: "Original invoice reminder" }]);
   });
 
   it("the mark is stored after the receipt and before the call", async () => {
@@ -113,7 +132,7 @@ describe("replay: a send that may have gone out is not sent again (BL-019, gener
     e.state.savedStateFails = false;
     await operator.advance("2026-11-02");
     expect(sends(e.calls).length).toBeGreaterThan(0);
-    expect(op.held.filter((h) => (h.kind as string) === "send_check")).toEqual([]);
+    expect(op.held.filter((h) => h.kind === "send_check")).toEqual([]);
   });
 
   it("a receipt stored but no mark yet (the ledger failed first) replays as a normal send, no question", async () => {
@@ -125,7 +144,7 @@ describe("replay: a send that may have gone out is not sent again (BL-019, gener
     op.started = [...(probe.op.done ?? [])];
     await operator.advance("2026-11-02");
     expect(sends(e.calls).length).toBeGreaterThan(0);
-    expect(op.held.filter((h) => (h.kind as string) === "send_check")).toEqual([]);
+    expect(op.held.filter((h) => h.kind === "send_check")).toEqual([]);
   });
 
   it("the marks are cleared when the clock moves, so the next day is not mistaken for a replay", async () => {
@@ -136,7 +155,7 @@ describe("replay: a send that may have gone out is not sent again (BL-019, gener
     expect(op).not.toHaveProperty("done");
   });
 
-  it("a payment invoice is asked again with a stable idempotency key instead of being held", async () => {
+  it("an uncertain payment is held and retry uses the original idempotency key", async () => {
     const e = env();
     const op = newGenericOperation({ id: "op_p", rulebookId: "rb", receiptHash: "r", datasetId: "sample", startDate: "2026-11-02" });
     const { operator } = generic(e, op);
@@ -145,15 +164,19 @@ describe("replay: a send that may have gone out is not sent again (BL-019, gener
     (operator as unknown as { allowed: Set<string> }).allowed.add("MOCK_CREATE_INVOICE");
     const action = { date: "2026-11-02", key: "S01", rule: "R1", tool: "MOCK_CREATE_INVOICE", connector: "payments", args: { amount: "1000", customer_name: "X" } };
     await send(action, "R1:S01");
-    // The same action again after a crash that left the key in sending: sent again, no question.
+    // An uncertain payment is held. The approved retry uses the original key.
     (op as GenericOperation).sending = ["send:R1:S01"];
     (op as GenericOperation).done = [];
     await send(action, "R1:S01");
+    const held = op.held.find((h) => h.kind === "send_check")!;
+    expect(held).toBeDefined();
+    await operator.resolveSendCheck(held.id, "send_again", true);
+    await expect(operator.resolveSendCheck(held.id, "send_again", true)).rejects.toThrow();
     const calls = e.calls.filter((c) => c.tool === "MOCK_CREATE_INVOICE");
     expect(calls).toHaveLength(2);
     expect(calls[0]!.args.idempotency_key).toBe(calls[1]!.args.idempotency_key);
     expect(String(calls[0]!.args.idempotency_key)).toHaveLength(40);
-    expect(op.held.filter((h) => (h.kind as string) === "send_check")).toEqual([]);
+    expect(held.status).toBe("noted");
   });
 });
 
@@ -219,6 +242,7 @@ describe("replay: rent bills and reminders (any run that sends invoices or messa
           throw new Error("process died");
         }
       },
+      durable: async () => undefined,
       savedState: async () => {
         e.order.push("stored");
       },
@@ -250,12 +274,12 @@ describe("replay: rent bills and reminders (any run that sends invoices or messa
     // Same number of messages as a clean run, the one that may have gone out is not repeated.
     expect(first.sent.length + second.sent.length).toBe(clean.sent.length);
     expect(new Set(stored.invoices.map((i) => i.key)).size).toBe(stored.invoices.length);
-    const asked = stored.exceptions.filter((x) => (x.kind as string) === "send_check");
+    const asked = stored.exceptions.filter((x) => x.kind === "send_check");
     expect(asked).toHaveLength(1);
     expect(asked[0]!.text).toContain(WAS_IT_SENT);
     expect(asked[0]!.status).toBe("open");
 
-    const closed = second.operator.keepCredit(asked[0]!.id);
+    const closed = await second.operator.resolveSendCheck(asked[0]!.id, "already_sent", true);
     expect(closed.status).toBe("noted");
     expect(first.sent.length + second.sent.length).toBe(clean.sent.length);
     await expect(second.operator.refund(asked[0]!.id, true)).rejects.toThrow();
