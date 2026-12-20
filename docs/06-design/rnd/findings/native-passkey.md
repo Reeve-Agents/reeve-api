@@ -1,6 +1,6 @@
 # RQ-044: Passkey sign-in and exact-version approval across shells (T-RD-012)
 
-Measured on 2026-12-20 on a MacBook Pro (Apple M5, 16 GB RAM, macOS, `aarch64-apple-darwin`) using Chrome `155.0.8059.40` with a CDP virtual CTAP2 authenticator on a `localhost` test account only. Status: **partial (laptop and web done; mobile pending)** because phone runs were postponed by Hans on 2026-12-20. Spike code reuses `spikes/t-rd-003-dioxus/` and `spikes/t-rd-004-tauri/`.
+Measured on 2026-12-20 on a MacBook Pro (Apple M5, 16 GB RAM, macOS, `aarch64-apple-darwin`) using Chrome `155.0.8059.40` with a CDP virtual CTAP2 authenticator on a `localhost` test account only. Status: **partial (laptop and web done; mobile pending)** because the phone refused the test install on 2026-12-21 (see `dioxus-spike.md`, Phone run). Spike code reuses `spikes/t-rd-003-dioxus/` and `spikes/t-rd-004-tauri/`.
 
 ## Desktop routes evaluated on macOS
 
@@ -15,11 +15,11 @@ Measured on 2026-12-20 on a MacBook Pro (Apple M5, 16 GB RAM, macOS, `aarch64-ap
 | Dioxus 0.7.10 | Web (Chrome 155 WASM) | Direct `http://localhost:4184` | Pass | Pass (`200 OK`, `4d3c8b1508f8`) | Pass (`403` on 1-byte change, sig flip, replay) | CDP virtual CTAP2 |
 | Dioxus 0.7.10 | macOS desktop (`.app`) | Direct `dioxus://index.html` | Fail (`NotAllowedError`) | Fail | n/a | Custom scheme, 0 entitlements |
 | Dioxus 0.7.10 | macOS desktop (`.app`) | System browser handoff (`localhost:4184`) | Pass | Pass (`200 OK`, `4d3c8b1508f8`) | Pass (`403`, desktop UI shows `Refused`) | Verified via macOS AX + CDP |
-| Dioxus 0.7.10 | Mobile (Android / iOS) | [AWAITING DATA: phone run postponed by Hans 2026-12-20] | [AWAITING DATA: phone run postponed by Hans 2026-12-20] | [AWAITING DATA: phone run postponed by Hans 2026-12-20] | [AWAITING DATA: phone run postponed by Hans 2026-12-20] | Phone tests postponed |
+| Dioxus 0.7.10 | Mobile (Android / iOS) | [AWAITING HANS: phone refused the test install, see Phone run below] | [AWAITING HANS: phone refused the test install, see Phone run below] | [AWAITING HANS: phone refused the test install, see Phone run below] | [AWAITING HANS: phone refused the test install, see Phone run below] | Needs the test install on the phone and a real fingerprint or screen lock (Hans) |
 | Tauri 2.13.1 | Web (Chrome 155) | Direct `http://localhost:4183` | Pass | Pass (`200 OK`, `4d3c8b1508f8`) | Pass (`403` on 1-byte change, sig flip, replay) | CDP virtual CTAP2 |
 | Tauri 2.13.1 | macOS desktop (`.app`) | Direct `tauri://localhost` | Fail (`NotAllowedError`) | Fail | n/a | Custom scheme, 0 entitlements |
 | Tauri 2.13.1 | macOS desktop (`.app`) | System browser handoff (`localhost:<port>`) | Pass | Pass (`200 OK`, `4d3c8b1508f8`) | Pass (`403`, desktop UI shows `Refused`) | Embedded `axum` + macOS AX + CDP |
-| Tauri 2.13.1 | Mobile (Android / iOS) | [AWAITING DATA: phone run postponed by Hans 2026-12-20] | [AWAITING DATA: phone run postponed by Hans 2026-12-20] | [AWAITING DATA: phone run postponed by Hans 2026-12-20] | [AWAITING DATA: phone run postponed by Hans 2026-12-20] | Phone tests postponed |
+| Tauri 2.13.1 | Mobile (Android / iOS) | [AWAITING HANS: phone refused the test install, see Phone run below] | [AWAITING HANS: phone refused the test install, see Phone run below] | [AWAITING HANS: phone refused the test install, see Phone run below] | [AWAITING HANS: phone refused the test install, see Phone run below] | Needs the test install on the phone and a real fingerprint or screen lock (Hans) |
 
 ## Exact-version binding and refusal checks
 
