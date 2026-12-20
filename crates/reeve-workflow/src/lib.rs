@@ -5,3 +5,4 @@ pub mod recipe;
 pub mod triggers;
 
 pub mod checkpoint;
+pub mod checkpoint_file;

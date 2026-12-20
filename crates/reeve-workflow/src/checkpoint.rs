@@ -4,7 +4,7 @@
 //! An interrupted action is held for review, because its external outcome is unknown.
 
 /// Persisted state for one action within a run.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum State {
     Ready,
     Started,
@@ -49,4 +49,25 @@ pub fn reserve<S: Checkpoints>(store: &mut S, run: &str, action: &str) -> Result
 /// Record a confirmed completion; the caller must stop if this cannot be saved.
 pub fn complete<S: Checkpoints>(store: &mut S, run: &str, action: &str) -> Result<bool, S::Error> {
     store.compare_and_set(run, action, State::Started, State::Completed)
+}
+
+/// Execute only after a successful reservation; uncertainty is held on restart.
+pub fn run_once<S: Checkpoints>(
+    store: &mut S,
+    run: &str,
+    action: &str,
+    execute: impl FnOnce() -> bool,
+) -> Result<Next, S::Error> {
+    let state = store.load(run, action)?;
+    if state != State::Ready {
+        return Ok(next(state));
+    }
+    if !reserve(store, run, action)? {
+        return store.load(run, action).map(next);
+    }
+    if execute() && complete(store, run, action)? {
+        Ok(Next::Continue)
+    } else {
+        Ok(Next::HoldForReview)
+    }
 }
