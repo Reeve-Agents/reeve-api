@@ -1,0 +1,11 @@
+[package]
+name = "rd056-wasm-isolation"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[dependencies]
+wasmtime = { version = "=36.0.2", default-features = false, features = ["cranelift", "runtime", "std", "wat"] }
+reeve-receipts = { path = "../../crates/reeve-receipts" }
