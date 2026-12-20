@@ -93,6 +93,7 @@ fn bodies() -> Vec<Body> {
             position: None,
         },
         Body::Approval {
+            settlement_key: None,
             at: at(1),
             rulebook_id: "rent-reminders".into(),
             receipt_hash: hash(0),

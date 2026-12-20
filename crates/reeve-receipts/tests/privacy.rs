@@ -89,6 +89,7 @@ fn planted() -> Vec<(&'static str, Body)> {
         (
             "national ID number",
             Body::Approval {
+                settlement_key: None,
                 at: "2026-12-01T09:00:00.000Z".into(),
                 rulebook_id: "3171000000000001".into(),
                 receipt_hash: sha256_hex(b"planted"),
