@@ -77,7 +77,7 @@ flowchart LR
 | RQ-024 | Which Indonesian providers offer QRIS and bank transfer in test mode, and at what fees for a one-person business? | F-CN-05, reeve-payments | desk research | T-RD-034 | [Payment rails finding](findings/payment-rails.md): Midtrans, DOKU Personal, Duitku, iPaymu, and Mayar Starter all keep Rp0/month and accept individual KTP accounts (Rp0/mo; 0.7% QRIS; Rp 3,000-4,500 VA except DOKU/Duitku BCA VA); Xendit blocks individuals and PT Perorangan | `06-design/connectors/README.md` |
 | RQ-025 | Do we add Midtrans as a second Indonesian payment rail, or stay with Xendit? | F-CN-05 | decision for Hans | T-RD-035 |  | `06-design/connectors/README.md` |
 | RQ-026 | Is Stripe usable for owners in Indonesia, and what are the fees for Stripe, Gumroad and a payment link? | F-CN-05, F-CN-06, F-CN-08 | desk research | T-RD-036 | [Payment rails finding](findings/payment-rails.md): Stripe is invite-only preview in Indonesia (IDR-only, no cross-border, IDR fees not public); Paddle (5% + $0.50, $0/mo) and Gumroad (10% + $0.50 + processing, $0/mo) are open for global payouts to Indonesia; Midtrans, DOKU, and Mayar offer Rp0/mo IDR payment links; Lemon Squeezy is closed and shuts down 2027-03-31 | `06-design/connectors/README.md`<br>`06-design/connectors/website-builder.md` |
-| RQ-027 | What do bank statement providers charge for read-only access? | F-PL-06, BP-6 | desk research | T-RD-037 |  | `06-design/features/PL.md` |
+| RQ-027 | What do bank statement providers charge for read-only access? | F-PL-06, BP-6 | desk research | T-RD-037 | [Finding](findings/bank-statements.md) | `06-design/features/PL.md` |
 
 ## Data
 
@@ -95,7 +95,7 @@ flowchart LR
 | RQ-032 | What do rupiah and minutes cost for each decision message the owner answers? | F-UX-01 to F-UX-09, F-DC-01 | prototype | T-RD-042 |  | `06-design/features/UX.md` |
 | RQ-033 | When an owner does not answer a decision message, when does Reeve fall back to the safe default? | F-UX-01 to F-UX-09, F-DC-01 | decision for Hans | T-RD-043 |  | `06-design/features/UX.md` |
 | RQ-034 | Can a first-time owner set up a useful workflow in under 15 minutes, and how long do their tasks take today? | F-UX-09, F-DP-12, BP-9.3 | prototype | T-RD-044 |  | `06-design/processes/L1-09-plan-and-improve-the-business.md`<br>`06-design/vision-and-mission.md` |
-| RQ-050 | Which transcription provider can turn a voice note into text, with Indonesian support, at Rp0? | later than INC-1, BP-11.1.1.1 | desk research | T-RD-054 |  | `06-design/delivery/INC-1a-backlog.md` |
+| RQ-050 | Which transcription provider can turn a voice note into text, with Indonesian support, at Rp0? | later than INC-1, BP-11.1.1.1 | desk research | T-RD-054 | [Finding](findings/voice-notes.md) | `06-design/delivery/INC-1a-backlog.md` |
 | RQ-051 | Which owner brand-kit fields change the wording of a message, and where do they attach? | later than INC-1, BP-12.3.1.2, F-AS-05, BR-012 | desk research | T-RD-055 |  | `06-design/delivery/INC-1a-backlog.md` |
 
 ## Legal
@@ -113,7 +113,7 @@ flowchart LR
 |---|---|---|---|---|---|---|
 | RQ-039 | Which departments open first after reminders, and in what order? | ADR-0004, INC-2 onward | decision for Hans | T-RD-049 |  | `02-architecture/decisions/ADR-0004-agent-departments.md`<br>`06-design/engine/agent-chain.md` |
 | RQ-040 | What is each department's spending limit for model calls, within the Rp0 rule? | ADR-0004, F-AG-08 | decision for Hans | T-RD-050 |  | `02-architecture/decisions/ADR-0004-agent-departments.md` |
-| RQ-041 | What do app store accounts, update signing and device testing cost, and is a Rp0 route possible? | F-PL-08, T-PL-702, INC-1 release later | desk research | T-RD-051 |  | `02-architecture/decisions/ADR-0006-rust-foundation.md`<br>`06-design/features/PL.md`<br>`06-design/platform/platform.md` |
+| RQ-041 | What do app store accounts, update signing and device testing cost, and is a Rp0 route possible? | F-PL-08, T-PL-702, INC-1 release later | desk research | T-RD-051 | [Finding](findings/distribution-costs.md) | `02-architecture/decisions/ADR-0006-rust-foundation.md`<br>`06-design/features/PL.md`<br>`06-design/platform/platform.md` |
 | RQ-042 | How many real runs and days must a template have before it shows a use count? | F-TP-04, T-TP-007 | decision for Hans | T-RD-052 |  | `06-design/features/TP-backlog.md`<br>`06-design/features/TP.md` |
 | RQ-047 | Does the rent reminder use a number-of-days field (three days before due) next to BR-005, and what minimal pause switch comes with it? | INC-1, BP-13.1.2, F-WF-03, F-CT-04, BR-005 (blocks) | decision for Hans | T-RD-015 | Answered 2026-12-20 (D-15, Hans): yes, a days-before-due field, 3 by default and changeable by the owner, for every due-date reminder (not only rent); pause switch contract stays in the INC-1b backlog | `06-design/delivery/INC-1b-backlog.md` |
 | RQ-048 | Does one passkey approval of the recipe let reminders enter the 10 minute undo list, or must the owner approve each of the first 20 runs (BR-001)? | INC-1, BP-13.2.1, F-CT-01, F-CT-03, BR-001 (blocks) | decision for Hans | T-RD-016 | Answered 2026-12-20 (D-16, Hans): the owner approves each of the first 20 runs of every new reminder or message class | `06-design/delivery/INC-1b-backlog.md` |
