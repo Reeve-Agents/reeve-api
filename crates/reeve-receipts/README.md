@@ -15,7 +15,12 @@ The receipt ledger in Rust (T-VF-851, T-VF-852). A library, no UI framework. The
 
 ```
 cargo test --workspace --locked
+npx vitest run packages/receipts/test/rust-parity.test.ts
 ```
+
+Shared fixtures are in `docs/06-design/rnd/fixtures/`: `canonical-vectors.json` (made with the TypeScript code) and
+`receipt-chain-20.jsonl` (made by Rust, synthetic data only). To rewrite the chain after a deliberate change:
+`REEVE_UPDATE_FIXTURES=1 cargo test -p reeve-receipts --test parity`.
 
 ## Where the TypeScript rules were open to reading
 
