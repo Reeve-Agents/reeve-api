@@ -15,3 +15,9 @@ The follow-up adds Wasmtime WASI preview 1, with one fresh temporary directory p
 Important limits: this does not yet prove a parent canary, an existing host file read, socket attempts, or the complete allowed host-function path under WASI. A WASI call may return an error to the guest without trapping, and this experiment does not record such an error as a block receipt. The error-return tests therefore do not satisfy the requested receipt requirement. It does not harden the host process against runtime or compiler flaws. T-RD-056 and T-PL-800 remain TODO.
 
 On an Apple M5, a release build of `spikes/rd056/examples/timing.rs` made 20 new engines, compiled and instantiated a tiny no-op guest, with fresh WASI context and temp directory each time. Median was 354 microseconds within one already running process; this is not process cold start. `/usr/bin/time -l` reported 12,779,520 bytes peak RSS for the whole benchmark process. Results are one run, not a device baseline. Linux, Windows and Android remain [AWAITING DATA: tests and measurements].
+
+## Follow-up: reported errors only
+
+Additional synthetic tests confirm an existing outside file cannot be opened by absolute path, a parent canary is absent from the guest environment, and an unavailable socket creation import fails instantiation. A declared synthetic host function succeeds after an admission receipt. A guest that returns its WASI error causes a durable failure receipt that survives reopening.
+
+A guest controls its return value and may suppress an error. The wrapper does not observe every WASI denial and must not be used as an audit boundary. The existing FileStore assumes one writer. Independent host-side WASI interception, per-call receipts and a separate allowed-capability-use receipt remain open. T-RD-056 and T-PL-800 remain TODO. No production isolation is claimed.
