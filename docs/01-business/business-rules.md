@@ -142,7 +142,7 @@ Rules BR-022 to BR-030 describe departments that already exist as code in reeve-
 - **Example:** The public traces page has a "Cek" button that recomputes the hashes.
 - **Exception:** none.
 - **Code:** `packages/receipts/src/index.ts`, `packages/meko/src/verify.ts:57`.
-- **Tests:** `packages/crew/test/rapor-anchor.test.ts`, `packages/meko/test/trace.test.ts`, `packages/receipts/test/receipts.test.ts`
+- **Tests:** `packages/crew/test/rapor-anchor.test.ts`, `packages/meko/test/trace.test.ts`, `packages/receipts/test/receipts.test.ts`, `packages/meko/test/public-decision-count.test.ts`
 - **Decided:** Hans, before 2026-12-18 (recorded 2026-12-18).
 
 ### BR-017: Share links are revocable and stored only as a hash
