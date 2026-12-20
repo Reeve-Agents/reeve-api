@@ -1,0 +1,75 @@
+# Control features (CT)
+
+Detail for the features declared in [the catalogue](README.md). Tasks: [CT-backlog.md](CT-backlog.md). Sequences: `sequence/CT.md`. Engine design: `../engine/logic-flow.md`.
+
+Examples are invented. Decision messages follow the P2 format in [principles](../principles.md#p2-one-decision-at-a-time-with-a-recommendation).
+
+## F-CT-01 Passkey approval of an exact version
+
+- **Who:** Owner approves; Runtime refuses anything that was not approved (BR-026).
+- **Trigger:** a new or changed workflow version that passed the Auditor.
+- **Outcome:** the owner sees a plain summary of exactly this version and approves with a passkey; the approval is tied to the hash of that version and runs only as approved (BR-027).
+- **Data touched:** reads D1; writes D6 (passkey use) and D4 (approval receipt).
+- **Failure cases:** version changed after the summary was shown (approval refused, new summary), passkey missing (set up first), approval expired (asked again).
+- **Decision messages:** "Start this workflow? It reminds tenants on day 3 and asks you before any fee." Options: approve with passkey, change something, not now, explain first. Recommend approve if the checker passed; default: nothing starts; undo: pause or roll back to the previous version.
+- **Today:** built (`apps/api/src/app.ts:561`, `:582`). Sequence SEQ-CT-01.
+
+## F-CT-02 Autonomy ladder per action class
+
+- **Who:** Owner and code. Trust is earned per action class (BR-001); an override or undo drops the class one level (BR-002).
+- **Trigger:** every action; a clean run count; an owner override.
+- **Outcome:** each class (for example "send reminder", "refund") sits at ask, ask if unusual, auto with digest, or auto; the owner moves it only through a decision message.
+- **Data touched:** D5 and D4.
+- **Failure cases:** unknown action class (starts at ask), count corrupted (class drops to ask).
+- **Decision messages:** "Reminders went out clean 20 times. Let Reeve send them without asking?" Options: yes with a daily digest, yes fully automatic, keep asking, explain first. Recommend digest; default keep asking; undo: drop one level at any time.
+- **Today:** built (`packages/crew/src/ladder.ts:8`, `:41`); clean-run threshold is `[AWAITING DECISION: clean runs needed before a class rises]`. Sequence SEQ-CT-02.
+
+## F-CT-03 Outbox with an undo window
+
+- **Who:** Runtime stages; Owner may undo; Connector sends after the window.
+- **Trigger:** an action at an auto level.
+- **Outcome:** the action waits 10 minutes (BR-003) in the outbox with a visible undo; undo costs the class one level; after the window it runs and cannot be recalled.
+- **Data touched:** D5, D4.
+- **Failure cases:** undo after the window (refused with a plain reason, `packages/crew/src/outbox.ts:41`), action with no undo possible (never auto; always asks first).
+- **Decision messages:** "Reminder to tenant 3 goes out in 10 minutes. Undo?" Options: let it go, undo, explain first. Recommend let it go; default let it go; undo for 10 minutes only.
+- **Today:** built (`packages/crew/src/ladder.ts:31`, `packages/crew/src/outbox.ts:60`). Sequence SEQ-CT-03.
+
+## F-CT-04 Global pause button
+
+- **Who:** Owner presses; Runtime obeys (BR-022). Who else may press is `[AWAITING DECISION: who may press global pause]`.
+- **Trigger:** the owner presses pause, or a chain break or spending alarm presses it.
+- **Outcome:** zero sends and zero connector calls while paused; every skipped action is recorded; resume is one tap plus a catch-up question.
+- **Data touched:** D5 (switch), D4.
+- **Failure cases:** a run already in flight (stops at the next step boundary), switch store unreachable (everything stops, the safe side).
+- **Decision messages:** on resume: "Paused for 2 hours. 3 reminders were skipped. Send them now?" Recommend send only still-valid ones; default skip; undo: none needed.
+- **Today:** planned; the department pause-all exists in reeve-core, apps have only a per-operation pause (`apps/api/src/scheduler.ts:18`). Sequence SEQ-CT-04.
+
+## F-CT-05 Spend limits and cost meter
+
+- **Who:** Owner sets limits in rupiah; code checks before each paid call (BR-020, BR-023).
+- **Trigger:** any model call, connector call with a price, or payment test.
+- **Outcome:** a visible meter ("Rp80.000 of Rp100.000 this month"); a call over the limit is refused before it happens; code steps cost Rp0.
+- **Data touched:** D7.
+- **Failure cases:** price unknown (refused), meter store down (paid calls refused), limit lowered below current spend (blocks new calls only).
+- **Decision messages:** "You reached 80% of the monthly AI limit. Raise it?" Options: keep, raise by Rp50.000, pause AI drafts, explain first. Recommend keep; default keep; undo: change back.
+- **Today:** partial (usage store `apps/api/src/store.ts:98`; cost gate in reeve-core `src/departments/cost-gate.ts:33`). Sequence SEQ-CT-05.
+
+## F-CT-06 Staff roles and permissions
+
+- **Who:** Owner assigns; Staff act inside their role.
+- **Trigger:** adding a person, or a person trying an action.
+- **Outcome:** four roles (owner, manager, staff, viewer) over 10 actions; a staff member can answer a question for the owner only if the owner allowed that role; refusals say who can do it.
+- **Data touched:** D6.
+- **Failure cases:** role removed mid-request (refused), a staff approval needing a passkey (only owner passkeys count).
+- **Decision messages:** "Give Dewi permission to approve reminders? She can't change fees." Recommend yes for reminders only; default no; undo: remove the role.
+- **Today:** planned (`apps/api/src/accounts.ts:15` has accounts only). Sequence SEQ-CT-06.
+
+## F-CT-07 Held actions inbox
+
+- **Who:** Owner reviews; Runtime holds.
+- **Trigger:** an action that needs the owner and was not answered (DECISION #3).
+- **Outcome:** a short list, one decision at a time, each with a recommendation and a deadline; at the deadline the stated default applies (for money and messages: do nothing).
+- **Data touched:** D5, D4.
+- **Failure cases:** deadline passes (default applied and recorded), item changed after it was held (the old approval is refused), too many items (batch by class, never auto-approve).
+- **Decision messages:** "Fee of Rp50.000 for tenant 3 is on hold. Approve?" Options: approve with passkey, decline, ask me tomorrow, explain first. Recommend decline until the tenant confirms; default decline at 24 hours; undo: re-open within the window.
+- **Today:** partial (`apps/api/src/app.ts:1095`, `:1107`, `:1126`); deadline default is DECISION #3. Sequence SEQ-CT-07.
