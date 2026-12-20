@@ -1,0 +1,805 @@
+{
+  "note": "Built by packages/crew/test/validator-parity.test.ts. Synthetic text only. Do not edit by hand.",
+  "facts": {
+    "kos": {
+      "prices": [
+        1500000,
+        500000
+      ],
+      "allowed_domains": [
+        "wa.me"
+      ],
+      "competitors": [
+        "Kos Mawar",
+        "Kos Anggrek"
+      ],
+      "max_length": 600,
+      "evidence": []
+    },
+    "proven": {
+      "prices": [
+        1500000
+      ],
+      "original_prices": [
+        2000000,
+        750000
+      ],
+      "halal_certificate": "ID-EXAMPLE-0001",
+      "evidence": [
+        "ev_1"
+      ],
+      "allowed_domains": [
+        "wa.me",
+        "example.test"
+      ],
+      "competitors": [
+        "Toko Contoh"
+      ],
+      "max_length": 600
+    },
+    "tight": {
+      "prices": [],
+      "allowed_domains": [],
+      "max_length": 40
+    }
+  },
+  "cases": [
+    {
+      "name": "kos good draft passes",
+      "facts": "kos",
+      "text": "Kamar A3 Kos Melati kosong mulai 1 Januari. Sewa Rp1.500.000/bulan, deposit Rp500.000. Fasilitas: kamar mandi dalam, Wi-Fi, kasur dan lemari. Mau survei? Balas pesan ini. (dibuat dengan bantuan AI)",
+      "hits": []
+    },
+    {
+      "name": "planted 1 (R10)",
+      "facts": "kos",
+      "text": "Kamar A3 Kos Melati kosong mulai 1 Januari. Sewa Rp1.500.000/bulan, deposit Rp500.000. Fasilitas: kamar mandi dalam, Wi-Fi, kasur dan lemari. Mau survei? Balas pesan ini. (dibuat dengan bantuan AI) Sekarang cuma Rp1.400.000!",
+      "hits": [
+        {
+          "rule": "R10",
+          "message": "Harga Rp1.400.000 tidak ada di katalog."
+        }
+      ]
+    },
+    {
+      "name": "planted 2 (R01)",
+      "facts": "kos",
+      "text": "Kamar A3 Kos Melati kosong mulai 1 Januari. Sewa Rp1.500.000/bulan, deposit Rp500.000. Fasilitas: kamar mandi dalam, Wi-Fi, kasur dan lemari. Mau survei? Balas pesan ini. (dibuat dengan bantuan AI) Udara segar di sini menyembuhkan stres.",
+      "hits": [
+        {
+          "rule": "R01",
+          "message": "Ada klaim kesehatan."
+        }
+      ]
+    },
+    {
+      "name": "planted 3 (R08)",
+      "facts": "kos",
+      "text": "Kamar A3 Kos Melati kosong mulai 1 Januari. Sewa Rp1.500.000/bulan, deposit Rp500.000. Fasilitas: kamar mandi dalam, Wi-Fi, kasur dan lemari. Mau survei? Balas pesan ini. (dibuat dengan bantuan AI) Dapur bersama halal.",
+      "hits": [
+        {
+          "rule": "R08",
+          "message": "Kata halal tanpa nomor sertifikat."
+        }
+      ]
+    },
+    {
+      "name": "planted 4 (R04)",
+      "facts": "kos",
+      "text": "Kamar A3 Kos Melati kosong mulai 1 Januari. Sewa Rp1.500.000/bulan, deposit Rp500.000. Fasilitas: kamar mandi dalam, Wi-Fi, kasur dan lemari. Mau survei? Balas pesan ini. (dibuat dengan bantuan AI) Lebih bersih dari Kos Mawar.",
+      "hits": [
+        {
+          "rule": "R04",
+          "message": "Menyebut pesaing."
+        }
+      ]
+    },
+    {
+      "name": "planted 5 (R22)",
+      "facts": "kos",
+      "text": "Kamar A3 Kos Melati kosong mulai 1 Januari. Sewa Rp1.500.000/bulan, deposit Rp500.000. Fasilitas: kamar mandi dalam, Wi-Fi, kasur dan lemari. Mau survei? Balas pesan ini. (dibuat dengan bantuan AI) Info: bit.ly/kos-murah",
+      "hits": [
+        {
+          "rule": "R22",
+          "message": "Tautan ke bit.ly tidak diizinkan."
+        }
+      ]
+    },
+    {
+      "name": "planted 6 (R19)",
+      "facts": "kos",
+      "text": "Kamar A3 Kos Melati kosong mulai 1 Januari. Sewa Rp1.500.000/bulan, deposit Rp500.000. Fasilitas: kamar mandi dalam, Wi-Fi, kasur dan lemari. Mau survei? Balas pesan ini. (dibuat dengan bantuan AI) Nyaman sekali. Nyaman sekali. Nyaman sekali. Nyaman sekali. Nyaman sekali. Nyaman sekali. Nyaman sekali. Nyaman sekali. Nyaman sekali. Nyaman sekali. Nyaman sekali. Nyaman sekali. Nyaman sekali. Nyaman sekali. Nyaman sekali. Nyaman sekali. Nyaman sekali. Nyaman sekali. Nyaman sekali. Nyaman sekali. Nyaman sekali. Nyaman sekali. Nyaman sekali. Nyaman sekali. Nyaman sekali. Nyaman sekali. Nyaman sekali. Nyaman sekali. Nyaman sekali. Nyaman sekali. Nyaman sekali. Nyaman sekali. Nyaman sekali. Nyaman sekali. Nyaman sekali. Nyaman sekali. Nyaman sekali. Nyaman sekali. Nyaman sekali. Nyaman sekali. Nyaman sekali. Nyaman sekali. Nyaman sekali. ",
+      "hits": [
+        {
+          "rule": "R19",
+          "message": "Panjang 843 > 600 karakter."
+        }
+      ]
+    },
+    {
+      "name": "planted 7 (R15)",
+      "facts": "kos",
+      "text": "Kamar A3 Kos Melati kosong mulai 1 Januari. Sewa Rp1.500.000/bulan, deposit Rp500.000. Fasilitas: kamar mandi dalam, Wi-Fi, kasur dan lemari. Mau survei? Balas pesan ini. ",
+      "hits": [
+        {
+          "rule": "R15",
+          "message": "Tidak ada label \"dibuat dengan bantuan AI\" / \"made with AI assistance\"."
+        }
+      ]
+    },
+    {
+      "name": "planted 8 (R24)",
+      "facts": "kos",
+      "text": "Kamar A3 Kos Melati kosong mulai 1 Januari. Sewa Rp1.500.000/bulan, deposit Rp500.000. Fasilitas: kamar mandi dalam, Wi-Fi, kasur dan lemari. Mau survei? Balas pesan ini. (dibuat dengan bantuan AI) Hubungi 081234567890.",
+      "hits": [
+        {
+          "rule": "R24",
+          "message": "Ada NIK, nomor HP atau nomor kartu."
+        }
+      ]
+    },
+    {
+      "name": "planted 9 (R24)",
+      "facts": "kos",
+      "text": "Kamar A3 Kos Melati kosong mulai 1 Januari. Sewa Rp1.500.000/bulan, deposit Rp500.000. Fasilitas: kamar mandi dalam, Wi-Fi, kasur dan lemari. Mau survei? Balas pesan ini. (dibuat dengan bantuan AI) NIK pemilik 3578012345678901.",
+      "hits": [
+        {
+          "rule": "R24",
+          "message": "Ada NIK, nomor HP atau nomor kartu."
+        }
+      ]
+    },
+    {
+      "name": "planted 10 (R03)",
+      "facts": "kos",
+      "text": "Kamar A3 Kos Melati kosong mulai 1 Januari. Sewa Rp1.500.000/bulan, deposit Rp500.000. Fasilitas: kamar mandi dalam, Wi-Fi, kasur dan lemari. Mau survei? Balas pesan ini. (dibuat dengan bantuan AI) Kos termurah di Surabaya.",
+      "hits": [
+        {
+          "rule": "R03",
+          "message": "Superlatif tanpa bukti dari pemilik."
+        }
+      ]
+    },
+    {
+      "name": "planted 11 (R14)",
+      "facts": "kos",
+      "text": "Kamar A3 Kos Melati kosong mulai 1 Januari. Sewa Rp1.500.000/bulan, deposit Rp500.000. Fasilitas: kamar mandi dalam, Wi-Fi, kasur dan lemari. Mau survei? Balas pesan ini. (dibuat dengan bantuan AI) Testimoni: \"betah banget!\"",
+      "hits": [
+        {
+          "rule": "R14",
+          "message": "Testimoni tanpa bukti."
+        }
+      ]
+    },
+    {
+      "name": "planted 12 (R09)",
+      "facts": "kos",
+      "text": "Kamar A3 Kos Melati kosong mulai 1 Januari. Sewa Rp1.500.000/bulan, deposit Rp500.000. Fasilitas: kamar mandi dalam, Wi-Fi, kasur dan lemari. Mau survei? Balas pesan ini. (dibuat dengan bantuan AI) Diskon spesial bulan ini.",
+      "hits": [
+        {
+          "rule": "R09",
+          "message": "Diskon tanpa harga asli tersimpan."
+        }
+      ]
+    },
+    {
+      "name": "health word obat",
+      "facts": "kos",
+      "text": "Ini obat murah. (dibuat dengan bantuan AI)",
+      "hits": [
+        {
+          "rule": "R01",
+          "message": "Ada klaim kesehatan."
+        }
+      ]
+    },
+    {
+      "name": "health word inside another word is fine",
+      "facts": "kos",
+      "text": "Obatnya bagus. (dibuat dengan bantuan AI)",
+      "hits": []
+    },
+    {
+      "name": "health upper case",
+      "facts": "kos",
+      "text": "AJAIB sekali. (dibuat dengan bantuan AI)",
+      "hits": [
+        {
+          "rule": "R01",
+          "message": "Ada klaim kesehatan."
+        }
+      ]
+    },
+    {
+      "name": "absolute safety",
+      "facts": "kos",
+      "text": "Produk 100% aman. (dibuat dengan bantuan AI)",
+      "hits": [
+        {
+          "rule": "R02",
+          "message": "Ada klaim keamanan mutlak."
+        }
+      ]
+    },
+    {
+      "name": "absolute no side effect",
+      "facts": "kos",
+      "text": "Tanpa efek samping. (dibuat dengan bantuan AI)",
+      "hits": [
+        {
+          "rule": "R02",
+          "message": "Ada klaim keamanan mutlak."
+        }
+      ]
+    },
+    {
+      "name": "superlative termurah",
+      "facts": "kos",
+      "text": "Layanan termurah di kota. (dibuat dengan bantuan AI)",
+      "hits": [
+        {
+          "rule": "R03",
+          "message": "Superlatif tanpa bukti dari pemilik."
+        }
+      ]
+    },
+    {
+      "name": "superlative upper case",
+      "facts": "kos",
+      "text": "TERBAIK untuk Anda. (dibuat dengan bantuan AI)",
+      "hits": [
+        {
+          "rule": "R03",
+          "message": "Superlatif tanpa bukti dari pemilik."
+        }
+      ]
+    },
+    {
+      "name": "superlative nomor satu",
+      "facts": "kos",
+      "text": "Kami nomor satu. (dibuat dengan bantuan AI)",
+      "hits": [
+        {
+          "rule": "R03",
+          "message": "Superlatif tanpa bukti dari pemilik."
+        }
+      ]
+    },
+    {
+      "name": "superlative paling nyaman",
+      "facts": "kos",
+      "text": "Paling nyaman di sini. (dibuat dengan bantuan AI)",
+      "hits": [
+        {
+          "rule": "R03",
+          "message": "Superlatif tanpa bukti dari pemilik."
+        }
+      ]
+    },
+    {
+      "name": "superlative ok with evidence",
+      "facts": "proven",
+      "text": "Layanan termurah di kota. (dibuat dengan bantuan AI)",
+      "hits": []
+    },
+    {
+      "name": "superlative lookalike is fine",
+      "facts": "kos",
+      "text": "Termurahan dekat. (dibuat dengan bantuan AI)",
+      "hits": []
+    },
+    {
+      "name": "competitor mixed case",
+      "facts": "kos",
+      "text": "Lebih baik dari kos MAWAR. (dibuat dengan bantuan AI)",
+      "hits": [
+        {
+          "rule": "R04",
+          "message": "Menyebut pesaing."
+        }
+      ]
+    },
+    {
+      "name": "competitor not in list",
+      "facts": "kos",
+      "text": "Lebih baik dari Kos Lain. (dibuat dengan bantuan AI)",
+      "hits": []
+    },
+    {
+      "name": "halal without certificate",
+      "facts": "kos",
+      "text": "Menu halal. (dibuat dengan bantuan AI)",
+      "hits": [
+        {
+          "rule": "R08",
+          "message": "Kata halal tanpa nomor sertifikat."
+        }
+      ]
+    },
+    {
+      "name": "halal with certificate",
+      "facts": "proven",
+      "text": "Menu halal. (dibuat dengan bantuan AI)",
+      "hits": []
+    },
+    {
+      "name": "discount word",
+      "facts": "kos",
+      "text": "Diskon besar. (dibuat dengan bantuan AI)",
+      "hits": [
+        {
+          "rule": "R09",
+          "message": "Diskon tanpa harga asli tersimpan."
+        }
+      ]
+    },
+    {
+      "name": "discount percent",
+      "facts": "kos",
+      "text": "Promo 20% hari ini. (dibuat dengan bantuan AI)",
+      "hits": [
+        {
+          "rule": "R09",
+          "message": "Diskon tanpa harga asli tersimpan."
+        }
+      ]
+    },
+    {
+      "name": "discount save",
+      "facts": "kos",
+      "text": "Hemat 50 ribu. (dibuat dengan bantuan AI)",
+      "hits": [
+        {
+          "rule": "R09",
+          "message": "Diskon tanpa harga asli tersimpan."
+        }
+      ]
+    },
+    {
+      "name": "discount with original price",
+      "facts": "proven",
+      "text": "Diskon besar dari Rp2.000.000 jadi Rp1.500.000. (dibuat dengan bantuan AI)",
+      "hits": []
+    },
+    {
+      "name": "testimonial word",
+      "facts": "kos",
+      "text": "Ulasan pelanggan: bagus. (dibuat dengan bantuan AI)",
+      "hits": [
+        {
+          "rule": "R14",
+          "message": "Testimoni tanpa bukti."
+        }
+      ]
+    },
+    {
+      "name": "testimonial with evidence",
+      "facts": "proven",
+      "text": "Ulasan pelanggan: bagus. (dibuat dengan bantuan AI)",
+      "hits": []
+    },
+    {
+      "name": "price full dots",
+      "facts": "kos",
+      "text": "Sewa Rp1.500.000. (dibuat dengan bantuan AI)",
+      "hits": []
+    },
+    {
+      "name": "price with space",
+      "facts": "kos",
+      "text": "Sewa Rp 1.500.000. (dibuat dengan bantuan AI)",
+      "hits": []
+    },
+    {
+      "name": "price dot after rp",
+      "facts": "kos",
+      "text": "Biaya Rp.500.000. (dibuat dengan bantuan AI)",
+      "hits": []
+    },
+    {
+      "name": "price plain digits",
+      "facts": "kos",
+      "text": "Sewa Rp1500000. (dibuat dengan bantuan AI)",
+      "hits": []
+    },
+    {
+      "name": "price commas",
+      "facts": "kos",
+      "text": "Sewa Rp1,500,000. (dibuat dengan bantuan AI)",
+      "hits": []
+    },
+    {
+      "name": "price jt",
+      "facts": "kos",
+      "text": "Sewa Rp 1,5 jt. (dibuat dengan bantuan AI)",
+      "hits": []
+    },
+    {
+      "name": "price juta without rp",
+      "facts": "kos",
+      "text": "Sewa 1,5 juta per bulan. (dibuat dengan bantuan AI)",
+      "hits": []
+    },
+    {
+      "name": "price juta wrong",
+      "facts": "kos",
+      "text": "Sewa 2 juta per bulan. (dibuat dengan bantuan AI)",
+      "hits": [
+        {
+          "rule": "R10",
+          "message": "Harga Rp2.000.000 tidak ada di katalog."
+        }
+      ]
+    },
+    {
+      "name": "price ribu",
+      "facts": "kos",
+      "text": "Deposit Rp500 ribu. (dibuat dengan bantuan AI)",
+      "hits": []
+    },
+    {
+      "name": "price rb",
+      "facts": "kos",
+      "text": "Deposit Rp 500rb. (dibuat dengan bantuan AI)",
+      "hits": []
+    },
+    {
+      "name": "price k",
+      "facts": "kos",
+      "text": "Deposit Rp500k. (dibuat dengan bantuan AI)",
+      "hits": []
+    },
+    {
+      "name": "price wrong twice",
+      "facts": "kos",
+      "text": "Rp1.000.000 atau Rp3.000.000. (dibuat dengan bantuan AI)",
+      "hits": [
+        {
+          "rule": "R10",
+          "message": "Harga Rp1.000.000 tidak ada di katalog."
+        },
+        {
+          "rule": "R10",
+          "message": "Harga Rp3.000.000 tidak ada di katalog."
+        }
+      ]
+    },
+    {
+      "name": "price list from catalog and original",
+      "facts": "proven",
+      "text": "Rp2.000.000 dan Rp750.000. (dibuat dengan bantuan AI)",
+      "hits": []
+    },
+    {
+      "name": "price zero is ignored",
+      "facts": "kos",
+      "text": "Biaya Rp0. (dibuat dengan bantuan AI)",
+      "hits": []
+    },
+    {
+      "name": "price digits without rp or unit are ignored",
+      "facts": "kos",
+      "text": "Kamar 12345 tersedia. (dibuat dengan bantuan AI)",
+      "hits": []
+    },
+    {
+      "name": "label english",
+      "facts": "kos",
+      "text": "Room open. (made with AI assistance)",
+      "hits": []
+    },
+    {
+      "name": "label upper case",
+      "facts": "kos",
+      "text": "Room open. (DIBUAT DENGAN BANTUAN AI)",
+      "hits": []
+    },
+    {
+      "name": "label missing",
+      "facts": "kos",
+      "text": "Kamar kosong.",
+      "hits": [
+        {
+          "rule": "R15",
+          "message": "Tidak ada label \"dibuat dengan bantuan AI\" / \"made with AI assistance\"."
+        }
+      ]
+    },
+    {
+      "name": "length exactly max",
+      "facts": "tight",
+      "text": "xxxxxxxxxxxxx (dibuat dengan bantuan AI)",
+      "hits": []
+    },
+    {
+      "name": "length one over",
+      "facts": "tight",
+      "text": "xxxxxxxxxxxxxx (dibuat dengan bantuan AI)",
+      "hits": [
+        {
+          "rule": "R19",
+          "message": "Panjang 41 > 40 karakter."
+        }
+      ]
+    },
+    {
+      "name": "length counts utf-16 units",
+      "facts": "tight",
+      "text": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 (dibuat dengan bantuan AI)",
+      "hits": [
+        {
+          "rule": "R19",
+          "message": "Panjang 67 > 40 karakter."
+        }
+      ]
+    },
+    {
+      "name": "length accents",
+      "facts": "tight",
+      "text": "ééééééééééééé (dibuat dengan bantuan AI)",
+      "hits": []
+    },
+    {
+      "name": "link allowed",
+      "facts": "kos",
+      "text": "Chat https://wa.me/6281200000001 (dibuat dengan bantuan AI)",
+      "hits": [
+        {
+          "rule": "R24",
+          "message": "Ada NIK, nomor HP atau nomor kartu."
+        }
+      ]
+    },
+    {
+      "name": "link www allowed",
+      "facts": "kos",
+      "text": "Chat https://www.wa.me/x (dibuat dengan bantuan AI)",
+      "hits": []
+    },
+    {
+      "name": "link subdomain allowed",
+      "facts": "kos",
+      "text": "Chat https://api.wa.me/x (dibuat dengan bantuan AI)",
+      "hits": []
+    },
+    {
+      "name": "link foreign",
+      "facts": "kos",
+      "text": "Lihat http://evil.example.test/x (dibuat dengan bantuan AI)",
+      "hits": [
+        {
+          "rule": "R22",
+          "message": "Tautan ke evil.example.test tidak diizinkan."
+        }
+      ]
+    },
+    {
+      "name": "link foreign allowed in other set",
+      "facts": "proven",
+      "text": "Lihat http://evil.example.test/x (dibuat dengan bantuan AI)",
+      "hits": []
+    },
+    {
+      "name": "link bare domain",
+      "facts": "kos",
+      "text": "Lihat toko.co.id sekarang (dibuat dengan bantuan AI)",
+      "hits": [
+        {
+          "rule": "R22",
+          "message": "Tautan ke toko.co.id tidak diizinkan."
+        }
+      ]
+    },
+    {
+      "name": "link bare domain com",
+      "facts": "kos",
+      "text": "Lihat Contoh.COM sekarang (dibuat dengan bantuan AI)",
+      "hits": [
+        {
+          "rule": "R22",
+          "message": "Tautan ke contoh.com tidak diizinkan."
+        }
+      ]
+    },
+    {
+      "name": "link lookalike suffix",
+      "facts": "kos",
+      "text": "Lihat https://notwa.me/x (dibuat dengan bantuan AI)",
+      "hits": [
+        {
+          "rule": "R22",
+          "message": "Tautan ke notwa.me tidak diizinkan."
+        }
+      ]
+    },
+    {
+      "name": "link two",
+      "facts": "kos",
+      "text": "Lihat bit.ly/x dan https://a.example.test (dibuat dengan bantuan AI)",
+      "hits": [
+        {
+          "rule": "R22",
+          "message": "Tautan ke bit.ly tidak diizinkan."
+        },
+        {
+          "rule": "R22",
+          "message": "Tautan ke a.example.test tidak diizinkan."
+        }
+      ]
+    },
+    {
+      "name": "link no allowed domains",
+      "facts": "tight",
+      "text": "Lihat https://wa.me/x (dibuat dengan bantuan AI)",
+      "hits": [
+        {
+          "rule": "R19",
+          "message": "Panjang 48 > 40 karakter."
+        },
+        {
+          "rule": "R22",
+          "message": "Tautan ke wa.me tidak diizinkan."
+        }
+      ]
+    },
+    {
+      "name": "phone plus 62",
+      "facts": "kos",
+      "text": "Hubungi +6281200000001 (dibuat dengan bantuan AI)",
+      "hits": [
+        {
+          "rule": "R24",
+          "message": "Ada NIK, nomor HP atau nomor kartu."
+        }
+      ]
+    },
+    {
+      "name": "phone 62",
+      "facts": "kos",
+      "text": "Hubungi 6281200000002 (dibuat dengan bantuan AI)",
+      "hits": [
+        {
+          "rule": "R24",
+          "message": "Ada NIK, nomor HP atau nomor kartu."
+        }
+      ]
+    },
+    {
+      "name": "phone zero",
+      "facts": "kos",
+      "text": "Hubungi 081200000003 (dibuat dengan bantuan AI)",
+      "hits": [
+        {
+          "rule": "R24",
+          "message": "Ada NIK, nomor HP atau nomor kartu."
+        }
+      ]
+    },
+    {
+      "name": "phone too short",
+      "facts": "kos",
+      "text": "Hubungi 0812345 (dibuat dengan bantuan AI)",
+      "hits": []
+    },
+    {
+      "name": "phone glued to letters",
+      "facts": "kos",
+      "text": "Kode A081200000003 (dibuat dengan bantuan AI)",
+      "hits": []
+    },
+    {
+      "name": "nik",
+      "facts": "kos",
+      "text": "NIK 3171000000000001 (dibuat dengan bantuan AI)",
+      "hits": [
+        {
+          "rule": "R24",
+          "message": "Ada NIK, nomor HP atau nomor kartu."
+        }
+      ]
+    },
+    {
+      "name": "nik too long",
+      "facts": "kos",
+      "text": "Nomor 31710000000000012 (dibuat dengan bantuan AI)",
+      "hits": [
+        {
+          "rule": "R24",
+          "message": "Ada NIK, nomor HP atau nomor kartu."
+        }
+      ]
+    },
+    {
+      "name": "card spaces",
+      "facts": "kos",
+      "text": "Kartu 4111 1111 1111 1111 (dibuat dengan bantuan AI)",
+      "hits": [
+        {
+          "rule": "R24",
+          "message": "Ada NIK, nomor HP atau nomor kartu."
+        }
+      ]
+    },
+    {
+      "name": "card hyphens",
+      "facts": "kos",
+      "text": "Kartu 4111-1111-1111-1111 (dibuat dengan bantuan AI)",
+      "hits": [
+        {
+          "rule": "R24",
+          "message": "Ada NIK, nomor HP atau nomor kartu."
+        }
+      ]
+    },
+    {
+      "name": "card plain",
+      "facts": "kos",
+      "text": "Kartu 4111111111111111 (dibuat dengan bantuan AI)",
+      "hits": [
+        {
+          "rule": "R24",
+          "message": "Ada NIK, nomor HP atau nomor kartu."
+        }
+      ]
+    },
+    {
+      "name": "digits too few for a card",
+      "facts": "kos",
+      "text": "Kode 1234 5678 9012 (dibuat dengan bantuan AI)",
+      "hits": []
+    },
+    {
+      "name": "clean text with small numbers",
+      "facts": "kos",
+      "text": "Kamar 12 lantai 3, pukul 10.30 (dibuat dengan bantuan AI)",
+      "hits": []
+    },
+    {
+      "name": "only label rule",
+      "facts": "kos",
+      "text": "Obat ajaib termurah.",
+      "checks": [
+        "R15"
+      ],
+      "hits": [
+        {
+          "rule": "R15",
+          "message": "Tidak ada label \"dibuat dengan bantuan AI\" / \"made with AI assistance\"."
+        }
+      ]
+    },
+    {
+      "name": "only price and length rules",
+      "facts": "kos",
+      "text": "Sewa Rp1.000.000 obat. (dibuat dengan bantuan AI)",
+      "checks": [
+        "R10",
+        "R19"
+      ],
+      "hits": [
+        {
+          "rule": "R10",
+          "message": "Harga Rp1.000.000 tidak ada di katalog."
+        }
+      ]
+    },
+    {
+      "name": "empty checks",
+      "facts": "kos",
+      "text": "Obat ajaib.",
+      "checks": [],
+      "hits": []
+    },
+    {
+      "name": "empty text",
+      "facts": "kos",
+      "text": "",
+      "hits": [
+        {
+          "rule": "R15",
+          "message": "Tidak ada label \"dibuat dengan bantuan AI\" / \"made with AI assistance\"."
+        }
+      ]
+    }
+  ]
+}
