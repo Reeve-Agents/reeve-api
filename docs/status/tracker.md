@@ -1,6 +1,6 @@
 # Tracker
 
-Last update: 2026-12-19. Statuses: NEW, IN PROGRESS, DEPLOYED, VERIFIED. Checkboxes: `[x]` done with evidence, `[~]` partly done, `[ ]` not started.
+Last update: 2026-12-20. Statuses: NEW, IN PROGRESS, DEPLOYED, VERIFIED. Checkboxes: `[x]` done with evidence, `[~]` partly done, `[ ]` not started.
 
 ## Decision queue (read this first)
 
@@ -13,6 +13,7 @@ Context: 8 repos have a local branch docs/protocol-setup with the docs hub, rule
 | C. Keep local | No review load now | Rules exist only on this machine | Rp0 | Yes |
 Recommendation: B, because reeve-api holds all the content and the other 7 only add two identical files and a pointer.
 If unanswered by 2026-12-22: C (stay local).
+ANSWERED 2026-12-20 by Hans: A, push everything, open PRs and let GitHub Actions run npm run check before merge. docs/protocol-setup was already on main; this covers the chore/protocol-check branches and the reeve-core feature branches (dairy pack stays on hold).
 ```
 
 ```
