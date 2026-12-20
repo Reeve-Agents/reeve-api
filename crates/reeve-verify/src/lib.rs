@@ -5,11 +5,14 @@
 //!
 //! - [`sanitize`]: outside text is data, never an order (T-VF-800); the Auditor never sees the
 //!   Builder's notes (T-VF-802).
+//! - [`validator`]: the fixed draft rules (tone, claims, prices, links, AI label, length, personal
+//!   data) as plain code (T-VF-816, BR-012).
 //! - [`pseudonym`]: real names, phones and rooms become aliases before a model call, and a canary
 //!   blocks any leak on the way out (T-VF-817, BR-014).
 
 pub mod pseudonym;
 pub mod sanitize;
+pub mod validator;
 
 pub use pseudonym::{Kind, Leak, Pseudonymizer};
 pub use sanitize::{
