@@ -13,3 +13,22 @@ export const communityStop = (useLlm: boolean, cost: number | null, calls: numbe
   if (calls >= LLM_RUN_CAP) stopped = `LLM run cap ${LLM_RUN_CAP} reached`;
   return stopped;
 };
+
+/** Thrown when a paid model call would start after actual spend has reached the cap. */
+export class SpendCapReached extends Error {}
+
+/**
+ * Hard cap on actual model spend (BR-020). Call `check()` before every paid model call and `add()` with
+ * each call's real cost. No new call starts once spend has reached the cap; a call already in flight can
+ * still finish, so the total can pass the cap by at most that one call.
+ */
+export class SpendGuard {
+  spent = 0;
+  constructor(readonly capUsd = TOTAL_CAP_USD) {}
+  check(): void {
+    if (this.spent >= this.capUsd) throw new SpendCapReached(`US$${this.capUsd} cap reached (actual spend $${this.spent.toFixed(4)})`);
+  }
+  add(usd: number): void {
+    this.spent += usd;
+  }
+}

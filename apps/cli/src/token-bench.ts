@@ -1,4 +1,4 @@
-import { TOTAL_CAP_USD, FIRST_BASELINE_STOP_USD, benchmarkOverEstimate, firstBaselineTooCostly } from "./bench-caps";
+import { TOTAL_CAP_USD, FIRST_BASELINE_STOP_USD, SpendCapReached, SpendGuard, benchmarkOverEstimate, firstBaselineTooCostly } from "./bench-caps";
 // Token efficiency benchmark: the same Kos Melati months run two ways.
 //
 //   BASELINE  "LLM in the loop": per decision, the model gets the full SOP + the whole pseudonymised
@@ -51,6 +51,8 @@ interface Call {
   usage: LLMUsage;
 }
 const anthropic = useLlm ? new AnthropicProvider(MODEL) : null;
+/** Hard BR-020 cap on actual spend: checked before every paid call, compile attempts included. */
+const guard = new SpendGuard(TOTAL_CAP_USD);
 const fakeUsage = (input: number, output: number): LLMUsage => ({ provider: `anthropic:${MODEL}`, model: MODEL, inputTokens: input, outputTokens: output, cacheWriteTokens: 0, cacheReadTokens: 0 });
 /** Same params both arms: SDK default temperature, no caching, max 1200 tokens. */
 async function llm(system: string, user: string, stub: () => string): Promise<Call> {
@@ -59,6 +61,7 @@ async function llm(system: string, user: string, stub: () => string): Promise<Ca
     return { text, usage: fakeUsage(fakeTokens(system + user), fakeTokens(text)) };
   }
   assertPseudonymised(system + user);
+  guard.check();
   let usage: LLMUsage | undefined;
   let text = "";
   try {
@@ -68,6 +71,7 @@ async function llm(system: string, user: string, stub: () => string): Promise<Ca
     if (!usage) throw err;
     say(`  unusable reply: ${String((err as Error).message).slice(0, 90)}`);
   }
+  guard.add(usd(usage!));
   return { text, usage: usage! };
 }
 const usd = (u: LLMUsage) => costUsd(u) ?? 0;
@@ -114,8 +118,9 @@ for (let i = 0; i < compiles; i++) {
     let issues = -1;
     let failed = 0;
     for (let attempt = 0; attempt < 3 && issues < 0; attempt++) {
+      guard.check();
       try {
-        const parsed = await parseSop(anthropic, sop, "rent-collection", {}, { onUsage: (u) => usage.push(u) });
+        const parsed = await parseSop(anthropic, sop, "rent-collection", {}, { onUsage: (u) => (usage.push(u), guard.add(usd(u))) });
         compile(parsed.rulebook);
         issues = parsed.issues.length;
       } catch (err) {
@@ -206,7 +211,15 @@ for (let i = 1; i <= runs && !stopped; i++) {
       stopped = `next ${arm} run would pass the US$${TOTAL_CAP_USD} cap (spent $${spent.toFixed(4)})`;
       break;
     }
-    const r = arm === "baseline" ? await baselineRun(i) : await reeveRun(i);
+    let r: RunRow;
+    try {
+      r = arm === "baseline" ? await baselineRun(i) : await reeveRun(i);
+    } catch (err) {
+      if (!(err instanceof SpendCapReached)) throw err;
+      stopped = `${arm} run ${i} hit the hard cap: ${err.message}`;
+      spent = guard.spent;
+      break;
+    }
     rows.push(r);
     if (arm === "reeve") reeveExtra.push(r as never);
     spent += r.cost_usd;

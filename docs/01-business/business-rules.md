@@ -172,12 +172,12 @@ Rules BR-022 to BR-030 describe departments that already exist as code in reeve-
 - **Decided:** Hans, before 2026-12-18 (recorded 2026-12-18).
 
 ### BR-020: Spending caps and the Rp0 rule
-- **Rule:** Model calls have a 12-call Operator limit and a 30-call community demo limit. The token benchmark checks a US$2.50 estimated spending threshold between runs, not a hard actual-spend cap. No new paid service or spend without Hans's approval; the monthly cap for new spend is Rp0.
+- **Rule:** Model calls have hard caps per run (12 per Operator advance, US$2.50 per token benchmark, 30 per community demo run). No new paid service or spend without Hans's approval; the monthly cap for new spend is Rp0.
 - **Example:** A free tier is fine; upgrading it is a question for Hans.
 - **Exception:** none.
 - **Code:** `apps/api/src/operator-llm.ts`, `apps/cli/src/bench-caps.ts`, `apps/cli/src/token-bench.ts`, `apps/cli/src/gotong-demo.ts`.
 - **Tests:** `apps/api/test/operator-llm.test.ts`, `apps/cli/test/bench-caps.test.ts`.
-- **Gaps:** The benchmark checks a previous-run estimate between runs, not a hard limit on individual calls or actual spend; initial compile calls happen before that check. The per-run stops are checked after a run. The Rp0 monthly rule is a spending rule for people and agents, not code.
+- **Gaps:** The US$2.50 benchmark cap is checked before every paid call (compile attempts included), so no call starts once actual spend reaches the cap; one call already in flight can still finish and pass the cap by that call's cost. The community demo refuses a plan above 30 calls before any call. The US$0.30 first-baseline and US$0.05 per-run stops are checked after a run. The Rp0 monthly rule is a spending rule for people and agents, not code.
 - **Decided:** Hans, 2026-12-18 (Rp0 cap); caps in code before 2026-12-18.
 
 
