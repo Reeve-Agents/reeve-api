@@ -38,7 +38,7 @@ No unit tests. CI runs typecheck and build. Browser checks are logged in [e2e-lo
 
 ## Known failures
 
-- Some owner screens still show Indonesian text; full English UI is [BL-003](../status/backlog.md).
+- Owner screens are in English (BL-003). Messages to tenants stay in Indonesian on purpose.
 - Works only when reeve-api answers on `/api`; offline it shows sample data.
 
 ## Status

@@ -44,6 +44,11 @@ describe("validator", () => {
   it("reads rupiah figures", () => {
     expect(rupiahIn("Rp1.500.000, deposit Rp 500.000, atau 1,5 juta, Rp2 jt")).toEqual([1_500_000, 500_000, 1_500_000, 2_000_000]);
   });
+  it("BR-012: accepts the English AI label and blocks a draft with no label", () => {
+    expect(validate("Room 7 is free, Rp1.500.000 a month. (made with AI assistance)", KOS_FACTS, ["R10", "R15"])).toEqual([]);
+    expect(validate("Room 7 is free, Rp1.500.000 a month.", KOS_FACTS, ["R15"]).map((h) => h.rule)).toEqual(["R15"]);
+  });
+
   it("BR-012: passes a clean listing and blocks a wrong price", () => {
     expect(validate(kosListingDraft("7", "1 Desember"), KOS_FACTS)).toEqual([]);
     expect(validate(`Sewa Rp1.200.000 (dibuat dengan bantuan AI)`, KOS_FACTS).map((h) => h.rule)).toEqual(["R10"]);

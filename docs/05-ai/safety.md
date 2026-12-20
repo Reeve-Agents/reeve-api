@@ -23,7 +23,7 @@ flowchart LR
 |---|---|---|---|
 | Code decides | Model inventing amounts, dates, fees | BR-004 | `packages/crew/src/tagihan.ts:34` |
 | Schema-bound output | Free text where structure is needed | BR-004 | `packages/llm/src/schemas.ts:25` |
-| Validator | Made-up prices, links, names; missing AI label | BR-012 | `packages/crew/src/validator.ts:23` |
+| Validator | Made-up prices, links, names; missing AI label | BR-012 | `packages/crew/src/validator.ts:24` |
 | Autonomy ladder | Acting before trust is earned | BR-001, BR-002 | `packages/crew/src/ladder.ts:8` |
 | Undo window | Mistakes going out at once | BR-003 | `packages/crew/src/ladder.ts:31` |
 | Whitelisted topics | Prospect bot talking about anything | BR-013 | `packages/crew/src/playbook.ts:65` |
@@ -40,4 +40,3 @@ Tenant messages and uploaded SOPs are data. They are never put into the system p
 ## Known gaps
 
 - No red-team test set yet for reply classification. Tracked in [backlog](../status/backlog.md) (BL-008).
-- AI label text is Indonesian only (`dibuat dengan bantuan AI`); English users need an English label (BL-003).
