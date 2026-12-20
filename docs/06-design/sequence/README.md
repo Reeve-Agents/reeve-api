@@ -11,8 +11,9 @@ One sequence diagram per feature. A sequence shows who talks to whom, in order, 
 | [VF.md](VF.md) | Verification features | Worker 1 |
 | [CT.md](CT.md) | Control features | Worker 1 |
 | [CN.md](CN.md), [DP.md](DP.md), [TP.md](TP.md) | Connectors, delivery, trust and payments | Worker 2 |
-| [AS.md](AS.md), [DC.md](DC.md) | Assets, documents and decision messages | Worker 3 |
-| `UX.md`, `PL.md` | Experience and platform | Worker 3 |
+| [UX.md](UX.md), [DC.md](DC.md) | Experience, decisions | Worker 3 |
+| [PL.md](PL.md) | Platform | Worker 2 |
+| [AS.md](AS.md) | Assets | Worker 1 |
 
 Each file starts with an index table. The first cell of each row declares one `SEQ-<AREA>-<NN>`; the number matches the feature it serves (SEQ-WF-03 serves F-WF-03). One feature, one sequence. A feature with a long path may point to another sequence in its text (for example SEQ-AG-01 continues in SEQ-WF-05) instead of repeating it.
 

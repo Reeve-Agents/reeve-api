@@ -1,0 +1,94 @@
+# Experience features (UX)
+
+Owner-facing examples are synthetic. All new flows are planned; a partial or built label applies only to the cited code. Costs and time estimates must be measured before display.
+
+## F-UX-01 Home overview
+
+- **Who:** Owner, with Reeve app and API acting within the owner’s permissions.
+- **Trigger:** the owner opens Home.
+- **Outcome:** show decisions, recent agent activity and available money information in plain words.
+- **Data touched:** authorised summaries, activity and decision counts.
+- **Failure cases:** unavailable or stale balance is labelled unavailable, never zero.
+- **Decision message:** "Review today’s decisions?" Options: Review decisions (recommended: pending items may need attention); Not now; Explain first. Impact: the owner sees outstanding work. Risk: a stale summary can omit a recent change. Cost and time: [AWAITING DATA: measured cost in rupiah and time in minutes]. Default if unanswered by [AWAITING DECISION: deadline]: nothing is approved or sent. Undo: leave the screen without changing data.
+- **Today:** Partial: reeve-web `src/owner/OwnerApp.tsx:194` defines Today; the full overview is planned. Sequence SEQ-UX-01.
+
+## F-UX-02 Plain-words recipe editor
+
+- **Who:** Owner, with Reeve app and API acting within the owner’s permissions.
+- **Trigger:** the owner wants to create or change a recipe.
+- **Outcome:** show when something happens, what Reeve does and what needs approval; retain the optional canvas separately.
+- **Data touched:** draft recipe and its version, never connector secrets.
+- **Failure cases:** invalid or incomplete recipe stays a draft and never runs.
+- **Decision message:** "Save this recipe as a draft?" Options: Save draft (recommended: saving preserves work for review); Discard draft; Explain first. Impact: the proposed recipe is saved without starting. Risk: a draft can contain incorrect business rules. Cost and time: [AWAITING DATA: measured cost in rupiah and time in minutes]. Default if unanswered by [AWAITING DECISION: deadline]: leave the draft unsaved; no automation starts. Undo: discard or edit the draft before approval.
+- **Today:** Planned, no code yet for this recipe editor. Sequence SEQ-UX-02.
+
+## F-UX-03 Decision inbox
+
+- **Who:** Owner, with Reeve app and API acting within the owner’s permissions.
+- **Trigger:** an action needs an authorised owner decision.
+- **Outcome:** show one held action at a time, its impact, cost, expiry and safe choice.
+- **Data touched:** held action, exact version, deadline and decision receipt.
+- **Failure cases:** missing item or changed version is refused; unanswered held actions decline after 24 hours.
+- **Decision message:** "Review this held action?" Options: Review now (recommended: review gives the owner the action details); Decline; Explain first. Impact: a decision may release an action only after approval. Risk: a stale item could otherwise be mistaken for the current one. Cost and time: [AWAITING DATA: measured cost in rupiah and time in minutes]. Default if unanswered: decline at 24 hours and record the outcome. Undo: a declined action requires a new request.
+- **Today:** Partial: reeve-web `src/owner/OwnerApp.tsx:456` defines LiveHeld; the full P2 inbox is planned. Sequence SEQ-UX-03.
+
+## F-UX-04 Desktop application
+
+- **Who:** Owner, with Reeve app and API acting within the owner’s permissions.
+- **Trigger:** the owner installs and opens the desktop package.
+- **Outcome:** open the owner workspace in an installable desktop application, not a PWA.
+- **Data touched:** local settings, authorised cached data and session state.
+- **Failure cases:** failed update or offline access preserves data and reports no remote action.
+- **Decision message:** "Install the available update?" Options: Install later (recommended: waiting avoids interrupting current work); Install now; Explain first. Impact: an update may require a restart. Risk: an unverified or failed update can interrupt work. Cost and time: [AWAITING DATA: measured cost in rupiah and time in minutes]. Default if unanswered by [AWAITING DECISION: deadline]: keep the current version. Undo: roll back only when a compatible signed version exists.
+- **Today:** Planned, no code yet for a Rust desktop package. Sequence SEQ-UX-04.
+
+## F-UX-05 Mobile application
+
+- **Who:** Owner, with Reeve app and API acting within the owner’s permissions.
+- **Trigger:** the owner installs and opens the mobile package.
+- **Outcome:** open an installable mobile app with accessible controls, not a PWA or bookmark.
+- **Data touched:** local settings, authorised cache and session state.
+- **Failure cases:** offline or expired session cannot approve or send; show the next step.
+- **Decision message:** "Continue when connected?" Options: Wait for connection (recommended: waiting avoids sending from an outdated view); Review saved information; Explain first. Impact: the owner can review cached information if available. Risk: cached information may be outdated. Cost and time: [AWAITING DATA: measured cost in rupiah and time in minutes]. Default if unanswered by [AWAITING DECISION: deadline]: no remote action is taken. Undo: close the screen without a change.
+- **Today:** Planned, no code yet for a Rust mobile package. Sequence SEQ-UX-05.
+
+## F-UX-06 Web application
+
+- **Who:** Owner, with Reeve app and API acting within the owner’s permissions.
+- **Trigger:** the owner opens Reeve in a browser.
+- **Outcome:** show the real web app without requiring PWA installation; preserve owner control.
+- **Data touched:** session, authorised workspace and displayed run information.
+- **Failure cases:** session expires or API fails: show business impact and do not claim an action happened.
+- **Decision message:** "Sign in again?" Options: Sign in (recommended: signing in restores access to the owner workspace); Not now; Explain first. Impact: the owner may resume reviewing work. Risk: the interrupted action may not have completed. Cost and time: [AWAITING DATA: measured cost in rupiah and time in minutes]. Default if unanswered by [AWAITING DECISION: deadline]: leave the action unchanged. Undo: close the sign-in screen.
+- **Today:** Built in TypeScript: reeve-web `src/App.tsx:795` defines App; new Rust web UI is planned. Sequence SEQ-UX-06.
+
+## F-UX-07 English and Indonesian
+
+- **Who:** Owner, with Reeve app and API acting within the owner’s permissions.
+- **Trigger:** the owner chooses a screen language.
+- **Outcome:** show owner screens in the selected language and persist the preference; do not translate customer-authored content.
+- **Data touched:** language preference and translation keys.
+- **Failure cases:** missing translation falls back to clearly marked English without hiding a decision.
+- **Decision message:** "Use Indonesian for your screens?" Options: Use Indonesian (recommended: the owner can choose the language they understand); Keep English; Explain first. Impact: labels change for this owner. Risk: a missing translation may reduce clarity. Cost and time: [AWAITING DATA: measured cost in rupiah and time in minutes]. Default if unanswered by [AWAITING DECISION: deadline]: keep the current language. Undo: change the language again in settings.
+- **Today:** Planned, no code yet for complete owner-wide bilingual coverage. Sequence SEQ-UX-07.
+
+## F-UX-08 Accessible and low-end experience
+
+- **Who:** Owner, with Reeve app and API acting within the owner’s permissions.
+- **Trigger:** the owner uses keyboard, screen reader, large text or a constrained device.
+- **Outcome:** make owner tasks usable with clear labels and without relying on colour alone.
+- **Data touched:** display settings and authorised content.
+- **Failure cases:** unreadable content or insufficient resources prevents an action rather than hiding its consequences.
+- **Decision message:** "Use larger text?" Options: Use larger text (recommended: larger text can make decisions easier to read); Keep current size; Explain first. Impact: more content may require scrolling. Risk: a screen might still need assistive technology. Cost and time: [AWAITING DATA: measured cost in rupiah and time in minutes]. Default if unanswered by [AWAITING DECISION: deadline]: retain current display settings. Undo: change display settings again.
+- **Today:** Planned, no code yet for end-to-end accessibility and low-end guarantees. Sequence SEQ-UX-08.
+
+## F-UX-09 Guided first setup
+
+- **Who:** Owner, with Reeve app and API acting within the owner’s permissions.
+- **Trigger:** a new owner opens the workspace.
+- **Outcome:** guide the owner through business details and a draft recipe without starting an action.
+- **Data touched:** setup progress, business settings and draft.
+- **Failure cases:** interrupted setup resumes without sending or spending; unknown steps are explained.
+- **Decision message:** "Save your setup and continue later?" Options: Save and continue later (recommended: saving avoids re-entering the details); Discard draft; Explain first. Impact: setup remains incomplete until reviewed. Risk: a saved draft may be stale later. Cost and time: [AWAITING DATA: measured cost in rupiah and time in minutes]. Default if unanswered by [AWAITING DECISION: deadline]: do not activate any workflow. Undo: delete or edit the draft before approval.
+- **Today:** Planned, no code yet for the end-to-end guided setup. Sequence SEQ-UX-09.
+
