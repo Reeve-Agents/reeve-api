@@ -72,7 +72,7 @@ test("parseDesign counts declared elements, tasks and markers", () => {
   assert.deepEqual(data.increments.map((i) => i.id), ["INC-0", "INC-1", "INC-2"]);
 });
 
-test("coverage counts exact IDs only and counts DONE tasks", () => {
+test("coverage counts named IDs and counts DONE tasks", () => {
   const data = parseDesign(files);
   const rows = Object.fromEntries(countKinds(data, taskIndex(data), [...data.declared.keys()]).map((r) => [r.label, r]));
   assert.equal(rows["Features"].covered, 1);
@@ -118,4 +118,16 @@ test("the report never declares an element itself (check-design would see a dupl
   const data = parseDesign(files);
   const again = parseDesign([{ path: `${D}delivery/coverage.md`, text: render(data, "2026-01-01") }]);
   assert.equal(again.declared.size, 0);
+});
+
+test("a process is covered when every process directly below it is covered", () => {
+  const more = files.map((f) => f.path.endsWith("AA-backlog.md")
+    ? { ...f, text: `${f.text}\n| T-AA-004 | BP-1.1.1.2 | Build | ok | | w | TODO |` }
+    : f);
+  const data = parseDesign(more);
+  const rows = Object.fromEntries(countKinds(data, taskIndex(data), [...data.declared.keys()]).map((r) => [r.label, r]));
+  assert.equal(rows["Business processes, level 4"].covered, 2);
+  assert.equal(rows["Business processes, level 3"].covered, 1);
+  assert.equal(rows["Business processes, level 2"].covered, 1);
+  assert.equal(rows["Business processes, level 1"].covered, 1);
 });
