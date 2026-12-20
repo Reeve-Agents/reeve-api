@@ -4,8 +4,8 @@
 
 pub mod approval_hold;
 pub mod clock_sim;
-pub mod health;
 pub mod dispatch;
+pub mod health;
 pub mod held_inbox;
 pub mod history;
 pub mod keep_simple;
@@ -18,3 +18,4 @@ pub mod recipe_steps;
 pub mod run_start;
 pub mod schedule;
 pub mod send_record;
+pub mod version_summary;
