@@ -10,6 +10,7 @@ pub mod confirm;
 pub mod cost_card;
 pub mod dispatch;
 pub mod draft_release;
+pub mod global_pause;
 pub mod health;
 pub mod held_inbox;
 pub mod history;

@@ -3,6 +3,8 @@
 //! When the 10-minute window closes and nobody undid the message, the outbox hands it to a
 //! [`Connector`] together with its idempotency key. The steps for one due item:
 //!
+//! 0. Global pause (T-CT-900, [`crate::global_pause`]): before every item the gate is checked. A
+//!    pause, or a pause state that cannot be read, holds the item as it is. Nothing is sent.
 //! 1. Check the item: its key is exactly what its declared fields give, and its text is still the
 //!    text that passed the check. A bad item is held and nothing is sent.
 //! 2. Store the `send_started` receipt first (write-ahead, [`write_ahead_checked`]). If the
@@ -22,6 +24,7 @@
 //! that was never sent. The same trait fits a rent reminder, an invoice, a bill or a post.
 //! Library only: no clock of its own (time comes in as Unix seconds), no model calls.
 
+use crate::global_pause::{check_call_start, PauseBlock};
 use crate::outbox::{class_name, undo_run_id, IdempotencyKey, ItemStatus, Outbox, OutboxItem};
 pub use crate::send_record::MAX_ATTEMPTS;
 use crate::send_record::{operation, record_outcome, send_trail, SendState, UnknownCard};
@@ -86,6 +89,10 @@ pub enum Held {
     AlreadyStarted,
     /// A refused message was already tried [`MAX_ATTEMPTS`] times. The owner decides next.
     TooManyTries,
+    /// Global pause is on (T-CT-900). The message stays staged and goes out once after restart.
+    Paused,
+    /// The pause state cannot be read, so nothing starts (fail closed, T-CT-900).
+    PauseUnreadable,
 }
 
 /// One item that was sent to the connector.
@@ -156,6 +163,15 @@ pub fn dispatch_due<S: Store, C: Connector>(
     todo.extend(outbox.failed().into_iter().cloned());
     let mut report = DispatchReport::default();
     for item in todo {
+        // T-CT-900: checked before every item, so a pause pressed mid-sweep stops the rest.
+        if let Err(block) = check_call_start(ledger) {
+            let why = match block {
+                PauseBlock::Paused => Held::Paused,
+                PauseBlock::Unreadable => Held::PauseUnreadable,
+            };
+            report.held.push((item.key.clone(), why));
+            continue;
+        }
         if let Err(why) = check_item(&item) {
             report.held.push((item.key.clone(), why));
             continue;
