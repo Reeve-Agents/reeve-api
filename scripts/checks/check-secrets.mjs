@@ -27,6 +27,9 @@ const KEY_PATTERNS = [
   [/(?:PRIVATE_KEY|SECRET|TOKEN|PASSWORD)\s*=\s*["']?(?:0x)?[0-9A-Za-z_\-/+]{24,}/, "secret assignment"],
 ];
 
+// Placeholder keys that vendors publish in their own docs. They are not secrets.
+const DOCUMENTED_EXAMPLES = new Set(["AKIAIOSFODNN7EXAMPLE"]);
+
 const sha = (w) => createHash("sha256").update(w).digest("hex");
 
 function words(text) {
@@ -40,7 +43,10 @@ export function scan(name, text) {
   if (text.includes("\0")) return errors;
   for (const w of words(text)) if (BLOCKED_WORD_HASHES.has(sha(w))) { errors.push(`${name}: contains a blocked name (old project content belongs only in the private vault)`); break; }
   text.split("\n").forEach((line, i) => {
-    for (const [re, label] of KEY_PATTERNS) if (re.test(line)) errors.push(`${name}:${i + 1} looks like a ${label}`);
+    for (const [re, label] of KEY_PATTERNS) {
+      const m = line.match(re);
+      if (m && !DOCUMENTED_EXAMPLES.has(m[0])) errors.push(`${name}:${i + 1} looks like a ${label}`);
+    }
   });
   if (/(^|\/)\.env(\.|$)/.test(name) && !name.endsWith(".env.example")) errors.push(`${name}: env file must not be committed`);
   return errors;
