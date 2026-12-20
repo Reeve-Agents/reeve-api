@@ -1,6 +1,6 @@
 # Voice note transcription: RQ-050
 
-Public sources checked 2026-12-21. No cloud model calls, sign-ups or audio uploaded. These are candidates, not measured Indonesian accuracy. [AWAITING DATA: error rates, processing time and memory on actual devices, Indonesian accents, mixed language and noisy audio.] Review text before any business action. Obtain consent before sending audio to a provider.
+Public sources checked 2026-12-21. No cloud model calls, sign-ups or audio uploaded. The comparison below lists candidates; the linked synthetic test measures local laptop performance. [AWAITING DATA: real-voice error rates, phone processing time and memory, Indonesian accents, mixed language and noisy audio.] Review text before any business action. Obtain consent before sending audio to a provider.
 
 | Provider or option | Free tier and price per audio minute | Indonesian and Rp0 fit | Source, checked |
 |---|---|---|---|
