@@ -24,6 +24,7 @@ Context: ADR-0002 records Supabase. The API README deploy notes name a CreateOS 
 | B. Leave as AWAITING DATA | No work | Docs stay unsure | Rp0 | Yes |
 Recommendation: A.
 If unanswered by 2026-12-22: B.
+ANSWERED 2026-12-20: Supabase. Hans approved a read-only check of the deploy database: it is a Supabase pooler host, and reeve_docs and reeve_ledger exist with data. The README deploy note is fixed.
 ```
 
 ```
