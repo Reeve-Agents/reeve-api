@@ -7,6 +7,7 @@ description = "Reeve Builder helpers: deterministic gap ranking and pure-Rust bu
 
 [dependencies]
 reeve-control = { path = "../reeve-control" }
+reeve-api = { path = "../reeve-api" }
 reeve-workflow = { path = "../reeve-workflow" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

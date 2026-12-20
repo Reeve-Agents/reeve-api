@@ -113,7 +113,18 @@ dependencies = [
 name = "reeve-builder"
 version = "0.1.0"
 dependencies = [
+ "reeve-api",
  "reeve-control",
+ "reeve-workflow",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "reeve-connectors"
+version = "0.1.0"
+dependencies = [
+ "reeve-receipts",
  "reeve-workflow",
  "serde",
  "serde_json",
@@ -122,6 +133,13 @@ dependencies = [
 [[package]]
 name = "reeve-control"
 version = "0.1.0"
+
+[[package]]
+name = "reeve-packs"
+version = "0.1.0"
+dependencies = [
+ "regex",
+]
 
 [[package]]
 name = "reeve-receipts"
@@ -136,6 +154,7 @@ dependencies = [
 name = "reeve-verify"
 version = "0.1.0"
 dependencies = [
+ "reeve-packs",
  "reeve-receipts",
  "regex",
  "serde",
