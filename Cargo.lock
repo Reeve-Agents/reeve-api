@@ -303,6 +303,14 @@ dependencies = [
 [[package]]
 name = "reeve-control"
 version = "0.1.0"
+dependencies = [
+ "reeve-api",
+ "reeve-receipts",
+ "reeve-verify",
+ "reeve-workflow",
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "reeve-packs"
