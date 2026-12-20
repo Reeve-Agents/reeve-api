@@ -28,5 +28,4 @@ pub mod run_start;
 pub mod schedule;
 pub mod send_record;
 pub mod unknown_answer;
-pub mod recipe_view;
 pub mod version_summary;
