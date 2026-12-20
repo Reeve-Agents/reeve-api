@@ -63,6 +63,8 @@ impl HeldMessageCard {
             OnSilence::Skip => HeldAnswer::Skip,
             // A card that waits forever would leave the message in limbo: treat it as the safe skip.
             OnSilence::Wait => HeldAnswer::Skip,
+            // A held message that fails its checks never goes ahead by itself.
+            OnSilence::Proceed => HeldAnswer::Skip,
         }
     }
 }

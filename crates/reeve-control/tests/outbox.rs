@@ -3,9 +3,9 @@
 //! Every value here is invented. The reminder text is a rent reminder, one example of a message;
 //! the outbox is the same for an invoice, a bill, a subscription notice or a post.
 
-use reeve_control::limits::ActionClass;
+use reeve_control::limits::{ActionClass, Level};
 use reeve_control::outbox::{
-    audit_items, class_name, AuditProblem, IdempotencyKey, ItemStatus, KeyParts, Outbox,
+    audit_items, class_name, AuditProblem, IdempotencyKey, ItemStatus, KeyParts, Origin, Outbox,
     OutboxError, OutboxItem, Queued, StageRequest, KEY_PREFIX, UNDO_WINDOW_SECS,
 };
 use reeve_receipts::{verify, Ledger, MemoryStore, PiiScanner, Store};
@@ -61,6 +61,7 @@ fn req<'a>(p: KeyParts, text: &'a str, key: Option<&'a str>) -> StageRequest<'a>
         parts: p,
         text,
         supplied_key: key,
+        origin: Origin::Auto(Level::Do),
     }
 }
 
@@ -539,6 +540,7 @@ fn staged_item(alias: &str) -> OutboxItem {
         staged_at: NOW,
         due_at: NOW + UNDO_WINDOW_SECS,
         status: ItemStatus::Staged,
+        origin: Origin::Auto(Level::Do),
     }
 }
 

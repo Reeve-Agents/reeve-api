@@ -22,7 +22,7 @@
 //! The same steps fit a rent reminder, an invoice, a bill, a subscription notice or a post.
 //! Library only: no network, no clock of its own, no model calls. Time comes in as Unix seconds.
 
-use crate::limits::ActionClass;
+use crate::limits::{ActionClass, Level};
 use reeve_api::requests::wib_timestamp;
 use reeve_receipts::{
     append_checked, sha256_hex, Body, GuardError, Ledger, LifecycleBody, LifecycleEvent,
@@ -143,6 +143,27 @@ fn check_parts(p: &KeyParts) -> Result<(), OutboxError> {
     Ok(())
 }
 
+/// Proof that the owner said yes. It cannot be built outside this crate, so only the desk in
+/// `outbox_gate` can hand one out, and only after an answer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Approval(());
+
+impl Approval {
+    pub(crate) fn new() -> Approval {
+        Approval(())
+    }
+}
+
+/// How an item got in. This is what the gate (T-CT-851) records and the audit checks.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Origin {
+    /// The class runs by itself at this level, so the message waits out the undo window (BR-003).
+    /// `Level::Ask` is never valid here: a step at ask needs the owner first.
+    Auto(Level),
+    /// The owner approved this one message. It still waits out the undo window.
+    OwnerApproved(Approval),
+}
+
 /// Where an item is. Later steps add the sending states.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ItemStatus {
@@ -163,6 +184,8 @@ pub struct OutboxItem {
     /// Unix seconds when the undo window closes: `staged_at + UNDO_WINDOW_SECS`.
     pub due_at: u64,
     pub status: ItemStatus,
+    /// How it got in: by itself at some level, or with the owner's yes.
+    pub origin: Origin,
 }
 
 /// What [`Outbox::stage`] did.
@@ -191,6 +214,8 @@ pub enum OutboxError {
     KeyNotDeclared,
     /// The text is empty.
     EmptyText,
+    /// The step is at "ask" (or above what its class may reach): the owner decides first.
+    NeedsApproval,
     /// No passing check for this run and this exact text.
     NotValidated,
     /// The ledger chain does not verify.
@@ -207,6 +232,9 @@ impl OutboxError {
         match self {
             OutboxError::BadField(_) | OutboxError::KeyNotDeclared | OutboxError::EmptyText => {
                 "Reeve did not queue this message because its details were incomplete."
+            }
+            OutboxError::NeedsApproval => {
+                "Reeve did not queue this message because it needs your approval first."
             }
             OutboxError::NotValidated | OutboxError::LedgerUntrusted => {
                 "Reeve did not queue this message because it was not checked first."
@@ -225,6 +253,7 @@ impl fmt::Display for OutboxError {
             OutboxError::BadField(name) => write!(f, "bad field: {name}"),
             OutboxError::KeyNotDeclared => write!(f, "key is not built from the declared fields"),
             OutboxError::EmptyText => write!(f, "empty text"),
+            OutboxError::NeedsApproval => write!(f, "step is at ask: the owner decides first"),
             OutboxError::NotValidated => write!(f, "no validation receipt for this draft"),
             OutboxError::LedgerUntrusted => write!(f, "ledger chain does not verify"),
             OutboxError::ClockUnavailable => write!(f, "clock not available"),
@@ -244,6 +273,8 @@ pub struct StageRequest<'a> {
     pub text: &'a str,
     /// A key the caller computed itself. Only checked, never used: it must equal the derived key.
     pub supplied_key: Option<&'a str>,
+    /// Who let it in. [`Origin::Auto`] with `Level::Ask` is refused.
+    pub origin: Origin,
 }
 
 /// Messages waiting for their window to close. The only way in is [`Outbox::stage`].
@@ -265,6 +296,15 @@ impl Outbox {
         self.items.iter().find(|i| &i.key == key)
     }
 
+    /// Items whose window has closed and that nobody undid: the only ones that may go out.
+    /// Exactly at the due time counts as closed.
+    pub fn due(&self, now: u64) -> Vec<&OutboxItem> {
+        self.items
+            .iter()
+            .filter(|i| i.status == ItemStatus::Staged && i.due_at <= now)
+            .collect()
+    }
+
     /// Stage a validated message once. `now` is Unix seconds, `None` when the clock is not
     /// available (nothing is staged then).
     pub fn stage<S: Store>(
@@ -275,19 +315,12 @@ impl Outbox {
         req: &StageRequest<'_>,
     ) -> Result<Queued, OutboxError> {
         let now = now.ok_or(OutboxError::ClockUnavailable)?;
-        let key = IdempotencyKey::derive(&req.parts)?;
-        if let Some(given) = req.supplied_key {
-            if given != key.as_str() {
-                return Err(OutboxError::KeyNotDeclared);
+        if let Origin::Auto(level) = req.origin {
+            if level == Level::Ask || level > req.parts.action_class.max_level() {
+                return Err(OutboxError::NeedsApproval);
             }
         }
-        if req.text.trim().is_empty() {
-            return Err(OutboxError::EmptyText);
-        }
-        require_receipt(ledger, req.run_id, req.text).map_err(|e| match e {
-            GateError::LedgerUntrusted => OutboxError::LedgerUntrusted,
-            _ => OutboxError::NotValidated,
-        })?;
+        let key = admit(ledger, req.run_id, &req.parts, req.text, req.supplied_key)?;
         if self.get(&key).is_some() || staged_in_ledger(ledger, &key)? {
             return Ok(Queued::Duplicate(key));
         }
@@ -309,6 +342,7 @@ impl Outbox {
             staged_at: now,
             due_at: now + UNDO_WINDOW_SECS,
             status: ItemStatus::Staged,
+            origin: req.origin.clone(),
         });
         Ok(Queued::New(key))
     }
@@ -319,9 +353,35 @@ impl Outbox {
     }
 }
 
+/// The checks every message passes before it is queued or put in front of the owner: declared
+/// fields only, a key that matches them, some text, and a passing check for this run and this
+/// exact text. Returns the key.
+pub(crate) fn admit<S: Store>(
+    ledger: &Ledger<S>,
+    run_id: &str,
+    parts: &KeyParts,
+    text: &str,
+    supplied_key: Option<&str>,
+) -> Result<IdempotencyKey, OutboxError> {
+    let key = IdempotencyKey::derive(parts)?;
+    if let Some(given) = supplied_key {
+        if given != key.as_str() {
+            return Err(OutboxError::KeyNotDeclared);
+        }
+    }
+    if text.trim().is_empty() {
+        return Err(OutboxError::EmptyText);
+    }
+    require_receipt(ledger, run_id, text).map_err(|e| match e {
+        GateError::LedgerUntrusted => OutboxError::LedgerUntrusted,
+        _ => OutboxError::NotValidated,
+    })?;
+    Ok(key)
+}
+
 /// True when the ledger already holds an `outbox_staged` receipt for this key. This is what keeps
 /// a restarted outbox from staging the same message again.
-fn staged_in_ledger<S: Store>(
+pub(crate) fn staged_in_ledger<S: Store>(
     ledger: &Ledger<S>,
     key: &IdempotencyKey,
 ) -> Result<bool, OutboxError> {
@@ -349,6 +409,10 @@ pub enum AuditProblem {
     TextChanged(String),
     /// An entry's due time is not exactly the window after it was staged.
     WrongWindow(String),
+    /// An entry that runs by itself sits at "ask": it skipped the owner.
+    AskInCountdown(String),
+    /// An entry runs by itself at a level its class may never reach.
+    LevelAboveMax(String),
 }
 
 /// The checks the Auditor plants defects against. Pure: reads the items and nothing else.
@@ -367,7 +431,14 @@ pub fn audit_items(items: &[OutboxItem]) -> Vec<AuditProblem> {
             out.push(AuditProblem::TextChanged(name.clone()));
         }
         if item.due_at != item.staged_at + UNDO_WINDOW_SECS {
-            out.push(AuditProblem::WrongWindow(name));
+            out.push(AuditProblem::WrongWindow(name.clone()));
+        }
+        if let Origin::Auto(level) = item.origin {
+            if level == Level::Ask {
+                out.push(AuditProblem::AskInCountdown(name.clone()));
+            } else if level > item.parts.action_class.max_level() {
+                out.push(AuditProblem::LevelAboveMax(name));
+            }
         }
     }
     out
