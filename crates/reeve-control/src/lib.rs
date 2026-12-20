@@ -12,6 +12,7 @@ pub mod dispatch;
 pub mod health;
 pub mod held_inbox;
 pub mod history;
+pub mod intake;
 pub mod keep_simple;
 pub mod limits;
 pub mod outbox;
