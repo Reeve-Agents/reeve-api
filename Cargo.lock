@@ -93,6 +93,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "reeve-api"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "reeve-builder"
+version = "0.1.0"
+
+[[package]]
+name = "reeve-control"
+version = "0.1.0"
+
+[[package]]
 name = "reeve-receipts"
 version = "0.1.0"
 dependencies = [
@@ -107,6 +123,10 @@ version = "0.1.0"
 dependencies = [
  "serde_json",
 ]
+
+[[package]]
+name = "reeve-workflow"
+version = "0.1.0"
 
 [[package]]
 name = "serde"

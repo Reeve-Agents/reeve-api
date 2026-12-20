@@ -1,0 +1,6 @@
+[package]
+name = "reeve-builder"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Reeve Builder helpers: deterministic gap ranking and pure-Rust business math (no model calls)."
