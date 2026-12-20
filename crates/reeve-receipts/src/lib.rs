@@ -12,6 +12,7 @@ pub mod ledger;
 pub mod merkle;
 pub mod privacy;
 pub mod scenario;
+pub mod tail;
 
 pub use body::{
     AnchorBody, ApprovalOutcome, Body, DecisionBody, LifecycleBody, LifecycleEvent, OperationBody,
@@ -26,3 +27,4 @@ pub use privacy::{append_checked, write_ahead_checked, Finding, GuardError, PiiK
 pub use scenario::{
     demo_customers, demo_failing_phone, run_scenario, Aliases, Customer, MockSender, Report, Sender,
 };
+pub use tail::{check_tail, Evidence, Source, TailVerdict, Unit};
