@@ -2,7 +2,7 @@
 //!
 //! The Auditor does not trust a recipe because it reads well. It makes copies, breaks each copy in one
 //! known way, and checks that the tests notice. This module makes the copies and tracks them. It does
-//! not decide who catches what: scoring is Wave 5 (T-VF-805, T-VF-806).
+//! not decide who catches what: [`crate::score`] runs the checks on every copy (T-VF-805, T-VF-806).
 //!
 //! The defect set matches the TypeScript reference suite: the 20 operators in
 //! `docs/06-design/rnd/fixtures/detection/run.ts` and the six mutant kinds in

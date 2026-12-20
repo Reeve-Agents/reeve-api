@@ -16,6 +16,8 @@
 //! - [`plant`]: the Auditor plants known defects (wrong amount, missed condition, wrong recipient,
 //!   doubled send, leaked secret and the rest of the TypeScript reference set) into isolated copies of
 //!   a recipe and tracks them (T-VF-804).
+//! - [`score`]: every planted copy gets a caught or missed verdict from the version's checks, and one
+//!   missed copy fails the audit (T-VF-806, T-VF-805).
 //! - [`audit_run`]: inside the audit run, an unpinned tool and a rupiah spend over the cap or the call
 //!   limit are refused and recorded (T-VF-807, BR-023, BR-028).
 //! - [`regressions`]: a blocked draft is saved with its refusal reasons and replayed on every re-audit
@@ -36,6 +38,7 @@ pub mod pseudonym;
 pub mod regressions;
 pub mod retry;
 pub mod sanitize;
+pub mod score;
 pub mod validator;
 pub mod verdict_copy;
 
@@ -56,5 +59,9 @@ pub use regressions::{
 pub use retry::{FlowOutcome, HeldDraft, HeldInbox, Reason, RetryError, RetryFlow, HELD_REASON};
 pub use sanitize::{
     check_auditor_payload, strip_builder_notes, tag_untrusted, Pattern, PayloadError, Tagged,
+};
+pub use score::{
+    judge, score, Check, CheckSet, Checks, CopyResult, FailReason, Judgement, Score,
+    MIN_MUTATION_SCORE,
 };
 pub use verdict_copy::{jargon_in, owner_lines, risk_from_raw, AuditSummary, Lang, Risk};
