@@ -223,6 +223,7 @@ pub fn run_scenario<S: Store>(
         rulebook_id: "invoice-reminders".into(),
         receipt_hash: r.plan_hash.clone(),
         credential_id: "cred-demo-01".into(),
+        outcome: None,
     };
     r.put(approval)?;
     let decision = Body::Decision(DecisionBody {
@@ -345,6 +346,8 @@ pub fn run_scenario<S: Store>(
         receipt_hash: sha256_hex(r.entry_hashes.join("").as_bytes()),
         run_id: RUN_ID.into(),
         verdict: "pass".into(),
+        score: None,
+        position: None,
     };
     r.put(receipt)?;
     report.entries = r.entry_hashes.len();

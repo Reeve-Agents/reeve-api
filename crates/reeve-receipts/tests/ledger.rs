@@ -11,6 +11,8 @@ fn receipt(n: usize) -> Body {
         receipt_hash: sha256_hex(n.to_string().as_bytes()),
         run_id: format!("run-{n:03}"),
         verdict: "pass".into(),
+        score: None,
+        position: None,
     }
 }
 
