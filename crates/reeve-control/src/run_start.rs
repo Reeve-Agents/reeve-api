@@ -96,6 +96,8 @@ pub enum Skip {
     Paused,
     /// The stored version no longer matches what the owner approved.
     VersionChanged,
+    /// Three checks in a row failed, so this automation stopped until the owner decides.
+    Stopped,
 }
 
 impl Skip {
@@ -108,6 +110,7 @@ impl Skip {
             Skip::Unknown => "unknown_workflow",
             Skip::Paused => "paused",
             Skip::VersionChanged => "version_changed",
+            Skip::Stopped => "stopped_after_failures",
         }
     }
 

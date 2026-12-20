@@ -23,9 +23,9 @@ A task that names several kinds is counted once per kind, so the "Tasks naming t
 
 | Status | Tasks |
 |---|---|
-| TODO | 345 |
+| TODO | 343 |
 | IN PROGRESS | 2 |
-| AUDIT | 99 |
+| AUDIT | 101 |
 | DONE | 10 |
 | ON HOLD | 17 |
 | **All** | 473 |
