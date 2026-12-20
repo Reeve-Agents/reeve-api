@@ -15,7 +15,7 @@ Generated on 2026-12-20 by `npm run design:coverage`. This file is generated: do
 | Business processes, level 2 | 79 | 15 | 64 | 19.0% | 7 | 0 |
 | Business processes, level 3 | 235 | 25 | 210 | 10.6% | 23 | 0 |
 | Business processes, level 4 | 564 | 66 | 498 | 11.7% | 66 | 0 |
-| **All** | 1096 | 324 | 772 | 29.6% | 415 | 0 |
+| **All** | 1096 | 324 | 772 | 29.6% | 470 | 0 |
 
 A task that names several kinds is counted once per kind, so the "Tasks naming them" column does not add up; the last row shows all tasks in the pack. A process counts when a task names it, or when every process directly below it is covered. A task on a level 1 or level 2 process does not cover the level 3 and 4 rows below it.
 
@@ -23,10 +23,10 @@ A task that names several kinds is counted once per kind, so the "Tasks naming t
 
 | Status | Tasks |
 |---|---|
-| TODO | 406 |
+| TODO | 447 |
 | AUDIT | 4 |
-| ON HOLD | 5 |
-| **All** | 415 |
+| ON HOLD | 19 |
+| **All** | 470 |
 
 ## Business processes by area
 
@@ -194,10 +194,10 @@ All tasks for this increment: 8, of which DONE: 0.
 
 | Item | Count |
 |---|---|
-| Lines with an open data marker | 55 |
-| Lines with an open decision marker | 21 |
-| Lines with any open marker | 68 |
-| Research questions in the R&D register | 0 |
+| Lines with an open data marker | 57 |
+| Lines with an open decision marker | 25 |
+| Lines with any open marker | 74 |
+| Research questions in the R&D register | 51 |
 | Research questions with a written finding | 0 |
 
 Files with the most open markers:
@@ -208,11 +208,11 @@ Files with the most open markers:
 | `delivery/increments.md` | 11 |
 | `features/UX.md` | 9 |
 | `features/PL.md` | 8 |
+| `rnd/rnd-backlog.md` | 7 |
 | `connectors/website-builder.md` | 6 |
 | `platform/platform.md` | 4 |
 | `features/DC.md` | 3 |
 | `connectors/connectors-backlog.md` | 2 |
 | `features/AS.md` | 2 |
-| `features/TP-backlog.md` | 2 |
 
-The R&D register has no questions yet, so none of these markers is tracked as a research question.
+Each open marker should become a research question in the [R&D register](../rnd/README.md).

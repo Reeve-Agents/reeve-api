@@ -4,7 +4,7 @@ Spike and research tasks that answer the questions in the [R&D register](README.
 
 "Done when" is a check another agent can run. Spikes use synthetic data and mock services and end in a finding file under `docs/06-design/rnd/findings/`, not production code. Model calls are mocked or replayed. No task here deploys, changes a production database or buys a service. Rows owned by Hans are decision messages: the draft message is in the last section, and nothing is guessed. The device test is [T-PL-700](../platform/platform-backlog.md), which uses the devices from T-RD-001 and the numbers from T-RD-002 to T-RD-006.
 
-Order: rows that block INC-0 and INC-1 come first (T-RD-001 to T-RD-009), then the rest grouped by theme.
+Order: rows that block INC-0 and INC-1 come first (T-RD-001 to T-RD-016), then the rest grouped by theme.
 
 | ID | Element | Task | Done when | Ref | Owner | Status |
 |---|---|---|---|---|---|---|
@@ -17,43 +17,52 @@ Order: rows that block INC-0 and INC-1 come first (T-RD-001 to T-RD-009), then t
 | T-RD-007 | ADR-0006 verdict | Compare T-RD-003 and T-RD-004 results with the pass marks and ask Hans to confirm Dioxus or switch to Tauri 2. | Decision message D-07 answered and ADR-0006 status updated to confirmed or switched | RQ-006, T-PL-700 | Hans | ON HOLD |
 | T-RD-008 | Write-ahead spike | On a local test database, send 1000 mock actions with the receipt written before the send, then after it. Measure added delay and what happens when the ledger is unavailable. | Finding file shows the delay in milliseconds for both orders and the outcome of a ledger outage for each | RQ-021 | Worker 2 | TODO |
 | T-RD-009 | Receipt order | Ask Hans whether a send must wait for its receipt (write-ahead) or may be recorded just after (best effort). | Decision message D-09 answered and gate 11 in `logic-flow.md` states the chosen order | RQ-021 | Hans | ON HOLD |
-| T-RD-010 | 3D spike | Show one glTF product model with wgpu on the low-end phone and on the laptop and record memory, frame rate and package size. Check Bevy, wgpu and glTF licences. | Finding file has the numbers and a licence line per library | RQ-007, T-PL-700 | Worker 2 | TODO |
-| T-RD-011 | Message prices | Collect current per-message prices for SMS, WhatsApp, bulk email and the other channels listed in the connector catalogue, for Indonesian numbers, with source and date. | Finding file has one row per channel with price, free tier, source link and date retrieved | RQ-008, T-CN-501 | Worker 2 | TODO |
-| T-RD-012 | Model prices | Collect current prices for the models Reeve may call and estimate cost for one drafted text and one Ask Reeve question. | Finding file has a price per million tokens and a worked cost in rupiah for both uses | RQ-009 | Worker 2 | TODO |
-| T-RD-013 | Service prices | Collect prices and free tiers for storage, company lookup and social posting. | Finding file has one row per service with price, free tier limit, source and date | RQ-010 | Worker 2 | TODO |
-| T-RD-014 | Website costs | Collect yearly prices for the common web address endings and free tier limits for the shortlisted static hosts. | Finding file has price per ending and, per host, storage and bandwidth limits with source and date | RQ-011, T-CN-508 | Worker 2 | TODO |
-| T-RD-015 | Buy or connect | Ask Hans whether the first website release buys web addresses for owners or only connects names they already own. | Decision message D-15 answered and `website-builder.md` states the choice | RQ-012, T-AS-016 | Hans | ON HOLD |
-| T-RD-016 | Default host | Ask Hans which free static host is the default for owners' websites, using the T-RD-014 table. | Decision message D-16 answered and `T-AS-016` and `T-CN-508` point to it | RQ-013, T-AS-016, T-CN-508 | Hans | ON HOLD |
-| T-RD-017 | WhatsApp share | Find public surveys or statistics for WhatsApp Business use by small Indonesian businesses and state the number with its source. | Finding file gives a share with source, date and a confidence note | RQ-014, T-CN-501 | Worker 2 | TODO |
-| T-RD-018 | Marketplace APIs | Read the seller API terms of Tokopedia and Shopee and record what a small seller can connect, and what stays manual. | Finding file has one row per marketplace with access type, approval needed and links | RQ-015 | Worker 2 | TODO |
-| T-RD-019 | Courier APIs | List which Indonesian couriers offer an API or signed webhook to small shops, with access rules. | Finding file has one row per courier with access type, cost and links | RQ-016, T-CN-518 | Worker 2 | TODO |
-| T-RD-020 | Accounting apps | List the accounting apps small Indonesian businesses use most and whether each has a public API. | Finding file has one row per app with API status, cost and source | RQ-017, T-CN-506 | Worker 2 | TODO |
-| T-RD-021 | Demand count | Draft the owner question and the counting table for connector demand, and run it with three pilot owners that Hans arranges. | Counting table filled for at least three owners and the method written in the finding file | RQ-018, T-CN-517 | Worker 2 | ON HOLD |
-| T-RD-022 | Local app swaps | For the first templates, list the local app that can replace each global one and whether a connector exists for it. | Finding file has one row per template with the local app, connector status and source | RQ-019, T-TP-011 | Worker 2 | TODO |
-| T-RD-023 | Undo window | Ask Hans whether the 10 minute undo window of BR-003 also covers email sends and website rollbacks. | Decision message D-23 answered and the connector README states the window | RQ-020 | Hans | TODO |
-| T-RD-024 | Detection rate | Plant defects in 20 synthetic workflows that are not about rent, replay recorded Auditor answers, and count how many defects are caught. | Finding file gives caught over planted per workflow type, with the fixtures path and no paid model calls | RQ-022, T-VF-102 | Worker 2 | TODO |
-| T-RD-025 | Request limits spike | Run a local load test on the public endpoints and propose per-address limits with the evidence. | Finding file gives a proposed limit per endpoint and the test output that supports it | RQ-023, T-VF-104 | Worker 2 | TODO |
-| T-RD-026 | Limits decision | Ask Hans to confirm the request limits from T-RD-025 because they touch security. | Decision message D-26 answered and `security.md` lists the limits | RQ-023, T-VF-104 | Hans | ON HOLD |
-| T-RD-027 | Payment rails | List Indonesian providers for QRIS and bank transfer with test mode access, fees and settlement time. | Finding file has one row per provider with fee, test mode status and source | RQ-024 | Worker 2 | TODO |
-| T-RD-028 | Second rail | Ask Hans whether to build a second Indonesian rail (Midtrans) or stay with Xendit, using the T-RD-027 table. | Decision message D-28 answered and the connector README states the choice | RQ-025 | Hans | ON HOLD |
-| T-RD-029 | Global payments | Record whether Stripe is open to owners in Indonesia and the fees for Stripe, Gumroad and a payment link. Do not work around any country limit. | Finding file has one row per provider with availability, fee and source | RQ-026 | Worker 2 | TODO |
-| T-RD-030 | Bank statements | List providers that give read-only bank statements in Indonesia with fees. | Finding file has one row per provider with fee, coverage and source | RQ-027 | Worker 2 | TODO |
-| T-RD-031 | Exception storage | Ask Hans where an owner's exceptions are stored (the owner's device, the hosted account, or both). | Decision message D-31 answered and `PL.md` F-PL-02 states the place | RQ-028 | Hans | TODO |
-| T-RD-032 | Offline policy | Ask Hans how long a device keeps cached data and who wins when two devices change the same thing. | Decision message D-32 answered and `T-PL-701` has the rule | RQ-029, T-PL-701 | Hans | TODO |
-| T-RD-033 | Vault options | Compare vault products for connector keys: cost, where the master key lives, and recovery if a device is lost. | Finding file has one row per product with cost, key location and recovery steps | RQ-030, T-PL-024 | Worker 2 | TODO |
-| T-RD-034 | Vault choice | Ask Hans which vault product to use and where the master key lives, using the T-RD-033 table. | Decision message D-34 answered and `T-PL-024` names the product | RQ-030, T-PL-024 | Hans | ON HOLD |
-| T-RD-035 | Backup options | List backup options for hosted data with cost, and find a route that costs Rp0 and still restores and verifies the chain. | Finding file shows each option with cost and a restore test result on synthetic data | RQ-031, T-PL-032 | Worker 2 | TODO |
-| T-RD-036 | Decision cost | For each decision message in the UX area, measure the owner's time in a click-through of the prototype and add the rupiah cost of the action. | Finding file has minutes and rupiah per message F-UX-01 to F-UX-09 measured in at least 3 sessions | RQ-032 | Worker 2 | ON HOLD |
-| T-RD-037 | Answer deadline | Ask Hans how long Reeve waits for an answer before the safe default applies. Held actions already expire after 24 hours, so the draft proposes 24 hours for all. | Decision message D-37 answered and the UX feature file states the deadline | RQ-033 | Hans | TODO |
-| T-RD-038 | Pilot sessions | Run setup sessions with real owners that Hans arranges and time the first workflow and today's tasks. | Finding file has times per owner, with the pilot script, and no personal data | RQ-034 | Worker 2 | ON HOLD |
-| T-RD-039 | Licences | List licences and permits by business type for three starter business types and a named place, with the official source. | Finding file has one row per business type with permits, issuing body and source | RQ-035 | Worker 2 | TODO |
-| T-RD-040 | Lawyer documents | List which document types should be read by a lawyer or notary before signing, with the official source. | Finding file has one row per document type with the reason and source | RQ-036 | Worker 2 | TODO |
-| T-RD-041 | Retention | Find how long records must be kept before customer data may be erased. | Finding file has the period per record type with the official source | RQ-037 | Worker 2 | TODO |
-| T-RD-042 | Legal reviewer | Ask Hans who confirms the legal checklist and at what cost. | Decision message D-42 answered and `DP.md` F-DP-10 names the reviewer | RQ-038 | Hans | ON HOLD |
-| T-RD-043 | First departments | Ask Hans which departments open after reminders and in what order. | Decision message D-43 answered and ADR-0004 lists the order | RQ-039 | Hans | TODO |
-| T-RD-044 | Department limits | Ask Hans for each department's spending limit for model calls, using the T-RD-012 prices. | Decision message D-44 answered and ADR-0004 lists the limits | RQ-040 | Hans | ON HOLD |
-| T-RD-045 | Distribution costs | List costs of app store accounts, update signing and device testing, and find a Rp0 route for the first release. | Finding file has one row per cost item with price, source and the Rp0 option | RQ-041, T-PL-702 | Worker 2 | TODO |
-| T-RD-046 | Template minimum | Ask Hans how many real runs and days a template needs before the use count shows. | Decision message D-46 answered and `T-TP-007` has the numbers | RQ-042, T-TP-007 | Hans | TODO |
+| T-RD-010 | Exception storage | Ask Hans where an owner's exceptions and held items (approvals and drafts waiting) are stored: the owner's device, the hosted account (a dedicated table), or both. This is DECISION #3. | Decision message D-10 answered and `PL.md` F-PL-02 and the INC-1a backlog state the place | RQ-028, DECISION #3 | Hans | TODO |
+| T-RD-011 | Rust substrate | Run the boarding-house rent reminder as a typed graph in pure Rust with a mock clock and mock sender, and compare it with calling the local sandbox runtime. Record start time, memory and which Auditor suites run on each. | Finding file has one table for both ways, and a plain recommendation for INC-1 | RQ-043, T-PL-700 | Worker 2 | TODO |
+| T-RD-012 | Native passkey | Sign in and approve an exact version with a passkey in the Dioxus and Tauri 2 test apps, using a virtual authenticator on the localhost test account only. Check that a changed version is refused. | Finding file lists pass or fail per shell (web, desktop, mobile) and the refusal test for a changed version | RQ-044, T-PL-700 | Worker 2 | ON HOLD |
+| T-RD-013 | Phrasing templates | Write fixed templates for clarifying questions and a one-time reminder fix, then run 20 synthetic cases through the Message Validator and the tone rules with no model calls. | Finding file gives pass and fail counts over the 20 cases and the template list | RQ-045 | Worker 2 | TODO |
+| T-RD-014 | Blocked threshold | Replay 50 synthetic reminder runs with planted bad messages and count false alarms and misses at three candidate thresholds. | Finding file proposes one count or rate with the false alarm and miss counts for all three | RQ-046 | Worker 2 | TODO |
+| T-RD-015 | Reminder timing | Ask Hans whether the rent reminder has a days-before-due field next to the BR-005 reminders, and what minimal pause switch comes with it. | Decision message D-15 answered and `BR-005` or the INC-1 backlog states the rule | RQ-047, BR-005 | Hans | TODO |
+| T-RD-016 | First-run approval | Ask Hans whether one passkey approval of the recipe is enough for reminders to enter the 10 minute undo list, or whether each of the first 20 runs needs its own approval. | Decision message D-16 answered and `BR-001` or the INC-1 backlog states the rule | RQ-048, BR-001 | Hans | TODO |
+| T-RD-017 | 3D spike | Show one glTF product model with wgpu on the low-end phone and on the laptop and record memory, frame rate and package size. Check Bevy, wgpu and glTF licences. | Finding file has the numbers and a licence line per library | RQ-007, T-PL-700 | Worker 2 | TODO |
+| T-RD-018 | Message prices | Collect current per-message prices for SMS, WhatsApp, bulk email and the other channels listed in the connector catalogue, for Indonesian numbers, with source and date. | Finding file has one row per channel with price, free tier, source link and date retrieved | RQ-008, T-CN-501 | Worker 2 | TODO |
+| T-RD-019 | Model prices | Collect current prices for the models Reeve may call and estimate cost for one drafted text and one Ask Reeve question. | Finding file has a price per million tokens and a worked cost in rupiah for both uses | RQ-009 | Worker 2 | TODO |
+| T-RD-020 | Service prices | Collect prices and free tiers for storage, company lookup and social posting. | Finding file has one row per service with price, free tier limit, source and date | RQ-010 | Worker 2 | TODO |
+| T-RD-021 | Website costs | Collect yearly prices for the common web address endings and free tier limits for the shortlisted static hosts. | Finding file has price per ending and, per host, storage and bandwidth limits with source and date | RQ-011, T-CN-508 | Worker 2 | TODO |
+| T-RD-022 | Buy or connect | Ask Hans whether the first website release buys web addresses for owners or only connects names they already own. | Decision message D-22 answered and `website-builder.md` states the choice | RQ-012, T-AS-016 | Hans | ON HOLD |
+| T-RD-023 | Default host | Ask Hans which free static host is the default for owners' websites, using the T-RD-021 table. | Decision message D-23 answered and `T-AS-016` and `T-CN-508` point to it | RQ-013, T-AS-016, T-CN-508 | Hans | ON HOLD |
+| T-RD-024 | WhatsApp share | Find public surveys or statistics for WhatsApp Business use by small Indonesian businesses and state the number with its source. | Finding file gives a share with source, date and a confidence note | RQ-014, T-CN-501 | Worker 2 | TODO |
+| T-RD-025 | Marketplace APIs | Read the seller API terms of Tokopedia and Shopee and record what a small seller can connect, and what stays manual. | Finding file has one row per marketplace with access type, approval needed and links | RQ-015 | Worker 2 | TODO |
+| T-RD-026 | Courier APIs | List which Indonesian couriers offer an API or signed webhook to small shops, with access rules. | Finding file has one row per courier with access type, cost and links | RQ-016, T-CN-518 | Worker 2 | TODO |
+| T-RD-027 | Accounting apps | List the accounting apps small Indonesian businesses use most and whether each has a public API. | Finding file has one row per app with API status, cost and source | RQ-017, T-CN-506 | Worker 2 | TODO |
+| T-RD-028 | Demand count | Draft the owner question and the counting table for connector demand, and run it with three pilot owners that Hans arranges. | Counting table filled for at least three owners and the method written in the finding file | RQ-018, T-CN-517 | Worker 2 | ON HOLD |
+| T-RD-029 | Local app swaps | For the first templates, list the local app that can replace each global one and whether a connector exists for it. | Finding file has one row per template with the local app, connector status and source | RQ-019, T-TP-011 | Worker 2 | TODO |
+| T-RD-030 | Undo window | Ask Hans whether the 10 minute undo window of BR-003 also covers email sends and website rollbacks. | Decision message D-30 answered and the connector README states the window | RQ-020 | Hans | TODO |
+| T-RD-031 | Detection rate | Plant defects in 20 synthetic workflows that are not about rent, replay recorded Auditor answers, and count how many defects are caught. | Finding file gives caught over planted per workflow type, with the fixtures path and no paid model calls | RQ-022, T-VF-102 | Worker 2 | TODO |
+| T-RD-032 | Request limits spike | Run a local load test on the public endpoints and propose per-address limits with the evidence. | Finding file gives a proposed limit per endpoint and the test output that supports it | RQ-023, T-VF-104 | Worker 2 | TODO |
+| T-RD-033 | Limits decision | Ask Hans to confirm the request limits from T-RD-032 because they touch security. | Decision message D-33 answered and `security.md` lists the limits | RQ-023, T-VF-104 | Hans | ON HOLD |
+| T-RD-034 | Payment rails | List Indonesian providers for QRIS and bank transfer with test mode access, fees and settlement time. | Finding file has one row per provider with fee, test mode status and source | RQ-024 | Worker 2 | TODO |
+| T-RD-035 | Second rail | Ask Hans whether to build a second Indonesian rail (Midtrans) or stay with Xendit, using the T-RD-034 table. | Decision message D-35 answered and the connector README states the choice | RQ-025 | Hans | ON HOLD |
+| T-RD-036 | Global payments | Record whether Stripe is open to owners in Indonesia and the fees for Stripe, Gumroad and a payment link. Do not work around any country limit. | Finding file has one row per provider with availability, fee and source | RQ-026 | Worker 2 | TODO |
+| T-RD-037 | Bank statements | List providers that give read-only bank statements in Indonesia with fees. | Finding file has one row per provider with fee, coverage and source | RQ-027 | Worker 2 | TODO |
+| T-RD-038 | Offline policy | Ask Hans how long a device keeps cached data and who wins when two devices change the same thing. | Decision message D-38 answered and `T-PL-701` has the rule | RQ-029, T-PL-701 | Hans | TODO |
+| T-RD-039 | Vault options | Compare vault products for connector keys: cost, where the master key lives, and recovery if a device is lost. | Finding file has one row per product with cost, key location and recovery steps | RQ-030, T-PL-024 | Worker 2 | TODO |
+| T-RD-040 | Vault choice | Ask Hans which vault product to use and where the master key lives, using the T-RD-039 table. | Decision message D-40 answered and `T-PL-024` names the product | RQ-030, T-PL-024 | Hans | ON HOLD |
+| T-RD-041 | Backup options | List backup options for hosted data with cost, and find a route that costs Rp0 and still restores and verifies the chain. | Finding file shows each option with cost and a restore test result on synthetic data | RQ-031, T-PL-032 | Worker 2 | TODO |
+| T-RD-042 | Decision cost | For each decision message in the UX area, measure the owner's time in a click-through of the prototype and add the rupiah cost of the action. | Finding file has minutes and rupiah per message F-UX-01 to F-UX-09 measured in at least 3 sessions | RQ-032 | Worker 2 | ON HOLD |
+| T-RD-043 | Answer deadline | Ask Hans how long Reeve waits for an answer before the safe default applies. Held actions already expire after 24 hours, so the draft proposes 24 hours for all. | Decision message D-43 answered and the UX feature file states the deadline | RQ-033 | Hans | TODO |
+| T-RD-044 | Pilot sessions | Run setup sessions with real owners that Hans arranges and time the first workflow and today's tasks. | Finding file has times per owner, with the pilot script, and no personal data | RQ-034 | Worker 2 | ON HOLD |
+| T-RD-045 | Licences | List licences and permits by business type for three starter business types and a named place, with the official source. | Finding file has one row per business type with permits, issuing body and source | RQ-035 | Worker 2 | TODO |
+| T-RD-046 | Lawyer documents | List which document types should be read by a lawyer or notary before signing, with the official source. | Finding file has one row per document type with the reason and source | RQ-036 | Worker 2 | TODO |
+| T-RD-047 | Retention | Find how long records must be kept before customer data may be erased. | Finding file has the period per record type with the official source | RQ-037 | Worker 2 | TODO |
+| T-RD-048 | Legal reviewer | Ask Hans who confirms the legal checklist and at what cost. | Decision message D-48 answered and `DP.md` F-DP-10 names the reviewer | RQ-038 | Hans | ON HOLD |
+| T-RD-049 | First departments | Ask Hans which departments open after reminders and in what order. | Decision message D-49 answered and ADR-0004 lists the order | RQ-039 | Hans | TODO |
+| T-RD-050 | Department limits | Ask Hans for each department's spending limit for model calls, using the T-RD-019 prices. | Decision message D-50 answered and ADR-0004 lists the limits | RQ-040 | Hans | ON HOLD |
+| T-RD-051 | Distribution costs | List costs of app store accounts, update signing and device testing, and find a Rp0 route for the first release. | Finding file has one row per cost item with price, source and the Rp0 option | RQ-041, T-PL-702 | Worker 2 | TODO |
+| T-RD-052 | Template minimum | Ask Hans how many real runs and days a template needs before the use count shows. | Decision message D-52 answered and `T-TP-007` has the numbers | RQ-042, T-TP-007 | Hans | TODO |
+| T-RD-053 | Local proof check | Compute a daily Merkle root over 1000 synthetic receipts in Rust and time it, then check it against the TypeScript check. | Finding file gives the time and whether both roots match | RQ-049 | Worker 2 | TODO |
+| T-RD-054 | Voice notes | List transcription providers with Indonesian support, free tier and price per minute. | Finding file has one row per provider with free tier, price, language support and source | RQ-050 | Worker 2 | TODO |
+| T-RD-055 | Brand kit | List brand-kit fields that change message wording, and say where each attaches to the recipe. | Finding file has one row per field with an example and the recipe step it changes | RQ-051 | Worker 2 | TODO |
 
 ## Draft decision messages
 
@@ -104,64 +113,7 @@ One question, two to four options, one recommendation. "Explain first" is never 
 - **If unanswered:** After 24 hours we use A, the safer order.
 - **Undo:** You can switch the order for one action class later.
 
-### D-15 (T-RD-015): Do we buy web addresses for owners?
-
-- A: no, only connect names the owner already owns
-- B: yes, buy it for the owner after they approve the price
-- Explain first
-- **Recommended:** A, because buying costs money and the company cap is Rp0 per month.
-- **Impact:** A keeps the first website release at Rp0 for Reeve.
-- **Risk and cost:** Risk: owners without a name wait for a later release. Cost: Rp0 for A, yearly price for B.
-- **If unanswered:** After 24 hours we use A.
-- **Undo:** You can add buying later without changing sites already made.
-
-### D-16 (T-RD-016): Which free host should owners' websites use by default?
-
-- A: the host with the largest free limits in T-RD-014
-- B: the host with the simplest setup
-- C: the owner chooses at publish time
-- Explain first
-- **Recommended:** [AWAITING DECISION: recommendation depends on the T-RD-014 table].
-- **Impact:** This sets where the owner's pages live and what happens past the free limit.
-- **Risk and cost:** Risk: moving a site later takes work. Cost: Rp0 within free limits.
-- **If unanswered:** After 24 hours we use A.
-- **Undo:** You can move a site to another host, the old copy stays for 30 days.
-
-### D-23 (T-RD-023): Does the 10 minute undo window also cover email sends and website rollbacks?
-
-- A: yes, 10 minutes for both
-- B: emails 10 minutes, website rollbacks as long as the old version is kept
-- Explain first
-- **Recommended:** A, because one window is easier to explain and BR-003 already says 10 minutes.
-- **Impact:** Owners see one rule for every outgoing action.
-- **Risk and cost:** Risk: a 10 minute wait slows urgent mail. Cost: Rp0.
-- **If unanswered:** After 24 hours we use A.
-- **Undo:** You can lengthen or shorten the window for one action class.
-
-### D-26 (T-RD-026): What request limits do we set on public pages?
-
-- A: the limits proposed in T-RD-025
-- B: lower limits
-- C: higher limits
-- Explain first
-- **Recommended:** A, because they come from the local load test.
-- **Impact:** Limits stop one visitor from using up the daily budget.
-- **Risk and cost:** Risk: too low blocks real visitors. Cost: Rp0.
-- **If unanswered:** After 24 hours we use A.
-- **Undo:** You can change limits at any time.
-
-### D-28 (T-RD-028): Do we add a second Indonesian payment rail?
-
-- A: stay with Xendit for now
-- B: build Midtrans as well
-- Explain first
-- **Recommended:** A, because one rail is enough for the first owners and a second adds upkeep.
-- **Impact:** B gives owners a second choice and a fallback if one rail fails.
-- **Risk and cost:** Risk: A leaves owners with no fallback. Cost: Rp0 now, B costs build time.
-- **If unanswered:** After 24 hours we use A.
-- **Undo:** You can add the second rail later.
-
-### D-31 (T-RD-031): Where do an owner's exceptions live?
+### D-10 (T-RD-010): Where do an owner's exceptions and held items live?
 
 - A: on the owner's account on our servers
 - B: on the owner's device only
@@ -173,7 +125,86 @@ One question, two to four options, one recommendation. "Explain first" is never 
 - **If unanswered:** After 24 hours we use A.
 - **Undo:** You can move exceptions to another place later with an export.
 
-### D-32 (T-RD-032): How long may a device keep cached data offline, and who wins on a clash?
+### D-15 (T-RD-015): How many days before rent is due does the first reminder go out, and may the owner change it?
+
+- A: three days before, and the owner can change the number
+- B: three days before for every owner, no change
+- Explain first
+- **Recommended:** A, because owners with other due dates need another number and the overdue reminders stay as they are.
+- **Impact:** This sets how the first recipe talks to tenants and adds a pause switch that stops all reminders at once.
+- **Risk and cost:** Risk: A changes BR-005, which only you can do. Cost: Rp0.
+- **If unanswered:** After 24 hours we use B, which changes no rule.
+- **Undo:** You can add the changeable number later.
+
+### D-16 (T-RD-016): Is one approval of the recipe enough for reminders to go out, or do you approve each of the first 20?
+
+- A: one approval of the recipe, then each reminder waits 10 minutes with an undo button
+- B: you also approve each of the first 20 reminders
+- Explain first
+- **Recommended:** B, because it follows the 20 clean runs rule you decided on 2026-12-20.
+- **Impact:** This sets how much the owner is asked in the first weeks.
+- **Risk and cost:** Risk: B asks the owner 20 more times, A lets a wrong reminder wait in the undo list. Cost: Rp0.
+- **If unanswered:** After 24 hours we use B.
+- **Undo:** After 20 clean runs the reminder class runs by itself, and you can change that at any time.
+
+### D-22 (T-RD-022): Do we buy web addresses for owners?
+
+- A: no, only connect names the owner already owns
+- B: yes, buy it for the owner after they approve the price
+- Explain first
+- **Recommended:** A, because buying costs money and the company cap is Rp0 per month.
+- **Impact:** A keeps the first website release at Rp0 for Reeve.
+- **Risk and cost:** Risk: owners without a name wait for a later release. Cost: Rp0 for A, yearly price for B.
+- **If unanswered:** After 24 hours we use A.
+- **Undo:** You can add buying later without changing sites already made.
+
+### D-23 (T-RD-023): Which free host should owners' websites use by default?
+
+- A: the host with the largest free limits in T-RD-021
+- B: the host with the simplest setup
+- C: the owner chooses at publish time
+- Explain first
+- **Recommended:** [AWAITING DECISION: recommendation depends on the T-RD-021 table].
+- **Impact:** This sets where the owner's pages live and what happens past the free limit.
+- **Risk and cost:** Risk: moving a site later takes work. Cost: Rp0 within free limits.
+- **If unanswered:** After 24 hours we use A.
+- **Undo:** You can move a site to another host, the old copy stays for 30 days.
+
+### D-30 (T-RD-030): Does the 10 minute undo window also cover email sends and website rollbacks?
+
+- A: yes, 10 minutes for both
+- B: emails 10 minutes, website rollbacks as long as the old version is kept
+- Explain first
+- **Recommended:** A, because one window is easier to explain and BR-003 already says 10 minutes.
+- **Impact:** Owners see one rule for every outgoing action.
+- **Risk and cost:** Risk: a 10 minute wait slows urgent mail. Cost: Rp0.
+- **If unanswered:** After 24 hours we use A.
+- **Undo:** You can lengthen or shorten the window for one action class.
+
+### D-33 (T-RD-033): What request limits do we set on public pages?
+
+- A: the limits proposed in T-RD-032
+- B: lower limits
+- C: higher limits
+- Explain first
+- **Recommended:** A, because they come from the local load test.
+- **Impact:** Limits stop one visitor from using up the daily budget.
+- **Risk and cost:** Risk: too low blocks real visitors. Cost: Rp0.
+- **If unanswered:** After 24 hours we use A.
+- **Undo:** You can change limits at any time.
+
+### D-35 (T-RD-035): Do we add a second Indonesian payment rail?
+
+- A: stay with Xendit for now
+- B: build Midtrans as well
+- Explain first
+- **Recommended:** A, because one rail is enough for the first owners and a second adds upkeep.
+- **Impact:** B gives owners a second choice and a fallback if one rail fails.
+- **Risk and cost:** Risk: A leaves owners with no fallback. Cost: Rp0 now, B costs build time.
+- **If unanswered:** After 24 hours we use A.
+- **Undo:** You can add the second rail later.
+
+### D-38 (T-RD-038): How long may a device keep cached data offline, and who wins on a clash?
 
 - A: 30 days offline, and the newest change wins
 - B: 7 days offline, and the owner chooses on a clash
@@ -184,18 +215,18 @@ One question, two to four options, one recommendation. "Explain first" is never 
 - **If unanswered:** After 24 hours we use B.
 - **Undo:** You can change both numbers later.
 
-### D-34 (T-RD-034): Which vault holds connector keys, and where does the master key live?
+### D-40 (T-RD-040): Which vault holds connector keys, and where does the master key live?
 
-- A: the product ranked first in T-RD-033, master key on the owner's device
+- A: the product ranked first in T-RD-039, master key on the owner's device
 - B: the cheapest product, master key in a hosted key store
 - Explain first
-- **Recommended:** [AWAITING DECISION: recommendation depends on the T-RD-033 table].
+- **Recommended:** [AWAITING DECISION: recommendation depends on the T-RD-039 table].
 - **Impact:** This protects every connected account of every owner.
-- **Risk and cost:** Risk: a lost master key means reconnecting accounts. Cost: [AWAITING DATA: from T-RD-033].
+- **Risk and cost:** Risk: a lost master key means reconnecting accounts. Cost: [AWAITING DATA: from T-RD-039].
 - **If unanswered:** After 24 hours no keys are stored and connectors stay in test mode.
 - **Undo:** The vault product can be swapped, keys are re-entered once.
 
-### D-37 (T-RD-037): How long does Reeve wait for an answer before the safe default applies?
+### D-43 (T-RD-043): How long does Reeve wait for an answer before the safe default applies?
 
 - A: 24 hours for every question
 - B: 24 hours for money, 72 hours for the rest
@@ -206,7 +237,7 @@ One question, two to four options, one recommendation. "Explain first" is never 
 - **If unanswered:** After 24 hours we use A.
 - **Undo:** You can change the time for one question type.
 
-### D-42 (T-RD-042): Who confirms the legal checklist, and what do we pay?
+### D-48 (T-RD-048): Who confirms the legal checklist, and what do we pay?
 
 - A: a qualified adviser confirms once before launch
 - B: the checklist ships as general information with a clear notice
@@ -217,7 +248,7 @@ One question, two to four options, one recommendation. "Explain first" is never 
 - **If unanswered:** After 24 hours we use B and mark it unconfirmed.
 - **Undo:** You can switch to A at any time.
 
-### D-43 (T-RD-043): Which department opens first after reminders?
+### D-49 (T-RD-049): Which department opens first after reminders?
 
 - A: money (invoices and payment reminders)
 - B: customer messages
@@ -229,7 +260,7 @@ One question, two to four options, one recommendation. "Explain first" is never 
 - **If unanswered:** After 24 hours we use A.
 - **Undo:** You can reorder before its increment starts.
 
-### D-44 (T-RD-044): How much may each department spend on model calls per month?
+### D-50 (T-RD-050): How much may each department spend on model calls per month?
 
 - A: Rp0 for every department, free tiers only
 - B: a small fixed cap per department
@@ -240,7 +271,7 @@ One question, two to four options, one recommendation. "Explain first" is never 
 - **If unanswered:** After 24 hours we use A.
 - **Undo:** You can raise a cap with a new decision.
 
-### D-46 (T-RD-046): How many real runs and days must a template have before its use count shows?
+### D-52 (T-RD-052): How many real runs and days must a template have before its use count shows?
 
 - A: 20 runs and 14 days
 - B: 50 runs and 30 days
