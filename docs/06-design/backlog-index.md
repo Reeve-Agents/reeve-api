@@ -52,4 +52,4 @@ Task numbers come from fixed ranges so owners never collide:
 1. Declaration (this pack): features, processes, DFD, sequences, engine, connectors, screens, platform decision.
 2. Rust foundation spike: server and one app shell, measured against the memory budget.
 3. Build by feature, highest value first, each PR closing named task IDs.
-4. Hult Prize work starts about 2027-01-10 (`[AWAITING DECISION: confirm the switch date]`).
+4. Hult Prize work starts on 2027-01-10 (confirmed by Hans on 2026-12-20).

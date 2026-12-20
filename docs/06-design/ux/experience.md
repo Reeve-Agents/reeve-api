@@ -4,7 +4,7 @@ Status: proposed. Design targets F-UX-01, F-UX-02, F-UX-03, F-UX-07, F-UX-08, F-
 
 ## Navigation
 
-Home shows decisions waiting, money in and out when available, recent work and a pause-all control. Main navigation offers Home, Recipes, Decisions, Activity and Settings. Search and the agent conversation remain available from each area. [AWAITING DECISION: UI English-only per the project language rule, or English + Indonesian for inclusive use; I am asking Hans] An unknown balance is labelled unavailable, never zero.
+Home shows decisions waiting, money in and out when available, recent work and a pause-all control. Main navigation offers Home, Recipes, Decisions, Activity and Settings. Search and the agent conversation remain available from each area. Screens come in English and Indonesian, and the owner picks the language in Settings (Hans, 2026-12-20). English text keys in the code are the source; Indonesian is a translation of each key. An unknown balance is labelled unavailable, never zero.
 
 A recipe is the default automation view: “When [event], Reeve does [action], and asks before [decision].” The owner can inspect each part, see the latest check, and review the exact version before approval. A node canvas is optional and never required for setup.
 

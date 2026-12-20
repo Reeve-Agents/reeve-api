@@ -6,7 +6,7 @@ Decided by Hans on 2026-12-20. Logged in [decisions](../status/decisions.md).
 
 | Before | From 2026-12-20 |
 |---|---|
-| Hult Prize first; development only where it helps the pitch | Finish Reeve development first. Switch to Hult work about 5 days before its deadline (assumed 2027-01-10 for the early bird, `[AWAITING DECISION: confirm the switch date]`) |
+| Hult Prize first; development only where it helps the pitch | Finish Reeve development first. Switch to Hult work about 5 days before its deadline: 2027-01-10 for the early bird (confirmed by Hans on 2026-12-20) |
 | Feature work driven by the demo | Everything declared from scratch in this pack, then built against its backlogs |
 | TypeScript server and web app | Rust as the foundation for server, desktop, mobile and web, using existing frameworks |
 | Departments on top of the crew (ADR-0004) | Same idea, now inside a general automation platform: any business task can be a workflow |
