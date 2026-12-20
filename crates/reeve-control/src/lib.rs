@@ -8,6 +8,7 @@ pub mod held_inbox;
 pub mod history;
 pub mod keep_simple;
 pub mod limits;
+pub mod outbox;
 pub mod p2_defs;
 
 pub mod recipe_steps;
