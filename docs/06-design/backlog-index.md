@@ -18,6 +18,9 @@ Every element in this pack (feature, process, diagram) has at least one task. Ta
 | [features/AS-backlog.md](features/AS-backlog.md) | Asset features | Worker 1 |
 | [ux/ux-backlog.md](ux/ux-backlog.md) | Screens and decision messages | Worker 3 |
 | [platform/platform-backlog.md](platform/platform-backlog.md) | Rust foundation and apps | Worker 3 |
+| [delivery/INC-1a-backlog.md](delivery/INC-1a-backlog.md) | INC-1 level 3 and 4 tasks: request, build and approve, run and check | Worker 4 |
+| [delivery/INC-1b-backlog.md](delivery/INC-1b-backlog.md) | INC-1 level 3 and 4 tasks: scheduled start, send and receipt | Worker 5 |
+| [rnd/rnd-backlog.md](rnd/rnd-backlog.md) | Spikes, prototypes, desk research and decisions for the [R&D register](rnd/README.md) | Worker 2 |
 
 A file appears here when it exists; owners add a link when they create it.
 
@@ -43,6 +46,8 @@ Task numbers come from fixed ranges so owners never collide:
 | 500-599 | `connectors/connectors-backlog.md` | Worker 2 |
 | 600-699 | `ux/ux-backlog.md` | Worker 3 |
 | 700-799 | `platform/platform-backlog.md` | Worker 3 |
+| 800-899 | `delivery/INC-n-backlog.md`, one block per increment | Increment owner |
+| T-RD-001 onward | `rnd/rnd-backlog.md` | Worker 2 |
 
 - **Element:** the one ID this task serves.
 - **Done when:** a check another agent can run, not a feeling.
