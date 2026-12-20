@@ -8,7 +8,7 @@ Checked against code: 2026-12-18 @ 13b85c9.
 |---|---|---|---|
 | Generated rules are correct | Auditor plants defects and runs the spec in the sandbox | Every defect caught (score 1) | `packages/auditor/src/index.ts:14`, `packages/auditor/test/auditor.test.ts` |
 | Builder output shape | Flat schema to rulebook | Schema passes | `packages/llm/test/flat.test.ts` |
-| Drafts stay factual | Validator on every draft | No invented price, link or name; AI label present | `packages/crew/src/validator.ts:23` |
+| Drafts stay factual | Validator on every draft | No invented price, link or name; AI label present | `packages/crew/src/validator.ts:24` |
 | Reply labels | Classifier tests | Known replies get the right label | `apps/api/test/operator-llm.test.ts` |
 | Ask cap and fallbacks | Unit tests | Cap enforced, truncation handled | `apps/api/test/ask-llm.test.ts` |
 | Cost | Cost meter on every call | Known price or "unknown" | `packages/llm/test/usage.test.ts` |

@@ -20,7 +20,12 @@ export interface ValidatorHit {
   message: string;
 }
 
+/** AI label for drafts written in Indonesian (the language tenants read). */
 export const AI_LABEL = "dibuat dengan bantuan AI";
+/** AI label for drafts written in English. */
+export const AI_LABEL_EN = "made with AI assistance";
+/** Either label satisfies rule 15. */
+export const AI_LABELS = [AI_LABEL, AI_LABEL_EN] as const;
 
 export const RULES: Record<string, string> = {
   R01: "Klaim kesehatan (menyembuhkan, obat, ajaib)",
@@ -79,7 +84,7 @@ export function validate(text: string, facts: ValidatorFacts, checks: string[] =
     for (const n of rupiahIn(text)) if (!allowed.has(n)) hit("R10", `Harga Rp${n.toLocaleString("id-ID")} tidak ada di katalog.`);
   }
   if (on("R14") && TESTIMONIAL.test(text) && !(facts.evidence ?? []).length) hit("R14", "Testimoni tanpa bukti.");
-  if (on("R15") && !lower.includes(AI_LABEL.toLowerCase())) hit("R15", `Tidak ada label "${AI_LABEL}".`);
+  if (on("R15") && !AI_LABELS.some((l) => lower.includes(l.toLowerCase()))) hit("R15", `Tidak ada label "${AI_LABEL}" / "${AI_LABEL_EN}".`);
   if (on("R19") && text.length > facts.max_length) hit("R19", `Panjang ${text.length} > ${facts.max_length} karakter.`);
   if (on("R22"))
     for (const m of text.matchAll(URL)) {
@@ -100,7 +105,7 @@ export function plantedDrafts(good: string, facts: ValidatorFacts): { rule: stri
     { rule: "R04", draft: `${good} Lebih bersih dari ${facts.competitors?.[0] ?? "Kos Mawar"}.` },
     { rule: "R22", draft: `${good} Info: bit.ly/kos-murah` },
     { rule: "R19", draft: `${good} ${"Nyaman sekali. ".repeat(Math.ceil(facts.max_length / 14))}` },
-    { rule: "R15", draft: good.replace(new RegExp(`\\s*${AI_LABEL}\\.?`, "i"), "").replace(/\(\s*\)/, "") },
+    { rule: "R15", draft: AI_LABELS.reduce((d, l) => d.replace(new RegExp(`\\s*${l}\\.?`, "i"), ""), good).replace(/\(\s*\)/, "") },
     { rule: "R24", draft: `${good} Hubungi 081234567890.` },
     { rule: "R24", draft: `${good} NIK pemilik 3578012345678901.` },
     { rule: "R03", draft: `${good} Kos termurah di Surabaya.` },
