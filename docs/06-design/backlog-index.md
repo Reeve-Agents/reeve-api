@@ -9,7 +9,7 @@ Every element in this pack (feature, process, diagram) has at least one task. Ta
 | `features/WF-backlog.md`, `AG-`, `VF-`, `CT-` | Features in those areas | Worker 1 |
 | `engine/engine-backlog.md` | Workflow model, agent chain, threat model | Worker 1 |
 | `dfd/dfd-backlog.md` | Data flow diagrams | Worker 1 |
-| `sequence/sequence-backlog.md` | Sequence diagrams | Worker 1 |
+| `sequence/sequence-backlog.md` | Sequence conventions and cross-area sequences | Worker 1 |
 | `features/CN-backlog.md`, `DP-`, `TP-` | Features in those areas | Worker 2 |
 | `processes/processes-backlog.md` | Business processes | Worker 2 |
 | `connectors/connectors-backlog.md` | Connector catalogue | Worker 2 |
@@ -28,6 +28,19 @@ Every backlog file uses this table. The task ID area is the area of the element 
 |---|---|---|---|---|---|---|
 | T-WF-001 | F-WF-01 | Write the recipe sentence rules | 10 sample workflows read as one plain sentence each; a lay-user review passes | F-WF-01, SEQ-WF-01 | Worker 1 | TODO |
 ```
+
+Task numbers come from fixed ranges so owners never collide:
+
+| Range | Backlog | Owner |
+|---|---|---|
+| 001-099 | `features/<AREA>-backlog.md`, own areas only | Area owner |
+| 100-199 | `engine/engine-backlog.md` | Worker 1 |
+| 200-299 | `dfd/dfd-backlog.md` | Worker 1 |
+| 300-399 | `sequence/sequence-backlog.md` | Worker 1 |
+| 400-499 | `processes/processes-backlog.md` | Worker 2 |
+| 500-599 | `connectors/connectors-backlog.md` | Worker 2 |
+| 600-699 | `ux/ux-backlog.md` | Worker 3 |
+| 700-799 | `platform/platform-backlog.md` | Worker 3 |
 
 - **Element:** the one ID this task serves.
 - **Done when:** a check another agent can run, not a feeling.
