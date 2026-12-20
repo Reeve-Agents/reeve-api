@@ -1,5 +1,131 @@
 # R&D register
 
-Research questions (`RQ-<NNN>`) built from every open marker in the design pack and architecture docs, owned by Worker 2. Method: [delivery method](../delivery-method.md#rd-track).
+Every open marker in `docs/06-design/` and `docs/02-architecture/` is a research question here, so no unknown stays hidden. Method: [delivery method](../delivery-method.md#rd-track). The spikes and decision messages that answer the questions are in [rnd-backlog.md](rnd-backlog.md). Owner: Worker 2.
 
-[AWAITING DATA: register from Worker 2]
+## How to read this register
+
+- **One row per question** (`RQ-<NNN>`). Markers that ask the same thing share one row.
+- **Unblocks** names the increment, feature, process or task that waits for the answer. INC-0 and INC-1 are in the [delivery method](../delivery-method.md).
+- **Method** is desk research, spike, prototype, or decision for Hans. Spikes use synthetic data and mock services, and end in a written finding, not production code. Paid tools stay at Rp0.
+- **Finding** stays empty until the spike ends. The finding then replaces its marker in the source file, in the same pull request as the finding. The marker lines are not edited by this register.
+- **Source** gives the file and heading of every marker the row covers. The `rnd-backlog.md` file lists the exact task for each row.
+- Markers that only explain how to write a marker (rules and placeholders) are listed at the end and are not questions.
+
+## Themes
+
+```mermaid
+flowchart LR
+  RT[Runtime and Rust] --> INC0[INC-0 verdict]
+  VF[Verification] --> INC1[INC-1 first recipe]
+  INC0 --> INC1
+  CN[Connectors] --> LATER[Later increments]
+  PY[Payments] --> LATER
+  DT[Data] --> LATER
+  UX[UX] --> LATER
+  LG[Legal] --> LATER
+  OP[Operations] --> LATER
+```
+
+
+## Runtime and Rust
+
+| ID | Question | Unblocks | Method | Spike task | Finding | Source |
+|---|---|---|---|---|---|---|
+| RQ-001 | Which phones and laptops stand for our owners in the device test? | INC-0, T-PL-700, F-PL-01 (blocks) | decision for Hans | T-RD-001 |  | `02-architecture/decisions/ADR-0006-rust-foundation.md`<br>`06-design/features/PL.md`<br>`06-design/ux/experience.md` |
+| RQ-002 | What does today's TypeScript web app measure on those devices (idle and peak memory, size, cold start)? This is the baseline. | INC-0, T-PL-700, T-PL-004 (blocks) | spike | T-RD-002 |  | `02-architecture/decisions/ADR-0006-rust-foundation.md` |
+| RQ-003 | What do the Dioxus and Tauri 2 packages measure on the same devices, including passkey and accessibility results? | INC-0, T-PL-700, F-PL-01, INC-1 (blocks) | spike | T-RD-003, T-RD-004 |  | `02-architecture/decisions/ADR-0006-rust-foundation.md`<br>`06-design/00-product-direction.md`<br>`06-design/features/PL.md`<br>`06-design/platform/platform.md`<br>`06-design/vision-and-mission.md` |
+| RQ-004 | Which numeric limits (memory, size, start time) must a candidate stay under to pass? | INC-0, T-PL-004, T-PL-700 (blocks) | decision for Hans | T-RD-006 |  | `06-design/features/PL.md`<br>`06-design/ux/experience.md` |
+| RQ-005 | Do the licences and upkeep of Dioxus and Tauri 2 (and their main libraries) pass a review? | INC-0, F-PL-01 (blocks) | desk research | T-RD-005 |  | `02-architecture/decisions/ADR-0006-rust-foundation.md` |
+| RQ-006 | After the numbers are in, do we keep Dioxus or switch to Tauri 2? | INC-0 exit, INC-1, F-PL-01 (blocks) | decision for Hans | T-RD-007 |  | `02-architecture/decisions/ADR-0006-rust-foundation.md` |
+| RQ-007 | Can Bevy, wgpu and glTF show a rotatable 3D product model on a low-end phone within the memory limit, and are their licences safe? | F-AS-04 later, platform creative assets | spike | T-RD-010 |  | `06-design/platform/platform.md` |
+
+## Connectors
+
+| ID | Question | Unblocks | Method | Spike task | Finding | Source |
+|---|---|---|---|---|---|---|
+| RQ-008 | What does one message cost per channel in Indonesia (SMS, WhatsApp conversation, bulk email)? | F-CN-02, F-CN-03, F-DC-01, F-DC-02 | desk research | T-RD-011 |  | `06-design/connectors/README.md`<br>`06-design/connectors/connectors-backlog.md`<br>`06-design/features/DC.md` |
+| RQ-009 | What does one model call cost for drafting text and for one Ask Reeve question? | F-CN-10, F-DC-05, RQ-040 | desk research | T-RD-012 |  | `06-design/connectors/README.md`<br>`06-design/features/DC.md` |
+| RQ-010 | What do the storage, company lookup and social posting services cost, and are their free tiers enough? | F-CN-13, F-CN-15, F-CN-06 | desk research | T-RD-013 |  | `06-design/connectors/README.md` |
+| RQ-011 | What do a web address and static hosting cost per year, and what are the free tier limits? | F-CN-08, F-AS-04, RQ-012, RQ-013 | desk research | T-RD-014 |  | `06-design/connectors/website-builder.md`<br>`06-design/features/AS.md`<br>`06-design/features/CN.md` |
+| RQ-012 | Does the first website release buy web addresses for owners, or only connect names they already own? | F-CN-08, F-AS-04, T-AS-016 | decision for Hans | T-RD-015 |  | `06-design/connectors/website-builder.md`<br>`06-design/features/AS.md` |
+| RQ-013 | Which free static host is the default for owners' websites? | F-CN-08, F-AS-04, T-CN-508, T-AS-016 | decision for Hans | T-RD-016 |  | `06-design/connectors/connectors-backlog.md`<br>`06-design/features/AS-backlog.md` |
+| RQ-014 | What share of target owners use WhatsApp Business as their main customer channel? | F-CN-02, T-CN-501 | desk research | T-RD-017 |  | `06-design/connectors/README.md` |
+| RQ-015 | Do Tokopedia and Shopee give small sellers an official API, and under what rules? | F-CN-06, F-CN-08, T-CN-517 | desk research | T-RD-018 |  | `06-design/connectors/README.md`<br>`06-design/connectors/website-builder.md` |
+| RQ-016 | Which Indonesian couriers offer an API or signed webhook for small shops? | F-CN-18, T-CN-518 | desk research | T-RD-019 |  | `06-design/connectors/README.md`<br>`06-design/connectors/connectors-backlog.md` |
+| RQ-017 | Which accounting apps do small Indonesian businesses use, and do they have an API? | F-CN-07, T-CN-506 | desk research | T-RD-020 |  | `06-design/connectors/README.md`<br>`06-design/connectors/connectors-backlog.md` |
+| RQ-018 | How many owners ask for each connector (the demand count in the Indonesia overlay)? | F-CN-17, T-CN-517 | prototype | T-RD-021 |  | `06-design/connectors/connectors-backlog.md` |
+| RQ-019 | Which local apps can replace the usual global ones in a template, and do their connectors exist? | F-TP-06, T-TP-011 | desk research | T-RD-022 |  | `06-design/features/TP-backlog.md` |
+| RQ-020 | Is the 10 minute undo window of BR-003 right for email sends and website rollbacks too? | F-CT-03, F-CN-03, F-CN-08 | decision for Hans | T-RD-023 |  | `06-design/connectors/README.md`<br>`06-design/connectors/website-builder.md` |
+
+## Verification
+
+| ID | Question | Unblocks | Method | Spike task | Finding | Source |
+|---|---|---|---|---|---|---|
+| RQ-021 | Should a send wait until its receipt is written (write-ahead), or may the receipt follow (best effort)? | INC-1, F-VF-03, F-CT-03, gate 11 (blocks) | spike, then decision for Hans | T-RD-008, T-RD-009 |  | `06-design/engine/logic-flow.md`<br>`06-design/engine/threat-model.md` |
+| RQ-022 | How often does the Auditor catch planted defects in workflows that are not rent or stock? | F-VF-01, T-VF-102, INC-2 | spike | T-RD-024 |  | `06-design/engine/engine-backlog.md`<br>`06-design/engine/threat-model.md` |
+| RQ-023 | What request limits should public endpoints (Ask, share links) enforce beyond the daily Ask cap? | F-VF-05, T-VF-104 | spike, then decision for Hans | T-RD-025, T-RD-026 |  | `02-architecture/security.md`<br>`06-design/engine/engine-backlog.md` |
+
+## Payments
+
+| ID | Question | Unblocks | Method | Spike task | Finding | Source |
+|---|---|---|---|---|---|---|
+| RQ-024 | Which Indonesian providers offer QRIS and bank transfer in test mode, and at what fees for a one-person business? | F-CN-05, reeve-payments | desk research | T-RD-027 |  | `06-design/connectors/README.md` |
+| RQ-025 | Do we add Midtrans as a second Indonesian payment rail, or stay with Xendit? | F-CN-05 | decision for Hans | T-RD-028 |  | `06-design/connectors/README.md` |
+| RQ-026 | Is Stripe usable for owners in Indonesia, and what are the fees for Stripe, Gumroad and a payment link? | F-CN-05, F-CN-06, F-CN-08 | desk research | T-RD-029 |  | `06-design/connectors/README.md`<br>`06-design/connectors/website-builder.md` |
+| RQ-027 | What do bank statement providers charge for read-only access? | F-PL-06, BP-6 | desk research | T-RD-030 |  | `06-design/features/PL.md` |
+
+## Data
+
+| ID | Question | Unblocks | Method | Spike task | Finding | Source |
+|---|---|---|---|---|---|---|
+| RQ-028 | Where are an owner's exceptions stored? | F-PL-02, F-AG-06 | decision for Hans | T-RD-031 |  | `06-design/features/PL.md` |
+| RQ-029 | How long does a device keep cached data offline, and who wins when two devices change the same thing? | F-PL-05, F-UX-05, T-PL-701 | decision for Hans | T-RD-032 |  | `06-design/features/PL.md`<br>`06-design/platform/platform.md` |
+| RQ-030 | Which vault product holds connector keys, and where does its master key live? | F-PL-06, T-PL-024 | desk research, then decision for Hans | T-RD-033, T-RD-034 |  | `06-design/features/PL.md` |
+| RQ-031 | Which backup options exist for hosted data, and what is the cheapest one that restores and verifies the chain? | F-PL-08, T-PL-032 | desk research | T-RD-035 |  | `06-design/features/PL.md` |
+
+## UX
+
+| ID | Question | Unblocks | Method | Spike task | Finding | Source |
+|---|---|---|---|---|---|---|
+| RQ-032 | What do rupiah and minutes cost for each decision message the owner answers? | F-UX-01 to F-UX-09, F-DC-01 | prototype | T-RD-036 |  | `06-design/features/UX.md` |
+| RQ-033 | When an owner does not answer a decision message, when does Reeve fall back to the safe default? | F-UX-01 to F-UX-09, F-DC-01 | decision for Hans | T-RD-037 |  | `06-design/features/UX.md` |
+| RQ-034 | Can a first-time owner set up a useful workflow in under 15 minutes, and how long do their tasks take today? | F-UX-09, F-DP-12, BP-9.3 | prototype | T-RD-038 |  | `06-design/processes/L1-09-plan-and-improve-the-business.md`<br>`06-design/vision-and-mission.md` |
+
+## Legal
+
+| ID | Question | Unblocks | Method | Spike task | Finding | Source |
+|---|---|---|---|---|---|---|
+| RQ-035 | Which licences and permits does each business type need, by place? | F-DP-10, BP-8.1 | desk research | T-RD-039 |  | `06-design/processes/L1-08-stay-compliant-and-protected.md` |
+| RQ-036 | Which document types should a lawyer or notary read before signing? | F-DP-10, F-DC-03, BP-8.2 | desk research | T-RD-040 |  | `06-design/processes/L1-08-stay-compliant-and-protected.md` |
+| RQ-037 | How long must records be kept before a customer's data may be erased? | F-DP-10, BP-8.3 | desk research | T-RD-041 |  | `06-design/processes/L1-08-stay-compliant-and-protected.md` |
+| RQ-038 | Who confirms the legal checklist, and at what cost? | F-DP-10, RQ-035, RQ-036, RQ-037 | decision for Hans | T-RD-042 |  | `06-design/features/DP.md` |
+
+## Operations
+
+| ID | Question | Unblocks | Method | Spike task | Finding | Source |
+|---|---|---|---|---|---|---|
+| RQ-039 | Which departments open first after reminders, and in what order? | ADR-0004, INC-2 onward | decision for Hans | T-RD-043 |  | `02-architecture/decisions/ADR-0004-agent-departments.md`<br>`06-design/engine/agent-chain.md` |
+| RQ-040 | What is each department's spending limit for model calls, within the Rp0 rule? | ADR-0004, F-AG-08 | decision for Hans | T-RD-044 |  | `02-architecture/decisions/ADR-0004-agent-departments.md` |
+| RQ-041 | What do app store accounts, update signing and device testing cost, and is a Rp0 route possible? | F-PL-08, T-PL-702, INC-1 release later | desk research | T-RD-045 |  | `02-architecture/decisions/ADR-0006-rust-foundation.md`<br>`06-design/features/PL.md`<br>`06-design/platform/platform.md` |
+| RQ-042 | How many real runs and days must a template have before it shows a use count? | F-TP-04, T-TP-007 | decision for Hans | T-RD-046 |  | `06-design/features/TP-backlog.md`<br>`06-design/features/TP.md` |
+
+## Markers that are not questions
+
+These markers are rules or placeholders. They stay as they are.
+
+| Source | Why it is not a question |
+|---|---|
+| `06-design/README.md` | Rule text: how to mark an open point |
+| `06-design/engine/README.md` | Rule text: how to mark unknowns |
+| `06-design/delivery-method.md` | Rule text: how the R&D track works |
+| `02-architecture/decisions/ADR-0007-iterative-incremental-delivery.md` | Context sentence that counts the markers |
+| `06-design/processes/L1-08-stay-compliant-and-protected.md` | Rule text: unconfirmed legal facts carry a marker |
+| `06-design/features/AS.md` | Rule text: a missing fact shows a marker in the preview |
+| `06-design/features/AS-backlog.md` | Test text for the same rule |
+| `06-design/connectors/website-builder.md` | Rule text: prices stay open until a person checks |
+| `06-design/delivery/coverage.md` | Placeholder owned by Worker 1 (coverage script) |
+| `06-design/delivery/increments.md` | Placeholder owned by Worker 3 (increment plan) |
+
+## Out of scope
+
+Markers in other docs folders (`01-business`, `03-modules`, `04-data`, `05-ai`, `status`) are not in this register. Business rules change only with Hans.
