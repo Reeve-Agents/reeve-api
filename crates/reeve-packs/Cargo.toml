@@ -1,0 +1,9 @@
+[package]
+name = "reeve-packs"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Seeded department packs for INC-1a: the boarding-house pack (rent-reminder audit checks and a plain-code fixture verifier). No model, no network, no clock."
+
+[dependencies]
+regex = "1"
