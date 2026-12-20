@@ -124,6 +124,7 @@ name = "reeve-connectors"
 version = "0.1.0"
 dependencies = [
  "reeve-receipts",
+ "reeve-workflow",
  "serde",
  "serde_json",
 ]
