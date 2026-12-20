@@ -1,4 +1,4 @@
-//! R&D only: deny all imports except a single synthetic capability. No WASI yet.
+//! R&D only: WASI isolation experiment, not a production sandbox.
 use reeve_receipts::{Body, Ledger, LifecycleBody, LifecycleEvent, Store};
 use wasmtime::{
     Config, Engine, Linker, Module, Store as WasmStore, StoreLimits, StoreLimitsBuilder,
@@ -75,6 +75,10 @@ mod tests {
 /// WASI experiment only. No host stdio, inherited environment or socket addresses.
 /// A fresh temporary directory is the sole preopen. This is not a production runner.
 pub fn run_wasi(source: &str) -> Result<i32, String> {
+    run_wasi_with_handle(source, false)
+}
+
+fn run_wasi_with_handle(source: &str, grant: bool) -> Result<i32, String> {
     use wasmtime_wasi::{preview1, DirPerms, FilePerms, WasiCtxBuilder};
     let mut config = Config::new();
     config.consume_fuel(true);
@@ -92,6 +96,11 @@ pub fn run_wasi(source: &str) -> Result<i32, String> {
     }
     let mut linker = Linker::<State>::new(&engine);
     preview1::add_to_linker_sync(&mut linker, |s| &mut s.wasi).map_err(|e| e.to_string())?;
+    if grant {
+        linker
+            .func_wrap("reeve", "example_handle", || -> i32 { 42 })
+            .map_err(|e| e.to_string())?;
+    }
     let mut store = WasmStore::new(
         &engine,
         State {
@@ -140,7 +149,7 @@ mod wasi_tests {
 }
 
 /// Refuses unknown capabilities before instantiation and records the start first.
-/// WASI errno returns are guest-visible and are not independently logged here.
+/// A nonzero guest return is recorded; a guest can hide a WASI denial, so this is not a security audit boundary.
 pub fn run_wasi_recorded<S: Store>(
     ledger: &mut Ledger<S>,
     source: &str,
@@ -163,7 +172,7 @@ pub fn run_wasi_recorded<S: Store>(
             .map_err(|_| "receipt unavailable".to_string())?;
         Ok(())
     }
-    if !capabilities.is_empty() {
+    if capabilities.iter().any(|c| *c != "example_handle") {
         record(
             ledger,
             LifecycleEvent::ValidatorFailed,
@@ -172,8 +181,16 @@ pub fn run_wasi_recorded<S: Store>(
         return Err("unknown capability".into());
     }
     record(ledger, LifecycleEvent::ValidatorPassed, "sandbox_start")?;
-    match run_wasi(source) {
-        Ok(value) => Ok(value),
+    match run_wasi_with_handle(source, capabilities.contains(&"example_handle")) {
+        Ok(0) => Ok(0),
+        Ok(_) => {
+            record(
+                ledger,
+                LifecycleEvent::ValidatorFailed,
+                "guest_reported_failure",
+            )?;
+            Err("guest reported failure".into())
+        }
         Err(_) => {
             record(ledger, LifecycleEvent::ValidatorFailed, "sandbox_blocked")?;
             Err("sandbox blocked".into())
@@ -206,5 +223,72 @@ mod receipt_tests {
             run_wasi_recorded(&mut failed, guest, &[]),
             Err("receipt unavailable".into())
         );
+    }
+}
+
+#[cfg(test)]
+mod additional_tests {
+    use super::*;
+    use reeve_receipts::{verify, FileStore};
+    #[test]
+    fn reported_denial_leaves_durable_receipt() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("ledger");
+        let mut ledger = Ledger::open(FileStore::new(&path)).unwrap();
+        let guest = r#"(module (import "wasi_snapshot_preview1" "path_open" (func $open (param i32 i32 i32 i32 i32 i64 i64 i32 i32) (result i32))) (memory (export "memory") 1) (data (i32.const 0) "../outside") (func (export "run") (result i32) i32.const 3 i32.const 0 i32.const 0 i32.const 10 i32.const 0 i64.const 2 i64.const 0 i32.const 0 i32.const 100 call $open))"#;
+        assert!(run_wasi_recorded(&mut ledger, guest, &[]).is_err());
+        drop(ledger);
+        let entries = Ledger::open(FileStore::new(path))
+            .unwrap()
+            .store()
+            .entries()
+            .unwrap();
+        assert_eq!(entries.len(), 2);
+        verify(&entries).unwrap();
+    }
+    #[test]
+    fn parent_canary_is_not_in_guest_environment() {
+        std::env::set_var("REEVE_CANARY", "example-not-secret");
+        let guest = r#"(module (import "wasi_snapshot_preview1" "environ_sizes_get" (func $sizes (param i32 i32) (result i32))) (import "wasi_snapshot_preview1" "environ_get" (func $get (param i32 i32) (result i32))) (memory (export "memory") 1) (func (export "run") (result i32) i32.const 0 i32.const 4 call $sizes drop i32.const 8 i32.const 32 call $get drop i32.const 0 i32.load))"#;
+        let result = run_wasi(guest);
+        std::env::remove_var("REEVE_CANARY");
+        assert_eq!(result.unwrap(), 0);
+    }
+    #[test]
+    fn existing_host_file_is_not_accessible() {
+        let outside = tempfile::NamedTempFile::new().unwrap();
+        let path = outside.path().to_str().unwrap();
+        let guest = format!(
+            r#"(module (import "wasi_snapshot_preview1" "path_open" (func $open (param i32 i32 i32 i32 i32 i64 i64 i32 i32) (result i32))) (memory (export "memory") 1) (data (i32.const 0) "{path}") (func (export "run") (result i32) i32.const 3 i32.const 0 i32.const 0 i32.const {length} i32.const 0 i64.const 2 i64.const 0 i32.const 0 i32.const 200 call $open))"#,
+            length = path.len()
+        );
+        assert_ne!(run_wasi(&guest).unwrap(), 0);
+    }
+    #[test]
+    fn socket_creation_import_is_unavailable() {
+        let guest = r#"(module (import "wasi_snapshot_preview1" "sock_open" (func $open)) (func (export "run") (result i32) i32.const 0))"#;
+        assert!(run_wasi(guest).is_err());
+    }
+}
+
+#[cfg(test)]
+mod capability_test {
+    use super::*;
+    use reeve_receipts::{verify, FileStore};
+    #[test]
+    fn declared_handle_succeeds_and_start_is_recorded() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("ledger");
+        let mut ledger = Ledger::open(FileStore::new(&path)).unwrap();
+        let guest = r#"(module (import "reeve" "example_handle" (func $call (result i32))) (func (export "run") (result i32) call $call i32.const 42 i32.ne))"#;
+        assert_eq!(
+            run_wasi_recorded(&mut ledger, guest, &["example_handle"]),
+            Ok(0)
+        );
+        drop(ledger);
+        let reopened = Ledger::open(FileStore::new(path)).unwrap();
+        let entries = reopened.store().entries().unwrap();
+        assert_eq!(entries.len(), 1);
+        verify(&entries).unwrap();
     }
 }
