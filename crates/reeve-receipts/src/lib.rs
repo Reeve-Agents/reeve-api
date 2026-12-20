@@ -10,6 +10,7 @@ pub mod body;
 pub mod canonical;
 pub mod ledger;
 pub mod merkle;
+pub mod privacy;
 
 pub use body::{
     AnchorBody, Body, DecisionBody, LifecycleBody, LifecycleEvent, OperationBody, OperationEvent,
@@ -19,3 +20,4 @@ pub use ledger::{
     read_entries, verify, Break, Entry, FileStore, Ledger, LedgerError, MemoryStore, Store,
     StoreError, PAUSED_MESSAGE,
 };
+pub use privacy::{append_checked, write_ahead_checked, Finding, GuardError, PiiKind, PiiScanner};
