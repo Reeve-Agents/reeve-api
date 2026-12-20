@@ -109,6 +109,7 @@ pub(crate) fn operation(
     channel: &str,
 ) -> Body {
     Body::Operation(OperationBody {
+        recipe_version_hash: None,
         at: wib_timestamp(now as i64),
         operation_id: item.key.0.clone(),
         rail: crate::dispatch::MOCK_CHANNEL.into(),
