@@ -1,5 +1,7 @@
 # Changelog
 
+- T-PL-802: count blocked messages from verified, version-bound receipts for review.
+
 All notable changes to reeve-api. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: SemVer.
 
 ## [Unreleased]

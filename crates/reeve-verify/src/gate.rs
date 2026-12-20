@@ -103,6 +103,8 @@ pub struct Gate<'a> {
     /// Rule ids to run; `None` runs all of them.
     pub rules: Option<&'a [&'a str]>,
     pub extra: Vec<ExtraCheck<'a>>,
+    /// Approved version supplied by the caller, or none when unknown.
+    pub recipe_version_hash: Option<&'a str>,
 }
 
 impl<'a> Gate<'a> {
@@ -111,6 +113,7 @@ impl<'a> Gate<'a> {
             facts,
             rules: None,
             extra: Vec::new(),
+            recipe_version_hash: None,
         }
     }
 
@@ -129,7 +132,15 @@ impl<'a> Gate<'a> {
             .map_err(|_| GateError::LedgerUntrusted)?;
         if hard_blocked(&entries, run_id, &draft_hash(text)) {
             // No new check can lift the block, and no passing receipt is written for it.
-            let _ = record_refusal(ledger, scanner, at, "validator", run_id, text);
+            let _ = record_refusal(
+                ledger,
+                scanner,
+                at,
+                "validator",
+                run_id,
+                text,
+                self.recipe_version_hash,
+            );
             return Err(GateError::HeldForOwner);
         }
         let mut codes: Vec<String> = validate(text, self.facts, self.rules)
@@ -216,8 +227,16 @@ fn record_refusal<S: Store>(
     rail: &str,
     run_id: &str,
     text: &str,
+    version: Option<&str>,
 ) -> Result<(), GateError> {
     let body = Body::Operation(OperationBody {
+        recipe_version_hash: version
+            .filter(|v| {
+                v.len() == 64
+                    && v.bytes()
+                        .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+            })
+            .map(str::to_owned),
         at: at.into(),
         operation_id: run_id.into(),
         rail: rail.into(),
@@ -269,6 +288,8 @@ pub fn require_receipt<S: Store>(
 #[derive(Debug, Default)]
 pub struct Outbox {
     staged: Vec<String>,
+    /// Approved version supplied by the caller.
+    pub recipe_version_hash: Option<String>,
 }
 
 impl Outbox {
@@ -287,7 +308,15 @@ impl Outbox {
     ) -> Result<(), GateError> {
         match require_receipt(ledger, run_id, text) {
             Err(GateError::HeldForOwner) => {
-                let _ = record_refusal(ledger, scanner, at, "outbox", run_id, text);
+                let _ = record_refusal(
+                    ledger,
+                    scanner,
+                    at,
+                    "outbox",
+                    run_id,
+                    text,
+                    self.recipe_version_hash.as_deref(),
+                );
                 return Err(GateError::HeldForOwner);
             }
             other => other?,
@@ -310,6 +339,8 @@ impl Outbox {
 #[derive(Debug, Default)]
 pub struct MockChat {
     delivered: Vec<String>,
+    /// Approved version supplied by the caller.
+    pub recipe_version_hash: Option<String>,
 }
 
 impl MockChat {
@@ -343,7 +374,15 @@ impl MockChat {
     ) -> Result<(), GateError> {
         match require_receipt(ledger, run_id, text) {
             Err(GateError::HeldForOwner) => {
-                let _ = record_refusal(ledger, scanner, at, "mock_chat", run_id, text);
+                let _ = record_refusal(
+                    ledger,
+                    scanner,
+                    at,
+                    "mock_chat",
+                    run_id,
+                    text,
+                    self.recipe_version_hash.as_deref(),
+                );
                 return Err(GateError::HeldForOwner);
             }
             other => other?,

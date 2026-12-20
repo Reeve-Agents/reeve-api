@@ -103,6 +103,7 @@ fn turning_off_a_rule_is_a_regression_too() {
     let facts = recipe();
     let suite = suite_with(&facts, &[DISCOUNT]);
     let gate = Gate {
+        recipe_version_hash: None,
         rules: Some(&["R10", "R15"]),
         ..Gate::new(&facts)
     };

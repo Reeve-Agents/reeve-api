@@ -204,6 +204,7 @@ impl AuditRun {
         if let Err(why) = self.gate.decide(call.estimate_rp) {
             self.blocked += 1;
             let body = Body::Operation(OperationBody {
+                recipe_version_hash: None,
                 at: at.to_string(),
                 operation_id: self.next_id(),
                 rail: "mock_connector".to_string(),
