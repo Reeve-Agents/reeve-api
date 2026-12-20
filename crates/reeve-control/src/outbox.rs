@@ -28,7 +28,7 @@ use reeve_receipts::{
     append_checked, sha256_hex, Body, GuardError, Ledger, LifecycleBody, LifecycleEvent,
     PiiScanner, Store,
 };
-use reeve_verify::{draft_hash, require_receipt, GateError};
+use reeve_verify::{draft_hash, require_receipt, GateError, Lang};
 use std::fmt;
 
 /// The undo window: 10 minutes (BR-003). TypeScript `UNDO_WINDOW_MS` is `10 * 60_000`
@@ -169,6 +169,8 @@ pub enum Origin {
 pub enum ItemStatus {
     /// Waiting. Nothing has been sent.
     Staged,
+    /// The owner undid it inside the window. It will never be sent.
+    Undone,
 }
 
 /// One staged message.
@@ -204,6 +206,74 @@ impl Queued {
         }
     }
 }
+
+/// What a successful undo did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Undone {
+    pub key: IdempotencyKey,
+    pub level_before: Level,
+    /// One lower than before (`Ask` stays `Ask`).
+    pub level_after: Level,
+}
+
+/// Why an undo was refused. In every case the item is unchanged.
+#[derive(Debug)]
+pub enum UndoRefused {
+    /// No such item.
+    Missing,
+    /// Undone already.
+    AlreadyUndone,
+    /// The window has closed, so the message is on its way or sent.
+    TooLate,
+    /// The clock is not available.
+    ClockUnavailable,
+    /// The ledger has no staged receipt for this item, so nothing can be recorded against it.
+    LedgerUntrusted,
+    /// The receipt could not be written, so the item stays as it was.
+    Receipt(GuardError),
+}
+
+impl UndoRefused {
+    /// The words for the owner, in plain business language. Same meaning as the TypeScript
+    /// messages (`packages/crew/src/outbox.ts:155-158`).
+    pub fn owner_message(&self, lang: Lang) -> &'static str {
+        match (self, lang) {
+            (UndoRefused::Missing, Lang::Indonesian) => "Item ini tidak ditemukan.",
+            (UndoRefused::Missing, Lang::English) => "Reeve could not find this message.",
+            (UndoRefused::AlreadyUndone, Lang::Indonesian) => "Sudah dibatalkan.",
+            (UndoRefused::AlreadyUndone, Lang::English) => "This was already cancelled.",
+            (UndoRefused::TooLate, Lang::Indonesian) => "Sudah terkirim, tidak bisa dibatalkan.",
+            (UndoRefused::TooLate, Lang::English) => "Already sent, it can no longer be cancelled.",
+            (UndoRefused::ClockUnavailable, Lang::Indonesian) => {
+                "Belum dibatalkan: Reeve tidak bisa membaca waktu."
+            }
+            (UndoRefused::ClockUnavailable, Lang::English) => {
+                "Not cancelled yet: Reeve could not read the time."
+            }
+            (UndoRefused::LedgerUntrusted | UndoRefused::Receipt(_), Lang::Indonesian) => {
+                "Belum dibatalkan: catatan tidak bisa ditulis. Coba lagi."
+            }
+            (UndoRefused::LedgerUntrusted | UndoRefused::Receipt(_), Lang::English) => {
+                "Not cancelled yet: the record could not be written. Try again."
+            }
+        }
+    }
+}
+
+impl fmt::Display for UndoRefused {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            UndoRefused::Missing => write!(f, "no such item"),
+            UndoRefused::AlreadyUndone => write!(f, "already undone"),
+            UndoRefused::TooLate => write!(f, "window closed"),
+            UndoRefused::ClockUnavailable => write!(f, "clock not available"),
+            UndoRefused::LedgerUntrusted => write!(f, "no staged receipt in the ledger"),
+            UndoRefused::Receipt(e) => write!(f, "{e}"),
+        }
+    }
+}
+
+impl std::error::Error for UndoRefused {}
 
 /// Why a message was not staged. Nothing was added in any of these cases.
 #[derive(Debug)]
@@ -347,6 +417,54 @@ impl Outbox {
         Ok(Queued::New(key))
     }
 
+    /// Undo one staged message inside its window (T-CT-852, BR-002, BR-003).
+    ///
+    /// Allowed only while the item is staged and `now < due_at`: exactly at the due time is
+    /// already too late, as in the TypeScript outbox (`packages/crew/src/outbox.ts:158`). The
+    /// `outbox_undone` receipt is written first; if it cannot be written the item stays staged and
+    /// the owner is told. On success the item is cancelled for good (it never shows in
+    /// [`Outbox::due`]) and `level` drops one step (`Level::Ask` stays at `Ask`).
+    ///
+    /// `level` is the class level the caller holds today; the new level is returned and the caller
+    /// keeps it.
+    pub fn undo<S: Store>(
+        &mut self,
+        ledger: &mut Ledger<S>,
+        scanner: &PiiScanner,
+        now: Option<u64>,
+        key: &IdempotencyKey,
+        level: Level,
+    ) -> Result<Undone, UndoRefused> {
+        let now = now.ok_or(UndoRefused::ClockUnavailable)?;
+        let item = self
+            .items
+            .iter_mut()
+            .find(|i| &i.key == key)
+            .ok_or(UndoRefused::Missing)?;
+        match item.status {
+            ItemStatus::Undone => return Err(UndoRefused::AlreadyUndone),
+            ItemStatus::Staged if item.due_at <= now => return Err(UndoRefused::TooLate),
+            ItemStatus::Staged => {}
+        }
+        // The staged receipt must be in the ledger: that is where the run id comes from.
+        let run_id = undo_run_id(ledger, key).ok_or(UndoRefused::LedgerUntrusted)?;
+        let body = Body::Lifecycle(LifecycleBody {
+            at: wib_timestamp(now as i64),
+            run_id,
+            event: LifecycleEvent::OutboxUndone,
+            operation_id: Some(key.0.clone()),
+            reason: Some("undo".into()),
+            receipt_hash: Some(item.text_hash.clone()),
+        });
+        append_checked(ledger, scanner, &body).map_err(UndoRefused::Receipt)?;
+        item.status = ItemStatus::Undone;
+        Ok(Undone {
+            key: key.clone(),
+            level_before: level,
+            level_after: level.one_lower(),
+        })
+    }
+
     /// Problems in the current items (see [`audit_items`]). Empty means clean.
     pub fn audit(&self) -> Vec<AuditProblem> {
         audit_items(&self.items)
@@ -396,6 +514,20 @@ pub(crate) fn staged_in_ledger<S: Store>(
             && text_of("event") == Some("outbox_staged")
             && text_of("operation_id") == Some(key.as_str())
     }))
+}
+
+/// The run id on the key's `outbox_staged` receipt, so the undo receipt joins the same run.
+fn undo_run_id<S: Store>(ledger: &Ledger<S>, key: &IdempotencyKey) -> Option<String> {
+    let entries = ledger.store().entries().ok()?;
+    entries.iter().find_map(|e| {
+        let f = e.fields();
+        let text_of = |k: &str| f.get(k).and_then(|v| v.as_str());
+        (text_of("kind") == Some("lifecycle")
+            && text_of("event") == Some("outbox_staged")
+            && text_of("operation_id") == Some(key.as_str()))
+        .then(|| text_of("run_id").map(String::from))
+        .flatten()
+    })
 }
 
 /// A problem the audit found in a set of items.
