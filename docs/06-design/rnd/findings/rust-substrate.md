@@ -42,7 +42,7 @@ The 7 after-due reminders are the same on both ways (same date, customer and inv
 
 1. Build INC-1 on way B, because it is the only way with all four suites and a host verdict today.
 2. Add the before-due step to the runtime for D-15 as part of INC-1, then add it to the Auditor spec so a mutant that drops it is caught.
-3. Keep way A as the target for the engine (T-WF-100). Before it replaces B, it must reproduce B's 61 caught mutants and the same verdict on the four sample businesses. [AWAITING DECISION: Hans on whether that parity gate is the right test.]
+3. Keep way A as the target for the engine (T-WF-100). Before it replaces B, it must reproduce B's 61 caught mutants and the same verdict on the four sample businesses. This applies the rule Hans set on 2026-12-20 (ADR-0006, decision log): the current system stays the reference until the Rust version passes the same Auditor suites.
 4. Re-measure on the Infinix phone when phone tests resume; this finding does not cover it.
 
 ## Limits
