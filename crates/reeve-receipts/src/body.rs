@@ -19,15 +19,24 @@ pub enum Body {
         receipt_hash: String,
         run_id: String,
         verdict: String,
+        /// Audit score, a whole number from 0 to 100. Left out when there is none.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        score: Option<i64>,
+        /// Who gave the verdict, a short code such as "Auditor". Left out when there is none.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        position: Option<String>,
     },
     /// A Merkle root over the receipts so far.
     Anchor(AnchorBody),
-    /// The owner approved a rulebook with a passkey.
+    /// An owner decision on a version, signed with a passkey. No `outcome` means approved.
     Approval {
         at: String,
         rulebook_id: String,
         receipt_hash: String,
         credential_id: String,
+        /// Left out when the owner approved. Always read it before treating an entry as approval.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        outcome: Option<ApprovalOutcome>,
     },
     /// What the Operator did on a rail (or refused to do).
     Operation(OperationBody),
@@ -35,6 +44,14 @@ pub enum Body {
     Decision(DecisionBody),
     /// A step of a run that is not a rail action.
     Lifecycle(LifecycleBody),
+}
+
+/// What the owner decided when it was not a plain yes. Same names as `outcome` in TypeScript.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ApprovalOutcome {
+    Declined,
+    ChangeRequested,
 }
 
 /// Mirrors `LifecycleBody` in TypeScript. `reason` is a short code ("paused", "quiet_hours",

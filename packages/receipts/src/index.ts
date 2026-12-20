@@ -94,10 +94,16 @@ export function verifyProof(leaf: string, proof: { sibling: string; side: "left"
   return node === root;
 }
 
+/**
+ * What the owner decided when it was not a plain yes. An approval entry without `outcome` means
+ * approved. Always read `outcome` before treating an approval entry as a yes.
+ */
+export type ApprovalOutcome = "declined" | "change_requested";
+
 export type LedgerEntry =
-  | { kind: "receipt"; seq: number; at: string; receipt_hash: string; run_id: string; verdict: string; prev: string; entry_hash: string }
+  | { kind: "receipt"; seq: number; at: string; receipt_hash: string; run_id: string; verdict: string; score?: number; position?: string; prev: string; entry_hash: string }
   | ({ kind: "anchor"; seq: number; prev: string; entry_hash: string } & AnchorBody)
-  | { kind: "approval"; seq: number; at: string; rulebook_id: string; receipt_hash: string; credential_id: string; prev: string; entry_hash: string }
+  | { kind: "approval"; seq: number; at: string; rulebook_id: string; receipt_hash: string; credential_id: string; outcome?: ApprovalOutcome; prev: string; entry_hash: string }
   | ({ kind: "operation"; seq: number; prev: string; entry_hash: string } & OperationBody)
   | ({ kind: "decision"; seq: number; prev: string; entry_hash: string } & DecisionBody)
   | ({ kind: "lifecycle"; seq: number; prev: string; entry_hash: string } & LifecycleBody);
@@ -184,9 +190,9 @@ export interface LifecycleBody {
 }
 
 export type LedgerBody =
-  | { kind: "receipt"; at: string; receipt_hash: string; run_id: string; verdict: string }
+  | { kind: "receipt"; at: string; receipt_hash: string; run_id: string; verdict: string; score?: number; position?: string }
   | ({ kind: "anchor" } & AnchorBody)
-  | { kind: "approval"; at: string; rulebook_id: string; receipt_hash: string; credential_id: string }
+  | { kind: "approval"; at: string; rulebook_id: string; receipt_hash: string; credential_id: string; outcome?: ApprovalOutcome }
   | ({ kind: "operation" } & OperationBody)
   | ({ kind: "decision" } & DecisionBody)
   | ({ kind: "lifecycle" } & LifecycleBody);

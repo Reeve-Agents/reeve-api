@@ -89,12 +89,15 @@ fn bodies() -> Vec<Body> {
             receipt_hash: hash(0),
             run_id: "run-000".into(),
             verdict: "pass".into(),
+            score: None,
+            position: None,
         },
         Body::Approval {
             at: at(1),
             rulebook_id: "rent-reminders".into(),
             receipt_hash: hash(0),
             credential_id: "cred-demo-01".into(),
+            outcome: None,
         },
         Body::Operation(op(2, SendStarted)),
         Body::Operation(OperationBody {

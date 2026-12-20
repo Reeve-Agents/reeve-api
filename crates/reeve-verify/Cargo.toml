@@ -6,6 +6,7 @@ publish = false
 description = "Checks that stand between outside text, the Builder, the Auditor and any model or chat: untrusted-text tagging, Builder note stripping, pseudonyms and the egress canary."
 
 [dependencies]
+reeve-receipts = { path = "../reeve-receipts" }
 serde_json = "1"
 serde = { version = "1", features = ["derive"] }
 regex = "1"
