@@ -1,0 +1,48 @@
+En Rent ThreeDaysBefore: Three days before rent is due, Reeve drafts reminders to unpaid tenants and asks you before sending
+En Rent DueTomorrow: One day before rent is due, Reeve drafts reminders to unpaid tenants and asks you before sending
+En Rent DueToday: On the day rent is due, Reeve drafts reminders to unpaid tenants and asks you before sending
+En Rent OneDayLate: One day after rent was due, Reeve drafts reminders to unpaid tenants and asks you before sending
+En Rent ThreeDaysLate: Three days after rent was due, Reeve drafts reminders to unpaid tenants and asks you before sending
+En Rent TenDaysLate: Ten days after rent was due, Reeve drafts reminders to unpaid tenants and asks you before sending
+En Rent Unpaid: While rent is still unpaid, Reeve drafts reminders to unpaid tenants and asks you before sending
+En Rent PositiveBalance: While money is still owed on rent, Reeve drafts reminders to unpaid tenants and asks you before sending
+En Invoice ThreeDaysBefore: Three days before the invoice is due, Reeve drafts reminders to customers with unpaid invoices and asks you before sending
+En Invoice DueTomorrow: One day before the invoice is due, Reeve drafts reminders to customers with unpaid invoices and asks you before sending
+En Invoice DueToday: On the day the invoice is due, Reeve drafts reminders to customers with unpaid invoices and asks you before sending
+En Invoice OneDayLate: One day after the invoice was due, Reeve drafts reminders to customers with unpaid invoices and asks you before sending
+En Invoice ThreeDaysLate: Three days after the invoice was due, Reeve drafts reminders to customers with unpaid invoices and asks you before sending
+En Invoice TenDaysLate: Ten days after the invoice was due, Reeve drafts reminders to customers with unpaid invoices and asks you before sending
+En Invoice Unpaid: While the invoice is still unpaid, Reeve drafts reminders to customers with unpaid invoices and asks you before sending
+En Invoice PositiveBalance: While money is still owed on the invoice, Reeve drafts reminders to customers with unpaid invoices and asks you before sending
+En Bill ThreeDaysBefore: Three days before the bill is due, Reeve drafts reminders to people with unpaid bills and asks you before sending
+En Bill DueTomorrow: One day before the bill is due, Reeve drafts reminders to people with unpaid bills and asks you before sending
+En Bill DueToday: On the day the bill is due, Reeve drafts reminders to people with unpaid bills and asks you before sending
+En Bill OneDayLate: One day after the bill was due, Reeve drafts reminders to people with unpaid bills and asks you before sending
+En Bill ThreeDaysLate: Three days after the bill was due, Reeve drafts reminders to people with unpaid bills and asks you before sending
+En Bill TenDaysLate: Ten days after the bill was due, Reeve drafts reminders to people with unpaid bills and asks you before sending
+En Bill Unpaid: While the bill is still unpaid, Reeve drafts reminders to people with unpaid bills and asks you before sending
+En Bill PositiveBalance: While money is still owed on the bill, Reeve drafts reminders to people with unpaid bills and asks you before sending
+Id Rent ThreeDaysBefore: Tiga hari sebelum sewa jatuh tempo, Reeve menyiapkan pengingat untuk penyewa yang belum bayar dan bertanya kepada Anda sebelum mengirim
+Id Rent DueTomorrow: Satu hari sebelum sewa jatuh tempo, Reeve menyiapkan pengingat untuk penyewa yang belum bayar dan bertanya kepada Anda sebelum mengirim
+Id Rent DueToday: Pada hari sewa jatuh tempo, Reeve menyiapkan pengingat untuk penyewa yang belum bayar dan bertanya kepada Anda sebelum mengirim
+Id Rent OneDayLate: Satu hari setelah sewa jatuh tempo, Reeve menyiapkan pengingat untuk penyewa yang belum bayar dan bertanya kepada Anda sebelum mengirim
+Id Rent ThreeDaysLate: Tiga hari setelah sewa jatuh tempo, Reeve menyiapkan pengingat untuk penyewa yang belum bayar dan bertanya kepada Anda sebelum mengirim
+Id Rent TenDaysLate: Sepuluh hari setelah sewa jatuh tempo, Reeve menyiapkan pengingat untuk penyewa yang belum bayar dan bertanya kepada Anda sebelum mengirim
+Id Rent Unpaid: Selama sewa belum dibayar, Reeve menyiapkan pengingat untuk penyewa yang belum bayar dan bertanya kepada Anda sebelum mengirim
+Id Rent PositiveBalance: Selama masih ada sisa yang harus dibayar pada sewa, Reeve menyiapkan pengingat untuk penyewa yang belum bayar dan bertanya kepada Anda sebelum mengirim
+Id Invoice ThreeDaysBefore: Tiga hari sebelum faktur jatuh tempo, Reeve menyiapkan pengingat untuk pelanggan yang fakturnya belum dibayar dan bertanya kepada Anda sebelum mengirim
+Id Invoice DueTomorrow: Satu hari sebelum faktur jatuh tempo, Reeve menyiapkan pengingat untuk pelanggan yang fakturnya belum dibayar dan bertanya kepada Anda sebelum mengirim
+Id Invoice DueToday: Pada hari faktur jatuh tempo, Reeve menyiapkan pengingat untuk pelanggan yang fakturnya belum dibayar dan bertanya kepada Anda sebelum mengirim
+Id Invoice OneDayLate: Satu hari setelah faktur jatuh tempo, Reeve menyiapkan pengingat untuk pelanggan yang fakturnya belum dibayar dan bertanya kepada Anda sebelum mengirim
+Id Invoice ThreeDaysLate: Tiga hari setelah faktur jatuh tempo, Reeve menyiapkan pengingat untuk pelanggan yang fakturnya belum dibayar dan bertanya kepada Anda sebelum mengirim
+Id Invoice TenDaysLate: Sepuluh hari setelah faktur jatuh tempo, Reeve menyiapkan pengingat untuk pelanggan yang fakturnya belum dibayar dan bertanya kepada Anda sebelum mengirim
+Id Invoice Unpaid: Selama faktur belum dibayar, Reeve menyiapkan pengingat untuk pelanggan yang fakturnya belum dibayar dan bertanya kepada Anda sebelum mengirim
+Id Invoice PositiveBalance: Selama masih ada sisa yang harus dibayar pada faktur, Reeve menyiapkan pengingat untuk pelanggan yang fakturnya belum dibayar dan bertanya kepada Anda sebelum mengirim
+Id Bill ThreeDaysBefore: Tiga hari sebelum tagihan jatuh tempo, Reeve menyiapkan pengingat untuk orang yang tagihannya belum dibayar dan bertanya kepada Anda sebelum mengirim
+Id Bill DueTomorrow: Satu hari sebelum tagihan jatuh tempo, Reeve menyiapkan pengingat untuk orang yang tagihannya belum dibayar dan bertanya kepada Anda sebelum mengirim
+Id Bill DueToday: Pada hari tagihan jatuh tempo, Reeve menyiapkan pengingat untuk orang yang tagihannya belum dibayar dan bertanya kepada Anda sebelum mengirim
+Id Bill OneDayLate: Satu hari setelah tagihan jatuh tempo, Reeve menyiapkan pengingat untuk orang yang tagihannya belum dibayar dan bertanya kepada Anda sebelum mengirim
+Id Bill ThreeDaysLate: Tiga hari setelah tagihan jatuh tempo, Reeve menyiapkan pengingat untuk orang yang tagihannya belum dibayar dan bertanya kepada Anda sebelum mengirim
+Id Bill TenDaysLate: Sepuluh hari setelah tagihan jatuh tempo, Reeve menyiapkan pengingat untuk orang yang tagihannya belum dibayar dan bertanya kepada Anda sebelum mengirim
+Id Bill Unpaid: Selama tagihan belum dibayar, Reeve menyiapkan pengingat untuk orang yang tagihannya belum dibayar dan bertanya kepada Anda sebelum mengirim
+Id Bill PositiveBalance: Selama masih ada sisa yang harus dibayar pada tagihan, Reeve menyiapkan pengingat untuk orang yang tagihannya belum dibayar dan bertanya kepada Anda sebelum mengirim
