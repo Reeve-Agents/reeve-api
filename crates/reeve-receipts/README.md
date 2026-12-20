@@ -28,11 +28,27 @@ Shared fixtures are in `docs/06-design/rnd/fixtures/`: `canonical-vectors.json` 
 2. **Numbers.** Only whole numbers up to 2^53-1 are accepted. A fraction or a larger number is an error, not a guess. `1.0`, `1e2` and `-0` become `1`, `100` and `0`, as in JavaScript.
 3. **Lone surrogates.** JavaScript accepts a JSON string with a half emoji; Rust JSON parsing refuses it. Such a ledger line is reported as corrupt.
 4. **What `verify` reports.** TypeScript returns the seq the broken entry claims, not its position. After a swap or an edited `seq` the two differ, so Rust returns both (`Break.index`, `Break.seq`) and the parity tests compare the claimed seq.
-5. **No continuity check.** TypeScript does not check that seq counts up, and cannot see a cut-off tail. Rust copies this on purpose (a test shows it). A published anchor or an off-box copy covers the tail.
+5. **No continuity check.** TypeScript does not check that seq counts up, and cannot see a cut-off tail. Rust copies this on purpose (a test shows it). A published anchor or an off-box copy covers the tail (`check_tail`, see "A cut-off tail" below).
 6. **Durability.** TypeScript `append` returns before a remote store is durable (`durable()` waits). In Rust `Store::write` returns `Ok` only when durable, so `append` is the write-ahead point.
 7. **File text.** Rust writes each line with sorted keys. TypeScript writes insertion order. Both hash the same, because the hash uses the canonical form.
 8. **Lifecycle kinds.** The TypeScript schema had no kind for schedule start/skip, validator check, or outbox stage/undo. Decision (orchestrator): one new kind `lifecycle` with an `event` name (`schedule_started`, `schedule_skipped`, `validator_passed`, `validator_failed`, `outbox_staged`, `outbox_undone`), added to TypeScript first and mirrored in `src/body.rs`. Lifecycle entries are not Merkle leaves; only receipts and decisions are. Rail actions stay `operation` events.
-9. **Tail truncation.** See note 5. A cut-off tail needs a published anchor or an off-box copy (backlog T-VF-853).
+9. **Tail truncation.** See note 5 and "A cut-off tail" below (T-VF-853).
+
+## A cut-off tail
+
+A ledger that lost its last entries still passes `verify`: every entry links to the one before it, and nothing says how many there should be. **Without a published anchor or an off-box copy, a cut-off tail cannot be seen. Nobody can tell a complete ledger from one that lost its last entries.** The owner text for this case says so in plain words (`NO_EVIDENCE_EN`, `NO_EVIDENCE_ID` in `src/tail.rs`), and `check_tail` returns `NoEvidence` instead of guessing.
+
+With something kept elsewhere, `check_tail(entries, &[Evidence])` (`src/tail.rs`) verifies the chain, then compares:
+
+| Evidence | What it sees | What it cannot see |
+| --- | --- | --- |
+| Off-box copy (a full copy of the ledger from another machine) | Every kind of entry. Reports how many entries are missing. | Entries written after the copy was made. |
+| Published anchor (Merkle root and leaf count) | Missing receipts and decisions. Reports how many are gone. | A cut that only removed lifecycle or operation entries, because only receipts and decisions are leaves (note 8). Entries written after the anchor. |
+
+- Answers: `Cut` (with `missing`, `expected`, `found`), `Intact`, `Diverged` (something already written was changed, which is worse than a short tail), `ChainBroken` and `NoEvidence`. With several pieces of evidence the worst answer wins.
+- A ledger that is longer than the evidence is normal: the copy or anchor is older.
+- Nothing is fetched or published here. The caller passes in the anchor values and the copy it already holds.
+- Tests: `tests/tail.rs`. The Auditor check removes the last 3 entries of the 20-entry chain and expects `3/3` reported, for a copy and for an anchor.
 
 ## Privacy gate
 
