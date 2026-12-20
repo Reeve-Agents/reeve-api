@@ -133,14 +133,14 @@ fn fixing_rule_a_but_breaking_rule_b_is_still_blocked() {
     assert!(!codes(&held).contains(&"R09".to_string()));
     assert!(!codes(&held).is_empty());
     assert_eq!(held.text, FIXED_A_BROKE_B);
+    let last = l.store().stored.last().expect("a receipt").fields().clone();
+    assert_eq!(last["reason"], HELD_REASON);
     // The held message cannot be staged or delivered.
     let (mut outbox, mut chat) = (Outbox::default(), MockChat::default());
     assert!(outbox
         .stage(&mut l, &s, &at(2), RUN, FIXED_A_BROKE_B)
         .is_err());
     assert!(chat.deliver(&l, RUN, FIXED_A_BROKE_B).is_err());
-    let last = l.store().stored.last().expect("a receipt").fields().clone();
-    assert_eq!(last["reason"], HELD_REASON);
 }
 
 #[test]

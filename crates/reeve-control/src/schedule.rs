@@ -17,6 +17,7 @@
 //! Library only: no clock, no network. Time is Unix seconds from the caller (`None` when the
 //! clock is not available, which starts nothing).
 
+use crate::health::Health;
 use crate::p2_defs::P2Template;
 use crate::run_start::{
     verify_version, Outcome, RunStarter, Skip, StartError, Tick, WorkflowRecord,
@@ -213,6 +214,11 @@ impl Registry {
         self.schedules.remove(workflow_id);
     }
 
+    /// Every registered schedule.
+    pub fn iter(&self) -> impl Iterator<Item = &Schedule> {
+        self.schedules.values()
+    }
+
     pub fn get(&self, workflow_id: &str) -> Option<&Schedule> {
         self.schedules.get(workflow_id)
     }
@@ -310,6 +316,8 @@ pub struct SlotResult {
 pub struct Scheduler {
     pub registry: Registry,
     pub starter: RunStarter,
+    /// Counts failed checks per automation and stops one after three in a row.
+    pub health: Health,
     lease: Arc<dyn Lease>,
 }
 
@@ -318,6 +326,7 @@ impl Scheduler {
         Scheduler {
             registry: Registry::new(),
             starter: RunStarter::new(),
+            health: Health::new(),
             lease,
         }
     }
@@ -362,9 +371,14 @@ impl Scheduler {
                 Err(e) => {
                     // Nothing was recorded, so let the next tick try this slot again.
                     self.lease.release(&lock);
+                    self.health
+                        .failure(&schedule.workflow_id, &schedule.subject);
                     return Err(e);
                 }
             };
+            if matches!(result.outcome, Outcome::Started { .. }) {
+                self.health.success(&schedule.workflow_id);
+            }
             let (outcome, card) = match result.outcome {
                 Outcome::Started { run_id } => (SlotOutcome::Started { run_id }, result.card),
                 Outcome::Skipped(s) => (SlotOutcome::Skipped(s), result.card),
@@ -386,6 +400,17 @@ impl Scheduler {
         schedule: &Schedule,
         now: u64,
     ) -> Result<crate::run_start::TickResult, StartError> {
+        if self.health.is_stopped(&schedule.workflow_id) {
+            let run_id = format!("tick-{}-{now}", schedule.workflow_id);
+            return self.starter.skip(
+                ledger,
+                scanner,
+                now,
+                run_id,
+                Skip::Stopped,
+                &schedule.subject,
+            );
+        }
         // A schedule only runs the version it was approved for.
         let current = records
             .iter()

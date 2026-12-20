@@ -14,7 +14,8 @@
 //! - [`auditor`]: the Auditor starts from the frozen bundle and the owner's rule text only, with no
 //!   Builder state (T-VF-803).
 //! - [`gate`]: no draft reaches the outbox or the mock chat without a Validator pass and a validation
-//!   receipt in the ledger (T-VF-815, BR-012).
+//!   receipt in the ledger (T-VF-815, BR-012). A draft that failed twice or was held is hard-blocked at
+//!   every exit and in the check itself, and each refusal leaves a `blocked` receipt (T-VF-819).
 //! - [`plant`]: the Auditor plants known defects (wrong amount, missed condition, wrong recipient,
 //!   doubled send, leaked secret and the rest of the TypeScript reference set) into isolated copies of
 //!   a recipe and tracks them (T-VF-804).
