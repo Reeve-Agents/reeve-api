@@ -1,0 +1,18 @@
+//! The Reeve receipt ledger in Rust.
+//!
+//! The TypeScript package `packages/receipts` is the reference. This crate must produce the same
+//! canonical bytes and the same SHA-256 chain, so a chain written by either side passes the other
+//! side's verifier. It stays the reference until this crate passes the same Auditor suites (ADR-0006).
+//!
+//! Library only: no UI framework, no network, no clock. Callers pass the time in each body.
+
+pub mod body;
+pub mod canonical;
+pub mod ledger;
+
+pub use body::{AnchorBody, Body, DecisionBody, OperationBody, OperationEvent};
+pub use canonical::{canonical_json, sha256_hex, CanonicalError};
+pub use ledger::{
+    read_entries, verify, Break, Entry, FileStore, Ledger, LedgerError, MemoryStore, Store,
+    StoreError, PAUSED_MESSAGE,
+};

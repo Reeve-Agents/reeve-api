@@ -1,0 +1,115 @@
+//! What a ledger entry can say. Mirrors `LedgerBody` in `packages/receipts/src/index.ts`.
+//!
+//! Only pseudonymised data goes in: aliases like `K03`, hashes and run ids, never a real name,
+//! phone number or email. Optional fields that are `None` are left out, as TypeScript leaves out
+//! `undefined`, so both sides hash the same bytes. Amounts and counts are whole numbers.
+//!
+//! The INC-1 lifecycle events map onto these kinds: audit verdict is `receipt`, passkey approval is
+//! `approval`, mock send and failure are `operation` events. [AWAITING DECISION: kinds for schedule
+//! start or skip, validator check, and outbox stage or undo. The TypeScript schema has none yet, and
+//! this crate must not invent one before it does.]
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum Body {
+    /// An audited run.
+    Receipt {
+        at: String,
+        receipt_hash: String,
+        run_id: String,
+        verdict: String,
+    },
+    /// A Merkle root over the receipts so far.
+    Anchor(AnchorBody),
+    /// The owner approved a rulebook with a passkey.
+    Approval {
+        at: String,
+        rulebook_id: String,
+        receipt_hash: String,
+        credential_id: String,
+    },
+    /// What the Operator did on a rail (or refused to do).
+    Operation(OperationBody),
+    /// One traced agent turn.
+    Decision(DecisionBody),
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AnchorBody {
+    pub at: String,
+    pub merkle_root: String,
+    pub leaves: i64,
+    /// Where it was published: "local-ledger" or a chain name.
+    pub anchor: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chain_id: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tx: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub explorer: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DecisionBody {
+    pub at: String,
+    pub workspace: String,
+    pub run_id: String,
+    pub agent: String,
+    pub conversation_id: String,
+    pub trace_hash: String,
+    /// What was decided, in one word.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub action: Option<String>,
+    /// Action class for the autonomy ladder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub action_class: Option<String>,
+    /// Who it is about, as an alias.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subject: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct OperationBody {
+    pub at: String,
+    pub operation_id: String,
+    pub rail: String,
+    pub event: OperationEvent,
+    /// Alias of the person it is about.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tenant: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub amount: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub r#ref: Option<String>,
+    /// For message events: how the message travels.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channel: Option<String>,
+    pub receipt_hash: String,
+}
+
+/// Same names as the `event` union in TypeScript `OperationBody`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OperationEvent {
+    InvoiceCreated,
+    PaymentReceived,
+    MessageLogged,
+    /// Stored BEFORE a message or invoice goes to a sender (write-ahead).
+    SendStarted,
+    MessageSent,
+    /// The owner sends from their own app; Reeve only made the link.
+    MessagePrepared,
+    /// The owner says they sent it. Reeve cannot see that app: this is the owner's word.
+    MessageSentByOwner,
+    ReplyReceived,
+    ReplyActioned,
+    ExceptionRaised,
+    RefundIssued,
+    CreditKept,
+    Blocked,
+    RulesUpgraded,
+}

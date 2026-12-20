@@ -20,3 +20,12 @@ jobs:
       - run: npm test
       - run: npm run test:py
       - run: npm run check
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: cargo-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: cargo-${{ runner.os }}-
+      - run: cargo test --workspace --locked
