@@ -1,4 +1,5 @@
-//! Verification helpers for INC-1a (W1-S1: T-VF-800, T-VF-802, T-VF-817; Wave 3: T-VF-803, T-VF-815).
+//! Verification helpers for INC-1a (W1-S1: T-VF-800, T-VF-802, T-VF-817; Wave 3: T-VF-803, T-VF-815;
+//! Wave 5: T-AG-809, T-WF-809, T-WF-810).
 //!
 //! Plain code only: no model call, no network, no clock. Each check answers yes or no, so a test can
 //! plant a bad input and prove it was caught.
@@ -26,10 +27,19 @@
 //!   rule ids or stack traces (T-VF-810).
 //! - [`ledger_bridge`]: the audit result and the owner's decision become receipts in the hash-chained
 //!   ledger (T-VF-811, T-VF-814, BR-016).
+//! - [`bundle`]: one version as four parts in a fixed order (recipe, code, tests, pinned tool
+//!   manifest), checked for completeness before the Auditor starts (T-AG-809).
+//! - [`freeze`]: freeze a version under its canonical SHA-256; an edit after freezing fails and needs
+//!   a new draft (T-WF-809).
+//! - [`intake`]: the Auditor recomputes the hash on arrival and aborts with a mismatch receipt
+//!   (T-WF-810).
 
 pub mod audit_run;
 pub mod auditor;
+pub mod bundle;
+pub mod freeze;
 pub mod gate;
+pub mod intake;
 pub mod ledger_bridge;
 pub mod plant;
 pub mod pseudonym;
@@ -41,7 +51,10 @@ pub mod verdict_copy;
 
 pub use audit_run::{AuditRun, Call, CallError, CostGate, SpendRefusal, REFUSED_SPEND};
 pub use auditor::{bundle_hash, AuditorContext, BootError};
+pub use bundle::{Bundle, BundleError, Section, TestEntry, FORMAT, SECTIONS};
+pub use freeze::{Draft, FreezeError, Frozen, VersionStore};
 pub use gate::{draft_hash, require_receipt, Gate, GateError, MockChat, Outbox};
+pub use intake::{receive, IntakeError, Received, REFUSED_BUNDLE_MISMATCH};
 pub use ledger_bridge::{
     append_audit, append_decision, audit_body, audit_of, decision_body, decision_of, decisions_for,
     AuditResult, BridgeError, DecisionRecord, OwnerDecision, AUDITOR_POSITION,
