@@ -96,6 +96,8 @@ pub enum Skip {
     Paused,
     /// The stored version no longer matches what the owner approved.
     VersionChanged,
+    /// Three checks in a row failed, so this automation stopped until the owner decides.
+    Stopped,
 }
 
 impl Skip {
@@ -108,6 +110,7 @@ impl Skip {
             Skip::Unknown => "unknown_workflow",
             Skip::Paused => "paused",
             Skip::VersionChanged => "version_changed",
+            Skip::Stopped => "stopped_after_failures",
         }
     }
 
@@ -235,7 +238,7 @@ impl RunStarter {
         self.open_cards.iter().map(String::as_str).collect()
     }
 
-    fn receipt<S: Store>(
+    pub(crate) fn receipt<S: Store>(
         ledger: &mut Ledger<S>,
         scanner: &PiiScanner,
         at: u64,
@@ -259,7 +262,7 @@ impl RunStarter {
         .map_err(StartError::Receipt)
     }
 
-    fn skip<S: Store>(
+    pub(crate) fn skip<S: Store>(
         &mut self,
         ledger: &mut Ledger<S>,
         scanner: &PiiScanner,
