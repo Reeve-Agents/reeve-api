@@ -541,6 +541,7 @@ fn staged_item(alias: &str) -> OutboxItem {
         due_at: NOW + UNDO_WINDOW_SECS,
         status: ItemStatus::Staged,
         origin: Origin::Auto(Level::Do),
+        resend_of: None,
     }
 }
 

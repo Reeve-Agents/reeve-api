@@ -37,8 +37,13 @@ pub const UNDO_WINDOW_SECS: u64 = 600;
 
 /// Every key starts with this, so a reader can tell it from any other id.
 pub const KEY_PREFIX: &str = "idem_";
+/// The start of the reason on the `outbox_staged` receipt of a message sent again. The key of the
+/// earlier, unsure send follows it.
+pub const RESEND_REASON: &str = "resend_of:";
 /// Version tag mixed into the key. Changing how a key is built means a new tag.
 const KEY_TAG: &str = "reeve.outbox.key.v1";
+/// Version tag for the key of a message the owner asked to send again.
+const RESEND_TAG: &str = "reeve.outbox.key.resend.v1";
 
 /// The five declared fields a key is built from, and nothing else.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -65,6 +70,27 @@ impl IdempotencyKey {
         check_parts(parts)?;
         let text = format!(
             "{KEY_TAG}\nworkflow_id={}\nversion_hash={}\ntenant_alias={}\naction_class={}\ndue_slot={}",
+            parts.workflow_id,
+            parts.version_hash,
+            parts.tenant_alias,
+            class_name(parts.action_class),
+            parts.due_slot
+        );
+        let hex = sha256_hex(text.as_bytes());
+        Ok(IdempotencyKey(format!("{KEY_PREFIX}{}", &hex[..32])))
+    }
+
+    /// The key for one new send of a message the owner asked to send again. It is built from the
+    /// same declared fields plus the key of the send nobody could vouch for, so it is always a
+    /// different key, the same on every machine, and never random.
+    pub fn derive_resend(
+        parts: &KeyParts,
+        previous: &IdempotencyKey,
+    ) -> Result<IdempotencyKey, OutboxError> {
+        check_parts(parts)?;
+        let text = format!(
+            "{RESEND_TAG}\nresend_of={}\nworkflow_id={}\nversion_hash={}\ntenant_alias={}\naction_class={}\ndue_slot={}",
+            previous.0,
             parts.workflow_id,
             parts.version_hash,
             parts.tenant_alias,
@@ -197,6 +223,31 @@ pub struct OutboxItem {
     pub status: ItemStatus,
     /// How it got in: by itself at some level, or with the owner's yes.
     pub origin: Origin,
+    /// Set when the owner asked to send an unsure message again: the key of that earlier send.
+    /// The key is then built by [`IdempotencyKey::derive_resend`], and the item gets one try only.
+    pub resend_of: Option<IdempotencyKey>,
+}
+
+impl OutboxItem {
+    /// True when the key is exactly what the declared fields give (plus the earlier key, for a
+    /// message sent again on the owner's word).
+    pub fn key_is_declared(&self) -> bool {
+        let want = match &self.resend_of {
+            None => IdempotencyKey::derive(&self.parts),
+            Some(previous) => IdempotencyKey::derive_resend(&self.parts, previous),
+        };
+        matches!(want, Ok(k) if k == self.key)
+    }
+
+    /// Most sends allowed under this key: [`crate::send_record::MAX_ATTEMPTS`] for a first send,
+    /// exactly 1 for a message sent again because the owner asked.
+    pub fn max_attempts(&self) -> usize {
+        if self.resend_of.is_some() {
+            1
+        } else {
+            crate::send_record::MAX_ATTEMPTS
+        }
+    }
 }
 
 /// What [`Outbox::stage`] did.
@@ -442,6 +493,48 @@ impl Outbox {
             due_at: now + UNDO_WINDOW_SECS,
             status: ItemStatus::Staged,
             origin: req.origin.clone(),
+            resend_of: None,
+        });
+        Ok(Queued::New(key))
+    }
+
+    /// Stage one new send of a message the owner chose to send again (T-WF-855). The new item
+    /// has a new key, the same text and one try only. It waits out the undo window like any
+    /// owner-approved message. The `outbox_staged` receipt names the earlier key in its reason.
+    /// Staging the same resend twice leaves one item. Only the answer desk calls this.
+    pub(crate) fn stage_resend<S: Store>(
+        &mut self,
+        ledger: &mut Ledger<S>,
+        scanner: &PiiScanner,
+        now: u64,
+        unsure: &OutboxItem,
+    ) -> Result<Queued, OutboxError> {
+        let key = IdempotencyKey::derive_resend(&unsure.parts, &unsure.key)?;
+        let run_id = undo_run_id(ledger, &unsure.key).ok_or(OutboxError::LedgerUntrusted)?;
+        // The draft must still pass the same check, and must not have been blocked since.
+        admit(ledger, &run_id, &unsure.parts, &unsure.text, None)?;
+        if self.get(&key).is_some() || staged_in_ledger(ledger, &key)? {
+            return Ok(Queued::Duplicate(key));
+        }
+        let body = Body::Lifecycle(LifecycleBody {
+            at: wib_timestamp(now as i64),
+            run_id,
+            event: LifecycleEvent::OutboxStaged,
+            operation_id: Some(key.0.clone()),
+            reason: Some(format!("{RESEND_REASON}{}", unsure.key.0)),
+            receipt_hash: Some(unsure.text_hash.clone()),
+        });
+        append_checked(ledger, scanner, &body).map_err(OutboxError::Receipt)?;
+        self.items.push(OutboxItem {
+            key: key.clone(),
+            parts: unsure.parts.clone(),
+            text: unsure.text.clone(),
+            text_hash: unsure.text_hash.clone(),
+            staged_at: now,
+            due_at: now + UNDO_WINDOW_SECS,
+            status: ItemStatus::Staged,
+            origin: Origin::OwnerApproved(Approval::new()),
+            resend_of: Some(unsure.key.clone()),
         });
         Ok(Queued::New(key))
     }
@@ -587,9 +680,8 @@ pub fn audit_items(items: &[OutboxItem]) -> Vec<AuditProblem> {
         if items[..i].iter().any(|o| o.key == item.key) {
             out.push(AuditProblem::DuplicateKey(name.clone()));
         }
-        match IdempotencyKey::derive(&item.parts) {
-            Ok(k) if k == item.key => {}
-            _ => out.push(AuditProblem::KeyNotDeclared(name.clone())),
+        if !item.key_is_declared() {
+            out.push(AuditProblem::KeyNotDeclared(name.clone()));
         }
         if draft_hash(&item.text) != item.text_hash {
             out.push(AuditProblem::TextChanged(name.clone()));
