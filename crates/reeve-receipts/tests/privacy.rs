@@ -93,6 +93,7 @@ fn planted() -> Vec<(&'static str, Body)> {
                 rulebook_id: "3171000000000001".into(),
                 receipt_hash: sha256_hex(b"planted"),
                 credential_id: "cred-demo".into(),
+                outcome: None,
             },
         ),
         (

@@ -7,10 +7,17 @@
 //!   Builder's notes (T-VF-802).
 //! - [`pseudonym`]: real names, phones and rooms become aliases before a model call, and a canary
 //!   blocks any leak on the way out (T-VF-817, BR-014).
+//! - [`ledger_bridge`]: the audit result and the owner's decision become receipts in the hash-chained
+//!   ledger (T-VF-811, T-VF-814, BR-016).
 
+pub mod ledger_bridge;
 pub mod pseudonym;
 pub mod sanitize;
 
+pub use ledger_bridge::{
+    append_audit, append_decision, audit_body, audit_of, decision_body, decision_of, decisions_for,
+    AuditResult, BridgeError, DecisionRecord, OwnerDecision, AUDITOR_POSITION,
+};
 pub use pseudonym::{Kind, Leak, Pseudonymizer};
 pub use sanitize::{
     check_auditor_payload, strip_builder_notes, tag_untrusted, Pattern, PayloadError, Tagged,

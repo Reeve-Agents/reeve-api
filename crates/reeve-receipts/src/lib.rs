@@ -14,7 +14,8 @@ pub mod privacy;
 pub mod scenario;
 
 pub use body::{
-    AnchorBody, Body, DecisionBody, LifecycleBody, LifecycleEvent, OperationBody, OperationEvent,
+    AnchorBody, ApprovalOutcome, Body, DecisionBody, LifecycleBody, LifecycleEvent, OperationBody,
+    OperationEvent,
 };
 pub use canonical::{canonical_json, sha256_hex, CanonicalError};
 pub use ledger::{
