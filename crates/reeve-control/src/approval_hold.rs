@@ -45,6 +45,8 @@ pub enum HoldState {
     Approved,
     /// The owner said no. Does not run.
     Declined,
+    /// Owner asked for a revision. It cannot run.
+    ChangeRequested,
     /// No answer in 24 hours: declined and kept in the held inbox. Does not run.
     Parked,
     /// A newer version came in while this one waited, so its approval is refused.
@@ -234,7 +236,7 @@ impl ApprovalHolds {
         Ok(hold)
     }
 
-    fn open_hold(&self, version_hash: &str, now: u64) -> Result<&Hold, HoldError> {
+    pub(crate) fn open_hold(&self, version_hash: &str, now: u64) -> Result<&Hold, HoldError> {
         let hold = self.get(version_hash).ok_or(HoldError::UnknownVersion)?;
         if hold.state != HoldState::Open {
             return Err(HoldError::NotOpen(hold.state));
@@ -277,6 +279,26 @@ impl ApprovalHolds {
         self.commit(|holds| {
             if let Some(h) = holds.iter_mut().find(|h| h.version_hash == version_hash) {
                 h.state = state;
+            }
+        })
+    }
+
+    /// Apply a verified settlement receipt to the local cache.
+    pub(crate) fn apply_settlement(
+        &mut self,
+        version_hash: &str,
+        decision: OwnerDecision,
+    ) -> Result<(), HoldError> {
+        let state = match decision {
+            OwnerDecision::Approved => HoldState::Approved,
+            OwnerDecision::Declined => HoldState::Declined,
+            OwnerDecision::ChangeRequested => HoldState::ChangeRequested,
+        };
+        self.commit(|holds| {
+            if let Some(h) = holds.iter_mut().find(|h| h.version_hash == version_hash) {
+                if h.state == HoldState::Open {
+                    h.state = state;
+                }
             }
         })
     }

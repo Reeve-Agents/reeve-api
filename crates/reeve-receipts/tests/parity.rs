@@ -24,6 +24,7 @@ fn at(n: usize) -> String {
 
 fn op(n: usize, event: OperationEvent) -> OperationBody {
     OperationBody {
+        recipe_version_hash: None,
         at: at(n),
         operation_id: format!("op-{:03}", n / 2),
         rail: "mock".into(),
@@ -93,6 +94,7 @@ fn bodies() -> Vec<Body> {
             position: None,
         },
         Body::Approval {
+            settlement_key: None,
             at: at(1),
             rulebook_id: "rent-reminders".into(),
             receipt_hash: hash(0),
