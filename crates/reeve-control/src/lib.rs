@@ -17,6 +17,7 @@ pub mod limits;
 pub mod outbox;
 pub mod outbox_gate;
 pub mod p2_defs;
+pub mod proof_badge;
 
 pub mod recipe_steps;
 pub mod run_start;
