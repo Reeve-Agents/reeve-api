@@ -21,6 +21,67 @@ pub const AUDIT_PROCESS: &str = "BP-12.1";
 /// BR-005: no reminder before 08:00 WIB, counted in minutes of the day.
 pub const EARLIEST_SEND_MINUTE: u32 = 8 * 60;
 
+/// One word in both owner languages.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Noun {
+    pub en: &'static str,
+    pub id: &'static str,
+}
+
+/// The words and seeded facts the Builder is given for this kind of business (T-AG-801).
+///
+/// Everything is read from this pack, not repeated elsewhere. The facts follow BR-005: rent is due
+/// on the 1st, a late reminder may go out 3 and 10 days after the due date, and nothing is sent
+/// before 08:00 WIB. Rent is the first labelled example; the same shape fits any recurring bill.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Profile {
+    pub id: &'static str,
+    /// What is rented or sold (a room).
+    pub unit: Noun,
+    /// Who pays (a tenant).
+    pub person: Noun,
+    /// What is owed (rent).
+    pub bill: Noun,
+    /// Day of the month the bill falls due.
+    pub due_day: u8,
+    /// Days after the due date on which a late reminder may go out.
+    pub late_reminder_days: Vec<u32>,
+    /// Earliest send time, minutes after midnight WIB.
+    pub earliest_send_minute: u32,
+    /// How many sample units the seeded records hold.
+    pub units: u32,
+    /// The average bill of the sample records, in whole rupiah.
+    pub usual_bill_rupiah: u64,
+}
+
+/// The seeded profile. The unit count and usual bill come from [`fixture_records`], so they cannot
+/// drift away from the sample data.
+pub fn profile() -> Profile {
+    let records = fixture_records();
+    let units = records.len() as u32;
+    let total: u64 = records.iter().map(|r| r.rent).sum();
+    Profile {
+        id: PACK_ID,
+        unit: Noun {
+            en: "room",
+            id: "kamar",
+        },
+        person: Noun {
+            en: "tenant",
+            id: "penyewa",
+        },
+        bill: Noun {
+            en: "rent",
+            id: "sewa",
+        },
+        due_day: 1,
+        late_reminder_days: vec![3, 10],
+        earliest_send_minute: EARLIEST_SEND_MINUTE,
+        units,
+        usual_bill_rupiah: total / u64::from(units.max(1)),
+    }
+}
+
 /// One kind of mistake a reminder draft can have.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum CheckClass {
@@ -637,5 +698,21 @@ mod tests {
                 && Day::new(2027, 13, 1).is_none()
         );
         assert_eq!(dates_in("30 Februari 2027 dan 2027-02-30"), vec![]);
+    }
+
+    #[test]
+    fn profile_follows_the_sample_records_and_the_send_window() {
+        let p = profile();
+        assert_eq!(p.id, PACK_ID);
+        assert_eq!(p.units, 10);
+        // Ten rents from 1,250,000 to 1,700,000 in steps of 50,000 average 1,475,000.
+        assert_eq!(p.usual_bill_rupiah, 1_475_000);
+        assert_eq!(p.due_day, 1);
+        assert_eq!(p.late_reminder_days, vec![3, 10]);
+        assert_eq!(p.earliest_send_minute, EARLIEST_SEND_MINUTE);
+        assert_eq!(
+            (p.unit.en, p.person.id, p.bill.en),
+            ("room", "penyewa", "rent")
+        );
     }
 }

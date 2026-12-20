@@ -5,11 +5,11 @@
 //! allowed. Nothing else is attached: not the owner's ID, not a connector the owner did not
 //! declare, and not a real connector.
 //!
-//! The pack and the connector list come in through two small traits. [`seeded`] holds local
-//! stand-ins with the seeded boarding-house values (BR-005). When `reeve-packs` (T-DP-800,
-//! T-DP-801) and `reeve-connectors` (T-CN-801, T-CN-803) land, they implement the same traits
-//! and the stand-ins are deleted. Nothing here calls a model or the network.
+//! The pack and the connector list come in through two small traits. The real lists live in
+//! [`crate::sources`], backed by `reeve-packs` (the boarding-house pack) and `reeve-connectors`
+//! (the approved practice apps). Nothing here calls a model or the network.
 
+use crate::sources::{BOARDING_HOUSE, MOCK_CHAT, MOCK_RECORDS};
 use reeve_api::requests::{OwnerRequest, RequestStore};
 use serde::Serialize;
 use std::fmt;
@@ -103,11 +103,8 @@ impl Declaration {
     /// mock tenant sheet and the mock chat. No setup needed.
     pub fn seeded() -> Declaration {
         Declaration {
-            pack: seeded::BOARDING_HOUSE.to_string(),
-            connectors: vec![
-                seeded::MOCK_RECORDS.to_string(),
-                seeded::MOCK_CHAT.to_string(),
-            ],
+            pack: BOARDING_HOUSE.to_string(),
+            connectors: vec![MOCK_RECORDS.to_string(), MOCK_CHAT.to_string()],
         }
     }
 }
@@ -212,77 +209,10 @@ pub fn attach_saved(
     attach(request, declaration, packs, connectors)
 }
 
-/// Local stand-ins for the boarding-house pack and the mock connectors.
-pub mod seeded {
-    use super::*;
-
-    pub const BOARDING_HOUSE: &str = "boarding_house";
-    pub const MOCK_RECORDS: &str = "mock_records";
-    pub const MOCK_CHAT: &str = "mock_chat";
-    /// Offered by the stand-in but not part of the seeded choice, so tests can show that an
-    /// app the owner did not declare never reaches the Builder.
-    pub const MOCK_CALENDAR: &str = "mock_calendar";
-
-    pub struct SeededPacks;
-
-    impl PackSource for SeededPacks {
-        fn pack(&self, id: &str) -> Option<PackProfile> {
-            (id == BOARDING_HOUSE).then(|| PackProfile {
-                id: BOARDING_HOUSE.to_string(),
-                nouns: PackNouns {
-                    unit: Noun::new("room", "kamar"),
-                    person: Noun::new("tenant", "penyewa"),
-                    bill: Noun::new("rent", "sewa"),
-                },
-                due_day: 1,
-                bill_rupiah: 1_500_000,
-                units: 30,
-                late_reminder_days: vec![3, 10],
-                earliest_send_minute_wib: 480,
-            })
-        }
-    }
-
-    pub struct SeededConnectors;
-
-    fn tool(id: &str, access: Access) -> ToolDef {
-        ToolDef {
-            id: id.to_string(),
-            access,
-        }
-    }
-
-    impl ConnectorSource for SeededConnectors {
-        fn connector(&self, id: &str) -> Option<Connector> {
-            let (description, tools) = match id {
-                MOCK_RECORDS => (
-                    "Your tenant sheet (practice copy)",
-                    vec![tool("mock_records.list_unpaid", Access::Read)],
-                ),
-                MOCK_CHAT => (
-                    "Your chat app (practice copy)",
-                    vec![tool("mock_chat.send_reminder", Access::Write)],
-                ),
-                MOCK_CALENDAR => (
-                    "Your calendar (practice copy)",
-                    vec![tool("mock_calendar.list_events", Access::Read)],
-                ),
-                _ => return None,
-            };
-            Some(Connector {
-                id: id.to_string(),
-                description: description.to_string(),
-                mock: true,
-                tools,
-            })
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use super::seeded::*;
     use super::*;
+    use crate::sources::{SeededConnectors, SeededPacks};
     use reeve_workflow::copy::contains_jargon;
 
     const T: i64 = 1_797_814_800;
@@ -315,9 +245,10 @@ mod tests {
         assert_eq!(ctx.request_id, "REQ-0001");
         assert_eq!(ctx.pseudonym, "O01");
         assert_eq!(ctx.request_text, "remind tenants 3 days before rent is due");
-        assert_eq!(ctx.pack.id, "boarding_house");
+        assert_eq!(ctx.pack.id, "boarding-house");
         assert_eq!(ctx.pack.due_day, 1);
-        assert_eq!(ctx.pack.bill_rupiah, 1_500_000);
+        assert_eq!(ctx.pack.bill_rupiah, 1_475_000);
+        assert_eq!(ctx.pack.units, 10);
         assert_eq!(ctx.pack.late_reminder_days, vec![3, 10]);
         assert_eq!(ctx.pack.earliest_send_minute_wib, 480);
         assert_eq!(ctx.pack.nouns.unit, Noun::new("room", "kamar"));
@@ -337,11 +268,9 @@ mod tests {
         };
         let ctx = attach_seeded(&decl).unwrap();
         assert_eq!(ctx.tool_ids(), ["mock_records.list_unpaid"]);
-        let seeded_all = attach_seeded(&Declaration::seeded()).unwrap();
-        assert!(seeded_all.connectors.iter().all(|c| c.id != MOCK_CALENDAR));
-        assert!(!serde_json::to_string(&seeded_all)
-            .unwrap()
-            .contains("calendar"));
+        // The sheet and the chat are the only practice apps; the chat was not declared here.
+        assert!(ctx.connectors.iter().all(|c| c.id != MOCK_CHAT));
+        assert!(!serde_json::to_string(&ctx).unwrap().contains("mock_chat"));
     }
 
     #[test]
