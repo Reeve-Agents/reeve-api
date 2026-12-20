@@ -11,6 +11,7 @@ pub mod canonical;
 pub mod ledger;
 pub mod merkle;
 pub mod privacy;
+pub mod scenario;
 
 pub use body::{
     AnchorBody, Body, DecisionBody, LifecycleBody, LifecycleEvent, OperationBody, OperationEvent,
@@ -21,3 +22,6 @@ pub use ledger::{
     StoreError, PAUSED_MESSAGE,
 };
 pub use privacy::{append_checked, write_ahead_checked, Finding, GuardError, PiiKind, PiiScanner};
+pub use scenario::{
+    demo_customers, demo_failing_phone, run_scenario, Aliases, Customer, MockSender, Report, Sender,
+};

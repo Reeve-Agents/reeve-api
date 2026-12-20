@@ -5,6 +5,7 @@ All notable changes to reeve-api. Format: [Keep a Changelog](https://keepachange
 ## [Unreleased]
 
 ### Added
+- INC-1 scenario run in `crates/reeve-receipts`: a mock run of invoice reminders writes a receipt for every step with aliases only, stops sending when the ledger fails, and is verified by both the Rust and TypeScript ledgers from one fixture (T-VF-850, T-VF-851).
 - Privacy gate in `crates/reeve-receipts`: a receipt that holds a real name, email, phone, ID or card number is refused before it is stored or sent; a test plants 10 such strings and catches 10 of 10 (T-VF-850).
 - New ledger kind `lifecycle` (schedule start or skip, validator pass or fail, outbox stage or undo) in `packages/receipts` and `crates/reeve-receipts`, with parity vectors and a regenerated 20-entry fixture (T-VF-850).
 - First Rust crate, `crates/reeve-receipts`: the receipt ledger with the same canonical JSON and SHA-256 chain as `packages/receipts`, a write-ahead append that sends 0 times when the write fails, and a `verify-ledger` command. A 20-receipt chain built by Rust passes the Rust and TypeScript verifiers; CI now runs `cargo test` (T-VF-851, T-VF-852; T-VF-850 started). The TypeScript ledger stays the reference.
