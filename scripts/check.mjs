@@ -5,8 +5,9 @@ import { run as rules } from "./checks/check-business-rules.mjs";
 import { run as env } from "./checks/check-env.mjs";
 import { run as secrets } from "./checks/check-secrets.mjs";
 import { run as tracker } from "./checks/check-tracker.mjs";
+import { run as design } from "./checks/check-design.mjs";
 
-const results = [docs(), freshness(), rules(), env(), secrets(), tracker()];
+const results = [docs(), freshness(), rules(), env(), secrets(), tracker(), design()];
 const failed = results.filter((ok) => !ok).length;
 console.log(failed ? `\n${failed} check(s) failed.` : "\nAll checks passed.");
 process.exit(failed ? 1 : 0);

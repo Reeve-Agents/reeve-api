@@ -4,6 +4,8 @@ Newest first. Pending decisions live in the queue at the top of the [tracker](tr
 
 | Date | Decision | Decided by | Where |
 |---|---|---|---|
+| 2026-12-20 | Finish Reeve development first: declare everything in `docs/06-design/`, Rust as the foundation, business-first screens with decision messages; Hult early bird work starts about 2027-01-10 | Hans | [product direction](../06-design/00-product-direction.md) |
+| 2026-12-20 | Agents may push, open PRs and squash merge once GitHub Actions pass; new `reeve_` tables allowed with SQL and rollback logged | Hans | CLAUDE.md permissions |
 | 2026-12-19 | Indonesian rupiah rails; optional licensed crypto checkout outside Indonesia, roadmap only and legal review first | Hans | [ADR-0005](../02-architecture/decisions/ADR-0005-optional-crypto-checkout-outside-indonesia.md) |
 | 2026-12-19 | Focus on Hult Prize 2027; ContextCon is no longer a goal, its finished work is kept only where it helps Hult | Hans | tracker |
 | 2026-12-18 | Working protocol adopted: docs hub in reeve-api, business rules with BR IDs, checkers, decision queue | Hans | CLAUDE.md |

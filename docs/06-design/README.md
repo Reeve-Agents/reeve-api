@@ -1,0 +1,74 @@
+# Design pack
+
+The full declaration of what Reeve is and does: vision, people, features, business processes, data flows, sequences, agents, connectors and the backlog for each. Hans asked for it on 2026-12-20 (see [product direction](00-product-direction.md)). Code follows this pack; when code and pack disagree, fix one of them in the same PR.
+
+## Read in this order
+
+1. [Product direction](00-product-direction.md): what changed on 2026-12-20 and why.
+2. [Vision and mission](vision-and-mission.md).
+3. [Stakeholders](stakeholders.md): who uses, pays, approves, checks and is affected.
+4. [Principles](principles.md): business-first screens and the decision message every agent uses to ask the owner.
+5. [Feature catalogue](features/README.md): every feature, by area.
+6. Processes, data flows, sequences, engine, connectors, screens and platform: the folders below.
+7. [Backlog index](backlog-index.md): where every backlog lives and how a task moves.
+
+## Folders and owners
+
+| Folder | Holds | Owner |
+|---|---|---|
+| `features/` | Feature catalogue and one detail file per area | Orchestrator (catalogue), area owners (detail) |
+| `processes/` | Business processes from level 1 (largest) to level 4 (smallest) | Worker 2 |
+| `dfd/` | Data flow diagrams, level 0 to level 2 | Worker 1 |
+| `sequence/` | One sequence diagram per feature | Worker 1 |
+| `engine/` | Workflow model, agent positions and chain, logic flow, threat model | Worker 1 |
+| `connectors/` | Connector catalogue and the website builder case | Worker 2 |
+| `ux/` | Screens, navigation, decision messages, accessibility | Worker 3 |
+| `platform/` | Rust foundation, apps for web, desktop and mobile, 3D and creative assets | Worker 3 |
+
+The Rust foundation decision is [ADR-0006](../02-architecture/decisions/) once written. Worker 1, 2 and 3 are the worker agents named in `CLAUDE.md`.
+
+## ID scheme
+
+Every element has one ID. An ID is **declared once**, as the first cell of a table row. Everywhere else it is only mentioned. `npm run check` (check-design) fails on malformed IDs, duplicate declarations and unknown backlog statuses, and warns on backlog refs that are not declared yet.
+
+| Element | Format | Example | Declared in |
+|---|---|---|---|
+| Feature | `F-<AREA>-<NN>` | `F-WF-01` | `features/README.md` |
+| Business process | `BP-<n>` to `BP-<n>.<n>.<n>.<n>` (level 1 to 4) | `BP-2.1.3` | `processes/` |
+| Data flow diagram | `DFD-0`, `DFD-1`, `DFD-2.<n>` | `DFD-2.4` | `dfd/README.md` |
+| Sequence diagram | `SEQ-<AREA>-<NN>` | `SEQ-VF-02` | `sequence/README.md` |
+| Backlog task | `T-<AREA>-<NNN>` | `T-CN-014` | the area's `*-backlog.md` |
+
+Areas:
+
+| Code | Area | Plain meaning |
+|---|---|---|
+| WF | Workflow | Recipes and graphs that describe what runs, when and in what order |
+| AG | Agentic | Agents that turn the owner's words into workflows, run them and explain them |
+| VF | Verify | The independent Auditor, planted defects, receipts and the ledger |
+| CT | Control | Approvals, the autonomy ladder, undo, pause, limits and cost |
+| CN | Connectors | Every outside app or service Reeve can read from or act on |
+| DP | Department packs | Ready-made departments (finance, marketing, operations, customer service and more) |
+| TP | Templates | Starter recipes, and import from other automation tools |
+| UX | Experience | Screens on web, desktop and mobile |
+| PL | Platform | Runtime, storage, sync, sandbox, deploy, the Rust foundation |
+| AS | Assets | Creative output: images, video, 3D, websites |
+| DC | Decisions | Decision messages, conversation with the owner, notifications |
+
+## Backlog statuses
+
+`TODO` → `IN PROGRESS` → `AUDIT` → `DONE`, or `FAILED AUDIT` (back to `IN PROGRESS`). `ON HOLD` only by Hans's decision, with the date in the Notes. A task is `DONE` only when another agent (not its maker) checked it against its "Done when" column.
+
+## How to add something
+
+1. Pick the next free number in the area. Never reuse a retired number; mark it retired instead.
+2. Declare it in the right table, then link to it from where it is used.
+3. Add at least one backlog task that refers to it.
+4. Run `npm run check`.
+
+## Rules for this pack
+
+- English, plain words, no em dashes; diagrams in Mermaid.
+- Patterns from outside projects are described in our own words. Code from n8n-io/n8n is not copied (Sustainable Use License); MIT data sources are named with their license where used.
+- No secrets, emails, user IDs or real customer data. Use invented examples (a boarding house, a bakery, a tutoring centre).
+- Mark open points with `[AWAITING DECISION: ...]` or `[AWAITING DATA: ...]`.
