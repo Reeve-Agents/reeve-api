@@ -4,3 +4,8 @@ version = "0.1.0"
 edition = "2021"
 publish = false
 description = "Reeve Builder helpers: deterministic gap ranking and pure-Rust business math (no model calls)."
+
+[dependencies]
+reeve-workflow = { path = "../reeve-workflow" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
