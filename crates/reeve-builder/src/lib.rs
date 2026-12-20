@@ -5,6 +5,7 @@
 //! - [`tests_gen`]: writes a firing and a non-firing test for every rule and blocks packaging when a rule has only one side.
 //! - [`context`]: attaches the owner's declared pack and mock connectors to a saved request.
 //! - [`lessons`]: the owner's reason for declining a version reaches the next draft, and every blocked message becomes a saved test and a count (T-AG-812, T-AG-814).
+//! - [`repair`]: a failed message is rewritten once from the broken rules and checked from scratch, then held for the owner as a card (T-AG-813, T-CT-807).
 //! - [`goal`]: restates the goal and limits for the owner and locks them as the build target on the owner's yes (T-AG-805).
 
 pub mod codegen;
@@ -12,5 +13,6 @@ pub mod context;
 pub mod gaps;
 pub mod goal;
 pub mod lessons;
+pub mod repair;
 pub mod sources;
 pub mod tests_gen;
