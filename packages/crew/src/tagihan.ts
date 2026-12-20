@@ -61,8 +61,13 @@ export interface RentDecision {
   receipt?: string;
 }
 
-function daysLate(due: string, today: string): number {
+export function daysLate(due: string, today: string): number {
   return Math.round((Date.parse(today) - Date.parse(due)) / 86_400_000);
+}
+
+/** The reminder card (R2) on one bill: still unpaid, and today is one of the card's days after the due date. */
+export function reminderDue(bill: { paid: boolean; due: string }, today: string, cards: RentCards = KOS_RENT_CARDS): boolean {
+  return !bill.paid && cards.reminder_days.includes(daysLate(bill.due, today));
 }
 
 /**
@@ -99,7 +104,7 @@ export async function rentTick(run: MekoRun, bills: TenantBill[], today: string,
     const feeDay = cards.late_fee.days_after_due + grace;
     const wantsFee = late >= feeDay && !b.fee_charged;
     const wantsNotice = late === cards.notice_days;
-    const wantsReminder = cards.reminder_days.includes(late);
+    const wantsReminder = reminderDue(b, today, cards);
     if (!wantsFee && !wantsNotice && !wantsReminder) {
       await emit(b, { id: b.id, action: "none", days_late: late });
       continue;

@@ -1,0 +1,157 @@
+{
+  "note": "Days are counted from the due date: negative is before, positive is late. Written by packages/crew/test/recipe-parity.test.ts.",
+  "sets": [
+    {
+      "name": "kos-melati rulebook card R2",
+      "reminder_days": [
+        3,
+        10
+      ],
+      "recipes": [
+        {
+          "name": "Reminder day 3",
+          "conditions": [
+            "3 days late",
+            "still unpaid"
+          ]
+        },
+        {
+          "name": "Reminder day 10",
+          "conditions": [
+            "10 days late",
+            "still unpaid"
+          ]
+        }
+      ],
+      "cases": [
+        {
+          "due": "2026-11-01",
+          "paid": false,
+          "from": -15,
+          "to": 20,
+          "remind_on": [
+            3,
+            10
+          ]
+        },
+        {
+          "due": "2026-11-01",
+          "paid": true,
+          "from": -15,
+          "to": 20,
+          "remind_on": []
+        },
+        {
+          "due": "2026-12-01",
+          "paid": false,
+          "from": -15,
+          "to": 20,
+          "remind_on": [
+            3,
+            10
+          ]
+        },
+        {
+          "due": "2026-12-01",
+          "paid": true,
+          "from": -15,
+          "to": 20,
+          "remind_on": []
+        },
+        {
+          "due": "2028-02-01",
+          "paid": false,
+          "from": -15,
+          "to": 20,
+          "remind_on": [
+            3,
+            10
+          ]
+        },
+        {
+          "due": "2028-02-01",
+          "paid": true,
+          "from": -15,
+          "to": 20,
+          "remind_on": []
+        }
+      ]
+    },
+    {
+      "name": "one late day and one more",
+      "reminder_days": [
+        1,
+        3
+      ],
+      "recipes": [
+        {
+          "name": "Reminder day 1",
+          "conditions": [
+            "1 day late",
+            "still unpaid"
+          ]
+        },
+        {
+          "name": "Reminder day 3",
+          "conditions": [
+            "3 days late",
+            "still unpaid"
+          ]
+        }
+      ],
+      "cases": [
+        {
+          "due": "2026-11-01",
+          "paid": false,
+          "from": -15,
+          "to": 20,
+          "remind_on": [
+            1,
+            3
+          ]
+        },
+        {
+          "due": "2026-11-01",
+          "paid": true,
+          "from": -15,
+          "to": 20,
+          "remind_on": []
+        },
+        {
+          "due": "2026-12-01",
+          "paid": false,
+          "from": -15,
+          "to": 20,
+          "remind_on": [
+            1,
+            3
+          ]
+        },
+        {
+          "due": "2026-12-01",
+          "paid": true,
+          "from": -15,
+          "to": 20,
+          "remind_on": []
+        },
+        {
+          "due": "2028-02-01",
+          "paid": false,
+          "from": -15,
+          "to": 20,
+          "remind_on": [
+            1,
+            3
+          ]
+        },
+        {
+          "due": "2028-02-01",
+          "paid": true,
+          "from": -15,
+          "to": 20,
+          "remind_on": []
+        }
+      ]
+    }
+  ]
+}

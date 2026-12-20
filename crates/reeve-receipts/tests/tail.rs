@@ -45,6 +45,7 @@ fn body(n: usize) -> Body {
             receipt_hash: None,
         }),
         _ => Body::Operation(OperationBody {
+            recipe_version_hash: None,
             at: at(n),
             operation_id: format!("op-{n:03}"),
             rail: "mock".into(),
