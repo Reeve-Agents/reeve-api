@@ -68,7 +68,7 @@ flowchart LR
 | RQ-023 | What request limits should public endpoints (Ask, share links) enforce beyond the daily Ask cap? | F-VF-05, T-VF-104 | spike, then decision for Hans | T-RD-032, T-RD-033 |  | `02-architecture/security.md`<br>`06-design/engine/engine-backlog.md` |
 | RQ-045 | Can fixed templates ask the clarifying questions and fix a reminder once at Rp0 model cost, and still pass the Message Validator? | INC-1, BP-11.1.2, BP-12.3.2.1, BR-012, BR-020, BR-023 (blocks) | spike | T-RD-013 | [Synthetic phrasing replay](findings/phrasing-templates.md); tone rules remain unverified | `06-design/delivery/INC-1a-backlog.md` |
 | RQ-046 | How many blocked messages per recipe version raise a review flag? | INC-1, BP-12.3.3.2, F-VF-02 (blocks) | spike | T-RD-014 | [Synthetic blocked-count replay](findings/blocked-threshold.md); threshold is provisional | `06-design/delivery/INC-1a-backlog.md` |
-| RQ-049 | Does a daily Merkle root over receipts, checked offline, belong in INC-1 or in INC-2? Scope says later, so this measures the cost. | INC-2, BP-13.5.2, T-VF-851 | spike | T-RD-053 |  | `06-design/delivery/INC-1b-backlog.md` |
+| RQ-049 | Does a daily Merkle root over receipts, checked offline, belong in INC-1 or in INC-2? Scope says later, so this measures the cost. | INC-2, BP-13.5.2, T-VF-851 | spike | T-RD-053 | [Finding](findings/local-proof-check.md) | `06-design/delivery/INC-1b-backlog.md` |
 
 ## Payments
 
