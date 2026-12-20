@@ -34,6 +34,9 @@ pub enum Body {
         rulebook_id: String,
         receipt_hash: String,
         credential_id: String,
+        /// Stable key for a held approval settlement.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        settlement_key: Option<String>,
         /// Left out when the owner approved. Always read it before treating an entry as approval.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         outcome: Option<ApprovalOutcome>,

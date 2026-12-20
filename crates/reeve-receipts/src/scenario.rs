@@ -219,6 +219,7 @@ pub fn run_scenario<S: Store>(
 
     r.life(LifecycleEvent::ScheduleStarted, None, None, false)?;
     let approval = Body::Approval {
+        settlement_key: None,
         at: r.at(),
         rulebook_id: "invoice-reminders".into(),
         receipt_hash: r.plan_hash.clone(),
