@@ -25,7 +25,7 @@ The full declaration of what Reeve is and does: vision, people, features, busine
 | `ux/` | Screens, navigation, decision messages, accessibility | Worker 3 |
 | `platform/` | Rust foundation, apps for web, desktop and mobile, 3D and creative assets | Worker 3 |
 
-The Rust foundation decision is [ADR-0006](../02-architecture/decisions/) once written. Worker 1, 2 and 3 are the worker agents named in `CLAUDE.md`.
+The Rust foundation decision is [ADR-0006](../02-architecture/decisions/) once written. Worker 1 is worker-Sonnet, Worker 2 is Worker-Sonnet2, Worker 3 is Worker-6.1Terra (OpenBot worker agents). Sequence diagrams are split by area: each area owner writes `sequence/<AREA>.md`; Worker 1 owns `sequence/README.md` (conventions and participants).
 
 ## ID scheme
 
