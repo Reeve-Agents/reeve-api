@@ -17,6 +17,8 @@ All examples are invented. Every slice uses English and Indonesian owner screens
 
 ## INC-2: Safe daily view
 
+[Plan](INC-2-plan.md) and [backlog](INC-2-backlog.md).
+
 - **Owner example:** A boarding house owner sees a held reminder and pauses further work.
 - **Scope:** F-WF-06, F-AG-07, F-VF-06, F-VF-07, F-CT-04, F-CT-05, F-CT-07, F-UX-01, F-UX-03, F-UX-06, F-UX-07, F-UX-08, F-PL-02, F-PL-03, F-PL-07, F-PL-08, F-DC-03, F-DC-04; BP-1, BP-1.3, BP-1.5, BP-8, BP-8.3, BP-8.5, BP-13, BP-13.3, BP-13.4, BP-16, BP-16.2.
 - **Exit criteria:** A held action expires after 24 hours; owner or manager pause stops further calls; restore and failure states are visible.
