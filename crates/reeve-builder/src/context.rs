@@ -118,6 +118,9 @@ pub struct BuilderContext {
     pub request_text: String,
     pub pack: PackProfile,
     pub connectors: Vec<Connector>,
+    /// What the owner said when declining earlier versions (T-AG-812). Empty until
+    /// [`BuilderContext::with_lessons`] adds them.
+    pub lessons: Vec<crate::lessons::Lesson>,
 }
 
 impl BuilderContext {
@@ -192,6 +195,7 @@ pub fn attach(
         request_text: request.text.clone(),
         pack,
         connectors: attached,
+        lessons: Vec::new(),
     })
 }
 
