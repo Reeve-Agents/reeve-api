@@ -1,6 +1,5 @@
 //! Single-process settlement of held approvals. All callers must share this instance.
-//! The legacy ApprovalHolds answer methods do not use this mutex or reconcile receipts.
-//! They must not be mixed with this service. Multiple processes require a transactional store.
+//! Owner answers use this service only. Multiple processes require a transactional store.
 use crate::approval_hold::{ApprovalHolds, HoldError, HoldState};
 use reeve_api::requests::wib_timestamp;
 use reeve_receipts::{
@@ -24,7 +23,7 @@ impl From<HoldError> for SettlementError {
 }
 
 /// The stable key uses length-delimited strings, so different pairs cannot collide by concatenation.
-fn key(rulebook: &str, version: &str) -> String {
+pub(crate) fn key(rulebook: &str, version: &str) -> String {
     sha256_hex(format!("{}:{rulebook}{}:{version}", rulebook.len(), version.len()).as_bytes())
 }
 
