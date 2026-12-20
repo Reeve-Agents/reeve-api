@@ -7,6 +7,7 @@ All notable changes to reeve-api. Format: [Keep a Changelog](https://keepachange
 ## [Unreleased]
 
 ### Security
+- Route owner answers through the settlement service and require a matching settlement receipt before a held version can run (T-CT-804). Legacy unkeyed approvals require a new owner review.
 - Documented the missing host-side WASI audit and capability-use receipts (T-RD-056); untrusted execution stays disabled.
 - Updated 15 packages in `package-lock.json` (patch and minor only) to clear all 9 `npm audit` advisories, 2 critical (`cross-spawn`, `vite`). No `package.json` change.
 

@@ -247,42 +247,6 @@ impl ApprovalHolds {
         Ok(hold)
     }
 
-    fn answer<S: Store>(
-        &mut self,
-        ledger: &mut Ledger<S>,
-        scanner: &PiiScanner,
-        version_hash: &str,
-        credential_id: &str,
-        now: Option<u64>,
-        decision: OwnerDecision,
-    ) -> Result<(), HoldError> {
-        let now = now.ok_or(HoldError::ClockUnavailable)?;
-        let rulebook_id = self.open_hold(version_hash, now)?.rulebook_id.clone();
-        let stamp = at(now);
-        // Receipt first. If it cannot be written, the hold does not change.
-        append_decision(
-            ledger,
-            scanner,
-            &DecisionRecord {
-                at: &stamp,
-                rulebook_id: &rulebook_id,
-                version_hash,
-                credential_id,
-                decision,
-            },
-        )
-        .map_err(HoldError::Receipt)?;
-        let state = match decision {
-            OwnerDecision::Approved => HoldState::Approved,
-            _ => HoldState::Declined,
-        };
-        self.commit(|holds| {
-            if let Some(h) = holds.iter_mut().find(|h| h.version_hash == version_hash) {
-                h.state = state;
-            }
-        })
-    }
-
     /// Apply a verified settlement receipt to the local cache.
     pub(crate) fn apply_settlement(
         &mut self,
@@ -301,45 +265,6 @@ impl ApprovalHolds {
                 }
             }
         })
-    }
-
-    /// The owner approved with a passkey. Refused if the version is unknown, replaced, no longer
-    /// open or past its deadline.
-    pub fn approve<S: Store>(
-        &mut self,
-        ledger: &mut Ledger<S>,
-        scanner: &PiiScanner,
-        version_hash: &str,
-        credential_id: &str,
-        now: Option<u64>,
-    ) -> Result<(), HoldError> {
-        self.answer(
-            ledger,
-            scanner,
-            version_hash,
-            credential_id,
-            now,
-            OwnerDecision::Approved,
-        )
-    }
-
-    /// The owner said no.
-    pub fn decline<S: Store>(
-        &mut self,
-        ledger: &mut Ledger<S>,
-        scanner: &PiiScanner,
-        version_hash: &str,
-        credential_id: &str,
-        now: Option<u64>,
-    ) -> Result<(), HoldError> {
-        self.answer(
-            ledger,
-            scanner,
-            version_hash,
-            credential_id,
-            now,
-            OwnerDecision::Declined,
-        )
     }
 
     /// Decline every open hold whose deadline has passed, write its receipt and park it. Returns
@@ -390,7 +315,8 @@ impl ApprovalHolds {
     }
 
     /// May the scheduler run this version now? Yes only when the owner approved this exact version
-    /// and the ledger's latest decision for it is that approval. Every doubt answers no.
+    /// and the ledger has a matching settlement receipt and its latest decision is approval.
+    /// Legacy approvals without a settlement key cannot activate a hold. Every doubt answers no.
     pub fn may_run<S: Store>(
         &self,
         ledger: &Ledger<S>,
@@ -400,15 +326,30 @@ impl ApprovalHolds {
         if now.is_none() {
             return false;
         }
-        match self.get(version_hash) {
-            Some(h) if h.state == HoldState::Approved => {}
+        let hold = match self.get(version_hash) {
+            Some(h) if h.state == HoldState::Approved => h,
             _ => return false,
-        }
+        };
+        let key = crate::approval_settlement::key(&hold.rulebook_id, version_hash);
         match entries_of(ledger) {
-            Ok(entries) => matches!(
-                decisions_for(&entries, version_hash).last(),
-                Some((_, OwnerDecision::Approved))
-            ),
+            Ok(entries) => {
+                let matching: Vec<_> = entries
+                    .iter()
+                    .filter(|entry| {
+                        let f = entry.fields();
+                        f.get("settlement_key").and_then(|v| v.as_str()) == Some(key.as_str())
+                            && f.get("rulebook_id").and_then(|v| v.as_str())
+                                == Some(hold.rulebook_id.as_str())
+                            && reeve_verify::decision_of(entry)
+                                == Some((version_hash, OwnerDecision::Approved))
+                    })
+                    .collect();
+                matching.len() == 1
+                    && matches!(
+                        decisions_for(&entries, version_hash).last(),
+                        Some((_, OwnerDecision::Approved))
+                    )
+            }
             Err(_) => false,
         }
     }
