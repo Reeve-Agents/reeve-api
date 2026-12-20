@@ -16,7 +16,7 @@ Checked against code: 2026-12-18 @ 13b85c9.
 
 ## Latest numbers
 
-- Meko demo, 2026-11-23: 61 planted defects in the CreateOS microVM; Merkle root of 119 receipts anchored on Monad testnet; 118 public decisions verify. [AWAITING DATA: why 118 of 119, recorded in the e2e log]
+- Meko demo, 2026-11-23: 61 planted defects in the CreateOS microVM; Merkle root of 119 receipts anchored on Monad testnet; 118 public decisions verify. The 119th leaf is the Auditor's audit receipt, not a decision (production ledger count confirmed 2026-12-20: 118 decisions, 1 receipt, 1 anchor). See [receipts](../03-modules/receipts.md).
 - Test suite at 13b85c9: 408 passed, 1 skipped (see [tracker](../status/tracker.md)).
 
 ## Missing
