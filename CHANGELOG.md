@@ -5,6 +5,7 @@ All notable changes to reeve-api. Format: [Keep a Changelog](https://keepachange
 ## [Unreleased]
 
 ### Added
+- New crate `crates/reeve-builder`: a deterministic gap ranker that lists what an owner request still lacks (when, who, amount rule, done criteria, tone) with missing timing ahead of optional tone, and pure-Rust date math, unpaid filter and rupiah totals with 0 model calls and Rp0 AI spend; optional message wording uses a pseudonymised template or a Rp0-capped stub. 13 unit tests, 6 partial prompts checked (T-AG-803, T-AG-806, both at AUDIT).
 - Auditor parity suite: 10 fixture chains (119 entries, five built by Rust and five by TypeScript) that both ledgers rebuild byte for byte, verify, and break the same way under any field change or swap (T-VF-852). T-VF-850, T-VF-851 and T-VF-852 are now at AUDIT.
 - INC-1 scenario run in `crates/reeve-receipts`: a mock run of invoice reminders writes a receipt for every step with aliases only, stops sending when the ledger fails, and is verified by both the Rust and TypeScript ledgers from one fixture (T-VF-850, T-VF-851).
 - Privacy gate in `crates/reeve-receipts`: a receipt that holds a real name, email, phone, ID or card number is refused before it is stored or sent; a test plants 10 such strings and catches 10 of 10 (T-VF-850).
