@@ -1,0 +1,16 @@
+# Bank statement access: RQ-027
+
+Public sources checked 2026-12-21. Desk research only: no accounts, requests or bank data used. A transaction-history product does not necessarily grant independent read-only credentials. Confirm permissions, consent, regulated data handling and commercial eligibility before integration. [AWAITING DATA: exact read-only scopes, retention and full terms for each provider.]
+
+| Provider | Banks and statement evidence | Fees and small-business access | Source, checked |
+|---|---|---|---|
+| Manual export | Owner exports CSV or PDF from their own bank where available, then uploads it. Availability and formats vary by bank. | Rp0 connector subscription; bank charges and export availability [AWAITING DATA]. Reeve import and parsing are planned, not verified. Owner can review before upload. | [BCA account information](https://www.bca.co.id/id/individu/layanan/e-banking/klikbca), 2026-12-21. |
+| BCA | BCA accounts; balance and transaction history for individual businesses. | Fee [AWAITING DATA]. Requires KlikBCA Bisnis and integration through an IT gateway; application and bank approval. | [BCA](https://www.bca.co.id/id/informasi/Edukatips/2024/08/19/09/51/yuk-manfaatkan-api-bca-individu-bisnis-untuk-kelancaran-usahamu), 2026-12-21. |
+| Mandiri | Mandiri accounts; transaction history available. | Fee varies by plan and feature [AWAITING DATA: statement fee]. Application and agreement required; published conditions include an eligible business account and business permit. | [Mandiri API FAQ](https://www.bankmandiri.co.id/en/mandiri-api/), 2026-12-21. |
+| BRI | BRI account mutation and bank statement APIs. | Published calculator lists Rp150 per hit for each, subject to agreement. Production eligibility and minimum fees [AWAITING DATA]. Does not fit a strict Rp0 live-use cap. | [BRI pricing](https://developers.bri.co.id/id/pricing), 2026-12-21. |
+| BNI | BNI corporate API lists account history and statement notifications. | Fee and small-business eligibility [AWAITING DATA]; corporate onboarding applies. | [BNI product summary](https://www.bni.co.id/Portals/1/BNI/Perusahaan/RIPLAY/UMUM/RIPLAY-API-Service-PADK37.pdf), 2026-12-21. |
+| Brick | Its payment infrastructure page lists a transaction history API, but does not establish third-party bank statement coverage. | Custom pricing. [AWAITING DATA: banks, read-only statement coverage and small-business eligibility.] Do not assume a payment transaction history is a bank statement. | [Brick pricing](https://www.onebrick.io/pricing), 2026-12-21. |
+| Ayoconnect | [AWAITING DATA: current independent read-only bank statement product and bank coverage.] | [AWAITING DATA: fee and small-business access.] | [Ayoconnect](https://www.ayoconnect.com/), 2026-12-21. |
+| Finantier | [AWAITING DATA: current live availability and supported banks.] | [AWAITING DATA: fee and onboarding.] No reliance on historical claims. | [Finantier](https://www.finantier.co/), 2026-12-21; current access not verified. |
+
+Rp0 first route: owner-provided export with explicit consent and local review, subject to bank terms. It is not a live feed and imported statements can be incomplete or altered. Never infer a payment solely from an unverified file.
