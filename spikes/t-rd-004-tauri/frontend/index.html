@@ -38,6 +38,7 @@
       <p class="muted">Use your test passkey on this device to view today's recipes and pending choices.</p>
       <div class="actions">
         <button id="signin-btn" class="primary" type="button">Sign in with passkey</button>
+        <button id="bench-btn" type="button">Test build only: skip sign-in</button>
       </div>
       <p id="auth-status" class="muted" role="status" aria-live="polite"></p>
     </section>
@@ -224,22 +225,57 @@
     document.getElementById("btn-approve-tamper").addEventListener("click", () => { approveExactVersion(true); });
     document.getElementById("btn-send").addEventListener("click", () => { chooseDecision("send_now"); });
     document.getElementById("btn-wait").addEventListener("click", () => { chooseDecision("wait_monday"); });
-    document.getElementById("btn-explain").addEventListener("click", () => {
+    // Phone tap measurement (T-RD-004). Every click is logged to the console (adb logcat) so the
+    // phone script can find the buttons and read the delay. REEVE_TAP is the time from the click
+    // event time stamp (set by the system input) to the first animation frame after the handler.
+    // Release builds of the Android shell do not forward console output to logcat, so the
+    // test lines are also sent to the local mock API, which prints them to stdout (logcat).
+    const tlog = (m) => { console.log(m); fetch(apiBase() + "/api/log", { method: "POST", headers: { "Content-Type": "text/plain" }, body: m }).catch(() => {}); };
+    const rafTap = (label, ev, t0) => requestAnimationFrame(() => {
+      const now = performance.now();
+      const dt = now - t0;
+      state.lastTapMs = dt;
+      tlog("REEVE_TAP " + label + " handler_ms=" + dt.toFixed(1) + " event_ms=" + (now - ev.timeStamp).toFixed(1));
+      fetch(apiBase() + "/api/metrics", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tapMs: dt }) }).catch(() => {});
+    });
+    document.addEventListener("click", (ev) => {
+      const d = window.devicePixelRatio || 1;
+      tlog("REEVE_CLICK id=" + (ev.target.id || "none") + " cx=" + ev.clientX + " cy=" + ev.clientY + " sx=" + ev.screenX + " sy=" + ev.screenY + " dpr=" + d);
+    }, true);
+    const logRects = () => {
+      const d = window.devicePixelRatio || 1;
+      for (const id of ["bench-btn", "signin-btn", "btn-explain", "btn-back", "btn-wait"]) {
+        const el = document.getElementById(id);
+        if (!el || el.offsetParent === null) continue;
+        const r = el.getBoundingClientRect();
+        tlog("REEVE_RECT id=" + id + " x=" + Math.round((r.left + r.width / 2) * d) + " y=" + Math.round((r.top + r.height / 2) * d) + " dpr=" + d);
+      }
+    };
+    document.getElementById("bench-btn").addEventListener("click", async (ev) => {
+      const t0 = performance.now();
+      document.getElementById("auth-card").hidden = true;
+      document.getElementById("app-content").hidden = false;
+      await loadOwnerState();
+      logRects();
+      rafTap("skip", ev, t0);
+    });
+    document.getElementById("btn-explain").addEventListener("click", (ev) => {
       const t0 = performance.now();
       document.getElementById("decision-card").hidden = true;
       document.getElementById("explain-card").hidden = false;
       document.getElementById("btn-back").focus();
-      requestAnimationFrame(() => {
-        const dt = performance.now() - t0;
-        state.lastTapMs = dt;
-        fetch(apiBase() + "/api/metrics", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tapMs: dt }) }).catch(() => {});
-      });
+      logRects();
+      rafTap("explain", ev, t0);
     });
-    document.getElementById("btn-back").addEventListener("click", () => {
+    document.getElementById("btn-back").addEventListener("click", (ev) => {
+      const t0 = performance.now();
       document.getElementById("explain-card").hidden = true;
       document.getElementById("decision-card").hidden = false;
       document.getElementById("btn-explain").focus();
+      logRects();
+      rafTap("back", ev, t0);
     });
+    window.addEventListener("load", logRects);
     (async () => {
       const sid = sessionParam();
       if (sid && location.protocol === "http:") {
