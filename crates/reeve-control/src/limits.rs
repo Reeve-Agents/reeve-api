@@ -21,6 +21,17 @@ pub enum Level {
     Do,
 }
 
+impl Level {
+    /// One level down, as an undo does (BR-002). `Ask` stays at `Ask`: there is nothing lower.
+    pub fn one_lower(self) -> Level {
+        match self {
+            Level::Do => Level::DoAndReport,
+            Level::DoAndReport => Level::AskIfUnusual,
+            Level::AskIfUnusual | Level::Ask => Level::Ask,
+        }
+    }
+}
+
 /// What a step does, from the owner's point of view.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActionClass {
