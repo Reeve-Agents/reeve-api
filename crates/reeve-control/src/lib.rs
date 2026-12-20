@@ -3,6 +3,7 @@
 //! Library only: no network, no clock, no model calls.
 
 pub mod approval_hold;
+pub mod clarify;
 pub mod approval_settlement;
 pub mod clock_sim;
 pub mod dispatch;
