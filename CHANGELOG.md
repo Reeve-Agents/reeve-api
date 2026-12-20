@@ -4,6 +4,9 @@ All notable changes to reeve-api. Format: [Keep a Changelog](https://keepachange
 
 ## [Unreleased]
 
+### Security
+- Updated 15 packages in `package-lock.json` (patch and minor only) to clear all 9 `npm audit` advisories, 2 critical (`cross-spawn`, `vite`). No `package.json` change.
+
 ### Added
 - Two new Rust crates for INC-1a Wave 1 slice S2: `reeve-api::requests` saves an owner's automation request with owner ID, pseudonym and WIB timestamp and refuses empty or unattributed ones (T-AG-800); `reeve-control::limits` starts every message, money change and deletion at "ask" whatever the owner wrote, such as "send automatically without asking", and keeps that wish on record (T-CT-800, BR-001). 13 unit tests; both tasks are now at AUDIT.
 - Auditor parity suite: 10 fixture chains (119 entries, five built by Rust and five by TypeScript) that both ledgers rebuild byte for byte, verify, and break the same way under any field change or swap (T-VF-852). T-VF-850, T-VF-851 and T-VF-852 are now at AUDIT.
