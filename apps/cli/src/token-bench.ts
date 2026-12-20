@@ -1,3 +1,4 @@
+import { TOTAL_CAP_USD, FIRST_BASELINE_STOP_USD, SpendCapReached, SpendGuard, benchmarkOverEstimate, firstBaselineTooCostly } from "./bench-caps";
 // Token efficiency benchmark: the same Kos Melati months run two ways.
 //
 //   BASELINE  "LLM in the loop": per decision, the model gets the full SOP + the whole pseudonymised
@@ -34,8 +35,6 @@ const runs = Math.max(1, Number(flag("runs") ?? 10));
 const compiles = Math.max(1, Number(flag("compiles") ?? 3));
 const MODEL = "claude-haiku-5-5";
 const MAX_TOKENS = 1200; // same for both arms (Haiku 5.5 may spend part of it on thinking)
-const TOTAL_CAP_USD = 2.5;
-const FIRST_BASELINE_STOP_USD = 0.3;
 const say = (s = "") => console.log(s);
 if (!fake && !useLlm) {
   say("Pass --fake (offline stub, not a measurement) or --llm (real Claude Haiku 5.5, costs money; needs ANTHROPIC_API_KEY).");
@@ -52,6 +51,8 @@ interface Call {
   usage: LLMUsage;
 }
 const anthropic = useLlm ? new AnthropicProvider(MODEL) : null;
+/** Hard BR-020 cap on actual spend: checked before every paid call, compile attempts included. */
+const guard = new SpendGuard(TOTAL_CAP_USD);
 const fakeUsage = (input: number, output: number): LLMUsage => ({ provider: `anthropic:${MODEL}`, model: MODEL, inputTokens: input, outputTokens: output, cacheWriteTokens: 0, cacheReadTokens: 0 });
 /** Same params both arms: SDK default temperature, no caching, max 1200 tokens. */
 async function llm(system: string, user: string, stub: () => string): Promise<Call> {
@@ -60,6 +61,7 @@ async function llm(system: string, user: string, stub: () => string): Promise<Ca
     return { text, usage: fakeUsage(fakeTokens(system + user), fakeTokens(text)) };
   }
   assertPseudonymised(system + user);
+  guard.check();
   let usage: LLMUsage | undefined;
   let text = "";
   try {
@@ -69,6 +71,7 @@ async function llm(system: string, user: string, stub: () => string): Promise<Ca
     if (!usage) throw err;
     say(`  unusable reply: ${String((err as Error).message).slice(0, 90)}`);
   }
+  guard.add(usd(usage!));
   return { text, usage: usage! };
 }
 const usd = (u: LLMUsage) => costUsd(u) ?? 0;
@@ -115,8 +118,9 @@ for (let i = 0; i < compiles; i++) {
     let issues = -1;
     let failed = 0;
     for (let attempt = 0; attempt < 3 && issues < 0; attempt++) {
+      guard.check();
       try {
-        const parsed = await parseSop(anthropic, sop, "rent-collection", {}, { onUsage: (u) => usage.push(u) });
+        const parsed = await parseSop(anthropic, sop, "rent-collection", {}, { onUsage: (u) => (usage.push(u), guard.add(usd(u))) });
         compile(parsed.rulebook);
         issues = parsed.issues.length;
       } catch (err) {
@@ -203,17 +207,25 @@ let stopped: string | null = null;
 const last = { baseline: 0, reeve: 0 };
 for (let i = 1; i <= runs && !stopped; i++) {
   for (const arm of (i % 2 ? ["baseline", "reeve"] : ["reeve", "baseline"]) as ("baseline" | "reeve")[]) {
-    if (spent + last[arm] > TOTAL_CAP_USD) {
+    if (benchmarkOverEstimate(spent, last[arm])) {
       stopped = `next ${arm} run would pass the US$${TOTAL_CAP_USD} cap (spent $${spent.toFixed(4)})`;
       break;
     }
-    const r = arm === "baseline" ? await baselineRun(i) : await reeveRun(i);
+    let r: RunRow;
+    try {
+      r = arm === "baseline" ? await baselineRun(i) : await reeveRun(i);
+    } catch (err) {
+      if (!(err instanceof SpendCapReached)) throw err;
+      stopped = `${arm} run ${i} hit the hard cap: ${err.message}`;
+      spent = guard.spent;
+      break;
+    }
     rows.push(r);
     if (arm === "reeve") reeveExtra.push(r as never);
     spent += r.cost_usd;
     last[arm] = r.cost_usd;
     say(`  #${String(i).padStart(2)} ${arm.padEnd(8)} calls ${String(r.calls).padStart(3)}  tokens ${r.input_tokens}/${r.output_tokens}  $${r.cost_usd.toFixed(4)}  ${(r.wall_ms / 1000).toFixed(1)}s  accuracy ${r.scored.accuracy.toFixed(1)}% (${r.scored.correct}/${r.scored.total}, ${r.scored.invalid} invalid)`);
-    if (arm === "baseline" && i === 1 && !fake && r.cost_usd > FIRST_BASELINE_STOP_USD) stopped = `first baseline run cost $${r.cost_usd.toFixed(4)} (> $${FIRST_BASELINE_STOP_USD})`;
+    if (firstBaselineTooCostly(arm, i, fake, r.cost_usd)) stopped = `first baseline run cost $${r.cost_usd.toFixed(4)} (> $${FIRST_BASELINE_STOP_USD})`;
     if (stopped) break;
   }
 }

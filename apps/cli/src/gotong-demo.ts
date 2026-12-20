@@ -1,3 +1,4 @@
+import { LLM_RUN_CAP, communityTooManyPlanned, communityStop } from "./bench-caps";
 // Gotong Royong demo and measurement.
 //
 //   npm run gotong:demo                       # local Meko (`meko start`), offline fixture Builder, 10 runs per arm
@@ -30,8 +31,6 @@ const runsPerArm = Math.max(1, Number(flag("runs") ?? 10));
 const useLlm = args.includes("--llm");
 const fake = args.includes("--fake");
 const MODEL = "claude-haiku-5-5";
-const LLM_RUN_CAP = 30;
-const COST_PER_RUN_STOP_USD = 0.05;
 const say = (s = "") => console.log(s);
 
 const fixDir = join(repoRoot, "apps/cli/fixtures/laundry-kiloan");
@@ -151,7 +150,7 @@ async function oneRun(arm: RunRow["arm"], index: number): Promise<RunRow> {
 }
 
 say(`\n04 EXPERIMENT: laundry kiloan, ${runsPerArm} runs per arm, ${useLlm ? `Claude ${MODEL}` : "offline fixture Builder (same rulebook in both arms)"}, interleaved`);
-if (useLlm && runsPerArm * 2 > LLM_RUN_CAP) {
+if (communityTooManyPlanned(useLlm, runsPerArm)) {
   say(`refused: ${runsPerArm * 2} LLM runs exceed the cap of ${LLM_RUN_CAP}`);
   process.exit(1);
 }
@@ -162,8 +161,7 @@ for (let i = 1; i <= runsPerArm && !stopped; i++) {
     const r = await oneRun(arm, i);
     rows.push(r);
     say(`  #${String(i).padStart(2)} ${arm.padEnd(13)} ${r.error ? `error: ${r.error.slice(0, 80)}` : `${r.verdict} survivors=${r.survivors} killed=${r.mutation_killed}/${r.mutation_total}`}  tokens ${r.input_tokens}/${r.output_tokens}  ${r.cost_usd === null ? "cost ?" : `$${r.cost_usd.toFixed(4)}`}`);
-    if (useLlm && (r.cost_usd ?? 0) > COST_PER_RUN_STOP_USD) stopped = `a run cost $${r.cost_usd?.toFixed(4)} (> $${COST_PER_RUN_STOP_USD})`;
-    if (llmCalls >= LLM_RUN_CAP) stopped = `LLM run cap ${LLM_RUN_CAP} reached`;
+    stopped = communityStop(useLlm, r.cost_usd, llmCalls);
     if (stopped) break;
   }
 }
