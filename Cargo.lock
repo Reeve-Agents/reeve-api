@@ -152,6 +152,7 @@ dependencies = [
 name = "reeve-verify"
 version = "0.1.0"
 dependencies = [
+ "reeve-packs",
  "reeve-receipts",
  "regex",
  "serde",
