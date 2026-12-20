@@ -4,8 +4,9 @@
 
 pub mod approval_hold;
 pub mod clock_sim;
-pub mod health;
+pub mod confirm;
 pub mod dispatch;
+pub mod health;
 pub mod held_inbox;
 pub mod history;
 pub mod keep_simple;
