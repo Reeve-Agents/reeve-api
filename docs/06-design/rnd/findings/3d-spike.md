@@ -1,6 +1,6 @@
 # RQ-007: 3D product model spike with wgpu, Bevy and glTF (T-RD-017)
 
-Measured on 2026-12-20 and 2026-12-21 on a MacBook Pro (Apple M5, 16 GB RAM, macOS 26.5.1, `aarch64-apple-darwin`). Status: **partial (laptop and web done, phone blocked)** because the phone refused the test install on 2026-12-21 (see Phone run). Spike source lives in `spikes/t-rd-017-3d/` outside npm workspaces.
+Measured on 2026-12-20 and 2026-12-21 on a MacBook Pro (Apple M5, 16 GB RAM, macOS 26.5.1, `aarch64-apple-darwin`). Status: **partial (laptop, web and phone Chrome done; a native Android build is still not made)** (see Phone run). Spike source lives in `spikes/t-rd-017-3d/` outside npm workspaces.
 
 Plain words: showing one turnable 3D product model (a CC0 water bottle, 8.55 MiB) directly with `wgpu` + `gltf` uses about 215 MiB on Mac desktop (4.18 MiB binary) and 182 MiB in a Chrome WebGPU tab (1.15 MiB gzipped app download, plus the model). Using Bevy `DefaultPlugins` out of the box triples memory to 596 MiB on Mac desktop (56.70 MiB binary) and 421 MiB in a Chrome tab (10.21 MiB gzipped app download), so direct `wgpu` (or a stripped custom renderer) is far safer for low-end phones. All four core licences allow closed-source and paid use subject to notices.
 
@@ -33,11 +33,19 @@ Plain words: showing one turnable 3D product model (a CC0 water bottle, 8.55 MiB
 | MacBook Pro M5 16 GB (`taskpolicy -b`) | Bevy 0.20 macOS (Metal) | 593.0 (592.0-595.0) | 594.0 (593.0-596.0) | n/a | 56.70 bin / 65.25 .app / 28.33 .dmg | 440.6 (169.9-556.2) | 120.1 (99.7-124.4) | Throttled; `setup()` log 440.6 ms |
 | MacBook Pro M5 16 GB | Bevy 0.20 Chrome (WebGL2) | 421.0 tab (417.0-423.0); 462.0 GPU; 1227.0 total | 430.0 tab (428.0-431.0); 462.0 GPU; 1229.0 total | 10457.5 code + 8607.1 model (gzip) | n/a (web) | 478.9 (448.1-502.7) | 118.9 (117.9-120.8) | Raw app shell 61564.3 KiB; 20 mouse drags |
 | MacBook Pro M5 16 GB (CPU 4x) | Bevy 0.20 Chrome (WebGL2) | 431.0 tab (418.0-432.0); 453.0 GPU; 1226.0 total | 432.0 tab (427.0-440.0); 453.0 GPU; 1226.0 total | 10457.5 code + 8607.1 model (gzip) | n/a (web) | 1373.4 (1295.1-1383.7) | 129.0 (124.3-146.0) | `Emulation.setCPUThrottlingRate(4)` |
-| Infinix GT 30 (Android 16) | Android (.apk / Chrome) | `[AWAITING HANS: phone refused the test install, see Phone run below]` | `[AWAITING HANS: phone refused the test install, see Phone run below]` | `[AWAITING HANS: phone refused the test install, see Phone run below]` | `[AWAITING HANS: phone refused the test install, see Phone run below]` | `[AWAITING HANS: phone refused the test install, see Phone run below]` | `[AWAITING HANS: phone refused the test install, see Phone run below]` | `[AWAITING HANS: phone refused the test install, see Phone run below]` |
+| Infinix GT 30 (Android 16) | wgpu + gltf Chrome 158 (WebGPU) | 155.6 tab (154.8-155.9); 349.3 GPU | 164.2 tab (163.8-164.8) | 12823.0 raw (code + model, not compressed) | n/a (web) | 947.1 (858.6-960.3) | 60.2 (60.1-60.3) | Over the USB bridge; 20 touch drags; 0 frames over 33 ms in 980-986 |
+| Infinix GT 30 (Android 16) | wgpu + gltf Chrome 158 (WebGL2) | 161.5 tab (161.1-162.7); 359.3 GPU | 169.4 tab (169.3-169.5) | 12823.0 raw (code + model, not compressed) | n/a (web) | 1227.7 (1095.2-1377.7) | 59.8 (58.4-60.4) | `?backend=webgl` fallback; 0 to 1 frames over 33 ms |
+| Infinix GT 30 (Android 16) | Bevy 0.20 Chrome 158 (WebGL2) | 400.0 tab (398.2-405.0); 758.1 GPU | 409.4 tab (407.5-414.6) | 70322.2 raw (code + model, not compressed) | n/a (web) | 1949.1 (1731.8-1957.1) | 55.9 (27.0-62.1) | 28-37 frames over 33 ms of about 900; slowest single frame 33.7-83.4 ms |
 
 ## Phone run (2026-12-21)
 
-Not run. A native Android build of the 3D spike (Bevy) needs a full Android toolchain build and the install on the phone, and the phone refused the test install (see `dioxus-spike.md`, Phone run). Chrome on the phone could run the web build, but WebGL results on a phone depend on the phone GPU and need the same install-free harness over the cable with a laptop-served page; that run is left for the same session as the native builds so that all phone numbers share one state of the phone. `[AWAITING HANS: allow test installs, then the phone rows fill in one session]`.
+Hans allowed Chrome on the phone for this one web build (the same use as in the baseline run), so no app was installed. The existing web builds were served from the laptop on `127.0.0.1` and shown on the phone through the USB bridge (`adb reverse`), opened in Chrome and measured over DevTools (`spikes/phone-android/measure-3d-web.mjs`, 5 runs per build, a fresh tab per run, cache off, tab closed after each run). No public tunnel, no hosting, no screenshots. The bridge and the laptop server were removed afterwards.
+
+- **Frame time:** wgpu on WebGPU held the phone screen rate every run: 60.2 FPS while dragging, frame time p50 and p95 both 16.7 ms, 0 frames over 33 ms in about 980 frames. The WebGL2 fallback was the same (59.8 FPS, 0 to 1 slow frames), only slower to start (1228 ms against 947 ms).
+- **Bevy:** the default Bevy build runs, but it drops frames: p95 33.4 ms, 28 to 37 slow frames per run, one frame of 83 ms, and the rate it reports itself varied from 27 to 62 FPS between runs. It also needs 1949 ms to start and 70 MiB of raw download.
+- **Memory:** Android PSS (`dumpsys meminfo`) of the tab process and of Chrome's graphics process. wgpu uses about 156 MiB in the tab plus 349 MiB in the graphics process; Bevy about 400 MiB plus 758 MiB. On this phone the graphics process is bigger than on the laptop, so the tab number alone understates the cost of 3D. "Peak" is the tab after the drags (the graphics process was not larger after dragging).
+- **Not comparable with the laptop rows:** the phone numbers are PSS, the laptop numbers are `footprint`, and the download column here is the raw bytes (the laptop server compressed them). The phone also caps drawing at 60 FPS while the laptop showed 120. Total Chrome memory is not quoted because it includes the owner's other open tabs.
+- **Not measured:** the native Android port (still no `.apk` of the 3D spike), sustained heat over minutes, and a stripped Bevy build.
 
 ## Method and problems hit
 
@@ -62,4 +70,15 @@ cd bevy-viewer && cargo build --release && cargo build --release --target wasm32
 mkdir -p dist/assets && wasm-bindgen --out-dir dist --out-name reeve_bevy_spike --target web target/wasm32-unknown-unknown/release/reeve-bevy-spike.wasm
 cp web/index.html dist/index.html && cp ../assets/WaterBottle.glb dist/assets/WaterBottle.glb
 cd .. && BEVY_ASSET_ROOT="$PWD" ./bevy-viewer/target/release/reeve-bevy-spike
+```
+
+Phone web run (needs the `dist` folders from above, `adb`, Node 22):
+
+```bash
+cd spikes/t-rd-017-3d/wgpu-viewer/dist && python3 -m http.server 4183 --bind 127.0.0.1 &
+adb reverse tcp:4183 tcp:4183
+adb shell am start -a android.intent.action.VIEW -d "http://localhost:4183/" -p com.android.chrome
+adb forward tcp:9333 localabstract:chrome_devtools_remote
+node spikes/phone-android/measure-3d-web.mjs --url "http://localhost:4183/?backend=auto" --runs 5
+adb forward --remove tcp:9333 && adb reverse --remove-all
 ```

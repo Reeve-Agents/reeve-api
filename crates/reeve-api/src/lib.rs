@@ -2,4 +2,5 @@
 //!
 //! Library only: no network, no clock. Callers pass the time in, so every result is reproducible.
 
+pub mod passkey;
 pub mod requests;

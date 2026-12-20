@@ -60,7 +60,7 @@ pub struct Binding {
     pub template: Option<P2Template>,
 }
 
-const JARGON: [&str; 8] = [
+pub(crate) const JARGON: [&str; 8] = [
     "api",
     "json",
     "webhook",
