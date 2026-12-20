@@ -1,0 +1,12 @@
+[application]
+name = "ReeveOwnerSpike"
+
+[web.app]
+title = "Reeve Owner"
+
+[web.watcher]
+reload_html = false
+
+[bundle]
+identifier = "id.reeve.spike.dioxus"
+publisher = "Reeve"
