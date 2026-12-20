@@ -95,7 +95,7 @@ flowchart LR
 | RQ-032 | What do rupiah and minutes cost for each decision message the owner answers? | F-UX-01 to F-UX-09, F-DC-01 | prototype | T-RD-042 |  | `06-design/features/UX.md` |
 | RQ-033 | When an owner does not answer a decision message, when does Reeve fall back to the safe default? | F-UX-01 to F-UX-09, F-DC-01 | decision for Hans | T-RD-043 |  | `06-design/features/UX.md` |
 | RQ-034 | Can a first-time owner set up a useful workflow in under 15 minutes, and how long do their tasks take today? | F-UX-09, F-DP-12, BP-9.3 | prototype | T-RD-044 |  | `06-design/processes/L1-09-plan-and-improve-the-business.md`<br>`06-design/vision-and-mission.md` |
-| RQ-050 | Which transcription provider can turn a voice note into text, with Indonesian support, at Rp0? | later than INC-1, BP-11.1.1.1 | desk research | T-RD-054 | [Finding](findings/voice-notes.md) | `06-design/delivery/INC-1a-backlog.md` |
+| RQ-050 | Which transcription provider can turn a voice note into text, with Indonesian support, at Rp0? | later than INC-1, BP-11.1.1.1 | desk research | T-RD-054 | [Finding](findings/voice-notes.md), [local synthetic test](findings/voice-local-test.md) | `06-design/delivery/INC-1a-backlog.md` |
 | RQ-051 | Which owner brand-kit fields change the wording of a message, and where do they attach? | later than INC-1, BP-12.3.1.2, F-AS-05, BR-012 | desk research | T-RD-055 |  | `06-design/delivery/INC-1a-backlog.md` |
 
 ## Legal

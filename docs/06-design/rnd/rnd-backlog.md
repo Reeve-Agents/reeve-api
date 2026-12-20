@@ -61,7 +61,7 @@ Order: rows that block INC-0 and INC-1 come first (T-RD-001 to T-RD-016), then t
 | T-RD-051 | Distribution costs | List costs of app store accounts, update signing and device testing, and find a Rp0 route for the first release. | Finding file has one row per cost item with price, source and the Rp0 option | RQ-041, T-PL-702 | Worker 3 | AUDIT |
 | T-RD-052 | Template minimum | Ask Hans how many real runs and days a template needs before the use count shows. | Decision message D-52 answered and `T-TP-007` has the numbers | RQ-042, T-TP-007 | Hans | TODO |
 | T-RD-053 | Local proof check | Compute a daily Merkle root over 1000 synthetic receipts in Rust and time it, then check it against the TypeScript check. | Finding file gives the time and whether both roots match | RQ-049 | Worker 2 | TODO |
-| T-RD-054 | Voice notes | List transcription providers with Indonesian support, free tier and price per minute. | Finding file has one row per provider with free tier, price, language support and source | RQ-050 | Worker 3 | AUDIT |
+| T-RD-054 | Voice notes | List transcription providers and compare local Indonesian synthetic voice transcription. | Provider findings list free tier, price, language and source; local test reports per-clip WER, speed and memory; real voice awaits data | RQ-050 | Worker 3 | AUDIT |
 | T-RD-055 | Brand kit | List brand-kit fields that change message wording, and say where each attaches to the recipe. | Finding file has one row per field with an example and the recipe step it changes | RQ-051 | Worker 2 | TODO |
 
 ## Draft decision messages
