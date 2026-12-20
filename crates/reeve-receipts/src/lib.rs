@@ -9,6 +9,7 @@
 pub mod body;
 pub mod canonical;
 pub mod ledger;
+pub mod merkle;
 
 pub use body::{AnchorBody, Body, DecisionBody, OperationBody, OperationEvent};
 pub use canonical::{canonical_json, sha256_hex, CanonicalError};
