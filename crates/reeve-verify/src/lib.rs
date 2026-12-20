@@ -1,5 +1,6 @@
 //! Verification helpers for INC-1a (W1-S1: T-VF-800, T-VF-802, T-VF-817; Wave 3: T-VF-803, T-VF-815;
 //! Wave 5: T-AG-809, T-WF-809, T-WF-810; Wave 6: T-WF-808).
+//! Wave 5: T-AG-809, T-WF-809, T-WF-810; Wave 6: T-PL-800, T-PL-801).
 //!
 //! Plain code only: no model call, no network, no clock. Each check answers yes or no, so a test can
 //! plant a bad input and prove it was caught.
@@ -43,6 +44,10 @@
 //!   candidate before it freezes; missing or failing ones refuse the freeze (T-WF-808).
 //! - [`intake`]: the Auditor recomputes the hash on arrival and aborts with a mismatch receipt
 //!   (T-WF-810).
+//! - [`sandbox`]: strip what the plan does not declare, then run the candidate in a deny-by-default
+//!   box that records every block (T-PL-800).
+//! - [`test_run`]: run the candidate on ten synthetic records (K01 to K10) with a mock connector and
+//!   no real call (T-PL-801).
 
 pub mod attachments;
 pub mod audit_report;
@@ -59,8 +64,10 @@ pub mod pseudonym;
 pub mod regressions;
 pub mod repair;
 pub mod retry;
+pub mod sandbox;
 pub mod sanitize;
 pub mod score;
+pub mod test_run;
 pub mod validator;
 pub mod verdict_copy;
 
@@ -89,11 +96,19 @@ pub use repair::{
     MAX_ROUNDS,
 };
 pub use retry::{FlowOutcome, HeldDraft, HeldInbox, Reason, RetryError, RetryFlow, HELD_REASON};
+pub use sandbox::{
+    strip, BlockKind, Declared, DenySandbox, Fault, Profile, Registry, Removed, Requested, Sandbox,
+    ToolPort, SANDBOX_CLOSED, SANDBOX_POSITION, SANDBOX_STARTED,
+};
 pub use sanitize::{
     check_auditor_payload, strip_builder_notes, tag_untrusted, Pattern, PayloadError, Tagged,
 };
 pub use score::{
     judge, score, Check, CheckSet, Checks, CopyResult, FailReason, Judgement, Score,
     MIN_MUTATION_SCORE,
+};
+pub use test_run::{
+    is_synthetic_id, run_candidate, synthetic_records, Candidate, Job, MockConnector, RecordResult,
+    RunError, Synthetic, TestRun, SYNTHETIC_IDS,
 };
 pub use verdict_copy::{jargon_in, owner_lines, risk_from_raw, AuditSummary, Lang, Risk};
