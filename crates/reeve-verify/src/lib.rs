@@ -13,6 +13,8 @@
 //!   Builder state (T-VF-803).
 //! - [`gate`]: no draft reaches the outbox or the mock chat without a Validator pass and a validation
 //!   receipt in the ledger (T-VF-815, BR-012).
+//! - [`retry`]: a failed draft gets exactly one correction; a second failure holds it for the owner
+//!   and nothing is sent (T-VF-818, BP-12.3.2).
 //! - [`ledger_bridge`]: the audit result and the owner's decision become receipts in the hash-chained
 //!   ledger (T-VF-811, T-VF-814, BR-016).
 
@@ -20,6 +22,7 @@ pub mod auditor;
 pub mod gate;
 pub mod ledger_bridge;
 pub mod pseudonym;
+pub mod retry;
 pub mod sanitize;
 pub mod validator;
 
@@ -30,6 +33,7 @@ pub use ledger_bridge::{
     AuditResult, BridgeError, DecisionRecord, OwnerDecision, AUDITOR_POSITION,
 };
 pub use pseudonym::{Kind, Leak, Pseudonymizer};
+pub use retry::{FlowOutcome, HeldDraft, HeldInbox, Reason, RetryError, RetryFlow, HELD_REASON};
 pub use sanitize::{
     check_auditor_payload, strip_builder_notes, tag_untrusted, Pattern, PayloadError, Tagged,
 };
