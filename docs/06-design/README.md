@@ -11,6 +11,7 @@ The full declaration of what Reeve is and does: vision, people, features, busine
 5. [Feature catalogue](features/README.md): every feature, by area.
 6. Processes, data flows, sequences, engine, connectors, screens and platform: the folders below.
 7. [Backlog index](backlog-index.md): where every backlog lives and how a task moves.
+8. [Delivery method](delivery-method.md): how the pack is built in increments, with an R&D track for open questions (ADR-0007).
 
 ## Folders and owners
 
@@ -24,8 +25,10 @@ The full declaration of what Reeve is and does: vision, people, features, busine
 | [connectors/](connectors/README.md) | Connector catalogue and the website builder case | Worker 2 |
 | [ux/](ux/experience.md) | Screens, navigation, decision messages, accessibility | Worker 3 |
 | `platform/` | Rust foundation, apps for web, desktop and mobile, 3D and creative assets | Worker 3 |
+| [delivery/](delivery/increments.md) | Increment plan and coverage report | Worker 3 (plan), Worker 1 (coverage script) |
+| [rnd/](rnd/README.md) | Research questions and the R&D backlog | Worker 2 |
 
-The Rust foundation decision is [ADR-0006](../02-architecture/decisions/ADR-0006-rust-foundation.md). Worker 1 is worker-Sonnet, Worker 2 is Worker-Sonnet2, Worker 3 is Worker-6.1Terra (OpenBot worker agents). Sequence diagrams are split by area: each area owner writes `sequence/<AREA>.md`; Worker 1 owns `sequence/README.md` (conventions and participants).
+The Rust foundation decision is [ADR-0006](../02-architecture/decisions/ADR-0006-rust-foundation.md). Worker 1 is worker-Sonnet, Worker 2 is Worker-Sonnet2, Worker 3 is Worker-6.1Terra (OpenBot worker agents); Worker 4 is Worker-Hydrogen and Worker 5 is Worker-Hydrogen2. Sequence diagrams are split by area: each area owner writes `sequence/<AREA>.md`; Worker 1 owns `sequence/README.md` (conventions and participants).
 
 ## ID scheme
 
@@ -40,8 +43,10 @@ Every element has one ID. An ID is **declared once**, as the first cell of a tab
 | Backlog task | `T-<AREA>-<NNN>` | `T-CN-014` | the area's `*-backlog.md` |
 | Connector | `CX-<slug>` (lower case, letters and hyphens) | `CX-google-sheets` | `connectors/README.md`, ranked catalogue (the Rank column stays for ordering only) |
 | Decision message | `DM-<NN>` | `DM-07` | the decision message catalogue in `ux/` (feature F-DC-01) |
+| Increment | `INC-<n>` | `INC-1` | [delivery method](delivery-method.md) (INC-0, INC-1), then [increment plan](delivery/increments.md) |
+| Research question | `RQ-<NNN>` | `RQ-004` | [R&D register](rnd/README.md) |
 
-`CX-` and `DM-` IDs follow the same rule (declared once, mentioned elsewhere). `check-design` does not validate them yet: it only checks `F-`, `BP-`, `DFD-`, `SEQ-` and `T-` IDs, so a typo in a `CX-` or `DM-` ID is caught by review, not by the script. Adding them to the script is a later task if the catalogues grow.
+`CX-`, `DM-`, `INC-` and `RQ-` IDs follow the same rule (declared once, mentioned elsewhere). `check-design` does not validate them yet: it only checks `F-`, `BP-`, `DFD-`, `SEQ-` and `T-` IDs, so a typo in one of them is caught by review, not by the script. Adding them to the script is a later task if the catalogues grow.
 
 Areas:
 
@@ -58,6 +63,7 @@ Areas:
 | PL | Platform | Runtime, storage, sync, sandbox, deploy, the Rust foundation |
 | AS | Assets | Creative output: images, video, 3D, websites |
 | DC | Decisions | Decision messages, conversation with the owner, notifications |
+| RD | Research | Spikes and research that answer open questions before an increment needs them |
 
 ## Backlog statuses
 
