@@ -1,8 +1,8 @@
 # ADR-0006: Rust application foundation
 
-- **Status:** Proposed
+- **Status:** Accepted, subject to the device test (T-PL-700)
 - **Date:** 2026-12-20
-- **Decided by:** [AWAITING DECISION: Hans]
+- **Decided by:** Orchestrator. On 2026-12-20 Hans left the framework choice to the orchestrator, with one fixed rule: never a PWA, only real web, desktop and mobile apps (see [decisions](../../status/decisions.md)). If the device test misses its ceilings, the Tauri 2 fallback below applies without a new decision.
 
 ## Context
 
