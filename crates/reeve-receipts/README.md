@@ -1,0 +1,36 @@
+# reeve-receipts
+
+The receipt ledger in Rust (T-VF-851, T-VF-852). A library, no UI framework. The TypeScript
+`packages/receipts` stays the reference until this crate passes the same Auditor suites (ADR-0006, KEP-12).
+
+## What it does
+
+- `canonical_json` and `sha256_hex`: the same bytes and hashes as `packages/receipts/src/index.ts`.
+- `Ledger::append`: links each receipt to the one before (`prev`, `seq`, `entry_hash`). It returns `Ok` only after the store says the entry is durable.
+- `Ledger::write_ahead(body, send)`: stores the receipt first and runs `send` after. If the write fails, `send` runs 0 times, the ledger pauses, and `LedgerError::owner_message()` is "Reeve could not record this. Paused.". `resume()` re-reads the store and continues without a gap or a repeat.
+- `verify`: finds the first broken entry and reports its position (`index`) and the seq it claims.
+- `verify-ledger <file.jsonl>`: exit 0 intact, 1 broken (names the first bad seq), 2 unreadable.
+
+## Tests
+
+```
+cargo test --workspace --locked
+```
+
+## Where the TypeScript rules were open to reading
+
+1. **Key order.** JavaScript sorts keys by UTF-16 code units, Rust strings by UTF-8 bytes. The crate sorts by UTF-16 so characters outside the first plane (emoji) order the same.
+2. **Numbers.** Only whole numbers up to 2^53-1 are accepted. A fraction or a larger number is an error, not a guess. `1.0`, `1e2` and `-0` become `1`, `100` and `0`, as in JavaScript.
+3. **Lone surrogates.** JavaScript accepts a JSON string with a half emoji; Rust JSON parsing refuses it. Such a ledger line is reported as corrupt.
+4. **What `verify` reports.** TypeScript returns the seq the broken entry claims, not its position. After a swap or an edited `seq` the two differ, so Rust returns both (`Break.index`, `Break.seq`) and the parity tests compare the claimed seq.
+5. **No continuity check.** TypeScript does not check that seq counts up, and cannot see a cut-off tail. Rust copies this on purpose (a test shows it). A published anchor or an off-box copy covers the tail.
+6. **Durability.** TypeScript `append` returns before a remote store is durable (`durable()` waits). In Rust `Store::write` returns `Ok` only when durable, so `append` is the write-ahead point.
+7. **File text.** Rust writes each line with sorted keys. TypeScript writes insertion order. Both hash the same, because the hash uses the canonical form.
+8. **Lifecycle kinds.** The TypeScript schema has no kind for schedule start/skip, validator check, or outbox stage/undo. `src/body.rs` marks them `[AWAITING DECISION]` instead of inventing names (T-VF-850 stays open).
+
+## Not done yet
+
+- T-VF-850: the INC-1 scenario run and the privacy-leak suite.
+- T-VF-851: the P2 pause card. The library returns the error; showing the card is the caller's job.
+- T-VF-852: the 10-fixture Auditor parity suite (one 20-entry chain and the canonical vectors exist).
+- One writer per ledger file is assumed; there is no file lock.

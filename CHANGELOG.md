@@ -5,6 +5,7 @@ All notable changes to reeve-api. Format: [Keep a Changelog](https://keepachange
 ## [Unreleased]
 
 ### Added
+- First Rust crate, `crates/reeve-receipts`: the receipt ledger with the same canonical JSON and SHA-256 chain as `packages/receipts`, a write-ahead append that sends 0 times when the write fails, and a `verify-ledger` command. A 20-receipt chain built by Rust passes the Rust and TypeScript verifiers; CI now runs `cargo test` (T-VF-851, T-VF-852; T-VF-850 started). The TypeScript ledger stays the reference.
 - Documentation hub under `docs/` (summary, business rules BR-001 to BR-030, architecture and ADRs, module cards, data, AI, runbooks, status).
 - `CLAUDE.md` and `AGENTS.md` with the working rules.
 - `npm run check`: docs links and code references, docs freshness, business rules, env names, secrets, tracker evidence.
