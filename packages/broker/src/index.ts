@@ -1,7 +1,7 @@
 import type { OperationAction, OperationException, OperationInvoice, OperationPayment, OperationRecord, Rulebook, Scenario, SimEvent, Tenant } from "@reeve/core";
 import type { PaymentRail, RailEvent, RailInvoice } from "@reeve/rails";
 import type { OperationBody } from "@reeve/receipts";
-import { clearKeys, isDone, isUncertain, markDone, markSending, recordFirst, WAS_IT_SENT, type ActionKeys } from "./write-ahead";
+import { clearKeys, isDone, isUncertain, markDone, markSending, recordFirst, settleSendCheck, WAS_IT_SENT, type ActionKeys, type SendCheckChoice } from "./write-ahead";
 import { messageFor, prepareWhatsApp, toolCallFor, WHATSAPP_CHANNEL, type Contact, type Message, type MessageFacts, type MessageKind, type PreparedMessage, type ToolCall } from "./messages";
 
 export { minimarketPack, type SupplierContacts } from "./minimarket";
@@ -352,33 +352,38 @@ export class Operator {
     const keys = this.op as RentOperationRecord;
     // BL-019: an earlier run marked this call as about to go out and never finished it. Messengers give no way to check
     // or to send "only once", so the owner is asked instead of the same message going out a second time.
-    if (isUncertain(keys, sendKey)) return this.askWasSent(tenant, amount, kind, ref, sendKey);
+    if (isDone(keys, sendKey)) return { sent: false, detail: "Already recorded; not sent again." };
+    if (isUncertain(keys, sendKey)) return this.askWasSent(tenant, amount, kind, ref, sendKey, keys.sendSnapshots?.[sendKey]);
     await recordFirst(keys, this.deps, sendKey, { tenant, amount, ref: `${ref}@${call.tool}`.slice(0, 200) });
-    await markSending(keys, this.deps, sendKey);
+    await markSending(keys, this.deps, sendKey, { call, ref, action: { date: this.op.clock === null ? this.op.startDate : addDays(this.op.clock, 1), key: tenant, rule: kind, amount } });
     const r = await this.deps.send(call).catch((err) => ({ ok: false, connector: "none", error: err instanceof Error ? err.message : String(err) }));
     if (r.ok && r.connector !== "log") {
       this.deps.record({ event: "message_sent", tenant, amount, ref: `${ref}@${call.tool}:${r.connector}`.slice(0, 200) });
+      markDone(keys, sendKey);
+      this.deps.save();
       return { sent: true, detail: `${kind === "bill" ? "Bill" : "Message"} sent via ${call.tool} (${r.connector})${payUrl ? " with the payment link" : ""}.` };
     }
     return fallback(r.error ? `${call.tool} failed (${r.error})` : `${call.tool} has no connected account`);
   }
 
-  /** The owner is asked whether a message already went out; Reeve does not send it again. Answering closes the question (keepCredit). */
-  private askWasSent(tenant: string, amount: number, kind: MessageKind, ref: string, sendKey: string) {
+  /** Hold an uncertain message until the owner approves an answer. */
+  private askWasSent(tenant: string, amount: number, kind: MessageKind, ref: string, sendKey: string, snapshot?: NonNullable<ActionKeys["sendSnapshots"]>[string]) {
     const op = this.op as RentOperationRecord;
-    const date = op.clock === null ? op.startDate : addDays(op.clock, 1);
+    const date = snapshot?.action?.date ?? (op.clock === null ? op.startDate : addDays(op.clock, 1));
+    tenant = snapshot?.action?.key ?? tenant;
+    amount = snapshot?.action?.amount ?? amount;
     const ex = {
       id: `ex-${tenant}-${date}-${op.exceptions.length + 1}`,
       date,
       tenant,
       kind: "send_check",
       amount,
-      text: `${this.name(tenant)}: ${WAS_IT_SENT} Reeve stopped just as the ${kind === "bill" ? "bill" : "message"} was going out, so it cannot tell. It was not sent a second time. Check your sent messages.`,
+      text: `${WAS_IT_SENT} Please check before choosing whether to send it again.`,
       status: "open",
-      needsPasskey: false,
-    } as unknown as OperationException; // the shared type has no "send_check" kind yet; it is handled like a note
+      needsPasskey: true,
+      ...(snapshot ? { sendCheck: { createdAt: this.now().toISOString(), actionKey: sendKey, call: snapshot.call, ref: snapshot.ref } } : {}),
+    } satisfies OperationException;
     op.exceptions.push(ex);
-    markDone(op, sendKey);
     this.deps.record({ event: "exception_raised", tenant, amount, ref: ex.id });
     return { sent: false, detail: `Not sent again: ${WAS_IT_SENT.toLowerCase()} Waiting for your answer. (${ref})` };
   }
@@ -558,9 +563,27 @@ export class Operator {
     return p;
   }
 
+  /** Resolve an uncertain send only after an owner approval bound to the answer and saved call. */
+  async resolveSendCheck(exceptionId: string, choice: SendCheckChoice, approved: boolean): Promise<OperationException> {
+    const ex = this.openException(exceptionId);
+    const details = ex.sendCheck;
+    if (choice === "send_again" && details && !this.deps.send) throw new OperatorError("No sender is available");
+    const repeat = await settleSendCheck(ex, choice, approved, this.op as RentOperationRecord, details?.actionKey ?? "", this.deps, this.now());
+    if (repeat && details && this.deps.send) {
+      await recordFirst(this.op as RentOperationRecord, this.deps, details.actionKey, { tenant: ex.tenant, amount: ex.amount, ref: details.ref });
+      await markSending(this.op as RentOperationRecord, this.deps, details.actionKey);
+      const result = await this.deps.send(details.call);
+      this.deps.record({ event: result.ok && result.connector !== "log" ? "message_sent" : "blocked", tenant: ex.tenant, amount: ex.amount, ref: details.ref });
+      markDone(this.op as RentOperationRecord, details.actionKey);
+      this.deps.save();
+    }
+    return ex;
+  }
+
   keepCredit(exceptionId: string): OperationException {
     const ex = this.openException(exceptionId);
-    ex.status = ex.kind === "kpi_alert" || (ex.kind as string) === "send_check" ? "noted" : "kept_as_credit";
+    if (ex.kind === "send_check") throw new OperatorError("Choose and approve an answer to this question");
+    ex.status = ex.kind === "kpi_alert" ? "noted" : "kept_as_credit";
     this.deps.record({ event: "credit_kept", tenant: ex.tenant, amount: ex.amount, ref: ex.id });
     this.deps.save();
     return ex;
@@ -573,7 +596,7 @@ export class Operator {
    */
   async refund(exceptionId: string, approved: boolean): Promise<OperationException> {
     const ex = this.openException(exceptionId);
-    if (ex.kind === "kpi_alert" || (ex.kind as string) === "send_check") throw new OperatorError("this question has nothing to refund");
+    if (ex.kind === "kpi_alert" || ex.kind === "send_check") throw new OperatorError("this question has nothing to refund");
     if (ex.needsPasskey && !approved) throw new NeedsPasskeyError(`refunds above ${rp(policyFor(this.rulebook).refundApprovalAbove)} need the owner's passkey`);
     const paid = [...this.op.invoices].reverse().find((i) => i.tenant === ex.tenant && i.status === "paid" && i.amountPaid >= ex.amount);
     if (!paid) throw new OperatorError(`no payment on ${this.op.rail} from ${this.name(ex.tenant)} large enough to refund ${rp(ex.amount)}`);

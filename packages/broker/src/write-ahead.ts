@@ -1,3 +1,4 @@
+import type { SendCheckDetails } from "@reeve/core";
 import type { OperationBody } from "@reeve/receipts";
 
 /**
@@ -38,6 +39,7 @@ export interface ActionKeys {
   started?: string[];
   sending?: string[];
   done?: string[];
+  sendSnapshots?: Record<string, { call: SendCheckDetails["call"]; ref: string; action?: { date: string; key: string; rule: string; amount?: number } }>;
 }
 
 /** What the owner is asked when a send may or may not have gone out. Plain words; the details stay in the receipts. */
@@ -56,6 +58,7 @@ export function clearKeys(keys: ActionKeys) {
   delete keys.started;
   delete keys.sending;
   delete keys.done;
+  delete keys.sendSnapshots;
 }
 
 /**
@@ -78,14 +81,16 @@ export async function recordFirst(keys: ActionKeys, deps: WriteAheadDeps, key: s
  * Mark the action as "about to be sent" and wait until that mark is stored. A crash right after the call then leaves a trace,
  * so the replay asks the owner instead of sending a second time. If the mark cannot be stored, nothing is sent and the mark is removed again.
  */
-export async function markSending(keys: ActionKeys, deps: WriteAheadDeps, key: string): Promise<void> {
+export async function markSending(keys: ActionKeys, deps: WriteAheadDeps, key: string, snapshot?: NonNullable<ActionKeys["sendSnapshots"]>[string]): Promise<void> {
   if (keys.sending?.includes(key)) return;
+  if (snapshot) (keys.sendSnapshots ??= {})[key] = structuredClone(snapshot);
   (keys.sending ??= []).push(key);
   try {
     deps.save?.();
     await deps.savedState?.();
   } catch {
     keys.sending = keys.sending.filter((k) => k !== key);
+    if (keys.sendSnapshots) delete keys.sendSnapshots[key];
     try {
       deps.save?.();
     } catch {
@@ -93,4 +98,35 @@ export async function markSending(keys: ActionKeys, deps: WriteAheadDeps, key: s
     }
     throw new LedgerWriteError();
   }
+}
+
+export type SendCheckChoice = "already_sent" | "send_again";
+const HOLD_TTL = 24 * 60 * 60 * 1000;
+
+/** Claim an owner answer before any external call. Missing legacy context fails closed. */
+export async function settleSendCheck(
+  item: { kind: string; status: "open" | "approved" | "declined" | "noted" | "kept_as_credit" | "refunded"; sendCheck?: SendCheckDetails },
+  choice: SendCheckChoice, approved: boolean, keys: ActionKeys, doneKey: string, deps: WriteAheadDeps, now: Date,
+): Promise<boolean> {
+  if (item.kind !== "send_check" || item.status !== "open") throw new Error("This question is no longer open");
+  if (!approved) throw new Error("Owner approval is required");
+  if (choice !== "already_sent" && choice !== "send_again") throw new Error("Choose a valid answer");
+  const details = item.sendCheck;
+  const created = details ? Date.parse(details.createdAt) : NaN;
+  if (!details || !Number.isFinite(created) || now.getTime() < created || now.getTime() - created >= HOLD_TTL) {
+    item.status = "declined";
+    deps.record({ event: "blocked", ref: "Send check expired or has no recoverable details" });
+    deps.save?.();
+    await deps.durable?.();
+    await deps.savedState?.();
+    return false;
+  }
+  if (choice === "send_again" && (!deps.savedState || !deps.durable)) throw new LedgerWriteError();
+  item.status = "noted"; // Claims the answer before the first await, preventing repeat clicks in this process.
+  deps.record({ event: "message_logged", ref: choice === "already_sent" ? "Owner confirmed the earlier send" : "Owner approved one retry" });
+  if (choice === "already_sent") markDone(keys, doneKey);
+  deps.save?.();
+  await deps.durable?.();
+  await deps.savedState?.();
+  return choice === "send_again";
 }

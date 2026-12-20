@@ -24,7 +24,7 @@ const INPUT_SCHEMA = {
     customer_email: { type: "string" },
     customer_ref: { type: "string", description: "Your id for the payer (room, customer id)" },
     due_date: { type: "string", description: "YYYY-MM-DD" },
-    idempotency_key: { type: "string", description: "Same key, same invoice: set by the broker so a replayed action never bills twice" },
+    idempotency_key: { type: "string", description: "The broker reuses the original key; the provider must enforce idempotency" },
   },
   required: ["amount", "description", "customer_name"],
 };

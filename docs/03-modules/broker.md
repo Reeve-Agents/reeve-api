@@ -66,3 +66,9 @@ Deploying it is a separate decision: `[AWAITING DECISION: host and timing; any p
 - Last change before this card: `eb05ad0 2026-11-21 feat: cost meter and WhatsApp click-to-send (carried over from the main checkout)`
 - Commits touching this folder: 3
 - 2026-12-18: card written (docs protocol setup).
+
+## Uncertain sends
+
+A send left in progress is held for the owner. The broker saves the original call before sending and requires an owner passkey for either answer. A confirmed earlier send writes a receipt without another call. An approved retry uses the saved call and original action key. Payment connectors receive the same provider idempotency key, but the provider must enforce it; this is not a universal guarantee against duplicate charges. Non-idempotent channels cannot guarantee exactly-once delivery after an ambiguous result. The current store is single-replica only.
+
+A send-check held for 24 hours is declined on an operation read, an owner decision, or an enabled scheduler tick. An offline or stopped process cannot update its status until it resumes. Legacy questions without the saved call cannot be retried and fail closed. A crash after the approved answer is stored but before or during the call can leave the outcome unknown and requires manual review. The general held-action expiry work in T-DC-004 remains open.

@@ -1,7 +1,7 @@
 import type { AnyScenario, GenericOperationRecord, GenericScenario, HeldAction, Rulebook, SentAction, SimEvent } from "@reeve/core";
 import { addDays, dayOffset, NeedsPasskeyError, OperatorError, type OperatorDeps } from "./index";
 import { createHash } from "node:crypto";
-import { clearKeys, isDone, isUncertain, LedgerWriteError, markDone, markSending, recordFirst, WAS_IT_SENT, type ActionKeys } from "./write-ahead";
+import { clearKeys, isDone, isUncertain, LedgerWriteError, markDone, markSending, recordFirst, settleSendCheck, WAS_IT_SENT, type ActionKeys, type SendCheckChoice } from "./write-ahead";
 import { PAYMENT_TOOLS } from "./payments";
 import { prepareWhatsApp, WHATSAPP_CHANNEL, type PreparedMessage, type WhatsAppOffer } from "./messages";
 
@@ -148,7 +148,7 @@ export class GenericOperator {
     return true;
   }
 
-  private async send(a: Omit<SentAction, "ok" | "via" | "error">, actionKey: string, offer?: WhatsAppOffer) {
+  private async send(a: Omit<SentAction, "ok" | "via" | "error">, actionKey: string, offer?: WhatsAppOffer, retryApproved = false) {
     if (!this.allowed.has(a.tool)) {
       this.op.sent.push({ ...a, ok: false, error: `${a.tool} is not in the approved rulebook` });
       this.deps.record({ event: "blocked", tenant: a.key, ref: a.tool });
@@ -163,15 +163,15 @@ export class GenericOperator {
     }
     // Write-ahead (gate 11): a call that can leave Reeve gets its receipt stored first. If that fails this throws and nothing is sent.
     const leaves = a.tool !== "LOG" && a.connector !== "log";
-    // BL-019: a payment tool takes an idempotency key (the provider returns the same invoice for the same key), so a replay may simply ask again.
-    // Any other tool cannot be checked or made "once only": if an earlier run marked it as about to go out and never finished, the owner is asked.
-    const safeToRepeat = a.tool in PAYMENT_TOOLS;
+    // All uncertain outcomes are held for the owner. Payment retries also preserve the provider key.
+    const paymentTool = a.tool in PAYMENT_TOOLS;
     const sendKey = `send:${actionKey}`;
     const keys = this.op as GenericOperation;
-    if (leaves && !safeToRepeat && isUncertain(keys, sendKey)) return this.askWasSent(a, sendKey);
+    if (leaves && isDone(keys, sendKey)) return;
+    if (leaves && !retryApproved && isUncertain(keys, sendKey)) return this.askWasSent(a, actionKey, keys.sendSnapshots?.[sendKey]);
     if (leaves) await recordFirst(keys, this.deps, sendKey, { tenant: a.key, amount: a.amount, ref: `${a.tool}@${a.connector}`.slice(0, 200) });
-    if (leaves && !safeToRepeat) await markSending(keys, this.deps, sendKey);
-    const args = safeToRepeat ? { ...a.args, idempotency_key: createHash("sha256").update(`${this.op.id}:${actionKey}`).digest("hex").slice(0, 40) } : a.args;
+    if (leaves) await markSending(keys, this.deps, sendKey, { call: { connector: a.connector, tool: a.tool, args: a.args }, ref: a.rule, action: { date: a.date, key: a.key, rule: a.rule, amount: a.amount } });
+    const args = paymentTool ? { ...a.args, idempotency_key: createHash("sha256").update(`${this.op.id}:${actionKey}`).digest("hex").slice(0, 40) } : a.args;
     let r: Awaited<ReturnType<GenericDeps["execute"]>> = await this.deps.execute(a.connector, a.tool, args).catch((err) => ({ ok: false, connector: "none", error: err instanceof Error ? err.message : String(err) }));
     // A message that cannot be delivered (no account connected, no key) becomes a WhatsApp link when the contact has a number, else is kept on the Log connector, as in the rent path; the reason stays on the action.
     if (!r.ok && /SEND_MESSAGE|SEND_EMAIL/.test(a.tool)) {
@@ -189,12 +189,17 @@ export class GenericOperator {
     const result = r.ok && r.data && typeof r.data === "object" && "pay_url" in r.data ? { pay_url: (r.data as { pay_url: string | null }).pay_url, invoice_id: (r.data as { invoice_id?: string }).invoice_id } : undefined;
     this.op.sent.push({ ...a, ok: r.ok, via: r.connector, ...(r.error ? { error: r.error } : {}), ...(result ? { result } : {}) } as SentAction);
     this.deps.record({ event: r.connector === "log" ? "message_logged" : r.ok ? (a.tool.endsWith("_CREATE_INVOICE") ? "invoice_created" : "message_sent") : "blocked", tenant: a.key, amount: a.amount, ref: `${a.tool}@${r.connector}${r.ok ? "" : ` failed: ${r.error}`}`.slice(0, 200) });
+    if (leaves) markDone(keys, sendKey);
     this.deps.save();
   }
 
-  /** The owner is asked whether an action already went out; Reeve does not send it again. Answering closes the question (decline or approve). */
-  private askWasSent(a: Omit<SentAction, "ok" | "via" | "error">, sendKey: string) {
+  /** Hold the original saved call, never a reconstructed call, for an owner decision. */
+  private askWasSent(a: Omit<SentAction, "ok" | "via" | "error">, actionKey: string, snapshot?: NonNullable<ActionKeys["sendSnapshots"]>[string]) {
     const op = this.op as GenericOperation;
+    const original = snapshot?.action;
+    const call = snapshot?.call;
+    // Legacy uncertain actions have no saved call and cannot safely be retried.
+    if (original && call) a = { ...original, tool: call.tool, connector: call.connector, args: call.args as Record<string, string> };
     const id = `ck-${a.key}-${a.date}-${op.held.length + 1}`;
     op.held.push({
       id,
@@ -204,13 +209,30 @@ export class GenericOperator {
       kind: "send_check",
       tool: a.tool,
       amount: a.amount,
-      text: `${a.key}: ${WAS_IT_SENT} Reeve stopped just as ${a.tool} was going out, so it cannot tell. It was not sent a second time. Check your sent messages.`,
+      text: `${WAS_IT_SENT} Please check before choosing whether to send it again.`,
       status: "open",
-      needsPasskey: false,
-    } as unknown as HeldAction); // the shared type has no "send_check" kind yet; it is handled like a note
-    markDone(op, sendKey);
+      needsPasskey: true,
+      connector: a.connector,
+      args: a.args,
+      ...(original && call ? { sendCheck: { createdAt: (this.deps.now ?? (() => new Date()))().toISOString(), actionKey, call, ref: snapshot.ref } } : {}),
+    });
     this.deps.record({ event: "exception_raised", tenant: a.key, amount: a.amount, ref: id });
     this.deps.save();
+  }
+
+  /** The caller has verified an owner approval bound to the selected answer and the saved action. */
+  async resolveSendCheck(heldId: string, choice: SendCheckChoice, approved: boolean): Promise<HeldAction> {
+    const h = this.op.held.find((x) => x.id === heldId);
+    if (!h) throw new OperatorError("No such held action");
+    const details = h.sendCheck;
+    if (details && (h.tool !== details.call.tool || h.connector !== details.call.connector || JSON.stringify(h.args) !== JSON.stringify(details.call.args))) throw new OperatorError("The saved action changed");
+    const repeat = await settleSendCheck(h, choice, approved, this.op as GenericOperation, `send:${details?.actionKey ?? ""}`, this.deps, (this.deps.now ?? (() => new Date()))());
+    if (repeat && details) {
+      await this.send({ date: h.date, key: h.key, rule: h.rule, tool: h.tool!, connector: h.connector!, args: h.args!, amount: h.amount }, details.actionKey, undefined, true);
+      markDone(this.op as GenericOperation, `send:${details.actionKey}`);
+      this.deps.save();
+    }
+    return h;
   }
 
   /** Release an action held above the limit. The caller must have verified the owner's passkey for exactly this one. */
@@ -218,6 +240,7 @@ export class GenericOperator {
     const h = this.op.held.find((x) => x.id === heldId);
     if (!h) throw new OperatorError(`no held action ${heldId}`);
     if (h.status !== "open") throw new OperatorError(`${heldId} is already ${h.status}`);
+    if (h.kind === "send_check") throw new OperatorError("Choose and approve an answer to this question");
     if (h.kind !== "approval_request") {
       h.status = "noted";
       this.deps.save();
@@ -238,6 +261,7 @@ export class GenericOperator {
   decline(heldId: string): HeldAction {
     const h = this.op.held.find((x) => x.id === heldId && x.status === "open");
     if (!h) throw new OperatorError(`no open held action ${heldId}`);
+    if (h.kind === "send_check") throw new OperatorError("Choose and approve an answer to this question");
     h.status = h.kind === "approval_request" ? "declined" : "noted";
     this.deps.save();
     return h;
