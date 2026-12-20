@@ -140,8 +140,25 @@ export function taskIndex(data) {
   return byElement;
 }
 
+/**
+ * A process is covered when a task names it, or when it has sub-processes and every one of them is covered.
+ * Other kinds are covered only when a task names them.
+ */
+export function isCovered(data, byElement, id, memo = new Map()) {
+  if (memo.has(id)) return memo.get(id);
+  let ok = (byElement.get(id) || []).length > 0;
+  if (!ok && id.startsWith("BP-")) {
+    const depth = id.split(".").length;
+    const kids = [...data.declared.keys()].filter((d) => d.startsWith(`${id}.`) && d.split(".").length === depth + 1);
+    ok = kids.length > 0 && kids.every((k) => isCovered(data, byElement, k, memo));
+  }
+  memo.set(id, ok);
+  return ok;
+}
+
 /** Counts for a set of element ids, per kind. */
 export function countKinds(data, byElement, ids) {
+  const memo = new Map();
   const rows = KINDS.map(([kind, label]) => ({ kind, label, declared: 0, covered: 0, tasks: new Set(), done: new Set() }));
   const rowOf = Object.fromEntries(rows.map((r) => [r.kind, r]));
   for (const id of ids) {
@@ -149,7 +166,7 @@ export function countKinds(data, byElement, ids) {
     if (!r) continue;
     r.declared++;
     const tl = byElement.get(id) || [];
-    if (tl.length) r.covered++;
+    if (isCovered(data, byElement, id, memo)) r.covered++;
     for (const t of tl) { r.tasks.add(t); if (data.tasks.get(t).status === "DONE") r.done.add(t); }
   }
   return rows.map((r) => ({ ...r, tasks: r.tasks.size, done: r.done.size }));
@@ -189,7 +206,7 @@ export function render(data, date) {
   out.push(table(["Kind", "Declared", "With a task", "Without a task", "Coverage", "Tasks naming them", "Of those DONE"],
     [...kinds.map((r) => [r.label, r.declared, r.covered, r.declared - r.covered, pct(r.covered, r.declared), r.tasks, r.done]),
       ["**All**", total, covered, total - covered, pct(covered, total), data.tasks.size, [...data.tasks.values()].filter((t) => t.status === "DONE").length]]));
-  out.push("", "A task that names several kinds is counted once per kind, so the \"Tasks naming them\" column does not add up; the last row shows all tasks in the pack. A process counts only when a task names it directly: a task on a level 1 or level 2 process does not cover the level 3 and 4 rows below it.", "");
+  out.push("", "A task that names several kinds is counted once per kind, so the \"Tasks naming them\" column does not add up; the last row shows all tasks in the pack. A process counts when a task names it, or when every process directly below it is covered. A task on a level 1 or level 2 process does not cover the level 3 and 4 rows below it.", "");
 
   const statuses = new Map();
   for (const t of data.tasks.values()) statuses.set(t.status, (statuses.get(t.status) || 0) + 1);
