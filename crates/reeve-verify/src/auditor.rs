@@ -126,6 +126,7 @@ impl AuditorContext {
                 version_hash: &self.version_hash,
                 passed,
                 score,
+                counts: None,
             },
         )
     }

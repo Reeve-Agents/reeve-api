@@ -92,6 +92,8 @@ fn bodies() -> Vec<Body> {
             verdict: "pass".into(),
             score: None,
             position: None,
+            planted: None,
+            caught: None,
         },
         Body::Approval {
             settlement_key: None,
