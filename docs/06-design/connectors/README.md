@@ -16,7 +16,7 @@ What Reeve can plug into, ranked by evidence, with the business reason, the sign
 | [Zie619/n8n-workflows](https://github.com/Zie619/n8n-workflows) | MIT, Copyright 2025 Zie619 | Counted only. Measured on commit `94007c1445d9258a7da116646b79473e7c7c3282`. No workflow file is copied into this repo. |
 | czlonkowski/n8n-mcp and czlonkowski/n8n-skills | MIT | Used only to learn node metadata coverage. Their README states 4,213 nodes (810 core plus 3,403 community), 2,352 templates and 267 AI-capable tool variants. These figures are quoted from that README and not re-measured here. |
 | n8n-io/n8n | Sustainable Use License | Patterns only (how a node, a trigger and a credential relate). Nothing is copied. |
-| Zie619/n8n-skills, Zie619/n8n-templates, Zie619/n8n-mcp | not applicable | These three addresses returned 404 and were skipped. |
+| Zie619/n8n-skills, Zie619/n8n-templates, Zie619/n8n-mcp | not applicable | These three addresses returned 404 and were skipped. Hans chose the czlonkowski repos above in their place, with attribution (2026-12-20). |
 
 ## Method
 
