@@ -5,6 +5,8 @@
 //! construction. Only the optional message text goes through [`Wording`], and the two
 //! helpers here are a pseudonymised template and a stub with a Rp0 cap.
 
+pub mod cards;
+
 use std::fmt;
 
 /// A calendar date (proleptic Gregorian). Ordered by year, month, day.
