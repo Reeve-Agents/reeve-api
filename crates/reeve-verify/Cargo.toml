@@ -1,0 +1,9 @@
+[package]
+name = "reeve-verify"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Checks that stand between outside text, the Builder, the Auditor and any model or chat: untrusted-text tagging, Builder note stripping, pseudonyms and the egress canary."
+
+[dependencies]
+serde_json = "1"
