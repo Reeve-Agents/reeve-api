@@ -12,6 +12,7 @@ All notable changes to reeve-api. Format: [Keep a Changelog](https://keepachange
 - Tests carry the rule they prove (`BR-003: ...`); new tests for BR-008, BR-009 and BR-019; `check-business-rules` maps every rule to a test, a marker or another repo.
 
 ### Changed
+- A send now waits until its receipt is stored in the hosted ledger. If the store fails, the run pauses with "Reeve could not record this. Paused.", nothing is sent, and held actions go out in order after recovery (BL-018, D-09).
 - `docs/ARCHITECTURE.md`, `docs/BROKER.md`, `docs/PACKS.md` moved into the hub.
 
 ## History before this file

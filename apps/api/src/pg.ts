@@ -25,9 +25,20 @@ function connection(url: string): pg.PoolConfig {
  *
  * Row Level Security is on with no policies: Supabase's public Data API (anon/authenticated keys) cannot
  * read or write these tables. Only this server's database role can.
+ *
+ * Document snapshots are saved in the background and may be coalesced. Ledger rows are different (gate 11,
+ * BL-018): a receipt must be stored before anything is sent. `Ledger.durable()` waits for every row, in order,
+ * and rejects while the database cannot take one; nothing is dropped, and the next attempt retries from the
+ * first row that failed.
  */
-export async function openPostgres(url: string): Promise<Persistence> {
-  const pool = new pg.Pool({ ...connection(url), max: 4 });
+/** The few Postgres calls this file makes. `pg.Pool` fits it; tests pass a fake, so they never reach a database. */
+export interface PgClient {
+  query<T = unknown>(sql: string, params?: unknown[]): Promise<{ rows: T[] }>;
+  end(): Promise<void>;
+}
+
+export async function openPostgres(url: string, client?: PgClient): Promise<Persistence> {
+  const pool: PgClient = client ?? (new pg.Pool({ ...connection(url), max: 4 }) as unknown as PgClient);
   await pool.query(`
     create table if not exists reeve_docs (id text primary key, data jsonb not null, updated_at timestamptz not null default now());
     create table if not exists reeve_ledger (workspace text not null, seq integer not null, entry jsonb not null, at timestamptz not null default now(), primary key (workspace, seq));
@@ -35,7 +46,8 @@ export async function openPostgres(url: string): Promise<Persistence> {
     alter table reeve_ledger enable row level security;
   `);
 
-  // One write at a time, in the order the API made them.
+  // Document snapshots: one write at a time, in the order the API made them. A failure is logged and the next
+  // snapshot replaces it. This queue never holds ledger rows, so a slow or failing snapshot cannot delay a receipt.
   let queue: Promise<unknown> = Promise.resolve();
   const enqueue = (label: string, fn: () => Promise<unknown>) => {
     queue = queue.then(fn).catch((e: unknown) => console.error(`postgres ${label} failed:`, e instanceof Error ? e.message : e));
@@ -58,6 +70,37 @@ export async function openPostgres(url: string): Promise<Persistence> {
   };
   const loadDoc = async <T>(id: string) => (await pool.query<{ data: T }>("select data from reeve_docs where id = $1", [id])).rows[0]?.data ?? null;
 
+  // Ledger rows: kept in order until Postgres has them. A failed row stays first in line, so the stored chain
+  // never has a gap. `on conflict do nothing` makes a retry safe when the first attempt did land but its answer was lost.
+  const ledgerSinks: Array<() => Promise<void>> = [];
+  const ledgerSink = (id: string, entries: LedgerEntry[]) => {
+    const backlog: LedgerEntry[] = [];
+    let chain: Promise<void> = Promise.resolve();
+    const drain = async () => {
+      while (backlog.length) {
+        const entry = backlog[0]!;
+        await pool.query("insert into reeve_ledger (workspace, seq, entry) values ($1, $2, $3) on conflict (workspace, seq) do nothing", [id, entry.seq, JSON.stringify(entry)]);
+        backlog.shift();
+      }
+    };
+    const flush = () => {
+      const run = chain.then(drain);
+      chain = run.catch(() => undefined);
+      return run;
+    };
+    ledgerSinks.push(flush);
+    return {
+      entries: () => entries,
+      write: (entry: LedgerEntry) => {
+        entries.push(entry);
+        backlog.push(entry);
+        // Entries that nothing waits on (approvals, exceptions) still go out at once; a failure here is retried by the next flush.
+        flush().catch((e: unknown) => console.error(`postgres ledger ${id}#${entry.seq} not stored yet, will retry:`, e instanceof Error ? e.message : e));
+      },
+      flush,
+    };
+  };
+
   return {
     kind: "postgres",
     loadAccounts: () => loadDoc("accounts"),
@@ -67,21 +110,15 @@ export async function openPostgres(url: string): Promise<Persistence> {
       const doc = `ws:${id}`;
       const initial = await loadDoc<StoreData>(doc);
       const rows = await pool.query<{ entry: LedgerEntry }>("select entry from reeve_ledger where workspace = $1 order by seq", [id]);
-      const entries = rows.rows.map((r) => r.entry);
       return {
         store: new Store(null, { initial, persist: (data) => saveDoc(doc, data) }),
-        ledger: new Ledger({
-          entries: () => entries,
-          write: (entry) => {
-            entries.push(entry);
-            enqueue(`ledger ${id}#${entry.seq}`, () => pool.query("insert into reeve_ledger (workspace, seq, entry) values ($1, $2, $3)", [id, entry.seq, JSON.stringify(entry)]));
-          },
-        }),
+        ledger: new Ledger(ledgerSink(id, rows.rows.map((r) => r.entry))),
       };
     },
     /** Wait for every queued write, then close the pool (on shutdown). */
     close: async () => {
       await queue;
+      await Promise.all(ledgerSinks.map((flush) => flush().catch((e: unknown) => console.error("postgres ledger rows not stored at shutdown:", e instanceof Error ? e.message : e))));
       await pool.end();
     },
   };

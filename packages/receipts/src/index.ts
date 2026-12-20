@@ -145,6 +145,8 @@ export interface OperationBody {
     | "invoice_created"
     | "payment_received"
     | "message_logged"
+    /** Written and stored BEFORE a message or invoice is handed to a sender (write-ahead). What happened next is the entry that follows. */
+    | "send_started"
     | "message_sent"
     /** A message the owner sends from their own WhatsApp: Reeve only made the link (channel "whatsapp_link"), nothing was sent. */
     | "message_prepared"
@@ -181,6 +183,11 @@ export type LedgerBody =
 export interface LedgerBackend {
   entries(): LedgerEntry[];
   write(entry: LedgerEntry): void;
+  /**
+   * Resolves once every entry written so far is durable, and rejects while one cannot be stored.
+   * Absent for stores that are durable as soon as `write` returns (the JSONL file).
+   */
+  flush?(): Promise<void>;
 }
 
 function fileBackend(path: string): LedgerBackend {
@@ -227,6 +234,14 @@ export class Ledger {
     const entry = { ...withLink, entry_hash: sha256(canonicalJson(withLink)) } as LedgerEntry;
     this.backend.write(entry);
     return entry;
+  }
+
+  /**
+   * Waits until every appended entry is stored for good. A sender calls this after it appends the receipt and before
+   * it hands anything to a recipient (write-ahead, gate 11): if it rejects, nothing is sent.
+   */
+  async durable(): Promise<void> {
+    await this.backend.flush?.();
   }
 
   /** Recompute the chain; returns the first broken seq or null if intact. */

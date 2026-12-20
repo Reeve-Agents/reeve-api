@@ -9,7 +9,7 @@ import {
 import { Hono } from "hono";
 import { parseSop } from "@reeve/builder";
 import { prepareAudit } from "@reeve/auditor";
-import { contactsFromRecords, markPreparedSent, minimarketPack, type SupplierContacts, withPayments, GenericOperator, NeedsPasskeyError, newGenericOperation, newOperation, Operator, OperatorError, type GenericOperation, type GenericOperationRecord, type OperationRecord, type RentOperationRecord } from "@reeve/broker";
+import { contactsFromRecords, markPreparedSent, minimarketPack, type SupplierContacts, withPayments, GenericOperator, LedgerWriteError, NeedsPasskeyError, newGenericOperation, newOperation, Operator, OperatorError, type GenericOperation, type GenericOperationRecord, type OperationRecord, type RentOperationRecord } from "@reeve/broker";
 import { AppCatalog, inferFields, parseCsv, type ConnectorRegistry } from "@reeve/connectors";
 import { compareRuns, diffRulebooks, packOf, PackId, Rulebook, validateRulebook, type AnyScenario, type StockScenario, type Tenant } from "@reeve/core";
 import { PACKS } from "@reeve/core/packs";
@@ -661,6 +661,7 @@ export function createApp(rawDeps: AppDeps) {
       rail: railFor(op.rail),
       runRules: (scenario) => sandboxed(() => runOperate({ repoRoot, rulesPy, constraintsJson, scenario, sandbox: deps.sandbox, onLog })),
       record: (b) => ledger.append({ kind: "operation", at: new Date().toISOString(), operation_id: op.id, rail: op.rail, receipt_hash: op.receiptHash, ...b }),
+      durable: () => ledger.durable(),
       save: () => store.save(),
       // Bills, reminders and notices go out through the same connector registry the generic pack uses.
       send: (call) => deps.connectors.execute(call.connector, call.tool, call.args),
@@ -689,7 +690,7 @@ export function createApp(rawDeps: AppDeps) {
 
   const operationError = (c: { json: (b: unknown, s: 400 | 403 | 404 | 409 | 502) => Response }, err: unknown) => {
     if (err instanceof NeedsPasskeyError) return c.json({ error: err.message, needsPasskey: true }, 403);
-    if (err instanceof OperatorError || err instanceof RailConfigError) return c.json({ error: err.message }, 409);
+    if (err instanceof OperatorError || err instanceof RailConfigError || err instanceof LedgerWriteError) return c.json({ error: err.message }, 409);
     return c.json({ error: `rail error: ${err instanceof Error ? err.message : String(err)}` }, 502);
   };
 
@@ -1059,6 +1060,7 @@ export function createApp(rawDeps: AppDeps) {
         return d.records;
       },
       record: (b) => ledger.append({ kind: "operation", at: new Date().toISOString(), operation_id: op.id, rail: "connectors", receipt_hash: op.receiptHash, ...b }),
+      durable: () => ledger.durable(),
       save: () => store.save(),
     });
   };
