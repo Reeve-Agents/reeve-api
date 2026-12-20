@@ -1,6 +1,6 @@
 # Tracker
 
-Last update: 2026-12-19. Statuses: NEW, IN PROGRESS, DEPLOYED, VERIFIED. Checkboxes: `[x]` done with evidence, `[~]` partly done, `[ ]` not started.
+Last update: 2026-12-20. Statuses: NEW, IN PROGRESS, DEPLOYED, VERIFIED. Checkboxes: `[x]` done with evidence, `[~]` partly done, `[ ]` not started.
 
 ## Decision queue (read this first)
 
@@ -13,6 +13,7 @@ Context: 8 repos have a local branch docs/protocol-setup with the docs hub, rule
 | C. Keep local | No review load now | Rules exist only on this machine | Rp0 | Yes |
 Recommendation: B, because reeve-api holds all the content and the other 7 only add two identical files and a pointer.
 If unanswered by 2026-12-22: C (stay local).
+ANSWERED 2026-12-20 by Hans: A, push everything, open PRs and let GitHub Actions run npm run check before merge. docs/protocol-setup was already on main; this covers the chore/protocol-check branches and the reeve-core feature branches (dairy pack stays on hold).
 ```
 
 ```
@@ -78,6 +79,7 @@ Finished work kept as evidence for the Hult pitch. No new work is planned for th
 - [x] Docs hub, business rules BR-001 to BR-021, module cards, ADR-0001 to ADR-0005. Evidence: branch `docs/protocol-setup` in reeve-api. IN PROGRESS until pushed.
 - [x] Checkers (`npm run check`, all pass) and opt-in git hooks. Evidence: `scripts/checks/`, `.githooks/`, CI step. IN PROGRESS until merged.
 - [x] Same CLAUDE.md and AGENTS.md in the other 7 repos, plus a docs pointer. Evidence: local commits on branch `docs/protocol-setup` in each repo, not pushed. IN PROGRESS until merged.
+- [x] `npm run check` now exists in all 8 repos (secrets and blocked-name scan, docs links, docs freshness; pre-commit and commit-msg hooks; CI step where the repo has CI). Evidence: `scripts/check.mjs` here; local branch `chore/protocol-check` in the other 7 repos, not pushed, not merged. reeve-api also runs the business-rules, env and tracker checks; the other repos have no business rules, tracker or `.env.example`, so those three are skipped there. IN PROGRESS until merged.
 - [x] OpenBot routines: daily digest 08:00, test health 20:00, docs and vault audit Friday 16:00, backlog review Monday 09:00, Hult progress Wednesday 19:00 (WIB). Evidence: created in OpenBot on 2026-12-19; the ContextCon routine was dropped the same day. VERIFIED.
 
 See also: [backlog](backlog.md), [decisions](decisions.md), [assumptions](assumptions.md), [E2E log](e2e-log.md), [reports](reports/).
