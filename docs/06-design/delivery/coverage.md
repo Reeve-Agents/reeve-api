@@ -8,14 +8,14 @@ Generated on 2026-12-21 by `npm run design:coverage`. This file is generated: do
 
 | Kind | Declared | With a task | Without a task | Coverage | Tasks naming them | Of those DONE |
 |---|---|---|---|---|---|---|
-| Features | 96 | 96 | 0 | 100.0% | 393 | 0 |
+| Features | 96 | 96 | 0 | 100.0% | 394 | 0 |
 | Sequences | 96 | 96 | 0 | 100.0% | 238 | 0 |
 | DFD processes | 10 | 10 | 0 | 100.0% | 24 | 0 |
 | Business processes, level 1 | 16 | 16 | 0 | 100.0% | 37 | 0 |
 | Business processes, level 2 | 79 | 15 | 64 | 19.0% | 7 | 0 |
-| Business processes, level 3 | 235 | 25 | 210 | 10.6% | 23 | 0 |
+| Business processes, level 3 | 235 | 26 | 209 | 11.1% | 24 | 0 |
 | Business processes, level 4 | 564 | 66 | 498 | 11.7% | 66 | 0 |
-| **All** | 1096 | 324 | 772 | 29.6% | 470 | 10 |
+| **All** | 1096 | 325 | 771 | 29.7% | 471 | 10 |
 
 A task that names several kinds is counted once per kind, so the "Tasks naming them" column does not add up; the last row shows all tasks in the pack. A process counts when a task names it, or when every process directly below it is covered. A task on a level 1 or level 2 process does not cover the level 3 and 4 rows below it.
 
@@ -23,12 +23,12 @@ A task that names several kinds is counted once per kind, so the "Tasks naming t
 
 | Status | Tasks |
 |---|---|
-| TODO | 410 |
+| TODO | 411 |
 | IN PROGRESS | 8 |
 | AUDIT | 25 |
 | DONE | 10 |
 | ON HOLD | 17 |
-| **All** | 470 |
+| **All** | 471 |
 
 ## Business processes by area
 
@@ -48,7 +48,7 @@ Each cell is processes with a task / processes declared.
 | Onboard and set up Reeve | BP-10 | 1/5 | 0/15 | 0/42 |
 | Build an automation | BP-11 | 1/5 | 9/15 | 26/42 |
 | Check and approve | BP-12 | 2/4 | 10/13 | 28/36 |
-| Run and watch automations | BP-13 | 0/5 | 4/15 | 12/30 |
+| Run and watch automations | BP-13 | 0/5 | 5/15 | 12/30 |
 | Connect apps | BP-14 | 0/5 | 0/14 | 0/28 |
 | Bill and support the owner | BP-15 | 1/4 | 0/12 | 0/24 |
 | Operate the Reeve platform | BP-16 | 1/5 | 0/15 | 0/30 |
@@ -58,15 +58,15 @@ Each cell is processes with a task / processes declared.
 | Increment | Name | Elements in scope | With a task | Without a task | Coverage | Tasks | DONE |
 |---|---|---|---|---|---|---|---|
 | INC-0 | Research spikes | 0 | 0 | 0 | n/a | 1 | 0 |
-| INC-1 | First trustworthy recipe | 124 | 124 | 0 | 100.0% | 161 | 0 |
-| INC-2 | Safe daily view | 245 | 61 | 184 | 24.9% | 117 | 0 |
+| INC-1 | First trustworthy recipe | 124 | 124 | 0 | 100.0% | 162 | 0 |
+| INC-2 | Safe daily view | 245 | 62 | 183 | 25.3% | 118 | 0 |
 | INC-3 | Safe connected reminders | 214 | 83 | 131 | 38.8% | 118 | 0 |
 | INC-4 | Customer requests and orders | 197 | 24 | 173 | 12.2% | 38 | 0 |
 | INC-5 | Money and people drafts | 173 | 12 | 161 | 6.9% | 19 | 0 |
 | INC-6 | Creative drafts and presence | 109 | 19 | 90 | 17.4% | 36 | 0 |
 | INC-7 | Installed apps and offline drafts | 41 | 6 | 35 | 14.6% | 9 | 0 |
 | INC-8 | Reusable recipes and broader tools | 170 | 40 | 130 | 23.5% | 62 | 0 |
-| INC-9 | Public proof | 34 | 7 | 27 | 20.6% | 8 | 0 |
+| INC-9 | Public proof | 34 | 8 | 26 | 23.5% | 9 | 0 |
 
 Scope is read from the increment tables in the [delivery method](../delivery-method.md#increments) and the [increment plan](increments.md). A listed process brings the level 3 and 4 rows below it; a listed feature brings its sequence. Tasks are those naming an element in scope, plus tasks the scope lists itself.
 
@@ -82,13 +82,13 @@ All tasks for this increment: 1, of which DONE: 0.
 
 | Kind | In scope | With a task | Without a task | Coverage | Tasks naming them | Of those DONE |
 |---|---|---|---|---|---|---|
-| Features | 13 | 13 | 0 | 100.0% | 132 | 0 |
+| Features | 13 | 13 | 0 | 100.0% | 133 | 0 |
 | Sequences | 13 | 13 | 0 | 100.0% | 65 | 0 |
 | Business processes, level 2 | 7 | 7 | 0 | 100.0% | 1 | 0 |
 | Business processes, level 3 | 25 | 25 | 0 | 100.0% | 23 | 0 |
 | Business processes, level 4 | 66 | 66 | 0 | 100.0% | 66 | 0 |
 
-All tasks for this increment: 161, of which DONE: 0.
+All tasks for this increment: 162, of which DONE: 0.
 
 ### INC-2: Safe daily view
 
@@ -98,10 +98,10 @@ All tasks for this increment: 161, of which DONE: 0.
 | Sequences | 18 | 18 | 0 | 100.0% | 55 | 0 |
 | Business processes, level 1 | 4 | 4 | 0 | 100.0% | 10 | 0 |
 | Business processes, level 2 | 20 | 3 | 17 | 15.0% | 4 | 0 |
-| Business processes, level 3 | 57 | 6 | 51 | 10.5% | 4 | 0 |
+| Business processes, level 3 | 57 | 7 | 50 | 12.3% | 5 | 0 |
 | Business processes, level 4 | 128 | 12 | 116 | 9.4% | 12 | 0 |
 
-All tasks for this increment: 117, of which DONE: 0.
+All tasks for this increment: 118, of which DONE: 0.
 
 ### INC-3: Safe connected reminders
 
@@ -184,13 +184,13 @@ All tasks for this increment: 62, of which DONE: 0.
 
 | Kind | In scope | With a task | Without a task | Coverage | Tasks naming them | Of those DONE |
 |---|---|---|---|---|---|---|
-| Features | 2 | 2 | 0 | 100.0% | 5 | 0 |
+| Features | 2 | 2 | 0 | 100.0% | 6 | 0 |
 | Sequences | 2 | 2 | 0 | 100.0% | 3 | 0 |
 | Business processes, level 2 | 3 | 0 | 3 | 0.0% | 0 | 0 |
-| Business processes, level 3 | 9 | 1 | 8 | 11.1% | 1 | 0 |
+| Business processes, level 3 | 9 | 2 | 7 | 22.2% | 2 | 0 |
 | Business processes, level 4 | 18 | 2 | 16 | 11.1% | 2 | 0 |
 
-All tasks for this increment: 8, of which DONE: 0.
+All tasks for this increment: 9, of which DONE: 0.
 
 ## Open markers and research questions
 
