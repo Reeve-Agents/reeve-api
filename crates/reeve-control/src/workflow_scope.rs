@@ -57,7 +57,7 @@ use reeve_receipts::{
     append_checked, canonical_json, sha256_hex, verify, Body, Entry, GuardError, Ledger,
     OperationBody, OperationEvent, PiiScanner, Store,
 };
-use reeve_verify::{verify_version_audit, Lang, VersionAuditError};
+use reeve_verify::{decisions_for, verify_version_audit, Lang, OwnerDecision, VersionAuditError};
 use reeve_workflow::graph::{Graph, GraphError};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -258,6 +258,10 @@ pub enum Violation {
     EditedWorkflow,
     /// No passing audit receipt is on record for this version and suite.
     NotAudited,
+    /// The owner's latest answer for this version is not a yes: declined, a change was asked for,
+    /// or the 24 hours to answer ran out and the deadline declined it (BR-027). Calls stay shut
+    /// until the owner approves this version again.
+    Revoked,
     ExtraStep(String),
     OtherChannel(String),
     ExtraRecipient(String),
@@ -272,6 +276,7 @@ impl Violation {
             Violation::NotApproved => "not_approved",
             Violation::EditedWorkflow => "edited",
             Violation::NotAudited => "not_audited",
+            Violation::Revoked => "revoked",
             Violation::ExtraStep(_) => "step",
             Violation::OtherChannel(_) => "channel",
             Violation::ExtraRecipient(_) => "recipient",
@@ -617,6 +622,11 @@ impl ScopeBook {
                 if !approval_state_in(&entries, &scope.hash()) {
                     found.insert(Violation::NotApproved);
                 }
+                if let Some((_, decision)) = decisions_for(&entries, &plan.version_hash).last() {
+                    if *decision != OwnerDecision::Approved {
+                        found.insert(Violation::Revoked);
+                    }
+                }
                 match verify_version_audit(&entries, &plan.version_hash, expected_suite_version) {
                     Ok(_) => {}
                     Err(VersionAuditError::BrokenLedger) => {
@@ -860,6 +870,13 @@ fn phrases(violations: &[Violation], lang: Lang) -> Vec<String> {
             "no approval is on record for it".to_string()
         } else {
             "belum ada persetujuan yang tercatat".to_string()
+        });
+    }
+    if violations.contains(&Violation::Revoked) {
+        out.push(if en {
+            "you declined it, or the 24 hours to answer ran out".to_string()
+        } else {
+            "Anda menolaknya, atau batas 24 jam untuk menjawab sudah lewat".to_string()
         });
     }
     if violations.contains(&Violation::EditedWorkflow) {

@@ -187,7 +187,7 @@ The ranked connector catalogue and the worked website case are in [connectors](.
 | Processes served | BP-1.2 Handle what comes in, BP-13.1 Start a run, BP-3.1 Take and confirm orders |
 | Business rules | BR-011, BR-022 |
 | Sequence | SEQ-CN-12: An outside event arrives, is verified, deduplicated and recorded, and the waiting automation starts a run. |
-| Today | Partial. Payment events are verified in `reeve-payments`, and chat replies are read by the broker. A general gateway for forms and shop events is not built. |
+| Today | Partial. Payment events are verified in `reeve-payments`, and chat replies are read by the broker. A mock gate for forms and shop events is built in `crates/reeve-control/src/inbound_gate.rs` (T-CN-925): signed events, one acceptance per id, bounded rate, text kept as quoted data. Real connectors and a live webhook endpoint are planned and wait for Hans. |
 
 ## F-CN-13 Files and storage (drive, cloud folders)
 

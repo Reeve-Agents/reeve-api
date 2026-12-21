@@ -7,6 +7,8 @@
 //! Each test name starts with `br_031` so the business-rule check can tie it to BR-031.
 
 use reeve_connectors::{approved_tools, pin_tools};
+use reeve_control::approval_hold::ApprovalHolds;
+use reeve_control::approval_settlement::Settlements;
 use reeve_control::clarify::explain_label;
 use reeve_control::dispatch::{
     dispatch_due_in_scope, Behavior, Connector, DispatchReport, Held, MockConnector, Outgoing,
@@ -29,7 +31,8 @@ use reeve_verify::ledger_bridge::{append_audit, AuditResult};
 use reeve_verify::plant::sample_recipe;
 use reeve_verify::validator::Facts;
 use reeve_verify::{
-    Attachments, Bundle, Draft, Frozen, Gate, Lang, SimulationSummary, TestEntry, TestSummary,
+    Attachments, Bundle, Draft, Frozen, Gate, Lang, OwnerDecision, SimulationSummary, TestEntry,
+    TestSummary,
 };
 use reeve_workflow::copy::contains_jargon;
 use serde_json::json;
@@ -1315,4 +1318,163 @@ fn br_031_unaudited_and_suite_bumped_versions_are_refused_in_scope() {
     )
     .expect("sweep runs");
     assert_eq!(ok.dispatched.len(), 1);
+}
+
+// --- T-CT-921: the owner's answer on the version itself, and the 24 hours (BR-027) ---
+
+const T: u64 = 1_800_000_000;
+const DAY: u64 = 86_400;
+
+/// Hold the version at `T`, then run `settle` on the holds. Returns the ledger afterwards.
+fn with_holds(l: TestLedger, settle: impl FnOnce(&Settlements<FlagStore>)) -> TestLedger {
+    let svc = Settlements::open(ApprovalHolds::in_memory(), l).expect("ledger opens");
+    svc.hold("reminders", VERSION, T).expect("held");
+    settle(&svc);
+    svc.into_parts().expect("parts").1
+}
+
+/// One sweep after `settle`, with a scope the owner approved: (connector calls, held, receipts).
+fn sweep_after(
+    settle: impl FnOnce(&Settlements<FlagStore>),
+) -> (usize, DispatchReport, usize, TestLedger) {
+    let (l, _) = checked_ledger();
+    let mut l = with_holds(l, settle);
+    let mut book = approved_book(&mut l);
+    let mut ob = Outbox::new();
+    stage(&mut ob, &mut l, "t-01");
+    let mut c = MockConnector::new();
+    let r = sweep(&mut ob, &mut l, &mut book, &mut c);
+    let receipts = refusal_receipts(&l);
+    (c.calls().len(), r, receipts, l)
+}
+
+#[test]
+fn br_031_a_version_still_waiting_for_its_answer_is_not_blocked_by_the_hold_itself() {
+    // Inside the 24 hours the version has no decision yet. The scope approval decides.
+    let (calls, r, receipts, _) = sweep_after(|_| {});
+    assert_eq!(calls, 1, "{:?}", r.held);
+    assert_eq!(receipts, 0);
+}
+
+#[test]
+fn br_031_a_version_approved_in_time_still_runs() {
+    let (calls, r, receipts, _) = sweep_after(|svc| {
+        svc.answer(
+            &scanner(),
+            VERSION,
+            "cred-fake-1",
+            T + DAY - 1,
+            OwnerDecision::Approved,
+        )
+        .expect("answered in time");
+    });
+    assert_eq!(calls, 1, "{:?}", r.held);
+    assert_eq!(receipts, 0);
+}
+
+#[test]
+fn br_031_an_expired_24_hour_hold_blocks_every_call() {
+    let (calls, r, receipts, l) = sweep_after(|svc| {
+        let expired = svc.expire(&scanner(), Some(T + DAY)).expect("sweep runs");
+        assert_eq!(expired, vec![VERSION.to_string()]);
+    });
+    assert_eq!(calls, 0, "no call after the 24 hours ran out");
+    assert_eq!(r.dispatched.len(), 0);
+    let (_, why) = r.held.first().expect("held");
+    let Held::OutsideWorkflow(refusal) = why else {
+        panic!("not held outside the workflow: {why:?}");
+    };
+    assert_eq!(refusal.violations, vec![Violation::Revoked]);
+    assert_eq!(receipts, 1);
+    assert_cards_ok(refusal);
+    // A second sweep keeps it held and writes no second receipt.
+    let mut l = l;
+    let mut book = approved_book(&mut l);
+    let mut ob = Outbox::new();
+    stage(&mut ob, &mut l, "t-01");
+    let mut c = MockConnector::new();
+    sweep(&mut ob, &mut l, &mut book, &mut c);
+    sweep(&mut ob, &mut l, &mut book, &mut c);
+    assert_eq!(c.calls().len(), 0);
+    assert!(verify(&l.store().stored).is_ok());
+}
+
+#[test]
+fn br_031_a_late_yes_after_the_24_hours_is_refused_and_calls_stay_shut() {
+    let (calls, r, receipts, _) = sweep_after(|svc| {
+        svc.expire(&scanner(), Some(T + DAY)).expect("sweep runs");
+        let late = svc.answer(
+            &scanner(),
+            VERSION,
+            "cred-fake-1",
+            T + DAY + 1,
+            OwnerDecision::Approved,
+        );
+        assert!(late.is_err(), "a late yes is refused");
+    });
+    assert_eq!(calls, 0, "{:?}", r.held);
+    assert_eq!(receipts, 1);
+}
+
+#[test]
+fn br_031_a_declined_or_change_requested_version_blocks_every_call() {
+    for decision in [OwnerDecision::Declined, OwnerDecision::ChangeRequested] {
+        let (calls, r, receipts, _) = sweep_after(|svc| {
+            svc.answer(&scanner(), VERSION, "cred-fake-1", T + 60, decision)
+                .expect("answered in time");
+        });
+        assert_eq!(calls, 0, "{decision:?}: {:?}", r.held);
+        assert!(
+            matches!(&r.held[0].1, Held::OutsideWorkflow(f) if f.violations == vec![Violation::Revoked]),
+            "{decision:?}"
+        );
+        assert_eq!(receipts, 1, "{decision:?}");
+    }
+}
+
+#[test]
+fn br_031_the_pause_blocks_calls_even_when_scope_and_answer_are_good() {
+    let (l, _) = checked_ledger();
+    let mut l = with_holds(l, |svc| {
+        svc.answer(
+            &scanner(),
+            VERSION,
+            "cred-fake-1",
+            T + 60,
+            OwnerDecision::Approved,
+        )
+        .expect("answered in time");
+    });
+    let mut book = approved_book(&mut l);
+    let mut ob = Outbox::new();
+    stage(&mut ob, &mut l, "t-01");
+    pause(&mut l, &scanner(), Some(DUE), Role::Owner).expect("the owner pauses");
+    let mut c = MockConnector::new();
+    let r = sweep(&mut ob, &mut l, &mut book, &mut c);
+    assert_eq!(c.calls().len(), 0);
+    assert!(r.dispatched.is_empty());
+    assert_eq!(refusal_receipts(&l), 0, "the pause is not a scope refusal");
+}
+
+#[test]
+fn br_031_the_expired_hold_card_names_no_hash_and_no_jargon_in_either_language() {
+    let (_, r, _, _) = sweep_after(|svc| {
+        svc.expire(&scanner(), Some(T + DAY)).expect("sweep runs");
+    });
+    let Held::OutsideWorkflow(refusal) = &r.held[0].1 else {
+        panic!("held outside the workflow");
+    };
+    // The card text covers the revoked case in both languages.
+    assert_cards_ok(refusal);
+    for lang in [Lang::English, Lang::Indonesian] {
+        let t = refusal.card.as_ref().unwrap().for_lang(lang);
+        let all = format!("{t:?}");
+        assert!(
+            all.contains(match lang {
+                Lang::English => "24 hours",
+                Lang::Indonesian => "24 jam",
+            }),
+            "{lang:?}: {all}"
+        );
+    }
 }
