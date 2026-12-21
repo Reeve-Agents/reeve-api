@@ -131,13 +131,14 @@ impl GoalDraft {
         for class in [
             ActionClass::OutboundMessage,
             ActionClass::MoneyChange,
+            ActionClass::AlwaysAsk,
             ActionClass::Deletion,
         ] {
             if !self.limits.steps.iter().any(|s| s.class == class) {
                 continue;
             }
             always_ask.push(ask_line(class, locale).to_string());
-            if class.max_level() == Level::Ask {
+            if class.max_level() <= Level::AskIfUnusual {
                 never_alone.push(never_line(class, locale).to_string());
             }
         }
@@ -294,6 +295,7 @@ fn class_code(class: ActionClass) -> &'static str {
     match class {
         ActionClass::OutboundMessage => "message",
         ActionClass::MoneyChange => "money",
+        ActionClass::AlwaysAsk => "always_ask",
         ActionClass::Deletion => "deletion",
         ActionClass::Other => "other",
     }
@@ -333,6 +335,9 @@ pub(crate) fn ask_line(class: ActionClass, locale: Locale) -> &'static str {
             "Messages to people: Reeve asks you before each one goes out"
         }
         (ActionClass::MoneyChange, Locale::En) => "Anything about money: Reeve asks you every time",
+        (ActionClass::AlwaysAsk, Locale::En) => {
+            "Refunds, late fees and approving someone: Reeve asks you every time"
+        }
         (ActionClass::Deletion, Locale::En) => "Removing anything: Reeve asks you every time",
         (_, Locale::En) => "Every step: Reeve asks you first",
         (ActionClass::OutboundMessage, Locale::Id) => {
@@ -340,6 +345,9 @@ pub(crate) fn ask_line(class: ActionClass, locale: Locale) -> &'static str {
         }
         (ActionClass::MoneyChange, Locale::Id) => {
             "Apa pun soal uang: Reeve bertanya kepada Anda setiap kali"
+        }
+        (ActionClass::AlwaysAsk, Locale::Id) => {
+            "Pengembalian dana, denda, dan menyetujui seseorang: Reeve bertanya kepada Anda setiap kali"
         }
         (ActionClass::Deletion, Locale::Id) => {
             "Menghapus apa pun: Reeve bertanya kepada Anda setiap kali"
@@ -351,12 +359,18 @@ pub(crate) fn ask_line(class: ActionClass, locale: Locale) -> &'static str {
 pub(crate) fn never_line(class: ActionClass, locale: Locale) -> &'static str {
     match (class, locale) {
         (ActionClass::MoneyChange, Locale::En) => {
-            "Reeve never changes money, fees or prices on its own"
+            "Reeve never makes an unusual money change on its own"
+        }
+        (ActionClass::AlwaysAsk, Locale::En) => {
+            "Reeve never refunds, charges a fee or approves someone on its own"
         }
         (ActionClass::Deletion, Locale::En) => "Reeve never removes anything on its own",
         (_, Locale::En) => "Reeve never acts on its own here",
         (ActionClass::MoneyChange, Locale::Id) => {
-            "Reeve tidak pernah mengubah uang, biaya, atau harga tanpa Anda"
+            "Reeve tidak pernah membuat perubahan uang yang tidak biasa tanpa Anda"
+        }
+        (ActionClass::AlwaysAsk, Locale::Id) => {
+            "Reeve tidak pernah mengembalikan dana, menarik denda, atau menyetujui seseorang tanpa Anda"
         }
         (ActionClass::Deletion, Locale::Id) => "Reeve tidak pernah menghapus apa pun tanpa Anda",
         (_, Locale::Id) => "Reeve tidak pernah bertindak sendiri di sini",
@@ -495,7 +509,7 @@ mod tests {
         assert_eq!(s.may_do.len(), 4);
         assert_eq!(s.always_ask.len(), 3);
         assert!(s.always_ask[0].starts_with("Messages"));
-        assert!(s.always_ask[1].contains("money"));
+        assert!(s.always_ask[1].contains("Refunds"));
         assert!(s.always_ask[2].contains("Removing"));
         assert_eq!(s.never_alone.len(), 2);
         assert!(s.wish_note.is_none());

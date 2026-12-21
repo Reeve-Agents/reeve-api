@@ -22,7 +22,7 @@ Examples are invented. Decision messages follow the P2 format in [principles](..
 - **Data touched:** D5 and D4.
 - **Failure cases:** unknown action class (starts at ask), count corrupted (class drops to ask).
 - **Decision messages:** "Reminders went out clean 20 times. Let Reeve send them without asking?" Options: yes with a daily digest, yes fully automatic, keep asking, explain first. Recommend digest; default keep asking; undo: drop one level at any time.
-- **Today:** built (`packages/crew/src/ladder.ts:8`, `:41`); clean-run threshold: 20 clean runs for reminders and other messages, 50 for money actions (Hans, 2026-12-20), kept as a setting (T-CT-004). Rust side (mock only): clean runs are counted from receipts in `crates/reeve-control/src/autonomy.rs`, 20 for messages and 50 for money, restarted by an edit, override, complaint or undo, and a move up needs the owner's passkey approval (T-CT-920). Sequence SEQ-CT-02.
+- **Today:** built (`packages/crew/src/ladder.ts:8`, `:41`); clean-run threshold: 20 clean runs for reminders and other messages, 50 for money actions (Hans, 2026-12-20), kept as a setting (T-CT-004). Rust side (mock only): clean runs are counted from receipts in `crates/reeve-control/src/autonomy.rs`, 20 for messages and 50 for money, restarted by an edit, override, complaint or undo, and a move up needs the owner's passkey approval (T-CT-920). Money ceiling (Hans, 2026-12-21, KEP-21): routine money rises at most to "ask if unusual" after 50 clean runs; refunds, late fees and approving someone never rise above "ask" (`ActionClass::AlwaysAsk`). Sequence SEQ-CT-02.
 
 ## F-CT-03 Outbox with an undo window
 
