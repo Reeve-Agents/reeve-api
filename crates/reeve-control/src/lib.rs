@@ -11,6 +11,7 @@ pub mod clarify;
 pub mod clock_sim;
 pub mod confirm;
 pub mod connector_consent;
+pub mod connector_health;
 pub mod cost_card;
 pub mod crew;
 pub mod daily_view;

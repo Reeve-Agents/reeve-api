@@ -25,6 +25,7 @@
 //! Library only: no clock of its own (time comes in as Unix seconds), no model calls.
 
 use crate::connector_consent::{check_connector_call, ConnectorBlock};
+use crate::connector_health::{check_ledger_health, HealthBlock};
 use crate::global_pause::{check_call_start, PauseBlock};
 use crate::limits::Level;
 use crate::outbox::{
@@ -110,6 +111,14 @@ pub enum Held {
     ConnectorSuspectBlocked,
     /// The connector consent state cannot be verified, so nothing starts (fail closed, T-CN-921).
     ConnectorUnreadable,
+    /// The connector health is unknown or unverified (T-CN-924). Nothing was sent.
+    ConnectorHealthUnknown,
+    /// The connector sign-in expired (T-CN-924). Nothing was sent.
+    ConnectorExpired,
+    /// The connector failed its health check (T-CN-924). Nothing was sent.
+    ConnectorUnhealthy,
+    /// The connector hit its per-minute rate limit (T-CN-924). Remaining sends wait.
+    ConnectorRateLimited,
     /// The message goes beyond the approved workflow (T-CT-014, BR-031). Nothing was sent. The
     /// refusal holds the receipt state and the owner's decision card.
     OutsideWorkflow(Box<ScopeRefusal>),
@@ -133,6 +142,13 @@ impl Held {
             Held::ConnectorRevoked => ConnectorBlock::Revoked.owner_message(lang),
             Held::ConnectorSuspectBlocked => ConnectorBlock::SuspectBlocked.owner_message(lang),
             Held::ConnectorUnreadable => ConnectorBlock::Unreadable.owner_message(lang),
+            Held::ConnectorHealthUnknown => HealthBlock::Unknown.owner_message(lang),
+            Held::ConnectorExpired => HealthBlock::Expired.owner_message(lang),
+            Held::ConnectorUnhealthy => HealthBlock::Unhealthy.owner_message(lang),
+            Held::ConnectorRateLimited => HealthBlock::RateLimited {
+                retry_after_secs: 0,
+            }
+            .owner_message(lang),
             Held::PauseUnreadable | Held::LedgerUntrusted | Held::Receipt(_) => {
                 if en {
                     "Reeve could not verify the saved record, so nothing was sent."
@@ -279,6 +295,22 @@ fn sweep<S: Store, C: Connector>(
                 ConnectorBlock::NotGranted | ConnectorBlock::Revoked => Held::ConnectorRevoked,
                 ConnectorBlock::SuspectBlocked => Held::ConnectorSuspectBlocked,
                 ConnectorBlock::Unreadable => Held::ConnectorUnreadable,
+            };
+            report.held.push((item.key.clone(), why));
+            continue;
+        }
+        // T-CN-924: an unhealthy, expired, rate-limited, or unknown connector holds sends.
+        if let Err(block) =
+            check_ledger_health(ledger, now, connector.channel(), &item.parts.workflow_id)
+        {
+            let why = match block {
+                HealthBlock::Unknown => Held::ConnectorHealthUnknown,
+                HealthBlock::Expired => Held::ConnectorExpired,
+                HealthBlock::Revoked => Held::ConnectorRevoked,
+                HealthBlock::SuspectBlocked => Held::ConnectorSuspectBlocked,
+                HealthBlock::Unhealthy | HealthBlock::ClockUnavailable => Held::ConnectorUnhealthy,
+                HealthBlock::RateLimited { .. } => Held::ConnectorRateLimited,
+                HealthBlock::Unreadable => Held::ConnectorUnreadable,
             };
             report.held.push((item.key.clone(), why));
             continue;

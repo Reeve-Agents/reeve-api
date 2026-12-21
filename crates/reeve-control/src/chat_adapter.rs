@@ -13,10 +13,12 @@
 //! - approved template for official WhatsApp Cloud API (KEP-20);
 //! - active consent (revoked or missing consent refuses to send).
 
+use crate::connector_health::{ConnectorHealthMonitor, HealthBlock};
 use crate::dispatch::{Connector, Outgoing, SendFailure};
 use reeve_connectors::consent_store::FakePermissionStore;
 use reeve_connectors::mock_build::looks_secret;
 use reeve_connectors::CredentialRef;
+use reeve_receipts::{Ledger, PiiScanner, Store};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::fmt;
@@ -92,6 +94,7 @@ pub enum AdapterError {
     UnapprovedTemplate(String),
     ConsentInactive,
     SuspectBlocked,
+    HealthBlocked(HealthBlock),
     InvalidConfig(&'static str),
     UnsafeInput(&'static str),
 }
@@ -106,6 +109,7 @@ impl AdapterError {
             AdapterError::UnapprovedTemplate(_) => "unapproved_template",
             AdapterError::ConsentInactive => "consent_inactive",
             AdapterError::SuspectBlocked => "suspect_blocked",
+            AdapterError::HealthBlocked(block) => block.code(),
             AdapterError::InvalidConfig(_) => "invalid_config",
             AdapterError::UnsafeInput(_) => "unsafe_input",
         }
@@ -124,6 +128,7 @@ impl fmt::Display for AdapterError {
             AdapterError::UnapprovedTemplate(t) => write!(f, "unapproved template: {t}"),
             AdapterError::ConsentInactive => write!(f, "connector consent is not active"),
             AdapterError::SuspectBlocked => write!(f, "connector is blocked as suspect"),
+            AdapterError::HealthBlocked(block) => write!(f, "{block}"),
             AdapterError::InvalidConfig(why) => write!(f, "invalid adapter config: {why}"),
             AdapterError::UnsafeInput(why) => write!(f, "unsafe adapter input: {why}"),
         }
@@ -144,6 +149,8 @@ pub struct ChatAdapter {
     supported_actions: BTreeSet<String>,
     consent_active: bool,
     suspect_blocked: bool,
+    health_required: bool,
+    health_state: Option<Result<(), HealthBlock>>,
     deliveries: Vec<MockDelivery>,
     rejections: Vec<AdapterError>,
 }
@@ -265,6 +272,8 @@ impl ChatAdapter {
             supported_actions: actions,
             consent_active: true,
             suspect_blocked: false,
+            health_required: false,
+            health_state: None,
             deliveries: Vec::new(),
             rejections: Vec::new(),
         })
@@ -281,6 +290,47 @@ impl ChatAdapter {
         self.suspect_blocked = store.is_suspect_blocked(&self.connector_id);
         self.consent_active =
             !self.suspect_blocked && store.has_active_action(&self.connector_id, action_id);
+    }
+
+    /// Require explicit health verification before any send. Until [`Self::sync_health`] confirms a
+    /// healthy or expiring-soon connection, every send fails closed with [`HealthBlock::Unknown`].
+    pub fn require_health(&mut self) {
+        self.health_required = true;
+    }
+
+    /// Synchronise this adapter's health gate from [`ConnectorHealthMonitor`],
+    /// [`FakePermissionStore`], and the verified ledger (`T-CN-924`).
+    pub fn sync_health<S: Store>(
+        &mut self,
+        monitor: &mut ConnectorHealthMonitor,
+        store: &FakePermissionStore,
+        ledger: &Ledger<S>,
+        now: Option<u64>,
+        workflow_id: &str,
+    ) -> Result<(), HealthBlock> {
+        self.health_required = true;
+        let check = monitor.check_send(store, ledger, now, &self.connector_id, workflow_id);
+        self.health_state = Some(check);
+        check
+    }
+
+    /// Send through this adapter while enforcing live health, consent, and per-minute rate limits.
+    #[allow(clippy::too_many_arguments)]
+    pub fn send_checked<S: Store>(
+        &mut self,
+        monitor: &mut ConnectorHealthMonitor,
+        store: &FakePermissionStore,
+        ledger: &mut Ledger<S>,
+        scanner: &PiiScanner,
+        now: Option<u64>,
+        workflow_id: &str,
+        msg: &Outgoing<'_>,
+    ) -> Result<MockDelivery, AdapterError> {
+        self.health_required = true;
+        let check =
+            monitor.acquire_rate_slot(store, ledger, scanner, now, &self.connector_id, workflow_id);
+        self.health_state = Some(check);
+        self.send_on_channel(self.kind.channel(), msg)
     }
 
     pub fn deliveries(&self) -> &[MockDelivery] {
@@ -315,6 +365,13 @@ impl ChatAdapter {
         }
         if !self.consent_active {
             return Err(AdapterError::ConsentInactive);
+        }
+        if self.health_required {
+            match self.health_state {
+                Some(Ok(())) => {}
+                Some(Err(block)) => return Err(AdapterError::HealthBlocked(block)),
+                None => return Err(AdapterError::HealthBlocked(HealthBlock::Unknown)),
+            }
         }
         let adapter_channel = self.kind.channel();
         if requested_channel != adapter_channel || self.approved_channel != adapter_channel {
