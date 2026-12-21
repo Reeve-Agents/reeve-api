@@ -520,3 +520,86 @@ fn an_approval_without_a_settlement_receipt_cannot_activate_a_hold() {
     assert!(!holds.may_run(&chain, V1, Some(T + 1)));
     std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
 }
+
+#[test]
+fn may_run_audited_rejects_unaudited_or_mutated_workflow_versions() {
+    use reeve_connectors::{approved_tools, pin_tools};
+    use reeve_verify::plant::{sample_fixture, sample_recipe};
+    use reeve_verify::{
+        audit_version, Attachments, Bundle, CheckSet, Draft, Frozen, SimulationSummary, TestEntry,
+        TestSummary,
+    };
+
+    let bundle = Bundle {
+        recipe: serde_json::to_value(sample_recipe()).unwrap(),
+        code: "fn remind(items) { /* synthetic */ }".into(),
+        tests: vec![TestEntry {
+            id: "t-a".into(),
+            rule: "Remind from 3 days late".into(),
+            input: serde_json::json!({"days_late": 4, "paid": false}),
+            expect: serde_json::json!({"sent": 1}),
+        }],
+        tools: pin_tools(&approved_tools()).unwrap(),
+    };
+    let mut draft = Draft::new(bundle);
+    let h = draft.bundle_hash().unwrap();
+    draft.attach(Attachments::new(
+        &h,
+        TestSummary {
+            total: 1,
+            passed: 1,
+            failed: 0,
+        },
+        SimulationSummary {
+            runs: 5,
+            passed: 5,
+            failed: 0,
+            note: "5 invented records".into(),
+        },
+        "2026-12-21T08:00:00.000Z",
+    ));
+    let frozen = Frozen::freeze(&draft).unwrap();
+    let stored = frozen.to_json();
+
+    let mut l = ledger();
+    let s = scanner();
+    let mut holds = ApprovalHolds::in_memory();
+    holds
+        .hold("rent-reminders", frozen.hash(), Some(T))
+        .unwrap();
+    settle(
+        &mut holds,
+        &mut l,
+        &s,
+        frozen.hash(),
+        Some(T + 1),
+        OwnerDecision::Approved,
+    )
+    .unwrap();
+
+    // Approved without audit receipt: may_run_audited refuses.
+    assert!(holds.may_run(&l, frozen.hash(), Some(T + 2)));
+    assert!(!holds.may_run_audited(&l, &stored, frozen.hash(), "suite-v1", Some(T + 2)));
+
+    // Write passing bound audit receipt: now allowed.
+    let suite = CheckSet::recorded(
+        &sample_recipe(),
+        vec![("the reminder run".into(), sample_fixture())],
+    );
+    audit_version(
+        &mut l,
+        &s,
+        &frozen,
+        &suite,
+        "suite-v1",
+        "2026-12-21T08:01:00Z",
+        "r1",
+    )
+    .unwrap();
+    assert!(holds.may_run_audited(&l, &stored, frozen.hash(), "suite-v1", Some(T + 2)));
+
+    // Different suite version or 1-byte mutation in stored version: refused.
+    assert!(!holds.may_run_audited(&l, &stored, frozen.hash(), "suite-v2", Some(T + 2)));
+    let tampered = stored.replacen("synthetic", "synthetid", 1);
+    assert!(!holds.may_run_audited(&l, &tampered, frozen.hash(), "suite-v1", Some(T + 2)));
+}

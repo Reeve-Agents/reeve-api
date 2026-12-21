@@ -26,6 +26,7 @@ fn body(n: usize) -> Body {
             position: None,
             planted: None,
             caught: None,
+            suite_version: None,
         },
         1 if n >= 10 => Body::Decision(DecisionBody {
             at: at(n),

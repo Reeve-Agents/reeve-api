@@ -38,6 +38,8 @@ pub struct AuditResult<'a> {
     /// The raw count: mistakes planted, then mistakes caught. Saved next to the score so a reader
     /// never has to work it back from the score. `None` writes a receipt without counts.
     pub counts: Option<(u32, u32)>,
+    /// Audit suite version bound to this check. `None` omits the field for older callers.
+    pub suite_version: Option<&'a str>,
 }
 
 /// What the owner decided.
@@ -108,6 +110,9 @@ pub fn audit_body(r: &AuditResult<'_>) -> Result<Body, BridgeError> {
     if matches!(r.counts, Some((planted, caught)) if caught > planted) {
         return Err(BridgeError::Invalid("caught is more than planted"));
     }
+    if matches!(r.suite_version, Some(s) if s.trim().is_empty()) {
+        return Err(BridgeError::Invalid("suite version is empty"));
+    }
     Ok(Body::Receipt {
         at: r.at.to_string(),
         receipt_hash: r.version_hash.to_string(),
@@ -117,6 +122,7 @@ pub fn audit_body(r: &AuditResult<'_>) -> Result<Body, BridgeError> {
         position: Some(AUDITOR_POSITION.to_string()),
         planted: r.counts.map(|(p, _)| i64::from(p)),
         caught: r.counts.map(|(_, c)| i64::from(c)),
+        suite_version: r.suite_version.map(|s| s.trim().to_string()),
     })
 }
 
@@ -211,6 +217,14 @@ pub fn audit_counts_of(entry: &Entry) -> Option<(u32, u32)> {
     let planted = u32::try_from(f.get("planted")?.as_i64()?).ok()?;
     let caught = u32::try_from(f.get("caught")?.as_i64()?).ok()?;
     (caught <= planted).then_some((planted, caught))
+}
+
+/// The audit suite version saved in an audit receipt. `None` for non-audit receipts or receipts
+/// without a non-empty `suite_version`.
+pub fn audit_suite_of(entry: &Entry) -> Option<&str> {
+    audit_of(entry)?;
+    let suite = entry.fields().get("suite_version")?.as_str()?.trim();
+    (!suite.is_empty()).then_some(suite)
 }
 
 /// The decisions in a chain for one version, oldest first, with their `seq`.

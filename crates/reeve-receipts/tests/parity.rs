@@ -94,6 +94,7 @@ fn bodies() -> Vec<Body> {
             position: None,
             planted: None,
             caught: None,
+            suite_version: None,
         },
         Body::Approval {
             settlement_key: None,

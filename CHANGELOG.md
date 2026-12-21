@@ -8,6 +8,7 @@ All notable changes to reeve-api. Format: [Keep a Changelog](https://keepachange
 ## [Unreleased]
 
 ### Security
+- Bind workflow version audits to the exact content-addressed bundle hash and `suite_version` receipt field (`T-VF-900`, `BP-8.3`, `BR-031`), failing closed on any 1-byte version change, missing or mismatched `suite_version`, missing/failed audit result, tampered ledger, or missing owner approval. Added `reeve_verify::version_audit`, `Request::activate_verified`, `ApprovalHolds::may_run_audited`, and `run_start::verify_audited_version`. Older receipts without `suite_version` hash identically.
 - Expire unanswered holds through the settlement ledger at 24 hours, with restart recovery (T-CT-902). Single-process coordination only.
 - Route owner answers through the settlement service and require a matching settlement receipt before a held version can run (T-CT-804). Legacy unkeyed approvals require a new owner review.
 - Documented the missing host-side WASI audit and capability-use receipts (T-RD-056); untrusted execution stays disabled.

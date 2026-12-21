@@ -74,6 +74,7 @@ pub mod score;
 pub mod test_run;
 pub mod validator;
 pub mod verdict_copy;
+pub mod version_audit;
 
 pub use attachments::{AttachmentError, Attachments, SimulationSummary, TestSummary, MAX_NOTE};
 pub use audit_report::{complete, Completed, RunInfo};
@@ -88,9 +89,9 @@ pub use gate::{
 };
 pub use intake::{receive, IntakeError, Received, REFUSED_BUNDLE_MISMATCH};
 pub use ledger_bridge::{
-    append_audit, append_decision, audit_body, audit_counts_of, audit_of, decision_body,
-    decision_of, decisions_for, AuditResult, BridgeError, DecisionRecord, OwnerDecision,
-    AUDITOR_POSITION,
+    append_audit, append_decision, audit_body, audit_counts_of, audit_of, audit_suite_of,
+    decision_body, decision_of, decisions_for, AuditResult, BridgeError, DecisionRecord,
+    OwnerDecision, AUDITOR_POSITION,
 };
 pub use plant::{
     defects, equivalent_defects, plant, run, Class, Defect, Planted, Recipe, Tracker, Verdict,
@@ -120,3 +121,8 @@ pub use test_run::{
     RunError, Synthetic, TestRun, SYNTHETIC_IDS,
 };
 pub use verdict_copy::{jargon_in, owner_lines, risk_from_raw, AuditSummary, Lang, Risk};
+pub use version_audit::{
+    audit_stored_version, audit_version, verify_activation, verify_bundle_audit,
+    verify_owner_approval, verify_stored_version_audit, verify_version_audit, workflow_hash,
+    AuditOutcome, BoundAudit, VersionAuditError,
+};
