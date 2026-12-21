@@ -132,8 +132,8 @@ fn only_levels_that_run_by_themselves_reach_the_countdown() {
 }
 
 #[test]
-fn money_and_deletion_never_run_by_themselves() {
-    for class in [ActionClass::MoneyChange, ActionClass::Deletion] {
+fn hard_ask_steps_and_deletion_never_run_by_themselves() {
+    for class in [ActionClass::AlwaysAsk, ActionClass::Deletion] {
         for level in [
             Level::Ask,
             Level::AskIfUnusual,
@@ -148,6 +148,19 @@ fn money_and_deletion_never_run_by_themselves() {
             );
         }
     }
+}
+
+#[test]
+fn routine_money_stops_at_ask_if_unusual_and_asks_for_anything_unusual() {
+    let c = ActionClass::MoneyChange;
+    assert_eq!(effective_level(c, Level::Ask), Level::Ask);
+    for level in [Level::AskIfUnusual, Level::DoAndReport, Level::Do] {
+        assert_eq!(effective_level(c, level), Level::AskIfUnusual, "{level:?}");
+        // A routine amount goes through by itself; anything different asks (KEP-21).
+        assert_eq!(route(c, level, false), Route::Countdown, "{level:?}");
+        assert_eq!(route(c, level, true), Route::AskOwner, "{level:?}");
+    }
+    assert_eq!(route(c, Level::Ask, false), Route::AskOwner);
 }
 
 // ---- ask: no countdown ----
@@ -298,10 +311,24 @@ fn ask_if_unusual_asks_only_for_an_unusual_case() {
 }
 
 #[test]
-fn money_changes_ask_even_when_the_policy_says_do() {
+fn hard_ask_steps_ask_even_when_the_policy_says_do() {
     let mut w = world();
-    let r = submit(ActionClass::MoneyChange, Level::Do, false, Lang::English);
+    let r = submit(ActionClass::AlwaysAsk, Level::Do, false, Lang::English);
     assert!(matches!(w.submit(&r, NOW).unwrap(), Submitted::Asked(_)));
+    assert!(w.outbox.items().is_empty());
+}
+
+#[test]
+fn money_is_cut_to_ask_if_unusual_even_when_the_policy_says_do() {
+    let mut w = world();
+    let routine = submit(ActionClass::MoneyChange, Level::Do, false, Lang::English);
+    assert!(matches!(
+        w.submit(&routine, NOW).unwrap(),
+        Submitted::Countdown(Queued::New(_))
+    ));
+    let mut w = world();
+    let odd = submit(ActionClass::MoneyChange, Level::Do, true, Lang::English);
+    assert!(matches!(w.submit(&odd, NOW).unwrap(), Submitted::Asked(_)));
     assert!(w.outbox.items().is_empty());
 }
 
@@ -471,8 +498,9 @@ fn the_outbox_itself_refuses_ask_and_levels_above_the_class_maximum() {
     let cases = [
         (ActionClass::OutboundMessage, Level::Ask),
         (ActionClass::MoneyChange, Level::Do),
+        (ActionClass::MoneyChange, Level::DoAndReport),
         (ActionClass::Deletion, Level::DoAndReport),
-        (ActionClass::MoneyChange, Level::AskIfUnusual),
+        (ActionClass::AlwaysAsk, Level::AskIfUnusual),
     ];
     for (class, level) in cases {
         let r = StageRequest {
@@ -518,8 +546,17 @@ fn planted_ask_bypass_is_caught() {
 
 #[test]
 fn planted_level_above_the_class_maximum_is_caught() {
-    for level in [Level::AskIfUnusual, Level::DoAndReport, Level::Do] {
+    for level in [Level::DoAndReport, Level::Do] {
         let bad = item(ActionClass::MoneyChange, Origin::Auto(level));
+        assert!(
+            audit_items(&[bad])
+                .iter()
+                .any(|p| matches!(p, AuditProblem::LevelAboveMax(_))),
+            "money {level:?}"
+        );
+    }
+    for level in [Level::AskIfUnusual, Level::DoAndReport, Level::Do] {
+        let bad = item(ActionClass::AlwaysAsk, Origin::Auto(level));
         assert!(
             audit_items(&[bad])
                 .iter()

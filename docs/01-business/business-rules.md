@@ -12,11 +12,11 @@ Rules BR-022 to BR-030 started on 2026-12-20 as a description of the departments
 
 ### BR-001: Autonomy is earned per action class
 - **Rule:** Every action class starts at "ask". It moves up one level (ask → ask if unusual → do and report in the digest → do) only when the owner agrees, on receipt evidence (enough clean runs, no override or complaint). Each class has a ceiling.
-- **Example:** Payment reminders may rise after 20 clean runs, up to "do". Late fees, refunds and accepting a tenant never rise above "ask".
+- **Example:** Payment reminders may rise after 20 clean runs, up to "do". Money may rise only after 50 clean runs and only to "ask if unusual": a routine amount that matches the approved workflow and past clean runs goes through by itself, anything different asks. Late fees, refunds and accepting a tenant (or any similar acceptance decision) never rise above "ask".
 - **Exception:** none. A class cannot skip a level.
-- **Code:** `packages/crew/src/ladder.ts:8` (levels), `packages/crew/src/ladder.ts:19` (ceilings and thresholds). Rust, mock only: `crates/reeve-control/src/autonomy.rs` (T-CT-920) counts clean runs from receipts (20 for messages, 50 for money, a fresh count after an edit) and keeps money under its own ceiling.
+- **Code:** `packages/crew/src/ladder.ts:8` (levels), `packages/crew/src/ladder.ts:19` (ceilings and thresholds). Rust, mock only: `crates/reeve-control/src/autonomy.rs` (T-CT-920) counts clean runs from receipts (20 for messages, 50 for money, a fresh count after an edit), holds routine money at "ask if unusual" at most, and keeps refunds, late fees and acceptance decisions (`ActionClass::AlwaysAsk`, `crates/reeve-control/src/limits.rs`) at "ask" (tests: `crates/reeve-control/tests/autonomy.rs`, `outbox_gate.rs`, `inc3_auditor_suites.rs`).
 - **Tests:** `packages/crew/test/livetick.test.ts`, `packages/crew/test/m5.test.ts`, `packages/crew/test/outbox.test.ts`
-- **Decided:** Hans, before 2026-12-18 (recorded 2026-12-18). Confirmed 2026-12-20 (D-16): the owner approves each of the first 20 runs of every new reminder or message class, in any department, before it may rise.
+- **Decided:** Hans, before 2026-12-18 (recorded 2026-12-18). Confirmed 2026-12-20 (D-16): the owner approves each of the first 20 runs of every new reminder or message class, in any department, before it may rise. Decided: Hans, 2026-12-21 (KEP-21), money ceiling = ask if unusual: after 50 clean runs a routine money class may rise at most to "ask if unusual"; refunds, late fees and approving a tenant (or any similar acceptance decision) never rise above "ask".
 
 ### BR-002: Any override, complaint or undo drops a class one level at once
 - **Rule:** When the owner overrides an action, a tenant complains, or an action is undone, that class drops one level immediately, without asking.
