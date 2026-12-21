@@ -23,7 +23,9 @@ use reeve_receipts::{
     append_checked, sha256_hex, Body, GuardError, Ledger, LifecycleBody, LifecycleEvent,
     PiiScanner, Store,
 };
-use reeve_verify::{FreezeError, Frozen};
+use reeve_verify::{
+    verify_stored_version_audit, BoundAudit, FreezeError, Frozen, VersionAuditError,
+};
 use reeve_workflow::triggers::{validate, Refusal, Trigger};
 use std::collections::BTreeSet;
 use std::fmt;
@@ -173,6 +175,26 @@ pub fn verify_version(stored_version: &str, approved_hash: &str) -> Result<(), F
         });
     }
     Ok(())
+}
+
+/// T-VF-900: verify the stored version matches `approved_hash` AND has a passing audit receipt in
+/// `ledger` for `expected_suite_version`. Fails closed on any missing or mismatched field.
+pub fn verify_audited_version<S: Store>(
+    ledger: &Ledger<S>,
+    stored_version: &str,
+    approved_hash: &str,
+    expected_suite_version: &str,
+) -> Result<BoundAudit, VersionAuditError> {
+    let entries = ledger
+        .store()
+        .entries()
+        .map_err(|_| VersionAuditError::BrokenLedger)?;
+    verify_stored_version_audit(
+        &entries,
+        stored_version,
+        Some(approved_hash),
+        expected_suite_version,
+    )
 }
 
 fn choice(label: &str, recommended: bool) -> Choice {

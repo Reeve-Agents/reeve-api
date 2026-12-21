@@ -127,6 +127,7 @@ impl AuditorContext {
                 passed,
                 score,
                 counts: None,
+                suite_version: None,
             },
         )
     }

@@ -101,7 +101,7 @@ export function verifyProof(leaf: string, proof: { sibling: string; side: "left"
 export type ApprovalOutcome = "declined" | "change_requested";
 
 export type LedgerEntry =
-  | { kind: "receipt"; seq: number; at: string; receipt_hash: string; run_id: string; verdict: string; score?: number; position?: string; planted?: number; caught?: number; prev: string; entry_hash: string }
+  | { kind: "receipt"; seq: number; at: string; receipt_hash: string; run_id: string; verdict: string; score?: number; position?: string; planted?: number; caught?: number; suite_version?: string; prev: string; entry_hash: string }
   | ({ kind: "anchor"; seq: number; prev: string; entry_hash: string } & AnchorBody)
   | { kind: "approval"; seq: number; at: string; rulebook_id: string; receipt_hash: string; credential_id: string; outcome?: ApprovalOutcome; prev: string; entry_hash: string }
   | ({ kind: "operation"; seq: number; prev: string; entry_hash: string } & OperationBody)
@@ -190,7 +190,7 @@ export interface LifecycleBody {
 }
 
 export type LedgerBody =
-  | { kind: "receipt"; at: string; receipt_hash: string; run_id: string; verdict: string; score?: number; position?: string; planted?: number; caught?: number }
+  | { kind: "receipt"; at: string; receipt_hash: string; run_id: string; verdict: string; score?: number; position?: string; planted?: number; caught?: number; suite_version?: string }
   | ({ kind: "anchor" } & AnchorBody)
   | { kind: "approval"; at: string; rulebook_id: string; receipt_hash: string; credential_id: string; outcome?: ApprovalOutcome }
   | ({ kind: "operation" } & OperationBody)
