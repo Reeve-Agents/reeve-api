@@ -13,6 +13,7 @@ All notable changes to reeve-api. Format: [Keep a Changelog](https://keepachange
 - Updated 15 packages in `package-lock.json` (patch and minor only) to clear all 9 `npm audit` advisories, 2 critical (`cross-spawn`, `vite`). No `package.json` change.
 
 ### Added
+- T-PL-903: verify local synthetic flat-file backups and receipt chains before fresh-directory restore. Manifests require independent protection and concurrent filesystem changes are out of scope.
 - T-PL-902: bilingual safe status view with fixed reason codes; connector error text is never copied. Caller supplies health and cost facts.
 - T-WF-900: single-process durable checkpoint store and conservative run-once hook for one action. Unknown outcomes stay held; production wiring and cross-process exclusion remain open.
 - T-AG-900: deterministic budget route decisions with bilingual hold reasons. Caller must persist decisions and atomically reserve budget; rates and estimates are caller supplied.
