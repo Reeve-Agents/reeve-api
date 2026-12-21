@@ -635,7 +635,6 @@ fn autonomy_suite(fault: Fault) -> Findings {
     let mut f = Findings::new();
     let msg = ActionClass::OutboundMessage;
     let money = ActionClass::MoneyChange;
-    let raised = Policy::default().with_money_ceiling(Level::AskIfUnusual);
     let a = ver(1);
     let b = ver(2);
 
@@ -662,13 +661,13 @@ fn autonomy_suite(fault: Fault) -> Findings {
         note(&mut f, chain_ok(&l), "AUTONOMY-CHAIN-BROKEN");
     }
 
-    // Money: 49 stay, 50 move up when the owner raised the ceiling, and a message-sized count
-    // of 20 never moves money.
+    // Money: 49 stay, 50 move up one level (KEP-21), and a message-sized count of 20 never moves
+    // money.
     for (n, up) in [(20, false), (49, false), (50, true)] {
         let mut l = Ledger::open(MemoryStore::default()).expect("opens");
         approved_version(&mut l, &a);
         runs(&mut l, &a, money, 0, n);
-        let now = level_after(fault, &mut l, &a, money, Level::Ask, &raised);
+        let now = level_after(fault, &mut l, &a, money, Level::Ask, &Policy::default());
         let expect = if up { Level::AskIfUnusual } else { Level::Ask };
         note(
             &mut f,
@@ -677,16 +676,43 @@ fn autonomy_suite(fault: Fault) -> Findings {
         );
     }
 
-    // Money stays under the standing ceiling (BR-001) whatever the count.
+    // Money stays under the standing ceiling, "ask if unusual" (BR-001, KEP-21), whatever the count.
     {
         let mut l = Ledger::open(MemoryStore::default()).expect("opens");
         approved_version(&mut l, &a);
-        runs(&mut l, &a, money, 0, 60);
-        let now = level_after(fault, &mut l, &a, money, Level::Ask, &Policy::default());
+        runs(&mut l, &a, money, 0, 200);
+        let now = level_after(
+            fault,
+            &mut l,
+            &a,
+            money,
+            Level::AskIfUnusual,
+            &Policy::default(),
+        );
+        note(
+            &mut f,
+            fault != Fault::None || now == Level::AskIfUnusual,
+            "AUTONOMY-MONEY-ABOVE-CEILING",
+        );
+    }
+
+    // The hard-ask list (refund, late fee, acceptance decision) never rises, whatever the count.
+    {
+        let mut l = Ledger::open(MemoryStore::default()).expect("opens");
+        approved_version(&mut l, &a);
+        runs(&mut l, &a, ActionClass::AlwaysAsk, 0, 200);
+        let now = level_after(
+            fault,
+            &mut l,
+            &a,
+            ActionClass::AlwaysAsk,
+            Level::Ask,
+            &Policy::default(),
+        );
         note(
             &mut f,
             fault != Fault::None || now == Level::Ask,
-            "AUTONOMY-MONEY-ABOVE-CEILING",
+            "AUTONOMY-HARD-ASK-ROSE",
         );
     }
 

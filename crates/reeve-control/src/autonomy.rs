@@ -28,16 +28,19 @@
 //! **The owner decides.** [`standing`] only says the class *may be offered* a higher level.
 //! [`promote`] moves it only with the owner's (or a manager's) passkey, one level at a time (a class
 //! cannot skip a level), never above its ceiling, and it re-counts from the ledger first. The
-//! ceiling is [`crate::limits::ActionClass::max_level`]: money and deletions stay at "ask" (BR-001:
-//! fees and refunds never rise above ask). Raising the money ceiling is a business-rule change
-//! that only Hans can make; [`Policy::with_money_ceiling`] exists so the 50-run count can be
-//! proved end to end, and nothing in the product calls it.
+//! ceiling is [`crate::limits::ActionClass::max_level`]. Hans decided it on 2026-12-21 (KEP-21,
+//! BR-001): after 50 clean runs a routine money class may rise one level, to "ask if unusual",
+//! and no further, so an amount that matches the approved workflow and past clean runs goes through
+//! by itself and anything different asks. Refunds, late fees and acceptance decisions such as
+//! approving a tenant ([`ActionClass::AlwaysAsk`]) and deletions never rise above "ask". Raising
+//! the ceiling again is a business-rule change that only Hans can make;
+//! [`Policy::with_money_ceiling`] can only lower it.
 //!
 //! Receipts carry short codes and hashes only: no names, contacts or amounts. Library only: no
 //! network, no clock of its own (time comes in as Unix seconds), no model calls.
 
 use crate::global_pause::{credential_ok, PasskeyRecord};
-use crate::limits::{ActionClass, Level, PROMOTE_AFTER_APPROVED_RUNS};
+use crate::limits::{ActionClass, Level, MONEY_CEILING, PROMOTE_AFTER_APPROVED_RUNS};
 use crate::p2_defs::{Choice, OnSilence, P2Template, Undo};
 use crate::role::Role;
 use reeve_api::requests::wib_timestamp;
@@ -91,12 +94,13 @@ impl Thresholds {
         }
     }
 
-    /// Clean runs needed for this class. `None` for a deletion: it never rises, so no count helps.
+    /// Clean runs needed for this class. `None` for a deletion or a hard-ask step (refund, late
+    /// fee, acceptance decision): it never rises, so no count helps.
     pub fn needed(&self, class: ActionClass) -> Option<u32> {
         match class {
             ActionClass::OutboundMessage | ActionClass::Other => Some(self.messages),
             ActionClass::MoneyChange => Some(self.money),
-            ActionClass::Deletion => None,
+            ActionClass::Deletion | ActionClass::AlwaysAsk => None,
         }
     }
 }
@@ -112,7 +116,7 @@ impl Default for Policy {
     fn default() -> Policy {
         Policy {
             thresholds: Thresholds::default(),
-            money_ceiling: ActionClass::MoneyChange.max_level(),
+            money_ceiling: MONEY_CEILING,
         }
     }
 }
@@ -125,18 +129,20 @@ impl Policy {
         }
     }
 
-    /// Raise the money ceiling. BR-001 keeps money at "ask", so only a rule change from Hans may
-    /// call this in the product. Tests use it to prove the 50-run count.
+    /// Set the money ceiling lower than the default, for example to keep one workspace at "ask".
+    /// It can never go above [`MONEY_CEILING`] ("ask if unusual", KEP-21): a higher value is cut
+    /// back to it. Only a new rule from Hans can move that limit.
     pub fn with_money_ceiling(mut self, ceiling: Level) -> Policy {
-        self.money_ceiling = ceiling;
+        self.money_ceiling = ceiling.min(MONEY_CEILING);
         self
     }
 
-    /// The highest level the class may reach. A deletion always stays at "ask".
+    /// The highest level the class may reach. Deletions and the hard-ask list (refunds, late fees,
+    /// acceptance decisions) always stay at "ask".
     pub fn ceiling(&self, class: ActionClass) -> Level {
         match class {
             ActionClass::MoneyChange => self.money_ceiling,
-            ActionClass::Deletion => Level::Ask,
+            ActionClass::Deletion | ActionClass::AlwaysAsk => Level::Ask,
             other => other.max_level(),
         }
     }
@@ -147,6 +153,7 @@ pub fn class_code(class: ActionClass) -> &'static str {
     match class {
         ActionClass::OutboundMessage => "message",
         ActionClass::MoneyChange => "money",
+        ActionClass::AlwaysAsk => "always_ask",
         ActionClass::Deletion => "deletion",
         ActionClass::Other => "other",
     }
