@@ -48,8 +48,9 @@
 //! `[AWAITING DECISION: live SMTP client with TLS and who holds the mailbox password on a server (RQ-056)]`.
 
 use crate::chat_adapter::{AdapterError, ChatAdapter, EMAIL_CHANNEL};
-use crate::dispatch::{Connector, Outgoing, SendFailure};
+use crate::dispatch::{Connector, Outgoing, SendFailure, SCOPE_MISMATCH, SCOPE_REQUIRED};
 use crate::inbound_gate::{sign, InboundEvent};
+use crate::workflow_scope::ScopeProof;
 use reeve_connectors::consent_store::FakePermissionStore;
 use reeve_connectors::credential_boundary::ConnectorCredentials;
 use reeve_connectors::smtp_wire::{
@@ -461,7 +462,29 @@ impl<V: SecretVault, T: SmtpTransport> Connector for OwnerEmailConnector<'_, V, 
         EMAIL_CHANNEL
     }
 
+    /// A direct call has no scope proof, so it refuses and never reaches the transport (BR-031).
     fn send(&mut self, msg: &Outgoing<'_>) -> Result<(), SendFailure> {
+        self.log.push(SendEvent {
+            idempotency_key: msg.idempotency_key.to_string(),
+            outcome: SCOPE_REQUIRED.to_string(),
+        });
+        Err(SendFailure::NotDelivered(SCOPE_REQUIRED.to_string()))
+    }
+
+    /// The only way out. The proof must cover this very message (channel, key, recipient, step).
+    fn send_scoped(&mut self, msg: &Outgoing<'_>, proof: &ScopeProof) -> Result<(), SendFailure> {
+        if !proof.covers(
+            EMAIL_CHANNEL,
+            msg.idempotency_key,
+            msg.tenant_alias,
+            msg.action_class,
+        ) {
+            self.log.push(SendEvent {
+                idempotency_key: msg.idempotency_key.to_string(),
+                outcome: SCOPE_MISMATCH.to_string(),
+            });
+            return Err(SendFailure::NotDelivered(SCOPE_MISMATCH.to_string()));
+        }
         let result = self.try_send(msg);
         self.log.push(SendEvent {
             idempotency_key: msg.idempotency_key.to_string(),

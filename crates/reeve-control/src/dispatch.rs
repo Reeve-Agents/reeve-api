@@ -18,6 +18,10 @@
 //! Before any send the ledger must agree: the message is staged and no send is under way or
 //! finished. A restarted program that is handed the same item again cannot send it twice.
 //!
+//! **Scope first.** Each item gets a [`crate::workflow_scope::ScopeProof`] from the approved scope
+//! (BR-031) before the connector is called, and real connectors send only through
+//! [`Connector::send_scoped`] with that proof. A direct `send` on them is refused (`scope_required`).
+//!
 //! **No network lives here.** The trait is the only door out, and [`MockConnector`] keeps its
 //! calls in memory. [`audit_calls`] is the Auditor check: it catches a call without a key, a call
 //! nobody expected, a message that changed on the way, a second call for one key and a due item
@@ -34,7 +38,7 @@ use crate::outbox::{
 use crate::self_check::{check_workflow_call, SelfCheckBlock};
 pub use crate::send_record::MAX_ATTEMPTS;
 use crate::send_record::{operation, record_outcome, send_trail, SendState, UnknownCard};
-use crate::workflow_scope::{messages_in_run, MessagePlan, ScopeBook, ScopeRefusal};
+use crate::workflow_scope::{messages_in_run, MessagePlan, ScopeBook, ScopeProof, ScopeRefusal};
 use reeve_receipts::{write_ahead_checked, GuardError, Ledger, OperationEvent, PiiScanner, Store};
 use reeve_verify::{draft_hash, Lang};
 use std::collections::VecDeque;
@@ -65,13 +69,33 @@ pub enum SendFailure {
     Unknown,
 }
 
-/// The only way out of the outbox. Two methods, no more.
+/// The only way out of the outbox.
+///
+/// **A connector that reaches a real service sends only in [`Connector::send_scoped`].** That
+/// method needs a [`ScopeProof`], and a proof only comes from [`ScopeBook::prove_message`], which
+/// [`dispatch_due_in_scope`] calls right before each send. So nothing can start a send without an
+/// approved scope that covers that very message (BR-031). Such a connector leaves
+/// [`Connector::send`] as a refusal: a direct call there sends nothing and touches no transport.
+/// A mock that only records calls may keep its work in `send`; the default `send_scoped` then
+/// forwards to it.
 pub trait Connector {
     /// How the message travels, written on the receipt (for example `mock`).
     fn channel(&self) -> &str;
-    /// Send one message. Called at most once per item in one sweep.
+    /// Send one message with no scope proof. Real connectors refuse here (`scope_required`) and
+    /// never touch their transport. Mocks that reach nothing may record the call.
     fn send(&mut self, msg: &Outgoing<'_>) -> Result<(), SendFailure>;
+    /// Send one message that an approved scope covers. Called at most once per item in one sweep,
+    /// only by the scoped dispatch. The default forwards to [`Connector::send`], which is right
+    /// for a mock; a connector with a real transport overrides this and refuses in `send`.
+    fn send_scoped(&mut self, msg: &Outgoing<'_>, _proof: &ScopeProof) -> Result<(), SendFailure> {
+        self.send(msg)
+    }
 }
+
+/// The answer a connector with a real transport gives to a direct [`Connector::send`] call.
+pub const SCOPE_REQUIRED: &str = "scope_required";
+/// The answer when the proof does not cover this message.
+pub const SCOPE_MISMATCH: &str = "scope_mismatch";
 
 /// What the connector answered for one item.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -315,7 +339,7 @@ fn sweep<S: Store, C: Connector>(
             report.held.push((item.key.clone(), why));
             continue;
         }
-        {
+        let proof = {
             let channel = connector.channel().to_string();
             let level = match &item.origin {
                 Origin::Auto(level) => *level,
@@ -325,6 +349,7 @@ fn sweep<S: Store, C: Connector>(
             // read here and the send receipt is written below, under the same `&mut ledger`.
             let sent_in_run = messages_in_run(ledger, &item.key);
             let plan = MessagePlan {
+                key: item.key.as_str(),
                 workflow_id: &item.parts.workflow_id,
                 version_hash: &item.parts.version_hash,
                 step: class_name(item.parts.action_class),
@@ -333,15 +358,17 @@ fn sweep<S: Store, C: Connector>(
                 sent_in_run,
                 level,
             };
-            if let Err(refusal) =
-                book.check_message(ledger, scanner, now, expected_suite_version, &plan)
-            {
-                report
-                    .held
-                    .push((item.key.clone(), Held::OutsideWorkflow(refusal)));
-                continue;
+            // The proof is the only thing that lets a real connector send (BR-031).
+            match book.prove_message(ledger, scanner, now, expected_suite_version, &plan) {
+                Ok(proof) => proof,
+                Err(refusal) => {
+                    report
+                        .held
+                        .push((item.key.clone(), Held::OutsideWorkflow(refusal)));
+                    continue;
+                }
             }
-        }
+        };
         if let Err(why) = check_item(&item) {
             report.held.push((item.key.clone(), why));
             continue;
@@ -373,7 +400,9 @@ fn sweep<S: Store, C: Connector>(
             text: &item.text,
         };
         // The receipt is stored first; the connector runs only after that, once.
-        match write_ahead_checked(ledger, scanner, &body, |_| connector.send(&msg)) {
+        match write_ahead_checked(ledger, scanner, &body, |_| {
+            connector.send_scoped(&msg, &proof)
+        }) {
             Ok(answer) => {
                 outbox.mark(&item.key, ItemStatus::Sending);
                 let (outcome, status) = match answer {
