@@ -42,7 +42,7 @@ Examples are invented. Decision messages follow the P2 format in [principles](..
 - **Data touched:** D2, D3, D5; Ask reads only.
 - **Failure cases:** Worker draft fails the Validator (back to the draft, never sent); Ask asked to act (refused and explained).
 - **Decision messages:** raised through the ladder; see F-CT-02 and F-CT-07.
-- **Today:** built (`packages/crew/src/validator.ts:71`, `packages/crew/src/ask.ts:7`, `packages/crew/src/livetick.ts:21`). Sequence SEQ-AG-04.
+- **Today:** built (`packages/crew/src/validator.ts:71`, `packages/crew/src/ask.ts:7`, `packages/crew/src/livetick.ts:21`). A Rust crew model with named checks per handoff (code or AI by context) is in `crates/reeve-control/src/crew.rs` (T-AG-922); a candidate with a skipped check never activates. Sequence SEQ-AG-04.
 
 ## F-AG-05 Department agents with contracts
 

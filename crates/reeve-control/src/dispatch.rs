@@ -29,6 +29,7 @@ use crate::limits::Level;
 use crate::outbox::{
     class_name, undo_run_id, IdempotencyKey, ItemStatus, Origin, Outbox, OutboxItem,
 };
+use crate::self_check::{check_workflow_call, SelfCheckBlock};
 pub use crate::send_record::MAX_ATTEMPTS;
 use crate::send_record::{operation, record_outcome, send_trail, SendState, UnknownCard};
 use crate::workflow_scope::{messages_in_run, MessagePlan, ScopeBook, ScopeRefusal};
@@ -97,6 +98,11 @@ pub enum Held {
     Paused,
     /// The pause state cannot be read, so nothing starts (fail closed, T-CT-900).
     PauseUnreadable,
+    /// The automation failed its scheduled self-check and no passing check has followed
+    /// (T-DP-922). The message stays staged and goes out once a check passes.
+    SelfCheckFailed,
+    /// The self-check state cannot be read, so nothing starts (fail closed, T-DP-922).
+    SelfCheckUnreadable,
     /// The message goes beyond the approved workflow (T-CT-014, BR-031). Nothing was sent. The
     /// refusal holds the receipt state and the owner's decision card.
     OutsideWorkflow(Box<ScopeRefusal>),
@@ -115,6 +121,8 @@ impl Held {
                     "Otomatisasi sedang dijeda, jadi tidak ada yang dikirim."
                 }
             }
+            Held::SelfCheckFailed => SelfCheckBlock::Held.owner_message(lang),
+            Held::SelfCheckUnreadable => SelfCheckBlock::Unreadable.owner_message(lang),
             Held::PauseUnreadable | Held::LedgerUntrusted | Held::Receipt(_) => {
                 if en {
                     "Reeve could not verify the saved record, so nothing was sent."
@@ -240,6 +248,15 @@ fn sweep<S: Store, C: Connector>(
             let why = match block {
                 PauseBlock::Paused => Held::Paused,
                 PauseBlock::Unreadable => Held::PauseUnreadable,
+            };
+            report.held.push((item.key.clone(), why));
+            continue;
+        }
+        // T-DP-922: a failed scheduled self-check holds this automation's calls until a check passes.
+        if let Err(block) = check_workflow_call(ledger, &item.parts.workflow_id) {
+            let why = match block {
+                SelfCheckBlock::Held => Held::SelfCheckFailed,
+                SelfCheckBlock::Unreadable => Held::SelfCheckUnreadable,
             };
             report.held.push((item.key.clone(), why));
             continue;
