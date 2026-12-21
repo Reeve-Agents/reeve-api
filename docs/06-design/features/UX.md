@@ -70,7 +70,7 @@ Owner-facing examples are synthetic. All new flows are planned; a partial or bui
 - **Data touched:** language preference and translation keys.
 - **Failure cases:** missing translation falls back to clearly marked English without hiding a decision.
 - **Decision message:** "Use Indonesian for your screens?" Options: Use Indonesian (recommended: the owner can choose the language they understand); Keep English; Explain first. Impact: labels change for this owner. Risk: a missing translation may reduce clarity. Cost and time: [AWAITING DATA: measured cost in rupiah and time in minutes]. Default if unanswered by [AWAITING DECISION: deadline]: keep the current language. Undo: change the language again in settings.
-- **Today:** Planned, no code yet for complete owner-wide bilingual coverage. Sequence SEQ-UX-07.
+- **Today:** Library code only, in audit (T-UX-903): the owner's choice is saved as a receipt (`crates/reeve-control/src/owner_language.rs`, `choose`) and every INC-2 owner line follows it (`Surface`, `LanguageDesk::render`), with marked English and a recorded key when a translation is missing. No settings screen yet, and only the Explain first label goes through the desk, so coverage is not complete. Sequence SEQ-UX-07.
 
 ## F-UX-08 Accessible and low-end experience
 

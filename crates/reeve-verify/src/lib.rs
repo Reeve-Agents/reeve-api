@@ -1,6 +1,6 @@
 //! Verification helpers for INC-1a (W1-S1: T-VF-800, T-VF-802, T-VF-817; Wave 3: T-VF-803, T-VF-815;
 //! Wave 5: T-AG-809, T-WF-809, T-WF-810; Wave 6: T-WF-808).
-//! Wave 5: T-AG-809, T-WF-809, T-WF-810; Wave 6: T-PL-800, T-PL-801).
+//! Wave 5: T-AG-809, T-WF-809, T-WF-810; Wave 6: T-PL-800, T-PL-801; INC-2: T-PL-901).
 //!
 //! Plain code only: no model call, no network, no clock. Each check answers yes or no, so a test can
 //! plant a bad input and prove it was caught.
@@ -49,6 +49,8 @@
 //!   (T-WF-810).
 //! - [`sandbox`]: strip what the plan does not declare, then run the candidate in a deny-by-default
 //!   box that records every block (T-PL-800).
+//! - [`isolation`]: candidate work runs only with the files, hosts and environment keys it declared;
+//!   anything else is refused and recorded, and with no working enforcer nothing runs (T-PL-901).
 //! - [`test_run`]: run the candidate on ten synthetic records (K01 to K10) with a mock connector and
 //!   no real call (T-PL-801).
 
@@ -58,10 +60,12 @@ pub mod audit_run;
 pub mod auditor;
 pub mod block_review;
 pub mod bundle;
+pub mod external_text;
 pub mod feedback;
 pub mod freeze;
 pub mod gate;
 pub mod intake;
+pub mod isolation;
 pub mod ledger_bridge;
 pub mod plant;
 pub mod pseudonym;
@@ -81,6 +85,11 @@ pub use audit_report::{complete, Completed, RunInfo};
 pub use audit_run::{AuditRun, Call, CallError, CostGate, SpendRefusal, REFUSED_SPEND};
 pub use auditor::{bundle_hash, AuditorContext, BootError};
 pub use bundle::{Bundle, BundleError, Section, TestEntry, FORMAT, SECTIONS};
+pub use external_text::{
+    prepare_external_payload, prepare_external_payload_recorded, verify_outbound_payload,
+    DetectedField, ExternalPseudonymiser, ExternalRequest, FieldKind, HoldReason, OutboundPayload,
+    PseudonymiserError, TextPseudonymiser, EGRESS_RAIL,
+};
 pub use feedback::{leaks, Feedback, Leak as FeedbackLeak, Problem};
 pub use freeze::{Draft, FreezeError, Frozen, VersionStore};
 pub use gate::{
@@ -88,6 +97,10 @@ pub use gate::{
     MockChat, Outbox, ReleaseError, RELEASE_RAIL, RELEASE_REF_PREFIX,
 };
 pub use intake::{receive, IntakeError, Received, REFUSED_BUNDLE_MISMATCH};
+pub use isolation::{
+    Capabilities, Enforcer, GrantError, Isolation, Operation, StartError, ISOLATION_LOST,
+    ISOLATION_UNAVAILABLE,
+};
 pub use ledger_bridge::{
     append_audit, append_decision, audit_body, audit_counts_of, audit_of, audit_suite_of,
     decision_body, decision_of, decisions_for, AuditResult, BridgeError, DecisionRecord,
