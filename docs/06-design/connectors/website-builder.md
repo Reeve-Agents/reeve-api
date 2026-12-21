@@ -62,8 +62,8 @@ All follow P2 (see [principles](../principles.md)): one question under 20 words,
 |---|---|---|
 | Builder | Builder agent | Writes the page from the owner's own answers and brand kit. It never approves its own work (P3). |
 | Planted defects | Independent Auditor | Receives pages with defects added on purpose and must find them. The set for this case: a broken link, a wrong phone number, a missing price, a leaked secret (key or private note inside the page), a failed accessibility rule (no text for an image, low contrast), and injected instructions arriving through the contact form that try to steer Reeve. The Auditor must also pass a clean page. |
-| Wording and numbers | Validator | Checks plain-language text, prices against the owner's price list, phone number and address against the owner's records, and that no marketing claim is invented (BR-012, BR-024, BR-025, proposed). |
-| Approval | Owner | Passkey approval is bound to one exact version of the page and runs once (BR-026, BR-027, proposed). A change after approval needs a new approval. |
+| Wording and numbers | Validator | Checks plain-language text, prices against the owner's price list, phone number and address against the owner's records, and that no marketing claim is invented (BR-012, BR-024, BR-025). |
+| Approval | Owner | Passkey approval is bound to one exact version of the page and runs once (BR-026, BR-027). A change after approval needs a new approval. |
 | Sending | Outbox | Publishing goes through the outbox with an undo window and an idempotency key (P3). |
 | Proof | Receipts | The page hash, the approver, the checks and the publish time are written to the hash-chained ledger (P4). |
 | Contact form | Plain code | Form text is treated as untrusted data. It is shown to the owner as a quoted message and never read as an instruction. |

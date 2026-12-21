@@ -91,12 +91,12 @@ Every Reeve feature, declared once here. Detail (what the owner sees, rules, pro
 |---|---|---|
 | F-DP-01 | Pack format: nouns, statuses, card types, bounds | Built |
 | F-DP-02 | Finance: bills, reminders, late fees, installments | Built |
-| F-DP-03 | Marketing: content loop, draft only | Partial (loop and checks exist in reeve-core; rules BR-024 to BR-027 wait for Hans) |
+| F-DP-03 | Marketing: content loop, draft, approve, then publish | Partial (loop and checks exist in reeve-core; real publishing is not built, T-DP-027) |
 | F-DP-04 | Customer service: answer prospects and customers | Partial |
 | F-DP-05 | Operations: stock, orders, suppliers | Partial (minimarket pack: stock and expiry) |
 | F-DP-06 | Audit department: scheduled self-checks | Partial (planted-defect audit and ledger report exist; no schedule) |
 | F-DP-07 | Daily digest across departments | Built |
-| F-DP-08 | People: staff schedules, leave, pay drafts | Partial (BR-030 (proposed), drafts only) |
+| F-DP-08 | People: staff schedules, leave, pay drafts | Partial (BR-030; drafts exist, real sending is not built, T-DP-028) |
 | F-DP-09 | Sales: leads, quotes, follow-ups | Planned |
 | F-DP-10 | Compliance and records: licences, contracts, deadlines | Planned |
 | F-DP-11 | Web presence: website and listings kept current | Planned |

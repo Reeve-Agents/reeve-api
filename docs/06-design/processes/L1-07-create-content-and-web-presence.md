@@ -4,8 +4,8 @@ How the business gets its words, pictures and website made, checked and publishe
 
 Rules that apply to every row here:
 
-- Marketing is draft only. Plain code checks each draft (BR-024, BR-025, proposed). A person never has to read code to approve.
-- An approval is tied to one exact text and runs once (BR-026, BR-027, proposed). If one word changes, the owner approves again.
+- Marketing drafts, the owner approves the exact draft, then the approved workflow publishes it through its channel (BR-024). Each draft is checked first, by plain code for exact things and by an AI model for judgment, as the approved workflow declares (BR-025). A person never has to read code to approve.
+- An approval is tied to one exact text and runs once (BR-026, BR-027). If one word changes, the owner approves again.
 - Facts such as price, phone and opening hours come from the business data, never from what a model remembers.
 - Anything that leaves Reeve goes through the outbox with an undo window (F-CT-03).
 

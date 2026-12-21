@@ -65,7 +65,7 @@ Two things this table forbids on purpose: Builder never calls Auditor (it cannot
 | Orchestrator | Write workflow content, run the Auditor's checks itself, approve anything, hold keys |
 | Builder | See the Auditor's spec, mutants or planted defects; approve its own version; call any connector except read-only sample reads during build; run anything outside the sandbox |
 | Auditor | Edit the version under check; share a context or prompt with the Builder; use write tools; mark a version it also built |
-| Department agent | Call a tool not listed and enabled in its contract; send anything not passed by the Validator; spend past its cost gate (BR-023, proposed) |
+| Department agent | Call a tool not listed and enabled in its contract; send anything not passed by the Validator; spend past its cost gate (BR-023) |
 | Validator | Rewrite a message (it only passes or blocks) |
 | Runtime | Decide a branch with a model; call a connector directly; run a version that is not approved and active; retry an irreversible step |
 | Operator | Act without an approval record that matches the exact action hash; hold a key outside the broker process |
@@ -87,8 +87,8 @@ A department is a contract plus agents inside it (ADR-0004). The contract names 
 
 | Department | Today | Target first move |
 |---|---|---|
-| Marketing | Contract, plan, draft, check with 18 planted defects, approval bound to text hash, log-only publisher (`reeve-core/src/departments/marketing/loop.ts:126`) | Draft only, owner approves each post |
-| People | Contract and drafts of schedules and pay, 21 planted audits, no sending | Draft only |
+| Marketing | Contract, plan, draft, check with 18 planted defects, approval bound to text hash, log-only publisher (`reeve-core/src/departments/marketing/loop.ts:126`) | Owner approves each exact post, then the approved workflow publishes it for real (T-DP-027) |
+| People | Contract and drafts of schedules and pay, 21 planted audits, no sending | Owner approves each exact schedule or pay slip, then the approved workflow sends it (T-DP-028) |
 | Finance | Billing runs through the crew, not through a department contract | Wrap in a contract; reminders auto at the earned ladder level |
 | Customer service | Reply classifier and Ask | Contract; drafts answers, owner approves until earned |
 | Operations | Stock engine in the runtime (`reeve-runtime/reeve_runtime/stock_engine.py`) | Contract |

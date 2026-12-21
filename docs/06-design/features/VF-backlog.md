@@ -17,7 +17,7 @@ Feature-level tasks for the VF area (numbers 001 to 099). Engine tasks for the s
 | T-VF-009 | F-VF-05 | Public report contains no names | Test: scan of the generated page for every alias and name in the fixture finds none; revoked link returns a plain message | SEQ-VF-05 | Unassigned | TODO |
 | T-VF-010 | F-VF-05 | Share decision message | Test: creating a link raises one message with a recommendation of 7 days and a default of not shared | SEQ-VF-05 | Unassigned | TODO |
 | T-VF-011 | F-VF-06 | Rerun tests on every version change | Test: changing a version reruns its suite; a failing test blocks approval and shows which test | SEQ-VF-06 | Unassigned | TODO |
-| T-VF-012 | F-VF-06 | Rerun tests when a tool definition changes | Test: a changed pinned tool definition (BR-028, proposed) marks the version unapproved and keeps the old version running | SEQ-VF-06 | Unassigned | TODO |
+| T-VF-012 | F-VF-06 | Rerun tests when a tool definition changes | Test: a changed pinned tool definition (BR-028) marks the version unapproved and keeps the old version running | SEQ-VF-06 | Unassigned | TODO |
 
 ## Already exists (no new task)
 
