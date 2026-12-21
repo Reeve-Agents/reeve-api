@@ -344,6 +344,31 @@ impl ApprovalHolds {
         }
     }
 
+    /// T-VF-900: require both owner approval (`may_run`) and a verified passing audit receipt bound
+    /// to the exact `stored_version`, `version_hash` and `expected_suite_version`. Fails closed.
+    pub fn may_run_audited<S: Store>(
+        &self,
+        ledger: &Ledger<S>,
+        stored_version: &str,
+        version_hash: &str,
+        expected_suite_version: &str,
+        now: Option<u64>,
+    ) -> bool {
+        if !self.may_run(ledger, version_hash, now) {
+            return false;
+        }
+        let Ok(entries) = entries_of(ledger) else {
+            return false;
+        };
+        reeve_verify::verify_stored_version_audit(
+            &entries,
+            stored_version,
+            Some(version_hash),
+            expected_suite_version,
+        )
+        .is_ok()
+    }
+
     /// Send the one reminder for each open hold that is inside its last hour. A hold is marked as
     /// reminded before the message goes out, so it can never get a second one, even if the first
     /// could not be delivered. Returns the versions reminded by this call.

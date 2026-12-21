@@ -370,6 +370,7 @@ fn builds_from_p2_card_and_order_is_independent_of_input() {
             passed: true,
             score: 100,
             counts: None,
+            suite_version: None,
         },
     )
     .expect("append");

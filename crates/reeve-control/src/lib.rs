@@ -32,7 +32,9 @@ pub mod role;
 pub mod run_start;
 pub mod schedule;
 pub mod send_record;
+pub mod spend_limit;
 pub mod unknown_answer;
 pub mod version_summary;
+pub mod workflow_scope;
 
 pub mod status_view;

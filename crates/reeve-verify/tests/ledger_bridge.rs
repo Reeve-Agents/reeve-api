@@ -32,6 +32,7 @@ fn audit<'a>(t: &'a str, run: &'a str, v: &'a str, passed: bool, score: u8) -> A
         passed,
         score,
         counts: None,
+        suite_version: None,
     }
 }
 

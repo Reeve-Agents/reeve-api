@@ -240,7 +240,7 @@ pub struct PasskeyRecord<'a> {
     pub credential_id: &'a str,
 }
 
-fn credential_ok(c: &str) -> bool {
+pub(crate) fn credential_ok(c: &str) -> bool {
     !c.is_empty()
         && c.len() <= MAX_CREDENTIAL_CHARS
         && c.chars()

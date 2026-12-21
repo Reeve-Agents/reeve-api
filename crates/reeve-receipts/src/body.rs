@@ -32,6 +32,9 @@ pub enum Body {
         /// How many of the planted mistakes the Auditor found. Never more than `planted`.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         caught: Option<i64>,
+        /// Audit suite version bound to this receipt. Left out on older receipts.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        suite_version: Option<String>,
     },
     /// A Merkle root over the receipts so far.
     Anchor(AnchorBody),

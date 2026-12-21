@@ -413,3 +413,63 @@ fn the_same_steps_work_for_other_kinds_of_reminder() {
         assert!(card.impact.contains(subject));
     }
 }
+
+#[test]
+fn verify_audited_version_rejects_unaudited_or_tampered_version() {
+    use reeve_control::run_start::verify_audited_version;
+    use reeve_verify::plant::sample_fixture;
+    use reeve_verify::{audit_version, CheckSet};
+
+    let bundle = Bundle {
+        recipe: serde_json::to_value(sample_recipe()).unwrap(),
+        code: "fn remind(items) { /* synthetic */ }".into(),
+        tests: vec![TestEntry {
+            id: "t-a".into(),
+            rule: "Remind from 3 days late".into(),
+            input: json!({"days_late": 4, "paid": false}),
+            expect: json!({"sent": 1}),
+        }],
+        tools: pin_tools(&approved_tools()).unwrap(),
+    };
+    let mut draft = Draft::new(bundle);
+    let h = draft.bundle_hash().unwrap();
+    draft.attach(Attachments::new(
+        &h,
+        TestSummary {
+            total: 1,
+            passed: 1,
+            failed: 0,
+        },
+        SimulationSummary {
+            runs: 5,
+            passed: 5,
+            failed: 0,
+            note: "5 invented records".into(),
+        },
+        "2027-01-01T00:00:00.000Z",
+    ));
+    let frozen = Frozen::freeze(&draft).unwrap();
+    let stored = frozen.to_json();
+
+    let (mut l, s) = (ledger(), scanner());
+    assert!(verify_audited_version(&l, &stored, frozen.hash(), "suite-v1").is_err());
+
+    let suite = CheckSet::recorded(
+        &sample_recipe(),
+        vec![("the reminder run".into(), sample_fixture())],
+    );
+    audit_version(
+        &mut l,
+        &s,
+        &frozen,
+        &suite,
+        "suite-v1",
+        "2027-01-01T00:01:00.000Z",
+        "r1",
+    )
+    .unwrap();
+    assert!(verify_audited_version(&l, &stored, frozen.hash(), "suite-v1").is_ok());
+    assert!(verify_audited_version(&l, &stored, frozen.hash(), "suite-v2").is_err());
+    let tampered = stored.replacen("synthetic", "synthetid", 1);
+    assert!(verify_audited_version(&l, &tampered, frozen.hash(), "suite-v1").is_err());
+}
