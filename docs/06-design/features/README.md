@@ -161,4 +161,4 @@ Every Reeve feature, declared once here. Detail (what the owner sees, rules, pro
 | F-DC-03 | "Explain first" on every decision | Planned |
 | F-DC-04 | Defaults and deadlines for unanswered decisions | Planned |
 | F-DC-05 | Ask Reeve: conversation about the business | Built |
-| F-DC-06 | Notification and digest preferences | Planned |
+| F-DC-06 | Notification and digest preferences | Partial |
