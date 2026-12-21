@@ -14,7 +14,7 @@ Order: rows that block INC-0 and INC-1 come first (T-RD-001 to T-RD-016), then t
 | T-RD-004 | Tauri spike | Build the same hello-world screen in Tauri 2 and measure the same numbers. | Finding file lists the same table as T-RD-003 so the two rows compare line by line | RQ-003, T-PL-700 | Worker 5 | AUDIT |
 | T-RD-005 | Licence review | List licence and last release date for Dioxus, Tauri 2 and their main libraries, and flag any that block closed-source or paid use. | Finding file has one row per library with licence, last release, open maintenance risk and a pass or flag | RQ-005 | Worker 3 | DONE |
 | T-RD-006 | Pass marks | Turn the baseline and the two spike tables into proposed numeric limits, then ask Hans to confirm them. | Decision message D-06 answered and the limits written into `T-PL-004` and ADR-0006 | RQ-004, T-PL-004 | Hans | ON HOLD |
-| T-RD-007 | ADR-0006 verdict | Compare T-RD-003 and T-RD-004 results with the pass marks and ask Hans to confirm Dioxus or switch to Tauri 2. | Decision message D-07 answered and ADR-0006 status updated to confirmed or switched | RQ-006, T-PL-700 | Hans | ON HOLD |
+| T-RD-007 | ADR-0006 verdict | Compare T-RD-003 and T-RD-004 results with the pass marks and ask Hans to confirm Dioxus or switch to Tauri 2. | Decision message D-07 answered and ADR-0008 records Option B (KEP-19) | RQ-006, T-PL-700 | Hans | DONE |
 | T-RD-008 | Write-ahead spike | On a local test database, send 1000 mock actions with the receipt written before the send, then after it. Measure added delay and what happens when the ledger is unavailable. | Finding file shows the delay in milliseconds for both orders and the outcome of a ledger outage for each | RQ-021 | Worker 2 | DONE |
 | T-RD-009 | Receipt order | Ask Hans whether a send must wait for its receipt (write-ahead) or may be recorded just after (best effort). | Decision message D-09 answered and gate 11 in `logic-flow.md` states the chosen order | RQ-021 | Hans | DONE |
 | T-RD-010 | Exception storage | Ask Hans where an owner's exceptions and held items (approvals and drafts waiting) are stored: the owner's device, the hosted account (a dedicated table), or both. This is DECISION #3. | Decision message D-10 answered and `PL.md` F-PL-02 and the INC-1a backlog state the place | RQ-028, DECISION #3 | Hans | DONE |
@@ -95,13 +95,14 @@ One question, two to four options, one recommendation. "Explain first" is never 
 ### D-07 (T-RD-007): Do we keep Dioxus or switch to Tauri 2?
 
 - A: keep Dioxus if it passes every limit
-- B: switch to Tauri 2
+- B: switch to Tauri 2 (Option B: Rust core + native web UI + Tauri 2; never a PWA)
 - Explain first
-- **Recommended:** [AWAITING DECISION: recommendation depends on the T-RD-003 and T-RD-004 numbers].
-- **Impact:** This sets the base for every screen from INC-1 on.
-- **Risk and cost:** Risk: switching later costs weeks. Cost: Rp0 to decide.
-- **If unanswered:** After 24 hours we keep the choice already in ADR-0006 as unconfirmed and INC-1 starts on it.
-- **Undo:** The choice can be switched until INC-1 ends.
+- **Recommended:** Option B in the [D-07 decision record](../platform/d07-screen-framework.md) (`T-UX-905`): lower Android PSS (`143.3` to `176.8 MiB` vs `189.6` to `227.1 MiB`), faster Android cold start (`267 ms` vs `723 ms`), `152.0 KiB` web wire size, and direct `reeve-web` owner style reuse.
+- **Answered 2026-12-21 by Hans (KEP-19):** Option B (Rust core + native web UI + Tauri 2 for desktop and mobile; never a PWA per KEP-12). Recorded in [ADR-0008](../../02-architecture/decisions/ADR-0008-screen-framework-tauri-web.md).
+- **Impact:** Unblocks screen rendering (`T-UX-906` and the 10 INC-1a UI tasks).
+- **Risk and cost:** Risk: UI remains TypeScript/HTML/CSS behind Rust contracts and OS WebViews vary by device. Cost: Rp0.
+- **If unanswered:** Closed; answered 2026-12-21.
+- **Undo:** Revisitable before INC-1/INC-2 release freeze if device checks (`T-RD-012`, `D-06`) fail.
 
 ### D-09 (T-RD-009): Must a send wait until its receipt is written?
 

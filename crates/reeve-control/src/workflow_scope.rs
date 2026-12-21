@@ -290,6 +290,11 @@ pub struct ScopeRefusal {
 impl ScopeRefusal {
     /// Plain words for the owner, in either language. No names, no codes.
     pub fn owner_message(&self, lang: Lang) -> &'static str {
+        Self::message(lang)
+    }
+
+    /// The same words without a refusal in hand (view data lists them with the other states).
+    pub fn message(lang: Lang) -> &'static str {
         match lang {
             Lang::English => {
                 "Stopped: this goes beyond what you approved. Nothing was sent. Your other automations keep running."

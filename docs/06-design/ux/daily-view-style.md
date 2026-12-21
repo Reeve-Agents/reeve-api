@@ -1,6 +1,6 @@
 # Daily view style
 
-Status: proposed, rendering on hold. Hans decided on 2026-12-21 that the owner's daily view must look exactly like the owner app in reeve-web. The daily view data exists today as a view model only ([daily view data](../../../crates/reeve-control/src/daily_view.rs), T-UX-900). The screen waits for D-07, the screen framework decision, so this document adds no framework and no code. It is the style contract the future screen copies.
+Status: decided (D-07 Option B, 2026-12-21, KEP-19); rendering unblocked (T-UX-906). Hans decided on 2026-12-21 that the owner's daily view must look exactly like the owner app in reeve-web, and later on 2026-12-21 chose Option B (Rust core + native web UI + Tauri 2; [ADR-0008](../../02-architecture/decisions/ADR-0008-screen-framework-tauri-web.md)). The daily view data exists today as a view model only ([daily view data](../../../crates/reeve-control/src/daily_view.rs), T-UX-900). This document adds no framework and no code; it is the style contract the screen task copies.
 
 Reference: the repository `Reeve-Agents/reeve-web`, branch `main`, commit `13698924ada4`, checked on 2026-12-21. Files: `src/owner/OwnerApp.tsx` (the Today tab, `Today` function), `src/owner/owner.css` (every class below), `src/studio/studio.css` (the palette values that owner.css repeats), `src/styles.css` (the two font families). Line numbers below point at those files at that commit. If reeve-web changes, re-read it and update this page in the same change as the screen.
 
@@ -174,4 +174,4 @@ The reeve-web owner app is English only today (`OwnerApp.tsx:71`). The tab names
 
 ## Checking later
 
-When D-07 is decided, the screen task (T-UX-906 in [INC-2 backlog](../delivery/INC-2-backlog.md)) renders a synthetic day in both languages and compares it side by side with reeve-web's Today tab. A script that compares this page's token table with reeve-web's `owner.css` was not added: it would need a checkout of the reeve-web repository inside the reeve-api CI run, which the project does not allow today. The commit above is the baseline for a manual comparison.
+Now that D-07 is decided (2026-12-21, KEP-19, Option B: Rust core + native web UI + Tauri 2), the screen task (T-UX-906 in [INC-2 backlog](../delivery/INC-2-backlog.md)) renders a synthetic day in both languages and compares it side by side with reeve-web's Today tab. A script that compares this page's token table with reeve-web's `owner.css` was not added: it would need a checkout of the reeve-web repository inside the reeve-api CI run, which the project does not allow today. The commit above is the baseline for a manual comparison.

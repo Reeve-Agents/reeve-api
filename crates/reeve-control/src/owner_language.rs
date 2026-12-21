@@ -214,11 +214,11 @@ impl Line {
         }
     }
 
-    fn pair(key: &'static str, english: &str, indonesian: &str) -> Line {
+    pub(crate) fn pair(key: &'static str, english: &str, indonesian: &str) -> Line {
         Line::new(key, english, Some(indonesian))
     }
 
-    fn both(key: &'static str, f: impl Fn(Lang) -> String) -> Line {
+    pub(crate) fn both(key: &'static str, f: impl Fn(Lang) -> String) -> Line {
         Line::pair(key, &f(Lang::English), &f(Lang::Indonesian))
     }
 }

@@ -1,10 +1,10 @@
 # Screen framework decision record for D-07
 
-- **Status:** Proposed, [AWAITING DECISION: D-07] (screen rendering remains blocked until Hans decides)
+- **Status:** Decided (Option B, 2026-12-21, Hans; KEP-19). Screen rendering is unblocked.
 - **Date:** 2026-12-21
 - **Prepared by:** Worker 5 (research task T-UX-905, BP-16, F-UX-06, F-UX-08)
-- **Decided by:** Hans (pending; agents do not pick on Hans's behalf)
-- **Related:** [ADR-0006](../../02-architecture/decisions/ADR-0006-rust-foundation.md), [platform](platform.md), [daily view style](../ux/daily-view-style.md), [owner experience](../ux/experience.md), [R&D backlog](../rnd/rnd-backlog.md) (D-07, T-RD-007), [INC-2 backlog](../delivery/INC-2-backlog.md) (T-UX-905, T-UX-906)
+- **Decided by:** Hans (2026-12-21, KEP-19: Option B, Rust core + native web UI + Tauri 2; never a PWA per KEP-12)
+- **Related:** [ADR-0008](../../02-architecture/decisions/ADR-0008-screen-framework-tauri-web.md), [ADR-0006](../../02-architecture/decisions/ADR-0006-rust-foundation.md), [platform](platform.md), [daily view style](../ux/daily-view-style.md), [owner experience](../ux/experience.md), [R&D backlog](../rnd/rnd-backlog.md) (D-07, T-RD-007), [INC-2 backlog](../delivery/INC-2-backlog.md) (T-UX-905, T-UX-906)
 
 ## Context and fixed constraints
 
@@ -77,22 +77,20 @@ Four real options cover the three architectural paths (pure-Rust UI framework, R
 - **Platform, accessibility, and i18n:** Covers all six targets (web via JS/WasmGC, macOS, Windows, Linux, Android, iOS) without relying on OS WebView versions. Accessibility is first-class on mobile/desktop via Flutter's parallel `Semantics` tree (`TalkBack`, `VoiceOver`, OS large-text `MediaQuery` scaling), and localization is built into `flutter_localizations` + `intl` ARB generation. On web, Flutter paints onto a canvas/Wasm surface with a hidden semantic DOM layer, which differs from ordinary HTML accessibility and browser text selection.
 - **Memory and maturity gaps:** `[AWAITING DATA: no Reeve spike run]`. While `flutter_rust_bridge` (`2.13.0`) is mature and widely shipped, bundling the Dart VM and Impeller/Skia rendering engine alongside the Rust core adds baseline binary size and native graphics memory, introduces a second language and large mobile/desktop build toolchain, and cannot reuse `reeve-web`'s `owner.css` directly.
 
-## Recommendation and blocked state
+## Decision (KEP-19, 2026-12-21)
 
-**Screen rendering stays blocked (`[AWAITING DECISION: D-07]`).** No UI framework is chosen here, and no screen rendering work (including T-UX-906 and the 10 `needs D-07` tasks in [INC-1a](../delivery/INC-1a-plan.md)) may start until Hans decides. Typed view-model and integration-contract work (`T-UX-900` to `T-UX-904`) remains framework-free.
+**Decided by Hans on 2026-12-21 (KEP-19): Option B (Rust core + native web UI using `reeve-web` owner style + Tauri 2 for desktop and mobile), never a PWA (KEP-12).** See [ADR-0008](../../02-architecture/decisions/ADR-0008-screen-framework-tauri-web.md). Screen rendering tasks (`T-UX-906` in INC-2 and the 10 UI tasks in [INC-1a](../delivery/INC-1a-plan.md)) are unblocked on D-07.
 
-**Non-binding research recommendation:** On the evidence collected so far, **Option B (Rust core + native web UI + Tauri 2)** best satisfies all seven constraints at Rp0:
+**Reasons matching the fixed constraints and measured evidence:**
 
 - It recorded lower Android RAM (`143.3` to `176.8 MiB` PSS vs Dioxus `189.6` to `227.1 MiB` PSS) and faster Android cold start (`267 ms` vs `723 ms`).
 - It keeps the browser web app tiny (`152.0 KiB` wire in `reeve-web`, `83.8 ms` laptop / `271.2 ms` phone cold start) without requiring WebAssembly or a PWA manifest.
 - It directly reuses the `reeve-web` owner styling already selected for the daily view ([daily view style](../ux/daily-view-style.md)).
 
-If Hans strictly prefers a single-language Rust UI over Option B's TypeScript frontend, **Option A (Dioxus 0.7)** already has measured laptop and Android numbers (noting its higher Android PSS and larger WASM download), while **Option C (Leptos + Tauri 2)** and **Option D (Flutter + `flutter_rust_bridge`)** would require a dedicated device spike before commitment.
+## Decision outcome and open follow-ups
 
-## Questions Hans must answer
-
-1. **Choice for D-07:** Which option should Reeve adopt for screens: Option A (Dioxus 0.7), Option B (Rust core + web UI + Tauri 2), Option C (Leptos + Tauri 2, after a spike), or Option D (Flutter + `flutter_rust_bridge`, after a spike)?
-2. **Language boundary vs speed/RAM:** Do you accept a TypeScript/CSS UI layer over the Rust core (Option B) to keep Android RAM and web download smaller and reuse `reeve-web`'s `owner.css` style, or must the UI layer itself be written in Rust (Option A or C)?
-3. **Phone verification and iOS gate:** When can you complete the postponed Infinix GT 30 manual checks (real fingerprint passkey, soft keyboard, TalkBack screen reader, and OS large text), and may D-07 close before an iPhone/iOS device is tested (marking iOS `[AWAITING DATA]`)?
-4. **Numeric ceilings (D-06, RQ-004):** What maximum idle/peak RAM, download/package size, and cold-start limits should be set for entry-level Android phones (2 to 4 GB RAM) and entry-level laptops?
-5. **Unmeasured options:** If you prefer Option C or Option D over Options A and B, do you authorise a time-boxed spike on the same Infinix GT 30 and laptop harness before unlocking screen rendering?
+1. **Choice for D-07 (Resolved 2026-12-21, KEP-19):** Option B (Rust core + native web UI + Tauri 2 for desktop and mobile; never a PWA).
+2. **Language boundary vs speed/RAM (Resolved 2026-12-21, KEP-19):** Accepted TypeScript/HTML/CSS UI (`reeve-web` owner style) over the Rust core (`axum` + shared crates).
+3. **Phone verification and iOS gate (Open `[AWAITING DATA]`):** Postponed Infinix GT 30 manual checks (real fingerprint passkey, soft keyboard, TalkBack screen reader, and OS large text in `T-RD-012`) and iPhone/iOS device availability (`[AWAITING DATA: no iPhone available]`) remain open for verification before store release.
+4. **Numeric ceilings (Open `[AWAITING DECISION: D-06]` / `RQ-004`):** Maximum idle/peak RAM, download/package size, and cold-start limits for entry-level Android phones (2 to 4 GB RAM) and entry-level laptops remain open in `T-RD-006` and `T-PL-004`.
+5. **Unmeasured options (Closed unless D-07 is revisited):** Options C (Leptos + Tauri 2) and D (Flutter + `flutter_rust_bridge`) spikes were not needed once Hans chose Option B.

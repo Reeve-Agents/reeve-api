@@ -1,8 +1,10 @@
 # Tracker
 
-Last update: 2026-12-20. Statuses: NEW, IN PROGRESS, DEPLOYED, VERIFIED. Checkboxes: `[x]` done with evidence, `[~]` partly done, `[ ]` not started.
+Last update: 2026-12-21. Statuses: NEW, IN PROGRESS, DEPLOYED, VERIFIED. Checkboxes: `[x]` done with evidence, `[~]` partly done, `[ ]` not started.
 
 ## Decision queue (read this first)
+
+> **Resolved 2026-12-21 (KEP-19, Hans):** `D-07` screen framework = Option B (Rust core + native web UI + Tauri 2, never a PWA; [ADR-0008](../02-architecture/decisions/ADR-0008-screen-framework-tauri-web.md)), `T-PL-901` real enforcer = WASI runtime via `wasmtime` (follow-up `T-PL-904`), and `BR-031` scoped dispatch `dispatch_due_in_scope` is mandatory with unscoped `dispatch_due` to be removed (follow-up `T-CT-903`). See [decision log](decisions.md).
 
 ```
 DECISION #1: Push the protocol branches and open PRs
