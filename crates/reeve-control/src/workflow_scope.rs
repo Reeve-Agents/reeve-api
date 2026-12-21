@@ -45,6 +45,7 @@ use reeve_receipts::{
     OperationEvent, PiiScanner, Store,
 };
 use reeve_verify::Lang;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -249,7 +250,7 @@ pub enum ReceiptState {
 }
 
 /// The decision card in both languages. Both pass [`crate::p2_defs::check`].
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ScopeCard {
     pub english: P2Template,
     pub indonesian: P2Template,

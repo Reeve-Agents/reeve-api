@@ -40,3 +40,4 @@ pub mod version_summary;
 pub mod workflow_scope;
 
 pub mod status_view;
+pub mod web_contract;

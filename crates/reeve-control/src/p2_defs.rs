@@ -8,9 +8,11 @@
 //! Pure data and checks: no clock, no network, no model.
 
 use crate::limits::ActionClass;
+use serde::{Deserialize, Serialize};
 
 /// What happens when the owner does not answer. Both choices change nothing outside the business.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum OnSilence {
     /// Keep the step on hold and ask again at the next check.
     Wait,
@@ -22,7 +24,8 @@ pub enum OnSilence {
 }
 
 /// Whether the owner can take the choice back.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Undo {
     /// Can be undone for this many minutes.
     Minutes(u32),
@@ -31,14 +34,14 @@ pub enum Undo {
 }
 
 /// One button.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Choice {
     pub label: String,
     pub recommended: bool,
 }
 
 /// A P2 decision message definition.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct P2Template {
     /// Stable name used by steps, for example `outbound_message`.
     pub name: String,

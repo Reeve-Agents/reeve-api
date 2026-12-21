@@ -198,8 +198,11 @@ impl Risk {
     }
 }
 
+use serde::{Deserialize, Serialize};
+
 /// The language of the owner-facing lines.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Lang {
     English,
     Indonesian,
