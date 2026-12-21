@@ -211,6 +211,10 @@ fn price_refund_and_complaint_never_go_out_by_themselves_even_at_1000_runs() {
             policy.release(ReplySubject::Complaint, &s),
             Release::OwnerApproves
         );
+        assert_eq!(
+            policy.release(ReplySubject::AngryTone, &s),
+            Release::OwnerApproves
+        );
     }
     assert!(ALWAYS_ASK_TOPICS.contains(&Topic::Price));
     // The same through the router: the price question gets a draft that waits for the owner.
@@ -255,6 +259,45 @@ fn price_refund_and_complaint_never_go_out_by_themselves_even_at_1000_runs() {
             );
         }
     }
+}
+
+#[test]
+fn a_refund_after_100_clean_runs_and_an_angry_tone_still_ask_the_owner() {
+    let l = ledger_with_runs(100);
+    let s = standing(&l);
+    assert_eq!(s.clean_runs(), 100);
+    assert_eq!(
+        ReplyPolicy::DEFAULT.release(ReplySubject::Refund, &s),
+        Release::OwnerApproves
+    );
+    assert_eq!(
+        ReplyPolicy::DEFAULT.release(ReplySubject::AngryTone, &s),
+        Release::OwnerApproves
+    );
+    // A routine topic at the same standing may go out, so the lock is about the subject.
+    assert_eq!(
+        ReplyPolicy::DEFAULT.release(ReplySubject::Topic(Topic::Schedule), &s),
+        Release::MayGoOut
+    );
+    // Through the router, an angry message goes to the owner whatever the standing.
+    let r = route_text(
+        &memory(),
+        ReplyPolicy::DEFAULT,
+        &s,
+        "I am furious, is there parking for a motorbike?",
+        false,
+        Lang::English,
+    );
+    assert!(
+        matches!(
+            r,
+            Route::ToOwner {
+                reason: OwnerReason::AngryTone,
+                ..
+            }
+        ),
+        "{r:?}"
+    );
 }
 
 #[test]

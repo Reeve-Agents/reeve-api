@@ -9,6 +9,9 @@ All notable changes to reeve-api. Format: [Keep a Changelog](https://keepachange
 
 ## [Unreleased]
 
+### Changed
+- Lock the angry tone in the reply policy itself (`T-RD-947`, `D-61`, `KEP-22`): `ReplySubject::AngryTone` joins refund and complaint and asks the owner under every policy, at any number of clean runs. The `release` rule now documents the D-61 general rule (a crucial step always asks; a settled routine step inside the approved workflow may run). A new test shows a refund still asks after 100 clean runs and a furious message goes to the owner while a routine question at the same standing may go out.
+
 ### Security
 - Close two send gaps found by the independent audits (`T-VF-920` part B, consent audit, `BR-031`, `KEP-17`): a direct call to `Connector::send` on the WhatsApp and owner email connectors no longer reaches the transport. Real connectors now send only through `Connector::send_scoped`, which needs a `ScopeProof` that only `ScopeBook::prove_message` (called by `dispatch_due_in_scope`) can make; a proof for another message is refused (`scope_mismatch`) and a plain `send` is refused (`scope_required`). `ChatAdapter` now starts with consent inactive and delivers only after a successful consent sync (fail closed). The audit tests are kept as regression tests (`inc3_scope_audit`, `inc3_consent_independent`).
 - Close a gap in the workflow scope guard (`T-CT-921`, `BR-031`, `BR-027`, `F-CT-02`): a hold the owner declined, or that ran out of its 24 hours, now blocks `dispatch_due_in_scope` and `tick_in_scope` (`Violation::Revoked`) until the owner approves again; one refusal receipt and a plain card per version.

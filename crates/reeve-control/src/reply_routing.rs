@@ -174,12 +174,20 @@ impl ReplyPolicy {
         REPLY_UNDO_MINUTES
     }
 
-    /// Who decides about a reply on this subject. The refund and complaint subjects ask the owner
-    /// under every policy, so a later change to the router cannot open them. The router never
-    /// gives a draft for them; this is the second lock.
+    /// Who decides about a reply on this subject. The refund, complaint and angry-tone subjects
+    /// ask the owner under every policy, so a later change to the router cannot open them. The
+    /// router never gives a draft for them; this is the second lock.
+    ///
+    /// This follows the general rule Hans set for D-61 (KEP-22, 2026-12-21): a crucial action
+    /// always asks (money leaving, something that cannot be undone, a promise to a customer or a
+    /// legal matter, or something different from past clean runs); a settled routine step inside
+    /// the approved workflow may run without asking. A refund is always crucial. A reply on these
+    /// subjects is a promise or a dispute, so no run count opens it.
     pub fn release(self, subject: ReplySubject, standing: &ReplyStanding) -> Release {
         let topic = match subject {
-            ReplySubject::Refund | ReplySubject::Complaint => return Release::OwnerApproves,
+            ReplySubject::Refund | ReplySubject::Complaint | ReplySubject::AngryTone => {
+                return Release::OwnerApproves
+            }
             ReplySubject::Topic(t) => t,
         };
         let may_go = match self {
@@ -198,12 +206,13 @@ impl ReplyPolicy {
 }
 
 /// What a customer reply is about, for the approval rule. Refund and complaint are subjects of
-/// their own so [`ReplyPolicy::release`] can refuse them by name.
+/// their own, and so is an angry tone, so [`ReplyPolicy::release`] can refuse them by name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReplySubject {
     Topic(Topic),
     Refund,
     Complaint,
+    AngryTone,
 }
 
 impl Default for ReplyPolicy {
