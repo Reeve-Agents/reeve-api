@@ -58,6 +58,7 @@ use reeve_receipts::{
     OperationBody, OperationEvent, PiiScanner, Store,
 };
 use reeve_verify::{verify_version_audit, Lang, VersionAuditError};
+use reeve_workflow::graph::{Graph, GraphError};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
@@ -191,6 +192,40 @@ pub struct RunPlan {
     pub amount: i64,
     /// The freedom the run asks for.
     pub level: Level,
+}
+
+impl RunPlan {
+    /// The plan for the most one run of a checked graph may do (T-WF-920).
+    ///
+    /// The graph has no send function: this plan is the only thing it hands over, and it still goes
+    /// through [`ScopeBook::check_run`] and the send gate. The message count is an upper bound with
+    /// loops at their maximum. The level is [`Level::Ask`] when every send and write asks first,
+    /// else [`Level::Do`], so a graph that skips questions needs an approval that allows it.
+    /// A graph that does not pass [`Graph::validate`] gives no plan.
+    pub fn from_graph(graph: &Graph) -> Result<RunPlan, GraphError> {
+        graph.validate()?;
+        let shape = graph.run_shape();
+        Ok(RunPlan {
+            workflow_id: String::new(),
+            version_hash: graph.content_hash(),
+            steps: shape.steps,
+            channels: shape.channels,
+            recipients: shape.recipients,
+            messages: shape.max_messages,
+            amount: shape.max_amount,
+            level: if shape.asks_first_everywhere {
+                Level::Ask
+            } else {
+                Level::Do
+            },
+        })
+    }
+
+    /// Names the workflow this plan belongs to.
+    pub fn for_workflow(mut self, workflow_id: &str) -> RunPlan {
+        self.workflow_id = workflow_id.into();
+        self
+    }
 }
 
 /// Which limit was raised.
