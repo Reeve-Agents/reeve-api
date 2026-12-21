@@ -174,7 +174,7 @@ Rules BR-022 to BR-030 started on 2026-12-20 as a description of the departments
 - **Decided:** Hans, before 2026-12-18 (recorded 2026-12-18).
 
 ### BR-020: Spending caps and the Rp0 rule
-- **Rule:** Model calls have hard caps per run (12 per Operator advance, US$2.50 per token benchmark, 30 per community demo run). No new paid service or spend without Hans's approval; the monthly cap for new spend is Rp0.
+- **Rule:** Model calls have hard caps per run (12 per Operator advance, US$2.50 per token benchmark, 30 per community demo run). No new paid service or spend without Hans's approval; the monthly cap for new spend is Rp0, except AI model calls, which have their own budget of Rp100,000 per month (BR-023, decided 2026-12-21).
 - **Example:** A free tier is fine; upgrading it is a question for Hans.
 - **Exception:** none.
 - **Code:** `apps/api/src/operator-llm.ts`, `apps/cli/src/bench-caps.ts`, `apps/cli/src/token-bench.ts`, `apps/cli/src/gotong-demo.ts`.
