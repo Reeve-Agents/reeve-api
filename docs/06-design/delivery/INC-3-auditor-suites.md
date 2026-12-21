@@ -32,3 +32,11 @@ One suite per INC-3 safety area. Each suite checks from the outside and has a pl
 ## Status
 
 Part A done (`inc3_message_validation_suite.rs`, `inc3_autonomy_suite.rs`, `inc3_retry_crash_suite.rs`, alongside the W1 suites in `inc3_auditor_suites.rs`); all runs use mocks and synthetic data with 0 sockets, 0 real sends, and 0 model calls. `T-VF-920` stays `TODO` until part B (consent and connector-health suites covering `T-CN-929` and `T-CN-930`) is completed by an independent worker.
+
+## Part B work in progress
+
+Independent checks in `inc3_health_independent.rs` cover the warning boundary at three days, expiry, missing clock and the health send gate. A throwaway production mutation changing the warning comparison from inclusive to exclusive was caught at exactly three days. The plant branch was removed.
+
+`inc3_consent_independent.rs` checks missing and revoked consent after synchronization. A throwaway mutation making synchronized consent active without a matching permission was caught; the plant branch was removed. A fresh adapter also delivers without synchronizing consent, so its fail-closed test currently fails.
+
+`inc3_scope_audit.rs` demonstrates that the public WhatsApp connector can reach a scripted transport without scoped dispatch; the regression test currently fails. Owner email exposes the same direct route. These findings require production fixes and do not establish that the full part B audit is complete. Stop words, dispatch and run-start health gates, and the connector-specific independent suites remain to be audited. No real network calls were made.

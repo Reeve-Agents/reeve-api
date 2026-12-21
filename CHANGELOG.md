@@ -1,5 +1,7 @@
 # Changelog
 
+- Record partial independent INC-3 consent and connector-health audit findings (T-VF-920).
+
 - T-PL-802: count blocked messages from verified, version-bound receipts for review.
 - T-CT-804: settle held approvals once and recover recorded answers after restart.
 
