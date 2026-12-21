@@ -21,8 +21,14 @@
 //!   nothing private (T-DC-803).
 //! - [`fallback`]: an unlinked app raises a decision card, default pause, never a silent fallback
 //!   to the mock chat (T-CN-802).
+//! - [`consent`]: narrow consent description in English and Indonesian, rejecting broader or
+//!   missing permissions (T-CN-920, BP-14.2.1).
+//! - [`consent_store`]: fake persistent permission storage with opaque credential references,
+//!   revocation deletion, and suspect-connector blocking (T-CN-921, BP-14.2.2, BP-14.5).
 
 pub mod connection_test;
+pub mod consent;
+pub mod consent_store;
 pub mod fallback;
 pub mod mock_build;
 pub mod mock_notify;
@@ -33,6 +39,15 @@ pub mod resolver;
 
 pub use connection_test::{
     test_connection, Connection, Held, Item, MayDo, MockApp, Probe, ProbeError,
+};
+pub use consent::{
+    consent_hash, describe_narrow_consent, narrow_request_from_tools, validate_action,
+    validate_request, ActionKind, ConsentAction, ConsentChoice, ConsentDescription, ConsentError,
+    ConsentRequest, DescribedAction, LocalizedConsent,
+};
+pub use consent_store::{
+    ActionOutcome, ActionRecord, CredentialError, CredentialRef, FakePermissionStore, StoreOpError,
+    StoreRestoreError, StoredPermission,
 };
 pub use fallback::{check_linked, decide, Availability, Card, Choice, Outcome};
 pub use mock_build::{
