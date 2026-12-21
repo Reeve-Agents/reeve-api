@@ -24,6 +24,7 @@ use reeve_control::workflow_scope::{
     ScopeLimits, ScopeRefusal, Violation,
 };
 use reeve_receipts::{verify, Entry, Ledger, PiiScanner, Store, StoreError};
+use reeve_verify::ledger_bridge::{append_audit, AuditResult};
 use reeve_verify::plant::sample_recipe;
 use reeve_verify::validator::Facts;
 use reeve_verify::{
@@ -38,6 +39,7 @@ const RUN: &str = "run-1";
 const TEXT: &str =
     "Halo, sewa kamar K01 sebesar Rp1.250.000 jatuh tempo 2027-01-01. Dibuat dengan bantuan AI.";
 const VERSION: &str = "0000000000000000000000000000000000000000000000000000000000000001";
+const SUITE: &str = "suite-v1";
 const NOW: u64 = 1_795_000_000;
 const DUE: u64 = NOW + UNDO_WINDOW_SECS;
 const PASSKEY: PasskeyRecord<'static> = PasskeyRecord {
@@ -92,6 +94,23 @@ fn scanner() -> PiiScanner {
     PiiScanner::new(["Ani Contoh"])
 }
 
+fn record_audit(l: &mut TestLedger, version: &str, suite_version: &str) {
+    append_audit(
+        l,
+        &scanner(),
+        &AuditResult {
+            at: "2026-12-01T09:01:00.000Z",
+            run_id: RUN,
+            version_hash: version,
+            passed: true,
+            score: 100,
+            counts: Some((1, 1)),
+            suite_version: Some(suite_version),
+        },
+    )
+    .expect("audit recorded");
+}
+
 fn checked_ledger() -> (TestLedger, Flags) {
     let store = FlagStore::default();
     let flags = Flags {
@@ -107,6 +126,7 @@ fn checked_ledger() -> (TestLedger, Flags) {
     Gate::new(&facts)
         .check(&mut l, &scanner(), "2026-12-01T09:00:00.000Z", RUN, TEXT)
         .expect("the sample draft passes");
+    record_audit(&mut l, VERSION, SUITE);
     (l, flags)
 }
 
@@ -191,7 +211,7 @@ fn sweep(
     book: &mut ScopeBook,
     c: &mut impl Connector,
 ) -> DispatchReport {
-    dispatch_due_in_scope(ob, l, &scanner(), Some(DUE), c, book).expect("sweep runs")
+    dispatch_due_in_scope(ob, l, &scanner(), Some(DUE), SUITE, c, book).expect("sweep runs")
 }
 
 fn refusal_of<'a>(report: &'a DispatchReport, key: &IdempotencyKey) -> &'a ScopeRefusal {
@@ -276,7 +296,9 @@ fn br_031_whole_run_inside_the_scope_passes_the_run_gate() {
         amount: 0,
         level: Level::Do,
     };
-    assert!(book.check_run(&mut l, &scanner(), NOW, &plan).is_ok());
+    assert!(book
+        .check_run(&mut l, &scanner(), NOW, SUITE, &plan)
+        .is_ok());
     assert_eq!(refusal_receipts(&l), 0);
 }
 
@@ -429,10 +451,12 @@ fn br_031_raised_amount_is_refused_at_the_run_gate() {
         amount: 500_000,
         level: Level::Do,
     };
-    assert!(book.check_run(&mut l, &scanner(), NOW, &plan).is_ok());
+    assert!(book
+        .check_run(&mut l, &scanner(), NOW, SUITE, &plan)
+        .is_ok());
     plan.amount = 500_001;
     let refusal = book
-        .check_run(&mut l, &scanner(), NOW, &plan)
+        .check_run(&mut l, &scanner(), NOW, SUITE, &plan)
         .expect_err("one rupiah over is refused");
     assert_eq!(
         refusal.violations,
@@ -457,7 +481,7 @@ fn br_031_every_extra_at_once_is_one_refusal_listing_all() {
         level: Level::Do,
     };
     let refusal = book
-        .check_run(&mut l, &scanner(), NOW, &plan)
+        .check_run(&mut l, &scanner(), NOW, SUITE, &plan)
         .expect_err("refused");
     assert_eq!(refusal.violations.len(), 5);
     assert_eq!(refusal_receipts(&l), 1, "one receipt for one refusal");
@@ -506,6 +530,8 @@ fn br_031_edited_workflow_is_refused_until_it_is_approved_again() {
     let v1 = stored_version_hash(&original).expect("v1 is readable");
     let v2 = stored_version_hash(&edited).expect("v2 is readable");
     assert_ne!(v1, v2);
+    record_audit(&mut l, &v1, SUITE);
+    record_audit(&mut l, &v2, SUITE);
 
     let mut book = ScopeBook::new();
     approve(&mut book, &mut l, scope_with(WF, &v1));
@@ -746,7 +772,7 @@ fn br_031_unreadable_ledger_fails_closed() {
         level: Level::Do,
     };
     let refusal = book
-        .check_run(&mut l, &scanner(), NOW, &plan)
+        .check_run(&mut l, &scanner(), NOW, SUITE, &plan)
         .expect_err("fails closed");
     assert!(refusal.violations.contains(&Violation::Unreadable));
     assert_eq!(ob.get(&key).unwrap().status, ItemStatus::Staged);
@@ -877,7 +903,7 @@ fn br_031_the_owner_message_is_plain_in_both_languages() {
         level: Level::Do,
     };
     let refusal = book
-        .check_run(&mut l, &scanner(), NOW, &plan)
+        .check_run(&mut l, &scanner(), NOW, SUITE, &plan)
         .expect_err("refused");
     for lang in [Lang::English, Lang::Indonesian] {
         let m = refusal.owner_message(lang);
@@ -888,11 +914,81 @@ fn br_031_the_owner_message_is_plain_in_both_languages() {
 
 #[test]
 fn br_031_the_unscoped_sweep_is_unchanged() {
-    // The plain sweep has no scope gate: kept so existing callers compile and behave as before.
+    // The plain sweep has no scope gate, but still enforces the passing audit.
     let (mut l, _) = checked_ledger();
     let mut ob = Outbox::new();
     let _ = stage(&mut ob, &mut l, "t-99");
     let mut c = MockConnector::new();
-    let r = dispatch_due(&mut ob, &mut l, &scanner(), Some(DUE), &mut c).expect("runs");
+    let r = dispatch_due(&mut ob, &mut l, &scanner(), Some(DUE), SUITE, &mut c).expect("runs");
     assert_eq!(r.dispatched.len(), 1);
+}
+
+#[test]
+fn br_031_unaudited_and_suite_bumped_versions_are_refused_in_scope() {
+    let (mut l, _) = checked_ledger();
+    let v_un = stored_version_hash(&frozen_text("fn remind(items) { /* unaudited */ }")).unwrap();
+    let mut book = ScopeBook::new();
+    approve(&mut book, &mut l, scope_with(WF, &v_un));
+    let plan = RunPlan {
+        workflow_id: WF.into(),
+        version_hash: v_un.clone(),
+        steps: vec!["outbound_message".into()],
+        channels: vec![MOCK_CHANNEL.into()],
+        recipients: vec!["t-01".into()],
+        messages: 1,
+        amount: 0,
+        level: Level::Do,
+    };
+    let refusal = book
+        .check_run(&mut l, &scanner(), NOW, SUITE, &plan)
+        .expect_err("unaudited must be refused");
+    assert_eq!(refusal.violations, vec![Violation::NotAudited]);
+    assert_cards_ok(&refusal);
+
+    // Auditing v_un allows check_run and dispatch_due_in_scope; suite bump refuses until re-audited.
+    record_audit(&mut l, &v_un, SUITE);
+    assert!(book
+        .check_run(&mut l, &scanner(), NOW, SUITE, &plan)
+        .is_ok());
+
+    let mut ob = Outbox::new();
+    let _ = stage_with(
+        &mut ob,
+        &mut l,
+        WF,
+        &v_un,
+        "t-01",
+        ActionClass::OutboundMessage,
+        Level::Do,
+    );
+    let mut c = MockConnector::new();
+    let bumped = dispatch_due_in_scope(
+        &mut ob,
+        &mut l,
+        &scanner(),
+        Some(DUE),
+        "suite-v2",
+        &mut c,
+        &mut book,
+    )
+    .expect("sweep runs");
+    assert!(bumped.dispatched.is_empty());
+    assert!(c.calls().is_empty());
+    assert_eq!(
+        refusal_of(&bumped, &ob.items()[0].key).violations,
+        vec![Violation::NotAudited]
+    );
+
+    record_audit(&mut l, &v_un, "suite-v2");
+    let ok = dispatch_due_in_scope(
+        &mut ob,
+        &mut l,
+        &scanner(),
+        Some(DUE),
+        "suite-v2",
+        &mut c,
+        &mut book,
+    )
+    .expect("sweep runs");
+    assert_eq!(ok.dispatched.len(), 1);
 }

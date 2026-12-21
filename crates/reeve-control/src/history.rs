@@ -201,6 +201,8 @@ pub fn reason_words(code: Option<&str>, locale: Locale) -> &'static str {
         ("paused", Locale::Id) => "otomasi sedang dijeda",
         ("version_changed", Locale::En) => "the saved version is not the one you approved",
         ("version_changed", Locale::Id) => "versi tersimpan bukan yang Anda setujui",
+        ("unaudited", Locale::En) => "this version has not passed the required check yet",
+        ("unaudited", Locale::Id) => "versi ini belum lolos pemeriksaan yang diperlukan",
         ("duplicate_ignored", Locale::En) => "it had already run for this day",
         ("duplicate_ignored", Locale::Id) => "sudah berjalan untuk hari ini",
         ("missed_window", Locale::En) => "Reeve was offline on that day",

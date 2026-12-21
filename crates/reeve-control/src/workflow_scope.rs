@@ -41,10 +41,10 @@ use crate::p2_defs::{Choice, OnSilence, P2Template, Undo};
 use crate::role::Role;
 use reeve_api::requests::wib_timestamp;
 use reeve_receipts::{
-    append_checked, canonical_json, sha256_hex, verify, Body, GuardError, Ledger, OperationBody,
-    OperationEvent, PiiScanner, Store,
+    append_checked, canonical_json, sha256_hex, verify, Body, Entry, GuardError, Ledger,
+    OperationBody, OperationEvent, PiiScanner, Store,
 };
-use reeve_verify::Lang;
+use reeve_verify::{verify_version_audit, Lang, VersionAuditError};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
@@ -195,6 +195,8 @@ pub enum Violation {
     NotApproved,
     /// The version about to run is not the approved version.
     EditedWorkflow,
+    /// No passing audit receipt is on record for this version and suite.
+    NotAudited,
     ExtraStep(String),
     OtherChannel(String),
     ExtraRecipient(String),
@@ -208,6 +210,7 @@ impl Violation {
             Violation::Unreadable => "unreadable",
             Violation::NotApproved => "not_approved",
             Violation::EditedWorkflow => "edited",
+            Violation::NotAudited => "not_audited",
             Violation::ExtraStep(_) => "step",
             Violation::OtherChannel(_) => "channel",
             Violation::ExtraRecipient(_) => "recipient",
@@ -218,13 +221,11 @@ impl Violation {
     }
 }
 
-/// Read the approval state of one scope hash from the ledger. `None` means the ledger cannot be
-/// read or does not verify. The latest matching entry wins, so a later decline revokes.
-fn approval_state<S: Store>(ledger: &Ledger<S>, scope_hash: &str) -> Option<bool> {
-    let entries = ledger.store().entries().ok()?;
-    verify(&entries).ok()?;
+/// Read the approval state of one scope hash from verified entries. The latest matching entry
+/// wins, so a later decline revokes.
+fn approval_state_in(entries: &[Entry], scope_hash: &str) -> bool {
     let mut approved = false;
-    for e in &entries {
+    for e in entries {
         let f = e.fields();
         let text = |k: &str| f.get(k).and_then(|v| v.as_str());
         if text("kind") == Some("approval")
@@ -235,7 +236,7 @@ fn approval_state<S: Store>(ledger: &Ledger<S>, scope_hash: &str) -> Option<bool
                 f.get("outcome").is_none() && text("credential_id").is_some_and(|c| !c.is_empty());
         }
     }
-    Some(approved)
+    approved
 }
 
 /// Whether the receipt for a refusal was stored.
@@ -422,15 +423,17 @@ impl ScopeBook {
         Ok(())
     }
 
-    /// Gate a whole run before it starts. `Ok` only when the run stays inside the approval.
+    /// Gate a whole run before it starts. `Ok` only when the run stays inside the approval and the
+    /// version has a verified passing audit receipt for `expected_suite_version`.
     pub fn check_run<S: Store>(
         &mut self,
         ledger: &mut Ledger<S>,
         scanner: &PiiScanner,
         now: u64,
+        expected_suite_version: &str,
         plan: &RunPlan,
     ) -> Result<(), Box<ScopeRefusal>> {
-        let violations = self.evaluate(ledger, plan);
+        let violations = self.evaluate(ledger, expected_suite_version, plan);
         if violations.is_empty() {
             return Ok(());
         }
@@ -439,19 +442,53 @@ impl ScopeBook {
         ))
     }
 
-    fn evaluate<S: Store>(&self, ledger: &Ledger<S>, plan: &RunPlan) -> Vec<Violation> {
+    fn evaluate<S: Store>(
+        &self,
+        ledger: &Ledger<S>,
+        expected_suite_version: &str,
+        plan: &RunPlan,
+    ) -> Vec<Violation> {
         let Some(scope) = self.scopes.get(&plan.workflow_id) else {
             return vec![Violation::NotApproved];
         };
         let mut found = BTreeSet::new();
-        match approval_state(ledger, &scope.hash()) {
+        match ledger
+            .store()
+            .entries()
+            .ok()
+            .filter(|entries| verify(entries).is_ok())
+        {
             None => {
                 found.insert(Violation::Unreadable);
             }
-            Some(false) => {
-                found.insert(Violation::NotApproved);
+            Some(entries) => {
+                if !approval_state_in(&entries, &scope.hash()) {
+                    found.insert(Violation::NotApproved);
+                }
+                match verify_version_audit(&entries, &plan.version_hash, expected_suite_version) {
+                    Ok(_) => {}
+                    Err(VersionAuditError::BrokenLedger) => {
+                        found.insert(Violation::Unreadable);
+                    }
+                    Err(
+                        VersionAuditError::InvalidVersionHash
+                        | VersionAuditError::VersionMismatch { .. }
+                        | VersionAuditError::MalformedVersion(_)
+                        | VersionAuditError::Bundle(_),
+                    ) => {
+                        found.insert(Violation::EditedWorkflow);
+                    }
+                    Err(
+                        VersionAuditError::MissingSuiteVersion
+                        | VersionAuditError::MissingAudit
+                        | VersionAuditError::AuditFailed
+                        | VersionAuditError::NotApproved
+                        | VersionAuditError::ReceiptSave(_),
+                    ) => {
+                        found.insert(Violation::NotAudited);
+                    }
+                }
             }
-            Some(true) => {}
         }
         if plan.version_hash != scope.version_hash {
             found.insert(Violation::EditedWorkflow);
@@ -567,6 +604,7 @@ impl ScopeBook {
         ledger: &mut Ledger<S>,
         scanner: &PiiScanner,
         now: u64,
+        expected_suite_version: &str,
         message: &MessagePlan<'_>,
     ) -> Result<(), Box<ScopeRefusal>> {
         let plan = RunPlan {
@@ -579,7 +617,7 @@ impl ScopeBook {
             amount: 0,
             level: message.level,
         };
-        self.check_run(ledger, scanner, now, &plan)
+        self.check_run(ledger, scanner, now, expected_suite_version, &plan)
     }
 }
 
@@ -636,6 +674,13 @@ fn phrases(violations: &[Violation], lang: Lang) -> Vec<String> {
             "it was changed after you approved it".to_string()
         } else {
             "isinya diubah setelah Anda menyetujuinya".to_string()
+        });
+    }
+    if violations.contains(&Violation::NotAudited) {
+        out.push(if en {
+            "this version has not passed the required check yet".to_string()
+        } else {
+            "versi ini belum lolos pemeriksaan yang diperlukan".to_string()
         });
     }
     let steps = count_of(violations, |v| matches!(v, Violation::ExtraStep(_)));

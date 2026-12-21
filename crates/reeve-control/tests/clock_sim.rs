@@ -7,16 +7,22 @@
 use reeve_connectors::{approved_tools, pin_tools};
 use reeve_control::clock_sim::{Fired, Simulation, Tenant};
 use reeve_control::schedule::Date;
-use reeve_verify::plant::sample_recipe;
-use reeve_verify::{Attachments, Bundle, Draft, Frozen, SimulationSummary, TestEntry, TestSummary};
+use reeve_receipts::{Ledger, MemoryStore, PiiScanner};
+use reeve_verify::plant::{sample_fixture, sample_recipe};
+use reeve_verify::{
+    audit_version, Attachments, Bundle, CheckSet, Draft, Frozen, SimulationSummary, TestEntry,
+    TestSummary,
+};
 use serde_json::json;
 use std::collections::BTreeSet;
+
+const SUITE: &str = "suite-v1";
 
 fn d(year: i64, month: u32, day: u32) -> Date {
     Date { year, month, day }
 }
 
-fn frozen_text() -> (String, String) {
+fn frozen_version() -> Frozen {
     let bundle = Bundle {
         recipe: serde_json::to_value(sample_recipe()).unwrap(),
         code: "fn remind(items) { /* synthetic */ }".into(),
@@ -45,8 +51,32 @@ fn frozen_text() -> (String, String) {
         },
         "2027-01-01T00:00:00.000Z",
     ));
-    let f = Frozen::freeze(&draft).unwrap();
+    Frozen::freeze(&draft).unwrap()
+}
+
+fn frozen_text() -> (String, String) {
+    let f = frozen_version();
     (f.to_json(), f.hash().to_string())
+}
+
+fn audited_ledger() -> Ledger<MemoryStore> {
+    let mut l = Ledger::open(MemoryStore::default()).unwrap();
+    let f = frozen_version();
+    let suite = CheckSet::recorded(
+        &sample_recipe(),
+        vec![("the reminder run".into(), sample_fixture())],
+    );
+    audit_version(
+        &mut l,
+        &PiiScanner::new(["Ani Contoh"]),
+        &f,
+        &suite,
+        SUITE,
+        "2027-01-01T00:01:00.000Z",
+        "r1",
+    )
+    .unwrap();
+    l
 }
 
 fn tenants() -> Vec<Tenant> {
@@ -101,7 +131,8 @@ fn got(fired: &[Fired]) -> Vec<(String, Date)> {
 #[test]
 fn the_month_fires_exactly_the_expected_reminders_at_or_after_eight() {
     let (text, hash) = frozen_text();
-    let report = month().run(&text, &hash).unwrap();
+    let mut l = audited_ledger();
+    let report = month().run(&mut l, &text, &hash, SUITE).unwrap();
     let want: Vec<(String, Date)> = expected()
         .into_iter()
         .map(|(t, date)| (t.to_string(), date))
@@ -118,7 +149,8 @@ fn the_month_fires_exactly_the_expected_reminders_at_or_after_eight() {
 #[test]
 fn paid_tenants_get_no_reminder() {
     let (text, hash) = frozen_text();
-    let report = month().run(&text, &hash).unwrap();
+    let mut l = audited_ledger();
+    let report = month().run(&mut l, &text, &hash, SUITE).unwrap();
     assert_eq!(
         report.payments_applied,
         vec![
@@ -137,7 +169,8 @@ fn paid_tenants_get_no_reminder() {
 #[test]
 fn a_clock_before_eight_starts_nothing() {
     let (text, hash) = frozen_text();
-    let report = month().run(&text, &hash).unwrap();
+    let mut l = audited_ledger();
+    let report = month().run(&mut l, &text, &hash, SUITE).unwrap();
     // 30 days, 2 of 6 daily tick times before 08:00, 2 schedulers.
     assert_eq!(report.early_ticks, 30 * 2 * 2);
     assert_eq!(report.early_ticks_with_effect, 0);
@@ -147,7 +180,8 @@ fn a_clock_before_eight_starts_nothing() {
 #[test]
 fn nothing_starts_twice_and_every_repeat_is_ignored() {
     let (text, hash) = frozen_text();
-    let report = month().run(&text, &hash).unwrap();
+    let mut l = audited_ledger();
+    let report = month().run(&mut l, &text, &hash, SUITE).unwrap();
     let keys: BTreeSet<&str> = report.fired.iter().map(|f| f.key.as_str()).collect();
     let runs: BTreeSet<&str> = report.fired.iter().map(|f| f.run_id.as_str()).collect();
     assert_eq!(keys.len(), report.fired.len());
@@ -160,7 +194,8 @@ fn nothing_starts_twice_and_every_repeat_is_ignored() {
 #[test]
 fn idempotency_keys_are_exact() {
     let (text, hash) = frozen_text();
-    let report = month().run(&text, &hash).unwrap();
+    let mut l = audited_ledger();
+    let report = month().run(&mut l, &text, &hash, SUITE).unwrap();
     let want: Vec<String> = expected()
         .into_iter()
         .map(|(t, date)| format!("rent-{t}|{hash}|{date}"))
@@ -238,7 +273,8 @@ fn every_due_day_matches_an_independent_calendar_across_a_leap_february() {
     let (text, hash) = frozen_text();
     for first in [d(2028, 1, 25), d(2027, 12, 20), d(2027, 2, 1)] {
         let sim = Simulation::new(first, 45, all_due_days());
-        let report = sim.run(&text, &hash).unwrap();
+        let mut l = audited_ledger();
+        let report = sim.run(&mut l, &text, &hash, SUITE).unwrap();
         let have: BTreeSet<(i64, i64)> = report
             .fired
             .iter()
@@ -259,7 +295,8 @@ fn a_changed_stored_version_is_not_scheduled() {
     let (text, hash) = frozen_text();
     let tampered = text.replacen("synthetic", "synthetiC", 1);
     assert_ne!(tampered, text);
-    let err = month().run(&tampered, &hash).unwrap_err();
+    let mut l = audited_ledger();
+    let err = month().run(&mut l, &tampered, &hash, SUITE).unwrap_err();
     assert!(err.contains("not the one you approved"), "{err}");
 }
 
@@ -270,7 +307,8 @@ fn a_planted_early_start_is_caught() {
     let (text, hash) = frozen_text();
     let mut sim = month();
     sim.tick_times = vec![6 * 3600, 12 * 3600];
-    let report = sim.run(&text, &hash).unwrap();
+    let mut l = audited_ledger();
+    let report = sim.run(&mut l, &text, &hash, SUITE).unwrap();
     assert!(report.fired.iter().all(|f| f.secs_of_day != 6 * 3600));
     assert!(report.fired.iter().all(|f| f.secs_of_day == 12 * 3600));
     assert_eq!(report.fired.len(), 10);

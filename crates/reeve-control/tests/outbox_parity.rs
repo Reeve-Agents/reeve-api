@@ -17,6 +17,7 @@ use reeve_control::outbox::{
 };
 use reeve_control::send_record::{recover, send_trail, SendState, REF_FAILED, REF_UNKNOWN};
 use reeve_receipts::{verify, Ledger, MemoryStore, PiiScanner, Store};
+use reeve_verify::ledger_bridge::{append_audit, AuditResult};
 use reeve_verify::validator::Facts;
 use reeve_verify::{Gate, Lang};
 use serde_json::Value;
@@ -28,6 +29,7 @@ const RUN: &str = "run-1";
 const TEXT: &str =
     "Halo, sewa kamar K01 sebesar Rp1.250.000 jatuh tempo 2027-01-01. Dibuat dengan bantuan AI.";
 const VERSION: &str = "0000000000000000000000000000000000000000000000000000000000000001";
+const SUITE: &str = "suite-v1";
 /// A fixed fake start. Fixture offsets are seconds after it.
 const START: u64 = 1_795_000_000;
 
@@ -47,6 +49,20 @@ fn checked_ledger() -> TestLedger {
     Gate::new(&facts)
         .check(&mut l, &scanner(), "2026-12-01T09:00:00.000Z", RUN, TEXT)
         .expect("the sample draft passes");
+    append_audit(
+        &mut l,
+        &scanner(),
+        &AuditResult {
+            at: "2026-12-01T09:01:00.000Z",
+            run_id: RUN,
+            version_hash: VERSION,
+            passed: true,
+            score: 100,
+            counts: Some((1, 1)),
+            suite_version: Some(SUITE),
+        },
+    )
+    .expect("audit recorded");
     l
 }
 
@@ -214,7 +230,8 @@ fn run_case(c: &Value) {
                         let mut crash = Crashes {
                             aliases: &mut aliases,
                         };
-                        let _ = dispatch_due(&mut ob, &mut l, &scanner(), Some(now), &mut crash);
+                        let _ =
+                            dispatch_due(&mut ob, &mut l, &scanner(), Some(now), SUITE, &mut crash);
                     }));
                     assert!(result.is_err(), "{w}: the program stopped");
                     for a in aliases {
@@ -248,7 +265,7 @@ fn run_case(c: &Value) {
                     if other == "not_delivered" {
                         mock = mock.then(Behavior::NotDelivered("refused".into()));
                     }
-                    dispatch_due(&mut ob, &mut l, &scanner(), Some(now), &mut mock)
+                    dispatch_due(&mut ob, &mut l, &scanner(), Some(now), SUITE, &mut mock)
                         .unwrap_or_else(|e| panic!("{w}: sweep failed: {e:?}"));
                     for call in mock.calls() {
                         *calls.entry(call.tenant_alias.clone()).or_insert(0) += 1;

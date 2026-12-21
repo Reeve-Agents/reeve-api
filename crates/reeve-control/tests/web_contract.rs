@@ -26,6 +26,7 @@ use reeve_control::web_contract::{
 };
 use reeve_control::workflow_scope::{ApprovedScope, RunPlan, ScopeBook, ScopeLimits, Violation};
 use reeve_receipts::{Ledger, MemoryStore, PiiScanner};
+use reeve_verify::ledger_bridge::{append_audit, AuditResult};
 use reeve_verify::Lang;
 
 const T: u64 = 1_800_000_000;
@@ -219,6 +220,20 @@ fn ready_contracts_reuse_inbox_spend_limit_workflow_scope_and_status() {
 
         let mut ledger = Ledger::open(MemoryStore::default()).expect("open");
         let scanner = PiiScanner::new(["K03"]);
+        append_audit(
+            &mut ledger,
+            &scanner,
+            &AuditResult {
+                at: "2026-12-21T08:00:00Z",
+                run_id: "r1",
+                version_hash: V1,
+                passed: true,
+                score: 100,
+                counts: Some((1, 1)),
+                suite_version: Some("suite-v1"),
+            },
+        )
+        .expect("audit");
         let mut book = ScopeBook::new();
         let scope = ApprovedScope::new(
             "invoice-reminders",
@@ -249,6 +264,7 @@ fn ready_contracts_reuse_inbox_spend_limit_workflow_scope_and_status() {
                 &mut ledger,
                 &scanner,
                 T + 60,
+                "suite-v1",
                 &RunPlan {
                     workflow_id: "invoice-reminders".into(),
                     version_hash: V1.into(),

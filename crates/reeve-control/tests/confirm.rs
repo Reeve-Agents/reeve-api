@@ -122,7 +122,7 @@ fn confirming_is_not_approving() {
     b.confirm(&mut l, &scanner(), V1, Some(T + 60)).unwrap();
     // Nothing may run: only the owner's passkey approval does that.
     let holds = ApprovalHolds::in_memory();
-    assert!(!holds.may_run(&l, V1, Some(T + 120)));
+    assert!(!holds.may_run(&l, "", V1, "suite-v1", Some(T + 120)));
 }
 
 #[test]

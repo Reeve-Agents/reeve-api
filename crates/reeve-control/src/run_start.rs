@@ -5,8 +5,9 @@
 //! - **Only the live version of a scheduled automation starts.** A retired version or a draft is
 //!   parked, a trigger that is not a schedule or an unknown automation is ignored. Each of these
 //!   writes one receipt and starts nothing.
-//! - **Fail closed before every run.** Before a run starts, the stored version is read back and
-//!   hashed again ([`verify_version`]); one changed byte is refused. The pause switch
+//! - **Fail closed before every run.** Before a run starts, the stored version is read back,
+//!   hashed again and checked against a passing audit receipt for the current suite
+//!   ([`verify_audited_version`]); one changed byte or missing audit is refused. The pause switch
 //!   ([`PauseFlag`]) and a paused ledger also stop the run. Each refusal writes one receipt and
 //!   raises one decision message, "Resume paused automations?" ([`resume_template`]).
 //! - **Receipt first.** The "started" receipt is written before [`Outcome::Started`] is returned.
@@ -23,9 +24,7 @@ use reeve_receipts::{
     append_checked, sha256_hex, Body, GuardError, Ledger, LifecycleBody, LifecycleEvent,
     PiiScanner, Store,
 };
-use reeve_verify::{
-    verify_stored_version_audit, BoundAudit, FreezeError, Frozen, VersionAuditError,
-};
+use reeve_verify::{verify_stored_version_audit, BoundAudit, VersionAuditError};
 use reeve_workflow::triggers::{validate, Refusal, Trigger};
 use std::collections::BTreeSet;
 use std::fmt;
@@ -98,6 +97,8 @@ pub enum Skip {
     Paused,
     /// The stored version no longer matches what the owner approved.
     VersionChanged,
+    /// The stored version has no passing audit receipt for the current suite.
+    Unaudited,
     /// Three checks in a row failed, so this automation stopped until the owner decides.
     Stopped,
 }
@@ -112,6 +113,7 @@ impl Skip {
             Skip::Unknown => "unknown_workflow",
             Skip::Paused => "paused",
             Skip::VersionChanged => "version_changed",
+            Skip::Unaudited => "unaudited",
             Skip::Stopped => "stopped_after_failures",
         }
     }
@@ -142,6 +144,8 @@ pub struct TickResult {
 pub enum StartError {
     /// The clock is not available, so nothing is decided and nothing is written.
     ClockUnavailable,
+    /// The receipt ledger could not be read or verified, so nothing runs.
+    Ledger,
     /// The receipt could not be written, so nothing started.
     Receipt(GuardError),
 }
@@ -149,7 +153,14 @@ pub enum StartError {
 impl StartError {
     /// The words for the owner.
     pub fn owner_message(&self) -> &'static str {
-        "Reeve could not record this check, so nothing ran. It will try again at the next check."
+        match self {
+            StartError::Ledger => {
+                "Reeve could not verify the saved check record, so nothing ran."
+            }
+            StartError::ClockUnavailable | StartError::Receipt(_) => {
+                "Reeve could not record this check, so nothing ran. It will try again at the next check."
+            }
+        }
     }
 }
 
@@ -157,25 +168,13 @@ impl fmt::Display for StartError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             StartError::ClockUnavailable => write!(f, "the clock is not available"),
+            StartError::Ledger => write!(f, "the saved check record could not be verified"),
             StartError::Receipt(e) => write!(f, "{e}"),
         }
     }
 }
 
 impl std::error::Error for StartError {}
-
-/// Read the stored version back and check it is the one the owner approved. One changed byte in the
-/// text, in the hash beside it, or a different approved hash is refused.
-pub fn verify_version(stored_version: &str, approved_hash: &str) -> Result<(), FreezeError> {
-    let frozen = Frozen::from_json(stored_version)?;
-    if frozen.hash() != approved_hash {
-        return Err(FreezeError::HashMismatch {
-            expected: approved_hash.to_string(),
-            actual: frozen.hash().to_string(),
-        });
-    }
-    Ok(())
-}
 
 /// T-VF-900: verify the stored version matches `approved_hash` AND has a passing audit receipt in
 /// `ledger` for `expected_suite_version`. Fails closed on any missing or mismatched field.
@@ -317,7 +316,8 @@ impl RunStarter {
     }
 
     /// Decide one tick. `subject` is the owner's own noun for the automation, for example "rent
-    /// reminders", used in the decision message.
+    /// reminders", used in the decision message. `expected_suite_version` must match the passing
+    /// audit receipt in `ledger`.
     pub fn tick<S: Store>(
         &mut self,
         ledger: &mut Ledger<S>,
@@ -325,6 +325,7 @@ impl RunStarter {
         records: &[WorkflowRecord],
         tick: &Tick,
         subject: &str,
+        expected_suite_version: &str,
     ) -> Result<TickResult, StartError> {
         let at = tick.at.ok_or(StartError::ClockUnavailable)?;
         let Some(rec) = records.iter().find(|r| r.id == tick.workflow_id) else {
@@ -347,9 +348,32 @@ impl RunStarter {
         if self.pause.is_paused() {
             return self.skip(ledger, scanner, at, run_id, Skip::Paused, subject);
         }
-        if verify_version(&rec.stored_version, &rec.approved_hash).is_err() {
-            let key = rec.id.clone();
-            return self.skip(ledger, scanner, at, run_id, Skip::VersionChanged, &key);
+        match verify_audited_version(
+            ledger,
+            &rec.stored_version,
+            &rec.approved_hash,
+            expected_suite_version,
+        ) {
+            Ok(_) => {}
+            Err(VersionAuditError::BrokenLedger) => return Err(StartError::Ledger),
+            Err(
+                VersionAuditError::VersionMismatch { .. }
+                | VersionAuditError::MalformedVersion(_)
+                | VersionAuditError::InvalidVersionHash
+                | VersionAuditError::Bundle(_),
+            ) => {
+                let key = rec.id.clone();
+                return self.skip(ledger, scanner, at, run_id, Skip::VersionChanged, &key);
+            }
+            Err(
+                VersionAuditError::MissingSuiteVersion
+                | VersionAuditError::MissingAudit
+                | VersionAuditError::AuditFailed
+                | VersionAuditError::NotApproved
+                | VersionAuditError::ReceiptSave(_),
+            ) => {
+                return self.skip(ledger, scanner, at, run_id, Skip::Unaudited, subject);
+            }
         }
         Self::receipt(
             ledger,
