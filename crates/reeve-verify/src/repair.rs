@@ -25,8 +25,12 @@
 
 use crate::audit_report::{complete, Completed, RunInfo};
 use crate::feedback::Feedback;
+use crate::freeze::Frozen;
 use crate::ledger_bridge::{DecisionRecord, OwnerDecision};
 use crate::verdict_copy::{AuditSummary, Lang};
+use crate::version_audit::{
+    verify_owner_approval, verify_version_audit, workflow_hash, BoundAudit, VersionAuditError,
+};
 use reeve_receipts::{Ledger, PiiScanner, Store};
 use serde_json::Value;
 use std::fmt;
@@ -186,6 +190,51 @@ impl Request {
         }
         self.status = Status::Active;
         Ok(())
+    }
+
+    /// Passed audit -> Active only when the ledger holds a passing bound audit for `frozen` and
+    /// `expected_suite_version` plus a verified owner approval for the same exact version hash.
+    pub fn activate_verified<S: Store>(
+        &mut self,
+        ledger: &Ledger<S>,
+        frozen: &Frozen,
+        expected_suite_version: &str,
+        approval: &DecisionRecord<'_>,
+    ) -> Result<BoundAudit, VersionAuditError> {
+        if self.status != Status::Passed {
+            return Err(VersionAuditError::MissingAudit);
+        }
+        let actual = workflow_hash(frozen.bundle())?;
+        if actual != frozen.hash() {
+            return Err(VersionAuditError::VersionMismatch {
+                expected: frozen.hash().to_string(),
+                actual,
+            });
+        }
+        match self.audited.as_deref() {
+            Some(audited) if audited == frozen.hash() => {}
+            Some(audited) => {
+                return Err(VersionAuditError::VersionMismatch {
+                    expected: audited.to_string(),
+                    actual: frozen.hash().to_string(),
+                });
+            }
+            None => return Err(VersionAuditError::MissingAudit),
+        }
+        if approval.decision != OwnerDecision::Approved
+            || approval.credential_id.trim().is_empty()
+            || approval.version_hash != frozen.hash()
+        {
+            return Err(VersionAuditError::NotApproved);
+        }
+        let entries = ledger
+            .store()
+            .entries()
+            .map_err(|_| VersionAuditError::BrokenLedger)?;
+        let bound = verify_version_audit(&entries, frozen.hash(), expected_suite_version)?;
+        verify_owner_approval(&entries, frozen.hash(), Some(approval.rulebook_id))?;
+        self.status = Status::Active;
+        Ok(bound)
     }
 }
 

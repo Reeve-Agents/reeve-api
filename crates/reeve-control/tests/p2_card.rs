@@ -56,6 +56,7 @@ fn checked(hash: &str, passed: bool, score: u8) -> Vec<Entry> {
             passed,
             score,
             counts: None,
+            suite_version: None,
         },
     )
     .expect("append");

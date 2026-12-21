@@ -22,6 +22,7 @@ fn add(l: &mut Ledger<MemoryStore>, hash: &str, passed: bool, score: u8) {
             passed,
             score,
             counts: None,
+            suite_version: None,
         },
     )
     .expect("append");
@@ -124,6 +125,7 @@ fn receipt_without_score_shows_no_count() {
         position: Some("Auditor".into()),
         planted: None,
         caught: None,
+        suite_version: None,
     })
     .expect("append");
     assert_eq!(
@@ -144,6 +146,7 @@ fn receipt_from_someone_else_is_not_a_check() {
         position: Some("Builder".into()),
         planted: None,
         caught: None,
+        suite_version: None,
     })
     .expect("append");
     assert_eq!(
@@ -283,6 +286,7 @@ fn add_counts(
             passed,
             score,
             counts,
+            suite_version: None,
         },
     )
     .expect("append");
