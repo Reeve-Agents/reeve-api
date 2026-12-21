@@ -208,6 +208,13 @@ impl Registry {
         self.live.get()
     }
 
+    /// Count one more open box and return the counter the box lowers when it is dropped.
+    pub(crate) fn enter(&self) -> Rc<Cell<usize>> {
+        self.live.set(self.live.get() + 1);
+        self.opened.set(self.opened.get() + 1);
+        self.live.clone()
+    }
+
     /// Boxes opened since this registry was made.
     pub fn opened(&self) -> usize {
         self.opened.get()
@@ -215,17 +222,17 @@ impl Registry {
 }
 
 /// The ledger side of a box, kept apart so the box code stays short.
-struct Recorder<'a, S: Store> {
-    ledger: &'a mut Ledger<S>,
-    scanner: &'a PiiScanner,
-    at: &'a str,
-    run_id: &'a str,
+pub(crate) struct Recorder<'a, S: Store> {
+    pub(crate) ledger: &'a mut Ledger<S>,
+    pub(crate) scanner: &'a PiiScanner,
+    pub(crate) at: &'a str,
+    pub(crate) run_id: &'a str,
 }
 
 impl<S: Store> Recorder<'_, S> {
     /// Store one receipt. The receipt holds a hash of the target, never the target itself, so a
     /// path, a host or a variable name cannot carry private text into the ledger.
-    fn write(&mut self, verdict: &str, target: &str) -> bool {
+    pub(crate) fn write(&mut self, verdict: &str, target: &str) -> bool {
         let body = Body::Receipt {
             at: self.at.to_string(),
             receipt_hash: sha256_hex(format!("{verdict}:{target}").as_bytes()),
