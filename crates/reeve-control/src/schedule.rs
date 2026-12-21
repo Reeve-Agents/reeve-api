@@ -14,15 +14,23 @@
 //!   writes one "duplicate ignored" receipt and starts nothing. The in-memory lease is enough for
 //!   one process; a shared lock table comes later, so production stays one scheduler.
 //!
+//! - **Inside the approved scope (BR-031).** Every slot starts through
+//!   [`RunStarter::tick_in_scope`], after the audit check. The caller gives a [`ScopeGate`]: the
+//!   owner's approved scopes and what each run is about to do. A run outside its scope starts
+//!   nothing, writes one `outside_workflow` skip receipt and returns the refusal with its card.
+//!   There is no tick without this gate.
+//!
 //! Library only: no clock, no network. Time is Unix seconds from the caller (`None` when the
 //! clock is not available, which starts nothing).
 
 use crate::health::Health;
 use crate::p2_defs::P2Template;
 use crate::run_start::{
-    verify_version, Outcome, RunStarter, Skip, StartError, Tick, WorkflowRecord,
+    verify_audited_version, Outcome, RunStarter, ScopedTick, Skip, StartError, Tick, WorkflowRecord,
 };
+use crate::workflow_scope::{RunPlan, ScopeBook, ScopeRefusal};
 use reeve_receipts::{Ledger, LifecycleEvent, PiiScanner, Store};
+use reeve_verify::VersionAuditError;
 use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 use std::sync::{Arc, Mutex};
@@ -117,6 +125,10 @@ pub fn reminder_date(due: Date, days_before_due: u8) -> Date {
 pub enum RegisterError {
     /// The stored version does not hash to the approved hash.
     NotApproved,
+    /// The stored version has no passing audit receipt for the current suite.
+    NotAudited,
+    /// The saved check record could not be read or verified.
+    Ledger,
     /// The due day must be 1 to 31.
     BadDueDay,
     /// Days before the due date must be 0 to 28.
@@ -129,6 +141,12 @@ impl RegisterError {
         match self {
             RegisterError::NotApproved => {
                 "This version is not the one you approved, so it was not scheduled."
+            }
+            RegisterError::NotAudited => {
+                "This version has not passed the required check yet, so it was not scheduled."
+            }
+            RegisterError::Ledger => {
+                "Reeve could not verify the saved check record, so it was not scheduled."
             }
             RegisterError::BadDueDay => "Pick a due day from 1 to 31.",
             RegisterError::BadDaysBefore => "Pick between 0 and 28 days before the due date.",
@@ -176,19 +194,42 @@ impl Registry {
         Registry::default()
     }
 
-    /// Register after the owner's passkey approval. `days_before_due` is the owner's own field;
-    /// `None` means the default of 3. A new approval of the same automation replaces the old one.
-    pub fn register(
+    /// Register after the owner's passkey approval and passing audit. `days_before_due` is the
+    /// owner's own field; `None` means the default of 3. A new approval of the same automation
+    /// replaces the old one.
+    #[allow(clippy::too_many_arguments)]
+    pub fn register<S: Store>(
         &mut self,
+        ledger: &Ledger<S>,
         workflow_id: &str,
         approved_hash: &str,
         stored_version: &str,
+        expected_suite_version: &str,
         due_day: u8,
         days_before_due: Option<u8>,
         subject: &str,
     ) -> Result<(), RegisterError> {
-        if verify_version(stored_version, approved_hash).is_err() {
-            return Err(RegisterError::NotApproved);
+        match verify_audited_version(
+            ledger,
+            stored_version,
+            approved_hash,
+            expected_suite_version,
+        ) {
+            Ok(_) => {}
+            Err(VersionAuditError::BrokenLedger) => return Err(RegisterError::Ledger),
+            Err(
+                VersionAuditError::VersionMismatch { .. }
+                | VersionAuditError::MalformedVersion(_)
+                | VersionAuditError::InvalidVersionHash
+                | VersionAuditError::Bundle(_),
+            ) => return Err(RegisterError::NotApproved),
+            Err(
+                VersionAuditError::MissingSuiteVersion
+                | VersionAuditError::MissingAudit
+                | VersionAuditError::AuditFailed
+                | VersionAuditError::NotApproved
+                | VersionAuditError::ReceiptSave(_),
+            ) => return Err(RegisterError::NotAudited),
         }
         if !(1..=31).contains(&due_day) {
             return Err(RegisterError::BadDueDay);
@@ -310,6 +351,20 @@ pub struct SlotResult {
     pub slot: SlotKey,
     pub outcome: SlotOutcome,
     pub card: Option<P2Template>,
+    /// Why the run was refused as outside the approved scope (BR-031), with the owner's decision
+    /// card. `None` for every other outcome, and when the same refusal is already open.
+    pub refusal: Option<Box<ScopeRefusal>>,
+}
+
+/// What a scheduled run is checked against before it starts (BR-031): the owner's approved scopes
+/// and what each run is about to do. A scheduled run has no other way in, so there is no tick
+/// without a gate.
+pub struct ScopeGate<'a> {
+    pub book: &'a mut ScopeBook,
+    /// What the run of this workflow is about to do: steps, channels, recipients, message count,
+    /// amount and level. The version in the plan is ignored: the scheduler always uses the
+    /// version it is about to run (the approved hash of the record).
+    pub plan_for: &'a dyn Fn(&str) -> RunPlan,
 }
 
 /// Turns the clock into starts: finds due slots, claims each once, then asks the run starter.
@@ -331,13 +386,17 @@ impl Scheduler {
         }
     }
 
-    /// Handle one clock tick. Before 08:00 Jakarta time, or with no clock, nothing starts.
+    /// Handle one clock tick. Before 08:00 Jakarta time, or with no clock, nothing starts. Every
+    /// run is checked against the approved scope before it starts (BR-031): a run outside it
+    /// starts nothing, writes one refusal receipt and shows up as `Skipped(Skip::OutsideScope)`.
     pub fn tick<S: Store>(
         &mut self,
         ledger: &mut Ledger<S>,
         scanner: &PiiScanner,
         records: &[WorkflowRecord],
         now: Option<u64>,
+        expected_suite_version: &str,
+        gate: &mut ScopeGate<'_>,
     ) -> Result<Vec<SlotResult>, StartError> {
         let now = now.ok_or(StartError::ClockUnavailable)?;
         let due: Vec<(Schedule, SlotKey)> = self
@@ -362,10 +421,19 @@ impl Scheduler {
                     slot,
                     outcome: SlotOutcome::Duplicate,
                     card: None,
+                    refusal: None,
                 });
                 continue;
             }
-            let result = self.start(ledger, scanner, records, &schedule, now);
+            let result = self.start(
+                ledger,
+                scanner,
+                records,
+                &schedule,
+                now,
+                expected_suite_version,
+                gate,
+            );
             let result = match result {
                 Ok(r) => r,
                 Err(e) => {
@@ -376,22 +444,26 @@ impl Scheduler {
                     return Err(e);
                 }
             };
-            if matches!(result.outcome, Outcome::Started { .. }) {
+            if matches!(result.result.outcome, Outcome::Started { .. }) {
                 self.health.success(&schedule.workflow_id);
             }
-            let (outcome, card) = match result.outcome {
-                Outcome::Started { run_id } => (SlotOutcome::Started { run_id }, result.card),
-                Outcome::Skipped(s) => (SlotOutcome::Skipped(s), result.card),
+            let (outcome, card) = match result.result.outcome {
+                Outcome::Started { run_id } => {
+                    (SlotOutcome::Started { run_id }, result.result.card)
+                }
+                Outcome::Skipped(s) => (SlotOutcome::Skipped(s), result.result.card),
             };
             out.push(SlotResult {
                 slot,
                 outcome,
                 card,
+                refusal: result.refusal,
             });
         }
         Ok(out)
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn start<S: Store>(
         &mut self,
         ledger: &mut Ledger<S>,
@@ -399,17 +471,26 @@ impl Scheduler {
         records: &[WorkflowRecord],
         schedule: &Schedule,
         now: u64,
-    ) -> Result<crate::run_start::TickResult, StartError> {
+        expected_suite_version: &str,
+        gate: &mut ScopeGate<'_>,
+    ) -> Result<ScopedTick, StartError> {
+        let plain = |result| ScopedTick {
+            result,
+            refusal: None,
+        };
         if self.health.is_stopped(&schedule.workflow_id) {
             let run_id = format!("tick-{}-{now}", schedule.workflow_id);
-            return self.starter.skip(
-                ledger,
-                scanner,
-                now,
-                run_id,
-                Skip::Stopped,
-                &schedule.subject,
-            );
+            return self
+                .starter
+                .skip(
+                    ledger,
+                    scanner,
+                    now,
+                    run_id,
+                    Skip::Stopped,
+                    &schedule.subject,
+                )
+                .map(plain);
         }
         // A schedule only runs the version it was approved for.
         let current = records
@@ -418,16 +499,23 @@ impl Scheduler {
             .map(|r| r.approved_hash.as_str());
         if current.is_some_and(|h| h != schedule.version_hash) {
             let run_id = format!("tick-{}-{now}", schedule.workflow_id);
-            return self.starter.skip(
-                ledger,
-                scanner,
-                now,
-                run_id,
-                Skip::VersionChanged,
-                &schedule.workflow_id,
-            );
+            return self
+                .starter
+                .skip(
+                    ledger,
+                    scanner,
+                    now,
+                    run_id,
+                    Skip::VersionChanged,
+                    &schedule.workflow_id,
+                )
+                .map(plain);
         }
-        self.starter.tick(
+        let plan = RunPlan {
+            version_hash: current.unwrap_or(&schedule.version_hash).to_string(),
+            ..(gate.plan_for)(&schedule.workflow_id)
+        };
+        self.starter.tick_in_scope(
             ledger,
             scanner,
             records,
@@ -436,6 +524,8 @@ impl Scheduler {
                 at: Some(now),
             },
             &schedule.subject,
+            expected_suite_version,
+            (&mut *gate.book, &plan),
         )
     }
 }

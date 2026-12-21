@@ -19,8 +19,12 @@
 //! ([`SlotKey::lock_key`]), so a test can compare exact dates, counts and keys. The same steps
 //! serve a rent reminder, an invoice, a bill, a subscription notice or a post.
 
+use crate::global_pause::PasskeyRecord;
+use crate::limits::Level;
+use crate::role::Role;
 use crate::run_start::{WorkflowRecord, WorkflowState};
-use crate::schedule::{wib_day, Date, Lease, MemoryLease, Scheduler, SlotOutcome};
+use crate::schedule::{wib_day, Date, Lease, MemoryLease, Scheduler, ScopeGate, SlotOutcome};
+use crate::workflow_scope::{ApprovedScope, RunPlan, ScopeBook, ScopeLimits};
 use reeve_receipts::{Ledger, MemoryStore, PiiScanner};
 use reeve_workflow::triggers::Trigger;
 use std::collections::BTreeSet;
@@ -28,6 +32,9 @@ use std::sync::Arc;
 
 const SECS_PER_DAY: i64 = 86_400;
 const WIB_OFFSET_SECS: i64 = 7 * 3600;
+/// The one step and channel every simulated reminder uses.
+const SIM_STEP: &str = "send_reminder";
+const SIM_CHANNEL: &str = "whatsapp";
 
 /// One invented customer with one due day.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -62,9 +69,10 @@ impl Tenant {
         self
     }
 
-    /// The automation id used for this tenant.
+    /// The automation id used for this tenant. Lower case, because an approved scope names its
+    /// automation with a lower-case id (BR-031).
     pub fn workflow_id(&self) -> String {
-        format!("rent-{}", self.name)
+        format!("rent-{}", self.name.to_lowercase())
     }
 }
 
@@ -130,9 +138,16 @@ impl Simulation {
         }
     }
 
-    /// Run the whole month. `stored_version` and `approved_hash` are an approved, frozen version
-    /// (every tenant uses the same one). Returns an error text if a tick or a registration fails.
-    pub fn run(&self, stored_version: &str, approved_hash: &str) -> Result<Report, String> {
+    /// Run the whole month. `ledger`, `stored_version` and `approved_hash` are an approved,
+    /// audited, frozen version (every tenant uses the same one). Returns an error text if a tick or
+    /// a registration fails.
+    pub fn run(
+        &self,
+        ledger: &mut Ledger<MemoryStore>,
+        stored_version: &str,
+        approved_hash: &str,
+        expected_suite_version: &str,
+    ) -> Result<Report, String> {
         let lease = MemoryLease::new();
         let mut primary = Scheduler::new(Arc::new(lease.clone()) as Arc<dyn Lease>);
         let mut replica = Scheduler::new(Arc::new(lease.clone()) as Arc<dyn Lease>);
@@ -141,9 +156,11 @@ impl Simulation {
             for s in [&mut primary, &mut replica] {
                 s.registry
                     .register(
+                        ledger,
                         &t.workflow_id(),
                         approved_hash,
                         stored_version,
+                        expected_suite_version,
                         t.due_day,
                         t.days_before_due,
                         "rent reminders",
@@ -161,11 +178,53 @@ impl Simulation {
                 stored_version: stored_version.to_string(),
             });
         }
-        let mut ledger = Ledger::open(MemoryStore::default()).map_err(|e| format!("{e:?}"))?;
         let scanner = PiiScanner::new(["Ani Contoh"]);
+        // The owner approves one reminder per tenant before the month starts (BR-031). The
+        // credential is an invented one: the simulation never talks to a real passkey.
+        let day0 = days_from_civil(self.first_day);
+        let first_midnight = (day0 * SECS_PER_DAY - WIB_OFFSET_SECS) as u64;
+        let mut book = ScopeBook::new();
+        for t in &self.tenants {
+            let scope = ApprovedScope::new(
+                &t.workflow_id(),
+                "rent reminders",
+                approved_hash,
+                &[SIM_STEP],
+                &[SIM_CHANNEL],
+                &[t.name.to_lowercase().as_str()],
+                ScopeLimits {
+                    max_messages: 1,
+                    max_amount: 0,
+                    max_level: Level::DoAndReport,
+                },
+            );
+            book.approve(
+                ledger,
+                &scanner,
+                Some(first_midnight),
+                Role::Owner,
+                Some(PasskeyRecord {
+                    credential_id: "cred-sim-1",
+                }),
+                scope,
+            )
+            .map_err(|e| format!("{e:?}"))?;
+        }
+        let plan_for = |workflow_id: &str| RunPlan {
+            workflow_id: workflow_id.to_string(),
+            version_hash: approved_hash.to_string(),
+            steps: vec![SIM_STEP.to_string()],
+            channels: vec![SIM_CHANNEL.to_string()],
+            recipients: vec![workflow_id
+                .strip_prefix("rent-")
+                .unwrap_or(workflow_id)
+                .to_string()],
+            messages: 1,
+            amount: 0,
+            level: Level::DoAndReport,
+        };
         let mut report = Report::default();
         let mut removed: BTreeSet<String> = BTreeSet::new();
-        let day0 = days_from_civil(self.first_day);
         for i in 0..self.days as i64 {
             let midnight = ((day0 + i) * SECS_PER_DAY - WIB_OFFSET_SECS) as u64;
             let (today, _) = wib_day(midnight);
@@ -186,7 +245,17 @@ impl Simulation {
                         report.early_ticks += 1;
                     }
                     let out = sched
-                        .tick(&mut ledger, &scanner, &records, Some(now))
+                        .tick(
+                            ledger,
+                            &scanner,
+                            &records,
+                            Some(now),
+                            expected_suite_version,
+                            &mut ScopeGate {
+                                book: &mut book,
+                                plan_for: &plan_for,
+                            },
+                        )
                         .map_err(|e| e.owner_message().to_string())?;
                     if early && !out.is_empty() {
                         report.early_ticks_with_effect += 1;
@@ -194,12 +263,11 @@ impl Simulation {
                     for r in out {
                         match r.outcome {
                             SlotOutcome::Started { run_id } => {
-                                let tenant = r
-                                    .slot
-                                    .workflow_id
-                                    .strip_prefix("rent-")
-                                    .unwrap_or(&r.slot.workflow_id)
-                                    .to_string();
+                                let tenant = self
+                                    .tenants
+                                    .iter()
+                                    .find(|t| t.workflow_id() == r.slot.workflow_id)
+                                    .map_or_else(|| r.slot.workflow_id.clone(), |t| t.name.clone());
                                 let (date, secs_of_day) = wib_day(now);
                                 report.fired.push(Fired {
                                     tenant,

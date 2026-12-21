@@ -29,8 +29,10 @@ All examples are invented. Every slice uses English and Indonesian owner screens
 
 ## INC-3: Safe connected reminders
 
-- **Owner example:** A boarding house owner reviews a reminder before a mock chat delivery.
-- **Scope:** F-WF-02, F-WF-04, F-AG-02, F-AG-03, F-AG-04, F-AG-08, F-CT-02, F-CN-01, F-CN-02, F-CN-11, F-CN-12, F-DP-01, F-DP-02, F-DP-06, F-DP-07, F-UX-02, F-UX-09, F-PL-06, F-DC-02, F-DC-06; BP-10, BP-10.1, BP-10.4, BP-11, BP-11.1, BP-11.2, BP-14, BP-14.2.
+[Plan](INC-3-plan.md) and [backlog](INC-3-backlog.md).
+
+- **Owner example:** A boarding house owner reviews a reminder before a mock chat or email delivery.
+- **Scope:** F-WF-02, F-WF-04, F-AG-02, F-AG-03, F-AG-04, F-AG-08, F-CT-02, F-CN-01, F-CN-02, F-CN-03, F-CN-11, F-CN-12, F-DP-01, F-DP-02, F-DP-06, F-DP-07, F-UX-02, F-UX-09, F-PL-06, F-DC-02, F-DC-06; BP-10, BP-10.1, BP-10.4, BP-11, BP-11.1, BP-11.2, BP-14, BP-14.2.
 - **Exit criteria:** Consent and revoke work in mocks; count clean reminder runs; never promote below 20; changes require checking and approval.
 - **Auditor suites:** connector consent, message validation, autonomy thresholds, retry and planted-defect suites. Each suite uses independent checks and planted defects; none may survive.
 - **Depends on:** INC-2.
@@ -150,7 +152,7 @@ A feature may have a limited first slice in its mapped increment; full support s
 | Held actions inbox for the owner (F-CT-07) | INC-2 |
 | Connector framework: narrow actions, consent, credentials vault, rate limits (F-CN-01) | INC-3 |
 | Chat apps (Telegram, WhatsApp) (F-CN-02) | INC-3 |
-| Email and calendar (F-CN-03) | INC-4 |
+| Email and calendar (F-CN-03) | INC-3 (email via SMTP/free-tier per KEP-20; calendar in INC-4) |
 | Spreadsheets and documents (F-CN-04) | INC-4 |
 | Payment rails in test mode (Stripe, Xendit, mock) (F-CN-05) | INC-5 |
 | Social media and marketplaces (F-CN-06) | INC-6 |

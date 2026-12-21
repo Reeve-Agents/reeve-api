@@ -47,7 +47,7 @@ Order: rows that block INC-0 and INC-1 come first (T-RD-001 to T-RD-016), then t
 | T-RD-037 | Bank statements | List providers that give read-only bank statements in Indonesia with fees. | Finding file has one row per provider with fee, coverage and source | RQ-027 | Worker 3 | AUDIT |
 | T-RD-038 | Offline policy | Ask Hans how long a device keeps cached data and who wins when two devices change the same thing. | Decision message D-38 answered and `T-PL-701` has the rule | RQ-029, T-PL-701 | Hans | TODO |
 | T-RD-039 | Vault options | Compare vault products for connector keys: cost, where the master key lives, and recovery if a device is lost. | Finding file has one row per product with cost, key location and recovery steps | RQ-030, T-PL-024 | Worker 3 | AUDIT |
-| T-RD-040 | Vault choice | Ask Hans which vault product to use and where the master key lives, using the T-RD-039 table. | Decision message D-40 answered and `T-PL-024` names the product | RQ-030, T-PL-024 | Hans | ON HOLD |
+| T-RD-040 | Vault choice | Ask Hans which vault product to use and where the master key lives, using the T-RD-039 table. | Decision message D-40 answered (KEP-20: local-first OS keychain via Rust `keyring` crate, master key on owner's device) and `T-PL-024` / `T-PL-921` updated | RQ-030, T-PL-024 | Hans | DONE |
 | T-RD-041 | Backup options | List backup options for hosted data with cost, and find a route that costs Rp0 and still restores and verifies the chain. | Finding file shows each option with cost and a restore test result on synthetic data | RQ-031, T-PL-032 | Worker 3 | AUDIT |
 | T-RD-042 | Decision cost | For each decision message in the UX area, measure the owner's time in a click-through of the prototype and add the rupiah cost of the action. | Finding file has minutes and rupiah per message F-UX-01 to F-UX-09 measured in at least 3 sessions | RQ-032 | Worker 2 | ON HOLD |
 | T-RD-043 | Answer deadline | Ask Hans how long Reeve waits for an answer before the safe default applies. Held actions already expire after 24 hours, so the draft proposes 24 hours for all. | Decision message D-43 answered and the UX feature file states the deadline | RQ-033 | Hans | TODO |
@@ -64,6 +64,10 @@ Order: rows that block INC-0 and INC-1 come first (T-RD-001 to T-RD-016), then t
 | T-RD-054 | Voice notes | List transcription providers and compare local Indonesian synthetic voice transcription. | Provider findings list free tier, price, language and source; local test reports per-clip WER, speed and memory; real voice awaits data | RQ-050 | Worker 3 | AUDIT |
 | T-RD-055 | Brand kit | List brand-kit fields that change message wording, and say where each attaches to the recipe. | Finding file has one row per field with an example and the recipe step it changes | RQ-051 | Worker 5 | AUDIT |
 | T-RD-056 | Candidate runtime isolation | Spike a capability-restricted runtime for candidate units on supported hosts, with no ambient network, filesystem or environment access. | Automated adversarial tests demonstrate denied network, filesystem and parent environment access, declared handle access, and a durable block receipt; document platform limits and fail closed where unavailable. | RQ-052, T-PL-800 | Worker 3 | TODO |
+| T-RD-057 | F-CN-10 | Spike the legacy-app connector pattern (`duozokker/bridge-anything` and `morluto/rea`, MIT; installed globally for Claude Code and Codex only as `rea-agents` 7.2.0, spike pending on test copies only with the legal gate first): map evidence files (`BRIDGE.md`, `UNKNOWNS.md`, `DATA-PROTECTION.md`), the access-path ladder, read-first defaults, app-native write paths, KEP-17/BR-031 scope fit and Indonesia legal/PII bounds onto a synthetic local app fixture. | Finding file maps the seven-step evidence method, access-path ladder and fail-closed guards onto KEP-17 and BR-031, records MIT attribution (noting nothing is bundled into this repo and that any spike uses test copies only with the legal gate first), and verifies a read-first synthetic fixture with writes blocked unless proven. | RQ-053, F-CN-09, F-CN-10 | Worker 2 | TODO |
+| T-RD-058 | DeskDive UI-automation candidate | Evaluate `lymvista/DeskDive` (Rust, MIT OR Apache-2.0, native desktop control with local Confirm gate) for the UI-automation rung (4th rung of the bridge access ladder) without installing it: check licence, confirmation boundary, KEP-17/BR-031 scope fit and PII handling. | Finding file records DeskDive licence, Confirm-gate semantics, safety limits and a pass/flag recommendation; nothing installed without Hans approval | RQ-054, F-CN-10 | Worker 3 | TODO |
+| T-RD-059 | Unofficial WhatsApp gateways R&D | Document why unofficial WhatsApp gateways (such as OpenWA) violate WhatsApp terms and carry number-ban risk, and specify R&D-only guardrails (dedicated test number only, never a customer's main number, never the default). | Finding file lists ToS and ban risks, test-number isolation rules and the hard block keeping official WhatsApp Cloud API as default | RQ-055, F-CN-02 | Worker 3 | TODO |
+| T-RD-060 | Server-held connector tokens | Research Rp0 options for any connector token that must sit on a server for unattended scheduled runs when the owner's local OS keychain (`keyring`) is offline, covering threat model, scope pinning and rotation. | Finding file compares Rp0 server-token patterns, lists risks and proposes a decision card for Hans | RQ-056, F-PL-06 | Worker 3 | TODO |
 
 ## Draft decision messages
 
@@ -226,11 +230,12 @@ One question, two to four options, one recommendation. "Explain first" is never 
 - A: the product ranked first in T-RD-039, master key on the owner's device
 - B: the cheapest product, master key in a hosted key store
 - Explain first
-- **Recommended:** [AWAITING DECISION: recommendation depends on the T-RD-039 table].
-- **Impact:** This protects every connected account of every owner.
-- **Risk and cost:** Risk: a lost master key means reconnecting accounts. Cost: [AWAITING DATA: from T-RD-039].
-- **If unanswered:** After 24 hours no keys are stored and connectors stay in test mode.
-- **Undo:** The vault product can be swapped, keys are re-entered once.
+- **Recommended:** Local-first OS keychain (macOS Keychain, Windows Credential Manager, Android Keystore) via the Rust `keyring` crate at Rp0, with the master key kept on the owner's device.
+- **Answered 2026-12-21 (KEP-20, orchestrator choice left by Hans):** Local-first, Rp0. Secrets live in the device OS keychain through the Rust `keyring` crate, and the master key never leaves the owner's device (unlocked by OS auth or passkey). Any token that must sit on a server is split into a separate open research question (`RQ-056`).
+- **Impact:** Protects connector credentials on the owner's device at Rp0 (`T-PL-921`, unblocks `T-PL-024`).
+- **Risk and cost:** Risk: a lost device requires reconnecting accounts; server-held tokens for unattended runs remain open in `RQ-056`. Cost: Rp0.
+- **If unanswered:** Closed; answered 2026-12-21.
+- **Undo:** The vault adapter can be swapped; keys are re-entered once.
 
 ### D-43 (T-RD-043): How long does Reeve wait for an answer before the safe default applies?
 

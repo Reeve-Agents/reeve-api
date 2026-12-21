@@ -33,7 +33,7 @@ pub use crate::send_record::MAX_ATTEMPTS;
 use crate::send_record::{operation, record_outcome, send_trail, SendState, UnknownCard};
 use crate::workflow_scope::{messages_in_run, MessagePlan, ScopeBook, ScopeRefusal};
 use reeve_receipts::{write_ahead_checked, GuardError, Ledger, OperationEvent, PiiScanner, Store};
-use reeve_verify::draft_hash;
+use reeve_verify::{draft_hash, Lang};
 use std::collections::VecDeque;
 use std::fmt;
 
@@ -102,6 +102,40 @@ pub enum Held {
     OutsideWorkflow(Box<ScopeRefusal>),
 }
 
+impl Held {
+    /// Plain words for the owner, in English or Indonesian.
+    pub fn owner_message(&self, lang: Lang) -> &'static str {
+        let en = lang == Lang::English;
+        match self {
+            Held::OutsideWorkflow(refusal) => refusal.owner_message(lang),
+            Held::Paused => {
+                if en {
+                    "Automations are paused, so nothing was sent."
+                } else {
+                    "Otomatisasi sedang dijeda, jadi tidak ada yang dikirim."
+                }
+            }
+            Held::PauseUnreadable | Held::LedgerUntrusted | Held::Receipt(_) => {
+                if en {
+                    "Reeve could not verify the saved record, so nothing was sent."
+                } else {
+                    "Reeve tidak bisa memverifikasi catatan tersimpan, jadi tidak ada yang dikirim."
+                }
+            }
+            Held::KeyNotDeclared
+            | Held::TextChanged
+            | Held::AlreadyStarted
+            | Held::TooManyTries => {
+                if en {
+                    "This message stays on hold and nothing was sent."
+                } else {
+                    "Pesan ini tetap ditahan dan tidak ada yang dikirim."
+                }
+            }
+        }
+    }
+}
+
 /// One item that was sent to the connector.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Dispatched {
@@ -156,24 +190,34 @@ pub fn check_item(item: &OutboxItem) -> Result<(), Held> {
     Ok(())
 }
 
-/// Send every item whose window has closed, once, and only inside the approved workflow
-/// (T-CT-014, BR-031). `now` is Unix seconds; `None` means no clock.
+/// Send every item whose window has closed, once, and only inside the approved workflow and a
+/// passing audit (T-CT-014, BR-031, T-VF-900). `now` is Unix seconds; `None` means no clock.
 ///
 /// This is the **only** way to send due items: there is no sweep without the scope gate. Right
-/// after the global pause check, each message must match the approved workflow: its version, step,
-/// channel, recipient and limits. A message that does not is held with [`Held::OutsideWorkflow`],
-/// one receipt is stored, and the owner gets one decision card. A workflow with no approved scope
-/// in the `book`, or whose approval is not in the ledger, sends nothing (fail closed). The pause
-/// still wins.
+/// after the global pause check, each message must match the approved workflow and a passing audit
+/// receipt for `expected_suite_version`: its version, suite version, step, channel, recipient and
+/// limits. A message that does not is held with [`Held::OutsideWorkflow`] (an unaudited version
+/// shows as `Violation::NotAudited`), one receipt is stored, and the owner gets one decision card.
+/// A workflow with no approved scope in the `book`, or whose approval is not in the ledger, sends
+/// nothing (fail closed). The pause still wins.
 pub fn dispatch_due_in_scope<S: Store, C: Connector>(
     outbox: &mut Outbox,
     ledger: &mut Ledger<S>,
     scanner: &PiiScanner,
     now: Option<u64>,
+    expected_suite_version: &str,
     connector: &mut C,
     book: &mut ScopeBook,
 ) -> Result<DispatchReport, DispatchError> {
-    sweep(outbox, ledger, scanner, now, connector, book)
+    sweep(
+        outbox,
+        ledger,
+        scanner,
+        now,
+        expected_suite_version,
+        connector,
+        book,
+    )
 }
 
 fn sweep<S: Store, C: Connector>(
@@ -181,6 +225,7 @@ fn sweep<S: Store, C: Connector>(
     ledger: &mut Ledger<S>,
     scanner: &PiiScanner,
     now: Option<u64>,
+    expected_suite_version: &str,
     connector: &mut C,
     book: &mut ScopeBook,
 ) -> Result<DispatchReport, DispatchError> {
@@ -217,7 +262,9 @@ fn sweep<S: Store, C: Connector>(
                 sent_in_run,
                 level,
             };
-            if let Err(refusal) = book.check_message(ledger, scanner, now, &plan) {
+            if let Err(refusal) =
+                book.check_message(ledger, scanner, now, expected_suite_version, &plan)
+            {
                 report
                     .held
                     .push((item.key.clone(), Held::OutsideWorkflow(refusal)));

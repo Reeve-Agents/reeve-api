@@ -3,21 +3,76 @@
 //! Every value here is invented. "T" is the moment the version was held; times are Unix seconds
 //! passed in by the test, so no real clock is used.
 
+use reeve_connectors::{approved_tools, pin_tools};
 use reeve_control::approval_hold::{
     reminder_text, ApprovalHolds, HoldError, HoldState, DEADLINE_SECS, REMINDER_LEAD_SECS,
     SYSTEM_CREDENTIAL,
 };
 use reeve_control::approval_settlement::{SettlementError, Settlements};
-use reeve_receipts::{Ledger, MemoryStore, PiiScanner};
+use reeve_receipts::{Ledger, MemoryStore, PiiScanner, Store};
 use reeve_verify::ledger_bridge::{decision_of, decisions_for, OwnerDecision};
+use reeve_verify::plant::{sample_fixture, sample_recipe};
 use reeve_verify::validator::Facts;
-use reeve_verify::{Gate, MockChat};
+use reeve_verify::{
+    audit_version, Attachments, Bundle, CheckSet, Draft, Frozen, Gate, MockChat, SimulationSummary,
+    TestEntry, TestSummary,
+};
 use reeve_workflow::copy::contains_jargon;
 
 const T: u64 = 1_800_000_000;
+const SUITE: &str = "suite-v1";
 const V1: &str = "1111111111111111111111111111111111111111111111111111111111111111";
 const V2: &str = "2222222222222222222222222222222222222222222222222222222222222222";
 const PASSKEY: &str = "passkey-K03";
+
+fn frozen_version(code: &str) -> Frozen {
+    let bundle = Bundle {
+        recipe: serde_json::to_value(sample_recipe()).unwrap(),
+        code: code.into(),
+        tests: vec![TestEntry {
+            id: "t-a".into(),
+            rule: "Remind from 3 days late".into(),
+            input: serde_json::json!({"days_late": 4, "paid": false}),
+            expect: serde_json::json!({"sent": 1}),
+        }],
+        tools: pin_tools(&approved_tools()).unwrap(),
+    };
+    let mut draft = Draft::new(bundle);
+    let h = draft.bundle_hash().unwrap();
+    draft.attach(Attachments::new(
+        &h,
+        TestSummary {
+            total: 1,
+            passed: 1,
+            failed: 0,
+        },
+        SimulationSummary {
+            runs: 5,
+            passed: 5,
+            failed: 0,
+            note: "5 invented records".into(),
+        },
+        "2026-12-21T08:00:00.000Z",
+    ));
+    Frozen::freeze(&draft).unwrap()
+}
+
+fn record_audit<S: Store>(ledger: &mut Ledger<S>, scanner: &PiiScanner, frozen: &Frozen) {
+    let suite = CheckSet::recorded(
+        &sample_recipe(),
+        vec![("the reminder run".into(), sample_fixture())],
+    );
+    audit_version(
+        ledger,
+        scanner,
+        frozen,
+        &suite,
+        SUITE,
+        "2026-12-21T08:01:00Z",
+        "r1",
+    )
+    .unwrap();
+}
 
 fn ledger() -> Ledger<MemoryStore> {
     Ledger::open(MemoryStore::default()).expect("empty ledger opens")
@@ -75,12 +130,13 @@ fn temp_file(name: &str) -> std::path::PathBuf {
 fn ticks(
     holds: &ApprovalHolds,
     ledger: &Ledger<MemoryStore>,
+    stored: &str,
     version: &str,
     from: u64,
     count: u64,
 ) -> u32 {
     (0..count)
-        .filter(|i| holds.may_run(ledger, version, Some(from + i * 60)))
+        .filter(|i| holds.may_run(ledger, stored, version, SUITE, Some(from + i * 60)))
         .count() as u32
 }
 
@@ -155,63 +211,77 @@ fn unapproved_versions_run_zero_times_across_restarts_and_ticks() {
     )
     .unwrap();
 
-    assert_eq!(ticks(&holds, &l, V1, T, 100), 0);
+    assert_eq!(ticks(&holds, &l, "", V1, T, 100), 0);
     drop(holds);
 
     // Restart: the list is read back from disk.
     let mut holds = ApprovalHolds::open(&path).unwrap();
     assert_eq!(holds.get(V1).unwrap().state, HoldState::Open);
-    assert_eq!(ticks(&holds, &l, V1, T, 100), 0);
-    assert_eq!(ticks(&holds, &l, V2, T, 100), 0, "declined runs 0 times");
+    assert_eq!(ticks(&holds, &l, "", V1, T, 100), 0);
+    assert_eq!(
+        ticks(&holds, &l, "", V2, T, 100),
+        0,
+        "declined runs 0 times"
+    );
 
     // Past the deadline and swept: parked, still 0.
     sweep(&mut holds, &mut l, &s, Some(T + DEADLINE_SECS)).unwrap();
     drop(holds);
     let holds = ApprovalHolds::open(&path).unwrap();
     assert_eq!(holds.get(V1).unwrap().state, HoldState::Parked);
-    assert_eq!(ticks(&holds, &l, V1, T + DEADLINE_SECS, 100), 0);
-    assert_eq!(ticks(&holds, &l, V2, T + DEADLINE_SECS, 100), 0);
+    assert_eq!(ticks(&holds, &l, "", V1, T + DEADLINE_SECS, 100), 0);
+    assert_eq!(ticks(&holds, &l, "", V2, T + DEADLINE_SECS, 100), 0);
     std::fs::remove_dir_all(path.parent().unwrap()).ok();
 }
 
 #[test]
 fn an_approved_version_runs_and_stays_approved_after_a_restart() {
     let path = temp_file("approved");
+    let frozen = frozen_version("fn remind(items) { /* synthetic */ }");
+    let stored = frozen.to_json();
     let (mut l, s) = (ledger(), scanner());
+    record_audit(&mut l, &s, &frozen);
     let mut holds = ApprovalHolds::open(&path).unwrap();
-    holds.hold("rent-reminders", V1, Some(T)).unwrap();
-    assert!(!holds.may_run(&l, V1, Some(T)));
+    holds
+        .hold("rent-reminders", frozen.hash(), Some(T))
+        .unwrap();
+    assert!(!holds.may_run(&l, &stored, frozen.hash(), SUITE, Some(T)));
     settle(
         &mut holds,
         &mut l,
         &s,
-        V1,
+        frozen.hash(),
         Some(T + 600),
         OwnerDecision::Approved,
     )
     .unwrap();
-    assert!(holds.may_run(&l, V1, Some(T + 601)));
+    assert!(holds.may_run(&l, &stored, frozen.hash(), SUITE, Some(T + 601)));
     drop(holds);
 
     let holds = ApprovalHolds::open(&path).unwrap();
-    assert_eq!(ticks(&holds, &l, V1, T + 700, 10), 10);
+    assert_eq!(ticks(&holds, &l, &stored, frozen.hash(), T + 700, 10), 10);
     std::fs::remove_dir_all(path.parent().unwrap()).ok();
 }
 
 #[test]
 fn a_hand_edited_hold_file_cannot_approve_a_version() {
     let path = temp_file("edited");
-    let l = ledger();
+    let frozen = frozen_version("fn remind(items) { /* synthetic */ }");
+    let stored = frozen.to_json();
+    let (mut l, s) = (ledger(), scanner());
+    record_audit(&mut l, &s, &frozen);
     let mut holds = ApprovalHolds::open(&path).unwrap();
-    holds.hold("rent-reminders", V1, Some(T)).unwrap();
+    holds
+        .hold("rent-reminders", frozen.hash(), Some(T))
+        .unwrap();
     drop(holds);
     let text = std::fs::read_to_string(&path).unwrap();
     std::fs::write(&path, text.replace("\"open\"", "\"approved\"")).unwrap();
 
     let holds = ApprovalHolds::open(&path).unwrap();
-    assert_eq!(holds.get(V1).unwrap().state, HoldState::Approved);
+    assert_eq!(holds.get(frozen.hash()).unwrap().state, HoldState::Approved);
     assert!(
-        !holds.may_run(&l, V1, Some(T + 1)),
+        !holds.may_run(&l, &stored, frozen.hash(), SUITE, Some(T + 1)),
         "no approval receipt in the ledger, so no run"
     );
     std::fs::remove_dir_all(path.parent().unwrap()).ok();
@@ -220,21 +290,26 @@ fn a_hand_edited_hold_file_cannot_approve_a_version() {
 #[test]
 fn doubt_means_do_not_release() {
     let path = temp_file("doubt");
+    let frozen = frozen_version("fn remind(items) { /* synthetic */ }");
+    let stored = frozen.to_json();
     let (mut l, s) = (ledger(), scanner());
+    record_audit(&mut l, &s, &frozen);
     let mut holds = ApprovalHolds::open(&path).unwrap();
-    holds.hold("rent-reminders", V1, Some(T)).unwrap();
+    holds
+        .hold("rent-reminders", frozen.hash(), Some(T))
+        .unwrap();
     settle(
         &mut holds,
         &mut l,
         &s,
-        V1,
+        frozen.hash(),
         Some(T + 60),
         OwnerDecision::Approved,
     )
     .unwrap();
 
     // No clock.
-    assert!(!holds.may_run(&l, V1, None));
+    assert!(!holds.may_run(&l, &stored, frozen.hash(), SUITE, None));
     assert!(matches!(
         sweep(&mut holds, &mut l, &s, None),
         Err(SettlementError::Hold(HoldError::ClockUnavailable))
@@ -246,7 +321,7 @@ fn doubt_means_do_not_release() {
 
     // A ledger that no longer verifies.
     let mut broken = l.store().stored.clone();
-    broken[0]
+    broken[1]
         .fields_mut()
         .insert("rulebook_id".into(), "other".into());
     let tampered = Ledger::open(MemoryStore {
@@ -254,10 +329,10 @@ fn doubt_means_do_not_release() {
         fail_writes: false,
     })
     .unwrap();
-    assert!(holds.may_run(&tampered, V1, Some(T + 61)));
+    assert!(holds.may_run(&tampered, &stored, frozen.hash(), SUITE, Some(T + 61)));
     let mut tampered = tampered;
     tampered.store_mut().stored = broken;
-    assert!(!holds.may_run(&tampered, V1, Some(T + 61)));
+    assert!(!holds.may_run(&tampered, &stored, frozen.hash(), SUITE, Some(T + 61)));
 
     // A hold file that cannot be read.
     std::fs::write(&path, "not json").unwrap();
@@ -285,22 +360,28 @@ fn storage_down_changes_nothing() {
     )
     .is_err());
     assert_eq!(holds.get(V1).unwrap().state, HoldState::Open);
-    assert!(!holds.may_run(&l, V1, Some(T + 6)));
+    assert!(!holds.may_run(&l, "", V1, SUITE, Some(T + 6)));
 }
 
 #[test]
 fn an_item_changed_after_it_was_held_refuses_the_old_approval() {
+    let f1 = frozen_version("fn remind(items) { /* v1 */ }");
+    let f2 = frozen_version("fn remind(items) { /* v2 */ }");
     let (mut l, s) = (ledger(), scanner());
+    record_audit(&mut l, &s, &f1);
+    record_audit(&mut l, &s, &f2);
     let mut holds = ApprovalHolds::in_memory();
-    holds.hold("rent-reminders", V1, Some(T)).unwrap();
-    holds.hold("rent-reminders", V2, Some(T + 100)).unwrap();
-    assert_eq!(holds.get(V1).unwrap().state, HoldState::Replaced);
+    holds.hold("rent-reminders", f1.hash(), Some(T)).unwrap();
+    holds
+        .hold("rent-reminders", f2.hash(), Some(T + 100))
+        .unwrap();
+    assert_eq!(holds.get(f1.hash()).unwrap().state, HoldState::Replaced);
 
     let err = settle(
         &mut holds,
         &mut l,
         &s,
-        V1,
+        f1.hash(),
         Some(T + 200),
         OwnerDecision::Approved,
     )
@@ -309,8 +390,8 @@ fn an_item_changed_after_it_was_held_refuses_the_old_approval() {
         err,
         SettlementError::Hold(HoldError::NotOpen(HoldState::Replaced))
     ));
-    assert!(!holds.may_run(&l, V1, Some(T + 201)));
-    assert!(decisions_for(&l.store().stored, V1).is_empty());
+    assert!(!holds.may_run(&l, &f1.to_json(), f1.hash(), SUITE, Some(T + 201)));
+    assert!(decisions_for(&l.store().stored, f1.hash()).is_empty());
 
     let unknown = "3333333333333333333333333333333333333333333333333333333333333333";
     assert!(matches!(
@@ -328,12 +409,12 @@ fn an_item_changed_after_it_was_held_refuses_the_old_approval() {
         &mut holds,
         &mut l,
         &s,
-        V2,
+        f2.hash(),
         Some(T + 200),
         OwnerDecision::Approved,
     )
     .unwrap();
-    assert!(holds.may_run(&l, V2, Some(T + 201)));
+    assert!(holds.may_run(&l, &f2.to_json(), f2.hash(), SUITE, Some(T + 201)));
 }
 
 #[test]
@@ -356,7 +437,7 @@ fn an_approval_at_the_deadline_is_refused() {
         decisions_for(&l.store().stored, V1).last().unwrap().1,
         OwnerDecision::Declined
     );
-    assert!(!holds.may_run(&l, V1, Some(T + DEADLINE_SECS)));
+    assert!(!holds.may_run(&l, "", V1, SUITE, Some(T + DEADLINE_SECS)));
 }
 
 #[test]
@@ -462,7 +543,7 @@ fn after_expiry_the_version_is_parked_in_the_held_inbox_never_deleted() {
     assert_eq!(inbox[0].title, "Parked, not live");
     assert!(contains_jargon(&inbox[0].note).is_none());
     assert!(contains_jargon(inbox[0].title).is_none());
-    assert!(!holds.may_run(&l, V1, Some(T + 10 * DEADLINE_SECS)));
+    assert!(!holds.may_run(&l, "", V1, SUITE, Some(T + 10 * DEADLINE_SECS)));
     assert_eq!(holds.holds().len(), 1);
     std::fs::remove_dir_all(path.parent().unwrap()).ok();
 }
@@ -498,9 +579,12 @@ fn approved_and_declined_versions_leave_the_held_inbox() {
 fn an_approval_without_a_settlement_receipt_cannot_activate_a_hold() {
     use reeve_verify::ledger_bridge::{append_decision, DecisionRecord};
     let path = temp_file("unsettled-approval");
+    let frozen = frozen_version("fn remind(items) { /* synthetic */ }");
+    let stored = frozen.to_json();
     let mut chain = ledger();
+    record_audit(&mut chain, &scanner(), &frozen);
     let mut holds = ApprovalHolds::open(&path).unwrap();
-    holds.hold("invoice", V1, Some(T)).unwrap();
+    holds.hold("invoice", frozen.hash(), Some(T)).unwrap();
     drop(holds);
     let text = std::fs::read_to_string(&path).unwrap();
     std::fs::write(&path, text.replace("\"open\"", "\"approved\"")).unwrap();
@@ -510,55 +594,20 @@ fn an_approval_without_a_settlement_receipt_cannot_activate_a_hold() {
         &DecisionRecord {
             at: "2027-01-01T00:00:00.000Z",
             rulebook_id: "invoice",
-            version_hash: V1,
+            version_hash: frozen.hash(),
             credential_id: PASSKEY,
             decision: OwnerDecision::Approved,
         },
     )
     .unwrap();
     let holds = ApprovalHolds::open(&path).unwrap();
-    assert!(!holds.may_run(&chain, V1, Some(T + 1)));
+    assert!(!holds.may_run(&chain, &stored, frozen.hash(), SUITE, Some(T + 1)));
     std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
 }
 
 #[test]
-fn may_run_audited_rejects_unaudited_or_mutated_workflow_versions() {
-    use reeve_connectors::{approved_tools, pin_tools};
-    use reeve_verify::plant::{sample_fixture, sample_recipe};
-    use reeve_verify::{
-        audit_version, Attachments, Bundle, CheckSet, Draft, Frozen, SimulationSummary, TestEntry,
-        TestSummary,
-    };
-
-    let bundle = Bundle {
-        recipe: serde_json::to_value(sample_recipe()).unwrap(),
-        code: "fn remind(items) { /* synthetic */ }".into(),
-        tests: vec![TestEntry {
-            id: "t-a".into(),
-            rule: "Remind from 3 days late".into(),
-            input: serde_json::json!({"days_late": 4, "paid": false}),
-            expect: serde_json::json!({"sent": 1}),
-        }],
-        tools: pin_tools(&approved_tools()).unwrap(),
-    };
-    let mut draft = Draft::new(bundle);
-    let h = draft.bundle_hash().unwrap();
-    draft.attach(Attachments::new(
-        &h,
-        TestSummary {
-            total: 1,
-            passed: 1,
-            failed: 0,
-        },
-        SimulationSummary {
-            runs: 5,
-            passed: 5,
-            failed: 0,
-            note: "5 invented records".into(),
-        },
-        "2026-12-21T08:00:00.000Z",
-    ));
-    let frozen = Frozen::freeze(&draft).unwrap();
+fn may_run_rejects_unaudited_or_mutated_workflow_versions_and_suite_bump() {
+    let frozen = frozen_version("fn remind(items) { /* synthetic */ }");
     let stored = frozen.to_json();
 
     let mut l = ledger();
@@ -577,11 +626,20 @@ fn may_run_audited_rejects_unaudited_or_mutated_workflow_versions() {
     )
     .unwrap();
 
-    // Approved without audit receipt: may_run_audited refuses.
-    assert!(holds.may_run(&l, frozen.hash(), Some(T + 2)));
-    assert!(!holds.may_run_audited(&l, &stored, frozen.hash(), "suite-v1", Some(T + 2)));
+    // Approved without audit receipt: may_run refuses with localized owner reason.
+    assert!(!holds.may_run(&l, &stored, frozen.hash(), SUITE, Some(T + 2)));
+    let err = holds
+        .check_may_run(&l, &stored, frozen.hash(), SUITE, Some(T + 2))
+        .unwrap_err();
+    assert!(err.owner_message().contains("not passed"));
+    assert!(err.owner_message_indonesian().contains("belum lolos"));
 
     // Write passing bound audit receipt: now allowed.
+    record_audit(&mut l, &s, &frozen);
+    assert!(holds.may_run(&l, &stored, frozen.hash(), SUITE, Some(T + 2)));
+
+    // Suite version bump refuses until re-audited for suite-v2.
+    assert!(!holds.may_run(&l, &stored, frozen.hash(), "suite-v2", Some(T + 2)));
     let suite = CheckSet::recorded(
         &sample_recipe(),
         vec![("the reminder run".into(), sample_fixture())],
@@ -591,15 +649,19 @@ fn may_run_audited_rejects_unaudited_or_mutated_workflow_versions() {
         &s,
         &frozen,
         &suite,
-        "suite-v1",
-        "2026-12-21T08:01:00Z",
-        "r1",
+        "suite-v2",
+        "2026-12-21T08:02:00Z",
+        "r2",
     )
     .unwrap();
-    assert!(holds.may_run_audited(&l, &stored, frozen.hash(), "suite-v1", Some(T + 2)));
+    assert!(holds.may_run(&l, &stored, frozen.hash(), "suite-v2", Some(T + 2)));
 
-    // Different suite version or 1-byte mutation in stored version: refused.
-    assert!(!holds.may_run_audited(&l, &stored, frozen.hash(), "suite-v2", Some(T + 2)));
+    // 1-byte mutation in stored version: refused with localized owner reason.
     let tampered = stored.replacen("synthetic", "synthetid", 1);
-    assert!(!holds.may_run_audited(&l, &tampered, frozen.hash(), "suite-v1", Some(T + 2)));
+    assert!(!holds.may_run(&l, &tampered, frozen.hash(), "suite-v2", Some(T + 2)));
+    let err = holds
+        .check_may_run(&l, &tampered, frozen.hash(), "suite-v2", Some(T + 2))
+        .unwrap_err();
+    assert!(err.owner_message().contains("changed"));
+    assert!(err.owner_message_indonesian().contains("berubah"));
 }

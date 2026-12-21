@@ -4,19 +4,31 @@
 //! helper here is written separately from the library, and the library's own WIB text is used as
 //! a second check.
 
+mod common;
+
+use common::CoveredTick;
 use reeve_api::requests::wib_timestamp;
 use reeve_connectors::{approved_tools, pin_tools};
+use reeve_control::global_pause::PasskeyRecord;
+use reeve_control::limits::Level;
+use reeve_control::role::Role;
 use reeve_control::run_start::{Skip, WorkflowRecord, WorkflowState};
 use reeve_control::schedule::{
     due_date, reminder_date, wib_day, Lease, MemoryLease, RegisterError, Registry, Scheduler,
-    SlotOutcome, DEFAULT_DAYS_BEFORE_DUE, DUPLICATE_REASON,
+    ScopeGate, SlotOutcome, DEFAULT_DAYS_BEFORE_DUE, DUPLICATE_REASON,
 };
+use reeve_control::workflow_scope::{ApprovedScope, ScopeBook, ScopeLimits, Violation};
 use reeve_receipts::{Body, Ledger, LifecycleEvent, MemoryStore, PiiScanner};
-use reeve_verify::plant::sample_recipe;
-use reeve_verify::{Attachments, Bundle, Draft, Frozen, SimulationSummary, TestEntry, TestSummary};
+use reeve_verify::plant::{sample_fixture, sample_recipe};
+use reeve_verify::{
+    audit_version, Attachments, Bundle, CheckSet, Draft, Frozen, SimulationSummary, TestEntry,
+    TestSummary,
+};
 use reeve_workflow::triggers::Trigger;
 use serde_json::json;
 use std::sync::{Arc, Mutex};
+
+const SUITE: &str = "suite-v1";
 
 /// Unix seconds for a Jakarta wall-clock time.
 fn wib(y: i64, m: i64, d: i64, h: i64, mi: i64) -> u64 {
@@ -30,7 +42,7 @@ fn wib(y: i64, m: i64, d: i64, h: i64, mi: i64) -> u64 {
     (days * 86_400 + h * 3600 + mi * 60 - 7 * 3600) as u64
 }
 
-fn frozen_text() -> (String, String) {
+fn frozen_version() -> Frozen {
     let bundle = Bundle {
         recipe: serde_json::to_value(sample_recipe()).unwrap(),
         code: "fn remind(items) { /* synthetic */ }".into(),
@@ -59,7 +71,11 @@ fn frozen_text() -> (String, String) {
         },
         "2027-01-01T00:00:00.000Z",
     ));
-    let f = Frozen::freeze(&draft).unwrap();
+    Frozen::freeze(&draft).unwrap()
+}
+
+fn frozen_text() -> (String, String) {
+    let f = frozen_version();
     (f.to_json(), f.hash().to_string())
 }
 
@@ -77,13 +93,36 @@ fn record(id: &str) -> WorkflowRecord {
     }
 }
 
+fn audited_ledger() -> Ledger<MemoryStore> {
+    let mut l = ledger();
+    let f = frozen_version();
+    let suite = CheckSet::recorded(
+        &sample_recipe(),
+        vec![("the reminder run".into(), sample_fixture())],
+    );
+    audit_version(
+        &mut l,
+        &scanner(),
+        &f,
+        &suite,
+        SUITE,
+        "2027-01-01T00:01:00.000Z",
+        "r1",
+    )
+    .unwrap();
+    l
+}
+
 fn registry_for(due_day: u8, days_before: Option<u8>) -> Registry {
     let (text, hash) = frozen_text();
+    let l = audited_ledger();
     let mut r = Registry::new();
     r.register(
+        &l,
         "bill-reminders",
         &hash,
         &text,
+        SUITE,
         due_day,
         days_before,
         "bills",
@@ -264,36 +303,85 @@ fn planted_off_by_one_utc_and_early_defects_are_caught() {
 }
 
 #[test]
-fn a_schedule_is_tied_to_the_approved_version() {
+fn a_schedule_is_tied_to_the_approved_and_audited_version() {
     let (text, hash) = frozen_text();
+    let empty = ledger();
+    let l = audited_ledger();
     let mut r = Registry::new();
+    // Unaudited version and bumped suite version: not registered.
+    assert_eq!(
+        r.register(
+            &empty,
+            "bill-reminders",
+            &hash,
+            &text,
+            SUITE,
+            1,
+            None,
+            "bills"
+        ),
+        Err(RegisterError::NotAudited)
+    );
+    assert_eq!(
+        r.register(
+            &l,
+            "bill-reminders",
+            &hash,
+            &text,
+            "suite-v2",
+            1,
+            None,
+            "bills"
+        ),
+        Err(RegisterError::NotAudited)
+    );
     // One changed byte in the stored version: not registered.
     let tampered = text.replacen("synthetic", "synthetiC", 1);
     assert_ne!(tampered, text);
     assert_eq!(
-        r.register("bill-reminders", &hash, &tampered, 1, None, "bills"),
+        r.register(
+            &l,
+            "bill-reminders",
+            &hash,
+            &tampered,
+            SUITE,
+            1,
+            None,
+            "bills"
+        ),
         Err(RegisterError::NotApproved)
     );
     assert_eq!(
-        r.register("bill-reminders", &hash, &text, 0, None, "bills"),
+        r.register(&l, "bill-reminders", &hash, &text, SUITE, 0, None, "bills"),
         Err(RegisterError::BadDueDay)
     );
     assert_eq!(
-        r.register("bill-reminders", &hash, &text, 32, None, "bills"),
+        r.register(&l, "bill-reminders", &hash, &text, SUITE, 32, None, "bills"),
         Err(RegisterError::BadDueDay)
     );
     assert_eq!(
-        r.register("bill-reminders", &hash, &text, 1, Some(29), "bills"),
+        r.register(
+            &l,
+            "bill-reminders",
+            &hash,
+            &text,
+            SUITE,
+            1,
+            Some(29),
+            "bills"
+        ),
         Err(RegisterError::BadDaysBefore)
     );
     assert!(r.get("bill-reminders").is_none());
-    r.register("bill-reminders", &hash, &text, 1, None, "bills")
+    r.register(&l, "bill-reminders", &hash, &text, SUITE, 1, None, "bills")
         .unwrap();
     assert_eq!(r.get("bill-reminders").unwrap().version_hash, hash);
     r.remove("bill-reminders");
     assert!(r.get("bill-reminders").is_none());
     for e in [
         RegisterError::NotApproved,
+        RegisterError::NotAudited,
+        RegisterError::Ledger,
         RegisterError::BadDueDay,
         RegisterError::BadDaysBefore,
     ] {
@@ -312,17 +400,21 @@ fn one_start_per_day_even_when_the_tick_repeats() {
     let lease = MemoryLease::new();
     let mut sched = scheduler(&lease);
     let recs = vec![record("bill-reminders")];
-    let (mut l, sc) = (ledger(), scanner());
+    let (mut l, sc) = (audited_ledger(), scanner());
+    // The owner's approval is written first; the count below starts after it.
+    let _ = common::reminder_book(&mut l, &sc, Some(wib(2027, 1, 28, 8, 0)), &recs);
+    let base = l.store().stored.len();
     let first = sched
-        .tick(&mut l, &sc, &recs, Some(wib(2027, 1, 28, 8, 0)))
+        .tick_covered(&mut l, &sc, &recs, Some(wib(2027, 1, 28, 8, 0)), SUITE)
         .unwrap();
     let again = sched
-        .tick(&mut l, &sc, &recs, Some(wib(2027, 1, 28, 8, 1)))
+        .tick_covered(&mut l, &sc, &recs, Some(wib(2027, 1, 28, 8, 1)), SUITE)
         .unwrap();
     assert!(matches!(first[0].outcome, SlotOutcome::Started { .. }));
     assert_eq!(again[0].outcome, SlotOutcome::Duplicate);
     let ev = lifecycle(&l);
     assert_eq!(ev.len(), 2);
+    assert_eq!(l.store().stored.len(), base + 2);
     assert_eq!(ev[0], (LifecycleEvent::ScheduleStarted, None));
     assert_eq!(
         ev[1],
@@ -333,7 +425,7 @@ fn one_start_per_day_even_when_the_tick_repeats() {
     );
     // The next day's slot is a new key.
     let next = sched
-        .tick(&mut l, &sc, &recs, Some(wib(2027, 2, 25, 9, 0)))
+        .tick_covered(&mut l, &sc, &recs, Some(wib(2027, 2, 25, 9, 0)), SUITE)
         .unwrap();
     assert!(matches!(next[0].outcome, SlotOutcome::Started { .. }));
 }
@@ -343,23 +435,23 @@ fn nothing_starts_before_eight_or_without_a_clock() {
     let lease = MemoryLease::new();
     let mut sched = scheduler(&lease);
     let recs = vec![record("bill-reminders")];
-    let (mut l, sc) = (ledger(), scanner());
+    let (mut l, sc) = (audited_ledger(), scanner());
     assert!(sched
-        .tick(&mut l, &sc, &recs, Some(wib(2027, 1, 28, 7, 59)))
+        .tick_covered(&mut l, &sc, &recs, Some(wib(2027, 1, 28, 7, 59)), SUITE)
         .unwrap()
         .is_empty());
-    assert!(sched.tick(&mut l, &sc, &recs, None).is_err());
+    assert!(sched.tick_covered(&mut l, &sc, &recs, None, SUITE).is_err());
     assert!(lifecycle(&l).is_empty());
     // The early tick did not use up the slot.
     let r = sched
-        .tick(&mut l, &sc, &recs, Some(wib(2027, 1, 28, 8, 0)))
+        .tick_covered(&mut l, &sc, &recs, Some(wib(2027, 1, 28, 8, 0)), SUITE)
         .unwrap();
     assert!(matches!(r[0].outcome, SlotOutcome::Started { .. }));
 }
 
 /// Runs the same slot on `n` scheduler instances at once. Returns (runs started, duplicate receipts).
 fn race(lease: Arc<dyn Lease>, n: usize) -> (usize, usize) {
-    let ledger = Arc::new(Mutex::new(ledger()));
+    let ledger = Arc::new(Mutex::new(audited_ledger()));
     let recs = Arc::new(vec![record("bill-reminders")]);
     let sc = Arc::new(scanner());
     let started = Arc::new(Mutex::new(0usize));
@@ -377,7 +469,7 @@ fn race(lease: Arc<dyn Lease>, n: usize) -> (usize, usize) {
                 s.registry = registry_for(31, None);
                 let out = {
                     let mut l = ledger.lock().unwrap();
-                    s.tick(&mut l, &sc, &recs, Some(wib(2027, 1, 28, 8, 0)))
+                    s.tick_covered(&mut l, &sc, &recs, Some(wib(2027, 1, 28, 8, 0)), SUITE)
                         .unwrap()
                 };
                 for r in out {
@@ -447,14 +539,14 @@ fn a_start_that_could_not_be_recorded_can_be_tried_again() {
     let lease = MemoryLease::new();
     let mut sched = scheduler(&lease);
     let recs = vec![record("bill-reminders")];
-    let (mut bad, sc) = (ledger(), scanner());
+    let (mut bad, sc) = (audited_ledger(), scanner());
     bad.store_mut().fail_writes = true;
     assert!(sched
-        .tick(&mut bad, &sc, &recs, Some(wib(2027, 1, 28, 8, 0)))
+        .tick_covered(&mut bad, &sc, &recs, Some(wib(2027, 1, 28, 8, 0)), SUITE)
         .is_err());
-    let mut good = ledger();
+    let mut good = audited_ledger();
     let r = sched
-        .tick(&mut good, &sc, &recs, Some(wib(2027, 1, 28, 8, 1)))
+        .tick_covered(&mut good, &sc, &recs, Some(wib(2027, 1, 28, 8, 1)), SUITE)
         .unwrap();
     assert!(matches!(r[0].outcome, SlotOutcome::Started { .. }));
 }
@@ -465,9 +557,9 @@ fn a_new_version_does_not_run_on_the_old_schedule() {
     let mut sched = scheduler(&lease);
     let mut rec = record("bill-reminders");
     rec.approved_hash = "0".repeat(64);
-    let (mut l, sc) = (ledger(), scanner());
+    let (mut l, sc) = (audited_ledger(), scanner());
     let r = sched
-        .tick(&mut l, &sc, &[rec], Some(wib(2027, 1, 28, 8, 0)))
+        .tick_covered(&mut l, &sc, &[rec], Some(wib(2027, 1, 28, 8, 0)), SUITE)
         .unwrap();
     assert_eq!(r[0].outcome, SlotOutcome::Skipped(Skip::VersionChanged));
     assert!(r[0].card.is_some());
@@ -482,19 +574,113 @@ fn the_same_schedule_serves_other_reminders() {
         ("post-reminders", 30),
     ] {
         let (text, hash) = frozen_text();
+        let mut l = audited_ledger();
         let mut sched = Scheduler::new(Arc::new(MemoryLease::new()));
         sched
             .registry
-            .register(id, &hash, &text, day, None, "items")
+            .register(&l, id, &hash, &text, SUITE, day, None, "items")
             .unwrap();
         let recs = vec![record(id)];
-        let (mut l, sc) = (ledger(), scanner());
+        let sc = scanner();
         let now = {
             let due = due_date(2027, 4, day);
             let rem = reminder_date(due, 3);
             wib(rem.year, i64::from(rem.month), i64::from(rem.day), 9, 0)
         };
-        let r = sched.tick(&mut l, &sc, &recs, Some(now)).unwrap();
+        let r = sched
+            .tick_covered(&mut l, &sc, &recs, Some(now), SUITE)
+            .unwrap();
         assert!(matches!(r[0].outcome, SlotOutcome::Started { .. }), "{id}");
     }
+}
+
+#[test]
+fn scheduler_tick_refuses_suite_bump_until_reaudited() {
+    let lease = MemoryLease::new();
+    let mut sched = scheduler(&lease);
+    let recs = vec![record("bill-reminders")];
+    let (mut l, sc) = (audited_ledger(), scanner());
+    let r = sched
+        .tick_covered(&mut l, &sc, &recs, Some(wib(2027, 1, 28, 8, 0)), "suite-v2")
+        .unwrap();
+    assert_eq!(r[0].outcome, SlotOutcome::Skipped(Skip::Unaudited));
+}
+
+#[test]
+fn br_031_a_scheduled_run_outside_its_approved_scope_sends_nothing_and_is_receipted() {
+    let lease = MemoryLease::new();
+    let mut sched = scheduler(&lease);
+    let recs = vec![record("bill-reminders")];
+    let (mut l, sc) = (audited_ledger(), scanner());
+    let at = wib(2027, 1, 28, 8, 0);
+    // The owner approved reminders for another person only. The run would remind tenant-1.
+    let mut book = ScopeBook::new();
+    let narrow = ApprovedScope::new(
+        "bill-reminders",
+        "bill reminders",
+        &recs[0].approved_hash,
+        &["send_reminder"],
+        &["whatsapp"],
+        &["tenant-9"],
+        ScopeLimits {
+            max_messages: 1,
+            max_amount: 0,
+            max_level: Level::DoAndReport,
+        },
+    );
+    book.approve(
+        &mut l,
+        &sc,
+        Some(at),
+        Role::Owner,
+        Some(PasskeyRecord {
+            credential_id: "cred-fake-1",
+        }),
+        narrow,
+    )
+    .expect("fake owner approval is stored");
+    let plan_for = |id: &str| common::one_reminder_plan(id, "");
+    let mut gate = ScopeGate {
+        book: &mut book,
+        plan_for: &plan_for,
+    };
+    let first = sched
+        .tick(&mut l, &sc, &recs, Some(at), SUITE, &mut gate)
+        .unwrap();
+    assert_eq!(first[0].outcome, SlotOutcome::Skipped(Skip::OutsideScope));
+    let refusal = first[0].refusal.as_ref().expect("the owner is told why");
+    assert!(refusal
+        .violations
+        .contains(&Violation::ExtraRecipient("tenant-1".to_string())));
+    assert!(refusal.card.is_some());
+    // Nothing started, and one receipt names the reason.
+    let ev = lifecycle(&l);
+    assert!(ev
+        .iter()
+        .all(|(e, _)| *e != LifecycleEvent::ScheduleStarted));
+    assert_eq!(
+        ev.iter()
+            .filter(|(e, r)| *e == LifecycleEvent::ScheduleSkipped
+                && r.as_deref() == Some("outside_workflow"))
+            .count(),
+        1
+    );
+    // The same problem raised again the same day writes no second refusal card.
+    let again = sched
+        .tick(
+            &mut l,
+            &sc,
+            &recs,
+            Some(at + 60),
+            SUITE,
+            &mut ScopeGate {
+                book: &mut book,
+                plan_for: &plan_for,
+            },
+        )
+        .unwrap();
+    assert!(again[0].refusal.is_none());
+    assert!(lifecycle(&l)
+        .iter()
+        .all(|(e, _)| *e != LifecycleEvent::ScheduleStarted));
 }

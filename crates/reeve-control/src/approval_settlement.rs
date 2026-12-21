@@ -7,6 +7,7 @@ use reeve_receipts::{
     Store,
 };
 use reeve_verify::ledger_bridge::{decision_body, decision_of, DecisionRecord, OwnerDecision};
+use reeve_verify::BoundAudit;
 use std::sync::Mutex;
 
 #[derive(Debug)]
@@ -180,11 +181,35 @@ impl<S: Store> Settlements<S> {
         Ok(())
     }
 
-    pub fn may_run(&self, version: &str, now: u64) -> bool {
-        self.inner
+    pub fn check_may_run(
+        &self,
+        stored_version: &str,
+        version: &str,
+        expected_suite_version: &str,
+        now: Option<u64>,
+    ) -> Result<BoundAudit, HoldError> {
+        let guard = self
+            .inner
             .lock()
-            .ok()
-            .is_some_and(|g| g.0.may_run(&g.1, version, Some(now)))
+            .map_err(|_| HoldError::Storage("lock poisoned".into()))?;
+        guard.0.check_may_run(
+            &guard.1,
+            stored_version,
+            version,
+            expected_suite_version,
+            now,
+        )
+    }
+
+    pub fn may_run(
+        &self,
+        stored_version: &str,
+        version: &str,
+        expected_suite_version: &str,
+        now: Option<u64>,
+    ) -> bool {
+        self.check_may_run(stored_version, version, expected_suite_version, now)
+            .is_ok()
     }
     pub fn into_parts(self) -> Result<(ApprovalHolds, Ledger<S>), SettlementError> {
         self.inner.into_inner().map_err(|_| SettlementError::Lock)

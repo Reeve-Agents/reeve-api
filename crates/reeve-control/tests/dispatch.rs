@@ -14,14 +14,17 @@ use reeve_control::outbox::{
     IdempotencyKey, ItemStatus, KeyParts, Origin, Outbox, OutboxItem, StageRequest, UndoRefused,
     UNDO_WINDOW_SECS,
 };
+use reeve_control::workflow_scope::Violation;
 use reeve_receipts::{verify, Ledger, MemoryStore, PiiScanner, Store};
+use reeve_verify::ledger_bridge::{append_audit, AuditResult};
 use reeve_verify::validator::Facts;
-use reeve_verify::{draft_hash, Gate};
+use reeve_verify::{draft_hash, Gate, Lang};
 
 const RUN: &str = "run-1";
 const TEXT: &str =
     "Halo, sewa kamar K01 sebesar Rp1.250.000 jatuh tempo 2027-01-01. Dibuat dengan bantuan AI.";
 const VERSION: &str = "0000000000000000000000000000000000000000000000000000000000000001";
+const SUITE: &str = "suite-v1";
 /// A fixed fake "now".
 const NOW: u64 = 1_795_000_000;
 const DUE: u64 = NOW + UNDO_WINDOW_SECS;
@@ -30,7 +33,7 @@ fn scanner() -> PiiScanner {
     PiiScanner::new(["Ani Contoh"])
 }
 
-fn checked_ledger() -> Ledger<MemoryStore> {
+fn draft_only_ledger() -> Ledger<MemoryStore> {
     let mut l = Ledger::open(MemoryStore::default()).expect("empty ledger opens");
     let facts = Facts {
         prices: vec![1_250_000],
@@ -40,6 +43,25 @@ fn checked_ledger() -> Ledger<MemoryStore> {
     Gate::new(&facts)
         .check(&mut l, &scanner(), "2026-12-01T09:00:00.000Z", RUN, TEXT)
         .expect("the sample draft passes");
+    l
+}
+
+fn checked_ledger() -> Ledger<MemoryStore> {
+    let mut l = draft_only_ledger();
+    append_audit(
+        &mut l,
+        &scanner(),
+        &AuditResult {
+            at: "2026-12-01T09:01:00.000Z",
+            run_id: RUN,
+            version_hash: VERSION,
+            passed: true,
+            score: 100,
+            counts: Some((1, 1)),
+            suite_version: Some(SUITE),
+        },
+    )
+    .expect("audit recorded");
     l
 }
 
@@ -82,7 +104,7 @@ fn sweep(
     now: u64,
     c: &mut MockConnector,
 ) -> reeve_control::dispatch::DispatchReport {
-    common::sweep_in_covering_scope(ob, l, &scanner(), Some(now), c).expect("sweep runs")
+    common::sweep_in_covering_scope(ob, l, &scanner(), Some(now), SUITE, c).expect("sweep runs")
 }
 
 #[test]
@@ -238,6 +260,7 @@ fn if_the_receipt_cannot_be_stored_nothing_is_sent() {
         &mut l,
         &scanner(),
         Some(DUE),
+        SUITE,
         &mut MustNotBeCalled,
     )
     .expect("sweep runs");
@@ -251,6 +274,7 @@ fn if_the_receipt_cannot_be_stored_nothing_is_sent() {
         &mut l,
         &scanner(),
         Some(DUE + 1),
+        SUITE,
         &mut MustNotBeCalled,
     )
     .expect("sweep runs");
@@ -262,9 +286,15 @@ fn no_clock_means_no_sweep() {
     let mut l = checked_ledger();
     let mut ob = Outbox::new();
     stage_at(&mut ob, &mut l, "t-01", NOW);
-    let err =
-        common::sweep_in_covering_scope(&mut ob, &mut l, &scanner(), None, &mut MustNotBeCalled)
-            .unwrap_err();
+    let err = common::sweep_in_covering_scope(
+        &mut ob,
+        &mut l,
+        &scanner(),
+        None,
+        SUITE,
+        &mut MustNotBeCalled,
+    )
+    .unwrap_err();
     assert_eq!(err, DispatchError::ClockUnavailable);
     assert!(!err.owner_message().is_empty());
 }
@@ -437,4 +467,77 @@ fn the_crate_has_no_network_dependency() {
             "reeve-control must not depend on {dep}"
         );
     }
+}
+
+#[test]
+fn unaudited_version_and_suite_bump_are_held_in_the_scoped_sweep() {
+    let mut l = draft_only_ledger();
+    let mut ob = Outbox::new();
+    let key = stage_at(&mut ob, &mut l, "t-01", NOW);
+    let mut c = MockConnector::new();
+
+    // No audit receipt: held with localized EN + ID owner message, 0 connector calls.
+    let r = common::sweep_in_covering_scope(&mut ob, &mut l, &scanner(), Some(DUE), SUITE, &mut c)
+        .expect("runs");
+    assert!(r.dispatched.is_empty());
+    assert!(c.calls().is_empty());
+    assert_eq!(r.held.len(), 1);
+    assert_eq!(r.held[0].0, key);
+    assert!(matches!(
+        &r.held[0].1,
+        Held::OutsideWorkflow(f) if f.violations.contains(&Violation::NotAudited)
+    ));
+    assert!(r.held[0]
+        .1
+        .owner_message(Lang::English)
+        .contains("Nothing was sent"));
+    assert!(r.held[0]
+        .1
+        .owner_message(Lang::Indonesian)
+        .contains("Tidak ada yang terkirim"));
+
+    // Audited for suite-v1, but suite bumps to suite-v2: held until re-audited.
+    append_audit(
+        &mut l,
+        &scanner(),
+        &AuditResult {
+            at: "2026-12-01T09:01:00.000Z",
+            run_id: RUN,
+            version_hash: VERSION,
+            passed: true,
+            score: 100,
+            counts: Some((1, 1)),
+            suite_version: Some(SUITE),
+        },
+    )
+    .unwrap();
+    let r2 =
+        common::sweep_in_covering_scope(&mut ob, &mut l, &scanner(), Some(DUE), "suite-v2", &mut c)
+            .expect("runs");
+    assert!(matches!(
+        &r2.held[0].1,
+        Held::OutsideWorkflow(f) if f.violations.contains(&Violation::NotAudited)
+    ));
+    assert!(c.calls().is_empty());
+
+    // Audited for suite-v2: now sent once.
+    append_audit(
+        &mut l,
+        &scanner(),
+        &AuditResult {
+            at: "2026-12-01T09:02:00.000Z",
+            run_id: "run-2",
+            version_hash: VERSION,
+            passed: true,
+            score: 100,
+            counts: Some((1, 1)),
+            suite_version: Some("suite-v2"),
+        },
+    )
+    .unwrap();
+    let r3 =
+        common::sweep_in_covering_scope(&mut ob, &mut l, &scanner(), Some(DUE), "suite-v2", &mut c)
+            .expect("runs");
+    assert_eq!(r3.dispatched.len(), 1);
+    assert_eq!(c.calls().len(), 1);
 }

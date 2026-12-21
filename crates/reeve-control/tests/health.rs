@@ -2,18 +2,26 @@
 //!
 //! Every value is invented. Times are Unix seconds built by the test (fake clock).
 
+mod common;
+
+use common::CoveredTick;
 use reeve_connectors::{approved_tools, pin_tools};
 use reeve_control::health::{stopped_template, Health, MAX_FAILURES, MISSED_REASON};
 use reeve_control::p2_defs::{check, OnSilence, P2Template};
 use reeve_control::run_start::{Skip, StartError, WorkflowRecord, WorkflowState};
 use reeve_control::schedule::{MemoryLease, Registry, Scheduler, SlotOutcome};
 use reeve_receipts::{Body, Ledger, LifecycleEvent, MemoryStore, PiiScanner};
-use reeve_verify::plant::sample_recipe;
-use reeve_verify::{Attachments, Bundle, Draft, Frozen, SimulationSummary, TestEntry, TestSummary};
+use reeve_verify::plant::{sample_fixture, sample_recipe};
+use reeve_verify::{
+    audit_version, Attachments, Bundle, CheckSet, Draft, Frozen, SimulationSummary, TestEntry,
+    TestSummary,
+};
 use reeve_workflow::copy::contains_jargon;
 use reeve_workflow::triggers::Trigger;
 use serde_json::json;
 use std::sync::Arc;
+
+const SUITE: &str = "suite-v1";
 
 /// Unix seconds for a Jakarta wall-clock time.
 fn wib(y: i64, m: i64, d: i64, h: i64, mi: i64) -> u64 {
@@ -27,7 +35,7 @@ fn wib(y: i64, m: i64, d: i64, h: i64, mi: i64) -> u64 {
     (days * 86_400 + h * 3600 + mi * 60 - 7 * 3600) as u64
 }
 
-fn frozen_text() -> (String, String) {
+fn frozen_version() -> Frozen {
     let bundle = Bundle {
         recipe: serde_json::to_value(sample_recipe()).unwrap(),
         code: "fn remind(items) { /* synthetic */ }".into(),
@@ -56,15 +64,40 @@ fn frozen_text() -> (String, String) {
         },
         "2027-01-01T00:00:00.000Z",
     ));
-    let f = Frozen::freeze(&draft).unwrap();
+    Frozen::freeze(&draft).unwrap()
+}
+
+fn frozen_text() -> (String, String) {
+    let f = frozen_version();
     (f.to_json(), f.hash().to_string())
+}
+
+fn audited_ledger() -> Ledger<MemoryStore> {
+    let mut l = ledger();
+    let f = frozen_version();
+    let suite = CheckSet::recorded(
+        &sample_recipe(),
+        vec![("the reminder run".into(), sample_fixture())],
+    );
+    audit_version(
+        &mut l,
+        &scanner(),
+        &f,
+        &suite,
+        SUITE,
+        "2027-01-01T00:01:00.000Z",
+        "r1",
+    )
+    .unwrap();
+    l
 }
 
 fn registry(ids: &[(&str, u8, &str)]) -> Registry {
     let (text, hash) = frozen_text();
+    let l = audited_ledger();
     let mut r = Registry::new();
     for (id, due_day, subject) in ids {
-        r.register(id, &hash, &text, *due_day, None, subject)
+        r.register(&l, id, &hash, &text, SUITE, *due_day, None, subject)
             .unwrap();
     }
     r
@@ -306,7 +339,7 @@ fn nothing_is_missed_when_the_scheduler_was_running() {
 #[test]
 fn recovery_then_the_normal_tick_starts_only_todays_run() {
     // Reminder on the 25th. Offline until the 25th at 09:00: nothing is missed, today runs once.
-    let (mut l, s) = (ledger(), scanner());
+    let (mut l, s) = (audited_ledger(), scanner());
     let (text, hash) = frozen_text();
     let recs = vec![record_with(&text, &hash)];
     let mut sch = Scheduler::new(Arc::new(MemoryLease::new()));
@@ -323,7 +356,9 @@ fn recovery_then_the_normal_tick_starts_only_todays_run() {
         )
         .unwrap();
     assert!(r.missed.is_empty());
-    let out = sch.tick(&mut l, &s, &recs, Some(now)).unwrap();
+    let out = sch
+        .tick_covered(&mut l, &s, &recs, Some(now), SUITE)
+        .unwrap();
     assert!(matches!(out[0].outcome, SlotOutcome::Started { .. }));
     assert_eq!(started(&l), 1);
 }
@@ -481,10 +516,10 @@ fn three_failed_ticks_on_a_real_scheduler_stop_it_and_nothing_starts_after() {
     sch.registry = bills();
     let s = scanner();
     // The receipt store is down: every check fails.
-    let mut bad = ledger();
+    let mut bad = audited_ledger();
     bad.store_mut().fail_writes = true;
     for hour in [9, 10, 11] {
-        let r = sch.tick(&mut bad, &s, &recs, Some(wib(2027, 1, 25, hour, 0)));
+        let r = sch.tick_covered(&mut bad, &s, &recs, Some(wib(2027, 1, 25, hour, 0)), SUITE);
         assert!(r.is_err());
         assert_eq!(sch.health.is_stopped("bill-reminders"), hour == 11);
     }
@@ -495,10 +530,16 @@ fn three_failed_ticks_on_a_real_scheduler_stop_it_and_nothing_starts_after() {
 
     // The store is back: the stopped automation writes one "stopped" receipt, starts nothing,
     // and a repeat tick the same day is a duplicate.
-    let mut good = ledger();
+    let mut good = audited_ledger();
     for minute in [0, 5] {
         let out = sch
-            .tick(&mut good, &s, &recs, Some(wib(2027, 1, 25, 12, minute)))
+            .tick_covered(
+                &mut good,
+                &s,
+                &recs,
+                Some(wib(2027, 1, 25, 12, minute)),
+                SUITE,
+            )
             .unwrap();
         if minute == 0 {
             assert!(matches!(
@@ -528,18 +569,18 @@ fn failures_that_are_not_in_a_row_never_stop_a_real_scheduler() {
     let mut sch = Scheduler::new(Arc::new(MemoryLease::new()));
     sch.registry = bills();
     let s = scanner();
-    let mut bad = ledger();
+    let mut bad = audited_ledger();
     bad.store_mut().fail_writes = true;
     for hour in [9, 10] {
         assert!(sch
-            .tick(&mut bad, &s, &recs, Some(wib(2027, 1, 25, hour, 0)))
+            .tick_covered(&mut bad, &s, &recs, Some(wib(2027, 1, 25, hour, 0)), SUITE)
             .is_err());
     }
     assert_eq!(sch.health.failures("bill-reminders"), 2);
     // A good check starts the run and clears the count.
-    let mut good = ledger();
+    let mut good = audited_ledger();
     let out = sch
-        .tick(&mut good, &s, &recs, Some(wib(2027, 1, 25, 11, 0)))
+        .tick_covered(&mut good, &s, &recs, Some(wib(2027, 1, 25, 11, 0)), SUITE)
         .unwrap();
     assert!(matches!(out[0].outcome, SlotOutcome::Started { .. }));
     assert_eq!(sch.health.failures("bill-reminders"), 0);
@@ -562,9 +603,9 @@ fn the_owner_can_try_again_or_keep_it_stopped() {
     sch.health.answer_stopped("bill-reminders", false);
     assert!(sch.health.is_stopped("bill-reminders"));
     assert!(sch.health.open_cards().is_empty());
-    let mut l = ledger();
+    let mut l = audited_ledger();
     let out = sch
-        .tick(&mut l, &s, &recs, Some(wib(2027, 1, 25, 9, 0)))
+        .tick_covered(&mut l, &s, &recs, Some(wib(2027, 1, 25, 9, 0)), SUITE)
         .unwrap();
     assert!(matches!(
         out[0].outcome,
@@ -574,7 +615,7 @@ fn the_owner_can_try_again_or_keep_it_stopped() {
     sch.health.answer_stopped("bill-reminders", true);
     assert!(!sch.health.is_stopped("bill-reminders"));
     let out = sch
-        .tick(&mut l, &s, &recs, Some(wib(2027, 2, 25, 9, 0)))
+        .tick_covered(&mut l, &s, &recs, Some(wib(2027, 2, 25, 9, 0)), SUITE)
         .unwrap();
     assert!(matches!(out[0].outcome, SlotOutcome::Started { .. }));
 }

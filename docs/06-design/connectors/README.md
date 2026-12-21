@@ -17,6 +17,7 @@ What Reeve can plug into, ranked by evidence, with the business reason, the sign
 | czlonkowski/n8n-mcp and czlonkowski/n8n-skills | MIT | Used only to learn node metadata coverage. Their README states 4,213 nodes (810 core plus 3,403 community), 2,352 templates and 267 AI-capable tool variants. These figures are quoted from that README and not re-measured here. |
 | n8n-io/n8n | Sustainable Use License | Patterns only (how a node, a trigger and a credential relate). Nothing is copied. |
 | Zie619/n8n-skills, Zie619/n8n-templates, Zie619/n8n-mcp | not applicable | These three addresses returned 404 and were skipped. Hans chose the czlonkowski repos above in their place, with attribution (2026-12-20). |
+| [duozokker/bridge-anything](https://github.com/duozokker/bridge-anything) and [morluto/rea](https://github.com/morluto/rea) | MIT | Patterns only (evidence mapping, access-path ladder and responsible-use gate for software with no API). Nothing is copied or bundled into this repo; `bridge-anything` and `rea-agents` 7.2.0 are installed globally for Claude Code and Codex only (spike pending, test copies only, legal gate first) (`RQ-053`, `T-RD-057`). |
 
 ## Method
 
@@ -147,7 +148,7 @@ The sample has no Indonesian app. The list below is what the team expects Indone
 
 | Area | Connector | What we know | Open |
 |---|---|---|---|
-| Chat | WhatsApp Business | Already in the Composio list and in the repo catalogue. Approved message templates apply. | [AWAITING DATA: share of target owners who use WhatsApp Business as their main customer channel] [AWAITING DATA: price per conversation for Indonesia] |
+| Chat | WhatsApp Business | Official Meta WhatsApp Cloud API selected as INC-3 default (KEP-20); sign-ups and keys wait for Hans. Approved message templates apply. Unofficial gateways (e.g. OpenWA) are R&D only on a dedicated test number, never default (`RQ-055`). | [AWAITING DATA: share of target owners who use WhatsApp Business as their main customer channel] [AWAITING DATA: price per conversation for Indonesia] |
 | Marketplace | Tokopedia | Not in the ranked sample. | [AWAITING DATA: official seller API access and rules for small sellers] |
 | Marketplace | Shopee | Not in the ranked sample. | [AWAITING DATA: official seller API access and rules for small sellers] |
 | Payments | QRIS | Local standard for QR payment. | [AWAITING DATA: which payment providers expose QRIS for test mode and for small business] |
@@ -168,7 +169,13 @@ Rules that stay true for every Indonesian row: payments in test mode only, no cr
 | Log-only fallback | With no keys set, every tool only writes a log line. Check the receipt `connector` field before believing a send happened. | `reeve-connectors` |
 | Payment rails | `stripe`, `xendit` and `mock`, all in test mode. | `reeve-payments` |
 
-How to read the table against the repo: a row whose app is in Composio needs sign-in work and wording, not new code. A row that is not (for example local marketplaces) needs the MCP bridge (F-CN-09) or an agent-built HTTP connector (F-CN-10).
+How to read the table against the repo: a row whose app is in Composio needs sign-in work and wording, not new code. A row that is not (for example local marketplaces) needs the MCP bridge (F-CN-09) or an agent-built HTTP connector (F-CN-10). For local desktop or back-office business software with no public API (such as offline cash-register or desktop accounting apps), `RQ-053` (`T-RD-057`) tracks an evidence-backed legacy-app connector pattern (read-first by default, writes only through the software's own proven path after owner approval, fail closed on version drift, patterns only from MIT `bridge-anything` and `rea`; installed globally for Claude Code and Codex only, spike pending on test copies with the legal gate first).
+
+## KEP-20 channel and bridge notes (2026-12-21)
+
+- **INC-3 real channels:** both official WhatsApp Cloud API (`F-CN-02`, default; prices `[AWAITING DATA]`, sign-ups and keys wait for Hans) and email via the owner's own mail account (SMTP) or a free-tier provider (`F-CN-03`; `[AWAITING DATA: email provider limits]`). Unofficial WhatsApp gateways (for example OpenWA) are R&D only on a dedicated test number, never a customer's main number and never default (`RQ-055`).
+- **Installed agent bridge tools:** `duozokker/bridge-anything` (MIT) and REA (`rea-agents`, MIT) are installed for agents to bridge software outside prepared connectors along the access ladder (vendor API, then interface files, then read-only DB user, then UI automation), with writes only through the software's own path and a legal gate first.
+- **Desktop UI-automation candidate:** `lymvista/DeskDive` (Rust, MIT OR Apache-2.0, native desktop control with local Confirm gate) is a candidate for the UI-automation rung (`RQ-054`); it is not installed and Hans has not approved an install.
 
 ## Decision messages for connectors
 

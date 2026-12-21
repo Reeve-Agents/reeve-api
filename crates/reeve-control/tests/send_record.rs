@@ -21,6 +21,7 @@ use reeve_control::send_record::{
     UNKNOWN_CARD_NAME,
 };
 use reeve_receipts::{verify, Entry, Ledger, PiiScanner, Store, StoreError};
+use reeve_verify::ledger_bridge::{append_audit, AuditResult};
 use reeve_verify::validator::Facts;
 use reeve_verify::{draft_hash, Gate, Lang};
 use std::cell::Cell;
@@ -31,6 +32,7 @@ const RUN: &str = "run-1";
 const TEXT: &str =
     "Halo, sewa kamar K01 sebesar Rp1.250.000 jatuh tempo 2027-01-01. Dibuat dengan bantuan AI.";
 const VERSION: &str = "0000000000000000000000000000000000000000000000000000000000000001";
+const SUITE: &str = "suite-v1";
 /// A fixed fake "now".
 const NOW: u64 = 1_795_000_000;
 const DUE: u64 = NOW + UNDO_WINDOW_SECS;
@@ -73,6 +75,20 @@ fn checked_ledger() -> (TestLedger, Rc<Cell<bool>>) {
     Gate::new(&facts)
         .check(&mut l, &scanner(), "2026-12-01T09:00:00.000Z", RUN, TEXT)
         .expect("the sample draft passes");
+    append_audit(
+        &mut l,
+        &scanner(),
+        &AuditResult {
+            at: "2026-12-01T09:01:00.000Z",
+            run_id: RUN,
+            version_hash: VERSION,
+            passed: true,
+            score: 100,
+            counts: Some((1, 1)),
+            suite_version: Some(SUITE),
+        },
+    )
+    .expect("audit recorded");
     (l, flag)
 }
 
@@ -101,7 +117,7 @@ fn stage(ob: &mut Outbox, l: &mut TestLedger, alias: &str) -> IdempotencyKey {
 }
 
 fn sweep(ob: &mut Outbox, l: &mut TestLedger, at: u64, c: &mut MockConnector) -> DispatchReport {
-    common::sweep_in_covering_scope(ob, l, &scanner(), Some(at), c).expect("sweep runs")
+    common::sweep_in_covering_scope(ob, l, &scanner(), Some(at), SUITE, c).expect("sweep runs")
 }
 
 fn count(l: &TestLedger, event: &str, key: &IdempotencyKey) -> usize {
@@ -356,7 +372,14 @@ fn a_crash_in_the_middle_of_a_send_never_leads_to_a_second_send() {
     let kept = items(&ob);
     let mut crash = Crashes { calls: 0 };
     let result = catch_unwind(AssertUnwindSafe(|| {
-        let _ = common::sweep_in_covering_scope(&mut ob, &mut l, &scanner(), Some(DUE), &mut crash);
+        let _ = common::sweep_in_covering_scope(
+            &mut ob,
+            &mut l,
+            &scanner(),
+            Some(DUE),
+            SUITE,
+            &mut crash,
+        );
     }));
     assert!(result.is_err(), "the program stopped");
     assert_eq!(crash.calls, 1);
@@ -406,6 +429,7 @@ fn if_the_outcome_cannot_be_stored_the_item_is_never_sent_again() {
         &mut l,
         &scanner(),
         Some(DUE),
+        SUITE,
         &mut DiskDies(fail.clone()),
     )
     .expect("sweep runs");
@@ -520,8 +544,14 @@ fn auditor_every_unknown_or_restarted_item_has_at_most_one_call() {
     let k2 = stage(&mut ob2, &mut l2, "t-09");
     let kept2 = items(&ob2);
     let _ = catch_unwind(AssertUnwindSafe(|| {
-        let _ =
-            common::sweep_in_covering_scope(&mut ob2, &mut l2, &scanner(), Some(DUE), &mut crash);
+        let _ = common::sweep_in_covering_scope(
+            &mut ob2,
+            &mut l2,
+            &scanner(),
+            Some(DUE),
+            SUITE,
+            &mut crash,
+        );
     }));
     let mut ob2 = recover(kept2, &mut l2, &scanner(), Some(DUE + 30))
         .expect("recovers")
