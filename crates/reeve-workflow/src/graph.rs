@@ -118,6 +118,11 @@ pub enum GraphError {
     WriteNeedsUndoOrAsk(String),
     /// A step marked `ask_first` can be reached without a question before it.
     Reordered(String),
+    /// A send or write step names an app that is not in the pinned connector list (T-CN-927).
+    UnknownConnector {
+        at: String,
+        name: String,
+    },
 }
 
 /// What a run of the graph may do at most. Feeds the BR-031 run plan.
@@ -291,6 +296,32 @@ impl Graph {
             );
             if guarded && before_ask.contains(n.id.as_str()) {
                 return Err(Reordered(n.id.clone()));
+            }
+        }
+        Ok(fields)
+    }
+
+    /// [`Graph::validate`] plus the connector check (T-CN-927, BR-028): every send step names a
+    /// channel and every write step names a target whose app (the part before the first dot) is
+    /// in `pinned`, the app names of the pinned tool list. A step that names an app nobody pinned
+    /// gives [`GraphError::UnknownConnector`], so a graph cannot be approved with a connector the
+    /// owner never approved. Read and draft steps only describe data in words and are not checked.
+    pub fn validate_with_connectors(
+        &self,
+        pinned: &BTreeSet<String>,
+    ) -> Result<BTreeMap<String, FieldKind>, GraphError> {
+        let fields = self.validate()?;
+        for n in &self.nodes {
+            let name = match &n.kind {
+                Kind::Send { channel, .. } => channel.as_str(),
+                Kind::Write { target, .. } => target.split('.').next().unwrap_or_default(),
+                _ => continue,
+            };
+            if !pinned.contains(name) {
+                return Err(GraphError::UnknownConnector {
+                    at: n.id.clone(),
+                    name: name.to_string(),
+                });
             }
         }
         Ok(fields)
@@ -916,6 +947,68 @@ mod tests {
         assert_eq!(
             (s.max_messages, s.max_amount, s.asks_first_everywhere),
             (5, 90, false)
+        );
+    }
+
+    fn pinned(names: &[&str]) -> BTreeSet<String> {
+        names.iter().map(|n| n.to_string()).collect()
+    }
+
+    #[test]
+    fn a_send_step_must_name_a_pinned_connector() {
+        let g = nudge();
+        assert!(g.validate_with_connectors(&pinned(&["mock"])).is_ok());
+        assert_eq!(
+            g.validate_with_connectors(&pinned(&["other_app"])),
+            Err(GraphError::UnknownConnector {
+                at: go("nudge"),
+                name: go("mock"),
+            })
+        );
+        // Nothing pinned means no step may send or write.
+        assert!(g.validate_with_connectors(&BTreeSet::new()).is_err());
+    }
+
+    #[test]
+    fn a_write_step_is_checked_by_its_app_name_and_a_broken_graph_still_fails_first() {
+        let write = |target: &str| Graph {
+            nodes: vec![
+                node(
+                    "go",
+                    Kind::Trigger {
+                        trigger: Trigger::Webhook,
+                        next: go("save"),
+                    },
+                ),
+                node(
+                    "save",
+                    Kind::Write {
+                        target: go(target),
+                        undo: true,
+                        ask_first: false,
+                        amount: 0,
+                        next: go("end"),
+                    },
+                ),
+                node("end", Kind::End),
+            ],
+        };
+        let known = pinned(&["sheet_app"]);
+        assert!(write("sheet_app.row")
+            .validate_with_connectors(&known)
+            .is_ok());
+        assert!(write("sheet_app").validate_with_connectors(&known).is_ok());
+        assert_eq!(
+            write("other.row").validate_with_connectors(&known),
+            Err(GraphError::UnknownConnector {
+                at: go("save"),
+                name: go("other"),
+            })
+        );
+        // The ordinary checks come first.
+        assert_eq!(
+            Graph { nodes: vec![] }.validate_with_connectors(&known),
+            Err(GraphError::Empty)
         );
     }
 }
