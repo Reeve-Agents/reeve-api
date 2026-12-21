@@ -10,6 +10,9 @@
 //! - [`open_standard`]: a synthetic open-standard connector. Its tool list is discovered, shown in
 //!   plain words, and only the tools the owner approves are pinned. A changed or unapproved tool is
 //!   refused (T-CN-927, BP-14.4.1).
+//! - [`mock_build`]: the Builder writes a narrow connector from fixture documentation, an Auditor
+//!   suite plants defects, and the owner approves one exact version that is then pinned
+//!   (T-CN-928, BP-14.4.2, BP-14.4.3).
 //! - [`resolver`]: each step of a recipe resolves to one narrow action and a code-first rupiah
 //!   estimate before the build starts (T-CN-800).
 //! - [`mock_notify`]: a minimal approval notice for the mock chat, a secure expiring link and
@@ -18,6 +21,7 @@
 //!   to the mock chat (T-CN-802).
 
 pub mod fallback;
+pub mod mock_build;
 pub mod mock_notify;
 pub mod mock_registry;
 pub mod open_standard;
@@ -25,6 +29,10 @@ pub mod pinning;
 pub mod resolver;
 
 pub use fallback::{check_linked, decide, Availability, Card, Choice, Outcome};
+pub use mock_build::{
+    approve_version, audit, build, request_approval, run_suite, ApprovalError, ApprovalRequest,
+    BuildError, Connector, Defect, SuiteReport, START_AUTONOMY,
+};
 pub use mock_notify::{
     notice, Issued, LinkBook, LinkError, Notice, LINK_BASE, LINK_TTL_SECS, MIN_SEED_LEN,
 };
