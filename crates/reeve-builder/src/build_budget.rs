@@ -179,6 +179,103 @@ pub fn card<S: Store>(
     hold_card(hold, budget(ledger, now).as_ref(), lang)
 }
 
+/// Inputs needed to check and record one build step against the monthly AI budget.
+#[derive(Debug, Clone, Copy)]
+pub struct BudgetCall<'a> {
+    pub call_id: &'a str,
+    pub now: Option<u64>,
+    pub routes: &'a [Route<'a>],
+    pub lang: Lang,
+}
+
+/// Plain owner-facing stop when a build step cannot start under the monthly AI budget.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HeldNotice {
+    pub hold: Hold,
+    /// Decision card in the caller's language when the owner can act on the hold (cap or price).
+    pub card: Option<HoldCard>,
+    pub en: String,
+    pub id: String,
+}
+
+impl HeldNotice {
+    /// Plain message for the owner in `lang`. Never crashes, even when spend data is missing.
+    pub fn owner_message(&self, lang: Lang) -> &str {
+        match lang {
+            Lang::English => &self.en,
+            Lang::Indonesian => &self.id,
+        }
+    }
+}
+
+/// Plain English or Indonesian explanation for a held build step, never crashing on missing data.
+pub fn hold_message(hold: &Hold, budget_now: Option<&Budget>, lang: Lang) -> String {
+    if let Some(c) = hold_card(hold, budget_now, lang) {
+        return format!("{} {}", c.question, c.detail);
+    }
+    match (hold.reason, lang) {
+        (HoldReason::CapReached, Lang::English) => {
+            "The monthly AI budget is used up. Nothing was spent.".into()
+        }
+        (HoldReason::CapReached, Lang::Indonesian) => {
+            "Anggaran AI bulan ini sudah habis. Tidak ada uang yang terpakai.".into()
+        }
+        (HoldReason::Paused, Lang::English) => {
+            "Reeve is paused right now, so this build step did not start. Nothing was spent."
+                .into()
+        }
+        (HoldReason::Paused, Lang::Indonesian) => {
+            "Reeve sedang dijeda saat ini, jadi langkah pembuatan ini belum dimulai. Tidak ada uang yang terpakai."
+                .into()
+        }
+        (HoldReason::Unreadable, Lang::English) => {
+            "Reeve cannot read the monthly budget records right now, so this work is on hold. Nothing was spent."
+                .into()
+        }
+        (HoldReason::Unreadable, Lang::Indonesian) => {
+            "Reeve tidak bisa membaca catatan anggaran bulanan saat ini, jadi pekerjaan ini ditahan. Tidak ada uang yang terpakai."
+                .into()
+        }
+        (HoldReason::BadRequest, Lang::English) => {
+            "Reeve is missing the time or step details to check the monthly budget, so this work is on hold. Nothing was spent."
+                .into()
+        }
+        (HoldReason::BadRequest, Lang::Indonesian) => {
+            "Reeve belum punya waktu atau detail langkah untuk memeriksa anggaran bulanan, jadi pekerjaan ini ditahan. Tidak ada uang yang terpakai."
+                .into()
+        }
+        (HoldReason::DuplicateCall, Lang::English) => {
+            "This build step was already checked, so it will not run again. Nothing new was spent."
+                .into()
+        }
+        (HoldReason::DuplicateCall, Lang::Indonesian) => {
+            "Langkah pembuatan ini sudah diperiksa sebelumnya, jadi tidak dijalankan lagi. Tidak ada biaya baru."
+                .into()
+        }
+        (HoldReason::UnknownPrice, Lang::English) => {
+            "Reeve does not know what this work costs, so it is on hold. Nothing was spent.".into()
+        }
+        (HoldReason::UnknownPrice, Lang::Indonesian) => {
+            "Reeve belum tahu biaya pekerjaan ini, jadi ditahan. Tidak ada uang yang terpakai."
+                .into()
+        }
+    }
+}
+
+/// Build a [`HeldNotice`] with both English and Indonesian plain messages and an optional card.
+pub fn held_notice<S: Store>(
+    ledger: &Ledger<S>,
+    now: Option<u64>,
+    hold: Hold,
+    lang: Lang,
+) -> HeldNotice {
+    let budget_now = budget(ledger, now);
+    let card = hold_card(&hold, budget_now.as_ref(), lang);
+    let en = hold_message(&hold, budget_now.as_ref(), Lang::English);
+    let id = hold_message(&hold, budget_now.as_ref(), Lang::Indonesian);
+    HeldNotice { hold, card, en, id }
+}
+
 /// One plain line about this month's build money, or `None` when it cannot be read.
 pub fn status<S: Store>(ledger: &Ledger<S>, now: Option<u64>, lang: Lang) -> Option<String> {
     budget(ledger, now).map(|b| status_line(&b, lang))
