@@ -5,6 +5,7 @@
 pub mod accessible_view;
 pub mod approval_hold;
 pub mod approval_settlement;
+pub mod autonomy;
 pub mod clarify;
 pub mod clock_sim;
 pub mod confirm;
@@ -19,6 +20,7 @@ pub mod global_pause;
 pub mod health;
 pub mod held_inbox;
 pub mod history;
+pub mod inbound_gate;
 pub mod intake;
 pub mod keep_simple;
 pub mod limits;

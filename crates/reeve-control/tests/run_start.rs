@@ -6,6 +6,8 @@ mod common;
 
 use common::CoveredStart;
 use reeve_connectors::{approved_tools, pin_tools};
+use reeve_control::approval_hold::ApprovalHolds;
+use reeve_control::approval_settlement::Settlements;
 use reeve_control::global_pause::PasskeyRecord;
 use reeve_control::limits::Level;
 use reeve_control::p2_defs::check;
@@ -815,4 +817,60 @@ fn br_031_the_pause_still_comes_before_the_scope_check() {
         .expect("tick runs");
     assert_eq!(out.result.outcome, Outcome::Skipped(Skip::Paused));
     assert!(out.refusal.is_none());
+}
+
+/// Hold the version for the owner's answer at `T`, then let the 24 hours run out.
+/// Returns the ledger with the deadline decision in it.
+fn expired_hold(l: Ledger<MemoryStore>, version: &str) -> Ledger<MemoryStore> {
+    let svc = Settlements::open(ApprovalHolds::in_memory(), l).expect("ledger opens");
+    svc.hold("reminders", version, T).expect("held");
+    let expired = svc
+        .expire(&scanner(), Some(T + 86_400))
+        .expect("sweep runs");
+    assert_eq!(expired, vec![version.to_string()]);
+    svc.into_parts().expect("parts").1
+}
+
+#[test]
+fn br_031_a_version_whose_24_hours_ran_out_does_not_start() {
+    let l = audited_ledger();
+    let s = scanner();
+    let recs = fixtures();
+    let mut l = {
+        // The owner approves the scope first, then the version's own answer is never given.
+        let mut l = l;
+        let mut book = approved(&mut l, &recs[0]);
+        let plan = plan_for(&recs[0], 1);
+        let before = RunStarter::new()
+            .tick_in_scope(
+                &mut l,
+                &s,
+                &recs,
+                &tick("rent-reminders", 1),
+                "rent reminders",
+                SUITE,
+                (&mut book, &plan),
+            )
+            .expect("tick runs");
+        assert!(matches!(before.result.outcome, Outcome::Started { .. }));
+        l
+    };
+    l = expired_hold(l, &recs[0].approved_hash);
+    let mut book = approved(&mut l, &recs[0]);
+    let plan = plan_for(&recs[0], 1);
+    let out = RunStarter::new()
+        .tick_in_scope(
+            &mut l,
+            &s,
+            &recs,
+            &tick("rent-reminders", 2),
+            "rent reminders",
+            SUITE,
+            (&mut book, &plan),
+        )
+        .expect("tick runs");
+    assert_eq!(out.result.outcome, Outcome::Skipped(Skip::OutsideScope));
+    let refusal = out.refusal.expect("the owner gets a refusal and a card");
+    assert_eq!(refusal.violations, vec![Violation::Revoked]);
+    assert!(refusal.card.is_some());
 }
