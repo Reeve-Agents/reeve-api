@@ -340,9 +340,10 @@ fn a_closed_hold_makes_no_card() {
     // Parked after the 24 hours.
     let mut w = world(Lang::English);
     let mut l = ledger();
-    w.holds
-        .sweep(&mut l, &scanner(), Some(T + DEADLINE_SECS))
-        .unwrap();
+    let service = Settlements::open(w.holds, l).unwrap();
+    service.expire(&scanner(), Some(T + DEADLINE_SECS)).unwrap();
+    (w.holds, l) = service.into_parts().unwrap();
+    drop(l);
     assert_eq!(
         make(&w, free(), Some(T + DEADLINE_SECS + 1), Lang::English),
         Err(P2Block::NotOpen(HoldState::Parked))

@@ -44,6 +44,20 @@ fn settle(
     result
 }
 
+fn sweep(
+    holds: &mut ApprovalHolds,
+    ledger: &mut Ledger<MemoryStore>,
+    scanner: &PiiScanner,
+    now: Option<u64>,
+) -> Result<Vec<String>, SettlementError> {
+    let held = std::mem::take(holds);
+    let chain = std::mem::replace(ledger, self::ledger());
+    let service = Settlements::open(held, chain).expect("trusted ledger opens");
+    let result = service.expire(scanner, now);
+    (*holds, *ledger) = service.into_parts().expect("lock available");
+    result
+}
+
 fn facts() -> Facts {
     Facts {
         max_length: 300,
@@ -76,9 +90,7 @@ fn open_at_23h59m59s_declined_with_receipt_at_24h00m00s() {
     let mut holds = ApprovalHolds::in_memory();
     holds.hold("rent-reminders", V1, Some(T)).unwrap();
 
-    let parked = holds
-        .sweep(&mut l, &s, Some(T + DEADLINE_SECS - 1))
-        .unwrap();
+    let parked = sweep(&mut holds, &mut l, &s, Some(T + DEADLINE_SECS - 1)).unwrap();
     assert!(parked.is_empty());
     assert_eq!(holds.get(V1).unwrap().state, HoldState::Open);
     assert!(
@@ -86,7 +98,7 @@ fn open_at_23h59m59s_declined_with_receipt_at_24h00m00s() {
         "no receipt before the deadline"
     );
 
-    let parked = holds.sweep(&mut l, &s, Some(T + DEADLINE_SECS)).unwrap();
+    let parked = sweep(&mut holds, &mut l, &s, Some(T + DEADLINE_SECS)).unwrap();
     assert_eq!(parked, vec![V1.to_string()]);
     assert_eq!(holds.get(V1).unwrap().state, HoldState::Parked);
 
@@ -106,9 +118,7 @@ fn a_second_sweep_writes_no_second_receipt() {
     let mut holds = ApprovalHolds::in_memory();
     holds.hold("rent-reminders", V1, Some(T)).unwrap();
     for i in 0..5 {
-        holds
-            .sweep(&mut l, &s, Some(T + DEADLINE_SECS + i * 60))
-            .unwrap();
+        sweep(&mut holds, &mut l, &s, Some(T + DEADLINE_SECS + i * 60)).unwrap();
     }
     assert_eq!(l.store().stored.len(), 1);
 }
@@ -120,10 +130,10 @@ fn a_receipt_whose_save_failed_is_not_written_twice() {
     holds.hold("rent-reminders", V1, Some(T)).unwrap();
     holds.fail_saves = true;
     let late = Some(T + DEADLINE_SECS);
-    assert!(holds.sweep(&mut l, &s, late).is_err());
+    assert!(sweep(&mut holds, &mut l, &s, late).is_err());
     assert_eq!(holds.get(V1).unwrap().state, HoldState::Open);
     holds.fail_saves = false;
-    holds.sweep(&mut l, &s, late).unwrap();
+    sweep(&mut holds, &mut l, &s, late).unwrap();
     assert_eq!(l.store().stored.len(), 1);
     assert_eq!(holds.get(V1).unwrap().state, HoldState::Parked);
 }
@@ -155,7 +165,7 @@ fn unapproved_versions_run_zero_times_across_restarts_and_ticks() {
     assert_eq!(ticks(&holds, &l, V2, T, 100), 0, "declined runs 0 times");
 
     // Past the deadline and swept: parked, still 0.
-    holds.sweep(&mut l, &s, Some(T + DEADLINE_SECS)).unwrap();
+    sweep(&mut holds, &mut l, &s, Some(T + DEADLINE_SECS)).unwrap();
     drop(holds);
     let holds = ApprovalHolds::open(&path).unwrap();
     assert_eq!(holds.get(V1).unwrap().state, HoldState::Parked);
@@ -226,8 +236,8 @@ fn doubt_means_do_not_release() {
     // No clock.
     assert!(!holds.may_run(&l, V1, None));
     assert!(matches!(
-        holds.sweep(&mut l, &s, None),
-        Err(HoldError::ClockUnavailable)
+        sweep(&mut holds, &mut l, &s, None),
+        Err(SettlementError::Hold(HoldError::ClockUnavailable))
     ));
     assert!(matches!(
         holds.hold("invoices", V2, None),
@@ -340,18 +350,13 @@ fn an_approval_at_the_deadline_is_refused() {
             Some(T + DEADLINE_SECS),
             OwnerDecision::Approved
         ),
-        Err(SettlementError::Hold(HoldError::PastDeadline))
+        Err(SettlementError::Hold(HoldError::NotOpen(HoldState::Parked)))
     ));
-    assert!(decisions_for(&l.store().stored, V1).is_empty());
-    settle(
-        &mut holds,
-        &mut l,
-        &s,
-        V1,
-        Some(T + DEADLINE_SECS - 1),
-        OwnerDecision::Approved,
-    )
-    .unwrap();
+    assert_eq!(
+        decisions_for(&l.store().stored, V1).last().unwrap().1,
+        OwnerDecision::Declined
+    );
+    assert!(!holds.may_run(&l, V1, Some(T + DEADLINE_SECS)));
 }
 
 #[test]
@@ -444,11 +449,9 @@ fn after_expiry_the_version_is_parked_in_the_held_inbox_never_deleted() {
     assert_eq!(before.len(), 1);
     assert_eq!(before[0].state, HoldState::Open);
 
-    holds.sweep(&mut l, &s, Some(T + DEADLINE_SECS)).unwrap();
+    sweep(&mut holds, &mut l, &s, Some(T + DEADLINE_SECS)).unwrap();
     for i in 1..20 {
-        holds
-            .sweep(&mut l, &s, Some(T + DEADLINE_SECS + i * 3600))
-            .unwrap();
+        sweep(&mut holds, &mut l, &s, Some(T + DEADLINE_SECS + i * 3600)).unwrap();
     }
     drop(holds);
     let holds = ApprovalHolds::open(&path).unwrap();

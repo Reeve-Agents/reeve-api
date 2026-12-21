@@ -1,6 +1,6 @@
 //! Single-process settlement of held approvals. All callers must share this instance.
 //! Owner answers use this service only. Multiple processes require a transactional store.
-use crate::approval_hold::{ApprovalHolds, HoldError, HoldState};
+use crate::approval_hold::{ApprovalHolds, HoldError, HoldState, SYSTEM_CREDENTIAL};
 use reeve_api::requests::wib_timestamp;
 use reeve_receipts::{
     append_checked, sha256_hex, verify, Body, Ledger, LifecycleBody, LifecycleEvent, PiiScanner,
@@ -56,6 +56,20 @@ impl<S: Store> Settlements<S> {
             .entries()
             .map_err(|_| SettlementError::Ledger)?;
         verify(&entries).map_err(|_| SettlementError::Ledger)?;
+        for h in holds.holds() {
+            let expected = key(&h.rulebook_id, &h.version_hash);
+            if entries
+                .iter()
+                .filter(|e| {
+                    e.fields().get("settlement_key").and_then(|v| v.as_str())
+                        == Some(expected.as_str())
+                })
+                .count()
+                > 1
+            {
+                return Err(SettlementError::Ledger);
+            }
+        }
         let open = holds
             .holds()
             .iter()
@@ -78,7 +92,14 @@ impl<S: Store> Settlements<S> {
                 if version != h.version_hash {
                     return Err(SettlementError::Ledger);
                 }
-                holds.apply_settlement(version, decision)?;
+                if decision == OwnerDecision::Declined
+                    && e.fields().get("credential_id").and_then(|v| v.as_str())
+                        == Some(SYSTEM_CREDENTIAL)
+                {
+                    holds.apply_expiry(version)?;
+                } else {
+                    holds.apply_settlement(version, decision)?;
+                }
             }
         }
         Ok(Self {
@@ -95,6 +116,18 @@ impl<S: Store> Settlements<S> {
         Ok(())
     }
 
+    /// Decline unanswered holds at their deadline, under the same lock as owner answers.
+    pub fn expire(
+        &self,
+        scanner: &PiiScanner,
+        now: Option<u64>,
+    ) -> Result<Vec<String>, SettlementError> {
+        let now = now.ok_or(SettlementError::Hold(HoldError::ClockUnavailable))?;
+        let mut guard = self.inner.lock().map_err(|_| SettlementError::Lock)?;
+        let (holds, ledger) = &mut *guard;
+        expire_due(holds, ledger, scanner, now)
+    }
+
     /// Owner answers once. An old or already settled version writes a refusal, never an approval.
     pub fn answer(
         &self,
@@ -107,6 +140,7 @@ impl<S: Store> Settlements<S> {
         let mut guard = self.inner.lock().map_err(|_| SettlementError::Lock)?;
         let (holds, ledger) = &mut *guard;
         let stamp = wib_timestamp(now as i64);
+        expire_due(holds, ledger, scanner, now)?;
         let rulebook = match holds.open_hold(version, now) {
             Ok(h) => h.rulebook_id.clone(),
             Err(e) => {
@@ -155,4 +189,59 @@ impl<S: Store> Settlements<S> {
     pub fn into_parts(self) -> Result<(ApprovalHolds, Ledger<S>), SettlementError> {
         self.inner.into_inner().map_err(|_| SettlementError::Lock)
     }
+}
+
+fn expire_due<S: Store>(
+    holds: &mut ApprovalHolds,
+    ledger: &mut Ledger<S>,
+    scanner: &PiiScanner,
+    now: u64,
+) -> Result<Vec<String>, SettlementError> {
+    let entries = ledger
+        .store()
+        .entries()
+        .map_err(|_| SettlementError::Ledger)?;
+    verify(&entries).map_err(|_| SettlementError::Ledger)?;
+    let due: Vec<_> = holds
+        .holds()
+        .iter()
+        .filter(|h| h.state == HoldState::Open && now >= h.deadline)
+        .cloned()
+        .collect();
+    let mut expired = Vec::new();
+    for h in due {
+        let settlement_key = key(&h.rulebook_id, &h.version_hash);
+        let matches: Vec<_> = entries
+            .iter()
+            .filter(|e| {
+                e.fields().get("settlement_key").and_then(|v| v.as_str()) == Some(&settlement_key)
+            })
+            .collect();
+        if !matches.is_empty() {
+            // A previously appended settlement must be recovered at open, never overwritten.
+            return Err(SettlementError::Ledger);
+        }
+        let stamp = wib_timestamp(now as i64);
+        let mut body = decision_body(&DecisionRecord {
+            at: &stamp,
+            rulebook_id: &h.rulebook_id,
+            version_hash: &h.version_hash,
+            credential_id: SYSTEM_CREDENTIAL,
+            decision: OwnerDecision::Declined,
+        })
+        .map_err(|_| SettlementError::Receipt)?;
+        if let Body::Approval {
+            settlement_key: slot,
+            ..
+        } = &mut body
+        {
+            *slot = Some(settlement_key);
+        } else {
+            return Err(SettlementError::Receipt);
+        }
+        append_checked(ledger, scanner, &body).map_err(|_| SettlementError::Receipt)?;
+        holds.apply_expiry(&h.version_hash)?;
+        expired.push(h.version_hash);
+    }
+    Ok(expired)
 }
