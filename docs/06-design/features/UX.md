@@ -10,7 +10,7 @@ Owner-facing examples are synthetic. All new flows are planned; a partial or bui
 - **Data touched:** authorised summaries, activity and decision counts.
 - **Failure cases:** unavailable or stale balance is labelled unavailable, never zero.
 - **Decision message:** "Review today’s decisions?" Options: Review decisions (recommended: pending items may need attention); Not now; Explain first. Impact: the owner sees outstanding work. Risk: a stale summary can omit a recent change. Cost and time: [AWAITING DATA: measured cost in rupiah and time in minutes]. Default if unanswered by [AWAITING DECISION: deadline]: nothing is approved or sent. Undo: leave the screen without changing data.
-- **Today:** Partial: reeve-web `src/owner/OwnerApp.tsx:194` defines Today; the full overview is planned. Sequence SEQ-UX-01.
+- **Today:** Partial: reeve-web `src/owner/OwnerApp.tsx:194` defines Today, and the D-07 Option B daily view renderer + Tauri 2 shell (`T-UX-906`) render a synthetic day in English and Indonesian (`crates/reeve-control/src/app_start.rs`, `apps/owner/`); live data wiring is planned. Sequence SEQ-UX-01.
 
 ## F-UX-02 Plain-words recipe editor
 
@@ -40,7 +40,7 @@ Owner-facing examples are synthetic. All new flows are planned; a partial or bui
 - **Data touched:** local settings, authorised cached data and session state.
 - **Failure cases:** failed update or offline access preserves data and reports no remote action.
 - **Decision message:** "Install the available update?" Options: Install later (recommended: waiting avoids interrupting current work); Install now; Explain first. Impact: an update may require a restart. Risk: an unverified or failed update can interrupt work. Cost and time: [AWAITING DATA: measured cost in rupiah and time in minutes]. Default if unanswered by [AWAITING DECISION: deadline]: keep the current version. Undo: roll back only when a compatible signed version exists.
-- **Today:** Planned, no code yet for a Rust desktop package. Sequence SEQ-UX-04.
+- **Today:** Partial: Tauri 2 shell (`apps/owner/src-tauri`, `T-UX-906`, KEP-19) embeds the non-PWA daily view and invokes `book_at_start` at startup (`cargo check --offline` verified on macOS); `.app`/`.dmg`/Linux/Windows bundles and live data wiring remain planned. Sequence SEQ-UX-04.
 
 ## F-UX-05 Mobile application
 
@@ -60,7 +60,7 @@ Owner-facing examples are synthetic. All new flows are planned; a partial or bui
 - **Data touched:** session, authorised workspace and displayed run information.
 - **Failure cases:** session expires or API fails: show business impact and do not claim an action happened.
 - **Decision message:** "Sign in again?" Options: Sign in (recommended: signing in restores access to the owner workspace); Not now; Explain first. Impact: the owner may resume reviewing work. Risk: the interrupted action may not have completed. Cost and time: [AWAITING DATA: measured cost in rupiah and time in minutes]. Default if unanswered by [AWAITING DECISION: deadline]: leave the action unchanged. Undo: close the sign-in screen.
-- **Today:** Built in TypeScript: reeve-web `src/App.tsx:795` defines App; new Rust web UI is planned. Sequence SEQ-UX-06.
+- **Today:** Built in TypeScript: reeve-web `src/App.tsx:795` defines App, plus the D-07 Option B non-PWA owner daily view web renderer (`apps/owner/`, `crates/reeve-control/src/bin/reeve-owner-app.rs`, `T-UX-906`). Sequence SEQ-UX-06.
 
 ## F-UX-07 English and Indonesian
 
