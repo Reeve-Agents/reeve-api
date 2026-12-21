@@ -154,13 +154,24 @@ impl BindError {
     }
 }
 
-fn is_wildcard(s: &str) -> bool {
+pub(crate) fn is_wildcard(s: &str) -> bool {
     s.is_empty() || s.contains(['*', '?', '%', '[', ']', '{', '}']) || s.trim() != s
 }
 
 /// Bind a step of the given kind to its one narrow action. `tool_ids` and `scopes` are what the
 /// recipe asked for; both must name exactly one approved tool and its exact scope.
 pub fn bind_step(mode: Mode, tool_ids: &[&str], scopes: &[&str]) -> Result<Binding, BindError> {
+    bind_step_in(&approved_tools(), mode, tool_ids, scopes)
+}
+
+/// [`bind_step`] against any approved list, such as the tools pinned from an open-standard
+/// connector (T-CN-927). The same rules hold: one exact tool, its own scope, the right kind.
+pub fn bind_step_in(
+    approved: &[ToolSpec],
+    mode: Mode,
+    tool_ids: &[&str],
+    scopes: &[&str],
+) -> Result<Binding, BindError> {
     if tool_ids.is_empty() {
         return Err(BindError::NoTool);
     }
@@ -174,7 +185,11 @@ pub fn bind_step(mode: Mode, tool_ids: &[&str], scopes: &[&str]) -> Result<Bindi
     if let Some(s) = scopes.first().filter(|s| is_wildcard(s)) {
         return Err(BindError::Wildcard((*s).to_string()));
     }
-    let spec = tool(id).ok_or_else(|| BindError::Unapproved(id.to_string()))?;
+    let spec = approved
+        .iter()
+        .find(|t| t.id == id)
+        .cloned()
+        .ok_or_else(|| BindError::Unapproved(id.to_string()))?;
     if spec.mode != mode {
         return Err(BindError::WrongMode {
             tool_id: spec.id,

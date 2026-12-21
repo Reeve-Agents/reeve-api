@@ -221,6 +221,17 @@ impl RunPlan {
         })
     }
 
+    /// [`RunPlan::from_graph`] for a graph whose send and write steps must name a connector
+    /// that is pinned (T-CN-927, BR-028). `pinned_apps` are the app names of the pinned tool
+    /// list. A step naming any other app gives [`GraphError::UnknownConnector`] and no plan.
+    pub fn from_graph_with_connectors(
+        graph: &Graph,
+        pinned_apps: &std::collections::BTreeSet<String>,
+    ) -> Result<RunPlan, GraphError> {
+        graph.validate_with_connectors(pinned_apps)?;
+        RunPlan::from_graph(graph)
+    }
+
     /// Names the workflow this plan belongs to.
     pub fn for_workflow(mut self, workflow_id: &str) -> RunPlan {
         self.workflow_id = workflow_id.into();
