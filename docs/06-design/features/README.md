@@ -138,7 +138,7 @@ Every Reeve feature, declared once here. Detail (what the owner sees, rules, pro
 | F-PL-03 | Sandbox for generated code | Built |
 | F-PL-04 | Job runner and scheduler | Partial |
 | F-PL-05 | Sync between desktop, mobile and server, works offline | Planned |
-| F-PL-06 | Credentials vault for connectors | Planned |
+| F-PL-06 | Credentials vault for connectors | Partial |
 | F-PL-07 | Observability: run logs, cost, health | Partial |
 | F-PL-08 | Deploy, backup and restore | Partial |
 
