@@ -10,9 +10,9 @@
 //! - BR-006: the late fee is 5% of the rent (500 basis points), once per bill, from 7 days after the
 //!   due date (3 extra days for a tenant of 12 months or more). A fraction of a rupiah rounds half up
 //!   (Rp0.50 becomes Rp1).
-//! - BR-007: at most 2 instalments, all paid before day 25 of the due month, so the last one falls
-//!   on day 24 at the latest (the rule text says both "by the 25th" and "before day 25"; the
-//!   stricter reading is used). A split that does not divide evenly puts the remainder on the last
+//! - BR-007: at most 2 instalments, all paid by day 25 of the due month, so the last one may fall
+//!   on day 25 and day 26 is late (the TypeScript reference sets `finish_by_day` 25 and flags only
+//!   a day after 25; the rule text still says "before day 25" until Hans confirms). A split that does not divide evenly puts the remainder on the last
 //!   instalment, so the parts always add up to exactly what is owed. Anything outside this goes to
 //!   the owner.
 //! - BR-005: reminders 3 days before the due date and 3 and 10 days after it.
@@ -44,8 +44,8 @@ pub const LONG_STAY_EXTRA_DAYS: i64 = 3;
 pub const LONG_STAY_MONTHS: u32 = 12;
 /// At most this many instalments (BR-007).
 pub const MAX_INSTALMENTS: usize = 2;
-/// The last instalment falls on this day of the due month at the latest (before day 25).
-pub const LAST_INSTALMENT_DAY: u32 = 24;
+/// The last instalment falls on this day of the due month at the latest (finished by day 25).
+pub const LAST_INSTALMENT_DAY: u32 = 25;
 /// Reminder days relative to the due date: 3 before, 3 and 10 after (BR-005).
 pub const REMINDER_OFFSETS: [i64; 3] = [-3, 3, 10];
 /// The biggest bill the example pack accepts, in rupiah.
@@ -286,7 +286,7 @@ pub enum Hold {
     OutOfBounds,
     /// A refund cannot be more than what was paid.
     MoreThanPaid,
-    /// Outside the instalment rule (more than 2 parts, after day 24, or days not in order): the
+    /// Outside the instalment rule (more than 2 parts, after day 25, or days not in order): the
     /// owner decides (BR-007).
     OwnerDecides,
 }

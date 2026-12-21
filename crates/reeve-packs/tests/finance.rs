@@ -120,10 +120,10 @@ fn instalments_follow_the_limits() {
         vec![750_000, 750_000]
     );
     assert!(
-        propose_instalments(&p, &b, &[24]).is_ok(),
-        "day 24 is the last allowed day"
+        propose_instalments(&p, &b, &[25]).is_ok(),
+        "day 25 is the last allowed day"
     );
-    for bad in [&[5, 10, 15][..], &[10, 25], &[20, 10], &[0], &[]] {
+    for bad in [&[5, 10, 15][..], &[10, 26], &[20, 10], &[0], &[]] {
         assert_eq!(
             propose_instalments(&p, &b, bad),
             Err(Hold::OwnerDecides),
