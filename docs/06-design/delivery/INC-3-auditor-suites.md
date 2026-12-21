@@ -39,4 +39,14 @@ Independent checks in `inc3_health_independent.rs` cover the warning boundary at
 
 `inc3_consent_independent.rs` checks missing and revoked consent after synchronization. A throwaway mutation making synchronized consent active without a matching permission was caught; the plant branch was removed. A fresh adapter also delivers without synchronizing consent, so its fail-closed test currently fails.
 
-`inc3_scope_audit.rs` demonstrates that the public WhatsApp connector can reach a scripted transport without scoped dispatch; the regression test currently fails. Owner email exposes the same direct route. These findings require production fixes and do not establish that the full part B audit is complete. Stop words, dispatch and run-start health gates, and the connector-specific independent suites remain to be audited. No real network calls were made.
+`inc3_scope_audit.rs` demonstrates that the public WhatsApp connector can reach a scripted transport without scoped dispatch; the regression test currently fails. Owner email exposes the same direct route. These findings require production fixes and do not establish that the full part B audit is complete. No real network calls were made.
+
+Further part B work in progress:
+
+| Check | Independent observation | Throwaway production defect caught |
+|---|---|---|
+| Unknown connector health | No mock delivery and no run started | Run-start health check given no channels, and dispatch health check bypassed in a separate plant; tests failed with `unhealthy connector started a run` and `unhealthy connector dispatched` |
+| WhatsApp inbound | Signed messages stay quoted; STOP is classified and blocks a later send; external HTTP targets refused | STOP removed from accepted stop words; test observed `message` instead of `opt_out` |
+| Owner email | Exact approved text sent once, edited text and reuse refused; incoming text quoted, STOP blocks further drafts, external SMTP targets refused | Accepted draft retained instead of consumed; a second send was attempted |
+
+All plant worktrees and branches were removed. The WhatsApp and email checks currently use the public direct-send interface to exercise connector-specific behavior; they must be adapted to the scoped interface once the boundary fix lands. The test for direct unscoped send is a known failing finding, as is the fresh adapter consent test. The audit is not complete until these findings are fixed and the tests rerun.
