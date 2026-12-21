@@ -119,7 +119,9 @@ pub use repair::{
     drive, AuditorPort, Builder, Config, Next, Outcome, Request, Status, Stop, TransitionError,
     MAX_ROUNDS,
 };
-pub use retry::{FlowOutcome, HeldDraft, HeldInbox, Reason, RetryError, RetryFlow, HELD_REASON};
+pub use retry::{
+    FlowOutcome, HeldDraft, HeldInbox, Reason, RetryError, RetryFlow, TryRetryError, HELD_REASON,
+};
 pub use sandbox::{
     strip, BlockKind, Declared, DenySandbox, Fault, Profile, Registry, Removed, Requested, Sandbox,
     ToolPort, SANDBOX_CLOSED, SANDBOX_POSITION, SANDBOX_STARTED,

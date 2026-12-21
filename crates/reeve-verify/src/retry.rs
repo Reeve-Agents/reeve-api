@@ -103,6 +103,13 @@ impl RetryError {
     }
 }
 
+/// Why a [`RetryFlow::try_run`] call stopped before producing a flow outcome.
+#[derive(Debug)]
+pub enum TryRetryError<E> {
+    Retry(RetryError),
+    Aborted(E),
+}
+
 /// The retry-then-hold flow around a [`Gate`].
 pub struct RetryFlow<'a> {
     pub gate: &'a Gate<'a>,
@@ -126,8 +133,31 @@ impl<'a> RetryFlow<'a> {
         first: &str,
         correct: impl FnOnce(&[Reason]) -> String,
     ) -> Result<FlowOutcome, RetryError> {
+        match self.try_run(ledger, scanner, inbox, at, run_id, first, |_, reasons| {
+            Ok::<_, std::convert::Infallible>(correct(reasons))
+        }) {
+            Ok(outcome) => Ok(outcome),
+            Err(TryRetryError::Retry(e)) => Err(e),
+            Err(TryRetryError::Aborted(never)) => match never {},
+        }
+    }
+
+    /// Like [`RetryFlow::run`], except `correct` receives `&mut Ledger<S>` and may abort before a
+    /// second draft is produced (for example when a spend gate holds the call). Aborting leaves
+    /// `inbox` untouched and writes no `held_for_owner` receipt.
+    #[allow(clippy::too_many_arguments)]
+    pub fn try_run<S: Store, E>(
+        &self,
+        ledger: &mut Ledger<S>,
+        scanner: &PiiScanner,
+        inbox: &mut HeldInbox,
+        at: &str,
+        run_id: &str,
+        first: &str,
+        correct: impl FnOnce(&mut Ledger<S>, &[Reason]) -> Result<String, E>,
+    ) -> Result<FlowOutcome, TryRetryError<E>> {
         if inbox.is_held(run_id) {
-            return Err(RetryError::AlreadyHeld);
+            return Err(TryRetryError::Retry(RetryError::AlreadyHeld));
         }
         let codes = match self.gate.check(ledger, scanner, at, run_id, first) {
             Ok(()) => {
@@ -137,10 +167,10 @@ impl<'a> RetryFlow<'a> {
                 })
             }
             Err(GateError::Failed(codes)) => codes,
-            Err(e) => return Err(RetryError::Gate(e)),
+            Err(e) => return Err(TryRetryError::Retry(RetryError::Gate(e))),
         };
         let reasons = self.reasons(&codes, first);
-        let second = correct(&reasons);
+        let second = correct(ledger, &reasons).map_err(TryRetryError::Aborted)?;
         let codes = match self.gate.check(ledger, scanner, at, run_id, &second) {
             Ok(()) => {
                 return Ok(FlowOutcome::Passed {
@@ -149,7 +179,7 @@ impl<'a> RetryFlow<'a> {
                 })
             }
             Err(GateError::Failed(codes)) => codes,
-            Err(e) => return Err(RetryError::Gate(e)),
+            Err(e) => return Err(TryRetryError::Retry(RetryError::Gate(e))),
         };
         let held = HeldDraft {
             run_id: run_id.to_string(),
@@ -166,7 +196,7 @@ impl<'a> RetryFlow<'a> {
             Some(HELD_REASON.to_string()),
             &held.text,
         )
-        .map_err(RetryError::Gate)?;
+        .map_err(|e| TryRetryError::Retry(RetryError::Gate(e)))?;
         inbox.held.push(held.clone());
         Ok(FlowOutcome::Held(held))
     }
