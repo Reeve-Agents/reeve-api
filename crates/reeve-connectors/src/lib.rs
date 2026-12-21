@@ -21,6 +21,8 @@
 //!   nothing private (T-DC-803).
 //! - [`fallback`]: an unlinked app raises a decision card, default pause, never a silent fallback
 //!   to the mock chat (T-CN-802).
+//! - [`vault`]: local-first OS keychain vault adapter (`keyring`) storing connector secrets behind
+//!   opaque [`SecretRef`] handles and failing closed when locked or unreachable (T-PL-921, KEP-20).
 
 pub mod connection_test;
 pub mod fallback;
@@ -30,6 +32,7 @@ pub mod mock_registry;
 pub mod open_standard;
 pub mod pinning;
 pub mod resolver;
+pub mod vault;
 
 pub use connection_test::{
     test_connection, Connection, Held, Item, MayDo, MockApp, Probe, ProbeError,
@@ -55,4 +58,9 @@ pub use pinning::{
 };
 pub use resolver::{
     cost_line, resolve_recipe, ActionWish, RecipeManifest, ResolveError, StepWish, Work,
+};
+pub use vault::{
+    map_keyring_error, vault_receipt, ConnectorSecretBoundary, InMemoryVault, KeyringVault,
+    SecretRef, SecretValue, SecretVault, VaultError, VaultEvent, VaultHold, VaultHoldReason,
+    DEFAULT_VAULT_SERVICE, MAX_SECRET_BYTES, MAX_SEGMENT_LEN, VAULT_RAIL,
 };
