@@ -24,6 +24,7 @@
 //! that was never sent. The same trait fits a rent reminder, an invoice, a bill or a post.
 //! Library only: no clock of its own (time comes in as Unix seconds), no model calls.
 
+use crate::connector_consent::{check_connector_call, ConnectorBlock};
 use crate::global_pause::{check_call_start, PauseBlock};
 use crate::limits::Level;
 use crate::outbox::{
@@ -103,6 +104,12 @@ pub enum Held {
     SelfCheckFailed,
     /// The self-check state cannot be read, so nothing starts (fail closed, T-DP-922).
     SelfCheckUnreadable,
+    /// The connector was revoked or disconnected (T-CN-921). Nothing was sent.
+    ConnectorRevoked,
+    /// The connector was blocked as suspect (T-CN-921). Nothing was sent.
+    ConnectorSuspectBlocked,
+    /// The connector consent state cannot be verified, so nothing starts (fail closed, T-CN-921).
+    ConnectorUnreadable,
     /// The message goes beyond the approved workflow (T-CT-014, BR-031). Nothing was sent. The
     /// refusal holds the receipt state and the owner's decision card.
     OutsideWorkflow(Box<ScopeRefusal>),
@@ -123,6 +130,9 @@ impl Held {
             }
             Held::SelfCheckFailed => SelfCheckBlock::Held.owner_message(lang),
             Held::SelfCheckUnreadable => SelfCheckBlock::Unreadable.owner_message(lang),
+            Held::ConnectorRevoked => ConnectorBlock::Revoked.owner_message(lang),
+            Held::ConnectorSuspectBlocked => ConnectorBlock::SuspectBlocked.owner_message(lang),
+            Held::ConnectorUnreadable => ConnectorBlock::Unreadable.owner_message(lang),
             Held::PauseUnreadable | Held::LedgerUntrusted | Held::Receipt(_) => {
                 if en {
                     "Reeve could not verify the saved record, so nothing was sent."
@@ -257,6 +267,18 @@ fn sweep<S: Store, C: Connector>(
             let why = match block {
                 SelfCheckBlock::Held => Held::SelfCheckFailed,
                 SelfCheckBlock::Unreadable => Held::SelfCheckUnreadable,
+            };
+            report.held.push((item.key.clone(), why));
+            continue;
+        }
+        // T-CN-921: a revoked or suspect-blocked connector stops queued work at once.
+        if let Err(block) =
+            check_connector_call(ledger, connector.channel(), &item.parts.workflow_id)
+        {
+            let why = match block {
+                ConnectorBlock::NotGranted | ConnectorBlock::Revoked => Held::ConnectorRevoked,
+                ConnectorBlock::SuspectBlocked => Held::ConnectorSuspectBlocked,
+                ConnectorBlock::Unreadable => Held::ConnectorUnreadable,
             };
             report.held.push((item.key.clone(), why));
             continue;
