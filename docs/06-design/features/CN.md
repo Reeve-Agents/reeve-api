@@ -172,7 +172,7 @@ The ranked connector catalogue and the worked website case are in [connectors](.
 | Processes served | BP-14.3 Keep connections healthy, BP-1.3 Keep watch during the day, BP-13.3 Handle failures |
 | Business rules | BR-022 |
 | Sequence | SEQ-CN-11: A daily check finds an expiring link, warns the owner, the owner reconnects, and paused automations resume. |
-| Today | Planned. Active account counts are available (`connectionStatus` in `reeve-connectors/src/index.ts`), but no schedule, warning or screen exists. |
+| Today | Partial (library slice). `crates/reeve-control/src/connector_health.rs` (`T-CN-924`) tracks Green/Yellow/Red health, 3-day expiry warnings, daily-read expiry guesses, per-minute rate limits, and reconnect recovery with fail-closed holds in `ChatAdapter`, `dispatch_due_in_scope`, and `RunStarter::tick_in_scope` using synthetic facts; real provider health checks and UI screens remain planned. |
 
 ## F-CN-12 Inbound events gateway: forms, webhooks and incoming messages start runs
 

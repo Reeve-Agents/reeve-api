@@ -19,6 +19,7 @@
 //! a bill, a subscription notice or a post.
 
 use crate::connector_consent::{check_workflow_connectors, ConnectorBlock};
+use crate::connector_health::{check_workflow_health, HealthBlock};
 use crate::p2_defs::{Choice, OnSilence, P2Template, Undo};
 use crate::workflow_scope::{RunPlan, ScopeBook, ScopeRefusal};
 use reeve_api::requests::wib_timestamp;
@@ -424,6 +425,15 @@ impl RunStarter {
         match check_workflow_connectors(ledger, &rec.id, &plan.channels) {
             Ok(()) => {}
             Err(ConnectorBlock::Unreadable) => return Err(StartError::Ledger),
+            Err(_) => {
+                return self
+                    .skip(ledger, scanner, at, run_id, Skip::ConnectorBlocked, subject)
+                    .map(plain);
+            }
+        }
+        match check_workflow_health(ledger, at, &plan.channels, &rec.id) {
+            Ok(()) => {}
+            Err(HealthBlock::Unreadable) => return Err(StartError::Ledger),
             Err(_) => {
                 return self
                     .skip(ledger, scanner, at, run_id, Skip::ConnectorBlocked, subject)
