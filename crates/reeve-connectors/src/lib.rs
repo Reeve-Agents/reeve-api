@@ -13,6 +13,8 @@
 //! - [`mock_build`]: the Builder writes a narrow connector from fixture documentation, an Auditor
 //!   suite plants defects, and the owner approves one exact version that is then pinned
 //!   (T-CN-928, BP-14.4.2, BP-14.4.3).
+//! - [`connection_test`]: after connecting, read one harmless fake item through an approved read
+//!   action and record the result. A failed or unreachable app stays on hold (T-CN-922, BP-14.2.3).
 //! - [`resolver`]: each step of a recipe resolves to one narrow action and a code-first rupiah
 //!   estimate before the build starts (T-CN-800).
 //! - [`mock_notify`]: a minimal approval notice for the mock chat, a secure expiring link and
@@ -20,6 +22,7 @@
 //! - [`fallback`]: an unlinked app raises a decision card, default pause, never a silent fallback
 //!   to the mock chat (T-CN-802).
 
+pub mod connection_test;
 pub mod fallback;
 pub mod mock_build;
 pub mod mock_notify;
@@ -28,6 +31,9 @@ pub mod open_standard;
 pub mod pinning;
 pub mod resolver;
 
+pub use connection_test::{
+    test_connection, Connection, Held, Item, MayDo, MockApp, Probe, ProbeError,
+};
 pub use fallback::{check_linked, decide, Availability, Card, Choice, Outcome};
 pub use mock_build::{
     approve_version, audit, build, request_approval, run_suite, ApprovalError, ApprovalRequest,
