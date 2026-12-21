@@ -7,6 +7,7 @@ pub mod app_start;
 pub mod approval_hold;
 pub mod approval_settlement;
 pub mod autonomy;
+pub mod booking_reminder;
 pub mod chat_adapter;
 pub mod chat_decision;
 pub mod clarify;
