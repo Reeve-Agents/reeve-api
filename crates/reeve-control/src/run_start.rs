@@ -18,6 +18,7 @@
 //! Library only: no network, no clock, no model. The same steps serve a rent reminder, an invoice,
 //! a bill, a subscription notice or a post.
 
+use crate::connector_consent::{check_workflow_connectors, ConnectorBlock};
 use crate::p2_defs::{Choice, OnSilence, P2Template, Undo};
 use crate::workflow_scope::{RunPlan, ScopeBook, ScopeRefusal};
 use reeve_api::requests::wib_timestamp;
@@ -102,6 +103,8 @@ pub enum Skip {
     Unaudited,
     /// Three checks in a row failed, so this automation stopped until the owner decides.
     Stopped,
+    /// A connector this automation needs was disconnected or blocked as suspect (T-CN-921).
+    ConnectorBlocked,
     /// The run goes beyond what the owner approved (BR-031), or nothing is approved for it.
     OutsideScope,
 }
@@ -118,6 +121,7 @@ impl Skip {
             Skip::VersionChanged => "version_changed",
             Skip::Unaudited => "unaudited",
             Skip::Stopped => "stopped_after_failures",
+            Skip::ConnectorBlocked => "connector_blocked",
             Skip::OutsideScope => "outside_workflow",
         }
     }
@@ -417,6 +421,15 @@ impl RunStarter {
             workflow_id: rec.id.clone(),
             ..plan.clone()
         };
+        match check_workflow_connectors(ledger, &rec.id, &plan.channels) {
+            Ok(()) => {}
+            Err(ConnectorBlock::Unreadable) => return Err(StartError::Ledger),
+            Err(_) => {
+                return self
+                    .skip(ledger, scanner, at, run_id, Skip::ConnectorBlocked, subject)
+                    .map(plain);
+            }
+        }
         if let Err(why) = book.check_run(ledger, scanner, at, expected_suite_version, &plan) {
             let result = self.skip(ledger, scanner, at, run_id, Skip::OutsideScope, subject)?;
             return Ok(ScopedTick {

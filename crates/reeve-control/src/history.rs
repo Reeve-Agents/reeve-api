@@ -101,7 +101,12 @@ pub struct HistoryLine {
     pub receipt_link: String,
 }
 
-const PAUSE_REASONS: [&str; 3] = ["paused", "version_changed", "stopped_after_failures"];
+const PAUSE_REASONS: [&str; 4] = [
+    "paused",
+    "version_changed",
+    "stopped_after_failures",
+    "connector_blocked",
+];
 
 impl RunRecord {
     /// Read one ledger entry. Only the schedule and check receipts of a run make a line; every
@@ -211,6 +216,8 @@ pub fn reason_words(code: Option<&str>, locale: Locale) -> &'static str {
         ("stopped_after_failures", Locale::Id) => {
             "berhenti setelah 3 pemeriksaan gagal berturut-turut"
         }
+        ("connector_blocked", Locale::En) => "a connected app was disconnected or blocked",
+        ("connector_blocked", Locale::Id) => "aplikasi terhubung telah diputus atau diblokir",
         (_, Locale::En) => "Reeve could not run it",
         (_, Locale::Id) => "Reeve tidak dapat menjalankannya",
     }
