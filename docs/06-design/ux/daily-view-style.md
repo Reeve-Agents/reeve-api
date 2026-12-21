@@ -128,7 +128,7 @@ Details a screen builder needs:
 - The attention card keeps the plain `.o-label`. A caution tint on its label, using `--o-bad-text`, is allowed only if Hans asks; reeve-web uses that colour for numbers (`owner.css:274`), never for a label.
 - A section with no items is left out. Reeve-web shows an empty line only for its activity card ("Nothing needed doing.", `OwnerApp.tsx:262`), and the view carries no copy for it; the summary line already says that nothing needs the owner.
 - Order inside a card is the order the view returns. The view already sorts, so the screen never sorts again.
-- Receipt links keep the wording the owner already knows from reeve-web's proof tab: "Proof". [AWAITING DECISION: the Indonesian word for this link; the view carries no label for it].
+- Receipt links keep the wording the owner already knows from reeve-web's proof tab: "Proof" in English and "Bukti" in Indonesian (default chosen 2026-12-21; Hans may still change it). The view carries no label for it, so the screen supplies these words.
 - The decision button text is not in the view. Reeve-web's held-action buttons read "Send with fingerprint" and "Do not send" (`OwnerApp.tsx:501`, `OwnerApp.tsx:504`). The screen takes the wording from the decision card, in the owner's language.
 
 ## Words the view already uses
