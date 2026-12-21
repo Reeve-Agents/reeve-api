@@ -1,6 +1,6 @@
 # Web view integration contract (INC-2)
 
-Status: proposed (`T-UX-902`, `F-UX-06`, `SEQ-UX-06`). Screen rendering and framework choice wait for `[AWAITING DECISION: D-07]`. Reeve is an ordinary web application and never a PWA (`KEP-12`, `installable_pwa: false`).
+Status: proposed (`T-UX-902`, `F-UX-06`, `SEQ-UX-06`). Framework decided on 2026-12-21 (KEP-19, `D-07` Option B: Rust core + native web UI + Tauri 2; [ADR-0008](../../02-architecture/decisions/ADR-0008-screen-framework-tauri-web.md)); screen rendering is unblocked. Reeve is an ordinary web application and never a PWA (`KEP-12`, `installable_pwa: false`).
 
 Source module: [`crates/reeve-control/src/web_contract.rs`](../../../crates/reeve-control/src/web_contract.rs).
 

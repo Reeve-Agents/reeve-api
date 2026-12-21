@@ -36,4 +36,4 @@ One suite per INC-2 safety area. Each suite checks from the outside and has a pl
 
 ## Status
 
-Live as library tests with fakes. Nothing here sends, pays or calls a model. The isolation suite uses a fake enforcer only: the real OS-level enforcer is still open [AWAITING DECISION: Hans, real enforcer for T-PL-901], so this suite does not prove OS-level isolation.
+Live as library tests with fakes. Nothing here sends, pays or calls a model. For candidate isolation (`T-PL-901`), Hans decided on 2026-12-21 (`KEP-19`) that the real enforcer is a WASI runtime via `wasmtime` (not an OS-level sandbox), tracked for implementation in `T-PL-904`; this suite uses a fake enforcer only, so untrusted execution stays disabled until `T-PL-904` lands.
