@@ -4,3 +4,5 @@
 
 pub mod passkey;
 pub mod requests;
+
+pub mod workspace_store;
