@@ -5,7 +5,7 @@
 //! - **Nothing goes live without a yes.** [`ApprovalHolds::may_run`] says yes only when the owner
 //!   approved this exact version and the receipt ledger agrees. A held, declined, parked or replaced
 //!   version runs 0 times, across restarts and across any number of scheduler ticks.
-//! - **24 hours, then no.** [`ApprovalHolds::sweep`] declines every hold whose deadline has passed
+//! - **24 hours, then no.** [`crate::approval_settlement::Settlements::expire`] declines every hold whose deadline has passed
 //!   and writes a receipt for it. At 23h59m59s the hold is still open; at 24h00m00s it is declined.
 //! - **One reminder.** [`ApprovalHolds::send_due_reminders`] sends at most one reminder per hold
 //!   through the mock chat, 1 hour before the deadline. The message carries only the deadline.
@@ -20,9 +20,7 @@
 
 use reeve_api::requests::wib_timestamp;
 use reeve_receipts::{verify, Entry, Ledger, PiiScanner, Store};
-use reeve_verify::ledger_bridge::{
-    append_decision, decisions_for, BridgeError, DecisionRecord, OwnerDecision,
-};
+use reeve_verify::ledger_bridge::{decisions_for, BridgeError, OwnerDecision};
 use reeve_verify::{Gate, GateError, MockChat};
 use serde::{Deserialize, Serialize};
 use std::fmt;
@@ -90,7 +88,25 @@ pub enum HoldError {
 impl HoldError {
     /// The words for the owner. Technical detail stays in `Display`.
     pub fn owner_message(&self) -> &'static str {
-        "Reeve could not update this review just now. Nothing was released. It stays on hold."
+        if matches!(
+            self,
+            HoldError::PastDeadline | HoldError::NotOpen(HoldState::Parked)
+        ) {
+            "The review expired after 24 hours. Nothing was started."
+        } else {
+            "Reeve could not update this review just now. Nothing was released. It stays on hold."
+        }
+    }
+
+    pub fn owner_message_indonesian(&self) -> &'static str {
+        if matches!(
+            self,
+            HoldError::PastDeadline | HoldError::NotOpen(HoldState::Parked)
+        ) {
+            "Tinjauan berakhir setelah 24 jam. Tidak ada tindakan yang dimulai."
+        } else {
+            "Reeve belum dapat memperbarui tinjauan ini. Tidak ada tindakan yang dimulai."
+        }
     }
 }
 
@@ -267,51 +283,14 @@ impl ApprovalHolds {
         })
     }
 
-    /// Decline every open hold whose deadline has passed, write its receipt and park it. Returns
-    /// the version hashes parked by this call. Running it again changes nothing.
-    pub fn sweep<S: Store>(
-        &mut self,
-        ledger: &mut Ledger<S>,
-        scanner: &PiiScanner,
-        now: Option<u64>,
-    ) -> Result<Vec<String>, HoldError> {
-        let now = now.ok_or(HoldError::ClockUnavailable)?;
-        let due: Vec<(String, String)> = self
-            .holds
-            .iter()
-            .filter(|h| h.state == HoldState::Open && now >= h.deadline)
-            .map(|h| (h.rulebook_id.clone(), h.version_hash.clone()))
-            .collect();
-        let stamp = at(now);
-        let mut parked = Vec::new();
-        for (rulebook_id, hash) in due {
-            let entries = entries_of(ledger)?;
-            let already = decisions_for(&entries, &hash)
-                .iter()
-                .any(|(_, d)| *d == OwnerDecision::Declined);
-            // A receipt from an earlier sweep that could not save is not written twice.
-            if !already {
-                append_decision(
-                    ledger,
-                    scanner,
-                    &DecisionRecord {
-                        at: &stamp,
-                        rulebook_id: &rulebook_id,
-                        version_hash: &hash,
-                        credential_id: SYSTEM_CREDENTIAL,
-                        decision: OwnerDecision::Declined,
-                    },
-                )
-                .map_err(HoldError::Receipt)?;
-            }
-            self.commit(|holds| {
-                if let Some(h) = holds.iter_mut().find(|h| h.version_hash == hash) {
+    pub(crate) fn apply_expiry(&mut self, version_hash: &str) -> Result<(), HoldError> {
+        self.commit(|holds| {
+            if let Some(h) = holds.iter_mut().find(|h| h.version_hash == version_hash) {
+                if h.state == HoldState::Open {
                     h.state = HoldState::Parked;
                 }
-            })?;
-            parked.push(hash);
-        }
-        Ok(parked)
+            }
+        })
     }
 
     /// May the scheduler run this version now? Yes only when the owner approved this exact version
@@ -345,6 +324,17 @@ impl ApprovalHolds {
                     })
                     .collect();
                 matching.len() == 1
+                    && entries
+                        .iter()
+                        .filter(|entry| {
+                            entry
+                                .fields()
+                                .get("settlement_key")
+                                .and_then(|v| v.as_str())
+                                == Some(key.as_str())
+                        })
+                        .count()
+                        == 1
                     && matches!(
                         decisions_for(&entries, version_hash).last(),
                         Some((_, OwnerDecision::Approved))

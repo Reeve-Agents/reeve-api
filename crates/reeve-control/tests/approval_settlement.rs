@@ -173,3 +173,110 @@ fn restart_reconciles_a_receipt_when_cache_save_failed() {
     );
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn expiry_boundary_and_approved_hold() {
+    use reeve_control::approval_hold::DEADLINE_SECS;
+    let service = mem();
+    service.hold("invoice", OLD, TIME).unwrap();
+    assert!(service
+        .expire(&scanner(), Some(TIME + DEADLINE_SECS - 1))
+        .unwrap()
+        .is_empty());
+    service
+        .answer(
+            &scanner(),
+            OLD,
+            "test-passkey",
+            TIME + DEADLINE_SECS - 1,
+            OwnerDecision::Approved,
+        )
+        .unwrap();
+    assert!(service
+        .expire(&scanner(), Some(TIME + DEADLINE_SECS))
+        .unwrap()
+        .is_empty());
+    assert!(service.may_run(OLD, TIME + DEADLINE_SECS));
+    assert!(service
+        .answer(
+            &scanner(),
+            OLD,
+            "test-passkey",
+            TIME + DEADLINE_SECS,
+            OwnerDecision::Approved
+        )
+        .is_err());
+    let service = mem();
+    service.hold("invoice", OLD, TIME).unwrap();
+    assert_eq!(
+        service
+            .expire(&scanner(), Some(TIME + DEADLINE_SECS))
+            .unwrap(),
+        vec![OLD]
+    );
+    assert!(service
+        .expire(&scanner(), Some(TIME + DEADLINE_SECS + 1))
+        .unwrap()
+        .is_empty());
+    assert!(service
+        .answer(
+            &scanner(),
+            OLD,
+            "test-passkey",
+            TIME + DEADLINE_SECS + 1,
+            OwnerDecision::Approved
+        )
+        .is_err());
+    assert!(!service.may_run(OLD, TIME + DEADLINE_SECS + 1));
+    assert!(service.expire(&scanner(), None).is_err());
+}
+
+#[test]
+fn restart_recovers_expiry_after_cache_save_failure() {
+    use reeve_control::approval_hold::DEADLINE_SECS;
+    let dir = std::env::temp_dir().join(format!("reeve-expiry-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let holds_path = dir.join("holds.json");
+    let ledger_path = dir.join("ledger.jsonl");
+    let mut holds = ApprovalHolds::open(&holds_path).unwrap();
+    holds.hold("invoice", OLD, Some(TIME)).unwrap();
+    holds.fail_saves = true;
+    let service =
+        Settlements::open(holds, Ledger::open(FileStore::new(&ledger_path)).unwrap()).unwrap();
+    assert!(service
+        .expire(&scanner(), Some(TIME + DEADLINE_SECS))
+        .is_err());
+    drop(service);
+    let service = Settlements::open(
+        ApprovalHolds::open(&holds_path).unwrap(),
+        Ledger::open(FileStore::new(&ledger_path)).unwrap(),
+    )
+    .unwrap();
+    assert!(!service.may_run(OLD, TIME + DEADLINE_SECS + 1));
+    assert!(service
+        .expire(&scanner(), Some(TIME + DEADLINE_SECS + 1))
+        .unwrap()
+        .is_empty());
+    assert!(service
+        .answer(
+            &scanner(),
+            OLD,
+            "test-passkey",
+            TIME + DEADLINE_SECS + 1,
+            OwnerDecision::Approved
+        )
+        .is_err());
+    let (holds, ledger) = service.into_parts().unwrap();
+    assert_eq!(holds.get(OLD).unwrap().state, HoldState::Parked);
+    assert_eq!(
+        ledger
+            .store()
+            .entries()
+            .unwrap()
+            .iter()
+            .filter(|e| e.fields().get("settlement_key").is_some())
+            .count(),
+        1
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+}
