@@ -7,7 +7,9 @@
 //! Every value is invented. The mock passkey is a fake name, never a real credential.
 #![allow(dead_code)]
 
-use reeve_control::dispatch::{dispatch_due_in_scope, Connector, DispatchError, DispatchReport};
+use reeve_control::dispatch::{
+    dispatch_due_in_scope, Connector, DispatchError, DispatchReport, Outgoing, SendFailure,
+};
 use reeve_control::global_pause::PasskeyRecord;
 use reeve_control::limits::Level;
 use reeve_control::outbox::{class_name, Outbox};
@@ -15,8 +17,11 @@ use reeve_control::role::Role;
 use reeve_control::run_start::StartError;
 use reeve_control::run_start::{RunStarter, Tick, TickResult, WorkflowRecord};
 use reeve_control::schedule::{Scheduler, ScopeGate, SlotResult};
-use reeve_control::workflow_scope::{ApprovedScope, RunPlan, ScopeBook, ScopeLimits};
-use reeve_receipts::{Ledger, PiiScanner, Store};
+use reeve_control::workflow_scope::{
+    ApprovedScope, MessagePlan, RunPlan, ScopeBook, ScopeLimits, ScopeProof,
+};
+use reeve_receipts::{Ledger, MemoryStore, PiiScanner, Store};
+use reeve_verify::ledger_bridge::{append_audit, AuditResult};
 use std::collections::BTreeMap;
 
 const FAKE_PASSKEY: PasskeyRecord<'static> = PasskeyRecord {
@@ -246,3 +251,80 @@ impl CoveredStart for RunStarter {
         .map(|t| t.result)
     }
 }
+
+/// A real [`ScopeProof`] for one message, made the same way the scoped sweep makes it: a fake
+/// owner approves a scope that covers this message, a passing audit receipt is in the ledger, and
+/// [`ScopeBook::prove_message`] checks it. There is no shortcut: a proof only comes from the
+/// scope check (BR-031). Used by connector tests that call `send_scoped` on their own.
+pub fn proof_for(msg: &Outgoing<'_>, channel: &str) -> ScopeProof {
+    const SUITE: &str = "suite-v1";
+    const VERSION: &str = "0000000000000000000000000000000000000000000000000000000000000001";
+    const NOW: u64 = 1_795_000_000;
+    let scanner = PiiScanner::new(["Example"]);
+    let mut ledger = Ledger::open(MemoryStore::default()).unwrap();
+    append_audit(
+        &mut ledger,
+        &scanner,
+        &AuditResult {
+            at: "2026-12-01T09:01:00.000Z",
+            run_id: "run-proof",
+            version_hash: VERSION,
+            passed: true,
+            score: 100,
+            counts: Some((1, 1)),
+            suite_version: Some(SUITE),
+        },
+    )
+    .unwrap();
+    let scope = ApprovedScope::new(
+        "wf-proof",
+        "test message",
+        VERSION,
+        &[msg.action_class],
+        &[channel],
+        &[msg.tenant_alias],
+        ScopeLimits {
+            max_messages: u32::MAX,
+            max_amount: 0,
+            max_level: Level::Do,
+        },
+    );
+    let mut book = ScopeBook::new();
+    book.approve(
+        &mut ledger,
+        &scanner,
+        Some(NOW),
+        Role::Owner,
+        Some(FAKE_PASSKEY),
+        scope,
+    )
+    .unwrap();
+    book.prove_message(
+        &mut ledger,
+        &scanner,
+        NOW,
+        SUITE,
+        &MessagePlan {
+            key: msg.idempotency_key,
+            workflow_id: "wf-proof",
+            version_hash: VERSION,
+            step: msg.action_class,
+            channel,
+            recipient: msg.tenant_alias,
+            sent_in_run: Some(0),
+            level: Level::Do,
+        },
+    )
+    .unwrap()
+}
+
+/// Send one message the legitimate way: with a real proof. Tests that check what a connector does
+/// after the scope check use this; the unscoped route is tested separately and must refuse.
+pub trait SendInScope: Connector {
+    fn send_in_scope(&mut self, msg: &Outgoing<'_>) -> Result<(), SendFailure> {
+        let proof = proof_for(msg, self.channel());
+        self.send_scoped(msg, &proof)
+    }
+}
+
+impl<C: Connector> SendInScope for C {}

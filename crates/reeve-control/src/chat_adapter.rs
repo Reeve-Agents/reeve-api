@@ -147,6 +147,7 @@ pub struct ChatAdapter {
     approved_recipients: BTreeSet<String>,
     opted_out: BTreeSet<String>,
     supported_actions: BTreeSet<String>,
+    /// False until [`Self::sync_consent`] sees an active grant (fail closed).
     consent_active: bool,
     suspect_blocked: bool,
     health_required: bool,
@@ -270,7 +271,8 @@ impl ChatAdapter {
             approved_recipients: recipients,
             opted_out: BTreeSet::new(),
             supported_actions: actions,
-            consent_active: true,
+            // Fail closed: nothing is delivered until a consent sync says the grant is active.
+            consent_active: false,
             suspect_blocked: false,
             health_required: false,
             health_state: None,
