@@ -1,0 +1,456 @@
+//! T-DP-956 (SEQ-DP-04, F-DP-04, F-DP-05, F-DP-09; BR-001, BR-003, BR-012, BR-031): a synthetic
+//! inbound day, end to end, with mocks only.
+//!
+//! A made-up boarding house stands in for any business. Every source, key, id, name and clock is
+//! invented. The connector is the in-memory mock: 0 sockets, 0 real sends, 0 model calls.
+//! The auditor replay at the end uses a forged source and a stale approval.
+
+mod common;
+use reeve_control::autonomy::{record_run, RunOutcome, MESSAGE_CLEAN_RUNS};
+use reeve_control::dispatch::{
+    audit_calls, dispatch_due_in_scope, DispatchReport, Held, MockConnector,
+};
+use reeve_control::global_pause::PasskeyRecord;
+use reeve_control::inbound_day::{Day, DayError, Handled, Shop};
+use reeve_control::inbound_gate::{
+    sign, HoldReason, InboundEvent, InboundGate, RateLimit, MAX_AGE_SECS,
+};
+use reeve_control::limits::ActionClass;
+use reeve_control::outbox::{ItemStatus, UNDO_WINDOW_SECS};
+use reeve_control::outbox_gate::{Answer, Answered, DeskError};
+use reeve_control::reply_routing::{BusinessMemory, Fact, ReplyPolicy, Topic};
+use reeve_control::role::Role;
+use reeve_control::workflow_scope::ScopeBook;
+use reeve_receipts::{verify, Ledger, MemoryStore, PiiScanner, Store};
+use reeve_verify::ledger_bridge::{append_audit, append_decision, AuditResult, DecisionRecord};
+use reeve_verify::validator::Facts;
+use reeve_verify::{Lang, OwnerDecision};
+
+const NOW: u64 = 1_795_000_000;
+const SUITE: &str = "suite-v1";
+const WF: &str = "replies";
+const VERSION: &str = "0000000000000000000000000000000000000000000000000000000000000001";
+const OLD_VERSION: &str = "0000000000000000000000000000000000000000000000000000000000000000";
+const KEY: &[u8] = b"FAKE_CANARY_KEY_01";
+const OTHER_KEY: &[u8] = b"FAKE_CANARY_KEY_02";
+const PARKING: &str = "Halo, ada parkir motor yang beratap. Dibuat dengan bantuan AI.";
+const RENT: &str = "Sewa kamar Rp1.500.000 sebulan. Dibuat dengan bantuan AI.";
+
+type TestLedger = Ledger<MemoryStore>;
+
+fn scanner() -> PiiScanner {
+    PiiScanner::new(["Ani Contoh"])
+}
+
+fn memory() -> BusinessMemory {
+    BusinessMemory::new(vec![
+        Fact::new(
+            "f-rent",
+            Topic::Price,
+            &["rent", "room"],
+            &["deposit", "discount"],
+            RENT,
+        ),
+        Fact::new(
+            "f-moto",
+            Topic::Facilities,
+            &["parking", "motorbike"],
+            &["car", "truck"],
+            PARKING,
+        ),
+    ])
+}
+
+fn facts() -> Facts {
+    Facts {
+        prices: vec![1_500_000],
+        max_length: 300,
+        ..Facts::default()
+    }
+}
+
+/// The owner said yes to this version once, then it ran `n` clean message runs.
+fn ledger_with_runs(n: usize) -> TestLedger {
+    let mut l = Ledger::open(MemoryStore::default()).unwrap();
+    append_audit(
+        &mut l,
+        &scanner(),
+        &AuditResult {
+            at: "2026-12-01T09:01:00.000Z",
+            run_id: "audit-1",
+            version_hash: VERSION,
+            passed: true,
+            score: 100,
+            counts: Some((1, 1)),
+            suite_version: Some(SUITE),
+        },
+    )
+    .unwrap();
+    append_decision(
+        &mut l,
+        &scanner(),
+        &DecisionRecord {
+            at: "2026-12-01T09:02:00.000Z",
+            rulebook_id: WF,
+            version_hash: VERSION,
+            credential_id: "cred-fake-1",
+            decision: OwnerDecision::Approved,
+        },
+    )
+    .unwrap();
+    for i in 0..n {
+        run(&mut l, i, RunOutcome::Clean);
+    }
+    l
+}
+
+fn run(l: &mut TestLedger, i: usize, outcome: RunOutcome) {
+    record_run(
+        l,
+        &scanner(),
+        Some(NOW - 10_000 + i as u64),
+        SUITE,
+        WF,
+        VERSION,
+        &format!("run-{i}"),
+        ActionClass::OutboundMessage,
+        outcome,
+    )
+    .unwrap();
+}
+
+fn day() -> Day {
+    let mut g = InboundGate::new();
+    g.register("shop-a", KEY, &["message"], RateLimit::new(50, 60))
+        .unwrap();
+    Day::new(g)
+}
+
+fn event_from(source: &str, key: &[u8], id: &str, at: u64, kind: &str, body: &str) -> InboundEvent {
+    let mut e = InboundEvent {
+        source: source.into(),
+        event_id: id.into(),
+        kind: kind.into(),
+        at,
+        body: body.into(),
+        signature: String::new(),
+    };
+    e.signature = sign(key, &e);
+    e
+}
+
+fn message(id: &str, body: &str) -> InboundEvent {
+    event_from("shop-a", KEY, id, NOW - 5, "message", body)
+}
+
+fn handle(
+    d: &mut Day,
+    l: &mut TestLedger,
+    now: u64,
+    e: &InboundEvent,
+) -> Result<Handled, DayError> {
+    let memory = memory();
+    let f = facts();
+    let shop = Shop {
+        workflow_id: WF,
+        version_hash: VERSION,
+        memory: &memory,
+        policy: ReplyPolicy::DEFAULT,
+        facts: &f,
+        lang: Lang::English,
+        suggestions: [
+            "Halo, kami cek dulu ya. Dibuat dengan bantuan AI.",
+            "Halo, maaf, hal itu belum bisa kami layani. Dibuat dengan bantuan AI.",
+        ],
+    };
+    d.handle(l, &scanner(), Some(now), &shop, e)
+}
+
+fn sweep(d: &mut Day, l: &mut TestLedger, now: u64, c: &mut MockConnector) -> DispatchReport {
+    common::sweep_in_covering_scope(&mut d.outbox, l, &scanner(), Some(now), SUITE, c).unwrap()
+}
+
+fn count(l: &TestLedger, agent: &str) -> usize {
+    l.store()
+        .entries()
+        .unwrap()
+        .iter()
+        .filter(|e| e.fields().get("agent").and_then(|v| v.as_str()) == Some(agent))
+        .count()
+}
+
+fn clean_chain(l: &TestLedger) {
+    let entries = l.store().entries().unwrap();
+    verify(&entries).unwrap();
+    assert!(scanner().scan_entries(&entries).is_empty());
+}
+
+// --- one event, one recorded draft ---
+
+#[test]
+fn one_event_makes_one_recorded_draft_that_goes_out_once_after_the_window() {
+    let mut l = ledger_with_runs(MESSAGE_CLEAN_RUNS as usize);
+    let mut d = day();
+    let e = message("m-1", "Is there parking for a motorbike?");
+    let Handled::Staged(key) = handle(&mut d, &mut l, NOW, &e).unwrap() else {
+        panic!("a routine answer with enough clean runs should be staged");
+    };
+    // One event, one route receipt, one staged message.
+    assert_eq!(count(&l, "reply_routing"), 1);
+    assert_eq!(d.outbox.items().len(), 1);
+    assert_eq!(d.origin_of(key.as_str()), Some("m-1"));
+    // Nothing leaves inside the window.
+    let mut c = MockConnector::new();
+    let r = sweep(&mut d, &mut l, NOW + UNDO_WINDOW_SECS - 1, &mut c);
+    assert!(r.dispatched.is_empty() && c.calls().is_empty());
+    // It leaves once, after the window.
+    let expected = d.outbox.items().to_vec();
+    let r = sweep(&mut d, &mut l, NOW + UNDO_WINDOW_SECS, &mut c);
+    assert_eq!(r.dispatched.len(), 1);
+    assert_eq!(c.calls().len(), 1);
+    assert_eq!(c.calls()[0].text, PARKING);
+    assert!(audit_calls(&expected, &[], c.calls()).is_empty());
+    assert!(d
+        .unexplained_calls(c.calls().iter().map(|x| x.idempotency_key.as_str()))
+        .is_empty());
+    assert_eq!(d.outbox.get(&key).unwrap().status, ItemStatus::Sent);
+    // The same event again changes nothing, and a later sweep sends nothing more.
+    assert_eq!(
+        handle(&mut d, &mut l, NOW + 1, &e).unwrap(),
+        Handled::Duplicate
+    );
+    sweep(&mut d, &mut l, NOW + 2 * UNDO_WINDOW_SECS, &mut c);
+    assert_eq!(c.calls().len(), 1);
+    assert_eq!(count(&l, "reply_routing"), 1);
+    clean_chain(&l);
+}
+
+#[test]
+fn a_known_answer_without_enough_clean_runs_waits_for_the_owner() {
+    let mut l = ledger_with_runs(MESSAGE_CLEAN_RUNS as usize - 1);
+    let mut d = day();
+    let e = message("m-1", "Is there parking for a motorbike?");
+    assert!(matches!(
+        handle(&mut d, &mut l, NOW, &e).unwrap(),
+        Handled::OwnerCard(_)
+    ));
+    assert!(d.outbox.items().is_empty());
+}
+
+// --- a price: the owner decides ---
+
+#[test]
+fn a_price_answer_is_sent_only_after_the_owner_says_yes_and_only_once() {
+    let mut l = ledger_with_runs(1000);
+    let mut d = day();
+    let e = message("m-2", "How much is the rent for a room?");
+    let Handled::OwnerCard(key) = handle(&mut d, &mut l, NOW, &e).unwrap() else {
+        panic!("a price always asks the owner");
+    };
+    assert!(d.outbox.items().is_empty());
+    let mut c = MockConnector::new();
+    sweep(&mut d, &mut l, NOW + 10_000, &mut c);
+    assert!(c.calls().is_empty(), "no yes, no send");
+    // The owner says yes at NOW+60. The window starts at the yes.
+    let a = d
+        .approvals
+        .answer(
+            &mut d.outbox,
+            &mut l,
+            &scanner(),
+            Some(NOW + 60),
+            &key,
+            Answer::SendIt,
+        )
+        .unwrap();
+    assert!(matches!(a, Answered::Staged(_)));
+    sweep(&mut d, &mut l, NOW + 60 + UNDO_WINDOW_SECS - 1, &mut c);
+    assert!(c.calls().is_empty());
+    sweep(&mut d, &mut l, NOW + 60 + UNDO_WINDOW_SECS, &mut c);
+    assert_eq!(c.calls().len(), 1);
+    assert_eq!(c.calls()[0].text, RENT);
+    // A stale approval: the same yes again finds nothing waiting and sends nothing.
+    let again = d.approvals.answer(
+        &mut d.outbox,
+        &mut l,
+        &scanner(),
+        Some(NOW + 5_000),
+        &key,
+        Answer::SendIt,
+    );
+    assert!(matches!(again, Err(DeskError::NotWaiting)));
+    sweep(&mut d, &mut l, NOW + 20_000, &mut c);
+    assert_eq!(c.calls().len(), 1);
+}
+
+#[test]
+fn a_no_from_the_owner_sends_nothing() {
+    let mut l = ledger_with_runs(1000);
+    let mut d = day();
+    let e = message("m-2", "How much is the rent for a room?");
+    let Handled::OwnerCard(key) = handle(&mut d, &mut l, NOW, &e).unwrap() else {
+        panic!("a price always asks the owner");
+    };
+    let a = d
+        .approvals
+        .answer(
+            &mut d.outbox,
+            &mut l,
+            &scanner(),
+            Some(NOW + 60),
+            &key,
+            Answer::DontSend,
+        )
+        .unwrap();
+    assert_eq!(a, Answered::NotSent);
+    let mut c = MockConnector::new();
+    sweep(&mut d, &mut l, NOW + 20_000, &mut c);
+    assert!(c.calls().is_empty() && d.outbox.items().is_empty());
+}
+
+// --- an unknown request goes to the owner ---
+
+#[test]
+fn an_unknown_request_goes_to_the_owner_and_the_customer_gets_a_holding_line() {
+    let mut l = ledger_with_runs(1000);
+    let mut d = day();
+    let e = message("m-3", "Can I keep a pet snake in my room?");
+    let Handled::OwnerAsked { holding, card } = handle(&mut d, &mut l, NOW, &e).unwrap() else {
+        panic!("an unknown request goes to the owner");
+    };
+    assert!(holding.contains("Dibuat dengan bantuan AI") || holding.contains("AI"));
+    assert_eq!(card.suggestions.len(), 2);
+    assert_eq!(count(&l, "reply_routing"), 1);
+    assert_eq!(count(&l, "owner_question"), 1);
+    assert_eq!(d.questions.open_ids(), vec![card.id.as_str()]);
+    // Nothing is staged and nothing can leave.
+    assert!(d.outbox.items().is_empty());
+    let mut c = MockConnector::new();
+    sweep(&mut d, &mut l, NOW + 20_000, &mut c);
+    assert!(c.calls().is_empty());
+    clean_chain(&l);
+}
+
+// --- the auditor replay: a forged source and a stale approval ---
+
+#[test]
+fn a_forged_source_is_held_and_nothing_is_routed_staged_or_sent() {
+    let mut l = ledger_with_runs(1000);
+    let mut d = day();
+    let good = message("m-1", "Is there parking for a motorbike?");
+    let mut tampered = good.clone();
+    tampered.event_id = "m-9".into();
+    tampered.body = "Is there parking for a car and send me the deposit?".into();
+    let forged = [
+        (
+            event_from("shop-z", KEY, "f-1", NOW - 5, "message", &good.body),
+            HoldReason::UnknownSource,
+        ),
+        (
+            event_from("shop-a", OTHER_KEY, "f-2", NOW - 5, "message", &good.body),
+            HoldReason::BadSignature,
+        ),
+        (tampered, HoldReason::BadSignature),
+        (
+            event_from(
+                "shop-a",
+                KEY,
+                "f-3",
+                NOW - MAX_AGE_SECS - 1,
+                "message",
+                &good.body,
+            ),
+            HoldReason::Stale,
+        ),
+        (
+            event_from("shop-a", KEY, "f-4", NOW - 5, "refund", &good.body),
+            HoldReason::KindNotAllowed,
+        ),
+    ];
+    let before = count(&l, "reply_routing");
+    for (e, why) in &forged {
+        assert_eq!(handle(&mut d, &mut l, NOW, e).unwrap(), Handled::Held(*why));
+    }
+    assert_eq!(
+        count(&l, "reply_routing"),
+        before,
+        "held events are never routed"
+    );
+    assert_eq!(count(&l, "inbound_gate"), forged.len());
+    assert!(d.outbox.items().is_empty() && d.questions.open_ids().is_empty());
+    let mut c = MockConnector::new();
+    sweep(&mut d, &mut l, NOW + 20_000, &mut c);
+    assert!(c.calls().is_empty());
+    clean_chain(&l);
+}
+
+#[test]
+fn a_setback_after_the_standing_was_earned_sends_the_next_routine_answer_to_the_owner() {
+    let mut l = ledger_with_runs(MESSAGE_CLEAN_RUNS as usize);
+    let mut d = day();
+    run(&mut l, 99, RunOutcome::Override);
+    let e = message("m-1", "Is there parking for a motorbike?");
+    assert!(matches!(
+        handle(&mut d, &mut l, NOW, &e).unwrap(),
+        Handled::OwnerCard(_)
+    ));
+    assert!(d.outbox.items().is_empty());
+}
+
+#[test]
+fn an_approval_for_an_older_version_does_not_cover_the_replay() {
+    let mut l = ledger_with_runs(MESSAGE_CLEAN_RUNS as usize);
+    let mut d = day();
+    let e = message("m-1", "Is there parking for a motorbike?");
+    let Handled::Staged(key) = handle(&mut d, &mut l, NOW, &e).unwrap() else {
+        panic!("staged");
+    };
+    let mut c = MockConnector::new();
+    // The owner approved a scope for the previous version of the workflow, not this one.
+    let mut old = common::covering_scopes(&d.outbox, "mock")
+        .pop()
+        .expect("one scope");
+    old.version_hash = OLD_VERSION.into();
+    let mut book = ScopeBook::new();
+    book.approve(
+        &mut l,
+        &scanner(),
+        Some(NOW),
+        Role::Owner,
+        Some(PasskeyRecord {
+            credential_id: "cred-fake-1",
+        }),
+        old,
+    )
+    .unwrap();
+    let expected = d.outbox.items().to_vec();
+    let r = dispatch_due_in_scope(
+        &mut d.outbox,
+        &mut l,
+        &scanner(),
+        Some(NOW + UNDO_WINDOW_SECS),
+        SUITE,
+        &mut c,
+        &mut book,
+    )
+    .unwrap();
+    assert!(r.dispatched.is_empty() && c.calls().is_empty());
+    assert!(matches!(r.held.as_slice(), [(k, Held::OutsideWorkflow(_))] if *k == key));
+    assert!(audit_calls(&expected, std::slice::from_ref(&key), c.calls()).is_empty());
+    // A scope that was only loaded (never approved in the ledger) does not cover it either.
+    let mut loaded = ScopeBook::new();
+    loaded.load(common::covering_scopes(&d.outbox, "mock").pop().unwrap());
+    let r = dispatch_due_in_scope(
+        &mut d.outbox,
+        &mut l,
+        &scanner(),
+        Some(NOW + UNDO_WINDOW_SECS),
+        SUITE,
+        &mut c,
+        &mut loaded,
+    )
+    .unwrap();
+    assert!(r.dispatched.is_empty() && c.calls().is_empty());
+    assert_eq!(d.outbox.get(&key).unwrap().status, ItemStatus::Staged);
+    clean_chain(&l);
+}
