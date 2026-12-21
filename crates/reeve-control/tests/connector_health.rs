@@ -294,6 +294,7 @@ fn unknown_health_and_missing_clock_fail_closed() {
 
     // ChatAdapter with require_health() before sync_health fails closed with HealthBlock::Unknown.
     let mut wa = whatsapp_adapter();
+    wa.sync_consent(&store, "whatsapp.send_reminder");
     wa.require_health();
     let msg = Outgoing {
         idempotency_key: "k-unknown-1",
@@ -455,6 +456,7 @@ fn expiring_soon_warns_batches_same_day_and_guesses_unknown_expiry() {
 
     // While still Yellow and before expiry, sends work.
     let mut wa = whatsapp_adapter();
+    wa.sync_consent(&store, "whatsapp.send_reminder");
     assert!(wa
         .sync_health(&mut monitor, &store, &ledger, Some(NOW), WF)
         .is_ok());
@@ -571,6 +573,7 @@ fn expiry_pauses_work_and_reconnect_recovers_without_duplicate_send() {
     assert_eq!(expired_report.rows[0].level, HealthLevel::Red);
 
     let mut wa = whatsapp_adapter();
+    wa.sync_consent(&store, "whatsapp.send_reminder");
     let held_sweep = dispatch_due_in_scope(
         &mut outbox,
         &mut ledger,
@@ -761,6 +764,7 @@ fn rate_limits_delay_excess_sends_and_recover_next_minute() {
         .unwrap();
 
     let mut mail = email_adapter();
+    mail.sync_consent(&store, "email.send_reminder");
     let msg1 = Outgoing {
         idempotency_key: "k-rate-1",
         tenant_alias: "K01",

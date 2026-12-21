@@ -1,4 +1,5 @@
-//! Independent email audit with a scripted in-memory transport.
+mod common;
+// Independent email audit with a scripted in-memory transport.
 use reeve_connectors::smtp_wire::{ScriptedSmtp, SmtpAnswer};
 use reeve_connectors::vault::{InMemoryVault, SecretValue, SecretVault};
 use reeve_connectors::{
@@ -97,12 +98,24 @@ fn exact_draft_single_use_and_inbound_stop() {
     let draft = c.stage_draft(&message("Reminder")).unwrap();
     c.approve_draft(&draft.draft_id).unwrap();
     assert_eq!(
-        c.send(&message("Reminder!")),
+        c.send_scoped(
+            &message("Reminder!"),
+            &common::proof_for(&message("Reminder!"), "email")
+        ),
         Err(SendFailure::NotDelivered("draft_not_approved".into()))
     );
-    assert_eq!(c.send(&message("Reminder")), Ok(()));
     assert_eq!(
-        c.send(&message("Reminder")),
+        c.send_scoped(
+            &message("Reminder"),
+            &common::proof_for(&message("Reminder"), "email")
+        ),
+        Ok(())
+    );
+    assert_eq!(
+        c.send_scoped(
+            &message("Reminder"),
+            &common::proof_for(&message("Reminder"), "email")
+        ),
         Err(SendFailure::NotDelivered("draft_not_approved".into()))
     );
     assert_eq!(c.transport().requests().len(), 1);

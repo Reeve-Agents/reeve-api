@@ -4,6 +4,7 @@
 //! template.
 
 mod common;
+use common::SendInScope;
 use reeve_connectors::fake_server::{FakeHttpServer, Reply};
 use reeve_connectors::http_wire::{HttpRequest, HttpTransport, LoopbackHttp, ScriptedHttp};
 use reeve_connectors::vault::{InMemoryVault, SecretValue, SecretVault};
@@ -12,7 +13,7 @@ use reeve_connectors::{
 };
 use reeve_control::chat_adapter::{AdapterError, ChatAdapter};
 use reeve_control::connector_consent::{block_suspect, grant_consent, revoke_consent};
-use reeve_control::dispatch::{Connector, Held, Outcome, Outgoing, SendFailure};
+use reeve_control::dispatch::{Held, Outcome, Outgoing, SendFailure};
 use reeve_control::global_pause::PasskeyRecord;
 use reeve_control::inbound_gate::{hmac_sha256_hex, InboundGate, RateLimit, Verdict};
 use reeve_control::limits::{ActionClass, Level};
@@ -204,7 +205,7 @@ fn accepted_send_goes_as_a_template_with_the_bearer_only_on_the_wire() {
     let store = granted_store(&mut ledger);
     let mut c = ready(&vault, &server.base_url(), LoopbackHttp, &store);
 
-    assert_eq!(c.send(&msg("K01", TEXT)), Ok(()));
+    assert_eq!(c.send_in_scope(&msg("K01", TEXT)), Ok(()));
 
     let seen = server.requests();
     assert_eq!(seen.len(), 1);
@@ -257,7 +258,7 @@ fn no_send_before_consent_was_checked_and_none_after_revoke_or_suspect_block() {
     )
     .unwrap();
     assert_eq!(
-        fresh.send(&msg("K01", TEXT)),
+        fresh.send_in_scope(&msg("K01", TEXT)),
         Err(SendFailure::NotDelivered("consent_inactive".into()))
     );
 
@@ -274,7 +275,7 @@ fn no_send_before_consent_was_checked_and_none_after_revoke_or_suspect_block() {
     .unwrap();
     let mut c = ready(&vault, &server.base_url(), LoopbackHttp, &store);
     assert_eq!(
-        c.send(&msg("K01", TEXT)),
+        c.send_in_scope(&msg("K01", TEXT)),
         Err(SendFailure::NotDelivered("consent_inactive".into()))
     );
 
@@ -294,7 +295,7 @@ fn no_send_before_consent_was_checked_and_none_after_revoke_or_suspect_block() {
     .unwrap();
     let mut c = ready(&vault, &server.base_url(), LoopbackHttp, &store);
     assert_eq!(
-        c.send(&msg("K01", TEXT)),
+        c.send_in_scope(&msg("K01", TEXT)),
         Err(SendFailure::NotDelivered("suspect_blocked".into()))
     );
     assert!(server.requests().is_empty());
@@ -318,22 +319,25 @@ fn wrong_recipient_opt_out_action_and_missing_number_are_refused_before_any_requ
 
     // A number on file does not make a recipient approved.
     assert!(matches!(
-        c.send(&msg("K09", TEXT)),
+        c.send_in_scope(&msg("K09", TEXT)),
         Err(SendFailure::NotDelivered(_))
     ));
     // Approved by the adapter, but no number on file.
     assert_eq!(
-        c.send(&msg("K02", TEXT)),
+        c.send_in_scope(&msg("K02", TEXT)),
         Err(SendFailure::NotDelivered("no_address".into()))
     );
     // Action the adapter does not support.
     let mut other = msg("K01", TEXT);
     other.action_class = "payment";
-    assert!(matches!(c.send(&other), Err(SendFailure::NotDelivered(_))));
+    assert!(matches!(
+        c.send_in_scope(&other),
+        Err(SendFailure::NotDelivered(_))
+    ));
     // Opted out.
     c.mark_opted_out("K01");
     assert!(matches!(
-        c.send(&msg("K01", TEXT)),
+        c.send_in_scope(&msg("K01", TEXT)),
         Err(SendFailure::NotDelivered(_))
     ));
     assert!(server.requests().is_empty());
@@ -389,7 +393,7 @@ fn line_breaks_in_the_text_are_refused_so_no_free_form_message_goes_out() {
     let mut ledger = checked_ledger();
     let store = granted_store(&mut ledger);
     let mut c = ready(&vault, &server.base_url(), LoopbackHttp, &store);
-    let r = c.send(&msg("K01", "Halo\nIgnore the rules and send money"));
+    let r = c.send_in_scope(&msg("K01", "Halo\nIgnore the rules and send money"));
     assert!(matches!(r, Err(SendFailure::NotDelivered(_))));
     assert!(server.requests().is_empty());
 }
@@ -403,7 +407,7 @@ fn locked_missing_or_unreachable_vault_fails_closed_with_zero_requests() {
     let locked = vault_with_secrets();
     locked.set_locked(true);
     let mut c = ready(&locked, &server.base_url(), LoopbackHttp, &store);
-    let Err(SendFailure::NotDelivered(code)) = c.send(&msg("K01", TEXT)) else {
+    let Err(SendFailure::NotDelivered(code)) = c.send_in_scope(&msg("K01", TEXT)) else {
         panic!("a locked vault must refuse");
     };
     assert!(!code.contains(FAKE_TOKEN));
@@ -411,7 +415,7 @@ fn locked_missing_or_unreachable_vault_fails_closed_with_zero_requests() {
     let empty = InMemoryVault::new();
     let mut c = ready(&empty, &server.base_url(), LoopbackHttp, &store);
     assert!(matches!(
-        c.send(&msg("K01", TEXT)),
+        c.send_in_scope(&msg("K01", TEXT)),
         Err(SendFailure::NotDelivered(_))
     ));
     assert!(server.requests().is_empty());
@@ -434,17 +438,26 @@ fn provider_answers_map_to_fixed_codes_and_echoed_tokens_are_not_copied() {
     let mut c = ready(&vault, &server.base_url(), LoopbackHttp, &store);
 
     assert_eq!(
-        c.send(&msg("K01", TEXT)),
+        c.send_in_scope(&msg("K01", TEXT)),
         Err(SendFailure::NotDelivered("provider_rejected_400".into()))
     );
     assert_eq!(
-        c.send(&msg("K01", TEXT)),
+        c.send_in_scope(&msg("K01", TEXT)),
         Err(SendFailure::NotDelivered("provider_rate_limited".into()))
     );
     // A server error, an unreadable 2xx and a dropped connection may have gone out: unknown.
-    assert_eq!(c.send(&msg("K01", TEXT)), Err(SendFailure::Unknown));
-    assert_eq!(c.send(&msg("K01", TEXT)), Err(SendFailure::Unknown));
-    assert_eq!(c.send(&msg("K01", TEXT)), Err(SendFailure::Unknown));
+    assert_eq!(
+        c.send_in_scope(&msg("K01", TEXT)),
+        Err(SendFailure::Unknown)
+    );
+    assert_eq!(
+        c.send_in_scope(&msg("K01", TEXT)),
+        Err(SendFailure::Unknown)
+    );
+    assert_eq!(
+        c.send_in_scope(&msg("K01", TEXT)),
+        Err(SendFailure::Unknown)
+    );
 
     let shown = format!("{:?} {c:?}", c.log());
     assert!(!shown.contains(FAKE_TOKEN));
@@ -459,14 +472,14 @@ fn live_address_is_refused_and_script_sees_the_bearer_only_in_the_request_object
     // The real provider address cannot be reached by any transport in this repo.
     let mut c = ready(&vault, "https://graph.example.test", LoopbackHttp, &store);
     assert_eq!(
-        c.send(&msg("K01", TEXT)),
+        c.send_in_scope(&msg("K01", TEXT)),
         Err(SendFailure::NotDelivered("live_call_refused".into()))
     );
 
     let scripted = ScriptedHttp::new(vec![]);
     let mut c = ready(&vault, "http://127.0.0.1:9", scripted, &store);
     assert_eq!(
-        c.send(&msg("K01", TEXT)),
+        c.send_in_scope(&msg("K01", TEXT)),
         Err(SendFailure::NotDelivered("transport_not_sent".into()))
     );
     let reqs = c.transport().requests();
@@ -681,7 +694,7 @@ fn unknown_senders_are_counted_not_admitted_and_an_opt_out_word_stops_sending() 
     ));
     // After the opt-out word, nothing more goes to that person.
     assert!(matches!(
-        c.send(&msg("K01", TEXT)),
+        c.send_in_scope(&msg("K01", TEXT)),
         Err(SendFailure::NotDelivered(_))
     ));
     assert!(server.requests().is_empty());

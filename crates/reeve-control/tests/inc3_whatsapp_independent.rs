@@ -1,4 +1,5 @@
-//! WhatsApp inbound and stop-word audit with scripted transport.
+mod common;
+// WhatsApp inbound and stop-word audit with scripted transport.
 use reeve_connectors::http_wire::ScriptedHttp;
 use reeve_connectors::vault::{InMemoryVault, SecretValue, SecretVault};
 use reeve_connectors::{
@@ -126,7 +127,7 @@ fn signed_replies_stay_quoted_and_stop_words_block() {
         text: "Reminder",
     };
     assert_eq!(
-        c.send(&msg),
+        c.send_scoped(&msg, &common::proof_for(&msg, "whatsapp")),
         Err(SendFailure::NotDelivered("opted_out".into()))
     );
     assert!(c.transport().requests().is_empty());

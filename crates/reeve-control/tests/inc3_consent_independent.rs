@@ -1,4 +1,8 @@
-//! Independent consent checks using observed mock deliveries.
+//! Consent regression from the independent consent audit of INC-3. A chat adapter that was never
+//! synchronised with the permission store must not deliver: consent starts inactive (fail closed)
+//! and turns on only after a successful `sync_consent`. A synced revoke stops delivery again.
+//! No network calls; every value is invented.
+
 use reeve_connectors::{
     ActionKind, ConsentAction, ConsentRequest, CredentialRef, FakePermissionStore,
 };
@@ -22,6 +26,7 @@ fn adapter() -> ChatAdapter {
     )
     .unwrap()
 }
+
 fn message() -> Outgoing<'static> {
     Outgoing {
         idempotency_key: "practice",
@@ -30,6 +35,7 @@ fn message() -> Outgoing<'static> {
         text: "Reminder",
     }
 }
+
 fn request() -> ConsentRequest {
     ConsentRequest {
         connector_id: "whatsapp".into(),
@@ -47,15 +53,17 @@ fn request() -> ConsentRequest {
         cost_id: None,
     }
 }
+
 #[test]
 fn missing_and_revoked_consent_never_deliver() {
     let mut ledger = Ledger::open(MemoryStore::default()).unwrap();
-    let mut store = FakePermissionStore::new();
     let scanner = PiiScanner::new(["Example"]);
+    let mut store = FakePermissionStore::new();
     let mut c = adapter();
     c.sync_consent(&store, "whatsapp.send");
     assert!(c.send_on_channel("whatsapp", &message()).is_err());
     assert!(c.deliveries().is_empty());
+
     grant_consent(
         &mut store,
         &mut ledger,
@@ -73,6 +81,7 @@ fn missing_and_revoked_consent_never_deliver() {
     c.sync_consent(&store, "whatsapp.send");
     assert!(c.send_on_channel("whatsapp", &message()).is_ok());
     assert_eq!(c.deliveries().len(), 1);
+
     revoke_consent(
         &mut store,
         &mut ledger,
@@ -87,6 +96,7 @@ fn missing_and_revoked_consent_never_deliver() {
     assert!(c.send_on_channel("whatsapp", &message()).is_err());
     assert_eq!(c.deliveries().len(), 1);
 }
+
 #[test]
 fn unsynchronised_adapter_must_not_send() {
     let mut c = adapter();
