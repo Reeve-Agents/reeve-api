@@ -1,6 +1,6 @@
 # ADR-0006: Rust application foundation
 
-- **Status:** Accepted, subject to the device test (T-PL-700)
+- **Status:** Accepted for the Rust core; UI framework choice resolved in [ADR-0008](ADR-0008-screen-framework-tauri-web.md) (`D-07`, `KEP-19`, 2026-12-21: Option B, Rust core + native web UI + Tauri 2; never a PWA). Numeric device pass marks (`D-06`) and phone manual checks remain open.
 - **Date:** 2026-12-20
 - **Decided by:** Orchestrator. On 2026-12-20 Hans left the framework choice to the orchestrator, with one fixed rule: never a PWA, only real web, desktop and mobile apps (see [decisions](../../status/decisions.md)). If the device test misses its ceilings, the Tauri 2 fallback below applies without a new decision.
 
