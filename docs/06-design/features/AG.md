@@ -46,13 +46,13 @@ Examples are invented. Decision messages follow the P2 format in [principles](..
 
 ## F-AG-05 Department agents with contracts
 
-- **Who:** Marketing, Finance, Customer service, People and others; each works only inside a written contract (BR-022, proposed); Owner approves the contract.
+- **Who:** Marketing, Finance, Customer service, People and others; each works only inside a written contract (BR-022); Owner approves the contract.
 - **Trigger:** the owner turns on a department, or a department's schedule fires.
 - **Outcome:** a department proposes drafts and actions; tools, limits and who approves are in its contract; an outcome leaves a receipt.
 - **Data touched:** reads D2; writes D5 and D4.
-- **Failure cases:** tool changed since approval (refused, BR-028, proposed), over budget (refused before the call, BR-023, proposed), approval does not match the action (refused, BR-026, proposed).
+- **Failure cases:** tool changed since approval (refused, BR-028), over budget (refused before the call, BR-023), approval does not match the action (refused, BR-026).
 - **Decision messages:** "Turn on Marketing with these limits?" Options: turn on drafts only, turn on with approval for every post, not now, explain first. Recommend drafts only; default stays off; undo by pausing.
-- **Today:** contract, cost gate, approval guard and pinning exist in the reeve-core repo (`src/departments/contract.ts:66`, `cost-gate.ts:33`, `action-approval.ts:105`, `pinning.ts:76`); real passkey approval is a stub; BR-022 to BR-030 await Hans. Sequence SEQ-AG-05.
+- **Today:** contract, cost gate, approval guard and pinning exist in the reeve-core repo (`src/departments/contract.ts:66`, `cost-gate.ts:33`, `action-approval.ts:105`, `pinning.ts:76`); real passkey approval is a stub; rules BR-022 to BR-031 are decided (2026-12-21, KEP-17); real publishing and sending are not built (T-DP-027, T-DP-028). Sequence SEQ-AG-05.
 
 ## F-AG-06 Business memory
 

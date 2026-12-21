@@ -6,11 +6,11 @@ Examples are invented. Decision messages follow the P2 format in [principles](..
 
 ## F-CT-01 Passkey approval of an exact version
 
-- **Who:** Owner approves; Runtime refuses anything that was not approved (BR-026, proposed).
+- **Who:** Owner approves; Runtime refuses anything that was not approved (BR-026).
 - **Trigger:** a new or changed workflow version that passed the Auditor.
-- **Outcome:** the owner sees a plain summary of exactly this version and approves with a passkey; the approval is tied to the hash of that version and runs only as approved (BR-027, proposed).
+- **Outcome:** the owner sees a plain summary of exactly this version and approves with a passkey; the approval is tied to the hash of that version and runs only as approved (BR-027).
 - **Data touched:** reads D1; writes D6 (passkey use) and D4 (approval receipt).
-- **Failure cases:** version changed after the summary was shown (approval refused, new summary), passkey missing (set up first), approval expired (asked again).
+- **Failure cases:** version changed after the summary was shown (approval refused, new summary), passkey missing (set up first), approval expired (asked again), a run tries a step, channel, recipient or limit outside the approved workflow (refused, and the owner gets a decision card; BR-031, not built, T-CT-014).
 - **Decision messages:** "Start this workflow? It reminds tenants on day 3 and asks you before any fee." Options: approve with passkey, change something, not now, explain first. Recommend approve if the checker passed; default: nothing starts; undo: pause or roll back to the previous version.
 - **Today:** built (`apps/api/src/app.ts:561`, `:582`). Sequence SEQ-CT-01.
 
@@ -36,7 +36,7 @@ Examples are invented. Decision messages follow the P2 format in [principles](..
 
 ## F-CT-04 Global pause button
 
-- **Who:** Owner presses; Runtime obeys (BR-022, proposed). The owner and a manager may press it (Hans, 2026-12-20).
+- **Who:** Owner presses; Runtime obeys (BR-022). The owner and a manager may press it (Hans, 2026-12-20).
 - **Trigger:** the owner presses pause, or a chain break or spending alarm presses it.
 - **Outcome:** zero sends and zero connector calls while paused; every skipped action is recorded; resume is one tap plus a catch-up question.
 - **Data touched:** D5 (switch), D4.
@@ -46,9 +46,9 @@ Examples are invented. Decision messages follow the P2 format in [principles](..
 
 ## F-CT-05 Spend limits and cost meter
 
-- **Who:** Owner sets limits in rupiah; code checks before each paid call (BR-020, BR-023, proposed).
+- **Who:** Owner sets limits in rupiah; code checks before each paid call (BR-020, BR-023).
 - **Trigger:** any model call, connector call with a price, or payment test.
-- **Outcome:** a visible meter ("Rp80.000 of Rp100.000 this month"); a call over the limit is refused before it happens; code steps cost Rp0.
+- **Outcome:** a visible meter ("Rp80.000 of Rp100.000 this month"); a call over the limit is refused before it happens; code steps cost Rp0. The monthly AI cap is Rp100.000 for the whole workspace for now, with a warning at 80% and a hold at 100% (BR-023).
 - **Data touched:** D7.
 - **Failure cases:** price unknown (refused), meter store down (paid calls refused), limit lowered below current spend (blocks new calls only).
 - **Decision messages:** "You reached 80% of the monthly AI limit. Raise it?" Options: keep, raise by Rp50.000, pause AI drafts, explain first. Recommend keep; default keep; undo: change back.

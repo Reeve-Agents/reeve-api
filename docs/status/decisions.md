@@ -4,6 +4,7 @@ Newest first. Pending decisions live in the queue at the top of the [tracker](tr
 
 | Date | Decision | Decided by | Where |
 |---|---|---|---|
+| 2026-12-21 | KEP-17: dynamic in building, strict in running. Reeve starts empty and the agent builds any workflow; marketing and people are example cases. After approval the automation really publishes and sends, but only as the approved workflow says (BR-031). BR-022 to BR-031 are decided; BR-023 sets a monthly AI cap of Rp100,000 per workspace (warning at 80%, hold at 100%) | Hans | [business rules](../01-business/business-rules.md), [product direction](../06-design/00-product-direction.md) |
 | 2026-12-20 | Every send waits until its receipt is written (write-ahead); if the ledger cannot be written, the run pauses and nothing leaves (D-09) | Hans | [write-ahead spike](../06-design/rnd/findings/write-ahead.md), [logic flow](../06-design/engine/logic-flow.md) |
 | 2026-12-20 | Held items and exceptions live on the owner's account on our servers (D-10, DECISION #3) | Hans | [R&D register](../06-design/rnd/README.md), [tracker](tracker.md) |
 | 2026-12-20 | Every due-date reminder (rent, invoices, bills, subscriptions) has a before-due reminder: 3 days by default, the owner may change the number (D-15) | Hans | [BR-005](../01-business/business-rules.md), [R&D register](../06-design/rnd/README.md) |

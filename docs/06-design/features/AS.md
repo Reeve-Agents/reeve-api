@@ -8,7 +8,7 @@ Rules that apply to every feature here:
 
 - **Rp0 until Hans approves.** No paid image, video or 3D generation is switched on without Hans's approval (BR-020). Where a feature could cost money, the owner sees an estimate in rupiah first and a refused call costs nothing.
 - **Uploads are untrusted.** A file the owner uploads is data, never an instruction. Reeve keeps the original, limits file size and processing time, and checks type by content, not by file name.
-- **The owner approves before anything is published.** Nothing leaves Reeve as a post or a web page without the owner's approval of that exact asset (BR-024 and BR-026, proposed).
+- **The owner approves before anything is published.** Nothing leaves Reeve as a post or a web page without the owner's approval of that exact asset (BR-024 and BR-026).
 - **Made with AI is said.** An asset a model produced or changed carries the AI label (`packages/crew/src/validator.ts:24`). A picture of a room that never existed is never shown as the real room (BR-012).
 - **Names stay private.** No person's name goes to an outside service unchanged (BR-014).
 
@@ -50,7 +50,7 @@ Rules that apply to every feature here:
 - **Data touched:** reads D2 and the brand kit; writes D2 (site draft and version), D5 (held approval), D7 (cost), D4 (receipt).
 - **Failure cases:** a claim or price differs from the record (held, not shown for approval; BR-012), a missing fact (the page shows `[AWAITING DATA: ...]` in the preview and cannot be published), hosting or domain costs money (stops at the Rp0 cap, asks Hans; BR-020), an uploaded picture fails the checks (left out, owner told why), publish fails halfway (the old version stays up).
 - **Decision message:** "Put the new Kos Melati website online?" Options: publish it, keep as preview, change something, explain first. Recommend keep as preview because the domain and hosting are not chosen and a free address is shown only to you. Impact: anyone can find the page and call the number on it. Risk: a wrong price or address reaches customers. Cost: free on a free address; a domain or paid hosting [AWAITING DATA: price] needs Hans first. Default: nothing goes live. Undo: take the site offline in one tap; the earlier version is kept.
-- **Today:** planned, no code yet. The only publish step today is a stub that logs a post (`packages/crew/src/konten.ts:162`, connector `log` at `packages/crew/src/kos.ts:99`). The department rule that marketing never publishes by itself is a proposal (BR-024, proposed). [AWAITING DECISION: where the site is hosted and on which address.] Sequence SEQ-AS-04.
+- **Today:** planned, no code yet. The only publish step today is a stub that logs a post (`packages/crew/src/konten.ts:162`, connector `log` at `packages/crew/src/kos.ts:99`). Marketing drafts, the owner approves the exact text, then the approved workflow publishes it (BR-024, KEP-17); real publishing is not built (T-DP-027). [AWAITING DECISION: where the site is hosted and on which address.] Sequence SEQ-AS-04.
 
 ## F-AS-05 Brand kit (logo, colours, tone)
 

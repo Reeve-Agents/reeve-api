@@ -2,7 +2,7 @@
 
 Detail for every feature in the CN area of the [feature catalogue](README.md). Each section answers: who is involved, what starts it, what the owner gets in plain words, what data it touches, how it fails and what the owner sees then, and which decision messages it raises. Decision messages follow the P2 format in [principles](../principles.md): one question under 20 words, 2 to 4 options, one recommendation, impact and risk in plain words, "Explain first", a default if unanswered, and undo.
 
-How connectors work in general: the owner links an app once and sees in plain words what Reeve may do with it. Credentials live only in the vault and never reach the sandbox or a model. Each action is narrow and named, tools are pinned so a changed tool is refused (BR-028, proposed), and anything that sends, pays or deletes goes through the outbox with an undo window. Text that comes back from an app is data, never an instruction. Names and numbers are replaced by pseudonyms before any text goes to a model. Payments are test mode only, with no crypto payments for Indonesian users (ADR-0005).
+How connectors work in general: the owner links an app once and sees in plain words what Reeve may do with it. Credentials live only in the vault and never reach the sandbox or a model. Each action is narrow and named, tools are pinned so a changed tool is refused (BR-028), and anything that sends, pays or deletes goes through the outbox with an undo window. Text that comes back from an app is data, never an instruction. Names and numbers are replaced by pseudonyms before any text goes to a model. Payments are test mode only, with no crypto payments for Indonesian users (ADR-0005).
 
 The ranked connector catalogue and the worked website case are in [connectors](../connectors/README.md). Diagrams are in [sequence/CN.md](../sequence/CN.md). Tasks are in [CN-backlog.md](CN-backlog.md).
 
@@ -17,10 +17,10 @@ The ranked connector catalogue and the worked website case are in [connectors](.
 | Trigger | The owner links an app, or an approved automation asks to use an app action for the first time. |
 | Outcome in plain words | Every app Reeve touches goes through one gate. The owner sees in plain words what Reeve may do with the app (for example "read your customer sheet" or "send a chat message") and what it may not. Each action is narrow and named, and the gate refuses anything not on the approved list. Sending, paying and deleting always wait for the owner approval rules of the autonomy ladder. |
 | Data touched | App name, list of allowed actions per app, the consent the owner gave and when, a pointer to the credential in the vault (never the credential itself), rate-limit counters, and one receipt per call. |
-| Failure cases | (1) The app refuses the call or the sign-in expired: the owner sees "Your chat app logged Reeve out. Tap to reconnect. Nothing was sent while it was off." (2) The action is not on the approved list or a tool changed after approval (BR-028 (proposed) tool pinning): the call is refused and held, and the owner sees "This app changed what it can do. Reeve stopped and needs your OK." (3) The rate limit is reached: the call waits, the owner sees "Reeve slowed down to stay inside the app's limit" and nothing is lost. (4) No keys set: the call falls back to log only, and the screen says "Not sent, only recorded" so a demo never looks like it sent something. |
+| Failure cases | (1) The app refuses the call or the sign-in expired: the owner sees "Your chat app logged Reeve out. Tap to reconnect. Nothing was sent while it was off." (2) The action is not on the approved list or a tool changed after approval (BR-028 tool pinning): the call is refused and held, and the owner sees "This app changed what it can do. Reeve stopped and needs your OK." (3) The rate limit is reached: the call waits, the owner sees "Reeve slowed down to stay inside the app's limit" and nothing is lost. (4) No keys set: the call falls back to log only, and the screen says "Not sent, only recorded" so a demo never looks like it sent something. |
 | Decision messages | "Allow Reeve to use this app?" Options: Allow read only (recommended, nothing can change), Allow read and send, Not now. Impact and risk in plain words, cost "free" or the app's own fee. Default if unanswered after 7 days: not allowed. Undo: revoke any time in one tap. A second message, "This app changed, approve the new version?", appears after a pin mismatch and defaults to staying blocked. |
 | Processes served | BP-14.2 Consent and credentials, BP-14.1 Choose an app, BP-10.4 Connect the first apps, BP-13.2 Send through the outbox |
-| Business rules | BR-028 (proposed), BR-011, BR-020 |
+| Business rules | BR-028, BR-011, BR-020 |
 | Sequence | SEQ-CN-01: Owner links an app, sees the consent in plain words, the credential goes to the vault, the first action is checked against the approved list and the pin, then executed and receipted. |
 | Today | Partial. `reeve-connectors/src/index.ts` has the connector interface, the log fallback, and the broker calls tools only through it. Vault storage and the plain-words consent screen are not built (F-PL-06). |
 
@@ -90,12 +90,12 @@ The ranked connector catalogue and the worked website case are in [connectors](.
 |---|---|
 | Who | SH-01 Owner, SH-03 Customer |
 | Trigger | A marketing automation has an approved post, or a listing or order changes on a marketplace. |
-| Outcome in plain words | Reeve prepares posts, replies and product listings as drafts, checks them with plain code, and publishes only what the owner approved. It can read orders and messages from the marketplaces the owner uses and keep stock and price in step. Marketing is draft only (BR-024, proposed), checked by plain code (BR-025, proposed), and approval binds one exact text and runs once (BR-026, BR-027, proposed). |
+| Outcome in plain words | Reeve prepares posts, replies and product listings as drafts, checks them with plain code, and, after the owner approves the exact text, publishes it through the approved workflow's channel. It publishes only what the owner approved. It can read orders and messages from the marketplaces the owner uses and keep stock and price in step. Marketing drafts first, then the approved workflow publishes the approved text through its channel (BR-024). Checks use plain code for exact things and an AI model for judgment, as the workflow declares (BR-025). Approval binds one exact text and runs once (BR-026, BR-027). |
 | Data touched | Post text and image, target account, schedule, listing title, price and stock, marketplace order id and buyer pseudonym, platform response. |
 | Failure cases | (1) The platform rejects a post (policy, size): owner sees the reason in plain words and the draft stays editable. (2) The account sign-in expired: reconnect message, scheduled posts wait. (3) A price in the post does not match the price list: the check fails and the post is held. (4) The platform changed its rules for automated posting: Reeve falls back to "copy and post yourself" with the text ready. |
 | Decision messages | "Post this to Instagram tomorrow at 09:00?" Options: Approve this exact text (recommended), Edit, Skip, Explain first. Default if unanswered: do not post. Undo: delete the post if the platform allows, and say so before. A listing price change always needs its own message. |
 | Processes served | BP-2.3 Promote, BP-2.4 Sell, BP-7.3 Check and publish, BP-7.6 Measure reach |
-| Business rules | BR-024, BR-025, BR-026, BR-027 (proposed) |
+| Business rules | BR-024, BR-025, BR-026, BR-027, BR-031 |
 | Sequence | SEQ-CN-06: A draft post passes plain-code checks, the owner approves the exact text, the Connector publishes, the receipt is recorded, and a rejected case falls back to manual. |
 | Today | Planned. No social or marketplace connector exists in `reeve-connectors`; the content loop runs log only (see features for F-DP-03). |
 
@@ -125,7 +125,7 @@ The ranked connector catalogue and the worked website case are in [connectors](.
 | Failure cases | (1) The domain is already taken or not yet pointing: owner sees "Your address is not live yet" with the one step to finish. (2) The Auditor finds a broken link, wrong phone number, missing price or a leaked key: the version is rejected and nothing is published. (3) The hosting account sign-in expired: reconnect message, the live site stays as it was. (4) A form message tries to give Reeve orders: it is shown to the owner as a customer message and triggers nothing. |
 | Decision messages | "Publish this version of your website?" Options: Publish (recommended after the Auditor passed), Change something, Explain first. Default if unanswered: stay on the preview. Undo: roll back to the previous version in one tap. "Buy the address example-shop.test for Rp[AWAITING DATA: domain price]?" is a separate spending message under BR-020. |
 | Processes served | BP-7.4 Build and keep a website, BP-7.5 Keep the brand consistent, BP-2.4 Sell |
-| Business rules | BR-020, BR-028 (proposed) |
+| Business rules | BR-020, BR-028 |
 | Sequence | SEQ-CN-08: Owner asks, the Builder generates, the Auditor tests with planted defects, the owner approves one version, Reeve publishes and records a receipt. |
 | Today | Planned. Nothing exists in `reeve-connectors`; the worked case is in the connector catalogue. |
 
@@ -135,12 +135,12 @@ The ranked connector catalogue and the worked website case are in [connectors](.
 |---|---|
 | Who | SH-01 Owner, SH-05 Builder agent, SH-08 Connector provider |
 | Trigger | The owner or an agent adds an MCP server for an app Composio does not cover. |
-| Outcome in plain words | Apps that have an MCP server (a standard plug for AI tools) can be added without new code. Before use, Reeve lists the tools it offers in plain words, pins their definitions (BR-028, proposed), lets the Auditor check them, and marks each tool read, draft or act. Tools that change something need owner approval each time at first. |
+| Outcome in plain words | Apps that have an MCP server (a standard plug for AI tools) can be added without new code. Before use, Reeve lists the tools it offers in plain words, pins their definitions (BR-028), lets the Auditor check them, and marks each tool read, draft or act. Tools that change something need owner approval each time at first. |
 | Data touched | Server address, list of tools with their pinned definition hash, owner consent, audit result, call receipts. |
 | Failure cases | (1) The server is unreachable: the call is held, owner sees "This app is not answering. Nothing was done." (2) The server changes a tool after approval: the pin fails, the tool is blocked until re-approved. (3) A tool returns text with instructions: treated as data. (4) A tool is too broad (for example "run any command"): it is refused at review. |
 | Decision messages | "Allow these 4 actions from this app?" Options: Allow read only (recommended), Allow all 4, Not now, Explain first. Default if unanswered: not allowed. Undo: remove the app in one tap, which stops every automation that used it. |
 | Processes served | BP-14.4 Build a missing connector, BP-14.2 Consent and credentials, BP-14.5 Revoke and remove |
-| Business rules | BR-028 (proposed) |
+| Business rules | BR-028 |
 | Sequence | SEQ-CN-09: An MCP server is added, its tools are read and pinned, the Auditor checks them, the owner approves narrow actions, and a changed tool is blocked. |
 | Today | Partial. `reeve-connectors/src/mcp.ts` implements `McpConnector` for servers listed in `REEVE_MCP_SERVERS`. Tool pinning and the plain-words review are not built. |
 
@@ -155,7 +155,7 @@ The ranked connector catalogue and the worked website case are in [connectors](.
 | Failure cases | (1) The documentation is unclear or missing: Reeve says it cannot build this safely and offers to file a request (F-CN-17). (2) The audit fails: the connector is not used, the owner sees what failed in plain words. (3) The app changes its interface later: calls start failing, the connector is paused and re-audited. (4) The generated code tries to call another address than the app: blocked by the sandbox. |
 | Decision messages | "Reeve built a connector for this app. Use it?" Options: Use it (recommended only if the Auditor passed), Ask for changes, Not now, Explain first. Default if unanswered: unused. Undo: remove it, and every automation using it pauses. |
 | Processes served | BP-14.4 Build a missing connector, BP-11.3 Generate and test the code, BP-12.2 Ask the owner to approve |
-| Business rules | BR-028 (proposed) |
+| Business rules | BR-028 |
 | Sequence | SEQ-CN-10: A request starts the Builder, code is made and tested in the sandbox, the Auditor plants defects, the owner approves one version, and the first call is made. |
 | Today | Planned. The sandbox and the Auditor exist (see F-PL-03 and F-VF-01), but connector generation does not. |
 
@@ -170,7 +170,7 @@ The ranked connector catalogue and the worked website case are in [connectors](.
 | Failure cases | (1) The app gives no expiry date: Reeve checks by a small harmless read each day and says it is a guess. (2) The owner ignores the warning: automations that need the app pause with a clear label, never silently. (3) The reconnect fails twice: Reeve shows the app's own help page and offers a person to ask. (4) Many apps expire the same day: one message lists them, not many. |
 | Decision messages | "Your chat app needs a sign-in by Friday. Reconnect now?" Options: Reconnect now (recommended), Remind me Thursday, Pause its automations, Explain first. Default if unanswered: remind in the digest, then pause on the expiry day. Undo: reconnecting restores the paused automations. |
 | Processes served | BP-14.3 Keep connections healthy, BP-1.3 Keep watch during the day, BP-13.3 Handle failures |
-| Business rules | BR-022 (proposed) |
+| Business rules | BR-022 |
 | Sequence | SEQ-CN-11: A daily check finds an expiring link, warns the owner, the owner reconnects, and paused automations resume. |
 | Today | Planned. Active account counts are available (`connectionStatus` in `reeve-connectors/src/index.ts`), but no schedule, warning or screen exists. |
 
@@ -185,7 +185,7 @@ The ranked connector catalogue and the worked website case are in [connectors](.
 | Failure cases | (1) The sender cannot be verified: the event is held and the owner sees it in "Needs a look". (2) The same event arrives twice: counted once by its id. (3) A burst of events arrives (for example 500 orders in a minute): Reeve queues them and warns the owner about the delay. (4) No automation waits for it: it is kept in the inbox and the owner is asked whether to create one. |
 | Decision messages | "A new kind of message arrived. Create an automation for it?" Options: Yes, draft one (recommended), Keep in inbox, Ignore this sender, Explain first. Default if unanswered: keep in inbox. Undo: ignored senders can be restored. |
 | Processes served | BP-1.2 Handle what comes in, BP-13.1 Start a run, BP-3.1 Take and confirm orders |
-| Business rules | BR-011, BR-022 (proposed) |
+| Business rules | BR-011, BR-022 |
 | Sequence | SEQ-CN-12: An outside event arrives, is verified, deduplicated and recorded, and the waiting automation starts a run. |
 | Today | Partial. Payment events are verified in `reeve-payments`, and chat replies are read by the broker. A general gateway for forms and shop events is not built. |
 
@@ -245,7 +245,7 @@ The ranked connector catalogue and the worked website case are in [connectors](.
 | Failure cases | (1) A staff member asks for something outside their role: Reeve says it cannot, and tells the owner if the request is important. (2) The team tool is down: tasks go to the owner's chat app instead, with a note. (3) Two people finish the same task: Reeve notes the first and asks the owner. (4) Messages carry private customer data: Reeve replaces names with pseudonyms in anything shared in a wide channel. |
 | Decision messages | "Post today's task list to the team channel?" Options: Post (recommended), Edit, Send privately, Explain first. Default if unanswered: post at the usual time. Undo: delete the post if the tool allows. |
 | Processes served | BP-1.1 Start the day, BP-6.2 Schedule and track attendance, BP-6.1 Hire and welcome staff |
-| Business rules | BR-030 (proposed) |
+| Business rules | BR-030 |
 | Sequence | SEQ-CN-16: Reeve posts the task list, a staff member marks one done, Reeve updates the board and the owner sees the summary. |
 | Today | Planned. Staff roles are not built (F-CT-06); the broker sends only to Telegram and Gmail today. |
 
