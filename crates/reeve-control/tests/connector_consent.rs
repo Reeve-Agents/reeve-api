@@ -466,7 +466,21 @@ fn t_cn_923_auditor_rejects_wrong_channel_unapproved_recipient_and_unsupported_a
     assert!(matches!(report.held[0].1, Held::OutsideWorkflow(_)));
 
     // 2. Direct adapter enforcement: wrong channel, unsupported action, unapproved/opted-out recipient
+    let mut consent = FakePermissionStore::new();
+    grant_consent(
+        &mut consent,
+        &mut ledger,
+        &scanner(),
+        Some(NOW),
+        Role::Owner,
+        Some(PASSKEY),
+        &consent_request(WHATSAPP_CHANNEL),
+        CredentialRef::new("vault-ref:wa-1").unwrap(),
+        &["rent-reminders"],
+    )
+    .unwrap();
     let mut wa = whatsapp_adapter();
+    wa.sync_consent(&consent, "whatsapp.send_reminder");
     let good = Outgoing {
         idempotency_key: "idem_1",
         tenant_alias: "K01",
