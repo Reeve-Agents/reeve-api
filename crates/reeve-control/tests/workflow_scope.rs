@@ -1,0 +1,898 @@
+//! T-CT-014 (BR-031, KEP-17): a run does only what the approved workflow says.
+//!
+//! Every value is invented and every clock is a fixed fake. The workflows are rent reminders and
+//! invoice nudges, two examples; the same guard serves a bill, a subscription notice or a post.
+//! The connector is the in-memory mock: 0 sockets, 0 real sends. No model call.
+//!
+//! Each test name starts with `br_031` so the business-rule check can tie it to BR-031.
+
+use reeve_connectors::{approved_tools, pin_tools};
+use reeve_control::clarify::explain_label;
+use reeve_control::dispatch::{
+    dispatch_due, dispatch_due_in_scope, Connector, DispatchReport, Held, MockConnector, Outgoing,
+    SendFailure, MOCK_CHANNEL,
+};
+use reeve_control::global_pause::{pause, PasskeyRecord};
+use reeve_control::limits::{ActionClass, Level};
+use reeve_control::outbox::{
+    IdempotencyKey, ItemStatus, KeyParts, Origin, Outbox, StageRequest, UNDO_WINDOW_SECS,
+};
+use reeve_control::p2_defs::{check, Undo};
+use reeve_control::role::Role;
+use reeve_control::workflow_scope::{
+    stored_version_hash, ApprovedScope, LimitKind, ReceiptState, RunPlan, ScopeBook, ScopeError,
+    ScopeLimits, ScopeRefusal, Violation,
+};
+use reeve_receipts::{verify, Entry, Ledger, PiiScanner, Store, StoreError};
+use reeve_verify::plant::sample_recipe;
+use reeve_verify::validator::Facts;
+use reeve_verify::{
+    Attachments, Bundle, Draft, Frozen, Gate, Lang, SimulationSummary, TestEntry, TestSummary,
+};
+use reeve_workflow::copy::contains_jargon;
+use serde_json::json;
+use std::cell::Cell;
+use std::rc::Rc;
+
+const RUN: &str = "run-1";
+const TEXT: &str =
+    "Halo, sewa kamar K01 sebesar Rp1.250.000 jatuh tempo 2027-01-01. Dibuat dengan bantuan AI.";
+const VERSION: &str = "0000000000000000000000000000000000000000000000000000000000000001";
+const NOW: u64 = 1_795_000_000;
+const DUE: u64 = NOW + UNDO_WINDOW_SECS;
+const PASSKEY: PasskeyRecord<'static> = PasskeyRecord {
+    credential_id: "cred-fake-1",
+};
+const WF: &str = "rent-reminders";
+
+/// An in-memory store whose reads and writes can be switched off from outside.
+#[derive(Default)]
+struct FlagStore {
+    stored: Vec<Entry>,
+    fail_write: Rc<Cell<bool>>,
+    fail_read: Rc<Cell<bool>>,
+}
+
+impl Store for FlagStore {
+    fn entries(&self) -> Result<Vec<Entry>, StoreError> {
+        if self.fail_read.get() {
+            return Err(StoreError::Io("read refused (test)".into()));
+        }
+        Ok(self.stored.clone())
+    }
+    fn write(&mut self, entry: &Entry) -> Result<(), StoreError> {
+        if self.fail_write.get() {
+            return Err(StoreError::Io("write refused (test)".into()));
+        }
+        self.stored.push(entry.clone());
+        Ok(())
+    }
+}
+
+type TestLedger = Ledger<FlagStore>;
+
+struct Flags {
+    read: Rc<Cell<bool>>,
+    write: Rc<Cell<bool>>,
+}
+
+/// The mock, but it reports another channel name.
+struct OtherChannel(MockConnector);
+
+impl Connector for OtherChannel {
+    fn channel(&self) -> &str {
+        "chat-app"
+    }
+    fn send(&mut self, msg: &Outgoing<'_>) -> Result<(), SendFailure> {
+        self.0.send(msg)
+    }
+}
+
+fn scanner() -> PiiScanner {
+    PiiScanner::new(["Ani Contoh"])
+}
+
+fn checked_ledger() -> (TestLedger, Flags) {
+    let store = FlagStore::default();
+    let flags = Flags {
+        read: store.fail_read.clone(),
+        write: store.fail_write.clone(),
+    };
+    let mut l = Ledger::open(store).expect("empty ledger opens");
+    let facts = Facts {
+        prices: vec![1_250_000],
+        max_length: 300,
+        ..Facts::default()
+    };
+    Gate::new(&facts)
+        .check(&mut l, &scanner(), "2026-12-01T09:00:00.000Z", RUN, TEXT)
+        .expect("the sample draft passes");
+    (l, flags)
+}
+
+fn limits() -> ScopeLimits {
+    ScopeLimits {
+        max_messages: 2,
+        max_amount: 0,
+        max_level: Level::Do,
+    }
+}
+
+fn scope_with(workflow: &str, version: &str) -> ApprovedScope {
+    ApprovedScope::new(
+        workflow,
+        "rent reminders",
+        version,
+        &["outbound_message"],
+        &[MOCK_CHANNEL],
+        &["t-01", "t-02"],
+        limits(),
+    )
+}
+
+fn scope() -> ApprovedScope {
+    scope_with(WF, VERSION)
+}
+
+fn approve(book: &mut ScopeBook, l: &mut TestLedger, s: ApprovedScope) {
+    book.approve(l, &scanner(), Some(NOW), Role::Owner, Some(PASSKEY), s)
+        .expect("the owner approves");
+}
+
+fn approved_book(l: &mut TestLedger) -> ScopeBook {
+    let mut book = ScopeBook::new();
+    approve(&mut book, l, scope());
+    book
+}
+
+fn stage_with(
+    ob: &mut Outbox,
+    l: &mut TestLedger,
+    workflow: &str,
+    version: &str,
+    alias: &str,
+    class: ActionClass,
+    level: Level,
+) -> IdempotencyKey {
+    let req = StageRequest {
+        run_id: RUN,
+        parts: KeyParts {
+            workflow_id: workflow.into(),
+            version_hash: version.into(),
+            tenant_alias: alias.into(),
+            action_class: class,
+            due_slot: "2027-01".into(),
+        },
+        text: TEXT,
+        supplied_key: None,
+        origin: Origin::Auto(level),
+    };
+    ob.stage(l, &scanner(), Some(NOW), &req)
+        .expect("stages")
+        .key()
+        .clone()
+}
+
+fn stage(ob: &mut Outbox, l: &mut TestLedger, alias: &str) -> IdempotencyKey {
+    stage_with(
+        ob,
+        l,
+        WF,
+        VERSION,
+        alias,
+        ActionClass::OutboundMessage,
+        Level::Do,
+    )
+}
+
+fn sweep(
+    ob: &mut Outbox,
+    l: &mut TestLedger,
+    book: &mut ScopeBook,
+    c: &mut impl Connector,
+) -> DispatchReport {
+    dispatch_due_in_scope(ob, l, &scanner(), Some(DUE), c, book).expect("sweep runs")
+}
+
+fn refusal_of<'a>(report: &'a DispatchReport, key: &IdempotencyKey) -> &'a ScopeRefusal {
+    report
+        .held
+        .iter()
+        .find_map(|(k, why)| match why {
+            Held::OutsideWorkflow(r) if k == key => Some(r.as_ref()),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("not held outside the workflow: {:?}", report.held))
+}
+
+/// How many scope refusal receipts the ledger holds.
+fn refusal_receipts(l: &TestLedger) -> usize {
+    l.store()
+        .stored
+        .iter()
+        .filter(|e| {
+            let f = e.fields();
+            f.get("kind").and_then(|v| v.as_str()) == Some("operation")
+                && f.get("event").and_then(|v| v.as_str()) == Some("blocked")
+                && f.get("ref")
+                    .and_then(|v| v.as_str())
+                    .is_some_and(|r| r.starts_with("scope_"))
+        })
+        .count()
+}
+
+fn assert_cards_ok(refusal: &ScopeRefusal) {
+    let card = refusal.card.as_ref().expect("a decision card is raised");
+    for lang in [Lang::English, Lang::Indonesian] {
+        let t = card.for_lang(lang);
+        assert!(check(t).is_empty(), "{lang:?}: {:?}", check(t));
+        let recommended: Vec<_> = t.choices.iter().filter(|c| c.recommended).collect();
+        assert_eq!(recommended.len(), 1);
+        assert_ne!(recommended[0].label, explain_label(lang));
+        assert!(t.choices.iter().any(|c| c.label == explain_label(lang)));
+        assert!(contains_jargon(&t.question).is_none());
+        assert!(contains_jargon(&t.impact).is_none());
+        assert!(contains_jargon(&t.risk).is_none());
+        assert!(contains_jargon(&t.explain_first).is_none());
+        assert_eq!(t.undo, Undo::Minutes(60));
+        // No hash, name or contact on the card.
+        let all = format!("{t:?}");
+        for banned in ["t-99", "Ani Contoh", "example.test", VERSION] {
+            assert!(!all.contains(banned), "{banned} on the card");
+        }
+    }
+}
+
+// --- the approved workflow runs ---
+
+#[test]
+fn br_031_approved_workflow_runs_inside_its_scope() {
+    let (mut l, _) = checked_ledger();
+    let mut book = approved_book(&mut l);
+    let mut ob = Outbox::new();
+    let k1 = stage(&mut ob, &mut l, "t-01");
+    let k2 = stage(&mut ob, &mut l, "t-02");
+    let mut c = MockConnector::new();
+    let r = sweep(&mut ob, &mut l, &mut book, &mut c);
+    assert_eq!(r.dispatched.len(), 2, "{:?}", r.held);
+    assert!(r.held.is_empty());
+    assert_eq!(c.calls().len(), 2);
+    assert_eq!(ob.get(&k1).unwrap().status, ItemStatus::Sent);
+    assert_eq!(ob.get(&k2).unwrap().status, ItemStatus::Sent);
+    assert_eq!(refusal_receipts(&l), 0);
+}
+
+#[test]
+fn br_031_whole_run_inside_the_scope_passes_the_run_gate() {
+    let (mut l, _) = checked_ledger();
+    let mut book = approved_book(&mut l);
+    let plan = RunPlan {
+        workflow_id: WF.into(),
+        version_hash: VERSION.into(),
+        steps: vec!["outbound_message".into()],
+        channels: vec![MOCK_CHANNEL.into()],
+        recipients: vec!["t-01".into(), "t-02".into()],
+        messages: 2,
+        amount: 0,
+        level: Level::Do,
+    };
+    assert!(book.check_run(&mut l, &scanner(), NOW, &plan).is_ok());
+    assert_eq!(refusal_receipts(&l), 0);
+}
+
+// --- each kind of extra is refused with a receipt and a card ---
+
+#[test]
+fn br_031_extra_recipient_is_refused_with_receipt_and_card() {
+    let (mut l, _) = checked_ledger();
+    let mut book = approved_book(&mut l);
+    let mut ob = Outbox::new();
+    let ok = stage(&mut ob, &mut l, "t-01");
+    let extra = stage(&mut ob, &mut l, "t-99");
+    let mut c = MockConnector::new();
+    let r = sweep(&mut ob, &mut l, &mut book, &mut c);
+    assert_eq!(
+        c.calls().len(),
+        1,
+        "only the approved person gets a message"
+    );
+    assert_eq!(c.calls_for(extra.as_str()), 0);
+    assert_eq!(c.calls_for(ok.as_str()), 1);
+    let refusal = refusal_of(&r, &extra);
+    assert_eq!(
+        refusal.violations,
+        vec![Violation::ExtraRecipient("t-99".into())]
+    );
+    assert!(matches!(refusal.receipt, ReceiptState::Written));
+    assert_eq!(refusal_receipts(&l), 1);
+    assert_cards_ok(refusal);
+    assert_eq!(ob.get(&extra).unwrap().status, ItemStatus::Staged);
+}
+
+#[test]
+fn br_031_other_channel_is_refused_with_receipt_and_card() {
+    let (mut l, _) = checked_ledger();
+    let mut book = approved_book(&mut l);
+    let mut ob = Outbox::new();
+    let key = stage(&mut ob, &mut l, "t-01");
+    let mut c = OtherChannel(MockConnector::new());
+    let r = sweep(&mut ob, &mut l, &mut book, &mut c);
+    assert!(
+        c.0.calls().is_empty(),
+        "nothing goes out on another channel"
+    );
+    let refusal = refusal_of(&r, &key);
+    assert_eq!(
+        refusal.violations,
+        vec![Violation::OtherChannel("chat-app".into())]
+    );
+    assert_eq!(refusal_receipts(&l), 1);
+    assert_cards_ok(refusal);
+}
+
+#[test]
+fn br_031_extra_step_is_refused_with_receipt_and_card() {
+    let (mut l, _) = checked_ledger();
+    let mut book = approved_book(&mut l);
+    let mut ob = Outbox::new();
+    // The workflow was approved to send messages only. Any other kind of action is another step.
+    let key = stage_with(
+        &mut ob,
+        &mut l,
+        WF,
+        VERSION,
+        "t-01",
+        ActionClass::Other,
+        Level::Do,
+    );
+    let mut c = MockConnector::new();
+    let r = sweep(&mut ob, &mut l, &mut book, &mut c);
+    assert!(c.calls().is_empty());
+    let refusal = refusal_of(&r, &key);
+    assert_eq!(
+        refusal.violations,
+        vec![Violation::ExtraStep("other".into())]
+    );
+    assert_eq!(refusal_receipts(&l), 1);
+    assert_cards_ok(refusal);
+}
+
+#[test]
+fn br_031_raised_message_limit_is_refused_with_receipt_and_card() {
+    let (mut l, _) = checked_ledger();
+    let mut book = approved_book(&mut l);
+    let mut ob = Outbox::new();
+    // The scope allows 2 messages. A third one in the same sweep is a raised limit.
+    let k1 = stage(&mut ob, &mut l, "t-01");
+    let k2 = stage(&mut ob, &mut l, "t-02");
+    let mut wide = scope();
+    wide.recipients.insert("t-03".into());
+    // The third person is approved, so only the limit is in question.
+    approve(&mut book, &mut l, wide);
+    let k3 = stage(&mut ob, &mut l, "t-03");
+    let mut c = MockConnector::new();
+    let r = sweep(&mut ob, &mut l, &mut book, &mut c);
+    assert_eq!(c.calls().len(), 2);
+    let sent: Vec<_> = [&k1, &k2, &k3]
+        .into_iter()
+        .filter(|k| c.calls_for(k.as_str()) == 1)
+        .collect();
+    assert_eq!(sent.len(), 2);
+    let over = [&k1, &k2, &k3]
+        .into_iter()
+        .find(|k| c.calls_for(k.as_str()) == 0)
+        .expect("one message was held");
+    let refusal = refusal_of(&r, over);
+    assert_eq!(
+        refusal.violations,
+        vec![Violation::RaisedLimit(LimitKind::Messages)]
+    );
+    assert_eq!(refusal_receipts(&l), 1);
+    assert_cards_ok(refusal);
+}
+
+#[test]
+fn br_031_raised_level_is_refused_with_receipt_and_card() {
+    let (mut l, _) = checked_ledger();
+    let mut book = ScopeBook::new();
+    let mut approved = scope();
+    approved.limits.max_level = Level::DoAndReport;
+    approve(&mut book, &mut l, approved);
+    let mut ob = Outbox::new();
+    let key = stage(&mut ob, &mut l, "t-01"); // staged at Level::Do, one level higher
+    let mut c = MockConnector::new();
+    let r = sweep(&mut ob, &mut l, &mut book, &mut c);
+    assert!(c.calls().is_empty());
+    let refusal = refusal_of(&r, &key);
+    assert_eq!(
+        refusal.violations,
+        vec![Violation::RaisedLimit(LimitKind::Level)]
+    );
+    assert_cards_ok(refusal);
+}
+
+#[test]
+fn br_031_raised_amount_is_refused_at_the_run_gate() {
+    let (mut l, _) = checked_ledger();
+    let mut book = ScopeBook::new();
+    let mut approved = scope();
+    approved.steps.insert("money_change".into());
+    approved.limits.max_amount = 500_000;
+    approve(&mut book, &mut l, approved);
+    let mut plan = RunPlan {
+        workflow_id: WF.into(),
+        version_hash: VERSION.into(),
+        steps: vec!["outbound_message".into(), "money_change".into()],
+        channels: vec![MOCK_CHANNEL.into()],
+        recipients: vec!["t-01".into()],
+        messages: 1,
+        amount: 500_000,
+        level: Level::Do,
+    };
+    assert!(book.check_run(&mut l, &scanner(), NOW, &plan).is_ok());
+    plan.amount = 500_001;
+    let refusal = book
+        .check_run(&mut l, &scanner(), NOW, &plan)
+        .expect_err("one rupiah over is refused");
+    assert_eq!(
+        refusal.violations,
+        vec![Violation::RaisedLimit(LimitKind::Amount)]
+    );
+    assert_eq!(refusal_receipts(&l), 1);
+    assert_cards_ok(&refusal);
+}
+
+#[test]
+fn br_031_every_extra_at_once_is_one_refusal_listing_all() {
+    let (mut l, _) = checked_ledger();
+    let mut book = approved_book(&mut l);
+    let plan = RunPlan {
+        workflow_id: WF.into(),
+        version_hash: VERSION.into(),
+        steps: vec!["outbound_message".into(), "deletion".into()],
+        channels: vec![MOCK_CHANNEL.into(), "chat-app".into()],
+        recipients: vec!["t-01".into(), "t-99".into()],
+        messages: 3,
+        amount: 10,
+        level: Level::Do,
+    };
+    let refusal = book
+        .check_run(&mut l, &scanner(), NOW, &plan)
+        .expect_err("refused");
+    assert_eq!(refusal.violations.len(), 5);
+    assert_eq!(refusal_receipts(&l), 1, "one receipt for one refusal");
+    assert_cards_ok(&refusal);
+}
+
+// --- an edited workflow stays refused until it is approved again ---
+
+fn frozen_text(code: &str) -> String {
+    let bundle = Bundle {
+        recipe: serde_json::to_value(sample_recipe()).unwrap(),
+        code: code.into(),
+        tests: vec![TestEntry {
+            id: "t-a".into(),
+            rule: "Remind from 3 days late".into(),
+            input: json!({"days_late": 4, "paid": false}),
+            expect: json!({"sent": 1}),
+        }],
+        tools: pin_tools(&approved_tools()).unwrap(),
+    };
+    let mut draft = Draft::new(bundle);
+    let hash = draft.bundle_hash().unwrap();
+    draft.attach(Attachments::new(
+        &hash,
+        TestSummary {
+            total: 1,
+            passed: 1,
+            failed: 0,
+        },
+        SimulationSummary {
+            runs: 5,
+            passed: 5,
+            failed: 0,
+            note: "5 invented records, 0 messages sent".into(),
+        },
+        "2027-01-01T00:00:00.000Z",
+    ));
+    Frozen::freeze(&draft).unwrap().to_json()
+}
+
+#[test]
+fn br_031_edited_workflow_is_refused_until_it_is_approved_again() {
+    let (mut l, _) = checked_ledger();
+    let original = frozen_text("fn remind(items) { /* synthetic v1 */ }");
+    let edited = frozen_text("fn remind(items) { /* synthetic v2 */ }");
+    let v1 = stored_version_hash(&original).expect("v1 is readable");
+    let v2 = stored_version_hash(&edited).expect("v2 is readable");
+    assert_ne!(v1, v2);
+
+    let mut book = ScopeBook::new();
+    approve(&mut book, &mut l, scope_with(WF, &v1));
+    let mut ob = Outbox::new();
+    let mut c = MockConnector::new();
+
+    // The approved version runs.
+    let k1 = stage_with(
+        &mut ob,
+        &mut l,
+        WF,
+        &v1,
+        "t-01",
+        ActionClass::OutboundMessage,
+        Level::Do,
+    );
+    let r = sweep(&mut ob, &mut l, &mut book, &mut c);
+    assert_eq!(r.dispatched.len(), 1);
+    assert_eq!(c.calls_for(k1.as_str()), 1);
+
+    // The edited version is refused, with a receipt and a card.
+    let k2 = stage_with(
+        &mut ob,
+        &mut l,
+        WF,
+        &v2,
+        "t-02",
+        ActionClass::OutboundMessage,
+        Level::Do,
+    );
+    let r = sweep(&mut ob, &mut l, &mut book, &mut c);
+    assert_eq!(c.calls_for(k2.as_str()), 0);
+    let refusal = refusal_of(&r, &k2);
+    assert_eq!(refusal.violations, vec![Violation::EditedWorkflow]);
+    assert_eq!(refusal_receipts(&l), 1);
+    assert_cards_ok(refusal);
+
+    // Still refused on the next sweep, with no second receipt or card.
+    let r = sweep(&mut ob, &mut l, &mut book, &mut c);
+    let again = refusal_of(&r, &k2);
+    assert!(matches!(again.receipt, ReceiptState::AlreadyOpen));
+    assert!(again.card.is_none());
+    assert_eq!(refusal_receipts(&l), 1);
+    assert_eq!(c.calls_for(k2.as_str()), 0);
+
+    // The owner approves the new version: now it runs, and the old one no longer does.
+    approve(&mut book, &mut l, scope_with(WF, &v2));
+    let r = sweep(&mut ob, &mut l, &mut book, &mut c);
+    assert_eq!(r.dispatched.len(), 1, "{:?}", r.held);
+    assert_eq!(c.calls_for(k2.as_str()), 1);
+    let k3 = stage_with(
+        &mut ob,
+        &mut l,
+        WF,
+        &v1,
+        "t-02",
+        ActionClass::OutboundMessage,
+        Level::Do,
+    );
+    let r = sweep(&mut ob, &mut l, &mut book, &mut c);
+    assert_eq!(
+        refusal_of(&r, &k3).violations,
+        vec![Violation::EditedWorkflow]
+    );
+}
+
+#[test]
+fn br_031_stored_version_edited_after_freezing_has_no_hash() {
+    let original = frozen_text("fn remind(items) { /* synthetic v1 */ }");
+    let tampered = original.replace("synthetic v1", "synthetic v9");
+    assert_ne!(original, tampered);
+    assert!(stored_version_hash(&original).is_some());
+    assert!(stored_version_hash(&tampered).is_none());
+    assert!(stored_version_hash("not a version").is_none());
+}
+
+#[test]
+fn br_031_scope_edited_in_storage_is_not_trusted() {
+    let (mut l, _) = checked_ledger();
+    let mut book = approved_book(&mut l);
+    // Someone adds a recipient to the stored scope. The approval on record is for other bytes.
+    let mut widened = scope();
+    widened.recipients.insert("t-99".into());
+    book.load(widened);
+    let mut ob = Outbox::new();
+    let key = stage(&mut ob, &mut l, "t-99");
+    let mut c = MockConnector::new();
+    let r = sweep(&mut ob, &mut l, &mut book, &mut c);
+    assert!(c.calls().is_empty());
+    assert_eq!(
+        refusal_of(&r, &key).violations,
+        vec![Violation::NotApproved]
+    );
+    // Putting the approved scope back makes the approved people run again.
+    book.load(scope());
+    let ok = stage(&mut ob, &mut l, "t-01");
+    let r = sweep(&mut ob, &mut l, &mut book, &mut c);
+    assert_eq!(c.calls_for(ok.as_str()), 1, "{:?}", r.held);
+}
+
+// --- who may approve ---
+
+#[test]
+fn br_031_only_owner_or_manager_with_a_passkey_can_approve() {
+    let (mut l, _) = checked_ledger();
+    let mut book = ScopeBook::new();
+    let before = l.store().stored.len();
+    for role in [Role::Staff, Role::Viewer] {
+        let e = book
+            .approve(&mut l, &scanner(), Some(NOW), role, Some(PASSKEY), scope())
+            .expect_err("not allowed");
+        assert!(matches!(e, ScopeError::WrongRole));
+    }
+    let e = book
+        .approve(&mut l, &scanner(), Some(NOW), Role::Owner, None, scope())
+        .expect_err("no passkey");
+    assert!(matches!(e, ScopeError::NoPasskey));
+    let bad = PasskeyRecord {
+        credential_id: "has space",
+    };
+    let e = book
+        .approve(
+            &mut l,
+            &scanner(),
+            Some(NOW),
+            Role::Owner,
+            Some(bad),
+            scope(),
+        )
+        .expect_err("bad passkey id");
+    assert!(matches!(e, ScopeError::NoPasskey));
+    let e = book
+        .approve(
+            &mut l,
+            &scanner(),
+            None,
+            Role::Owner,
+            Some(PASSKEY),
+            scope(),
+        )
+        .expect_err("no clock");
+    assert!(matches!(e, ScopeError::ClockUnavailable));
+    let mut empty = scope();
+    empty.steps.clear();
+    let e = book
+        .approve(
+            &mut l,
+            &scanner(),
+            Some(NOW),
+            Role::Owner,
+            Some(PASSKEY),
+            empty,
+        )
+        .expect_err("no steps");
+    assert!(matches!(e, ScopeError::BadScope));
+    assert_eq!(l.store().stored.len(), before, "nothing was written");
+    assert!(book.scope_for(WF).is_none());
+    for e in [
+        ScopeError::WrongRole,
+        ScopeError::NoPasskey,
+        ScopeError::BadScope,
+    ] {
+        for lang in [Lang::English, Lang::Indonesian] {
+            assert!(!e.owner_message(lang).is_empty());
+        }
+    }
+    // A manager may approve.
+    book.approve(
+        &mut l,
+        &scanner(),
+        Some(NOW),
+        Role::Manager,
+        Some(PASSKEY),
+        scope(),
+    )
+    .expect("a manager approves");
+}
+
+#[test]
+fn br_031_the_label_is_display_only_and_not_part_of_the_approval() {
+    let mut a = scope();
+    let b = scope();
+    a.subject = "monthly rent notes".into();
+    assert_eq!(a.hash(), b.hash());
+    let mut c = scope();
+    c.recipients.insert("t-03".into());
+    assert_ne!(c.hash(), b.hash());
+    let mut d = scope();
+    d.limits.max_messages += 1;
+    assert_ne!(d.hash(), b.hash());
+    assert_eq!(b.hash(), scope().hash(), "same scope, same hash");
+}
+
+// --- no approval, unreadable ledger, pause ---
+
+#[test]
+fn br_031_a_workflow_with_no_approval_does_not_run() {
+    let (mut l, _) = checked_ledger();
+    let mut book = ScopeBook::new();
+    let mut ob = Outbox::new();
+    let key = stage(&mut ob, &mut l, "t-01");
+    let mut c = MockConnector::new();
+    let r = sweep(&mut ob, &mut l, &mut book, &mut c);
+    assert!(c.calls().is_empty());
+    assert_eq!(
+        refusal_of(&r, &key).violations,
+        vec![Violation::NotApproved]
+    );
+    assert_eq!(refusal_receipts(&l), 1);
+    assert_cards_ok(refusal_of(&r, &key));
+}
+
+#[test]
+fn br_031_unreadable_ledger_fails_closed() {
+    let (mut l, flags) = checked_ledger();
+    let mut book = approved_book(&mut l);
+    let mut ob = Outbox::new();
+    let key = stage(&mut ob, &mut l, "t-01");
+    flags.read.set(true);
+    let mut c = MockConnector::new();
+    let r = sweep(&mut ob, &mut l, &mut book, &mut c);
+    assert!(c.calls().is_empty());
+    assert!(r.dispatched.is_empty());
+    assert_eq!(r.held.len(), 1);
+    // The pause check reads the same ledger and fails closed first; either way nothing runs.
+    assert!(matches!(
+        r.held[0].1,
+        Held::PauseUnreadable | Held::OutsideWorkflow(_)
+    ));
+    let plan = RunPlan {
+        workflow_id: WF.into(),
+        version_hash: VERSION.into(),
+        steps: vec!["outbound_message".into()],
+        channels: vec![MOCK_CHANNEL.into()],
+        recipients: vec!["t-01".into()],
+        messages: 1,
+        amount: 0,
+        level: Level::Do,
+    };
+    let refusal = book
+        .check_run(&mut l, &scanner(), NOW, &plan)
+        .expect_err("fails closed");
+    assert!(refusal.violations.contains(&Violation::Unreadable));
+    assert_eq!(ob.get(&key).unwrap().status, ItemStatus::Staged);
+}
+
+#[test]
+fn br_031_an_unwritable_ledger_still_refuses_and_sends_nothing() {
+    let (mut l, flags) = checked_ledger();
+    let mut book = approved_book(&mut l);
+    let mut ob = Outbox::new();
+    let extra = stage(&mut ob, &mut l, "t-99");
+    flags.write.set(true);
+    let mut c = MockConnector::new();
+    let r = sweep(&mut ob, &mut l, &mut book, &mut c);
+    assert!(
+        c.calls().is_empty(),
+        "no receipt, no send, and no extra send either"
+    );
+    let refusal = refusal_of(&r, &extra);
+    assert!(matches!(refusal.receipt, ReceiptState::Failed(_)));
+    assert_eq!(refusal_receipts(&l), 0);
+    // After a failed write the ledger stays paused (it fails closed), so the receipt still
+    // cannot be written and nothing is sent. The run keeps being refused, never allowed.
+    flags.write.set(false);
+    let r = sweep(&mut ob, &mut l, &mut book, &mut c);
+    assert!(matches!(
+        refusal_of(&r, &extra).receipt,
+        ReceiptState::Failed(_)
+    ));
+    assert_eq!(refusal_receipts(&l), 0);
+    assert!(c.calls().is_empty());
+}
+
+#[test]
+fn br_031_global_pause_still_wins_over_the_scope_gate() {
+    let (mut l, _) = checked_ledger();
+    let mut book = approved_book(&mut l);
+    let mut ob = Outbox::new();
+    let key = stage(&mut ob, &mut l, "t-99");
+    pause(&mut l, &scanner(), Some(NOW + 100), Role::Owner).expect("paused");
+    let mut c = MockConnector::new();
+    let r = sweep(&mut ob, &mut l, &mut book, &mut c);
+    assert!(c.calls().is_empty());
+    assert!(r
+        .held
+        .iter()
+        .any(|(k, why)| k == &key && matches!(why, Held::Paused)));
+    assert_eq!(refusal_receipts(&l), 0, "the pause answered first");
+}
+
+// --- one problem, one receipt; others keep running; privacy ---
+
+#[test]
+fn br_031_repeat_sweeps_write_one_receipt_and_one_card() {
+    let (mut l, _) = checked_ledger();
+    let mut book = approved_book(&mut l);
+    let mut ob = Outbox::new();
+    let extra = stage(&mut ob, &mut l, "t-99");
+    let mut c = MockConnector::new();
+    let first = sweep(&mut ob, &mut l, &mut book, &mut c);
+    assert!(refusal_of(&first, &extra).card.is_some());
+    let count = l.store().stored.len();
+    for _ in 0..3 {
+        let r = sweep(&mut ob, &mut l, &mut book, &mut c);
+        assert!(refusal_of(&r, &extra).card.is_none());
+    }
+    assert_eq!(l.store().stored.len(), count);
+    assert_eq!(refusal_receipts(&l), 1);
+}
+
+#[test]
+fn br_031_one_refused_workflow_does_not_stop_another_approved_one() {
+    let (mut l, _) = checked_ledger();
+    let mut book = approved_book(&mut l);
+    approve(&mut book, &mut l, {
+        let mut s = scope_with("invoice-nudges", VERSION);
+        s.subject = "invoice nudges".into();
+        s
+    });
+    let mut ob = Outbox::new();
+    let bad = stage(&mut ob, &mut l, "t-99");
+    let good = stage_with(
+        &mut ob,
+        &mut l,
+        "invoice-nudges",
+        VERSION,
+        "t-02",
+        ActionClass::OutboundMessage,
+        Level::Do,
+    );
+    let mut c = MockConnector::new();
+    let r = sweep(&mut ob, &mut l, &mut book, &mut c);
+    assert_eq!(c.calls_for(bad.as_str()), 0);
+    assert_eq!(c.calls_for(good.as_str()), 1);
+    assert_eq!(r.dispatched.len(), 1);
+}
+
+#[test]
+fn br_031_receipts_hold_codes_and_no_names() {
+    let (mut l, _) = checked_ledger();
+    let mut book = approved_book(&mut l);
+    let mut ob = Outbox::new();
+    let _ = stage(&mut ob, &mut l, "t-99");
+    let mut c = MockConnector::new();
+    let _ = sweep(&mut ob, &mut l, &mut book, &mut c);
+    let entries = l.store().entries().expect("readable");
+    verify(&entries).expect("the ledger still verifies");
+    let all: String = entries
+        .iter()
+        .map(|e| format!("{:?}", e.fields()))
+        .collect();
+    assert!(!all.contains("t-99"), "no recipient alias in a receipt");
+    assert!(all.contains("scope_recipient"));
+}
+
+#[test]
+fn br_031_the_owner_message_is_plain_in_both_languages() {
+    let (mut l, _) = checked_ledger();
+    let mut book = approved_book(&mut l);
+    let plan = RunPlan {
+        workflow_id: WF.into(),
+        version_hash: VERSION.into(),
+        steps: vec!["outbound_message".into()],
+        channels: vec![MOCK_CHANNEL.into()],
+        recipients: vec!["t-99".into()],
+        messages: 1,
+        amount: 0,
+        level: Level::Do,
+    };
+    let refusal = book
+        .check_run(&mut l, &scanner(), NOW, &plan)
+        .expect_err("refused");
+    for lang in [Lang::English, Lang::Indonesian] {
+        let m = refusal.owner_message(lang);
+        assert!(contains_jargon(m).is_none());
+        assert!(m.contains("Nothing was sent") || m.contains("Tidak ada yang terkirim"));
+    }
+}
+
+#[test]
+fn br_031_the_unscoped_sweep_is_unchanged() {
+    // The plain sweep has no scope gate: kept so existing callers compile and behave as before.
+    let (mut l, _) = checked_ledger();
+    let mut ob = Outbox::new();
+    let _ = stage(&mut ob, &mut l, "t-99");
+    let mut c = MockConnector::new();
+    let r = dispatch_due(&mut ob, &mut l, &scanner(), Some(DUE), &mut c).expect("runs");
+    assert_eq!(r.dispatched.len(), 1);
+}
