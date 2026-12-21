@@ -32,7 +32,9 @@ pub mod connection_test;
 pub mod consent;
 pub mod consent_store;
 pub mod credential_boundary;
+pub mod fake_server;
 pub mod fallback;
+pub mod http_wire;
 pub mod mock_build;
 pub mod mock_notify;
 pub mod mock_registry;
@@ -40,6 +42,7 @@ pub mod open_standard;
 pub mod pinning;
 pub mod resolver;
 pub mod vault;
+pub mod whatsapp_wire;
 
 pub use connection_test::{
     test_connection, Connection, Held, Item, MayDo, MockApp, Probe, ProbeError,
