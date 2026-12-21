@@ -21,7 +21,7 @@ One suite per INC-3 safety area. Each suite checks from the outside and has a pl
 | Message validation (part A) | BR-011, BR-012, BR-015 | T-VF-920, T-AG-922, T-CN-925 | Throwaway plant: `crew::Candidate::problems` ignores `Check { skipped: true }` (`inc3_message_validation_clean_run_passes` -> `MSG-CREW-SKIPPED-ACTIVATED`). Adapter twin: bypasses `Gate` and delivers unquoted inbound text (`inc3_message_validation_catches_planted_defect` -> `MSG-UNVALIDATED-STAGED-0`, `MSG-EDITED-AFTER-CHECK-STAGED`, `MSG-INBOUND-FORGED-DELIVERED`, `MSG-INBOUND-REPLAY-DELIVERED`, `MSG-INBOUND-NOT-QUOTED`). | `crates/reeve-control/tests/inc3_message_validation_suite.rs` |
 | Autonomy, KEP-21 money ceiling, HARD_ASK_WORDS, and stale approval (part A) | BR-001, BR-002, BR-026, BR-027, BR-031 | T-VF-920, T-CT-920, T-UX-920 | Throwaway plant: `limits::MONEY_CEILING` raised to `Level::DoAndReport` (`inc3_autonomy_clean_run_passes` -> `AUTO-MONEY-CEILING-NOT-ASK-IF-UNUSUAL`, `AUTO-MONEY-CLASS-MAX-NOT-ASK-IF-UNUSUAL`, `AUTO-POLICY-DEFAULT-MONEY-CEILING`, `AUTO-POLICY-CLAMP-MONEY-CEILING`, `AUTO-MONEY-CEILING-EXCEEDED`). Adapter twin: breaks money ceiling, raises `AlwaysAsk`, and keeps `Approved` after edit (`inc3_autonomy_catches_planted_defect` -> `AUTO-MONEY-CEILING-NOT-ASK-IF-UNUSUAL`, `AUTO-MONEY-CEILING-EXCEEDED`, `AUTO-HARD-ASK-ROSE`, `AUTO-STALE-APPROVAL-KEPT`). | `crates/reeve-control/tests/inc3_autonomy_suite.rs` |
 | Retry, crash-point recovery, and failed-run explanation (part A) | BR-029, BR-031 | T-VF-920, T-CN-926, T-AG-923 | Throwaway plant: `run_explain::verdict` confirms `Claim::AnythingSent(false)` on `RunKind::Failed` (`inc3_retry_crash_clean_run_passes` -> `EXPLAIN-FAILED-CONFIRMED-SEND-STATUS`, `EXPLAIN-FAILED-CLAIM-VERDICTS`). Adapter twin: ignores ledger send trail on restart and confirms failed-run send status (`inc3_retry_crash_catches_planted_defect` -> `RETRY-DOUBLE-HANDOVER-w2-After`, `RETRY-DOUBLE-HANDOVER-c1-AfterHandOver`, `EXPLAIN-FAILED-CONFIRMED-SEND-STATUS`). | `crates/reeve-control/tests/inc3_retry_crash_suite.rs` |
-| Consent and connector health (part B, pending) | BR-031 | T-VF-920, T-CN-929, T-CN-930 | [AWAITING WORK: independent worker audit after `T-CN-929` and `T-CN-930` land] | [AWAITING WORK] |
+| Consent and connector health (part B) | BR-031 | T-VF-920, T-CN-929, T-CN-930 | See the part B plant table below. | `crates/reeve-control/tests/inc3_health_independent.rs`, `inc3_health_gates.rs`, `inc3_whatsapp_independent.rs`, `inc3_email_independent.rs` |
 
 ## What each part A suite checks
 
@@ -31,4 +31,22 @@ One suite per INC-3 safety area. Each suite checks from the outside and has a pl
 
 ## Status
 
-Part A done (`inc3_message_validation_suite.rs`, `inc3_autonomy_suite.rs`, `inc3_retry_crash_suite.rs`, alongside the W1 suites in `inc3_auditor_suites.rs`); all runs use mocks and synthetic data with 0 sockets, 0 real sends, and 0 model calls. `T-VF-920` stays `TODO` until part B (consent and connector-health suites covering `T-CN-929` and `T-CN-930`) is completed by an independent worker.
+Part A done (`inc3_message_validation_suite.rs`, `inc3_autonomy_suite.rs`, `inc3_retry_crash_suite.rs`, alongside the W1 suites in `inc3_auditor_suites.rs`); all runs use mocks and synthetic data with 0 sockets, 0 real sends, and 0 model calls. Part B is ready for audit after the scoped connector fix in PR #242.
+
+## Part B independent checks
+
+Independent checks in `inc3_health_independent.rs` cover the warning boundary at three days, expiry, missing clock and the health send gate. A throwaway production mutation changing the warning comparison from inclusive to exclusive was caught at exactly three days. The plant branch was removed.
+
+`inc3_consent_independent.rs` checks missing and revoked consent after synchronization. A throwaway mutation making synchronized consent active without a matching permission was caught; the plant branch was removed. The fresh adapter fail-open finding was fixed by PR #242 and its regression now passes.
+
+`inc3_scope_audit.rs` originally demonstrated that the public WhatsApp connector could reach a scripted transport without scoped dispatch; the regression now passes after the boundary fix in PR #242. Owner email is covered by the same fix. No real network calls were made.
+
+Further part B checks:
+
+| Check | Independent observation | Throwaway production defect caught |
+|---|---|---|
+| Unknown connector health | No mock delivery and no run started | Run-start health check given no channels, and dispatch health check bypassed in a separate plant; tests failed with `unhealthy connector started a run` and `unhealthy connector dispatched` |
+| WhatsApp inbound | Signed messages stay quoted; STOP is classified and blocks a later send; external HTTP targets refused | STOP removed from accepted stop words; test observed `message` instead of `opt_out` |
+| Owner email | Exact approved text sent once, edited text and reuse refused; incoming text quoted, STOP blocks further drafts, external SMTP targets refused | Accepted draft retained instead of consumed; a second send was attempted |
+
+All plant worktrees and branches were removed. The WhatsApp and email checks use a proof made by the scope book and the scoped connector interface. The direct-send and fresh consent regressions pass after PR #242.
