@@ -76,7 +76,7 @@ Every Reeve feature, declared once here. Detail (what the owner sees, rules, pro
 | F-CN-08 | Website building and hosting | Planned |
 | F-CN-09 | MCP bridge: any MCP server as a connector | Partial (`McpConnector` exists in reeve-connectors; pinning and review not built) |
 | F-CN-10 | Agent-built HTTP connector, audited before use | Planned |
-| F-CN-11 | Connector health: expiry warnings, reconnect in plain words | Planned |
+| F-CN-11 | Connector health: expiry warnings, reconnect in plain words | Partial |
 | F-CN-12 | Inbound events gateway: forms, webhooks and incoming messages start runs | Partial |
 | F-CN-13 | Files and storage (drive, cloud folders) | Partial |
 | F-CN-14 | Databases and no-code tables | Planned |
