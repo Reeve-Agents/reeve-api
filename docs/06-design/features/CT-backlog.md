@@ -19,6 +19,7 @@ Feature-level tasks for the CT area (numbers 001 to 099). Engine tasks for the s
 | T-CT-011 | F-CT-06 | Role matrix of 4 roles by 10 actions | Test: 40 cells each allow or refuse as written in the matrix; a refusal names the role that may do it | SEQ-CT-06 | Unassigned | TODO |
 | T-CT-012 | F-CT-07 | Held inbox with deadline default | Test with a fake clock: at the deadline a money item is declined and recorded; a read-only item takes its default | SEQ-CT-07 | Unassigned | TODO |
 | T-CT-013 | F-CT-07 | Held approval is refused after the item changes | Test: edit a held item and approve the old summary; the approval is refused | SEQ-CT-07 | Unassigned | TODO |
+| T-CT-014 | F-CT-01 | Workflow-scope guard: a run refuses any step, channel, recipient or limit outside the approved workflow and raises a decision card; a changed workflow needs a new approval (BR-031, KEP-17) | Test with fakes: an approved workflow runs; the same run with one extra recipient, one other channel, one extra step and a raised limit is refused each time with a receipt and a decision card (P2 shape); an edited workflow is refused until re-approved; `npm run check` passes | BR-031, BR-026, BR-022 | Unassigned | TODO |
 
 ## Already exists (no new task)
 

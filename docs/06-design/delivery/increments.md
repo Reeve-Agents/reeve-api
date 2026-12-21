@@ -168,7 +168,7 @@ A feature may have a limited first slice in its mapped increment; full support s
 | Shipping and delivery (F-CN-18) | INC-8 |
 | Pack format: nouns, statuses, card types, bounds (F-DP-01) | INC-3 |
 | Finance: bills, reminders, late fees, installments (F-DP-02) | INC-3 |
-| Marketing: content loop, draft only (F-DP-03) | INC-6 |
+| Marketing: content loop, draft, approve, then publish (F-DP-03) | INC-6 |
 | Customer service: answer prospects and customers (F-DP-04) | INC-4 |
 | Operations: stock, orders, suppliers (F-DP-05) | INC-4 |
 | Audit department: scheduled self-checks (F-DP-06) | INC-3 |

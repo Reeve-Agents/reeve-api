@@ -6,7 +6,7 @@ Checked against code: 2026-12-20 @ 26691d7 (department rules checked against ree
 
 Rules BR-001 to BR-021 were recorded on 2026-12-18 from code that already ran in the ContextCon demo. They were decided earlier, in the SOPs Hans wrote for the demo workspace; the exact dates are `[AWAITING DATA: decision dates from Hans]`. Running examples use the demo boarding house (30 rooms, rent Rp1,500,000).
 
-Rules BR-022 to BR-030 describe departments that already exist as code in reeve-core (marketing and people). They were written on 2026-12-20 from that code and its tests. They are proposals: each one waits for Hans before it counts as decided (`[AWAITING DECISION: ...]`). They do not add behavior; each line says only what the code and its tests already do. See "Gaps" at the end for departments that have no code yet.
+Rules BR-022 to BR-030 started on 2026-12-20 as a description of the departments that already exist as code in reeve-core (marketing and people). On 2026-12-21 Hans decided the product principle behind them (KEP-17): **dynamic in building, strict in running**. Reeve starts empty. The agent builds any workflow the user wants; marketing and people are only example cases, not the limit. After the user approves the workflow (and the exact draft where a draft exists), the automation really acts: it really publishes and really sends. It acts only as the approved workflow says (BR-031). Where a rule below says what the reeve-core code does today and that differs from the rule, the line says so and marks the missing part `[NOT BUILT: ...]`. See "Gaps" at the end for what is still missing.
 
 ## Autonomy and control
 
@@ -191,85 +191,88 @@ Rules BR-022 to BR-030 describe departments that already exist as code in reeve-
 - **Tests:** `[NOT BUILT: roadmap, no code yet; BR-009 covers the current test-mode limit]`
 - **Decided:** Hans, 2026-12-19; ADR-0005.
 
-## Departments (proposals, from reeve-core code)
+## Workflows and departments (KEP-17, from reeve-core code)
 
-These rules cover the departments that exist in reeve-core today: marketing (content) and people. Test names in reeve-core start with the same IDs; keep them in sync by hand, because this check cannot open another repository. Every department draft stays a draft until the owner approves the exact text.
+A department is one example of a workflow the user builds. These rules cover any workflow; the marketing and people departments that exist in reeve-core today are the first two cases. Test names in reeve-core start with the same IDs; keep them in sync by hand, because this check cannot open another repository. Every draft stays a draft until the owner approves the exact text. After that approval the approved workflow carries it out for real.
 
-### BR-022: A department works only inside a valid written contract, with a pause-all switch
-- **Rule:** A department needs a valid contract that names what it may do, what it is denied, its model limits, its cost gate and its approval gate. A missing or invalid contract means it does not run. A pause-all switch stops the department at once.
-- **Example:** The marketing contract allows `draft_only` and denies sending. After pause-all, the next run does nothing.
+### BR-022: A workflow runs only inside a valid written contract, with a pause-all switch
+- **Rule:** A workflow (a department is one kind) needs a valid contract that names what it may do, what it is denied, its model limits, its cost gate and its approval gate. A missing or invalid contract means it does not run. A pause-all switch stops it at once.
+- **Example:** The marketing example contract names the channel the owner approved and denies every other channel. After pause-all, the next run does nothing. (Today the reeve-core marketing contract allows `draft_only` and denies sending; the approved-channel part is the KEP-17 target, see BR-024.)
 - **Exception:** none.
 - **Code:** `src/departments/contract.ts`, `src/departments/marketing/contract.ts`, `src/departments/people/contract.ts` (reeve-core)
 - **Tests:** `[OTHER REPO: reeve-core, test/department-contract.test.ts, test/marketing-loop.test.ts (pause-all switch)]`
-- **Decided:** [AWAITING DECISION: Hans approves this rule, proposed 2026-12-20]
-
-### BR-023: Model spending is checked before the call, in rupiah
-- **Rule:** Before a paid model call the cost gate decides. A call with an unknown price is refused. A call that would pass the cap is refused. A call over the call limit is refused. A paused department is refused. Every allowed call is recorded with owner, department, task, provider and model. With a cap of Rp0 a model call is always refused.
-- **Example:** Both departments ship with Rp0 caps (matches BR-020), so no model call runs.
+- **Decided:** 2026-12-21, Hans.
+### BR-023: Model spending is checked before the call, in rupiah, for any provider
+- **Rule:** Before a paid model call the cost gate decides. A call with an unknown price is refused. A call that would pass the cap is refused. A call over the call limit is refused. A paused workflow is refused. Every allowed call is recorded with owner, workflow, task, provider and model. With a cap of Rp0 a model call is always refused. The gate works the same for every model provider and routes each call to the cheapest model that passes the checks for that task; cheaper providers, including cheap Chinese models, are allowed. The monthly AI model budget cap is Rp100,000 per month for the whole workspace for now. At 80% of the cap the owner gets a warning. At 100% paid calls are held and the owner gets a decision card.
+- **Example:** A workspace has spent Rp80,000 of Rp100,000 this month: the owner sees a warning and calls still run. At Rp100,000 the next paid call is held and the owner decides on a card. (Today both reeve-core departments ship with Rp0 caps, matching BR-020, so no model call runs. BR-020 stays the rule for new paid services; this cap is for model calls inside a running workspace.)
 - **Exception:** none.
 - **Code:** `src/departments/cost-gate.ts` (reeve-core)
-- **Tests:** `[OTHER REPO: reeve-core, test/marketing-loop.test.ts (cost gate), test/people-actions.test.ts (refuses pay and cost before grant)]`
-- **Decided:** [AWAITING DECISION: Hans approves this rule, proposed 2026-12-20]
-
-### BR-024: Marketing content is a draft only; it is never published by the department
-- **Rule:** The marketing department plans content from sales data. Each number in the plan carries its source. Missing data stays `[AWAITING DATA: ...]`, never a guess. The publish step is a log-only stub (`logged_not_published`); nothing leaves the building.
-- **Example:** A plan without a stated sales figure shows `[AWAITING DATA: ...]` in that place, and the "publish" action only writes a log entry.
+- **Tests:** `[OTHER REPO: reeve-core, test/marketing-loop.test.ts (cost gate), test/people-actions.test.ts (refuses pay and cost before grant)]` `[NOT BUILT: the 80% warning, the 100% hold with a decision card, and cheapest-model routing; the gate today only refuses over the cap]`
+- **Decided:** 2026-12-21, Hans (monthly cap Rp100,000, workspace-wide for now; warning at 80%; hard stop at 100%).
+### BR-024: Marketing content is drafted, approved as exact text, then really published through the approved workflow
+- **Rule:** The marketing workflow plans content from sales data. Each number in the plan carries its source. Missing data stays `[AWAITING DATA: ...]`, never a guess. The owner approves the exact draft. After that the automation really publishes it through the channel named in the approved workflow, once. It publishes nothing that is not the approved draft, and nowhere that is not the approved channel (BR-031).
+- **Example:** A plan without a stated sales figure shows `[AWAITING DATA: ...]` in that place. The owner approves the exact post, and the workflow publishes that post to the approved channel. Current state of code: the publish step is a log-only stub (`logged_not_published`), so nothing leaves the building yet. That stub is the current code, not the rule.
 - **Exception:** none.
 - **Code:** `src/departments/marketing/plan.ts`, `src/departments/marketing/loop.ts` (reeve-core)
-- **Tests:** `[OTHER REPO: reeve-core, test/marketing-plan.test.ts, test/marketing-loop.test.ts (loop end to end, log-only publish stub)]`
-- **Decided:** [AWAITING DECISION: Hans approves this rule, proposed 2026-12-20]
-
-### BR-025: Marketing drafts are checked by plain code, never by a model
-- **Rule:** A draft goes through a deterministic checker. 18 planted defects are in the test set and none may survive. A draft that fails is retried once, then held and never sent for approval.
-- **Example:** A draft with an invented discount is held, not approved.
-- **Exception:** none.
+- **Tests:** `[OTHER REPO: reeve-core, test/marketing-plan.test.ts, test/marketing-loop.test.ts (loop end to end, log-only publish stub)]` `[NOT BUILT: real publishing through a connector; tracked as T-DP-027]`
+- **Decided:** 2026-12-21, Hans (KEP-17). The earlier rule "never published by the department" is withdrawn.
+### BR-025: Draft checks are chosen per context: plain code for exact things, an AI model for judgment
+- **Rule:** Every draft is checked before the owner sees it. Plain code (a deterministic checker) checks the exact things: numbers, banned words, format and length. An AI model checks judgment things: tone, claims and fit. The workflow the user approved declares which check type is used for each point. Where an exact check is possible, plain code stays in charge. A model check never replaces a code check for an exact thing. A draft that fails is retried once, then held and never sent for approval. In the reeve-core test set 18 planted defects exist for the code checker and none may survive.
+- **Example:** A draft with an invented discount is held by the code check, not approved. A draft with an off-brand tone is held by the model check the workflow declared for tone.
+- **Exception:** none. A model check in a test is always mocked.
 - **Code:** `src/departments/marketing/check.ts`, `src/departments/marketing/planted.ts`, `src/departments/marketing/loop.ts` (reeve-core)
-- **Tests:** `[OTHER REPO: reeve-core, test/marketing-check.test.ts, test/marketing-loop.test.ts (check, retry and hold)]`
-- **Decided:** [AWAITING DECISION: Hans approves this rule, proposed 2026-12-20]
-
+- **Tests:** `[OTHER REPO: reeve-core, test/marketing-check.test.ts, test/marketing-loop.test.ts (check, retry and hold)]` `[NOT BUILT: the model check and the per-workflow declaration of check types; today only the plain-code checker exists]`
+- **Decided:** 2026-12-21, Hans (KEP-17).
 ### BR-026: Owner approval is tied to one exact text and one contract
 - **Rule:** An approval is bound to the hash of one exact draft and the hash of one contract. Editing the text voids the approval. A draft that failed its check cannot be approved.
 - **Example:** The owner approves a post, then one word changes: the approval no longer applies and a new one is needed.
 - **Exception:** none.
 - **Code:** `src/departments/marketing/loop.ts` (`requestApproval`, `verifyApproval`) (reeve-core)
 - **Tests:** `[OTHER REPO: reeve-core, test/marketing-loop.test.ts (approval is bound)]`
-- **Decided:** [AWAITING DECISION: Hans approves this rule, proposed 2026-12-20]
-
+- **Decided:** 2026-12-21, Hans.
 ### BR-027: An approved action runs only as approved, and only once
 - **Rule:** An approval is bound to the contract, the tool, the arguments, an idempotency key and an expiry (default 15 minutes, at most 24 hours). Replay, a second click, an expired approval and an uncertain earlier outcome are refused. An irreversible tool is refused until a real passkey approval exists; today the approval method is the stub `demo-stub-no-passkey`. 22 planted approval defects must all be caught.
 - **Example:** The same pay action approved once cannot be run twice, and a pay action is refused because no passkey exists yet.
 - **Exception:** none. Real passkey approval is not built.
 - **Code:** `src/departments/action-approval.ts`, `src/departments/guard-audit.ts` (reeve-core)
 - **Tests:** `[OTHER REPO: reeve-core, test/action-approval.test.ts, test/guard-audit.test.ts (planted approval defects), test/marketing-loop.test.ts (idempotency, action guards in the loop), test/people-actions.test.ts]`
-- **Decided:** [AWAITING DECISION: Hans approves this rule, proposed 2026-12-20]
-
+- **Decided:** 2026-12-21, Hans.
 ### BR-028: Tools are pinned: any change to a tool is refused
 - **Rule:** Each tool is pinned by description, input schema, mode and scope. A change to any of them, a missing tool or a duplicate tool is refused with a `refused_tool_drift` receipt. 20 planted pin defects must all be caught.
 - **Example:** A tool whose description is edited after pinning is refused, and a receipt records the refusal.
 - **Exception:** none.
 - **Code:** `src/departments/pinning.ts`, `src/departments/guard-audit.ts` (reeve-core)
 - **Tests:** `[OTHER REPO: reeve-core, test/tool-pinning.test.ts, test/guard-audit.test.ts (planted pin defects), test/marketing-loop.test.ts (action guards in the loop)]`
-- **Decided:** [AWAITING DECISION: Hans approves this rule, proposed 2026-12-20]
-
-### BR-029: Every department outcome leaves a hash-chained receipt that can be checked offline
+- **Decided:** 2026-12-21, Hans (KEP-17).
+### BR-029: Every workflow outcome leaves a hash-chained receipt that can be checked offline
 - **Rule:** Each outcome (done, held, refused) is written as a receipt in a hash chain. The receipt export holds hashes only, no private text. An offline verifier checks the chain and reports one of 29 reason codes; 56 planted defects must all be caught. The verifier proves internal consistency only. It does not prove business facts, that a real person approved, or that the chain is the latest one.
 - **Example:** A receipt file with one changed line fails verification with a named reason code.
 - **Exception:** none.
 - **Code:** `src/departments/receipt-verifier.ts`, `src/departments/marketing/receipts.ts`, `src/departments/receipt-export.ts` (reeve-core)
 - **Tests:** `[OTHER REPO: reeve-core, test/receipt-verifier.test.ts, test/receipt-verifier-cli.test.ts, test/receipt-verifier-page.test.ts, test/marketing-loop.test.ts (receipt chain), test/people-receipt-export.test.ts]`
-- **Decided:** [AWAITING DECISION: Hans approves this rule, proposed 2026-12-20]
-
-### BR-030: The people department drafts schedules and pay only; the owner approves
-- **Rule:** The people department drafts shift schedules and pay drafts. A checker tests daily hours, rest gaps, rolling hours and pay (regular, overtime, total, minimum met) before any approval. A failing draft is held with one receipt (`held_check_failed`) and is never granted. The pay action is refused (no passkey). It never publishes a schedule, sends a payslip or makes a payment. 21 planted audits must be caught. Legal review of the pay rules is pending. Only a synthetic cafe fixture is used; no real staff data.
-- **Example:** A schedule with an 11-hour shift is held, not shown to the owner as approvable.
+- **Decided:** 2026-12-21, Hans.
+### BR-030: After the owner approves, the agent itself sends: schedules, pay slips, or whatever the approved workflow does
+- **Rule:** A workflow that sends something (shift schedules, pay slips, reminders, invoices or any other message) drafts it, checks it, and asks the owner to approve the exact draft. After that approval the agent itself sends it, once, to the recipients and through the channel the approved workflow names (BR-031). The people workflow is one case of any workflow the user builds. In that case a checker tests daily hours, rest gaps, rolling hours and pay (regular, overtime, total, minimum met) before any approval. A failing draft is held with one receipt (`held_check_failed`) and is never granted. Real money movement stays refused until a real passkey approval exists (BR-027). The write-ahead rule holds: the proof is written before any send (D-09). Legal review of the pay rules is pending. Only a synthetic cafe fixture is used; no real staff data.
+- **Example:** A schedule with an 11-hour shift is held, not shown to the owner as approvable. A schedule that passes is approved by the owner, then the workflow sends it to the staff list it names. Current state of code: the people department only drafts; the send step does not exist, and the pay action is refused (no passkey). That is the current code, not the rule.
 - **Exception:** none.
 - **Code:** `src/departments/people/` (reeve-core)
-- **Tests:** `[OTHER REPO: reeve-core, test/people-actions.test.ts, test/people-audit.test.ts, test/people-draft.test.ts, test/people-receipt-export.test.ts]`
-- **Decided:** [AWAITING DECISION: Hans approves this rule, proposed 2026-12-20]
+- **Tests:** `[OTHER REPO: reeve-core, test/people-actions.test.ts, test/people-audit.test.ts, test/people-draft.test.ts, test/people-receipt-export.test.ts]` `[NOT BUILT: real sending after approval; tracked as T-DP-028]`
+- **Decided:** 2026-12-21, Hans (KEP-17).
+### BR-031: Automation executes only the approved workflow
+- **Rule:** A running automation does exactly what the approved workflow says and nothing more. Any step, channel, recipient or limit outside the approved workflow is refused and becomes a decision card for the owner. Changing a workflow needs a new approval; the old approval does not carry over. Flexibility lives in building the workflow. Execution is bound to the approved workflow, so the automation is never free-running.
+- **Example:** An approved reminder workflow sends a text to the tenants in its list through one channel. A step that would email a new recipient, or send through another channel, is refused, and the owner sees a card asking whether to change the workflow.
+- **Exception:** none.
+- **Code:** not implemented. The nearest existing guards are the contract (BR-022), the approval binding (BR-026, BR-027) and tool pinning (BR-028).
+- **Tests:** `[NOT BUILT: the workflow-scope guard that refuses steps, channels, recipients and limits outside the approved workflow; tracked as T-CT-014]`
+- **Decided:** 2026-12-21, Hans (KEP-17).
 
 ## Gaps
 
 - **Finance department:** no department code exists. Finance-like behavior lives only in BR-005 to BR-008 (billing, fees, deposits) inside the property product. A finance department rule waits for code. `[AWAITING DECISION: Hans decides whether finance becomes a department]`
 - **Customer service department:** no department code exists. The only related code is the prospect reply drafting covered by BR-013 (tests are listed under BR-013). No separate rule is added.
 - **Test names in reeve-core** are not read by this check. They are verified by hand when these rules change.
-- **Real passkey approval, real publishing and real payment** are not built (BR-027, BR-024, BR-030).
+- **Real publishing and real sending are now required (KEP-17), not only "not built".** Marketing must really publish the approved draft (BR-024, T-DP-027) and the people case must really send after approval (BR-030, T-DP-028). Today the publish step is a log-only stub and the people department only drafts.
+- **The workflow-scope guard is required and not built** (BR-031, T-CT-014).
+- **The model check, the cheapest-model routing and the 80% and 100% budget steps are not built** (BR-025, BR-023).
+- **Real passkey approval and real payment** are not built (BR-027, BR-030).
+- **Dynamic workflow building** (the agent builds a workflow from the user's wishes, beyond the marketing and people examples) is covered by the workflow features in the WF feature group of the design pack, not by a rule here.

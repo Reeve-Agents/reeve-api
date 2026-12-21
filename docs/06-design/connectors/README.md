@@ -91,7 +91,7 @@ Counts are workflows (of 2061) that use at least one node of the app. Auth value
 | 45 | Google Analytics | F-CN-08 | 9 | See how many people visit the website and where they come from | OAuth | low: read only | None | free |
 | 46 | Webflow | F-CN-08 | 9 | Build and publish a visual website | OAuth | high: public changes | Publish, delete | free tier plus paid |
 | 47 | Trello | F-CN-16 | 9 | Boards of cards for simple task tracking | API key | low: internal tasks | None | free tier plus paid |
-| 48 | MCP client (any MCP server) | F-CN-09 | 8 | Use any tool server that speaks the open tool standard | depends on the server | high: unknown actions until pinned | Every new server and every new tool (pinned by BR-028, proposed) | depends on the server |
+| 48 | MCP client (any MCP server) | F-CN-09 | 8 | Use any tool server that speaks the open tool standard | depends on the server | high: unknown actions until pinned | Every new server and every new tool (pinned by BR-028) | depends on the server |
 | 49 | monday.com | F-CN-16 | 8 | Boards for projects | API key | low: internal tasks | None | owner's own subscription |
 | 50 | lemlist | F-CN-15 | 8 | Cold email sequences | API key | high: bulk outreach risks spam rules | Every sequence start | owner's own subscription |
 | 51 | Mailchimp | F-CN-15 | 8 | Newsletters to subscribers | OAuth | high: bulk email | Every campaign send | free tier plus paid |
@@ -163,7 +163,7 @@ Rules that stay true for every Indonesian row: payments in test mode only, no cr
 | Existing piece | What it does | Where |
 |---|---|---|
 | Composio toolkits | Reaches about 1,600 apps through one account. The catalogue marks the featured ones (Gmail, Google Sheets, Google Drive, Google Docs, Google Calendar, Telegram, WhatsApp, Notion, ClickUp, Slack, Shopify, Airtable and others). | `reeve-connectors`, [repo connectors](../../03-modules/repo-connectors.md) |
-| MCP servers | Any server listed in `REEVE_MCP_SERVERS` becomes a connector. Each tool is pinned (BR-028, proposed). | `reeve-connectors` |
+| MCP servers | Any server listed in `REEVE_MCP_SERVERS` becomes a connector. Each tool is pinned (BR-028). | `reeve-connectors` |
 | CSV and app records | Reads a spreadsheet export or the owner's records without any outside account. | `reeve-connectors` |
 | Log-only fallback | With no keys set, every tool only writes a log line. Check the receipt `connector` field before believing a send happened. | `reeve-connectors` |
 | Payment rails | `stripe`, `xendit` and `mock`, all in test mode. | `reeve-payments` |
@@ -177,7 +177,7 @@ Every connector question to the owner follows P2 (see [principles](../principles
 | Moment | Question | Buttons (recommended first) | Impact, risk, cost, default, undo |
 |---|---|---|---|
 | First chat app | "Connect your WhatsApp so Reeve can answer customers?" | Connect WhatsApp (recommended: customers already write there), Not now, Explain first | Impact: customer messages arrive in Reeve. Risk: Reeve can only send messages after you approve each type. Cost: [AWAITING DATA: price per conversation]. Default: stays off. Undo: disconnect any time. |
-| Email sending | "Allow Reeve to send emails for you?" | Allow drafts only (recommended: you approve each send), Allow sends after my approval, Not now, Explain first | Impact: replies and receipts go out in your name. Risk: a wrong email cannot be recalled after the undo window. Cost: free. Default: drafts only. Undo: 10 minutes after each send [AWAITING DECISION: undo window length]. |
+| Email sending | "Allow Reeve to send emails for you?" | Allow drafts first (recommended: you approve each send, then Reeve sends it for you), Allow sends after my approval, Not now, Explain first | Impact: replies and receipts go out in your name. Risk: a wrong email cannot be recalled after the undo window. Cost: free. Default: drafts only. Undo: 10 minutes after each send [AWAITING DECISION: undo window length]. |
 | Payment | "Allow this payment of Rp0 in test mode?" | Allow this payment (recommended: it is a test), Decline, Explain first | Impact: one test charge, no real money. Risk: none in test mode. Cost: Rp0. Default: declined after 24 hours. Undo: refund shown in the receipt. |
 | Expired sign-in | "Google asked you to sign in again. Reconnect now?" | Reconnect Google (recommended: your reports stop until you do), Pause those tasks, Explain first | Impact: sheets and mail tasks are paused. Risk: none. Cost: free. Default: tasks stay paused. Undo: not needed. |
 

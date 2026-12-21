@@ -22,6 +22,16 @@ Reeve is a bigger, friendlier workflow automation platform in which AI agents bu
 - **The owner never has to be technical.** The default view of a workflow is a short recipe ("When a new order arrives, Reeve checks stock, drafts the invoice, and asks you before sending"). The node canvas exists for those who want it, never as the only way.
 - **Trust is built in.** Maker-checker, planted-defect tests, the autonomy ladder, undo windows and the receipt ledger stay. They are what makes this different from a chatbot that clicks buttons.
 
+## Principle: dynamic in building, strict in running (KEP-17, 2026-12-21)
+
+Hans calls this decision crucial.
+
+- **Reeve starts empty.** The agent builds any workflow the user wants, from the user's own wishes. The marketing and people departments are example cases, not the limit.
+- **After approval, the automation really acts.** Once the user approves the workflow (and the exact draft where a draft exists), it really publishes and really sends.
+- **It acts only as the approved workflow says.** It is never free-running automation, because unattended free automation can go wrong. Steps, channels, recipients and limits outside the approved workflow are refused and become a decision card (BR-031).
+- **Flexibility lives in building the workflow. Execution is bound to the approved workflow.**
+- **Safety limits stay:** the first 20 runs (reminders) or 50 (money) need approval, held actions are declined after 24 hours, the proof is written before any send (D-09), and the owner or a manager can pause everything.
+
 ## Foundation choices (to be settled in ADR-0006)
 
 | Layer | Direction | Candidates to compare |

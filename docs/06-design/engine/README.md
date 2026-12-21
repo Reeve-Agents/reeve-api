@@ -41,7 +41,7 @@ The reference system is TypeScript with a Python runtime (see [system overview](
 | Run | One sandbox job per run, queue of one on the Free plan (`apps/api/src/server.ts:30`); live ticks in the API process (`packages/crew/src/livetick.ts:148`) | Durable runs that resume after a crash, many at once, owned by the runtime |
 | Schedule | A tick loop in the API with a pause after 3 failures (`apps/api/src/scheduler.ts:78`) | Per-workflow triggers, job queue, per-workflow pause |
 | Agents | Builder, Auditor, Crew (Operator, Worker, Validator, Ask) exist as modules; no separate Orchestrator | Orchestrator, Builder, Auditor, department agents, Runtime as separate identities with a call matrix (agent-chain.md) |
-| Departments | Contract, cost gate, pinning, approval guard, marketing loop, people drafts in `reeve-core/src/departments/` (proposals BR-022 to BR-030, awaiting Hans) | Finance, customer service, operations departments; approvals through real passkeys |
+| Departments | Contract, cost gate, pinning, approval guard, marketing loop, people drafts in `reeve-core/src/departments/` (rules BR-022 to BR-030, decided 2026-12-21; the log-only publish and the missing send step are tracked as T-DP-027 and T-DP-028) | Finance, customer service, operations departments; approvals through real passkeys |
 
 ## Rules every file here follows
 

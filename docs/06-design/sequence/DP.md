@@ -8,7 +8,7 @@ One diagram per feature in the DP area. Participants are shared across the pack:
 |---|---|---|
 | SEQ-DP-01 | F-DP-01 Pack format: nouns, statuses, card types, bounds | Owner picks a business type, the Builder loads the pack, the Auditor checks bounds and the owner sees the day view |
 | SEQ-DP-02 | F-DP-02 Finance: bills, reminders, late fees, installments | Owner approves a reminder, the Validator checks it, the outbox delays it, the customer pays in test mode |
-| SEQ-DP-03 | F-DP-03 Marketing: content loop, draft only | Plan, draft, plain-code check, owner approval of exact text, one publish, measurement |
+| SEQ-DP-03 | F-DP-03 Marketing: content loop, draft, approve, then publish | Plan, draft, check (plain code for exact things, AI model for judgment), owner approval of exact text, one publish through the approved channel, measurement |
 | SEQ-DP-04 | F-DP-04 Customer service: answer prospects and customers | Message in, Validator, allowed topic answered, off-topic handed to the owner |
 | SEQ-DP-05 | F-DP-05 Operations: stock, orders, suppliers | Stock alert, order draft, owner approval above limit, supplier confirmation, receipt |
 | SEQ-DP-06 | F-DP-06 Audit department: scheduled self-checks | Schedule, replay and planted defects, ledger chain check, report, pause on failure |
@@ -18,7 +18,7 @@ One diagram per feature in the DP area. Participants are shared across the pack:
 | SEQ-DP-10 | F-DP-10 Compliance and records: licences, contracts, deadlines | Deadline detected, reminder, draft paperwork, owner review, receipt |
 | SEQ-DP-11 | F-DP-11 Web presence: website and listings kept current | Facts change, page draft, Auditor checks, owner approval of exact version, publish, rollback |
 | SEQ-DP-12 | F-DP-12 Strategy and reports: goals, weekly review, what to automate next | Weekly facts, report, suggestion, owner decision, build request |
-| SEQ-DP-13 | F-DP-13 Pack builder: the owner or an agent defines a new department | Describe, draft pack and contract, audit, approve, start in draft-only mode |
+| SEQ-DP-13 | F-DP-13 Pack builder: the owner or an agent defines a new department | Describe, draft pack and contract, audit, approve, start in draft-first mode |
 
 ## SEQ-DP-01 Pack chosen and applied
 
@@ -89,7 +89,7 @@ sequenceDiagram
   Runtime->>Ledger: Receipt: payment matched
 ```
 
-## SEQ-DP-03 Content loop, draft only
+## SEQ-DP-03 Content loop, draft, approve, then publish
 
 Serves F-DP-03.
 
@@ -461,7 +461,7 @@ sequenceDiagram
     Auditor-->>Orch: Pass
     Orch->>App: Decision message: Start this new department?
     App->>Owner: Plain summary, Explain first
-    Owner->>App: Start in draft-only mode
+    Owner->>App: Start in draft-first mode
     App->>API: Approve exact version
     API->>Ledger: Receipt: department created
   else Unsafe contract

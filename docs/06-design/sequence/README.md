@@ -50,7 +50,7 @@ Each file starts with an index table. The first cell of each row declares one `S
 | Participant | Reason |
 |---|---|
 | Crew members (Operator, Worker, Validator, Ask) | Used in SEQ-AG-04 and the verify and control sequences; they are the F-AG-04 agents and are not the same as Builder or Auditor |
-| Department agent | Used in SEQ-AG-05; works only inside an approved contract (BR-022, proposed) |
+| Department agent | Used in SEQ-AG-05; works only inside an approved contract (BR-022) |
 | Outbox (Runtime) | A label for the Runtime part that holds staged actions during the undo window |
 
 ## Cross-area sequences
