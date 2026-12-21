@@ -8,14 +8,14 @@ Generated on 2026-12-21 by `npm run design:coverage`. This file is generated: do
 
 | Kind | Declared | With a task | Without a task | Coverage | Tasks naming them | Of those DONE |
 |---|---|---|---|---|---|---|
-| Features | 96 | 96 | 0 | 100.0% | 460 | 0 |
+| Features | 96 | 96 | 0 | 100.0% | 461 | 0 |
 | Sequences | 96 | 96 | 0 | 100.0% | 289 | 0 |
 | DFD processes | 10 | 10 | 0 | 100.0% | 24 | 0 |
 | Business processes, level 1 | 16 | 16 | 0 | 100.0% | 52 | 0 |
 | Business processes, level 2 | 79 | 28 | 51 | 35.4% | 29 | 0 |
 | Business processes, level 3 | 235 | 46 | 189 | 19.6% | 42 | 0 |
 | Business processes, level 4 | 564 | 111 | 453 | 19.7% | 86 | 0 |
-| **All** | 1096 | 403 | 693 | 36.8% | 538 | 12 |
+| **All** | 1096 | 403 | 693 | 36.8% | 539 | 12 |
 
 A task that names several kinds is counted once per kind, so the "Tasks naming them" column does not add up; the last row shows all tasks in the pack. A process counts when a task names it, or when every process directly below it is covered. A task on a level 1 or level 2 process does not cover the level 3 and 4 rows below it.
 
@@ -23,12 +23,12 @@ A task that names several kinds is counted once per kind, so the "Tasks naming t
 
 | Status | Tasks |
 |---|---|
-| TODO | 364 |
+| TODO | 365 |
 | IN PROGRESS | 2 |
 | AUDIT | 146 |
 | DONE | 12 |
 | ON HOLD | 14 |
-| **All** | 538 |
+| **All** | 539 |
 
 ## Business processes by area
 
@@ -65,7 +65,7 @@ Each cell is processes with a task / processes declared.
 | INC-5 | Money and people drafts | 173 | 12 | 161 | 6.9% | 20 | 0 |
 | INC-6 | Creative drafts and presence | 109 | 19 | 90 | 17.4% | 37 | 0 |
 | INC-7 | Installed apps and offline drafts | 41 | 19 | 22 | 46.3% | 13 | 0 |
-| INC-8 | Reusable recipes and broader tools | 170 | 57 | 113 | 33.5% | 66 | 0 |
+| INC-8 | Reusable recipes and broader tools | 170 | 57 | 113 | 33.5% | 67 | 0 |
 | INC-9 | Public proof | 34 | 8 | 26 | 23.5% | 9 | 0 |
 
 Scope is read from the increment tables in the [delivery method](../delivery-method.md#increments) and the [increment plan](increments.md). A listed process brings the level 3 and 4 rows below it; a listed feature brings its sequence. Tasks are those naming an element in scope, plus tasks the scope lists itself.
@@ -171,14 +171,14 @@ All tasks for this increment: 13, of which DONE: 0.
 
 | Kind | In scope | With a task | Without a task | Coverage | Tasks naming them | Of those DONE |
 |---|---|---|---|---|---|---|
-| Features | 17 | 17 | 0 | 100.0% | 58 | 0 |
+| Features | 17 | 17 | 0 | 100.0% | 59 | 0 |
 | Sequences | 17 | 17 | 0 | 100.0% | 23 | 0 |
 | Business processes, level 1 | 2 | 2 | 0 | 100.0% | 5 | 0 |
 | Business processes, level 2 | 14 | 6 | 8 | 42.9% | 5 | 0 |
 | Business processes, level 3 | 38 | 5 | 33 | 13.2% | 3 | 0 |
 | Business processes, level 4 | 82 | 10 | 72 | 12.2% | 3 | 0 |
 
-All tasks for this increment: 66, of which DONE: 0.
+All tasks for this increment: 67, of which DONE: 0.
 
 ### INC-9: Public proof
 
@@ -199,8 +199,8 @@ All tasks for this increment: 9, of which DONE: 0.
 | Lines with an open data marker | 91 |
 | Lines with an open decision marker | 23 |
 | Lines with any open marker | 105 |
-| Research questions in the R&D register | 55 |
-| Research questions with a written finding | 38 |
+| Research questions in the R&D register | 56 |
+| Research questions with a written finding | 39 |
 
 Files with the most open markers:
 
