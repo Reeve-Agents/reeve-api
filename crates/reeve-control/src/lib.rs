@@ -13,6 +13,7 @@ pub mod confirm;
 pub mod connector_consent;
 pub mod cost_card;
 pub mod crew;
+pub mod daily_digest;
 pub mod daily_view;
 pub mod decision_deadline;
 pub mod decision_inbox;
