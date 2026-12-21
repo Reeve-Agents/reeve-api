@@ -292,3 +292,25 @@ One question, two to four options, one recommendation. "Explain first" is never 
 - **Risk and cost:** Risk: too low shows a thin number. Cost: Rp0.
 - **If unanswered:** After 24 hours we use A.
 - **Undo:** You can change the numbers later.
+
+### D-60 (T-RD-944): When may a reply to a customer go out without your approval?
+
+- A: never for price, refund or complaint; other replies after 20 clean runs of the same class
+- B: every reply always needs your approval
+- Explain first
+- **Recommended:** A, because it follows the same 20 clean run bar as reminders and keeps money talk with you.
+- **Impact:** This sets how much customer service runs by itself.
+- **Risk and cost:** Risk: A can send a wrong answer on a rare topic, and the undo window is 10 minutes. Cost: Rp0.
+- **If unanswered:** After 24 hours we use B.
+- **Undo:** You can change the rule for one reply class at any time.
+
+### D-61 (T-RD-947): Which refunds and discounts must always ask you?
+
+- A: every refund and deposit return, and any discount above a limit you set
+- B: every refund and every discount
+- Explain first
+- **Recommended:** A, because refunds already never rise above "ask" (KEP-21) and a small discount limit saves you taps.
+- **Impact:** This sets which quotes and bookings can go out after one approval.
+- **Risk and cost:** Risk: a limit set too high lets a large discount through. Cost: Rp0.
+- **If unanswered:** After 24 hours we use B.
+- **Undo:** You can change the limit at any time.
