@@ -33,6 +33,7 @@ pub mod consent;
 pub mod consent_store;
 pub mod credential_boundary;
 pub mod fake_server;
+pub mod fake_smtp;
 pub mod fallback;
 pub mod http_wire;
 pub mod mock_build;
@@ -41,6 +42,7 @@ pub mod mock_registry;
 pub mod open_standard;
 pub mod pinning;
 pub mod resolver;
+pub mod smtp_wire;
 pub mod vault;
 pub mod whatsapp_wire;
 
