@@ -127,7 +127,7 @@ Every Reeve feature, declared once here. Detail (what the owner sees, rules, pro
 | F-UX-06 | Web app | Built (TypeScript) |
 | F-UX-07 | Indonesian and English on every owner screen | Partial |
 | F-UX-08 | Accessibility: large text, simple words, low-end devices | Planned |
-| F-UX-09 | Guided first setup | Planned |
+| F-UX-09 | Guided first setup | Partial |
 
 ## PL: Platform
 

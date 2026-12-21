@@ -90,5 +90,5 @@ Owner-facing examples are synthetic. All new flows are planned; a partial or bui
 - **Data touched:** setup progress, business settings and draft.
 - **Failure cases:** interrupted setup resumes without sending or spending; unknown steps are explained.
 - **Decision message:** "Save your setup and continue later?" Options: Save and continue later (recommended: saving avoids re-entering the details); Discard draft; Explain first. Impact: setup remains incomplete until reviewed. Risk: a saved draft may be stale later. Cost and time: [AWAITING DATA: measured cost in rupiah and time in minutes]. Default if unanswered by [AWAITING DECISION: deadline]: do not activate any workflow. Undo: delete or edit the draft before approval.
-- **Today:** Planned, no code yet for the end-to-end guided setup. Sequence SEQ-UX-09.
+- **Today:** Partial. Bilingual guided setup and mock connection setup view data (`T-UX-921`, `T-UX-922`) exist in `crates/reeve-control/src/guided_setup.rs` and `crates/reeve-control/src/connection_setup.rs` for the D-07 Option B stack; rendering in the native web/Tauri 2 shell and end-to-end UI tests stay open (`T-UX-906`, `T-UX-009`). Sequence SEQ-UX-09.
 
