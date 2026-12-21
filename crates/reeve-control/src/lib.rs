@@ -13,6 +13,7 @@ pub mod decision_deadline;
 pub mod decision_inbox;
 pub mod dispatch;
 pub mod draft_release;
+pub mod explain_first;
 pub mod global_pause;
 pub mod health;
 pub mod held_inbox;

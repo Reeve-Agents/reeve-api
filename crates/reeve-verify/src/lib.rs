@@ -60,6 +60,7 @@ pub mod audit_run;
 pub mod auditor;
 pub mod block_review;
 pub mod bundle;
+pub mod external_text;
 pub mod feedback;
 pub mod freeze;
 pub mod gate;
@@ -84,6 +85,11 @@ pub use audit_report::{complete, Completed, RunInfo};
 pub use audit_run::{AuditRun, Call, CallError, CostGate, SpendRefusal, REFUSED_SPEND};
 pub use auditor::{bundle_hash, AuditorContext, BootError};
 pub use bundle::{Bundle, BundleError, Section, TestEntry, FORMAT, SECTIONS};
+pub use external_text::{
+    prepare_external_payload, prepare_external_payload_recorded, verify_outbound_payload,
+    DetectedField, ExternalPseudonymiser, ExternalRequest, FieldKind, HoldReason, OutboundPayload,
+    PseudonymiserError, TextPseudonymiser, EGRESS_RAIL,
+};
 pub use feedback::{leaks, Feedback, Leak as FeedbackLeak, Problem};
 pub use freeze::{Draft, FreezeError, Frozen, VersionStore};
 pub use gate::{
