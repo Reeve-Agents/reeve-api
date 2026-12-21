@@ -28,6 +28,7 @@ use crate::owner_language::{LanguageDesk, Line, Surface};
 use crate::p2_card::{approve_label, wait_label};
 use crate::p2_defs::Choice;
 use crate::spend_limit::{Budget, Hold, HoldReason};
+use crate::web_contract::{Inc2Screen, WebErrorKind, WebView};
 use crate::workflow_scope::ScopeRefusal;
 use reeve_verify::Lang;
 use reeve_workflow::copy::contains_jargon;
@@ -37,7 +38,7 @@ pub const MAX_LABEL: usize = 40;
 /// Longest state name.
 pub const MAX_NAME: usize = 30;
 /// Longest state description (about two short sentences).
-pub const MAX_DESCRIPTION: usize = 140;
+pub const MAX_DESCRIPTION: usize = 160;
 
 /// The states an owner can meet on any INC-2 screen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -73,6 +74,24 @@ pub enum Icon {
     Spinner,
     Plug,
     Warning,
+}
+
+/// Screen used when a state is described without a particular screen.
+const GENERIC: Inc2Screen = Inc2Screen::DecisionInbox;
+
+fn web_line(f: impl Fn(Lang) -> String) -> Line {
+    Line::both("state_description", f)
+}
+
+/// The words of a loading, offline or error view from the web contract (T-UX-902), so they are
+/// written once. Message first, then the next step.
+fn web_text<T>(view: &WebView<T>) -> String {
+    match view {
+        WebView::Loading(s) => s.message.clone(),
+        WebView::Offline(s) => format!("{} {}", s.message, s.next_step),
+        WebView::Error(s) => format!("{} {}", s.message, s.next_step),
+        WebView::Ready(_) => String::new(),
+    }
 }
 
 impl StateKind {
@@ -152,18 +171,11 @@ impl StateKind {
             StateKind::OutsideWorkflow => {
                 Line::both("state_description", |l| ScopeRefusal::message(l).into())
             }
-            StateKind::Loading => pair(
-                "Reeve is loading this. Nothing was changed.",
-                "Reeve sedang memuat ini. Tidak ada yang diubah.",
-            ),
-            StateKind::Offline => pair(
-                "There is no connection right now. Nothing was sent. Try again when you are back online.",
-                "Tidak ada koneksi saat ini. Tidak ada yang terkirim. Coba lagi saat sudah online.",
-            ),
-            StateKind::Error => pair(
-                "Something went wrong. Nothing was changed. Please try again.",
-                "Ada yang salah. Tidak ada yang diubah. Silakan coba lagi.",
-            ),
+            StateKind::Loading => web_line(|l| web_text(&WebView::<()>::loading(GENERIC, l))),
+            StateKind::Offline => web_line(|l| web_text(&WebView::<()>::offline(GENERIC, l))),
+            StateKind::Error => {
+                web_line(|l| web_text(&WebView::<()>::error(GENERIC, l, WebErrorKind::Unavailable)))
+            }
         }
     }
 }
@@ -209,6 +221,15 @@ impl StateData {
             description: state.description(),
             icon: Some(icon),
             colour: Some(colour),
+        }
+    }
+
+    /// The standard name and cues with a description read from a web contract view in each
+    /// language.
+    pub fn from_web(state: StateKind, view: impl Fn(Lang) -> WebView<()>) -> StateData {
+        StateData {
+            description: web_line(|l| web_text(&view(l))),
+            ..StateData::standard(state)
         }
     }
 
@@ -396,7 +417,7 @@ pub fn inc2_screens() -> Vec<ScreenData> {
             .map(|c| c.options)
             .unwrap_or_default()
     };
-    vec![
+    let mut screens = vec![
         ScreenData {
             screen: "decision_inbox",
             controls: inbox_controls,
@@ -432,14 +453,102 @@ pub fn inc2_screens() -> Vec<ScreenData> {
             controls: vec![],
             states: vec![from_state(StateKind::OutsideWorkflow)],
         },
-        ScreenData {
-            screen: "any_screen",
-            controls: vec![],
-            states: [StateKind::Loading, StateKind::Offline, StateKind::Error]
-                .map(from_state)
-                .to_vec(),
-        },
-    ]
+    ];
+    screens.extend(web_screens());
+    screens
+}
+
+fn screen_name(screen: Inc2Screen) -> &'static str {
+    match screen {
+        Inc2Screen::DailyView => "web_daily_view",
+        Inc2Screen::DecisionInbox => "web_decision_inbox",
+        Inc2Screen::ExplainFirst => "web_explain_first",
+        Inc2Screen::Deadline => "web_deadline",
+        Inc2Screen::SpendLimit => "web_spend_limit",
+        Inc2Screen::WorkflowScope => "web_workflow_scope",
+        Inc2Screen::HealthStatus => "web_health_status",
+    }
+}
+
+/// The loading, offline and error views of every web screen, with their buttons and the error
+/// prompt options, read from the web contract (T-UX-902).
+fn web_screens() -> Vec<ScreenData> {
+    let screens = [
+        Inc2Screen::DailyView,
+        Inc2Screen::DecisionInbox,
+        Inc2Screen::ExplainFirst,
+        Inc2Screen::Deadline,
+        Inc2Screen::SpendLimit,
+        Inc2Screen::WorkflowScope,
+        Inc2Screen::HealthStatus,
+    ];
+    let mut out: Vec<ScreenData> = screens
+        .into_iter()
+        .map(|sc| {
+            let loading = |l| WebView::<()>::loading(sc, l);
+            let offline = |l| WebView::<()>::offline(sc, l);
+            let error = |l| WebView::<()>::error(sc, l, WebErrorKind::Unavailable);
+            ScreenData {
+                screen: screen_name(sc),
+                controls: [
+                    web_control("cancel", loading),
+                    web_control("retry", offline),
+                ]
+                .into_iter()
+                .flatten()
+                .collect(),
+                states: vec![
+                    StateData::from_web(StateKind::Loading, loading),
+                    StateData::from_web(StateKind::Offline, offline),
+                    StateData::from_web(StateKind::Error, error),
+                ],
+            }
+        })
+        .collect();
+    for kind in [
+        WebErrorKind::SessionExpired,
+        WebErrorKind::Unauthorized,
+        WebErrorKind::OtherOwner,
+        WebErrorKind::VersionChanged,
+        WebErrorKind::ClockUnavailable,
+        WebErrorKind::WrongLanguage,
+    ] {
+        let error = move |l| WebView::<()>::error(GENERIC, l, kind);
+        let mut controls: Vec<ControlData> = web_control("retry", error).into_iter().collect();
+        if let (WebView::Error(en), WebView::Error(id)) =
+            (error(Lang::English), error(Lang::Indonesian))
+        {
+            if let (Some(a), Some(b)) = (&en.prompt, &id.prompt) {
+                let have: Vec<String> = controls.iter().map(|c| c.label.english.clone()).collect();
+                controls.extend(
+                    controls_from_choices("prompt", &a.options, &b.options)
+                        .into_iter()
+                        .filter(|c| !have.contains(&c.label.english)),
+                );
+            }
+        }
+        out.push(ScreenData {
+            screen: "web_error",
+            controls,
+            states: vec![StateData::from_web(StateKind::Error, error)],
+        });
+    }
+    out
+}
+
+/// The one button a web view state carries (cancel or retry), if it has one.
+fn web_control(id: &str, view: impl Fn(Lang) -> WebView<()>) -> Option<ControlData> {
+    let label = |l| match view(l) {
+        WebView::Loading(s) => Some(s.cancel_label),
+        WebView::Offline(s) => Some(s.retry_label),
+        WebView::Error(s) => s.retry_label,
+        WebView::Ready(_) => None,
+    };
+    let (en, idn) = (label(Lang::English)?, label(Lang::Indonesian)?);
+    Some(ControlData::new(
+        id,
+        Line::new("web_button", &en, Some(&idn)),
+    ))
 }
 
 /// A screen in the owner's language.

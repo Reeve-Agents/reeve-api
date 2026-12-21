@@ -324,3 +324,23 @@ fn the_desk_renders_every_screen_without_a_fallback() {
         assert!(desk.fallbacks().is_empty(), "{lang:?}");
     }
 }
+
+#[test]
+fn web_contract_states_and_buttons_are_covered_and_clean() {
+    let screens = inc2_screens();
+    let web: Vec<&ScreenData> = screens
+        .iter()
+        .filter(|s| s.screen.starts_with("web_"))
+        .collect();
+    // 7 screens with loading, offline and error, plus 6 more error kinds.
+    assert_eq!(web.len(), 7 + 6);
+    for s in &web {
+        assert!(!s.states.is_empty(), "{} has no state text", s.screen);
+    }
+    let first = web.iter().find(|s| s.screen == "web_daily_view").unwrap();
+    assert_eq!(first.states.len(), 3);
+    assert!(first.controls.iter().any(|c| c.id == "cancel"));
+    assert!(first.controls.iter().any(|c| c.id == "retry"));
+    let web_owned: Vec<ScreenData> = web.into_iter().cloned().collect();
+    assert_eq!(check(&web_owned), vec![]);
+}
