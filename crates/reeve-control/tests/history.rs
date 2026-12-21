@@ -11,13 +11,18 @@ use reeve_control::schedule::{MemoryLease, Registry, Scheduler};
 use reeve_receipts::{
     append_checked, Body, Ledger, LifecycleBody, LifecycleEvent, MemoryStore, PiiScanner,
 };
-use reeve_verify::plant::sample_recipe;
-use reeve_verify::{Attachments, Bundle, Draft, Frozen, SimulationSummary, TestEntry, TestSummary};
+use reeve_verify::plant::{sample_fixture, sample_recipe};
+use reeve_verify::{
+    audit_version, Attachments, Bundle, CheckSet, Draft, Frozen, SimulationSummary, TestEntry,
+    TestSummary,
+};
 use reeve_workflow::copy::{contains_jargon, Locale};
 use reeve_workflow::triggers::Trigger;
 use serde_json::json;
 use std::collections::BTreeMap;
 use std::sync::Arc;
+
+const SUITE: &str = "suite-v1";
 
 /// Unix seconds for a Jakarta wall-clock time.
 fn wib(y: i64, m: i64, d: i64, h: i64, mi: i64) -> u64 {
@@ -31,7 +36,7 @@ fn wib(y: i64, m: i64, d: i64, h: i64, mi: i64) -> u64 {
     (days * 86_400 + h * 3600 + mi * 60 - 7 * 3600) as u64
 }
 
-fn frozen_text() -> (String, String) {
+fn frozen_version() -> Frozen {
     let bundle = Bundle {
         recipe: serde_json::to_value(sample_recipe()).unwrap(),
         code: "fn remind(items) { /* synthetic */ }".into(),
@@ -60,8 +65,7 @@ fn frozen_text() -> (String, String) {
         },
         "2027-01-01T00:00:00.000Z",
     ));
-    let f = Frozen::freeze(&draft).unwrap();
-    (f.to_json(), f.hash().to_string())
+    Frozen::freeze(&draft).unwrap()
 }
 
 fn ledger() -> Ledger<MemoryStore> {
@@ -419,10 +423,35 @@ fn the_default_nouns_work_for_any_kind_of_reminder() {
 
 #[test]
 fn runs_made_by_the_real_scheduler_all_show_up() {
-    let (text, hash) = frozen_text();
+    let frozen = frozen_version();
+    let (text, hash) = (frozen.to_json(), frozen.hash().to_string());
+    let (mut l, s) = (ledger(), scanner());
+    let suite = CheckSet::recorded(
+        &sample_recipe(),
+        vec![("the reminder run".into(), sample_fixture())],
+    );
+    audit_version(
+        &mut l,
+        &s,
+        &frozen,
+        &suite,
+        SUITE,
+        "2027-01-01T00:01:00.000Z",
+        "r1",
+    )
+    .unwrap();
     let mut reg = Registry::new();
-    reg.register("bill-reminders", &hash, &text, 28, None, "bill reminders")
-        .unwrap();
+    reg.register(
+        &l,
+        "bill-reminders",
+        &hash,
+        &text,
+        SUITE,
+        28,
+        None,
+        "bill reminders",
+    )
+    .unwrap();
     let recs = vec![WorkflowRecord {
         id: "bill-reminders".into(),
         state: WorkflowState::Active,
@@ -435,15 +464,15 @@ fn runs_made_by_the_real_scheduler_all_show_up() {
     }];
     let mut sch = Scheduler::new(Arc::new(MemoryLease::new()));
     sch.registry = reg;
-    let (mut l, s) = (ledger(), scanner());
     // Jan 25 starts. Pause, then Feb 25 is refused.
-    sch.tick(&mut l, &s, &recs, Some(wib(2027, 1, 25, 9, 0)))
+    sch.tick(&mut l, &s, &recs, Some(wib(2027, 1, 25, 9, 0)), SUITE)
         .unwrap();
     sch.starter.pause.pause();
-    sch.tick(&mut l, &s, &recs, Some(wib(2027, 2, 25, 9, 0)))
+    sch.tick(&mut l, &s, &recs, Some(wib(2027, 2, 25, 9, 0)), SUITE)
         .unwrap();
+    let scheduled_entries = &l.store().stored[1..];
     let out = lines(
-        &l.store().stored,
+        scheduled_entries,
         &BTreeMap::new(),
         &Nouns::default(),
         Locale::En,
@@ -459,9 +488,15 @@ fn runs_made_by_the_real_scheduler_all_show_up() {
         "{}",
         out[1].text
     );
-    for (line, e) in out.iter().zip(&l.store().stored) {
+    for (line, e) in out.iter().zip(scheduled_entries) {
         assert!(lint(line, e.entry_hash().unwrap()).is_empty());
     }
+    assert!(
+        reeve_control::history::reason_words(Some("unaudited"), Locale::En).contains("not passed")
+    );
+    assert!(
+        reeve_control::history::reason_words(Some("unaudited"), Locale::Id).contains("belum lolos")
+    );
 }
 
 #[test]

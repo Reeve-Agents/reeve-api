@@ -2,9 +2,10 @@
 //!
 //! A new version of an automation waits for the owner's passkey. This module keeps that wait safe:
 //!
-//! - **Nothing goes live without a yes.** [`ApprovalHolds::may_run`] says yes only when the owner
-//!   approved this exact version and the receipt ledger agrees. A held, declined, parked or replaced
-//!   version runs 0 times, across restarts and across any number of scheduler ticks.
+//! - **Nothing goes live without a yes and a passing check.** [`ApprovalHolds::may_run`] says yes
+//!   only when the owner approved this exact version, the receipt ledger agrees, and a passing
+//!   audit receipt exists for this stored version and suite version. A held, declined, parked,
+//!   replaced or unaudited version runs 0 times, across restarts and scheduler ticks.
 //! - **24 hours, then no.** [`crate::approval_settlement::Settlements::expire`] declines every hold whose deadline has passed
 //!   and writes a receipt for it. At 23h59m59s the hold is still open; at 24h00m00s it is declined.
 //! - **One reminder.** [`ApprovalHolds::send_due_reminders`] sends at most one reminder per hold
@@ -21,7 +22,7 @@
 use reeve_api::requests::wib_timestamp;
 use reeve_receipts::{verify, Entry, Ledger, PiiScanner, Store};
 use reeve_verify::ledger_bridge::{decisions_for, BridgeError, OwnerDecision};
-use reeve_verify::{Gate, GateError, MockChat};
+use reeve_verify::{BoundAudit, Gate, GateError, Lang, MockChat, VersionAuditError};
 use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::path::PathBuf;
@@ -83,29 +84,31 @@ pub enum HoldError {
     Ledger,
     /// The reminder was refused by the checks in front of the chat.
     Reminder(GateError),
+    /// The version has no valid passing audit for the current suite.
+    Audit(VersionAuditError),
 }
 
 impl HoldError {
     /// The words for the owner. Technical detail stays in `Display`.
     pub fn owner_message(&self) -> &'static str {
-        if matches!(
-            self,
-            HoldError::PastDeadline | HoldError::NotOpen(HoldState::Parked)
-        ) {
-            "The review expired after 24 hours. Nothing was started."
-        } else {
-            "Reeve could not update this review just now. Nothing was released. It stays on hold."
+        match self {
+            HoldError::PastDeadline | HoldError::NotOpen(HoldState::Parked) => {
+                "The review expired after 24 hours. Nothing was started."
+            }
+            HoldError::Audit(e) => e.owner_message(Lang::English),
+            _ => {
+                "Reeve could not update this review just now. Nothing was released. It stays on hold."
+            }
         }
     }
 
     pub fn owner_message_indonesian(&self) -> &'static str {
-        if matches!(
-            self,
-            HoldError::PastDeadline | HoldError::NotOpen(HoldState::Parked)
-        ) {
-            "Tinjauan berakhir setelah 24 jam. Tidak ada tindakan yang dimulai."
-        } else {
-            "Reeve belum dapat memperbarui tinjauan ini. Tidak ada tindakan yang dimulai."
+        match self {
+            HoldError::PastDeadline | HoldError::NotOpen(HoldState::Parked) => {
+                "Tinjauan berakhir setelah 24 jam. Tidak ada tindakan yang dimulai."
+            }
+            HoldError::Audit(e) => e.owner_message(Lang::Indonesian),
+            _ => "Reeve belum dapat memperbarui tinjauan ini. Tidak ada tindakan yang dimulai.",
         }
     }
 }
@@ -123,6 +126,7 @@ impl fmt::Display for HoldError {
             HoldError::Receipt(e) => write!(f, "{e}"),
             HoldError::Ledger => write!(f, "the ledger could not be read or does not verify"),
             HoldError::Reminder(e) => write!(f, "{e}"),
+            HoldError::Audit(e) => write!(f, "{e}"),
         }
     }
 }
@@ -293,60 +297,76 @@ impl ApprovalHolds {
         })
     }
 
-    /// May the scheduler run this version now? Yes only when the owner approved this exact version
-    /// and the ledger has a matching settlement receipt and its latest decision is approval.
-    /// Legacy approvals without a settlement key cannot activate a hold. Every doubt answers no.
-    pub fn may_run<S: Store>(
+    fn check_approved_entries(
         &self,
-        ledger: &Ledger<S>,
+        entries: &[Entry],
         version_hash: &str,
-        now: Option<u64>,
-    ) -> bool {
-        if now.is_none() {
-            return false;
+    ) -> Result<(), HoldError> {
+        let hold = self.get(version_hash).ok_or(HoldError::UnknownVersion)?;
+        if hold.state != HoldState::Approved {
+            return Err(HoldError::NotOpen(hold.state));
         }
-        let hold = match self.get(version_hash) {
-            Some(h) if h.state == HoldState::Approved => h,
-            _ => return false,
-        };
         let key = crate::approval_settlement::key(&hold.rulebook_id, version_hash);
-        match entries_of(ledger) {
-            Ok(entries) => {
-                let matching: Vec<_> = entries
-                    .iter()
-                    .filter(|entry| {
-                        let f = entry.fields();
-                        f.get("settlement_key").and_then(|v| v.as_str()) == Some(key.as_str())
-                            && f.get("rulebook_id").and_then(|v| v.as_str())
-                                == Some(hold.rulebook_id.as_str())
-                            && reeve_verify::decision_of(entry)
-                                == Some((version_hash, OwnerDecision::Approved))
-                    })
-                    .collect();
-                matching.len() == 1
-                    && entries
-                        .iter()
-                        .filter(|entry| {
-                            entry
-                                .fields()
-                                .get("settlement_key")
-                                .and_then(|v| v.as_str())
-                                == Some(key.as_str())
-                        })
-                        .count()
-                        == 1
-                    && matches!(
-                        decisions_for(&entries, version_hash).last(),
-                        Some((_, OwnerDecision::Approved))
-                    )
-            }
-            Err(_) => false,
+        let matching = entries
+            .iter()
+            .filter(|entry| {
+                let f = entry.fields();
+                f.get("settlement_key").and_then(|v| v.as_str()) == Some(key.as_str())
+                    && f.get("rulebook_id").and_then(|v| v.as_str())
+                        == Some(hold.rulebook_id.as_str())
+                    && reeve_verify::decision_of(entry)
+                        == Some((version_hash, OwnerDecision::Approved))
+            })
+            .count();
+        let total_for_key = entries
+            .iter()
+            .filter(|entry| {
+                entry
+                    .fields()
+                    .get("settlement_key")
+                    .and_then(|v| v.as_str())
+                    == Some(key.as_str())
+            })
+            .count();
+        let latest_approved = matches!(
+            decisions_for(entries, version_hash).last(),
+            Some((_, OwnerDecision::Approved))
+        );
+        if matching == 1 && total_for_key == 1 && latest_approved {
+            Ok(())
+        } else {
+            Err(HoldError::Ledger)
         }
     }
 
-    /// T-VF-900: require both owner approval (`may_run`) and a verified passing audit receipt bound
-    /// to the exact `stored_version`, `version_hash` and `expected_suite_version`. Fails closed.
-    pub fn may_run_audited<S: Store>(
+    /// Verify owner approval and a passing audit receipt bound to the exact `stored_version`,
+    /// `version_hash` and `expected_suite_version`. Fails closed on any missing or invalid check.
+    pub fn check_may_run<S: Store>(
+        &self,
+        ledger: &Ledger<S>,
+        stored_version: &str,
+        version_hash: &str,
+        expected_suite_version: &str,
+        now: Option<u64>,
+    ) -> Result<BoundAudit, HoldError> {
+        if now.is_none() {
+            return Err(HoldError::ClockUnavailable);
+        }
+        let entries = entries_of(ledger)?;
+        self.check_approved_entries(&entries, version_hash)?;
+        reeve_verify::verify_stored_version_audit(
+            &entries,
+            stored_version,
+            Some(version_hash),
+            expected_suite_version,
+        )
+        .map_err(HoldError::Audit)
+    }
+
+    /// May the scheduler run this version now? Yes only when the owner approved this exact version,
+    /// the settlement ledger agrees, and a verified passing audit receipt exists for
+    /// `stored_version` and `expected_suite_version`. Every doubt answers no.
+    pub fn may_run<S: Store>(
         &self,
         ledger: &Ledger<S>,
         stored_version: &str,
@@ -354,17 +374,12 @@ impl ApprovalHolds {
         expected_suite_version: &str,
         now: Option<u64>,
     ) -> bool {
-        if !self.may_run(ledger, version_hash, now) {
-            return false;
-        }
-        let Ok(entries) = entries_of(ledger) else {
-            return false;
-        };
-        reeve_verify::verify_stored_version_audit(
-            &entries,
+        self.check_may_run(
+            ledger,
             stored_version,
-            Some(version_hash),
+            version_hash,
             expected_suite_version,
+            now,
         )
         .is_ok()
     }

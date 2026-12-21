@@ -20,6 +20,7 @@ use reeve_control::outbox::{
 use reeve_control::role::Role;
 use reeve_control::send_record::{recover, send_trail, SendState};
 use reeve_receipts::{verify, Entry, Ledger, PiiScanner, Store, StoreError};
+use reeve_verify::ledger_bridge::{append_audit, AuditResult};
 use reeve_verify::validator::Facts;
 use reeve_verify::{Gate, Lang};
 use std::cell::Cell;
@@ -29,6 +30,7 @@ const RUN: &str = "run-1";
 const TEXT: &str =
     "Halo, sewa kamar K01 sebesar Rp1.250.000 jatuh tempo 2027-01-01. Dibuat dengan bantuan AI.";
 const VERSION: &str = "0000000000000000000000000000000000000000000000000000000000000001";
+const SUITE: &str = "suite-v1";
 /// A fixed fake "now".
 const NOW: u64 = 1_795_000_000;
 const DUE: u64 = NOW + UNDO_WINDOW_SECS;
@@ -94,6 +96,20 @@ fn checked_ledger() -> (TestLedger, Flags) {
     Gate::new(&facts)
         .check(&mut l, &scanner(), "2026-12-01T09:00:00.000Z", RUN, TEXT)
         .expect("the sample draft passes");
+    append_audit(
+        &mut l,
+        &scanner(),
+        &AuditResult {
+            at: "2026-12-01T09:01:00.000Z",
+            run_id: RUN,
+            version_hash: VERSION,
+            passed: true,
+            score: 100,
+            counts: Some((1, 1)),
+            suite_version: Some(SUITE),
+        },
+    )
+    .expect("audit recorded");
     (l, flags)
 }
 
@@ -122,7 +138,7 @@ fn stage(ob: &mut Outbox, l: &mut TestLedger, workflow: &str, alias: &str) -> Id
 }
 
 fn sweep(ob: &mut Outbox, l: &mut TestLedger, at: u64, c: &mut impl Connector) -> DispatchReport {
-    dispatch_due(ob, l, &scanner(), Some(at), c).expect("sweep runs")
+    dispatch_due(ob, l, &scanner(), Some(at), SUITE, c).expect("sweep runs")
 }
 
 fn do_pause(l: &mut TestLedger, role: Role) -> Result<(), PauseError> {
@@ -428,7 +444,8 @@ fn a_state_that_becomes_unreadable_mid_sweep_stops_the_items_after_it() {
         flag: flags.read.clone(),
         keys: Vec::new(),
     };
-    let r = dispatch_due(&mut ob, &mut l, &scanner(), Some(DUE), &mut c).expect("sweep runs");
+    let r =
+        dispatch_due(&mut ob, &mut l, &scanner(), Some(DUE), SUITE, &mut c).expect("sweep runs");
     assert_eq!(c.keys.len(), 1, "only the first call started");
     assert_eq!(
         r.held
@@ -480,7 +497,7 @@ fn a_send_that_was_already_unsure_is_not_sent_again_across_the_pause() {
     let waiting = stage(&mut ob, &mut l, "invoice-nudges", "t-02");
     // The first call started and got no answer; the second item waits behind it.
     let mut c = MockConnector::new().then(Behavior::Unknown);
-    let first = dispatch_due(&mut ob, &mut l, &scanner(), Some(DUE), &mut c).unwrap();
+    let first = dispatch_due(&mut ob, &mut l, &scanner(), Some(DUE), SUITE, &mut c).unwrap();
     assert_eq!(first.dispatched[0].outcome, Outcome::Unknown);
     let calls_before = c.calls().len();
 
