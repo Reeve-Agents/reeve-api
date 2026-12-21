@@ -99,7 +99,7 @@ An agent department adds a written contract (BR-022): what it may do, what it is
 | Decision messages | "Pause this automation until it is fixed?" (options: pause, keep running with extra checks, ask me tomorrow; recommend pause when money or messages are involved; default: pause; undo: resume after a passing audit). |
 | Processes served | BP-12.1, BP-9.4, BP-8.4, BP-13.5 |
 | Sequence | SEQ-DP-06 |
-| Today | Partial. The scheduled department is planned; building blocks exist: packages/crew/src/audit.ts (playbook auditor with planted drafts), packages/crew/src/rapor.ts (report from the ledger with anchors, test packages/crew/test/rapor-anchor.test.ts), packages/auditor/src. A schedule and the replay of old cases are not built. |
+| Today | Partial. The scheduled department is planned; building blocks exist: packages/crew/src/audit.ts (playbook auditor with planted drafts), packages/crew/src/rapor.ts (report from the ledger with anchors, test packages/crew/test/rapor-anchor.test.ts), packages/auditor/src. A schedule and the replay of old cases are not built. A mock slice is built in `crates/reeve-control/src/self_check.rs` (T-DP-922): one audit fact per automation per slot, a failed check holds that automation before any send, and only a later passing check lifts the hold. No real scheduler and no replay of old cases yet. |
 
 ## F-DP-07 Daily digest across departments
 
