@@ -10,7 +10,7 @@ use crate::mock_registry::{Mode, ToolSpec};
 use reeve_receipts::body::{Body, OperationBody, OperationEvent};
 use reeve_receipts::{canonical_json, sha256_hex};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The reason code written into the refusal receipt.
 pub const REFUSED_TOOL_DRIFT: &str = "refused_tool_drift";
@@ -67,6 +67,15 @@ pub fn pin_tools(tools: &[ToolSpec]) -> Result<Manifest, PinError> {
 }
 
 impl Manifest {
+    /// The app names behind the pins: the part of each tool id before the first dot. A workflow
+    /// step may only name one of these (see `Graph::validate_with_connectors`, T-CN-927).
+    pub fn apps(&self) -> BTreeSet<String> {
+        self.pins
+            .iter()
+            .map(|p| p.id.split('.').next().unwrap_or_default().to_string())
+            .collect()
+    }
+
     /// SHA-256 over the pins, used as the receipt hash of a refusal.
     pub fn hash(&self) -> String {
         let value = serde_json::to_value(self).expect("pins always serialise");

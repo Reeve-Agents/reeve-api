@@ -261,3 +261,22 @@ fn br_031_a_graph_with_a_planted_flaw_gives_no_plan_to_approve() {
         Err(GraphError::Reordered("send".into()))
     );
 }
+
+#[test]
+fn br_031_a_graph_naming_an_unpinned_connector_gives_no_plan() {
+    use reeve_connectors::{approved_tools, pin_tools};
+    let g = nudge(true);
+    // The channel in this fixture is "mock"; the pinned practice apps are other names.
+    let pinned = pin_tools(&approved_tools()).unwrap().apps();
+    assert_eq!(
+        RunPlan::from_graph_with_connectors(&g, &pinned).err(),
+        Some(GraphError::UnknownConnector {
+            at: "send".into(),
+            name: "mock".into()
+        })
+    );
+    let mut with_mock = pinned.clone();
+    with_mock.insert("mock".into());
+    let plan = RunPlan::from_graph_with_connectors(&g, &with_mock).unwrap();
+    assert_eq!(plan, RunPlan::from_graph(&g).unwrap());
+}

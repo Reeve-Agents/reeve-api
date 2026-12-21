@@ -7,6 +7,9 @@
 //!   action, never a wildcard (T-CN-801).
 //! - [`pinning`]: the tool list is pinned in the version manifest by description, input schema, mode
 //!   and scope. Any change is refused with a `refused_tool_drift` receipt (T-CN-803, BR-028).
+//! - [`open_standard`]: a synthetic open-standard connector. Its tool list is discovered, shown in
+//!   plain words, and only the tools the owner approves are pinned. A changed or unapproved tool is
+//!   refused (T-CN-927, BP-14.4.1).
 //! - [`resolver`]: each step of a recipe resolves to one narrow action and a code-first rupiah
 //!   estimate before the build starts (T-CN-800).
 //! - [`mock_notify`]: a minimal approval notice for the mock chat, a secure expiring link and
@@ -17,6 +20,7 @@
 pub mod fallback;
 pub mod mock_notify;
 pub mod mock_registry;
+pub mod open_standard;
 pub mod pinning;
 pub mod resolver;
 
@@ -25,8 +29,12 @@ pub use mock_notify::{
     notice, Issued, LinkBook, LinkError, Notice, LINK_BASE, LINK_TTL_SECS, MIN_SEED_LEN,
 };
 pub use mock_registry::{
-    app, approved_tools, apps, bind_step, tool, AppSpec, BindError, Binding, Mode, ToolSpec,
-    READ_TOOL, WRITE_TOOL,
+    app, approved_tools, apps, bind_step, bind_step_in, tool, AppSpec, BindError, Binding, Mode,
+    ToolSpec, READ_TOOL, WRITE_TOOL,
+};
+pub use open_standard::{
+    approve, discover, ApproveError, DiscoverError, Discovered, Discovery, Pinned, Refusal,
+    ReviewLine,
 };
 pub use pinning::{
     check_tools, pin_tools, refusal_body, Drift, Manifest, Pin, PinError, REFUSED_TOOL_DRIFT,
