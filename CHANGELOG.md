@@ -17,6 +17,7 @@ All notable changes to reeve-api. Format: [Keep a Changelog](https://keepachange
 - Updated 15 packages in `package-lock.json` (patch and minor only) to clear all 9 `npm audit` advisories, 2 critical (`cross-spawn`, `vite`). No `package.json` change.
 
 ### Added
+- Plan INC-3 safe connected reminders in mock-only waves with independent Auditor suites and explicit decision gates.
 - Docs (`KEP-19`, 2026-12-21, Hans): recorded three architectural/control decisions across `docs/02-architecture/decisions/ADR-0008-screen-framework-tauri-web.md`, `docs/06-design/`, `docs/01-business/business-rules.md`, and `docs/status/`:
   - `D-07` screen framework = Option B (Rust core + native web UI with `reeve-web` owner style + Tauri 2 for desktop and mobile; never a PWA per `KEP-12`), unblocking `T-UX-906` (`ON HOLD` to `TODO`) and the 10 `INC-1a` UI tasks while keeping `T-RD-012` phone checks and `D-06` numeric ceilings open as `[AWAITING DATA]`.
   - `T-PL-901` candidate isolation real enforcer = WASI runtime via `wasmtime` (not an OS-level sandbox), tracked in new follow-up task `T-PL-904` (`TODO`); untrusted execution stays disabled until `T-PL-904` lands.
