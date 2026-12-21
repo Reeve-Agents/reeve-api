@@ -22,8 +22,11 @@
 //! approval for exactly those bytes. So adding a recipient to a stored scope changes its hash and
 //! the approval no longer matches: the run is refused (BR-026, BR-027).
 //!
-//! **Where it is checked.** [`ScopeBook::check_run`] gates a whole run before it starts, and
-//! [`crate::dispatch::dispatch_due_in_scope`] gates every message right before it is sent. Both sit
+//! **Where it is checked.** [`ScopeBook::check_run`] gates a whole run before it starts (called by
+//! [`crate::run_start::RunStarter::tick_in_scope`]), and [`crate::dispatch::dispatch_due_in_scope`] gates every
+//! message right before it is sent. It is the only sweep: there is no send path without it, and a
+//! workflow with no approved scope sends nothing. Saved scopes come back at app start with
+//! [`book_at_start`] (which uses [`ScopeBook::restore`] and fails closed) and still need their approval in the ledger. Both checks sit
 //! next to the global pause (T-CT-900): a pause still wins, and the scope gate only adds refusals.
 //! The same rules fit rent reminders, invoices, bills, subscription notices and posts alike.
 //!
@@ -66,7 +69,7 @@ pub const RAIL: &str = "control";
 pub const RULEBOOK: &str = "workflow_scope";
 
 /// The most a run may use, as the owner approved it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ScopeLimits {
     /// Most messages in one run. A run is counted across every sweep, from the send receipts
     /// already in the ledger (sent plus reserved), never from the current batch: a message held
@@ -89,7 +92,7 @@ fn level_word(level: Level) -> &'static str {
 
 /// What the owner approved for one workflow: the version, the steps, the channels, the people and
 /// the limits. Built when the owner approves; changed only by approving again.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ApprovedScope {
     /// Which automation, for example `rent-reminders` or `invoice-nudges`.
     pub workflow_id: String,
@@ -316,6 +319,63 @@ impl fmt::Display for ScopeRefusal {
 
 impl std::error::Error for ScopeRefusal {}
 
+/// Why saved scopes were not put back. No scope was loaded.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RestoreError {
+    /// The saved text is empty, cut off or not scopes.
+    Unreadable,
+    /// A saved scope is out of shape (bad id or version, no steps, no channels, a negative amount).
+    BadScope,
+    /// Two saved scopes name the same workflow.
+    Duplicate,
+}
+
+impl RestoreError {
+    /// Plain words for the owner. Nothing runs until they approve again.
+    pub fn owner_message(self, lang: Lang) -> &'static str {
+        match lang {
+            Lang::English => {
+                "Reeve could not read what you approved before, so nothing will run until you approve it again."
+            }
+            Lang::Indonesian => {
+                "Reeve tidak bisa membaca persetujuan Anda sebelumnya, jadi tidak ada yang berjalan sampai Anda menyetujuinya lagi."
+            }
+        }
+    }
+}
+
+/// The scope book an app starts with, and what to tell the owner when saved scopes were unreadable.
+#[derive(Debug)]
+pub struct BookAtStart {
+    /// The book to use. Empty when nothing was saved or the saved text could not be read.
+    pub book: ScopeBook,
+    /// Set when saved text existed but was not put back. Show [`RestoreError::owner_message`].
+    pub unreadable: Option<RestoreError>,
+}
+
+/// Build the scope book at app start (T-CT-903). `saved` is the text from [`ScopeBook::saved_text`],
+/// or `None` on a first start. Fails closed: if the text cannot be read the book is empty, so every
+/// run and every message is refused until the owner approves again. This never returns a partial
+/// book. The caller that reads the saved text at real app start is still to be written.
+pub fn book_at_start(saved: Option<&str>) -> BookAtStart {
+    match saved {
+        None => BookAtStart {
+            book: ScopeBook::new(),
+            unreadable: None,
+        },
+        Some(text) => match ScopeBook::restore(text) {
+            Ok(book) => BookAtStart {
+                book,
+                unreadable: None,
+            },
+            Err(e) => BookAtStart {
+                book: ScopeBook::new(),
+                unreadable: Some(e),
+            },
+        },
+    }
+}
+
 /// Why an approval was not stored. In every case nothing changed.
 #[derive(Debug)]
 pub enum ScopeError {
@@ -397,6 +457,35 @@ impl ScopeBook {
     /// every check reads the ledger for an approval of exactly this scope.
     pub fn load(&mut self, scope: ApprovedScope) {
         self.scopes.insert(scope.workflow_id.clone(), scope);
+    }
+
+    /// The scopes as text, to keep next to the ledger. The text is a convenience, not proof: after a
+    /// restart [`ScopeBook::restore`] puts it back, and every check still reads the ledger for the
+    /// owner's approval of exactly this scope.
+    pub fn saved_text(&self) -> String {
+        let scopes: Vec<&ApprovedScope> = self.scopes.values().collect();
+        serde_json::to_string(&scopes).unwrap_or_else(|_| "[]".to_string())
+    }
+
+    /// Read saved scopes back at start. Fails closed: text that does not parse, a scope that is out
+    /// of shape or two scopes for one workflow gives an error and no book, so the caller starts
+    /// with [`ScopeBook::new`] and nothing is approved until the owner approves again. A restored
+    /// scope is never trusted by itself (see [`ScopeBook::load`]): a saved scope that was edited
+    /// no longer matches the approval in the ledger and every message under it is refused.
+    pub fn restore(text: &str) -> Result<ScopeBook, RestoreError> {
+        let scopes: Vec<ApprovedScope> =
+            serde_json::from_str(text).map_err(|_| RestoreError::Unreadable)?;
+        let mut book = ScopeBook::new();
+        for scope in scopes {
+            if !scope.shape_ok() {
+                return Err(RestoreError::BadScope);
+            }
+            if book.scopes.contains_key(&scope.workflow_id) {
+                return Err(RestoreError::Duplicate);
+            }
+            book.load(scope);
+        }
+        Ok(book)
     }
 
     pub fn scope_for(&self, workflow_id: &str) -> Option<&ApprovedScope> {

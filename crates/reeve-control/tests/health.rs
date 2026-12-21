@@ -2,6 +2,9 @@
 //!
 //! Every value is invented. Times are Unix seconds built by the test (fake clock).
 
+mod common;
+
+use common::CoveredTick;
 use reeve_connectors::{approved_tools, pin_tools};
 use reeve_control::health::{stopped_template, Health, MAX_FAILURES, MISSED_REASON};
 use reeve_control::p2_defs::{check, OnSilence, P2Template};
@@ -353,7 +356,9 @@ fn recovery_then_the_normal_tick_starts_only_todays_run() {
         )
         .unwrap();
     assert!(r.missed.is_empty());
-    let out = sch.tick(&mut l, &s, &recs, Some(now), SUITE).unwrap();
+    let out = sch
+        .tick_covered(&mut l, &s, &recs, Some(now), SUITE)
+        .unwrap();
     assert!(matches!(out[0].outcome, SlotOutcome::Started { .. }));
     assert_eq!(started(&l), 1);
 }
@@ -514,7 +519,7 @@ fn three_failed_ticks_on_a_real_scheduler_stop_it_and_nothing_starts_after() {
     let mut bad = audited_ledger();
     bad.store_mut().fail_writes = true;
     for hour in [9, 10, 11] {
-        let r = sch.tick(&mut bad, &s, &recs, Some(wib(2027, 1, 25, hour, 0)), SUITE);
+        let r = sch.tick_covered(&mut bad, &s, &recs, Some(wib(2027, 1, 25, hour, 0)), SUITE);
         assert!(r.is_err());
         assert_eq!(sch.health.is_stopped("bill-reminders"), hour == 11);
     }
@@ -528,7 +533,7 @@ fn three_failed_ticks_on_a_real_scheduler_stop_it_and_nothing_starts_after() {
     let mut good = audited_ledger();
     for minute in [0, 5] {
         let out = sch
-            .tick(
+            .tick_covered(
                 &mut good,
                 &s,
                 &recs,
@@ -568,14 +573,14 @@ fn failures_that_are_not_in_a_row_never_stop_a_real_scheduler() {
     bad.store_mut().fail_writes = true;
     for hour in [9, 10] {
         assert!(sch
-            .tick(&mut bad, &s, &recs, Some(wib(2027, 1, 25, hour, 0)), SUITE)
+            .tick_covered(&mut bad, &s, &recs, Some(wib(2027, 1, 25, hour, 0)), SUITE)
             .is_err());
     }
     assert_eq!(sch.health.failures("bill-reminders"), 2);
     // A good check starts the run and clears the count.
     let mut good = audited_ledger();
     let out = sch
-        .tick(&mut good, &s, &recs, Some(wib(2027, 1, 25, 11, 0)), SUITE)
+        .tick_covered(&mut good, &s, &recs, Some(wib(2027, 1, 25, 11, 0)), SUITE)
         .unwrap();
     assert!(matches!(out[0].outcome, SlotOutcome::Started { .. }));
     assert_eq!(sch.health.failures("bill-reminders"), 0);
@@ -600,7 +605,7 @@ fn the_owner_can_try_again_or_keep_it_stopped() {
     assert!(sch.health.open_cards().is_empty());
     let mut l = audited_ledger();
     let out = sch
-        .tick(&mut l, &s, &recs, Some(wib(2027, 1, 25, 9, 0)), SUITE)
+        .tick_covered(&mut l, &s, &recs, Some(wib(2027, 1, 25, 9, 0)), SUITE)
         .unwrap();
     assert!(matches!(
         out[0].outcome,
@@ -610,7 +615,7 @@ fn the_owner_can_try_again_or_keep_it_stopped() {
     sch.health.answer_stopped("bill-reminders", true);
     assert!(!sch.health.is_stopped("bill-reminders"));
     let out = sch
-        .tick(&mut l, &s, &recs, Some(wib(2027, 2, 25, 9, 0)), SUITE)
+        .tick_covered(&mut l, &s, &recs, Some(wib(2027, 2, 25, 9, 0)), SUITE)
         .unwrap();
     assert!(matches!(out[0].outcome, SlotOutcome::Started { .. }));
 }

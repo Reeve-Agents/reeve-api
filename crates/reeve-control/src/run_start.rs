@@ -19,6 +19,7 @@
 //! a bill, a subscription notice or a post.
 
 use crate::p2_defs::{Choice, OnSilence, P2Template, Undo};
+use crate::workflow_scope::{RunPlan, ScopeBook, ScopeRefusal};
 use reeve_api::requests::wib_timestamp;
 use reeve_receipts::{
     append_checked, sha256_hex, Body, GuardError, Ledger, LifecycleBody, LifecycleEvent,
@@ -101,6 +102,8 @@ pub enum Skip {
     Unaudited,
     /// Three checks in a row failed, so this automation stopped until the owner decides.
     Stopped,
+    /// The run goes beyond what the owner approved (BR-031), or nothing is approved for it.
+    OutsideScope,
 }
 
 impl Skip {
@@ -115,6 +118,7 @@ impl Skip {
             Skip::VersionChanged => "version_changed",
             Skip::Unaudited => "unaudited",
             Skip::Stopped => "stopped_after_failures",
+            Skip::OutsideScope => "outside_workflow",
         }
     }
 
@@ -131,6 +135,15 @@ pub enum Outcome {
     Started { run_id: String },
     /// Nothing started. One receipt was written.
     Skipped(Skip),
+}
+
+/// A tick that was also checked against the approved scope (BR-031).
+#[derive(Debug)]
+pub struct ScopedTick {
+    pub result: TickResult,
+    /// Why the run was refused, with the decision card in both languages. `None` when the run
+    /// started, or when the same refusal is already open.
+    pub refusal: Option<Box<ScopeRefusal>>,
 }
 
 /// The result of one tick: what happened and any decision message raised.
@@ -315,10 +328,16 @@ impl RunStarter {
         })
     }
 
-    /// Decide one tick. `subject` is the owner's own noun for the automation, for example "rent
-    /// reminders", used in the decision message. `expected_suite_version` must match the passing
-    /// audit receipt in `ledger`.
-    pub fn tick<S: Store>(
+    /// Decide one tick, and check the whole run against what the owner approved before it starts
+    /// (BR-031). `plan` is what the run is about to do: its version, steps, channels, recipients,
+    /// message count, amount and level. A run that goes beyond the approval, or has no approval in
+    /// the book or the ledger, is skipped with [`Skip::OutsideScope`], one receipt is written and
+    /// no "started" receipt exists. The pause and the version check still come first. `subject` is
+    /// the owner's own noun for the automation, for example "rent reminders", used in the decision
+    /// message. `expected_suite_version` must match the passing audit receipt in `ledger`. There
+    /// is no tick without this check: a run starts only inside the owner's approval.
+    #[allow(clippy::too_many_arguments)]
+    pub fn tick_in_scope<S: Store>(
         &mut self,
         ledger: &mut Ledger<S>,
         scanner: &PiiScanner,
@@ -326,11 +345,18 @@ impl RunStarter {
         tick: &Tick,
         subject: &str,
         expected_suite_version: &str,
-    ) -> Result<TickResult, StartError> {
+        gate: (&mut ScopeBook, &RunPlan),
+    ) -> Result<ScopedTick, StartError> {
+        let plain = |result: TickResult| ScopedTick {
+            result,
+            refusal: None,
+        };
         let at = tick.at.ok_or(StartError::ClockUnavailable)?;
         let Some(rec) = records.iter().find(|r| r.id == tick.workflow_id) else {
             let run_id = format!("tick-{}-{at}", label(&tick.workflow_id));
-            return self.skip(ledger, scanner, at, run_id, Skip::Unknown, subject);
+            return self
+                .skip(ledger, scanner, at, run_id, Skip::Unknown, subject)
+                .map(plain);
         };
         let run_id = format!("tick-{}-{at}", rec.id);
         let early = match rec.state {
@@ -343,10 +369,14 @@ impl RunStarter {
             },
         };
         if let Some(why) = early {
-            return self.skip(ledger, scanner, at, run_id, why, subject);
+            return self
+                .skip(ledger, scanner, at, run_id, why, subject)
+                .map(plain);
         }
         if self.pause.is_paused() {
-            return self.skip(ledger, scanner, at, run_id, Skip::Paused, subject);
+            return self
+                .skip(ledger, scanner, at, run_id, Skip::Paused, subject)
+                .map(plain);
         }
         match verify_audited_version(
             ledger,
@@ -363,7 +393,9 @@ impl RunStarter {
                 | VersionAuditError::Bundle(_),
             ) => {
                 let key = rec.id.clone();
-                return self.skip(ledger, scanner, at, run_id, Skip::VersionChanged, &key);
+                return self
+                    .skip(ledger, scanner, at, run_id, Skip::VersionChanged, &key)
+                    .map(plain);
             }
             Err(
                 VersionAuditError::MissingSuiteVersion
@@ -372,8 +404,25 @@ impl RunStarter {
                 | VersionAuditError::NotApproved
                 | VersionAuditError::ReceiptSave(_),
             ) => {
-                return self.skip(ledger, scanner, at, run_id, Skip::Unaudited, subject);
+                return self
+                    .skip(ledger, scanner, at, run_id, Skip::Unaudited, subject)
+                    .map(plain);
             }
+        }
+        // The whole run is checked before the "started" receipt exists (BR-031). The plan is
+        // always judged for the workflow that is starting, so one approval cannot cover a run
+        // of another workflow.
+        let (book, plan) = gate;
+        let plan = RunPlan {
+            workflow_id: rec.id.clone(),
+            ..plan.clone()
+        };
+        if let Err(why) = book.check_run(ledger, scanner, at, expected_suite_version, &plan) {
+            let result = self.skip(ledger, scanner, at, run_id, Skip::OutsideScope, subject)?;
+            return Ok(ScopedTick {
+                result,
+                refusal: Some(why),
+            });
         }
         Self::receipt(
             ledger,
@@ -383,9 +432,12 @@ impl RunStarter {
             LifecycleEvent::ScheduleStarted,
             None,
         )?;
-        Ok(TickResult {
-            outcome: Outcome::Started { run_id },
-            card: None,
+        Ok(ScopedTick {
+            result: TickResult {
+                outcome: Outcome::Started { run_id },
+                card: None,
+            },
+            refusal: None,
         })
     }
 }

@@ -8,8 +8,11 @@
 //! Mirrors the TypeScript ladder: `packages/crew/src/ladder.ts:8` (levels) and
 //! `packages/crew/src/ladder.ts:19` (what each class may reach and how many clean runs it needs).
 
+use serde::{Deserialize, Serialize};
+
 /// How much freedom an action class has, from least to most. Order matters: `Ask < Do`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Level {
     /// Asks the owner every time.
     Ask,

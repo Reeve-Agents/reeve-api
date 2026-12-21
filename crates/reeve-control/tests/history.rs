@@ -2,6 +2,9 @@
 //!
 //! Every value is invented. Times are Unix seconds built by the test (fake clock).
 
+mod common;
+
+use common::CoveredTick;
 use reeve_connectors::{approved_tools, pin_tools};
 use reeve_control::history::{
     describe, lines, Counts, HistoryLine, Noun, Nouns, RunKind, RunRecord,
@@ -464,13 +467,16 @@ fn runs_made_by_the_real_scheduler_all_show_up() {
     }];
     let mut sch = Scheduler::new(Arc::new(MemoryLease::new()));
     sch.registry = reg;
+    // The owner's approval of the reminder comes first; the history below starts after it.
+    let _ = common::reminder_book(&mut l, &s, Some(wib(2027, 1, 25, 9, 0)), &recs);
+    let base = l.store().stored.len();
     // Jan 25 starts. Pause, then Feb 25 is refused.
-    sch.tick(&mut l, &s, &recs, Some(wib(2027, 1, 25, 9, 0)), SUITE)
+    sch.tick_covered(&mut l, &s, &recs, Some(wib(2027, 1, 25, 9, 0)), SUITE)
         .unwrap();
     sch.starter.pause.pause();
-    sch.tick(&mut l, &s, &recs, Some(wib(2027, 2, 25, 9, 0)), SUITE)
+    sch.tick_covered(&mut l, &s, &recs, Some(wib(2027, 2, 25, 9, 0)), SUITE)
         .unwrap();
-    let scheduled_entries = &l.store().stored[1..];
+    let scheduled_entries = &l.store().stored[base..];
     let out = lines(
         scheduled_entries,
         &BTreeMap::new(),

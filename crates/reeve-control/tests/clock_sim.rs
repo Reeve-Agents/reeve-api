@@ -198,13 +198,16 @@ fn idempotency_keys_are_exact() {
     let report = month().run(&mut l, &text, &hash, SUITE).unwrap();
     let want: Vec<String> = expected()
         .into_iter()
-        .map(|(t, date)| format!("rent-{t}|{hash}|{date}"))
+        .map(|(t, date)| format!("rent-{}|{hash}|{date}", t.to_lowercase()))
         .collect();
     let have: Vec<String> = report.fired.iter().map(|f| f.key.clone()).collect();
     assert_eq!(have, want);
-    assert_eq!(have[0], format!("rent-K12|{hash}|2027-01-20"));
+    assert_eq!(have[0], format!("rent-k12|{hash}|2027-01-20"));
     for f in &report.fired {
-        assert_eq!(f.run_id, format!("tick-rent-{}-{}", f.tenant, tick_secs(f)));
+        assert_eq!(
+            f.run_id,
+            format!("tick-rent-{}-{}", f.tenant.to_lowercase(), tick_secs(f))
+        );
     }
 }
 

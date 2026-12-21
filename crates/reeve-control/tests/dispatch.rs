@@ -4,15 +4,17 @@
 //! example of a message; the same steps serve an invoice, a bill, a subscription notice or a
 //! post. The connector is the in-memory mock: 0 sockets, 0 real sends.
 
+mod common;
 use reeve_control::dispatch::{
-    audit_calls, check_item, dispatch_due, Behavior, CallProblem, Connector, DispatchError, Held,
-    MockConnector, Outcome, Outgoing, RecordedCall, SendFailure,
+    audit_calls, check_item, Behavior, CallProblem, Connector, DispatchError, Held, MockConnector,
+    Outcome, Outgoing, RecordedCall, SendFailure,
 };
 use reeve_control::limits::{ActionClass, Level};
 use reeve_control::outbox::{
     IdempotencyKey, ItemStatus, KeyParts, Origin, Outbox, OutboxItem, StageRequest, UndoRefused,
     UNDO_WINDOW_SECS,
 };
+use reeve_control::workflow_scope::Violation;
 use reeve_receipts::{verify, Ledger, MemoryStore, PiiScanner, Store};
 use reeve_verify::ledger_bridge::{append_audit, AuditResult};
 use reeve_verify::validator::Facts;
@@ -102,7 +104,7 @@ fn sweep(
     now: u64,
     c: &mut MockConnector,
 ) -> reeve_control::dispatch::DispatchReport {
-    dispatch_due(ob, l, &scanner(), Some(now), SUITE, c).expect("sweep runs")
+    common::sweep_in_covering_scope(ob, l, &scanner(), Some(now), SUITE, c).expect("sweep runs")
 }
 
 #[test]
@@ -250,8 +252,10 @@ fn if_the_receipt_cannot_be_stored_nothing_is_sent() {
     let mut l = checked_ledger();
     let mut ob = Outbox::new();
     let key = stage_at(&mut ob, &mut l, "t-01", NOW);
+    // The owner approves the workflow while the store still works.
+    let _ = common::covering_book(&ob, &mut l, &scanner(), Some(DUE), "mock");
     l.store_mut().fail_writes = true;
-    let report = dispatch_due(
+    let report = common::sweep_in_covering_scope(
         &mut ob,
         &mut l,
         &scanner(),
@@ -265,7 +269,7 @@ fn if_the_receipt_cannot_be_stored_nothing_is_sent() {
     assert_eq!(ob.get(&key).unwrap().status, ItemStatus::Staged);
     // The ledger stays paused, so a second sweep is held the same way.
     l.store_mut().fail_writes = false;
-    let again = dispatch_due(
+    let again = common::sweep_in_covering_scope(
         &mut ob,
         &mut l,
         &scanner(),
@@ -282,7 +286,7 @@ fn no_clock_means_no_sweep() {
     let mut l = checked_ledger();
     let mut ob = Outbox::new();
     stage_at(&mut ob, &mut l, "t-01", NOW);
-    let err = dispatch_due(
+    let err = common::sweep_in_covering_scope(
         &mut ob,
         &mut l,
         &scanner(),
@@ -466,27 +470,31 @@ fn the_crate_has_no_network_dependency() {
 }
 
 #[test]
-fn unaudited_version_and_suite_bump_are_held_at_dispatch_due() {
+fn unaudited_version_and_suite_bump_are_held_in_the_scoped_sweep() {
     let mut l = draft_only_ledger();
     let mut ob = Outbox::new();
     let key = stage_at(&mut ob, &mut l, "t-01", NOW);
     let mut c = MockConnector::new();
 
     // No audit receipt: held with localized EN + ID owner message, 0 connector calls.
-    let r = dispatch_due(&mut ob, &mut l, &scanner(), Some(DUE), SUITE, &mut c).expect("runs");
+    let r = common::sweep_in_covering_scope(&mut ob, &mut l, &scanner(), Some(DUE), SUITE, &mut c)
+        .expect("runs");
     assert!(r.dispatched.is_empty());
     assert!(c.calls().is_empty());
     assert_eq!(r.held.len(), 1);
     assert_eq!(r.held[0].0, key);
-    assert!(matches!(r.held[0].1, Held::Unaudited));
+    assert!(matches!(
+        &r.held[0].1,
+        Held::OutsideWorkflow(f) if f.violations.contains(&Violation::NotAudited)
+    ));
     assert!(r.held[0]
         .1
         .owner_message(Lang::English)
-        .contains("not passed"));
+        .contains("Nothing was sent"));
     assert!(r.held[0]
         .1
         .owner_message(Lang::Indonesian)
-        .contains("belum lolos"));
+        .contains("Tidak ada yang terkirim"));
 
     // Audited for suite-v1, but suite bumps to suite-v2: held until re-audited.
     append_audit(
@@ -504,8 +512,12 @@ fn unaudited_version_and_suite_bump_are_held_at_dispatch_due() {
     )
     .unwrap();
     let r2 =
-        dispatch_due(&mut ob, &mut l, &scanner(), Some(DUE), "suite-v2", &mut c).expect("runs");
-    assert!(matches!(r2.held[0].1, Held::Unaudited));
+        common::sweep_in_covering_scope(&mut ob, &mut l, &scanner(), Some(DUE), "suite-v2", &mut c)
+            .expect("runs");
+    assert!(matches!(
+        &r2.held[0].1,
+        Held::OutsideWorkflow(f) if f.violations.contains(&Violation::NotAudited)
+    ));
     assert!(c.calls().is_empty());
 
     // Audited for suite-v2: now sent once.
@@ -524,7 +536,8 @@ fn unaudited_version_and_suite_bump_are_held_at_dispatch_due() {
     )
     .unwrap();
     let r3 =
-        dispatch_due(&mut ob, &mut l, &scanner(), Some(DUE), "suite-v2", &mut c).expect("runs");
+        common::sweep_in_covering_scope(&mut ob, &mut l, &scanner(), Some(DUE), "suite-v2", &mut c)
+            .expect("runs");
     assert_eq!(r3.dispatched.len(), 1);
     assert_eq!(c.calls().len(), 1);
 }

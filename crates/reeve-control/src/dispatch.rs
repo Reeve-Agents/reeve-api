@@ -33,7 +33,7 @@ pub use crate::send_record::MAX_ATTEMPTS;
 use crate::send_record::{operation, record_outcome, send_trail, SendState, UnknownCard};
 use crate::workflow_scope::{messages_in_run, MessagePlan, ScopeBook, ScopeRefusal};
 use reeve_receipts::{write_ahead_checked, GuardError, Ledger, OperationEvent, PiiScanner, Store};
-use reeve_verify::{draft_hash, verify_version_audit, Lang, VersionAuditError};
+use reeve_verify::{draft_hash, Lang};
 use std::collections::VecDeque;
 use std::fmt;
 
@@ -97,8 +97,6 @@ pub enum Held {
     Paused,
     /// The pause state cannot be read, so nothing starts (fail closed, T-CT-900).
     PauseUnreadable,
-    /// No passing audit receipt exists for this workflow version and current suite.
-    Unaudited,
     /// The message goes beyond the approved workflow (T-CT-014, BR-031). Nothing was sent. The
     /// refusal holds the receipt state and the owner's decision card.
     OutsideWorkflow(Box<ScopeRefusal>),
@@ -109,13 +107,6 @@ impl Held {
     pub fn owner_message(&self, lang: Lang) -> &'static str {
         let en = lang == Lang::English;
         match self {
-            Held::Unaudited => {
-                if en {
-                    "This version has not passed the required check yet, so nothing was sent."
-                } else {
-                    "Versi ini belum lolos pemeriksaan yang diperlukan, jadi tidak ada yang dikirim."
-                }
-            }
             Held::OutsideWorkflow(refusal) => refusal.owner_message(lang),
             Held::Paused => {
                 if en {
@@ -199,35 +190,16 @@ pub fn check_item(item: &OutboxItem) -> Result<(), Held> {
     Ok(())
 }
 
-/// Send every item whose window has closed, once. `now` is Unix seconds; `None` means no clock.
-/// Refuses any version without a passing audit receipt for `expected_suite_version`.
+/// Send every item whose window has closed, once, and only inside the approved workflow and a
+/// passing audit (T-CT-014, BR-031, T-VF-900). `now` is Unix seconds; `None` means no clock.
 ///
-/// This sweep has no workflow-scope gate. Production code calls [`dispatch_due_in_scope`], which
-/// refuses any message outside the approved workflow (T-CT-014, BR-031).
-pub fn dispatch_due<S: Store, C: Connector>(
-    outbox: &mut Outbox,
-    ledger: &mut Ledger<S>,
-    scanner: &PiiScanner,
-    now: Option<u64>,
-    expected_suite_version: &str,
-    connector: &mut C,
-) -> Result<DispatchReport, DispatchError> {
-    sweep(
-        outbox,
-        ledger,
-        scanner,
-        now,
-        expected_suite_version,
-        connector,
-        None,
-    )
-}
-
-/// The same sweep, with the workflow-scope gate on (T-CT-014, BR-031). Right after the global
-/// pause check, each message must match the approved workflow and passing audit: its version,
-/// suite version, step, channel, recipient and limits. A message that does not is held with
-/// [`Held::OutsideWorkflow`], one receipt is stored, and the owner gets one decision card. The
-/// pause still wins.
+/// This is the **only** way to send due items: there is no sweep without the scope gate. Right
+/// after the global pause check, each message must match the approved workflow and a passing audit
+/// receipt for `expected_suite_version`: its version, suite version, step, channel, recipient and
+/// limits. A message that does not is held with [`Held::OutsideWorkflow`] (an unaudited version
+/// shows as `Violation::NotAudited`), one receipt is stored, and the owner gets one decision card.
+/// A workflow with no approved scope in the `book`, or whose approval is not in the ledger, sends
+/// nothing (fail closed). The pause still wins.
 pub fn dispatch_due_in_scope<S: Store, C: Connector>(
     outbox: &mut Outbox,
     ledger: &mut Ledger<S>,
@@ -244,7 +216,7 @@ pub fn dispatch_due_in_scope<S: Store, C: Connector>(
         now,
         expected_suite_version,
         connector,
-        Some(book),
+        book,
     )
 }
 
@@ -255,7 +227,7 @@ fn sweep<S: Store, C: Connector>(
     now: Option<u64>,
     expected_suite_version: &str,
     connector: &mut C,
-    mut book: Option<&mut ScopeBook>,
+    book: &mut ScopeBook,
 ) -> Result<DispatchReport, DispatchError> {
     let now = now.ok_or(DispatchError::ClockUnavailable)?;
     // Fixed at the start: a message refused in this sweep is not tried again in this sweep.
@@ -272,7 +244,7 @@ fn sweep<S: Store, C: Connector>(
             report.held.push((item.key.clone(), why));
             continue;
         }
-        if let Some(book) = book.as_deref_mut() {
+        {
             let channel = connector.channel().to_string();
             let level = match &item.origin {
                 Origin::Auto(level) => *level,
@@ -296,21 +268,6 @@ fn sweep<S: Store, C: Connector>(
                 report
                     .held
                     .push((item.key.clone(), Held::OutsideWorkflow(refusal)));
-                continue;
-            }
-        } else {
-            let Ok(entries) = ledger.store().entries() else {
-                report.held.push((item.key.clone(), Held::LedgerUntrusted));
-                continue;
-            };
-            if let Err(err) =
-                verify_version_audit(&entries, &item.parts.version_hash, expected_suite_version)
-            {
-                let why = match err {
-                    VersionAuditError::BrokenLedger => Held::LedgerUntrusted,
-                    _ => Held::Unaudited,
-                };
-                report.held.push((item.key.clone(), why));
                 continue;
             }
         }

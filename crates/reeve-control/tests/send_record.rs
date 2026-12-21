@@ -5,9 +5,10 @@
 //! post. The connector is the in-memory mock: 0 sockets, 0 real sends. Crashes are real panics
 //! caught with `catch_unwind`, so the ledger is left exactly as a stopped program leaves it.
 
+mod common;
 use reeve_control::dispatch::{
-    audit_calls, dispatch_due, Behavior, Connector, DispatchReport, Held, MockConnector, Outcome,
-    Outgoing, SendFailure, MAX_ATTEMPTS,
+    audit_calls, Behavior, Connector, DispatchReport, Held, MockConnector, Outcome, Outgoing,
+    SendFailure, MAX_ATTEMPTS,
 };
 use reeve_control::limits::{ActionClass, Level};
 use reeve_control::outbox::{
@@ -116,7 +117,7 @@ fn stage(ob: &mut Outbox, l: &mut TestLedger, alias: &str) -> IdempotencyKey {
 }
 
 fn sweep(ob: &mut Outbox, l: &mut TestLedger, at: u64, c: &mut MockConnector) -> DispatchReport {
-    dispatch_due(ob, l, &scanner(), Some(at), SUITE, c).expect("sweep runs")
+    common::sweep_in_covering_scope(ob, l, &scanner(), Some(at), SUITE, c).expect("sweep runs")
 }
 
 fn count(l: &TestLedger, event: &str, key: &IdempotencyKey) -> usize {
@@ -371,7 +372,14 @@ fn a_crash_in_the_middle_of_a_send_never_leads_to_a_second_send() {
     let kept = items(&ob);
     let mut crash = Crashes { calls: 0 };
     let result = catch_unwind(AssertUnwindSafe(|| {
-        let _ = dispatch_due(&mut ob, &mut l, &scanner(), Some(DUE), SUITE, &mut crash);
+        let _ = common::sweep_in_covering_scope(
+            &mut ob,
+            &mut l,
+            &scanner(),
+            Some(DUE),
+            SUITE,
+            &mut crash,
+        );
     }));
     assert!(result.is_err(), "the program stopped");
     assert_eq!(crash.calls, 1);
@@ -416,7 +424,7 @@ fn if_the_outcome_cannot_be_stored_the_item_is_never_sent_again() {
             Ok(())
         }
     }
-    let report = dispatch_due(
+    let report = common::sweep_in_covering_scope(
         &mut ob,
         &mut l,
         &scanner(),
@@ -536,7 +544,14 @@ fn auditor_every_unknown_or_restarted_item_has_at_most_one_call() {
     let k2 = stage(&mut ob2, &mut l2, "t-09");
     let kept2 = items(&ob2);
     let _ = catch_unwind(AssertUnwindSafe(|| {
-        let _ = dispatch_due(&mut ob2, &mut l2, &scanner(), Some(DUE), SUITE, &mut crash);
+        let _ = common::sweep_in_covering_scope(
+            &mut ob2,
+            &mut l2,
+            &scanner(),
+            Some(DUE),
+            SUITE,
+            &mut crash,
+        );
     }));
     let mut ob2 = recover(kept2, &mut l2, &scanner(), Some(DUE + 30))
         .expect("recovers")
