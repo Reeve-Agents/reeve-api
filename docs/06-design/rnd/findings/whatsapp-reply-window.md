@@ -65,7 +65,7 @@ Until the rate sheet is read, a reminder has no rupiah price in the cost model, 
 
 ## 7. What this means for Reeve
 
-1. Inside 24 hours Reeve may draft a free answer; the owner approves it until D-60 (T-RD-944) says otherwise.
+1. Inside 24 hours Reeve may draft a free answer; a reply about price, refund or complaint always asks the owner, and any other reply class may go out alone after 20 clean runs of that class with a 10-minute undo window (D-60 option A, Hans, 2026-12-21, KEP-22).
 2. After 24 hours only an approved template goes out, to an opted-in customer; plan one day for approval.
 3. Mock sends only until Hans opens the real connector (INC-3 prerequisites).
 
