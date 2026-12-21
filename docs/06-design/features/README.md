@@ -76,7 +76,7 @@ Every Reeve feature, declared once here. Detail (what the owner sees, rules, pro
 | F-CN-08 | Website building and hosting | Planned |
 | F-CN-09 | MCP bridge: any MCP server as a connector | Partial (`McpConnector` exists in reeve-connectors; pinning and review not built) |
 | F-CN-10 | Agent-built HTTP connector, audited before use | Planned |
-| F-CN-11 | Connector health: expiry warnings, reconnect in plain words | Planned |
+| F-CN-11 | Connector health: expiry warnings, reconnect in plain words | Partial |
 | F-CN-12 | Inbound events gateway: forms, webhooks and incoming messages start runs | Partial |
 | F-CN-13 | Files and storage (drive, cloud folders) | Partial |
 | F-CN-14 | Databases and no-code tables | Planned |
@@ -138,7 +138,7 @@ Every Reeve feature, declared once here. Detail (what the owner sees, rules, pro
 | F-PL-03 | Sandbox for generated code | Built |
 | F-PL-04 | Job runner and scheduler | Partial |
 | F-PL-05 | Sync between desktop, mobile and server, works offline | Planned |
-| F-PL-06 | Credentials vault for connectors | Planned |
+| F-PL-06 | Credentials vault for connectors | Partial |
 | F-PL-07 | Observability: run logs, cost, health | Partial |
 | F-PL-08 | Deploy, backup and restore | Partial |
 
@@ -161,4 +161,4 @@ Every Reeve feature, declared once here. Detail (what the owner sees, rules, pro
 | F-DC-03 | "Explain first" on every decision | Planned |
 | F-DC-04 | Defaults and deadlines for unanswered decisions | Planned |
 | F-DC-05 | Ask Reeve: conversation about the business | Built |
-| F-DC-06 | Notification and digest preferences | Planned |
+| F-DC-06 | Notification and digest preferences | Partial |

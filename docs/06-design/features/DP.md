@@ -113,7 +113,7 @@ An agent department adds a written contract (BR-022): what it may do, what it is
 | Decision messages | "Send my digest here or somewhere else?" (options: this app, my chat app, email; recommend chat app; default: this app; undo: change any time). |
 | Processes served | BP-1.1, BP-1.4, BP-9.2 |
 | Sequence | SEQ-DP-07 |
-| Today | Built. packages/crew/src/digest.ts builds the text from the ledger without a model; the default sender is a dry run; live push needs explicit settings. |
+| Today | Built (TypeScript) + library slice (Rust). `packages/crew/src/digest.ts` builds text from the ledger without a model (dry-run default); `crates/reeve-control/src/daily_digest.rs` (`T-DP-923`) builds bilingual EN/ID owner-scoped digest drafts and preference persistence with empty-department, failure, and cross-owner guards. |
 
 ## F-DP-08 People: staff schedules, leave, pay drafts
 
