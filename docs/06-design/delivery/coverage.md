@@ -23,9 +23,9 @@ A task that names several kinds is counted once per kind, so the "Tasks naming t
 
 | Status | Tasks |
 |---|---|
-| TODO | 356 |
+| TODO | 355 |
 | IN PROGRESS | 2 |
-| AUDIT | 144 |
+| AUDIT | 145 |
 | DONE | 10 |
 | ON HOLD | 18 |
 | **All** | 530 |
@@ -197,8 +197,8 @@ All tasks for this increment: 9, of which DONE: 0.
 | Item | Count |
 |---|---|
 | Lines with an open data marker | 89 |
-| Lines with an open decision marker | 35 |
-| Lines with any open marker | 113 |
+| Lines with an open decision marker | 36 |
+| Lines with any open marker | 114 |
 | Research questions in the R&D register | 52 |
 | Research questions with a written finding | 37 |
 
