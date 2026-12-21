@@ -71,7 +71,7 @@ An agent department adds a written contract (BR-022): what it may do, what it is
 | Decision messages | "Reply to this customer?" (options: send suggested reply, edit, answer myself; recommend send for allowed topics; default after one hour: send a holding reply only; undo: outbox window). "Add this to what Reeve may answer?" (options: yes, no, only for this customer; recommend yes if asked 3 times). |
 | Processes served | BP-2.2, BP-4.1, BP-4.2, BP-1.2 |
 | Sequence | SEQ-DP-04 |
-| Today | Partial. Prospect replies on whitelisted topics are in packages/crew/src/playbook.ts and validator.ts (BR-013, BR-012), the WhatsApp reply path is in packages/broker/src/messages.ts with packages/broker/test/replies.test.ts. Service for existing customers, complaints and bookings has no code yet. |
+| Today | Partial. Prospect replies on whitelisted topics are in packages/crew/src/playbook.ts and validator.ts (BR-013, BR-012), the WhatsApp reply path is in packages/broker/src/messages.ts with packages/broker/test/replies.test.ts. Rust, mock only: `crates/reeve-control/src/reply_routing.rs` (T-CT-941) routes a question to a draft or to the owner and holds the one approval rule (every reply needs the owner until D-60 is answered). Service for existing customers, complaints and bookings has no other code yet. |
 
 ## F-DP-05 Operations: stock, orders, suppliers
 
