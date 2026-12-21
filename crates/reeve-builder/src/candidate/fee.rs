@@ -14,6 +14,8 @@ use crate::codegen::{days_until_due, Date};
 
 /// A grace longer than this is almost surely a typo, so the compile asks again.
 pub const MAX_GRACE_DAYS: u32 = 90;
+/// Largest amount a frozen bundle holds exactly: 2^53 - 1 minor units (the canonical JSON limit).
+pub const MAX_AMOUNT_MINOR: u64 = 9_007_199_254_740_991;
 /// 100% in basis points. A late fee above the bill itself is refused.
 pub const MAX_BASIS_POINTS: u32 = 10_000;
 
@@ -55,9 +57,20 @@ pub enum FeeError {
     EmptyName,
     ZeroAmount,
     ZeroCap,
-    FixedAboveCap { amount: u64, cap: u64 },
-    PercentTooHigh { basis_points: u32 },
-    GraceTooLong { days: u32 },
+    FixedAboveCap {
+        amount: u64,
+        cap: u64,
+    },
+    PercentTooHigh {
+        basis_points: u32,
+    },
+    GraceTooLong {
+        days: u32,
+    },
+    /// The top limit is beyond what a bundle can hold exactly (`MAX_AMOUNT_MINOR`).
+    CapTooLarge {
+        cap: u64,
+    },
 }
 
 impl FeeError {
@@ -83,6 +96,10 @@ impl FeeError {
             FeeError::PercentTooHigh { basis_points } => (
                 format!("A fee of {}% is more than the bill. Use 100% or less.", pct(*basis_points)),
                 format!("Denda {}% lebih besar dari tagihannya. Pakai 100% atau kurang.", pct(*basis_points)),
+            ),
+            FeeError::CapTooLarge { cap } => (
+                format!("The top limit ({cap}) is too large. The most is {MAX_AMOUNT_MINOR}."),
+                format!("Batas atas ({cap}) terlalu besar. Paling besar {MAX_AMOUNT_MINOR}."),
             ),
             FeeError::GraceTooLong { days } => (
                 format!("{days} grace days is too long. The most is {MAX_GRACE_DAYS}."),
@@ -123,6 +140,11 @@ impl FeeRule {
     pub fn new(card_id: String, spec: &FeeSpec) -> Result<FeeRule, FeeError> {
         if spec.cap_minor == 0 {
             return Err(FeeError::ZeroCap);
+        }
+        if spec.cap_minor > MAX_AMOUNT_MINOR {
+            return Err(FeeError::CapTooLarge {
+                cap: spec.cap_minor,
+            });
         }
         if spec.grace_days > MAX_GRACE_DAYS {
             return Err(FeeError::GraceTooLong {
