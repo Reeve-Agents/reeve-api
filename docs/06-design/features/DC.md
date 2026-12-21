@@ -20,7 +20,7 @@ Planned behaviour unless a `path:line` is cited under Today. Decision prompts ar
 - **Data touched:** delivery preference, minimal notification and held action.
 - **Failure cases:** Disconnected chat, expired link or mismatched identity: keep action held.
 - **Decision message:** "Review this held reminder?" Options: Open the secure review (recommended: you see the full text and the customer before choosing, and the chat shows no private details); Remind me in 1 hour; Decline; Explain first. Impact: a late review may delay the reminder. Risk: someone else could see the chat, so it holds only a link and no names or amounts. Cost: Rp0 charged by Reeve on Telegram; WhatsApp price [AWAITING DATA: channel price]. Default: declined after 24 hours. Undo: decline is final for this action; ask again to start over.
-- **Today:** A Telegram webhook answers the demo questions (`apps/api/src/meko-telegram.ts:44`, reply at `:117`). Decision buttons and the secure review link are planned, no code yet. Sequence SEQ-DC-02.
+- **Today:** A Telegram webhook answers the demo questions (`apps/api/src/meko-telegram.ts:44`, reply at `:117`). A bilingual Rust library slice (`crates/reeve-control/src/chat_decision.rs`, `T-DC-920`) now builds mock WhatsApp/email button messages with all P2 fields, 24-hour decline, role checks, and duplicate-answer protection; live button webhooks remain planned. Sequence SEQ-DC-02.
 
 ## F-DC-03 Explain first
 
