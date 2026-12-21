@@ -8,8 +8,8 @@
 //!   changes nothing, so the safe default is that nothing is sent.
 //! - A step that runs **by itself** (do, do and report, or "ask if unusual" when the case looks
 //!   normal) is staged and waits out the 10-minute undo window.
-//! - A class that may never rise above ask (money changes, deletions) is treated as ask whatever
-//!   level it was given.
+//! - A class that may never rise above ask (refunds, late fees, approving someone, deletions) is
+//!   treated as ask whatever level it was given. Routine money is cut to "ask if unusual" at most.
 //! - "Send it" does not skip the pause. The approved message is staged like any other, so the
 //!   owner still has 10 minutes to undo it, and there is one way out of the outbox, not two.
 //!

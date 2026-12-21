@@ -117,6 +117,7 @@ pub fn class_name(class: ActionClass) -> &'static str {
     match class {
         ActionClass::OutboundMessage => "outbound_message",
         ActionClass::MoneyChange => "money_change",
+        ActionClass::AlwaysAsk => "always_ask",
         ActionClass::Deletion => "deletion",
         ActionClass::Other => "other",
     }

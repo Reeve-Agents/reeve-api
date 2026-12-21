@@ -106,6 +106,14 @@ pub fn template_for(class: ActionClass, subject: &str) -> P2Template {
                 .to_string(),
             Undo::No,
         ),
+        ActionClass::AlwaysAsk => (
+            "always_ask",
+            format!("Approve this decision for {subject}?"),
+            "Approve it",
+            format!("A refund, fee or acceptance for {subject} takes effect once you approve."),
+            "Reeve never does these on its own, so your answer is always needed.".to_string(),
+            Undo::No,
+        ),
         ActionClass::Deletion => (
             "deletion",
             format!("Remove the records for {subject}?"),
@@ -204,9 +212,10 @@ pub fn unbound(bindings: &[Binding]) -> Vec<String> {
 mod tests {
     use super::*;
 
-    const CLASSES: [ActionClass; 4] = [
+    const CLASSES: [ActionClass; 5] = [
         ActionClass::OutboundMessage,
         ActionClass::MoneyChange,
+        ActionClass::AlwaysAsk,
         ActionClass::Deletion,
         ActionClass::Other,
     ];
