@@ -12,7 +12,7 @@ use reeve_control::autonomy::{
 };
 use reeve_control::clarify::explain_label;
 use reeve_control::global_pause::PasskeyRecord;
-use reeve_control::limits::{ActionClass, Level};
+use reeve_control::limits::{classify_step, ActionClass, Level};
 use reeve_control::p2_defs::{check, Undo};
 use reeve_control::role::Role;
 use reeve_receipts::{verify, Ledger, MemoryStore, PiiScanner, Store};
@@ -316,7 +316,7 @@ fn br_001_forty_nine_clean_runs_do_not_make_money_ready() {
     let v = ver(2);
     let mut l = ready_ledger(&v);
     clean_runs_of(&mut l, &v, 0, 49, MONEY);
-    let p = Policy::default().with_money_ceiling(Level::AskIfUnusual);
+    let p = Policy::default();
     assert_eq!(
         stand(&l, &v, MONEY, Level::Ask, &p),
         Standing::NotYet { have: 49, need: 50 }
@@ -331,35 +331,15 @@ fn br_001_forty_nine_clean_runs_do_not_make_money_ready() {
 }
 
 #[test]
-fn br_001_fifty_clean_runs_make_money_ready_only_when_the_ceiling_allows() {
+fn br_001_fifty_clean_runs_make_money_ready_for_ask_if_unusual_and_no_further() {
     let v = ver(2);
     let mut l = ready_ledger(&v);
     clean_runs_of(&mut l, &v, 0, 50, MONEY);
-    // Default: BR-001 keeps money at "ask", so even 50 runs only say "already at the limit".
+    // KEP-21: the default ceiling for money is "ask if unusual". 50 is enough and 49 was not.
+    let p = Policy::default();
+    assert_eq!(p.ceiling(MONEY), Level::AskIfUnusual);
     assert_eq!(
-        stand(&l, &v, MONEY, Level::Ask, &Policy::default()),
-        Standing::AtCeiling
-    );
-    let r = promote(
-        &mut l,
-        &scanner(),
-        Some(NOW),
-        Role::Owner,
-        Some(PASSKEY),
-        SUITE,
-        &v,
-        MONEY,
-        Level::Ask,
-        &Policy::default(),
-    );
-    assert!(matches!(
-        r,
-        Err(AutonomyError::NotReady(Standing::AtCeiling))
-    ));
-    // With a ceiling raised by a rule change, 50 is enough and 49 was not.
-    let raised = Policy::default().with_money_ceiling(Level::AskIfUnusual);
-    assert_eq!(
-        stand(&l, &v, MONEY, Level::Ask, &raised),
+        stand(&l, &v, MONEY, Level::Ask, &p),
         Standing::Ready {
             have: 50,
             to: Level::AskIfUnusual
@@ -375,10 +355,92 @@ fn br_001_fifty_clean_runs_make_money_ready_only_when_the_ceiling_allows() {
         &v,
         MONEY,
         Level::Ask,
-        &raised,
+        &p,
     )
-    .expect("allowed under the raised ceiling");
+    .expect("allowed under the default money ceiling");
     assert_eq!(to, Level::AskIfUnusual);
+}
+
+#[test]
+fn br_001_money_never_goes_above_ask_if_unusual_whatever_the_count() {
+    let v = ver(2);
+    let mut l = ready_ledger(&v);
+    clean_runs_of(&mut l, &v, 0, 500, MONEY);
+    let p = Policy::default();
+    // Already at the limit: no offer, and promote refuses.
+    assert_eq!(
+        stand(&l, &v, MONEY, Level::AskIfUnusual, &p),
+        Standing::AtCeiling
+    );
+    let r = promote(
+        &mut l,
+        &scanner(),
+        Some(NOW),
+        Role::Owner,
+        Some(PASSKEY),
+        SUITE,
+        &v,
+        MONEY,
+        Level::AskIfUnusual,
+        &p,
+    );
+    assert!(matches!(
+        r,
+        Err(AutonomyError::NotReady(Standing::AtCeiling))
+    ));
+    // Asking for a higher ceiling cuts back to the limit; a lower one is kept.
+    for asked in [Level::DoAndReport, Level::Do] {
+        let wide = Policy::default().with_money_ceiling(asked);
+        assert_eq!(wide.ceiling(MONEY), Level::AskIfUnusual);
+        assert_eq!(
+            stand(&l, &v, MONEY, Level::AskIfUnusual, &wide),
+            Standing::AtCeiling
+        );
+    }
+    let tight = Policy::default().with_money_ceiling(Level::Ask);
+    assert_eq!(
+        stand(&l, &v, MONEY, Level::Ask, &tight),
+        Standing::AtCeiling
+    );
+}
+
+#[test]
+fn br_001_refunds_late_fees_and_approving_a_tenant_never_rise_whatever_the_count() {
+    // The hard-ask list lives in `classify_step`; each of these steps lands in the hard-ask class.
+    for step in [
+        "refund the deposit",
+        "charge a late fee",
+        "approve the new tenant",
+        "accept the applicant",
+        "refund the deposit and tell the tenant",
+    ] {
+        assert_eq!(classify_step(step), ActionClass::AlwaysAsk, "{step}");
+    }
+    let v = ver(5);
+    let mut l = ready_ledger(&v);
+    clean_runs_of(&mut l, &v, 0, 500, ActionClass::AlwaysAsk);
+    let p = Policy::default();
+    assert_eq!(p.ceiling(ActionClass::AlwaysAsk), Level::Ask);
+    assert_eq!(
+        stand(&l, &v, ActionClass::AlwaysAsk, Level::Ask, &p),
+        Standing::AtCeiling
+    );
+    let r = promote(
+        &mut l,
+        &scanner(),
+        Some(NOW),
+        Role::Owner,
+        Some(PASSKEY),
+        SUITE,
+        &v,
+        ActionClass::AlwaysAsk,
+        Level::Ask,
+        &p,
+    );
+    assert!(matches!(
+        r,
+        Err(AutonomyError::NotReady(Standing::AtCeiling))
+    ));
 }
 
 #[test]
