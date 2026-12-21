@@ -20,3 +20,4 @@ pub mod sources;
 pub mod tests_gen;
 
 pub mod cost_router;
+pub mod spend_gate;

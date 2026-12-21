@@ -1,0 +1,747 @@
+//! T-CT-014 (F-CT-01, BR-031, KEP-17): a run does only what the approved workflow says.
+//!
+//! Reeve is flexible while the owner builds a workflow and strict once it runs. After the owner
+//! approves a workflow, a run may use **exactly** the steps, channels, people and limits that were
+//! approved. Anything else is refused, a receipt records the refusal, and the owner gets one
+//! decision card (the P2 shape) with "keep it as approved" as the recommendation.
+//!
+//! What counts as outside the approval:
+//!
+//! - **An extra step**: a step that is not in the approved list.
+//! - **Another channel**: a way of sending that was not approved.
+//! - **An extra person**: a recipient alias that is not on the approved list.
+//! - **A raised limit**: more messages, a bigger amount or more freedom (a higher level, BR-001)
+//!   than the approval allows.
+//! - **An edited workflow**: the version that is about to run is not the version that was approved.
+//!   It stays refused until the owner approves the new version again.
+//! - **No approval on record**, or a ledger that cannot be read: nothing runs (fail closed).
+//!
+//! **The approval lives in the receipt ledger.** [`ScopeBook::approve`] writes one `approval`
+//! receipt (rulebook [`RULEBOOK`]) that names the scope by its hash ([`ApprovedScope::hash`]).
+//! The scope data itself may be stored anywhere, but it is only trusted while the ledger holds an
+//! approval for exactly those bytes. So adding a recipient to a stored scope changes its hash and
+//! the approval no longer matches: the run is refused (BR-026, BR-027).
+//!
+//! **Where it is checked.** [`ScopeBook::check_run`] gates a whole run before it starts, and
+//! [`crate::dispatch::dispatch_due_in_scope`] gates every message right before it is sent. Both sit
+//! next to the global pause (T-CT-900): a pause still wins, and the scope gate only adds refusals.
+//! The same rules fit rent reminders, invoices, bills, subscription notices and posts alike.
+//!
+//! **One problem, one card.** The same refusal raised again by the next sweep writes no second
+//! receipt and builds no second card, until the owner approves a new scope for that workflow.
+//!
+//! No receipt or card holds a name, a contact, an amount from a person or a hash: receipts carry
+//! short codes, cards carry counts. Library only: no network, no clock of its own (time comes in
+//! as Unix seconds), no model calls.
+
+use crate::clarify::explain_label;
+use crate::global_pause::{credential_ok, PasskeyRecord};
+use crate::limits::Level;
+use crate::p2_defs::{Choice, OnSilence, P2Template, Undo};
+use crate::role::Role;
+use reeve_api::requests::wib_timestamp;
+use reeve_receipts::{
+    append_checked, canonical_json, sha256_hex, verify, Body, GuardError, Ledger, OperationBody,
+    OperationEvent, PiiScanner, Store,
+};
+use reeve_verify::Lang;
+use serde_json::json;
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
+
+/// The rail name on a refusal receipt.
+pub const RAIL: &str = "control";
+/// The rulebook name on the scope approval.
+pub const RULEBOOK: &str = "workflow_scope";
+
+/// The most a run may use, as the owner approved it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ScopeLimits {
+    /// Most messages in one run (or one sweep, at the send gate).
+    pub max_messages: u32,
+    /// Largest amount a run may touch, in whole rupiah. 0 means the workflow touches no money.
+    pub max_amount: i64,
+    /// The most freedom any step may have (BR-001). `Level::Ask` means every step asks first.
+    pub max_level: Level,
+}
+
+fn level_word(level: Level) -> &'static str {
+    match level {
+        Level::Ask => "ask",
+        Level::AskIfUnusual => "ask_if_unusual",
+        Level::DoAndReport => "do_and_report",
+        Level::Do => "do",
+    }
+}
+
+/// What the owner approved for one workflow: the version, the steps, the channels, the people and
+/// the limits. Built when the owner approves; changed only by approving again.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ApprovedScope {
+    /// Which automation, for example `rent-reminders` or `invoice-nudges`.
+    pub workflow_id: String,
+    /// The owner's own words for it, used on cards ("rent reminders"). Not part of the hash.
+    pub subject: String,
+    /// SHA-256 hex of the approved version.
+    pub version_hash: String,
+    pub steps: BTreeSet<String>,
+    pub channels: BTreeSet<String>,
+    /// Recipient aliases (pseudonyms), never names or contacts.
+    pub recipients: BTreeSet<String>,
+    pub limits: ScopeLimits,
+}
+
+fn set_of(items: &[&str]) -> BTreeSet<String> {
+    items.iter().map(|s| (*s).to_string()).collect()
+}
+
+impl ApprovedScope {
+    pub fn new(
+        workflow_id: &str,
+        subject: &str,
+        version_hash: &str,
+        steps: &[&str],
+        channels: &[&str],
+        recipients: &[&str],
+        limits: ScopeLimits,
+    ) -> ApprovedScope {
+        ApprovedScope {
+            workflow_id: workflow_id.to_string(),
+            subject: subject.to_string(),
+            version_hash: version_hash.to_string(),
+            steps: set_of(steps),
+            channels: set_of(channels),
+            recipients: set_of(recipients),
+            limits,
+        }
+    }
+
+    /// SHA-256 over the canonical form of everything that is approved. The same scope always
+    /// gives the same hash, and any change (one more recipient, a higher limit, another version)
+    /// gives another one. The display label is not part of it.
+    pub fn hash(&self) -> String {
+        let value = json!({
+            "workflow_id": self.workflow_id,
+            "version_hash": self.version_hash,
+            "steps": self.steps,
+            "channels": self.channels,
+            "recipients": self.recipients,
+            "limits": {
+                "max_messages": self.limits.max_messages,
+                "max_amount": self.limits.max_amount,
+                "max_level": level_word(self.limits.max_level),
+            },
+        });
+        // A JSON value made only of strings, sorted sets and whole numbers always canonicalises.
+        let text = canonical_json(&value).unwrap_or_default();
+        sha256_hex(text.as_bytes())
+    }
+
+    fn shape_ok(&self) -> bool {
+        slug_ok(&self.workflow_id)
+            && is_sha256(&self.version_hash)
+            && !self.steps.is_empty()
+            && !self.channels.is_empty()
+            && self.limits.max_amount >= 0
+    }
+}
+
+fn is_sha256(v: &str) -> bool {
+    v.len() == 64
+        && v.bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+fn slug_ok(s: &str) -> bool {
+    !s.is_empty()
+        && s.len() <= 64
+        && s.chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_')
+}
+
+/// What one run is about to do.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RunPlan {
+    pub workflow_id: String,
+    /// SHA-256 hex of the version that is about to run.
+    pub version_hash: String,
+    pub steps: Vec<String>,
+    pub channels: Vec<String>,
+    /// Recipient aliases.
+    pub recipients: Vec<String>,
+    /// How many messages this run sends.
+    pub messages: u32,
+    /// The largest amount this run touches, in whole rupiah.
+    pub amount: i64,
+    /// The freedom the run asks for.
+    pub level: Level,
+}
+
+/// Which limit was raised.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum LimitKind {
+    Messages,
+    Amount,
+    Level,
+}
+
+/// One way a run goes beyond the approval.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Violation {
+    /// The approval cannot be checked (ledger unreadable). Nothing runs.
+    Unreadable,
+    /// No approval is on record for this workflow, or for these exact bytes.
+    NotApproved,
+    /// The version about to run is not the approved version.
+    EditedWorkflow,
+    ExtraStep(String),
+    OtherChannel(String),
+    ExtraRecipient(String),
+    RaisedLimit(LimitKind),
+}
+
+impl Violation {
+    /// A short code for receipts. Never a name.
+    pub fn code(&self) -> &'static str {
+        match self {
+            Violation::Unreadable => "unreadable",
+            Violation::NotApproved => "not_approved",
+            Violation::EditedWorkflow => "edited",
+            Violation::ExtraStep(_) => "step",
+            Violation::OtherChannel(_) => "channel",
+            Violation::ExtraRecipient(_) => "recipient",
+            Violation::RaisedLimit(LimitKind::Messages) => "limit_messages",
+            Violation::RaisedLimit(LimitKind::Amount) => "limit_amount",
+            Violation::RaisedLimit(LimitKind::Level) => "limit_level",
+        }
+    }
+}
+
+/// Read the approval state of one scope hash from the ledger. `None` means the ledger cannot be
+/// read or does not verify. The latest matching entry wins, so a later decline revokes.
+fn approval_state<S: Store>(ledger: &Ledger<S>, scope_hash: &str) -> Option<bool> {
+    let entries = ledger.store().entries().ok()?;
+    verify(&entries).ok()?;
+    let mut approved = false;
+    for e in &entries {
+        let f = e.fields();
+        let text = |k: &str| f.get(k).and_then(|v| v.as_str());
+        if text("kind") == Some("approval")
+            && text("rulebook_id") == Some(RULEBOOK)
+            && text("receipt_hash") == Some(scope_hash)
+        {
+            approved =
+                f.get("outcome").is_none() && text("credential_id").is_some_and(|c| !c.is_empty());
+        }
+    }
+    Some(approved)
+}
+
+/// Whether the receipt for a refusal was stored.
+#[derive(Debug)]
+pub enum ReceiptState {
+    /// One `blocked` receipt was stored for this refusal.
+    Written,
+    /// The receipt could not be stored. The run is refused all the same.
+    Failed(GuardError),
+    /// The same refusal is already open: no second receipt and no second card.
+    AlreadyOpen,
+}
+
+/// The decision card in both languages. Both pass [`crate::p2_defs::check`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScopeCard {
+    pub english: P2Template,
+    pub indonesian: P2Template,
+}
+
+impl ScopeCard {
+    pub fn for_lang(&self, lang: Lang) -> &P2Template {
+        match lang {
+            Lang::English => &self.english,
+            Lang::Indonesian => &self.indonesian,
+        }
+    }
+}
+
+/// A refused run or message. Nothing was started.
+#[derive(Debug)]
+pub struct ScopeRefusal {
+    pub workflow_id: String,
+    pub violations: Vec<Violation>,
+    pub receipt: ReceiptState,
+    /// The decision card. `None` when the same refusal is already open.
+    pub card: Option<ScopeCard>,
+}
+
+impl ScopeRefusal {
+    /// Plain words for the owner, in either language. No names, no codes.
+    pub fn owner_message(&self, lang: Lang) -> &'static str {
+        match lang {
+            Lang::English => {
+                "Stopped: this goes beyond what you approved. Nothing was sent. Your other automations keep running."
+            }
+            Lang::Indonesian => {
+                "Dihentikan: ini melampaui yang Anda setujui. Tidak ada yang terkirim. Otomatisasi Anda yang lain tetap berjalan."
+            }
+        }
+    }
+}
+
+impl fmt::Display for ScopeRefusal {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let codes: Vec<&str> = self.violations.iter().map(Violation::code).collect();
+        write!(f, "outside the approved workflow: {}", codes.join(", "))
+    }
+}
+
+impl std::error::Error for ScopeRefusal {}
+
+/// Why an approval was not stored. In every case nothing changed.
+#[derive(Debug)]
+pub enum ScopeError {
+    /// Only the owner or a manager may approve a workflow.
+    WrongRole,
+    ClockUnavailable,
+    /// Approving needs a passkey-approved record and none (or a malformed one) was given.
+    NoPasskey,
+    /// The scope is out of shape (bad id or version, no steps, no channels, a negative amount).
+    BadScope,
+    /// The receipt could not be stored.
+    Receipt(GuardError),
+}
+
+impl ScopeError {
+    pub fn owner_message(&self, lang: Lang) -> &'static str {
+        match (self, lang) {
+            (ScopeError::WrongRole, Lang::English) => {
+                "Only the owner or a manager can approve a workflow. Nothing was changed."
+            }
+            (ScopeError::WrongRole, Lang::Indonesian) => {
+                "Hanya pemilik atau manajer yang bisa menyetujui alur kerja. Tidak ada yang diubah."
+            }
+            (ScopeError::ClockUnavailable, Lang::English) => {
+                "Reeve could not read the time, so nothing was changed."
+            }
+            (ScopeError::ClockUnavailable, Lang::Indonesian) => {
+                "Reeve tidak bisa membaca waktu, jadi tidak ada yang diubah."
+            }
+            (ScopeError::NoPasskey, Lang::English) => {
+                "Approving needs your passkey. The workflow stays as it was."
+            }
+            (ScopeError::NoPasskey, Lang::Indonesian) => {
+                "Menyetujui perlu passkey Anda. Alur kerja tetap seperti semula."
+            }
+            (ScopeError::BadScope, Lang::English) => {
+                "The approval is incomplete, so nothing was approved."
+            }
+            (ScopeError::BadScope, Lang::Indonesian) => {
+                "Persetujuan belum lengkap, jadi belum ada yang disetujui."
+            }
+            (ScopeError::Receipt(_), Lang::English) => {
+                "Not done: the record could not be written. Try again. Nothing runs without an approval on record."
+            }
+            (ScopeError::Receipt(_), Lang::Indonesian) => {
+                "Belum berhasil: catatan tidak bisa ditulis. Coba lagi. Tidak ada yang berjalan tanpa persetujuan yang tercatat."
+            }
+        }
+    }
+}
+
+impl fmt::Display for ScopeError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            ScopeError::WrongRole => write!(f, "role may not approve a workflow"),
+            ScopeError::ClockUnavailable => write!(f, "clock not available"),
+            ScopeError::NoPasskey => write!(f, "approval needs a passkey-approved record"),
+            ScopeError::BadScope => write!(f, "the scope is out of shape"),
+            ScopeError::Receipt(e) => write!(f, "{e}"),
+        }
+    }
+}
+
+impl std::error::Error for ScopeError {}
+
+/// The approved scopes, one per workflow, and which refusals are already open.
+#[derive(Debug, Default)]
+pub struct ScopeBook {
+    scopes: BTreeMap<String, ApprovedScope>,
+    open: BTreeSet<String>,
+}
+
+impl ScopeBook {
+    pub fn new() -> ScopeBook {
+        ScopeBook::default()
+    }
+
+    /// Put a stored scope back, for example after a restart. It is **not** trusted by this call:
+    /// every check reads the ledger for an approval of exactly this scope.
+    pub fn load(&mut self, scope: ApprovedScope) {
+        self.scopes.insert(scope.workflow_id.clone(), scope);
+    }
+
+    pub fn scope_for(&self, workflow_id: &str) -> Option<&ApprovedScope> {
+        self.scopes.get(workflow_id)
+    }
+
+    /// Approve a scope. Owner or manager only, with a passkey-approved record. The approval names
+    /// the scope by its hash. Approving a new scope replaces the old one for that workflow, which
+    /// is how an edited workflow becomes runnable again.
+    pub fn approve<S: Store>(
+        &mut self,
+        ledger: &mut Ledger<S>,
+        scanner: &PiiScanner,
+        now: Option<u64>,
+        role: Role,
+        passkey: Option<PasskeyRecord<'_>>,
+        scope: ApprovedScope,
+    ) -> Result<(), ScopeError> {
+        if !role.may_decide() {
+            return Err(ScopeError::WrongRole);
+        }
+        let now = now.ok_or(ScopeError::ClockUnavailable)?;
+        let record = passkey
+            .filter(|p| credential_ok(p.credential_id))
+            .ok_or(ScopeError::NoPasskey)?;
+        if !scope.shape_ok() {
+            return Err(ScopeError::BadScope);
+        }
+        let body = Body::Approval {
+            at: wib_timestamp(now as i64),
+            rulebook_id: RULEBOOK.into(),
+            receipt_hash: scope.hash(),
+            credential_id: record.credential_id.into(),
+            settlement_key: None,
+            outcome: None,
+        };
+        append_checked(ledger, scanner, &body).map_err(ScopeError::Receipt)?;
+        let prefix = format!("{}:", scope.workflow_id);
+        self.open.retain(|k| !k.starts_with(&prefix));
+        self.scopes.insert(scope.workflow_id.clone(), scope);
+        Ok(())
+    }
+
+    /// Gate a whole run before it starts. `Ok` only when the run stays inside the approval.
+    pub fn check_run<S: Store>(
+        &mut self,
+        ledger: &mut Ledger<S>,
+        scanner: &PiiScanner,
+        now: u64,
+        plan: &RunPlan,
+    ) -> Result<(), Box<ScopeRefusal>> {
+        let violations = self.evaluate(ledger, plan);
+        if violations.is_empty() {
+            return Ok(());
+        }
+        Err(Box::new(
+            self.refuse(ledger, scanner, now, plan, violations),
+        ))
+    }
+
+    fn evaluate<S: Store>(&self, ledger: &Ledger<S>, plan: &RunPlan) -> Vec<Violation> {
+        let Some(scope) = self.scopes.get(&plan.workflow_id) else {
+            return vec![Violation::NotApproved];
+        };
+        let mut found = BTreeSet::new();
+        match approval_state(ledger, &scope.hash()) {
+            None => {
+                found.insert(Violation::Unreadable);
+            }
+            Some(false) => {
+                found.insert(Violation::NotApproved);
+            }
+            Some(true) => {}
+        }
+        if plan.version_hash != scope.version_hash {
+            found.insert(Violation::EditedWorkflow);
+        }
+        for s in plan.steps.iter().filter(|s| !scope.steps.contains(*s)) {
+            found.insert(Violation::ExtraStep(s.clone()));
+        }
+        for c in plan
+            .channels
+            .iter()
+            .filter(|c| !scope.channels.contains(*c))
+        {
+            found.insert(Violation::OtherChannel(c.clone()));
+        }
+        for r in plan
+            .recipients
+            .iter()
+            .filter(|r| !scope.recipients.contains(*r))
+        {
+            found.insert(Violation::ExtraRecipient(r.clone()));
+        }
+        if plan.messages > scope.limits.max_messages {
+            found.insert(Violation::RaisedLimit(LimitKind::Messages));
+        }
+        if plan.amount > scope.limits.max_amount {
+            found.insert(Violation::RaisedLimit(LimitKind::Amount));
+        }
+        if plan.level > scope.limits.max_level {
+            found.insert(Violation::RaisedLimit(LimitKind::Level));
+        }
+        found.into_iter().collect()
+    }
+
+    fn refuse<S: Store>(
+        &mut self,
+        ledger: &mut Ledger<S>,
+        scanner: &PiiScanner,
+        now: u64,
+        plan: &RunPlan,
+        violations: Vec<Violation>,
+    ) -> ScopeRefusal {
+        let detail = format!("{violations:?}");
+        let codes: Vec<&str> = {
+            let mut c: Vec<&str> = violations.iter().map(Violation::code).collect();
+            c.dedup();
+            c
+        };
+        let id = if slug_ok(&plan.workflow_id) {
+            plan.workflow_id.clone()
+        } else {
+            format!("unknown-{}", &sha256_hex(plan.workflow_id.as_bytes())[..8])
+        };
+        let key = format!(
+            "{id}:{}:{}",
+            codes.join("+"),
+            &sha256_hex(detail.as_bytes())[..12]
+        );
+        let subject = self
+            .scopes
+            .get(&plan.workflow_id)
+            .map(|s| s.subject.clone())
+            .unwrap_or_else(|| id.clone());
+        if self.open.contains(&key) {
+            return ScopeRefusal {
+                workflow_id: plan.workflow_id.clone(),
+                violations,
+                receipt: ReceiptState::AlreadyOpen,
+                card: None,
+            };
+        }
+        let version = self
+            .scopes
+            .get(&plan.workflow_id)
+            .map(|s| s.version_hash.as_str())
+            .filter(|v| is_sha256(v))
+            .or_else(|| Some(plan.version_hash.as_str()).filter(|v| is_sha256(v)))
+            .map(str::to_string);
+        let body = Body::Operation(OperationBody {
+            at: wib_timestamp(now as i64),
+            operation_id: format!("scope:{id}:{}", codes.join("+")),
+            rail: RAIL.into(),
+            event: OperationEvent::Blocked,
+            tenant: None,
+            amount: None,
+            r#ref: Some(format!(
+                "scope_{}",
+                codes.first().copied().unwrap_or("outside")
+            )),
+            channel: None,
+            receipt_hash: sha256_hex(detail.as_bytes()),
+            recipe_version_hash: version,
+        });
+        let receipt = match append_checked(ledger, scanner, &body) {
+            Ok(_) => {
+                // Only a stored receipt closes the case. A failed write is tried again next time.
+                self.open.insert(key);
+                ReceiptState::Written
+            }
+            Err(e) => ReceiptState::Failed(e),
+        };
+        ScopeRefusal {
+            workflow_id: plan.workflow_id.clone(),
+            card: Some(scope_card(&subject, &violations)),
+            violations,
+            receipt,
+        }
+    }
+
+    /// Gate one message right before it is sent. `sent_so_far` is how many messages of this
+    /// workflow already went out in the same sweep, so the message limit holds across the sweep.
+    pub(crate) fn check_message<S: Store>(
+        &mut self,
+        ledger: &mut Ledger<S>,
+        scanner: &PiiScanner,
+        now: u64,
+        message: &MessagePlan<'_>,
+    ) -> Result<(), Box<ScopeRefusal>> {
+        let plan = RunPlan {
+            workflow_id: message.workflow_id.to_string(),
+            version_hash: message.version_hash.to_string(),
+            steps: vec![message.step.to_string()],
+            channels: vec![message.channel.to_string()],
+            recipients: vec![message.recipient.to_string()],
+            messages: message.sent_so_far.saturating_add(1),
+            amount: 0,
+            level: message.level,
+        };
+        self.check_run(ledger, scanner, now, &plan)
+    }
+}
+
+/// One message at the send gate, borrowed from the outbox item.
+pub(crate) struct MessagePlan<'a> {
+    pub workflow_id: &'a str,
+    pub version_hash: &'a str,
+    pub step: &'a str,
+    pub channel: &'a str,
+    pub recipient: &'a str,
+    pub sent_so_far: u32,
+    pub level: Level,
+}
+
+fn choice(label: &str, recommended: bool) -> Choice {
+    Choice {
+        label: label.to_string(),
+        recommended,
+    }
+}
+
+fn first_upper(s: &str) -> String {
+    let mut chars = s.chars();
+    match chars.next() {
+        Some(c) => c.to_uppercase().chain(chars).collect(),
+        None => String::new(),
+    }
+}
+
+fn count_of(violations: &[Violation], pick: fn(&Violation) -> bool) -> usize {
+    violations.iter().filter(|v| pick(v)).count()
+}
+
+/// What the run asked for beyond the approval, in plain words and counts only.
+fn phrases(violations: &[Violation], lang: Lang) -> Vec<String> {
+    let en = lang == Lang::English;
+    let mut out = Vec::new();
+    if violations.contains(&Violation::Unreadable) {
+        out.push(if en {
+            "Reeve could not check what you approved".to_string()
+        } else {
+            "Reeve tidak bisa memeriksa yang Anda setujui".to_string()
+        });
+    }
+    if violations.contains(&Violation::NotApproved) {
+        out.push(if en {
+            "no approval is on record for it".to_string()
+        } else {
+            "belum ada persetujuan yang tercatat".to_string()
+        });
+    }
+    if violations.contains(&Violation::EditedWorkflow) {
+        out.push(if en {
+            "it was changed after you approved it".to_string()
+        } else {
+            "isinya diubah setelah Anda menyetujuinya".to_string()
+        });
+    }
+    let steps = count_of(violations, |v| matches!(v, Violation::ExtraStep(_)));
+    if steps > 0 {
+        out.push(if en {
+            format!("{steps} step(s) you did not approve")
+        } else {
+            format!("{steps} langkah yang tidak Anda setujui")
+        });
+    }
+    let channels = count_of(violations, |v| matches!(v, Violation::OtherChannel(_)));
+    if channels > 0 {
+        out.push(if en {
+            format!("{channels} other way(s) of sending")
+        } else {
+            format!("{channels} cara kirim lain")
+        });
+    }
+    let people = count_of(violations, |v| matches!(v, Violation::ExtraRecipient(_)));
+    if people > 0 {
+        out.push(if en {
+            format!("{people} person(s) who are not on your approved list")
+        } else {
+            format!("{people} orang yang tidak ada di daftar yang Anda setujui")
+        });
+    }
+    if violations
+        .iter()
+        .any(|v| matches!(v, Violation::RaisedLimit(_)))
+    {
+        out.push(if en {
+            "a higher limit than you approved".to_string()
+        } else {
+            "batas yang lebih tinggi dari yang Anda setujui".to_string()
+        });
+    }
+    out
+}
+
+/// The decision card for a refused run. Keeping it as approved is the recommendation and the safe
+/// default, because nothing runs until the owner answers. "Review the change" opens the normal
+/// approval, which needs the owner's passkey: the card itself never approves anything.
+pub fn scope_card(subject: &str, violations: &[Violation]) -> ScopeCard {
+    let what_en = phrases(violations, Lang::English).join("; ");
+    let what_id = phrases(violations, Lang::Indonesian).join("; ");
+    let english = P2Template {
+        name: "workflow_scope".to_string(),
+        question: format!(
+            "Reeve stopped {subject}: it goes beyond what you approved. Keep it stopped?"
+        ),
+        choices: vec![
+            choice("Keep as approved", true),
+            choice("Review the change", false),
+            choice(explain_label(Lang::English), false),
+        ],
+        reason: "Reeve only acts exactly as you approved, so waiting costs nothing.".to_string(),
+        impact: format!(
+            "Nothing for {subject} was sent in this run. Your other approved automations keep running."
+        ),
+        risk: "Nothing changes until you review it. Approving a change needs your passkey."
+            .to_string(),
+        cost: "free".to_string(),
+        explain_first: format!(
+            "{} asked for: {what_en}. Reeve only does what you approved and waits for you on anything else.",
+            first_upper(subject)
+        ),
+        on_silence: OnSilence::Wait,
+        silence_after: "18:00 today".to_string(),
+        undo: Undo::Minutes(60),
+    };
+    let indonesian = P2Template {
+        name: "workflow_scope".to_string(),
+        question: format!(
+            "Reeve menghentikan {subject}: melampaui yang Anda setujui. Biarkan tetap berhenti?"
+        ),
+        choices: vec![
+            choice("Tetap seperti yang disetujui", true),
+            choice("Tinjau perubahan", false),
+            choice(explain_label(Lang::Indonesian), false),
+        ],
+        reason: "Reeve hanya bertindak persis seperti yang Anda setujui, jadi menunggu tidak merugikan."
+            .to_string(),
+        impact: format!(
+            "Tidak ada yang terkirim untuk {subject} pada putaran ini. Otomatisasi Anda yang lain tetap berjalan."
+        ),
+        risk: "Tidak ada yang berubah sampai Anda meninjaunya. Menyetujui perubahan perlu passkey Anda."
+            .to_string(),
+        cost: "gratis".to_string(),
+        explain_first: format!(
+            "{} meminta: {what_id}. Reeve hanya melakukan yang Anda setujui dan menunggu Anda untuk hal lain.",
+            first_upper(subject)
+        ),
+        on_silence: OnSilence::Wait,
+        silence_after: "18.00 hari ini".to_string(),
+        undo: Undo::Minutes(60),
+    };
+    ScopeCard {
+        english,
+        indonesian,
+    }
+}
+
+/// The hash of a stored version, for [`RunPlan::version_hash`]. `None` when the stored text is
+/// unreadable or was edited after it was frozen (its own hash no longer matches), which the caller
+/// must treat as an edited workflow and not run.
+pub fn stored_version_hash(stored_version: &str) -> Option<String> {
+    reeve_verify::Frozen::from_json(stored_version)
+        .ok()
+        .map(|f| f.hash().to_string())
+}
