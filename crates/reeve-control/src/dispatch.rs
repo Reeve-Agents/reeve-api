@@ -25,12 +25,16 @@
 //! Library only: no clock of its own (time comes in as Unix seconds), no model calls.
 
 use crate::global_pause::{check_call_start, PauseBlock};
-use crate::outbox::{class_name, undo_run_id, IdempotencyKey, ItemStatus, Outbox, OutboxItem};
+use crate::limits::Level;
+use crate::outbox::{
+    class_name, undo_run_id, IdempotencyKey, ItemStatus, Origin, Outbox, OutboxItem,
+};
 pub use crate::send_record::MAX_ATTEMPTS;
 use crate::send_record::{operation, record_outcome, send_trail, SendState, UnknownCard};
+use crate::workflow_scope::{MessagePlan, ScopeBook, ScopeRefusal};
 use reeve_receipts::{write_ahead_checked, GuardError, Ledger, OperationEvent, PiiScanner, Store};
 use reeve_verify::draft_hash;
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::fmt;
 
 /// The channel name written on the send receipt for the mock connector.
@@ -93,6 +97,9 @@ pub enum Held {
     Paused,
     /// The pause state cannot be read, so nothing starts (fail closed, T-CT-900).
     PauseUnreadable,
+    /// The message goes beyond the approved workflow (T-CT-014, BR-031). Nothing was sent. The
+    /// refusal holds the receipt state and the owner's decision card.
+    OutsideWorkflow(Box<ScopeRefusal>),
 }
 
 /// One item that was sent to the connector.
@@ -150,6 +157,9 @@ pub fn check_item(item: &OutboxItem) -> Result<(), Held> {
 }
 
 /// Send every item whose window has closed, once. `now` is Unix seconds; `None` means no clock.
+///
+/// This sweep has no workflow-scope gate. Production code calls [`dispatch_due_in_scope`], which
+/// refuses any message outside the approved workflow (T-CT-014, BR-031).
 pub fn dispatch_due<S: Store, C: Connector>(
     outbox: &mut Outbox,
     ledger: &mut Ledger<S>,
@@ -157,11 +167,39 @@ pub fn dispatch_due<S: Store, C: Connector>(
     now: Option<u64>,
     connector: &mut C,
 ) -> Result<DispatchReport, DispatchError> {
+    sweep(outbox, ledger, scanner, now, connector, None)
+}
+
+/// The same sweep, with the workflow-scope gate on (T-CT-014, BR-031). Right after the global
+/// pause check, each message must match the approved workflow: its version, step, channel,
+/// recipient and limits. A message that does not is held with [`Held::OutsideWorkflow`], one
+/// receipt is stored, and the owner gets one decision card. The pause still wins.
+pub fn dispatch_due_in_scope<S: Store, C: Connector>(
+    outbox: &mut Outbox,
+    ledger: &mut Ledger<S>,
+    scanner: &PiiScanner,
+    now: Option<u64>,
+    connector: &mut C,
+    book: &mut ScopeBook,
+) -> Result<DispatchReport, DispatchError> {
+    sweep(outbox, ledger, scanner, now, connector, Some(book))
+}
+
+fn sweep<S: Store, C: Connector>(
+    outbox: &mut Outbox,
+    ledger: &mut Ledger<S>,
+    scanner: &PiiScanner,
+    now: Option<u64>,
+    connector: &mut C,
+    mut book: Option<&mut ScopeBook>,
+) -> Result<DispatchReport, DispatchError> {
     let now = now.ok_or(DispatchError::ClockUnavailable)?;
     // Fixed at the start: a message refused in this sweep is not tried again in this sweep.
     let mut todo: Vec<OutboxItem> = outbox.due(now).into_iter().cloned().collect();
     todo.extend(outbox.failed().into_iter().cloned());
     let mut report = DispatchReport::default();
+    // Messages per workflow that passed the scope gate in this sweep.
+    let mut passed: BTreeMap<String, u32> = BTreeMap::new();
     for item in todo {
         // T-CT-900: checked before every item, so a pause pressed mid-sweep stops the rest.
         if let Err(block) = check_call_start(ledger) {
@@ -171,6 +209,30 @@ pub fn dispatch_due<S: Store, C: Connector>(
             };
             report.held.push((item.key.clone(), why));
             continue;
+        }
+        if let Some(book) = book.as_deref_mut() {
+            let channel = connector.channel().to_string();
+            let level = match &item.origin {
+                Origin::Auto(level) => *level,
+                Origin::OwnerApproved(_) => Level::Ask,
+            };
+            let sent_so_far = passed.get(&item.parts.workflow_id).copied().unwrap_or(0);
+            let plan = MessagePlan {
+                workflow_id: &item.parts.workflow_id,
+                version_hash: &item.parts.version_hash,
+                step: class_name(item.parts.action_class),
+                channel: &channel,
+                recipient: &item.parts.tenant_alias,
+                sent_so_far,
+                level,
+            };
+            if let Err(refusal) = book.check_message(ledger, scanner, now, &plan) {
+                report
+                    .held
+                    .push((item.key.clone(), Held::OutsideWorkflow(refusal)));
+                continue;
+            }
+            passed.insert(item.parts.workflow_id.clone(), sent_so_far + 1);
         }
         if let Err(why) = check_item(&item) {
             report.held.push((item.key.clone(), why));
