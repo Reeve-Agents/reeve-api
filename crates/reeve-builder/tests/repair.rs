@@ -4,17 +4,20 @@
 //! All values are invented. The drafts are rent reminders only as an example; the same code serves
 //! an invoice, a bill, a subscription notice or a post.
 
-use reeve_builder::repair::{held_card, repair_once, CorrectionRequest};
+use reeve_builder::build_budget::{BudgetCall, BuildWork, Done};
+use reeve_builder::cost_router::Route;
+use reeve_builder::repair::{held_card, repair_once, CorrectionRequest, RepairError};
 use reeve_control::held_inbox::{check_card, HeldAnswer};
 use reeve_control::p2_defs::OnSilence;
 use reeve_receipts::{Ledger, MemoryStore, PiiScanner};
 use reeve_verify::validator::Facts;
 use reeve_verify::{
-    FlowOutcome, Gate, HeldInbox, MockChat, Outbox, Reason, RetryError, HELD_REASON,
+    FlowOutcome, Gate, HeldInbox, Lang, MockChat, Outbox, Reason, RetryError, HELD_REASON,
 };
 use reeve_workflow::copy::contains_jargon;
 use std::cell::Cell;
 
+const NOW: Option<u64> = Some(1_797_814_800);
 const RUN: &str = "run-9";
 const GOOD: &str =
     "Halo, sewa kamar K01 sebesar Rp1.250.000 jatuh tempo 2027-01-01. Dibuat dengan bantuan AI.";
@@ -25,6 +28,23 @@ const FIXED_A_ONLY: &str = "Halo, sewa kamar K01 sebesar Rp1.250.000 jatuh tempo
 /// Fixes the missing label but now quotes a price the owner never stored.
 const FIXED_A_BROKE_B: &str =
     "Halo, sewa kamar K01 sebesar Rp9.999.000 jatuh tempo 2027-01-01. Dibuat dengan bantuan AI.";
+
+fn repair_routes() -> [Route<'static>; 1] {
+    [Route {
+        name: "fix-stub",
+        class: BuildWork::Repair.class(),
+        rate: Some(0),
+    }]
+}
+
+fn call<'a>(id: &'a str, routes: &'a [Route<'a>]) -> BudgetCall<'a> {
+    BudgetCall {
+        call_id: id,
+        now: NOW,
+        routes,
+        lang: Lang::English,
+    }
+}
 
 fn facts() -> Facts {
     Facts {
@@ -80,6 +100,7 @@ fn a_corrected_draft_passes_every_check_by_itself_and_can_go_out() {
     let f = facts();
     let gate = Gate::new(&f);
     let (mut l, s, mut inbox) = (ledger(), scanner(), HeldInbox::default());
+    let routes = repair_routes();
     let calls = Cell::new(0);
     let out = repair_once(
         &gate,
@@ -89,17 +110,21 @@ fn a_corrected_draft_passes_every_check_by_itself_and_can_go_out() {
         &at(1),
         RUN,
         TWO_BROKEN,
-        |req| {
+        &call("rep-1", &routes),
+        |_, req| {
             calls.set(calls.get() + 1);
             let found: Vec<&str> = req.broken.iter().map(|r| r.code.as_str()).collect();
             assert!(found.contains(&"R09") && found.contains(&"R15"));
-            GOOD.to_string()
+            Ok::<_, ()>(Done {
+                value: GOOD.to_string(),
+                actual: Some(0),
+            })
         },
     )
     .expect("flow runs");
     assert_eq!(calls.get(), 1);
     assert_eq!(
-        out,
+        out.outcome,
         FlowOutcome::Passed {
             text: GOOD.into(),
             attempts: 2
@@ -116,17 +141,31 @@ fn fixing_rule_a_but_breaking_rule_b_is_still_blocked() {
     let f = facts();
     let gate = Gate::new(&f);
     let (mut l, s, mut inbox) = (ledger(), scanner(), HeldInbox::default());
+    let routes = repair_routes();
     let calls = Cell::new(0);
     let first = "Halo, ada diskon 50% untuk sewa kamar K01. Dibuat dengan bantuan AI.";
-    let out = repair_once(&gate, &mut l, &s, &mut inbox, &at(1), RUN, first, |req| {
-        calls.set(calls.get() + 1);
-        assert_eq!(req.broken.len(), 1);
-        assert_eq!(req.broken[0].code, "R09");
-        FIXED_A_BROKE_B.to_string()
-    })
+    let out = repair_once(
+        &gate,
+        &mut l,
+        &s,
+        &mut inbox,
+        &at(1),
+        RUN,
+        first,
+        &call("rep-2", &routes),
+        |_, req| {
+            calls.set(calls.get() + 1);
+            assert_eq!(req.broken.len(), 1);
+            assert_eq!(req.broken[0].code, "R09");
+            Ok::<_, ()>(Done {
+                value: FIXED_A_BROKE_B.to_string(),
+                actual: Some(0),
+            })
+        },
+    )
     .expect("flow runs");
     assert_eq!(calls.get(), 1);
-    let FlowOutcome::Held(held) = out else {
+    let FlowOutcome::Held(held) = out.outcome else {
         panic!("a draft that breaks another rule must be held");
     };
     // Rule A is fixed and does not come back. Only the new problem is listed.
@@ -148,6 +187,7 @@ fn fixing_only_one_of_two_broken_rules_is_held_with_the_other_one_listed() {
     let f = facts();
     let gate = Gate::new(&f);
     let (mut l, s, mut inbox) = (ledger(), scanner(), HeldInbox::default());
+    let routes = repair_routes();
     let out = repair_once(
         &gate,
         &mut l,
@@ -156,10 +196,16 @@ fn fixing_only_one_of_two_broken_rules_is_held_with_the_other_one_listed() {
         &at(1),
         RUN,
         TWO_BROKEN,
-        |_| FIXED_A_ONLY.to_string(),
+        &call("rep-3", &routes),
+        |_, _| {
+            Ok::<_, ()>(Done {
+                value: FIXED_A_ONLY.to_string(),
+                actual: Some(0),
+            })
+        },
     )
     .expect("flow runs");
-    let FlowOutcome::Held(held) = out else {
+    let FlowOutcome::Held(held) = out.outcome else {
         panic!("a partial fix must be held");
     };
     assert_eq!(codes(&held), ["R15"]);
@@ -171,6 +217,7 @@ fn a_held_run_cannot_be_repaired_again() {
     let f = facts();
     let gate = Gate::new(&f);
     let (mut l, s, mut inbox) = (ledger(), scanner(), HeldInbox::default());
+    let routes = repair_routes();
     repair_once(
         &gate,
         &mut l,
@@ -179,7 +226,13 @@ fn a_held_run_cannot_be_repaired_again() {
         &at(1),
         RUN,
         TWO_BROKEN,
-        |_| FIXED_A_ONLY.to_string(),
+        &call("rep-4", &routes),
+        |_, _| {
+            Ok::<_, ()>(Done {
+                value: FIXED_A_ONLY.to_string(),
+                actual: Some(0),
+            })
+        },
     )
     .expect("flow runs");
     let again = repair_once(
@@ -190,9 +243,13 @@ fn a_held_run_cannot_be_repaired_again() {
         &at(2),
         RUN,
         TWO_BROKEN,
-        |_| panic!("the writer must not run for a held run"),
+        &call("rep-5", &routes),
+        |_, _| -> Result<Done<String>, ()> { panic!("the writer must not run for a held run") },
     );
-    assert!(matches!(again, Err(RetryError::AlreadyHeld)));
+    assert!(matches!(
+        again,
+        Err(RepairError::Retry(RetryError::AlreadyHeld))
+    ));
 }
 
 #[test]
@@ -200,6 +257,7 @@ fn the_owner_card_shows_the_exact_message_and_plain_violations_with_skip_as_the_
     let f = facts();
     let gate = Gate::new(&f);
     let (mut l, s, mut inbox) = (ledger(), scanner(), HeldInbox::default());
+    let routes = repair_routes();
     let FlowOutcome::Held(held) = repair_once(
         &gate,
         &mut l,
@@ -208,9 +266,17 @@ fn the_owner_card_shows_the_exact_message_and_plain_violations_with_skip_as_the_
         &at(1),
         RUN,
         TWO_BROKEN,
-        |_| FIXED_A_ONLY.to_string(),
+        &call("rep-6", &routes),
+        |_, _| {
+            Ok::<_, ()>(Done {
+                value: FIXED_A_ONLY.to_string(),
+                actual: Some(0),
+            })
+        },
     )
-    .expect("flow runs") else {
+    .expect("flow runs")
+    .outcome
+    else {
         panic!("held");
     };
     let card = held_card(&held);

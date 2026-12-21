@@ -1,12 +1,15 @@
 //! Business math in pure Rust (T-AG-806, BP-11.2.3.2, F-AG-07, SEQ-AG-07, BR-004, BR-005).
 //!
-//! Dates, the unpaid filter and rupiah totals are plain functions. None of them takes a
-//! wording helper, so none of them can call a model: the AI spend for this part is Rp0 by
-//! construction. Only the optional message text goes through [`Wording`], and the two
-//! helpers here are a pseudonymised template and a stub with a Rp0 cap.
+//! Dates, the unpaid filter, rupiah totals and fixed template wording are plain functions. None
+//! of them can call a model: the AI spend for that part is Rp0 by construction. Only model-backed
+//! message wording goes through [`Wording`] and [`draft_messages`], which always check
+//! [`crate::build_budget`] first (T-AG-924, BR-023).
 
 pub mod cards;
 
+use crate::build_budget::{self, BudgetCall, BuildWork, Done, HeldNotice, Step, Stop};
+use reeve_control::spend_limit::Budget;
+use reeve_receipts::{Ledger, PiiScanner, Store};
 use std::fmt;
 
 /// A calendar date (proleptic Gregorian). Ordered by year, month, day.
@@ -169,16 +172,18 @@ pub fn reminders_due_today(bills: &[Bill], today: Date, days_before: u32) -> Vec
         .collect()
 }
 
-/// Optional wording. It receives only a pseudonym and facts already decided by code.
+/// Optional model-backed wording. It receives only the chosen route, a pseudonym and facts
+/// already decided by code.
 pub trait Wording {
-    fn phrase(&mut self, reminder: &Reminder) -> String;
+    fn phrase(&mut self, route: &str, reminder: &Reminder) -> Result<Done<String>, String>;
 }
 
 /// Fixed template: the same input always gives the same text, Rp0.
 pub struct TemplateWording;
 
-impl Wording for TemplateWording {
-    fn phrase(&mut self, r: &Reminder) -> String {
+impl TemplateWording {
+    /// Format one reminder with the fixed template (pure Rust, Rp0).
+    pub fn format_reminder(r: &Reminder) -> String {
         format!(
             "Hello {}, a friendly reminder: {} is due on {} ({} days left).",
             r.pseudonym, r.amount, r.due, r.days_left
@@ -186,23 +191,114 @@ impl Wording for TemplateWording {
     }
 }
 
-/// Stands in for a real model during tests. It counts calls and keeps spend at Rp0.
+impl Wording for TemplateWording {
+    fn phrase(&mut self, _route: &str, r: &Reminder) -> Result<Done<String>, String> {
+        Ok(Done {
+            value: Self::format_reminder(r),
+            actual: Some(0),
+        })
+    }
+}
+
+/// Stands in for a real model during tests. It counts calls and tracks reported spend.
 #[derive(Default)]
 pub struct CappedStub {
     pub calls: u32,
     pub spend: Rupiah,
+    pub actual_per_call: Option<u64>,
+    pub fail_on_call: Option<u32>,
 }
 
 impl Wording for CappedStub {
-    fn phrase(&mut self, r: &Reminder) -> String {
-        self.calls += 1; // each call would cost money with a real model; the cap is Rp0
-        TemplateWording.phrase(r)
+    fn phrase(&mut self, _route: &str, r: &Reminder) -> Result<Done<String>, String> {
+        self.calls += 1; // each call would cost money with a real model
+        if self.fail_on_call == Some(self.calls) {
+            return Err("stub wording failed".into());
+        }
+        if let Some(cost) = self.actual_per_call {
+            self.spend.0 = self.spend.0.saturating_add(cost);
+        }
+        Ok(Done {
+            value: TemplateWording::format_reminder(r),
+            actual: self.actual_per_call,
+        })
     }
 }
 
-/// One drafted message per reminder. Drafts only; sending is a separate, approved step.
-pub fn draft_messages(reminders: &[Reminder], wording: &mut dyn Wording) -> Vec<String> {
-    reminders.iter().map(|r| wording.phrase(r)).collect()
+/// Drafted messages plus the monthly budget status after the build step.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DraftedMessages {
+    pub messages: Vec<String>,
+    /// Shown once when this step moves monthly use to 80% or more.
+    pub warning: Option<String>,
+    pub route: String,
+    pub budget_after: Budget,
+}
+
+/// Why model-backed drafting stopped or failed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DraftError<E = String> {
+    /// Held before any wording ran. Nothing was spent.
+    Held(Box<HeldNotice>),
+    /// Wording failed after reserving; reserved room was released back to the month.
+    Failed(E),
+}
+
+/// Pure-Rust deterministic template drafts (Rp0, never calls a model).
+pub fn draft_template_messages(reminders: &[Reminder]) -> Vec<String> {
+    reminders
+        .iter()
+        .map(TemplateWording::format_reminder)
+        .collect()
+}
+
+/// One drafted message per reminder, gated by [`crate::build_budget`] (`BuildWork::Draft`).
+/// Drafts only; sending is a separate, approved step.
+pub fn draft_messages<S: Store>(
+    ledger: &mut Ledger<S>,
+    scanner: &PiiScanner,
+    budget_call: &BudgetCall<'_>,
+    reminders: &[Reminder],
+    wording: &mut dyn Wording,
+) -> Result<DraftedMessages, DraftError<String>> {
+    let units = u64::try_from(reminders.len()).unwrap_or(u64::MAX);
+    let step = Step {
+        call_id: budget_call.call_id,
+        work: BuildWork::Draft,
+        units,
+        routes: budget_call.routes,
+    };
+    let ran = build_budget::run(ledger, scanner, budget_call.now, &step, |route| {
+        let mut messages = Vec::with_capacity(reminders.len());
+        let mut total_actual: Option<u64> = Some(0);
+        for reminder in reminders {
+            let done = wording.phrase(route, reminder)?;
+            messages.push(done.value);
+            total_actual = match (total_actual, done.actual) {
+                (Some(acc), Some(cost)) => acc.checked_add(cost),
+                _ => None,
+            };
+        }
+        Ok(Done {
+            value: messages,
+            actual: total_actual,
+        })
+    })
+    .map_err(|stop| match stop {
+        Stop::Held(hold) => DraftError::Held(Box::new(build_budget::held_notice(
+            ledger,
+            budget_call.now,
+            hold,
+            budget_call.lang,
+        ))),
+        Stop::Failed(err) => DraftError::Failed(err),
+    })?;
+    Ok(DraftedMessages {
+        messages: ran.value,
+        warning: ran.started.warning(budget_call.lang),
+        route: ran.started.cleared.route,
+        budget_after: ran.started.budget_after,
+    })
 }
 
 #[cfg(test)]
@@ -292,24 +388,44 @@ mod tests {
 
     #[test]
     fn math_and_filtering_make_zero_model_calls_and_wording_costs_rp0() {
+        use crate::cost_router::Route;
+        use reeve_receipts::MemoryStore;
+        use reeve_verify::Lang;
+
         let bills = sample();
-        let mut stub = CappedStub::default();
+        let mut stub = CappedStub {
+            actual_per_call: Some(0),
+            ..CappedStub::default()
+        };
         // Math and filtering take no wording helper, so the stub is untouched.
         let today = d("2026-12-29");
         let reminders = reminders_due_today(&bills, today, 3);
         let _ = (unpaid_total(&bills), days_until_due(today, d("2027-01-01")));
         assert_eq!(stub.calls, 0);
-        // Only the optional text uses the helper: one call per draft.
-        let drafts = draft_messages(&reminders, &mut stub);
+        // Only the optional text uses the helper, gated through build_budget: one call per draft.
+        let mut ledger = Ledger::open(MemoryStore::default()).unwrap();
+        let scanner = PiiScanner::new(["Ani Contoh"]);
+        let routes = [Route {
+            name: "stub",
+            class: BuildWork::Draft.class(),
+            rate: Some(0),
+        }];
+        let call = BudgetCall {
+            call_id: "draft-1",
+            now: Some(1_797_814_800),
+            routes: &routes,
+            lang: Lang::English,
+        };
+        let drafted = draft_messages(&mut ledger, &scanner, &call, &reminders, &mut stub).unwrap();
         assert_eq!(stub.calls, 2);
         assert_eq!(stub.spend, Rupiah(0));
-        assert_eq!(drafts, draft_messages(&reminders, &mut TemplateWording));
+        assert_eq!(drafted.messages, draft_template_messages(&reminders));
     }
 
     #[test]
     fn drafts_carry_only_pseudonyms_and_code_decided_facts() {
         let r = reminders_due_today(&sample(), d("2026-12-29"), 3);
-        let text = draft_messages(&r, &mut TemplateWording).join("\n");
+        let text = draft_template_messages(&r).join("\n");
         assert!(
             text.contains("K01") && text.contains("Rp1,500,000") && text.contains("2027-01-01")
         );

@@ -386,6 +386,19 @@ impl ChatAdapter {
         }
     }
 
+    /// Mail settings when this is an email adapter: transport kind, mailbox reference and subject
+    /// prefix.
+    pub fn email_target(&self) -> Option<(EmailTransport, String, String)> {
+        match &self.kind {
+            AdapterKind::Email {
+                transport,
+                mailbox_ref,
+                subject_prefix,
+            } => Some((*transport, mailbox_ref.clone(), subject_prefix.clone())),
+            AdapterKind::WhatsAppCloud { .. } => None,
+        }
+    }
+
     fn validate_and_build(
         &self,
         requested_channel: &str,
