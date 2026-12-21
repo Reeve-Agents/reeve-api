@@ -14,6 +14,7 @@ All notable changes to reeve-api. Format: [Keep a Changelog](https://keepachange
 - Updated 15 packages in `package-lock.json` (patch and minor only) to clear all 9 `npm audit` advisories, 2 critical (`cross-spawn`, `vite`). No `package.json` change.
 
 ### Added
+- T-DC-901: expose the decline default and exact WIB deadline in English and Indonesian for held decisions. The decision inbox must use the helper and settlement must still enforce the deadline.
 - Docs: KEP-17 "dynamic in building, strict in running". BR-022 to BR-030 are decided (BR-023 adds a Rp100,000 monthly AI cap), BR-024 and BR-030 now require real publishing and sending after approval, new BR-031 limits automation to the approved workflow. Backlog tasks T-DP-027, T-DP-028, T-CT-014 added (not built).
 - Daily view style page (`docs/06-design/ux/daily-view-style.md`): maps each daily view field to the reeve-web owner element, with the token values and the words in both languages; backlog row T-UX-906 on hold for D-07.
 - Daily view data for one owner (T-UX-900): `reeve_control::daily_view` builds the owner's day in plain words, English and Indonesian, from held decisions (`p2_card`), recent activity and failures. It takes an owner scope and refuses input that belongs to another owner. A missing or stale money figure reads as unavailable, never zero. A closed question is left out, and the order is the same for any input order. A view model only: the screen waits for D-07.

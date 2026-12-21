@@ -9,6 +9,7 @@ pub mod clock_sim;
 pub mod confirm;
 pub mod cost_card;
 pub mod daily_view;
+pub mod decision_deadline;
 pub mod dispatch;
 pub mod draft_release;
 pub mod global_pause;
