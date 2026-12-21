@@ -2,12 +2,12 @@
 
 Execution plan for the 73 tasks in [INC-1a-backlog.md](INC-1a-backlog.md) (`BP-11.1` to `BP-12.3`), grouped into dependency waves and assigned to Workers 1 to 5 so each wave is parallel-safe across crate modules.
 
-- **UI framework gate (`D-07`):** 10 UI tasks are marked `needs D-07` (Dioxus vs Tauri 2 verdict). All 63 tasks for the Rust API, Builder, Auditor, Message Validator, ledger integration (`crates/reeve-receipts`), boarding-house pack, and mock connectors proceed without waiting on `D-07`.
+- **UI framework (`D-07`):** Decided on 2026-12-21 (`KEP-19`, [ADR-0008](../../02-architecture/decisions/ADR-0008-screen-framework-tauri-web.md)): **Option B (Rust core + native web UI + Tauri 2; never a PWA)**. The 10 UI tasks below (marked `D-07` Option B) are unblocked on `D-07`. All 63 tasks for the Rust API, Builder, Auditor, Message Validator, ledger integration (`crates/reeve-receipts`), boarding-house pack, and mock connectors proceed in parallel.
 - **Rust foundation:** `crates/reeve-receipts` already exists on `main`; new server and domain modules follow `ADR-0006` (`axum` API, shared Rust crates) and parity-test against the TypeScript reference.
 
 ## Summary by worker and wave
 
-| Worker | Role focus | W1 | W2 | W3 | W4 | W5 | W6 | W7 | Total | `needs D-07` |
+| Worker | Role focus | W1 | W2 | W3 | W4 | W5 | W6 | W7 | Total | `D-07` Option B UI |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | Worker 1 | Security, verify (`VF`), passkey, ledger | 3 | 3 | 2 | 4 | 3 | 1 | 0 | **16** | 0 |
 | Worker 2 | API requests, Builder gaps, codegen, repair | 4 | 2 | 2 | 2 | 2 | 2 | 0 | **14** | 0 |
@@ -33,7 +33,7 @@ flowchart LR
     W2_BLD["W2: T-AG-804, T-AG-808"]
     W2_WF["W3: T-PL-800, T-WF-801, T-WF-805"]
     W2_PK["W5: T-AG-801, T-CN-800, T-CN-802"]
-    W2_UI["W4: T-UX-800 (needs D-07)"]
+    W2_UI["W4: T-UX-800 (D-07 Option B)"]
   end
 
   subgraph W3["Wave 3: Orchestrators and compiler (8 tasks)"]
@@ -41,7 +41,7 @@ flowchart LR
     W3_BLD["W2: T-AG-802, T-VF-801"]
     W3_CMP["W3: T-AG-807, T-CT-804"]
     W3_NOT["W5: T-DC-803"]
-    W3_UI["W4: T-UX-801 (needs D-07)"]
+    W3_UI["W4: T-UX-801 (D-07 Option B)"]
   end
 
   subgraph W4["Wave 4: Audit prep, sim, passkey, validation gate (15 tasks)"]
@@ -50,7 +50,7 @@ flowchart LR
     W4_SIM["W3: T-WF-807, T-PL-802, T-VF-819"]
     W4_HLD["W4: T-DC-804, T-DC-805"]
     W4_DAT["W5: T-PL-801, T-VF-820, T-VF-810"]
-    W4_UI["W4: T-DC-800 (needs D-07)"]
+    W4_UI["W4: T-DC-800 (D-07 Option B)"]
   end
 
   subgraph W5["Wave 5: Audit suite, bundle, retry, held inbox (11 tasks)"]
@@ -59,7 +59,7 @@ flowchart LR
     W5_VER["W3: T-WF-808"]
     W5_INB["W4: T-CT-806"]
     W5_LES["W5: T-AG-812, T-AG-814"]
-    W5_UI["W4: T-DC-801, T-CT-807 (needs D-07)"]
+    W5_UI["W4: T-DC-801, T-CT-807 (D-07 Option B)"]
   end
 
   subgraph W6["Wave 6: Freeze, verdict, repair cap (4 tasks)"]
@@ -70,10 +70,10 @@ flowchart LR
 
   subgraph W7["Wave 7: Hash receipt check and approval UI (6 tasks)"]
     W7_CHK["W3: T-WF-810"]
-    W7_UI["W4: T-CT-802, T-WF-811, T-VF-813, T-CT-803, T-DC-802 (needs D-07)"]
+    W7_UI["W4: T-CT-802, T-WF-811, T-VF-813, T-CT-803, T-DC-802 (D-07 Option B)"]
   end
 
-  D07["D-07: UI framework verdict"]
+  D07["D-07: Option B decided (KEP-19)"]
 
   W1_SEC --> W2_VF
   W1_API --> W2_BLD
@@ -163,7 +163,7 @@ Every wave assigns disjoint Rust crate modules (`crate::module`) to active worke
 | Worker 1 | `reeve-verify::validator`, `reeve-verify::ledger_bridge` | `T-VF-816`, `T-VF-811`, `T-VF-814` | `T-VF-817`, `crates/reeve-receipts` | No |
 | Worker 2 | `reeve-builder::gaps`, `reeve-builder::codegen` | `T-AG-804`, `T-AG-808` | `T-AG-803`, `T-AG-806`, `T-WF-803` | No |
 | Worker 3 | `reeve-control::sandbox`, `reeve-workflow::recipe`, `reeve-workflow::steps` | `T-PL-800`, `T-WF-801`, `T-WF-805` | `T-CT-800`, `T-CT-801`, `T-WF-802`, `T-WF-803`, `T-WF-804`, `T-WF-806` | No |
-| Worker 4 | `reeve-ui::intake` | `T-UX-800` | `T-AG-800`, `D-07` | **needs D-07** |
+| Worker 4 | `reeve-ui::intake` | `T-UX-800` | `T-AG-800`, `D-07` | **Option B (unblocked)** |
 | Worker 5 | `reeve-packs::boarding_house`, `reeve-connectors::resolver`, `reeve-connectors::fallback` | `T-AG-801`, `T-CN-800`, `T-CN-802` | `T-AG-800`, `T-AG-806`, `T-CN-801`, `T-DP-800` | No |
 
 ### Wave 3 (8 tasks)
@@ -173,7 +173,7 @@ Every wave assigns disjoint Rust crate modules (`crate::module`) to active worke
 | Worker 1 | `reeve-verify::auditor`, `reeve-verify::validator` | `T-VF-803`, `T-VF-815` | `T-VF-802`, `T-PL-800`, `T-VF-816`, `T-VF-817`, `T-DP-801`, `T-VF-811` | No |
 | Worker 2 | `reeve-builder::gaps`, `reeve-builder::tests_gen` | `T-AG-802`, `T-VF-801` | `T-AG-800`, `T-AG-803`, `T-AG-804`, `T-VF-800`, `T-AG-808` | No |
 | Worker 3 | `reeve-builder::compiler`, `reeve-api::approval` | `T-AG-807`, `T-CT-804` | `T-WF-801`, `T-WF-805`, `T-AG-808`, `T-CN-800`, `T-VF-814`, `T-AG-800` | No |
-| Worker 4 | `reeve-ui::recipe_view` | `T-UX-801` | `T-WF-801`, `T-WF-805`, `T-WF-806`, `D-07` | **needs D-07** |
+| Worker 4 | `reeve-ui::recipe_view` | `T-UX-801` | `T-WF-801`, `T-WF-805`, `T-WF-806`, `D-07` | **Option B (unblocked)** |
 | Worker 5 | `reeve-connectors::mock_notify` | `T-DC-803` | `T-CN-801`, `T-VF-817` | No |
 
 ### Wave 4 (15 tasks)
@@ -183,7 +183,7 @@ Every wave assigns disjoint Rust crate modules (`crate::module`) to active worke
 | Worker 1 | `reeve-verify::auditor`, `reeve-api::passkey` | `T-VF-804`, `T-VF-807`, `T-VF-808`, `T-CT-805` | `T-VF-803`, `T-DP-800`, `T-CN-803`, `T-VF-800`, `T-CT-804`, `T-VF-814` | No |
 | Worker 2 | `reeve-api::goals`, `reeve-builder::validation_flow` | `T-AG-805`, `T-VF-818` | `T-AG-802`, `T-WF-800`, `T-CT-800`, `T-VF-815` | No |
 | Worker 3 | `reeve-workflow::simulation`, `reeve-api::metrics`, `reeve-api::outbox_gate` | `T-WF-807`, `T-PL-802`, `T-VF-819` | `T-AG-807`, `T-WF-801`, `T-WF-805`, `T-WF-804`, `T-VF-815` | No |
-| Worker 4 | `reeve-ui::decision_cards`, `reeve-control::approval_hold` | `T-DC-800` (`needs D-07`), `T-DC-804`, `T-DC-805` | `T-AG-802`, `T-CT-801`, `T-CT-804`, `T-VF-814` | `T-DC-800` **needs D-07** |
+| Worker 4 | `reeve-ui::decision_cards`, `reeve-control::approval_hold` | `T-DC-800` (`D-07` Option B), `T-DC-804`, `T-DC-805` | `T-AG-802`, `T-CT-801`, `T-CT-804`, `T-VF-814` | `T-DC-800` **Option B (unblocked)** |
 | Worker 5 | `reeve-packs::synthetic_runner`, `reeve-verify::regressions`, `reeve-verify::verdict_copy` | `T-PL-801`, `T-VF-820`, `T-VF-810` | `T-AG-807`, `T-PL-800`, `T-DP-801`, `T-VF-815`, `T-VF-801`, `T-VF-803` | No |
 
 ### Wave 5 (11 tasks)
@@ -193,7 +193,7 @@ Every wave assigns disjoint Rust crate modules (`crate::module`) to active worke
 | Worker 1 | `reeve-verify::auditor` | `T-VF-805`, `T-VF-806`, `T-VF-812` | `T-VF-804`, `T-VF-807`, `T-VF-808`, `T-VF-803` | No |
 | Worker 2 | `reeve-builder::bundle`, `reeve-builder::repair` | `T-AG-809`, `T-AG-813` | `T-AG-805`, `T-AG-807`, `T-CN-803`, `T-VF-818`, `T-VF-815` | No |
 | Worker 3 | `reeve-workflow::versioning` | `T-WF-808` | `T-WF-807`, `T-PL-801`, `T-VF-801` | No |
-| Worker 4 | `reeve-ui::decision_cards`, `reeve-ui::held_inbox`, `reeve-control::held_inbox` | `T-DC-801` (`needs D-07`), `T-CT-807` (`needs D-07`), `T-CT-806` | `T-AG-805`, `T-DC-800`, `T-VF-818`, `T-VF-819`, `T-DC-803`, `T-DC-804`, `T-DC-805` | `T-DC-801`, `T-CT-807` **needs D-07** |
+| Worker 4 | `reeve-ui::decision_cards`, `reeve-ui::held_inbox`, `reeve-control::held_inbox` | `T-DC-801` (`D-07` Option B), `T-CT-807` (`D-07` Option B), `T-CT-806` | `T-AG-805`, `T-DC-800`, `T-VF-818`, `T-VF-819`, `T-DC-803`, `T-DC-804`, `T-DC-805` | `T-DC-801`, `T-CT-807` **Option B (unblocked)** |
 | Worker 5 | `reeve-builder::lessons` | `T-AG-812`, `T-AG-814` | `T-CT-804`, `T-VF-814`, `T-VF-820`, `T-PL-802` | No |
 
 ### Wave 6 (4 tasks)
@@ -209,11 +209,11 @@ Every wave assigns disjoint Rust crate modules (`crate::module`) to active worke
 | Worker | Crate module(s) | Tasks | Depends on | `D-07` |
 |---|---|---|---|---|
 | Worker 3 | `reeve-workflow::versioning` | `T-WF-810` | `T-WF-809`, `T-AG-809` | No |
-| Worker 4 | `reeve-ui::approval_card`, `reeve-ui::decision_cards` | `T-CT-802`, `T-WF-811`, `T-VF-813`, `T-CT-803`, `T-DC-802` | `T-VF-809`, `T-CT-805`, `T-WF-800`, `T-CN-800`, `T-AG-811`, `D-07` | **needs D-07** |
+| Worker 4 | `reeve-ui::approval_card`, `reeve-ui::decision_cards` | `T-CT-802`, `T-WF-811`, `T-VF-813`, `T-CT-803`, `T-DC-802` | `T-VF-809`, `T-CT-805`, `T-WF-800`, `T-CN-800`, `T-AG-811`, `D-07` | **Option B (unblocked)** |
 
-## Tasks gated on `D-07`
+## UI tasks unblocked by `D-07` (Option B)
 
-Only the 10 Rust UI tasks below wait on the `D-07` framework verdict (Dioxus vs Tauri 2). All 63 backend, API, Builder, Auditor, Validator, ledger, pack, and mock-connector tasks can be built and audited before `D-07` is settled.
+Hans decided `D-07` on 2026-12-21 (`KEP-19`, [ADR-0008](../../02-architecture/decisions/ADR-0008-screen-framework-tauri-web.md)): **Option B (Rust core + native web UI + Tauri 2; never a PWA)**. The 10 UI tasks below (whose Rust data/copy slices are already at `AUDIT`) are now unblocked for Option B screen wiring. All 63 backend, API, Builder, Auditor, Validator, ledger, pack, and mock-connector tasks remain independent.
 
 - **Wave 2:** `T-UX-800` (intake UI)
 - **Wave 3:** `T-UX-801` (draft recipe view)
