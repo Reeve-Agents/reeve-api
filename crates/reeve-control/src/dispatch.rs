@@ -31,10 +31,10 @@ use crate::outbox::{
 };
 pub use crate::send_record::MAX_ATTEMPTS;
 use crate::send_record::{operation, record_outcome, send_trail, SendState, UnknownCard};
-use crate::workflow_scope::{MessagePlan, ScopeBook, ScopeRefusal};
+use crate::workflow_scope::{messages_in_run, MessagePlan, ScopeBook, ScopeRefusal};
 use reeve_receipts::{write_ahead_checked, GuardError, Ledger, OperationEvent, PiiScanner, Store};
 use reeve_verify::draft_hash;
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::VecDeque;
 use std::fmt;
 
 /// The channel name written on the send receipt for the mock connector.
@@ -198,8 +198,6 @@ fn sweep<S: Store, C: Connector>(
     let mut todo: Vec<OutboxItem> = outbox.due(now).into_iter().cloned().collect();
     todo.extend(outbox.failed().into_iter().cloned());
     let mut report = DispatchReport::default();
-    // Messages per workflow that passed the scope gate in this sweep.
-    let mut passed: BTreeMap<String, u32> = BTreeMap::new();
     for item in todo {
         // T-CT-900: checked before every item, so a pause pressed mid-sweep stops the rest.
         if let Err(block) = check_call_start(ledger) {
@@ -216,14 +214,16 @@ fn sweep<S: Store, C: Connector>(
                 Origin::Auto(level) => *level,
                 Origin::OwnerApproved(_) => Level::Ask,
             };
-            let sent_so_far = passed.get(&item.parts.workflow_id).copied().unwrap_or(0);
+            // The run's count comes from the ledger, over every sweep (BR-031, KEP-17). It is
+            // read here and the send receipt is written below, under the same `&mut ledger`.
+            let sent_in_run = messages_in_run(ledger, &item.key);
             let plan = MessagePlan {
                 workflow_id: &item.parts.workflow_id,
                 version_hash: &item.parts.version_hash,
                 step: class_name(item.parts.action_class),
                 channel: &channel,
                 recipient: &item.parts.tenant_alias,
-                sent_so_far,
+                sent_in_run,
                 level,
             };
             if let Err(refusal) = book.check_message(ledger, scanner, now, &plan) {
@@ -232,7 +232,6 @@ fn sweep<S: Store, C: Connector>(
                     .push((item.key.clone(), Held::OutsideWorkflow(refusal)));
                 continue;
             }
-            passed.insert(item.parts.workflow_id.clone(), sent_so_far + 1);
         }
         if let Err(why) = check_item(&item) {
             report.held.push((item.key.clone(), why));
