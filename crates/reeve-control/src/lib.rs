@@ -33,7 +33,9 @@ pub mod history;
 pub mod inbound_gate;
 pub mod intake;
 pub mod keep_simple;
+pub mod lead_capture;
 pub mod limits;
+pub mod order_receive;
 pub mod order_record;
 pub mod outbox;
 pub mod outbox_gate;
@@ -42,7 +44,7 @@ pub mod owner_language;
 pub mod p2_card;
 pub mod p2_defs;
 pub mod proof_badge;
-
+pub mod quote_followup;
 pub mod recipe_steps;
 pub mod recipe_view;
 pub mod reply_routing;
