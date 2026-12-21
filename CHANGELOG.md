@@ -9,6 +9,9 @@ All notable changes to reeve-api. Format: [Keep a Changelog](https://keepachange
 
 ## [Unreleased]
 
+### Added
+- Reply to a first enquiry (`T-DP-946`, `BP-2.2.1`, `SEQ-DP-04`, `BR-031`): new `reeve_control::first_enquiry` reads the customer's language (English or Indonesian), looks up one named item in the owner's price list and the calendar's free dates, and drafts a short reply with the AI label that the Validator checks. Prices always ask the owner. A third language, an unlisted item or price, or an unclear question goes to the owner with a suggested answer (`OwnerReason::OtherLanguage` is new, with a holding reply in both languages). Mock only, no sends.
+
 ### Changed
 - Lock the angry tone in the reply policy itself (`T-RD-947`, `D-61`, `KEP-22`): `ReplySubject::AngryTone` joins refund and complaint and asks the owner under every policy, at any number of clean runs. The `release` rule now documents the D-61 general rule (a crucial step always asks; a settled routine step inside the approved workflow may run). A new test shows a refund still asks after 100 clean runs and a furious message goes to the owner while a routine question at the same standing may go out.
 

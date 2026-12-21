@@ -27,6 +27,7 @@ pub mod draft_editor;
 pub mod draft_release;
 pub mod explain_first;
 pub mod files_boundary;
+pub mod first_enquiry;
 pub mod global_pause;
 pub mod guided_setup;
 pub mod health;
