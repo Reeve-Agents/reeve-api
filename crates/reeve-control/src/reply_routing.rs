@@ -19,16 +19,27 @@
 //! caller. [`ReplyPolicy::EveryReplyApproved`] stays as a stricter setting an owner may choose.
 //! The class list, the run count and the undo window each live in one place, here.
 //!
-//! This module only decides. Sending stays behind scoped dispatch (BR-031) and the Validator
-//! (BR-012), and a reply that "may go out" still passes both.
+//! **The hold and the undo.** A reply that may go out by itself is not sent at once. It reaches the
+//! outbox only through [`stage_auto_reply`], which reads the standing again from the ledger and
+//! refuses refunds, complaints and anything that is not a may-go-out draft. It then waits the
+//! undo window of the outbox (10 minutes, BR-003, equal to [`REPLY_UNDO_MINUTES`]). [`undo_held_reply`]
+//! inside the window cancels the send and records an undo run, so the clean-run count starts
+//! again. After the window the reply leaves only through scoped dispatch (BR-031) and the
+//! Validator (BR-012). The 24-hour owner approval hold is a different step and is not used here.
 //!
 //! Receipts ([`record_route`]) carry short codes and hashes only: no names, contacts, amounts or
 //! message text. Library only: no network, no clock of its own (time comes in as Unix seconds), no
 //! model calls.
 
-use crate::autonomy::{class_code, clean_runs, MESSAGE_CLEAN_RUNS};
+use crate::autonomy::{
+    class_code, clean_runs, record_run, AutonomyError, RunOutcome, MESSAGE_CLEAN_RUNS,
+};
 use crate::inbound_gate::Accepted;
-use crate::limits::ActionClass;
+use crate::limits::{ActionClass, Level};
+use crate::outbox::{
+    undo_run_id, IdempotencyKey, ItemStatus, KeyParts, Origin, Outbox, OutboxError, Queued,
+    StageRequest, UndoRefused, Undone, UNDO_WINDOW_SECS,
+};
 use reeve_api::requests::wib_timestamp;
 use reeve_receipts::{
     append_checked, canonical_json, sha256_hex, Body, DecisionBody, Entry, GuardError, Ledger,
@@ -163,16 +174,36 @@ impl ReplyPolicy {
         REPLY_UNDO_MINUTES
     }
 
-    /// May a reply on this topic go out without the owner's yes?
-    fn may_go_out(self, topic: Topic, standing: &ReplyStanding) -> bool {
-        match self {
+    /// Who decides about a reply on this subject. The refund and complaint subjects ask the owner
+    /// under every policy, so a later change to the router cannot open them. The router never
+    /// gives a draft for them; this is the second lock.
+    pub fn release(self, subject: ReplySubject, standing: &ReplyStanding) -> Release {
+        let topic = match subject {
+            ReplySubject::Refund | ReplySubject::Complaint => return Release::OwnerApproves,
+            ReplySubject::Topic(t) => t,
+        };
+        let may_go = match self {
             ReplyPolicy::EveryReplyApproved => false,
             ReplyPolicy::AfterCleanRuns { needed } => {
                 !ALWAYS_ASK_TOPICS.contains(&topic)
                     && standing.clean_runs >= needed.max(MESSAGE_CLEAN_RUNS)
             }
+        };
+        if may_go {
+            Release::MayGoOut
+        } else {
+            Release::OwnerApproves
         }
     }
+}
+
+/// What a customer reply is about, for the approval rule. Refund and complaint are subjects of
+/// their own so [`ReplyPolicy::release`] can refuse them by name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReplySubject {
+    Topic(Topic),
+    Refund,
+    Complaint,
 }
 
 impl Default for ReplyPolicy {
@@ -409,11 +440,7 @@ pub fn route_text(
             fact_id: f.id.clone(),
             topic: f.topic,
             answer: f.answer.clone(),
-            release: if policy.may_go_out(f.topic, standing) {
-                Release::MayGoOut
-            } else {
-                Release::OwnerApproves
-            },
+            release: policy.release(ReplySubject::Topic(f.topic), standing),
         },
         _ => to_owner(OwnerReason::Unclear),
     }
@@ -543,4 +570,173 @@ pub fn record_route<S: Store>(
     append_checked(ledger, scanner, &body)
         .map(|_| ())
         .map_err(RouteError::Receipt)
+}
+
+// --- the hold and the undo (D-60 option A, KEP-22) ---
+
+// The outbox owns the one undo window (BR-003). The reply rule and the outbox must name the same
+// number of minutes, so a change in one is caught here at build time.
+const _: () = assert!(UNDO_WINDOW_SECS == REPLY_UNDO_MINUTES as u64 * 60);
+
+/// Why a reply was not queued to go out by itself.
+#[derive(Debug)]
+pub enum ReplyStageError {
+    /// The route is not a draft that may go out by itself. Refund, complaint and every route to
+    /// the owner end here; so does a draft that waits for the owner's yes.
+    NotAnAutoReply,
+    /// Only the outbound message class may use this path.
+    WrongClass,
+    /// The text is not the approved draft word for word.
+    TextIsNotTheDraft,
+    /// The ledger could not be read.
+    LedgerUnreadable,
+    /// The ledger no longer shows enough clean runs for this policy. The route was stale.
+    NotEnoughCleanRuns,
+    /// The outbox refused it (no validation receipt, clock, receipt write failed).
+    Outbox(OutboxError),
+}
+
+impl fmt::Display for ReplyStageError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            ReplyStageError::NotAnAutoReply => write!(f, "this reply needs the owner first"),
+            ReplyStageError::WrongClass => write!(f, "not an outbound message"),
+            ReplyStageError::TextIsNotTheDraft => write!(f, "the text is not the approved draft"),
+            ReplyStageError::LedgerUnreadable => write!(f, "the ledger could not be read"),
+            ReplyStageError::NotEnoughCleanRuns => write!(f, "not enough clean runs yet"),
+            ReplyStageError::Outbox(e) => write!(f, "the outbox refused it: {e}"),
+        }
+    }
+}
+
+impl std::error::Error for ReplyStageError {}
+
+/// Hold a reply that may go out by itself for the undo window ([`REPLY_UNDO_MINUTES`]).
+///
+/// This is the only way a reply from [`route_text`] reaches the outbox. It checks again, from the
+/// ledger and not from the route, that the policy still lets this reply go: a stale route cannot
+/// open a reply that now needs the owner. A refund or a complaint never has a
+/// [`Release::MayGoOut`] route, and [`ReplyPolicy::release`] refuses them by name as well. The
+/// reply then waits in the outbox; after the window it leaves only through scoped dispatch
+/// (`dispatch_due_in_scope`, BR-031) and the Validator (BR-012). The text must have passed the
+/// validation gate for this run, as for any queued message.
+#[allow(clippy::too_many_arguments)]
+pub fn stage_auto_reply<S: Store>(
+    outbox: &mut Outbox,
+    ledger: &mut Ledger<S>,
+    scanner: &PiiScanner,
+    now: Option<u64>,
+    policy: ReplyPolicy,
+    route: &Route,
+    run_id: &str,
+    parts: KeyParts,
+    text: &str,
+) -> Result<Queued, ReplyStageError> {
+    let Route::Draft {
+        topic,
+        answer,
+        release: Release::MayGoOut,
+        ..
+    } = route
+    else {
+        return Err(ReplyStageError::NotAnAutoReply);
+    };
+    if parts.action_class != ActionClass::OutboundMessage {
+        return Err(ReplyStageError::WrongClass);
+    }
+    if text != answer {
+        return Err(ReplyStageError::TextIsNotTheDraft);
+    }
+    let entries = ledger
+        .store()
+        .entries()
+        .map_err(|_| ReplyStageError::LedgerUnreadable)?;
+    let standing = ReplyStanding::from_ledger(&entries, &parts.version_hash);
+    if policy.release(ReplySubject::Topic(*topic), &standing) != Release::MayGoOut {
+        return Err(ReplyStageError::NotEnoughCleanRuns);
+    }
+    let req = StageRequest {
+        run_id,
+        parts,
+        text,
+        supplied_key: None,
+        origin: Origin::Auto(Level::Do),
+    };
+    outbox
+        .stage(ledger, scanner, now, &req)
+        .map_err(ReplyStageError::Outbox)
+}
+
+/// Why an undo of a held reply failed.
+#[derive(Debug)]
+pub enum ReplyUndoError {
+    /// The outbox refused the undo (too late, unknown, receipt not written).
+    Refused(UndoRefused),
+    /// The reply is cancelled, but the setback could not be recorded. Call again: the second call
+    /// only records the setback.
+    SetbackNotRecorded(AutonomyError),
+    /// The ledger has no staged receipt for this reply.
+    LedgerUntrusted,
+}
+
+impl fmt::Display for ReplyUndoError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            ReplyUndoError::Refused(e) => write!(f, "undo refused: {e:?}"),
+            ReplyUndoError::SetbackNotRecorded(e) => {
+                write!(
+                    f,
+                    "the reply is cancelled, the setback is not recorded: {e:?}"
+                )
+            }
+            ReplyUndoError::LedgerUntrusted => write!(f, "no staged receipt for this reply"),
+        }
+    }
+}
+
+impl std::error::Error for ReplyUndoError {}
+
+/// The owner takes back a held reply inside the window. The send is cancelled for good and the
+/// run counts as not clean (`RunOutcome::Undo`), so the clean-run count starts again (BR-001).
+/// After the window the outbox refuses, and nothing is recorded.
+#[allow(clippy::too_many_arguments)]
+pub fn undo_held_reply<S: Store>(
+    outbox: &mut Outbox,
+    ledger: &mut Ledger<S>,
+    scanner: &PiiScanner,
+    now: Option<u64>,
+    suite_version: &str,
+    key: &IdempotencyKey,
+    level: Level,
+) -> Result<Undone, ReplyUndoError> {
+    let item = outbox
+        .get(key)
+        .ok_or(ReplyUndoError::Refused(UndoRefused::Missing))?;
+    let parts = item.parts.clone();
+    let already = item.status == ItemStatus::Undone;
+    let undone = if already {
+        Undone {
+            key: key.clone(),
+            level_before: level,
+            level_after: level.one_lower(),
+        }
+    } else {
+        outbox
+            .undo(ledger, scanner, now, key, level)
+            .map_err(ReplyUndoError::Refused)?
+    };
+    let run_id = undo_run_id(ledger, key).ok_or(ReplyUndoError::LedgerUntrusted)?;
+    record_run(
+        ledger,
+        scanner,
+        now,
+        suite_version,
+        &parts.workflow_id,
+        &parts.version_hash,
+        &run_id,
+        parts.action_class,
+        RunOutcome::Undo,
+    )
+    .map_err(ReplyUndoError::SetbackNotRecorded)?;
+    Ok(undone)
 }
