@@ -135,6 +135,18 @@ impl BusinessMemory {
     pub fn is_empty(&self) -> bool {
         self.facts.is_empty()
     }
+    /// A copy with one more fact (T-DP-950). A fact with an id already here is not added twice.
+    pub fn with_fact(&self, fact: Fact) -> BusinessMemory {
+        let mut facts = self.facts.clone();
+        if !facts.iter().any(|f| f.id() == fact.id()) {
+            facts.push(fact);
+        }
+        BusinessMemory { facts }
+    }
+    /// True when a fact with this id is already approved.
+    pub fn knows(&self, id: &str) -> bool {
+        self.facts.iter().any(|f| f.id() == id)
+    }
 }
 
 /// Reply topics that always ask the owner, whatever the run count (D-60 option A, KEP-22). A
