@@ -4,9 +4,10 @@
 //! example of a message; the same steps serve an invoice, a bill, a subscription notice or a
 //! post. The connector is the in-memory mock: 0 sockets, 0 real sends.
 
+mod common;
 use reeve_control::dispatch::{
-    audit_calls, check_item, dispatch_due, Behavior, CallProblem, Connector, DispatchError, Held,
-    MockConnector, Outcome, Outgoing, RecordedCall, SendFailure,
+    audit_calls, check_item, Behavior, CallProblem, Connector, DispatchError, Held, MockConnector,
+    Outcome, Outgoing, RecordedCall, SendFailure,
 };
 use reeve_control::limits::{ActionClass, Level};
 use reeve_control::outbox::{
@@ -81,7 +82,7 @@ fn sweep(
     now: u64,
     c: &mut MockConnector,
 ) -> reeve_control::dispatch::DispatchReport {
-    dispatch_due(ob, l, &scanner(), Some(now), c).expect("sweep runs")
+    common::sweep_in_covering_scope(ob, l, &scanner(), Some(now), c).expect("sweep runs")
 }
 
 #[test]
@@ -229,15 +230,23 @@ fn if_the_receipt_cannot_be_stored_nothing_is_sent() {
     let mut l = checked_ledger();
     let mut ob = Outbox::new();
     let key = stage_at(&mut ob, &mut l, "t-01", NOW);
+    // The owner approves the workflow while the store still works.
+    let _ = common::covering_book(&ob, &mut l, &scanner(), Some(DUE), "mock");
     l.store_mut().fail_writes = true;
-    let report = dispatch_due(&mut ob, &mut l, &scanner(), Some(DUE), &mut MustNotBeCalled)
-        .expect("sweep runs");
+    let report = common::sweep_in_covering_scope(
+        &mut ob,
+        &mut l,
+        &scanner(),
+        Some(DUE),
+        &mut MustNotBeCalled,
+    )
+    .expect("sweep runs");
     assert!(report.dispatched.is_empty());
     assert!(matches!(report.held[0].1, Held::Receipt(_)));
     assert_eq!(ob.get(&key).unwrap().status, ItemStatus::Staged);
     // The ledger stays paused, so a second sweep is held the same way.
     l.store_mut().fail_writes = false;
-    let again = dispatch_due(
+    let again = common::sweep_in_covering_scope(
         &mut ob,
         &mut l,
         &scanner(),
@@ -253,7 +262,9 @@ fn no_clock_means_no_sweep() {
     let mut l = checked_ledger();
     let mut ob = Outbox::new();
     stage_at(&mut ob, &mut l, "t-01", NOW);
-    let err = dispatch_due(&mut ob, &mut l, &scanner(), None, &mut MustNotBeCalled).unwrap_err();
+    let err =
+        common::sweep_in_covering_scope(&mut ob, &mut l, &scanner(), None, &mut MustNotBeCalled)
+            .unwrap_err();
     assert_eq!(err, DispatchError::ClockUnavailable);
     assert!(!err.owner_message().is_empty());
 }

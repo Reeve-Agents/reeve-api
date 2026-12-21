@@ -17,11 +17,11 @@
 //! examples are rent reminders and invoice nudges; the same suites hold for a bill, a
 //! subscription notice or a post. 0 sockets, 0 real sends, 0 model calls.
 
+mod common;
 use reeve_control::approval_hold::ApprovalHolds;
 use reeve_control::approval_settlement::Settlements;
 use reeve_control::dispatch::{
-    dispatch_due, dispatch_due_in_scope, Connector, MockConnector, Outgoing, SendFailure,
-    MOCK_CHANNEL,
+    dispatch_due_in_scope, Connector, MockConnector, Outgoing, SendFailure, MOCK_CHANNEL,
 };
 use reeve_control::global_pause::{pause, resume, PasskeyRecord};
 use reeve_control::limits::{ActionClass, Level};
@@ -213,7 +213,7 @@ fn pause_sweep<S: Store>(
             send_direct(item, c);
         }
     } else {
-        dispatch_due(ob, l, &scanner(), Some(now), c).expect("sweep runs");
+        common::sweep_in_covering_scope(ob, l, &scanner(), Some(now), c).expect("sweep runs");
     }
 }
 
@@ -732,7 +732,11 @@ fn scope_sweep<S: Store, C: Connector>(
     c: &mut C,
 ) {
     if defect {
-        dispatch_due(ob, l, &scanner(), Some(DUE), c).expect("sweep runs");
+        // The defect sends every due item straight to the connector, with no scope gate.
+        let due: Vec<OutboxItem> = ob.due(DUE).into_iter().cloned().collect();
+        for item in &due {
+            send_direct(item, c);
+        }
     } else {
         dispatch_due_in_scope(ob, l, &scanner(), Some(DUE), c, book).expect("sweep runs");
     }

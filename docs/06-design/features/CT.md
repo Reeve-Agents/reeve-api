@@ -10,7 +10,7 @@ Examples are invented. Decision messages follow the P2 format in [principles](..
 - **Trigger:** a new or changed workflow version that passed the Auditor.
 - **Outcome:** the owner sees a plain summary of exactly this version and approves with a passkey; the approval is tied to the hash of that version and runs only as approved (BR-027).
 - **Data touched:** reads D1; writes D6 (passkey use) and D4 (approval receipt).
-- **Failure cases:** version changed after the summary was shown (approval refused, new summary), passkey missing (set up first), approval expired (asked again), a run tries a step, channel, recipient or limit outside the approved workflow (refused, and the owner gets a decision card; BR-031, T-CT-014, library code with fakes, not yet wired into production).
+- **Failure cases:** version changed after the summary was shown (approval refused, new summary), passkey missing (set up first), approval expired (asked again), a run tries a step, channel, recipient or limit outside the approved workflow (refused, and the owner gets a decision card; BR-031, T-CT-014, library code with fakes; the app start and the Scheduler do not call it yet).
 - **Decision messages:** "Start this workflow? It reminds tenants on day 3 and asks you before any fee." Options: approve with passkey, change something, not now, explain first. Recommend approve if the checker passed; default: nothing starts; undo: pause or roll back to the previous version.
 - **Today:** built (`apps/api/src/app.ts:561`, `:582`). Sequence SEQ-CT-01.
 

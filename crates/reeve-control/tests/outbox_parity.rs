@@ -8,9 +8,8 @@
 //! the in-memory mock: 0 sockets, 0 real sends. A crash is a real panic caught with
 //! `catch_unwind`, so the ledger is left as a stopped program leaves it.
 
-use reeve_control::dispatch::{
-    dispatch_due, Behavior, Connector, MockConnector, Outgoing, SendFailure,
-};
+mod common;
+use reeve_control::dispatch::{Behavior, Connector, MockConnector, Outgoing, SendFailure};
 use reeve_control::limits::{ActionClass, Level};
 use reeve_control::outbox::{
     IdempotencyKey, ItemStatus, KeyParts, Origin, Outbox, OutboxItem, StageRequest, UndoRefused,
@@ -214,7 +213,13 @@ fn run_case(c: &Value) {
                         let mut crash = Crashes {
                             aliases: &mut aliases,
                         };
-                        let _ = dispatch_due(&mut ob, &mut l, &scanner(), Some(now), &mut crash);
+                        let _ = common::sweep_in_covering_scope(
+                            &mut ob,
+                            &mut l,
+                            &scanner(),
+                            Some(now),
+                            &mut crash,
+                        );
                     }));
                     assert!(result.is_err(), "{w}: the program stopped");
                     for a in aliases {
@@ -248,8 +253,14 @@ fn run_case(c: &Value) {
                     if other == "not_delivered" {
                         mock = mock.then(Behavior::NotDelivered("refused".into()));
                     }
-                    dispatch_due(&mut ob, &mut l, &scanner(), Some(now), &mut mock)
-                        .unwrap_or_else(|e| panic!("{w}: sweep failed: {e:?}"));
+                    common::sweep_in_covering_scope(
+                        &mut ob,
+                        &mut l,
+                        &scanner(),
+                        Some(now),
+                        &mut mock,
+                    )
+                    .unwrap_or_else(|e| panic!("{w}: sweep failed: {e:?}"));
                     for call in mock.calls() {
                         *calls.entry(call.tenant_alias.clone()).or_insert(0) += 1;
                     }

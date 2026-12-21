@@ -14,7 +14,7 @@
 //!   verifies and no pause is open. A store that cannot be read, or a chain that does not verify,
 //!   blocks every new call. A store that cannot be written blocks them too, because a send must
 //!   store its receipt before it goes out (write-ahead).
-//! - **Gated where calls start.** [`crate::dispatch::dispatch_due`] checks before every item, so
+//! - **Gated where calls start.** [`crate::dispatch::dispatch_due_in_scope`] checks before every item, so
 //!   a pause pressed while a sweep is running stops the items after it. Any other call that costs
 //!   money or reaches a person goes through [`start_call`].
 //! - **No double send at the pause edge.** Pause never touches an item. Items that were waiting

@@ -156,24 +156,15 @@ pub fn check_item(item: &OutboxItem) -> Result<(), Held> {
     Ok(())
 }
 
-/// Send every item whose window has closed, once. `now` is Unix seconds; `None` means no clock.
+/// Send every item whose window has closed, once, and only inside the approved workflow
+/// (T-CT-014, BR-031). `now` is Unix seconds; `None` means no clock.
 ///
-/// This sweep has no workflow-scope gate. Production code calls [`dispatch_due_in_scope`], which
-/// refuses any message outside the approved workflow (T-CT-014, BR-031).
-pub fn dispatch_due<S: Store, C: Connector>(
-    outbox: &mut Outbox,
-    ledger: &mut Ledger<S>,
-    scanner: &PiiScanner,
-    now: Option<u64>,
-    connector: &mut C,
-) -> Result<DispatchReport, DispatchError> {
-    sweep(outbox, ledger, scanner, now, connector, None)
-}
-
-/// The same sweep, with the workflow-scope gate on (T-CT-014, BR-031). Right after the global
-/// pause check, each message must match the approved workflow: its version, step, channel,
-/// recipient and limits. A message that does not is held with [`Held::OutsideWorkflow`], one
-/// receipt is stored, and the owner gets one decision card. The pause still wins.
+/// This is the **only** way to send due items: there is no sweep without the scope gate. Right
+/// after the global pause check, each message must match the approved workflow: its version, step,
+/// channel, recipient and limits. A message that does not is held with [`Held::OutsideWorkflow`],
+/// one receipt is stored, and the owner gets one decision card. A workflow with no approved scope
+/// in the `book`, or whose approval is not in the ledger, sends nothing (fail closed). The pause
+/// still wins.
 pub fn dispatch_due_in_scope<S: Store, C: Connector>(
     outbox: &mut Outbox,
     ledger: &mut Ledger<S>,
@@ -182,7 +173,7 @@ pub fn dispatch_due_in_scope<S: Store, C: Connector>(
     connector: &mut C,
     book: &mut ScopeBook,
 ) -> Result<DispatchReport, DispatchError> {
-    sweep(outbox, ledger, scanner, now, connector, Some(book))
+    sweep(outbox, ledger, scanner, now, connector, book)
 }
 
 fn sweep<S: Store, C: Connector>(
@@ -191,7 +182,7 @@ fn sweep<S: Store, C: Connector>(
     scanner: &PiiScanner,
     now: Option<u64>,
     connector: &mut C,
-    mut book: Option<&mut ScopeBook>,
+    book: &mut ScopeBook,
 ) -> Result<DispatchReport, DispatchError> {
     let now = now.ok_or(DispatchError::ClockUnavailable)?;
     // Fixed at the start: a message refused in this sweep is not tried again in this sweep.
@@ -208,7 +199,7 @@ fn sweep<S: Store, C: Connector>(
             report.held.push((item.key.clone(), why));
             continue;
         }
-        if let Some(book) = book.as_deref_mut() {
+        {
             let channel = connector.channel().to_string();
             let level = match &item.origin {
                 Origin::Auto(level) => *level,

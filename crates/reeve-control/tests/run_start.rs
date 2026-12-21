@@ -3,10 +3,14 @@
 //! Every value is invented. Times are Unix seconds passed in by the test (fake clock).
 
 use reeve_connectors::{approved_tools, pin_tools};
+use reeve_control::global_pause::PasskeyRecord;
+use reeve_control::limits::Level;
 use reeve_control::p2_defs::check;
+use reeve_control::role::Role;
 use reeve_control::run_start::{
     verify_version, Outcome, PauseFlag, RunStarter, Skip, Tick, WorkflowRecord, WorkflowState,
 };
+use reeve_control::workflow_scope::{ApprovedScope, RunPlan, ScopeBook, ScopeLimits, Violation};
 use reeve_receipts::{Body, Ledger, LifecycleEvent, MemoryStore, PiiScanner};
 use reeve_verify::plant::sample_recipe;
 use reeve_verify::{Attachments, Bundle, Draft, Frozen, SimulationSummary, TestEntry, TestSummary};
@@ -472,4 +476,174 @@ fn verify_audited_version_rejects_unaudited_or_tampered_version() {
     assert!(verify_audited_version(&l, &stored, frozen.hash(), "suite-v2").is_err());
     let tampered = stored.replacen("synthetic", "synthetid", 1);
     assert!(verify_audited_version(&l, &tampered, frozen.hash(), "suite-v1").is_err());
+}
+
+fn plan_for(rec: &WorkflowRecord, messages: u32) -> RunPlan {
+    RunPlan {
+        workflow_id: rec.id.clone(),
+        version_hash: rec.approved_hash.clone(),
+        steps: vec!["outbound_message".into()],
+        channels: vec!["mock".into()],
+        recipients: vec!["t-01".into()],
+        messages,
+        amount: 0,
+        level: Level::Do,
+    }
+}
+
+fn approved(l: &mut Ledger<MemoryStore>, rec: &WorkflowRecord) -> ScopeBook {
+    let mut book = ScopeBook::new();
+    let scope = ApprovedScope::new(
+        &rec.id,
+        "rent reminders",
+        &rec.approved_hash,
+        &["outbound_message"],
+        &["mock"],
+        &["t-01", "t-02"],
+        ScopeLimits {
+            max_messages: 2,
+            max_amount: 0,
+            max_level: Level::Do,
+        },
+    );
+    book.approve(
+        l,
+        &scanner(),
+        Some(T),
+        Role::Owner,
+        Some(PasskeyRecord {
+            credential_id: "cred-fake-1",
+        }),
+        scope,
+    )
+    .expect("the owner approves");
+    book
+}
+
+#[test]
+fn br_031_a_run_inside_the_approval_starts() {
+    let mut l = ledger();
+    let s = scanner();
+    let recs = fixtures();
+    let mut book = approved(&mut l, &recs[0]);
+    let plan = plan_for(&recs[0], 2);
+    let out = RunStarter::new()
+        .tick_in_scope(
+            &mut l,
+            &s,
+            &recs,
+            &tick("rent-reminders", 1),
+            "rent reminders",
+            (&mut book, &plan),
+        )
+        .expect("tick runs");
+    assert!(matches!(out.result.outcome, Outcome::Started { .. }));
+    assert!(out.refusal.is_none());
+}
+
+#[test]
+fn br_031_a_run_over_the_message_limit_does_not_start() {
+    let mut l = ledger();
+    let s = scanner();
+    let recs = fixtures();
+    let mut book = approved(&mut l, &recs[0]);
+    let plan = plan_for(&recs[0], 3);
+    let out = RunStarter::new()
+        .tick_in_scope(
+            &mut l,
+            &s,
+            &recs,
+            &tick("rent-reminders", 1),
+            "rent reminders",
+            (&mut book, &plan),
+        )
+        .expect("tick runs");
+    assert_eq!(out.result.outcome, Outcome::Skipped(Skip::OutsideScope));
+    let refusal = out.refusal.expect("the owner gets a refusal and a card");
+    assert!(refusal.card.is_some());
+    assert!(refusal
+        .violations
+        .iter()
+        .any(|v| matches!(v, Violation::RaisedLimit(_))));
+    let seen = events(&l);
+    assert!(!seen
+        .iter()
+        .any(|(e, _)| *e == LifecycleEvent::ScheduleStarted));
+    assert!(seen.contains(&(
+        LifecycleEvent::ScheduleSkipped,
+        Some("outside_workflow".to_string())
+    )));
+}
+
+#[test]
+fn br_031_a_run_with_no_approved_scope_does_not_start() {
+    let mut l = ledger();
+    let s = scanner();
+    let recs = fixtures();
+    let mut book = ScopeBook::new();
+    let plan = plan_for(&recs[0], 1);
+    let out = RunStarter::new()
+        .tick_in_scope(
+            &mut l,
+            &s,
+            &recs,
+            &tick("rent-reminders", 1),
+            "rent reminders",
+            (&mut book, &plan),
+        )
+        .expect("tick runs");
+    assert_eq!(out.result.outcome, Outcome::Skipped(Skip::OutsideScope));
+    assert!(out
+        .refusal
+        .expect("refused")
+        .violations
+        .contains(&Violation::NotApproved));
+    assert!(!events(&l)
+        .iter()
+        .any(|(e, _)| *e == LifecycleEvent::ScheduleStarted));
+}
+
+#[test]
+fn br_031_a_plan_for_another_workflow_is_judged_as_this_workflow() {
+    // The plan names a workflow that is approved. The tick is for another one, which is not.
+    let mut l = ledger();
+    let s = scanner();
+    let mut recs = fixtures();
+    recs.push(record("invoice-nudges", WorkflowState::Active, schedule()));
+    let mut book = approved(&mut l, &recs[0]);
+    let plan = plan_for(&recs[0], 1);
+    let out = RunStarter::new()
+        .tick_in_scope(
+            &mut l,
+            &s,
+            &recs,
+            &tick("invoice-nudges", 1),
+            "invoice nudges",
+            (&mut book, &plan),
+        )
+        .expect("tick runs");
+    assert_eq!(out.result.outcome, Outcome::Skipped(Skip::OutsideScope));
+}
+
+#[test]
+fn br_031_the_pause_still_comes_before_the_scope_check() {
+    let mut l = ledger();
+    let s = scanner();
+    let recs = fixtures();
+    let mut book = approved(&mut l, &recs[0]);
+    let plan = plan_for(&recs[0], 1);
+    let mut starter = RunStarter::new();
+    starter.pause.pause();
+    let out = starter
+        .tick_in_scope(
+            &mut l,
+            &s,
+            &recs,
+            &tick("rent-reminders", 1),
+            "rent reminders",
+            (&mut book, &plan),
+        )
+        .expect("tick runs");
+    assert_eq!(out.result.outcome, Outcome::Skipped(Skip::Paused));
+    assert!(out.refusal.is_none());
 }

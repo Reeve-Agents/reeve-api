@@ -9,8 +9,8 @@
 use reeve_connectors::{approved_tools, pin_tools};
 use reeve_control::clarify::explain_label;
 use reeve_control::dispatch::{
-    dispatch_due, dispatch_due_in_scope, Behavior, Connector, DispatchReport, Held, MockConnector,
-    Outgoing, SendFailure, MOCK_CHANNEL,
+    dispatch_due_in_scope, Behavior, Connector, DispatchReport, Held, MockConnector, Outgoing,
+    SendFailure, MOCK_CHANNEL,
 };
 use reeve_control::global_pause::{pause, PasskeyRecord};
 use reeve_control::limits::{ActionClass, Level};
@@ -21,8 +21,8 @@ use reeve_control::p2_defs::{check, Undo};
 use reeve_control::role::Role;
 use reeve_control::send_record::recover;
 use reeve_control::workflow_scope::{
-    stored_version_hash, ApprovedScope, LimitKind, ReceiptState, RunPlan, ScopeBook, ScopeError,
-    ScopeLimits, ScopeRefusal, Violation,
+    stored_version_hash, ApprovedScope, LimitKind, ReceiptState, RestoreError, RunPlan, ScopeBook,
+    ScopeError, ScopeLimits, ScopeRefusal, Violation,
 };
 use reeve_receipts::{verify, Entry, Ledger, PiiScanner, Store, StoreError};
 use reeve_verify::plant::sample_recipe;
@@ -1072,12 +1072,110 @@ fn br_031_the_owner_message_is_plain_in_both_languages() {
 }
 
 #[test]
-fn br_031_the_unscoped_sweep_is_unchanged() {
-    // The plain sweep has no scope gate: kept so existing callers compile and behave as before.
+fn br_031_a_workflow_with_no_approved_scope_sends_nothing() {
+    // Scoped dispatch is the only sweep. With nothing approved, every due item is held and the
+    // connector is never called (fail closed).
     let (mut l, _) = checked_ledger();
     let mut ob = Outbox::new();
-    let _ = stage(&mut ob, &mut l, "t-99");
+    let k1 = stage(&mut ob, &mut l, "t-99");
+    let k2 = stage(&mut ob, &mut l, "t-98");
     let mut c = MockConnector::new();
-    let r = dispatch_due(&mut ob, &mut l, &scanner(), Some(DUE), &mut c).expect("runs");
+    let mut book = ScopeBook::new();
+    let r = sweep(&mut ob, &mut l, &mut book, &mut c);
+    assert!(r.dispatched.is_empty());
+    assert_eq!(c.calls().len(), 0);
+    for k in [&k1, &k2] {
+        assert!(
+            r.held
+                .iter()
+                .any(|(key, why)| key == k
+                    && matches!(why, Held::OutsideWorkflow(f) if f.violations.contains(&Violation::NotApproved))),
+            "item held as not approved"
+        );
+    }
+}
+
+#[test]
+fn br_031_saved_scopes_load_at_start_and_send_after_a_restart() {
+    let (mut l, _) = checked_ledger();
+    let mut ob = Outbox::new();
+    let key = stage(&mut ob, &mut l, "t-01");
+    let book = approved_book(&mut l);
+    // The program stops. Only the ledger and the saved text survive.
+    let saved = book.saved_text();
+    drop(book);
+    let mut restored = ScopeBook::restore(&saved).expect("saved scopes read back");
+    assert_eq!(restored.scope_for(WF), Some(&scope()));
+    let mut c = MockConnector::new();
+    let r = sweep(&mut ob, &mut l, &mut restored, &mut c);
     assert_eq!(r.dispatched.len(), 1);
+    assert_eq!(r.dispatched[0].key, key);
+}
+
+#[test]
+fn br_031_a_restored_scope_without_an_approval_in_the_ledger_sends_nothing() {
+    // The saved text alone is not proof. A ledger that never saw the owner's approval refuses.
+    let (mut l, _) = checked_ledger();
+    let mut ob = Outbox::new();
+    stage(&mut ob, &mut l, "t-01");
+    let mut other = ScopeBook::new();
+    other.load(scope());
+    let saved = other.saved_text();
+    let mut restored = ScopeBook::restore(&saved).expect("reads back");
+    let mut c = MockConnector::new();
+    let r = sweep(&mut ob, &mut l, &mut restored, &mut c);
+    assert!(r.dispatched.is_empty());
+    assert_eq!(c.calls().len(), 0);
+    assert!(r.held.iter().any(|(_, why)| matches!(
+        why,
+        Held::OutsideWorkflow(f) if f.violations.contains(&Violation::NotApproved)
+    )));
+}
+
+#[test]
+fn br_031_an_edited_saved_scope_no_longer_matches_the_approval() {
+    // Someone widens the saved recipients by hand. The approval in the ledger names the old scope.
+    let (mut l, _) = checked_ledger();
+    let mut ob = Outbox::new();
+    stage(&mut ob, &mut l, "t-09");
+    let book = approved_book(&mut l);
+    let saved = book.saved_text().replace("\"t-02\"", "\"t-02\",\"t-09\"");
+    assert_ne!(saved, book.saved_text(), "the text really changed");
+    let mut restored = ScopeBook::restore(&saved).expect("still well formed");
+    let mut c = MockConnector::new();
+    let r = sweep(&mut ob, &mut l, &mut restored, &mut c);
+    assert!(r.dispatched.is_empty());
+    assert_eq!(c.calls().len(), 0);
+}
+
+#[test]
+fn br_031_saved_scopes_that_cannot_be_read_fail_closed() {
+    assert_eq!(ScopeBook::restore("").err(), Some(RestoreError::Unreadable));
+    assert_eq!(
+        ScopeBook::restore("[{\"workflow_id\":").err(),
+        Some(RestoreError::Unreadable)
+    );
+    // Out of shape: an empty step list.
+    let mut bad = scope();
+    bad.steps.clear();
+    let text = serde_json::to_string(&vec![bad]).unwrap();
+    assert_eq!(
+        ScopeBook::restore(&text).err(),
+        Some(RestoreError::BadScope)
+    );
+    // Two scopes for one workflow.
+    let text = serde_json::to_string(&vec![scope(), scope()]).unwrap();
+    assert_eq!(
+        ScopeBook::restore(&text).err(),
+        Some(RestoreError::Duplicate)
+    );
+    for lang in [Lang::English, Lang::Indonesian] {
+        let m = RestoreError::Unreadable.owner_message(lang);
+        assert!(contains_jargon(m).is_none(), "{m}");
+    }
+    // An empty book is a valid start, and it approves nothing.
+    assert!(ScopeBook::restore("[]")
+        .expect("empty")
+        .scope_for(WF)
+        .is_none());
 }

@@ -4,9 +4,10 @@
 //! invoice nudges, two examples of automations; the same switch serves a bill, a subscription
 //! notice or a post. The connector is the in-memory mock: 0 sockets, 0 real sends. No model call.
 
+mod common;
 use reeve_control::dispatch::{
-    audit_calls, dispatch_due, Behavior, Connector, DispatchReport, Held, MockConnector, Outcome,
-    Outgoing, SendFailure,
+    audit_calls, Behavior, Connector, DispatchReport, Held, MockConnector, Outcome, Outgoing,
+    SendFailure,
 };
 use reeve_control::global_pause::{
     check_call_start, pause, pause_state, resume, start_call, status_line, PasskeyRecord,
@@ -122,7 +123,7 @@ fn stage(ob: &mut Outbox, l: &mut TestLedger, workflow: &str, alias: &str) -> Id
 }
 
 fn sweep(ob: &mut Outbox, l: &mut TestLedger, at: u64, c: &mut impl Connector) -> DispatchReport {
-    dispatch_due(ob, l, &scanner(), Some(at), c).expect("sweep runs")
+    common::sweep_in_covering_scope(ob, l, &scanner(), Some(at), c).expect("sweep runs")
 }
 
 fn do_pause(l: &mut TestLedger, role: Role) -> Result<(), PauseError> {
@@ -386,6 +387,8 @@ fn a_ledger_that_cannot_be_written_cannot_pause_and_cannot_send() {
     let (mut l, flags) = checked_ledger();
     let mut ob = Outbox::new();
     let key = stage(&mut ob, &mut l, "rent-reminders", "t-01");
+    // The owner approves the workflow while the store still works.
+    let _ = common::covering_book(&ob, &mut l, &scanner(), Some(DUE), "mock");
     flags.write.set(true);
     let err = do_pause(&mut l, Role::Owner).expect_err("not written");
     assert!(matches!(err, PauseError::Receipt(_)));
@@ -428,7 +431,8 @@ fn a_state_that_becomes_unreadable_mid_sweep_stops_the_items_after_it() {
         flag: flags.read.clone(),
         keys: Vec::new(),
     };
-    let r = dispatch_due(&mut ob, &mut l, &scanner(), Some(DUE), &mut c).expect("sweep runs");
+    let r = common::sweep_in_covering_scope(&mut ob, &mut l, &scanner(), Some(DUE), &mut c)
+        .expect("sweep runs");
     assert_eq!(c.keys.len(), 1, "only the first call started");
     assert_eq!(
         r.held
@@ -480,7 +484,8 @@ fn a_send_that_was_already_unsure_is_not_sent_again_across_the_pause() {
     let waiting = stage(&mut ob, &mut l, "invoice-nudges", "t-02");
     // The first call started and got no answer; the second item waits behind it.
     let mut c = MockConnector::new().then(Behavior::Unknown);
-    let first = dispatch_due(&mut ob, &mut l, &scanner(), Some(DUE), &mut c).unwrap();
+    let first =
+        common::sweep_in_covering_scope(&mut ob, &mut l, &scanner(), Some(DUE), &mut c).unwrap();
     assert_eq!(first.dispatched[0].outcome, Outcome::Unknown);
     let calls_before = c.calls().len();
 
