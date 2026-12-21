@@ -20,9 +20,10 @@
 use crate::health::Health;
 use crate::p2_defs::P2Template;
 use crate::run_start::{
-    verify_version, Outcome, RunStarter, Skip, StartError, Tick, WorkflowRecord,
+    verify_audited_version, Outcome, RunStarter, Skip, StartError, Tick, WorkflowRecord,
 };
 use reeve_receipts::{Ledger, LifecycleEvent, PiiScanner, Store};
+use reeve_verify::VersionAuditError;
 use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 use std::sync::{Arc, Mutex};
@@ -117,6 +118,10 @@ pub fn reminder_date(due: Date, days_before_due: u8) -> Date {
 pub enum RegisterError {
     /// The stored version does not hash to the approved hash.
     NotApproved,
+    /// The stored version has no passing audit receipt for the current suite.
+    NotAudited,
+    /// The saved check record could not be read or verified.
+    Ledger,
     /// The due day must be 1 to 31.
     BadDueDay,
     /// Days before the due date must be 0 to 28.
@@ -129,6 +134,12 @@ impl RegisterError {
         match self {
             RegisterError::NotApproved => {
                 "This version is not the one you approved, so it was not scheduled."
+            }
+            RegisterError::NotAudited => {
+                "This version has not passed the required check yet, so it was not scheduled."
+            }
+            RegisterError::Ledger => {
+                "Reeve could not verify the saved check record, so it was not scheduled."
             }
             RegisterError::BadDueDay => "Pick a due day from 1 to 31.",
             RegisterError::BadDaysBefore => "Pick between 0 and 28 days before the due date.",
@@ -176,19 +187,42 @@ impl Registry {
         Registry::default()
     }
 
-    /// Register after the owner's passkey approval. `days_before_due` is the owner's own field;
-    /// `None` means the default of 3. A new approval of the same automation replaces the old one.
-    pub fn register(
+    /// Register after the owner's passkey approval and passing audit. `days_before_due` is the
+    /// owner's own field; `None` means the default of 3. A new approval of the same automation
+    /// replaces the old one.
+    #[allow(clippy::too_many_arguments)]
+    pub fn register<S: Store>(
         &mut self,
+        ledger: &Ledger<S>,
         workflow_id: &str,
         approved_hash: &str,
         stored_version: &str,
+        expected_suite_version: &str,
         due_day: u8,
         days_before_due: Option<u8>,
         subject: &str,
     ) -> Result<(), RegisterError> {
-        if verify_version(stored_version, approved_hash).is_err() {
-            return Err(RegisterError::NotApproved);
+        match verify_audited_version(
+            ledger,
+            stored_version,
+            approved_hash,
+            expected_suite_version,
+        ) {
+            Ok(_) => {}
+            Err(VersionAuditError::BrokenLedger) => return Err(RegisterError::Ledger),
+            Err(
+                VersionAuditError::VersionMismatch { .. }
+                | VersionAuditError::MalformedVersion(_)
+                | VersionAuditError::InvalidVersionHash
+                | VersionAuditError::Bundle(_),
+            ) => return Err(RegisterError::NotApproved),
+            Err(
+                VersionAuditError::MissingSuiteVersion
+                | VersionAuditError::MissingAudit
+                | VersionAuditError::AuditFailed
+                | VersionAuditError::NotApproved
+                | VersionAuditError::ReceiptSave(_),
+            ) => return Err(RegisterError::NotAudited),
         }
         if !(1..=31).contains(&due_day) {
             return Err(RegisterError::BadDueDay);
@@ -338,6 +372,7 @@ impl Scheduler {
         scanner: &PiiScanner,
         records: &[WorkflowRecord],
         now: Option<u64>,
+        expected_suite_version: &str,
     ) -> Result<Vec<SlotResult>, StartError> {
         let now = now.ok_or(StartError::ClockUnavailable)?;
         let due: Vec<(Schedule, SlotKey)> = self
@@ -365,7 +400,14 @@ impl Scheduler {
                 });
                 continue;
             }
-            let result = self.start(ledger, scanner, records, &schedule, now);
+            let result = self.start(
+                ledger,
+                scanner,
+                records,
+                &schedule,
+                now,
+                expected_suite_version,
+            );
             let result = match result {
                 Ok(r) => r,
                 Err(e) => {
@@ -399,6 +441,7 @@ impl Scheduler {
         records: &[WorkflowRecord],
         schedule: &Schedule,
         now: u64,
+        expected_suite_version: &str,
     ) -> Result<crate::run_start::TickResult, StartError> {
         if self.health.is_stopped(&schedule.workflow_id) {
             let run_id = format!("tick-{}-{now}", schedule.workflow_id);
@@ -436,6 +479,7 @@ impl Scheduler {
                 at: Some(now),
             },
             &schedule.subject,
+            expected_suite_version,
         )
     }
 }

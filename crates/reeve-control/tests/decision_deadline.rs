@@ -1,11 +1,65 @@
+use reeve_connectors::{approved_tools, pin_tools};
 use reeve_control::approval_hold::{ApprovalHolds, HoldState, DEADLINE_SECS};
 use reeve_control::approval_settlement::Settlements;
 use reeve_control::decision_deadline::deadline_view;
 use reeve_receipts::{Ledger, MemoryStore, PiiScanner};
-use reeve_verify::{Lang, OwnerDecision};
+use reeve_verify::plant::{sample_fixture, sample_recipe};
+use reeve_verify::{
+    audit_version, Attachments, Bundle, CheckSet, Draft, Frozen, Lang, OwnerDecision,
+    SimulationSummary, TestEntry, TestSummary,
+};
 
+const SUITE: &str = "suite-v1";
 const T: u64 = 1_797_814_800;
 const VERSION: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+
+fn audited_version() -> (Frozen, Ledger<MemoryStore>) {
+    let bundle = Bundle {
+        recipe: serde_json::to_value(sample_recipe()).unwrap(),
+        code: "fn remind(items) { /* synthetic */ }".into(),
+        tests: vec![TestEntry {
+            id: "t-a".into(),
+            rule: "Remind from 3 days late".into(),
+            input: serde_json::json!({"days_late": 4, "paid": false}),
+            expect: serde_json::json!({"sent": 1}),
+        }],
+        tools: pin_tools(&approved_tools()).unwrap(),
+    };
+    let mut draft = Draft::new(bundle);
+    let h = draft.bundle_hash().unwrap();
+    draft.attach(Attachments::new(
+        &h,
+        TestSummary {
+            total: 1,
+            passed: 1,
+            failed: 0,
+        },
+        SimulationSummary {
+            runs: 5,
+            passed: 5,
+            failed: 0,
+            note: "5 invented records".into(),
+        },
+        "2026-12-21T08:00:00.000Z",
+    ));
+    let frozen = Frozen::freeze(&draft).unwrap();
+    let mut ledger = Ledger::open(MemoryStore::default()).unwrap();
+    let suite = CheckSet::recorded(
+        &sample_recipe(),
+        vec![("the reminder run".into(), sample_fixture())],
+    );
+    audit_version(
+        &mut ledger,
+        &PiiScanner::default(),
+        &frozen,
+        &suite,
+        SUITE,
+        "2026-12-21T08:01:00Z",
+        "r1",
+    )
+    .unwrap();
+    (frozen, ledger)
+}
 
 #[test]
 fn plain_deadline_and_default_in_both_languages() {
@@ -29,29 +83,30 @@ fn plain_deadline_and_default_in_both_languages() {
 #[test]
 fn boundaries_agree_with_settlement_and_never_offer_late_action() {
     for delta in [DEADLINE_SECS - 1, DEADLINE_SECS, DEADLINE_SECS + 1] {
-        let service = Settlements::open(
-            ApprovalHolds::in_memory(),
-            Ledger::open(MemoryStore::default()).unwrap(),
-        )
-        .unwrap();
-        service.hold("invoices", VERSION, T).unwrap();
+        let (frozen, ledger) = audited_version();
+        let stored = frozen.to_json();
+        let service = Settlements::open(ApprovalHolds::in_memory(), ledger).unwrap();
+        service.hold("invoices", frozen.hash(), T).unwrap();
         let (holds, ledger) = service.into_parts().unwrap();
-        let hold = holds.get(VERSION).unwrap().clone();
+        let hold = holds.get(frozen.hash()).unwrap().clone();
         let view = deadline_view(&hold, Some(T + delta), Lang::English).unwrap();
         assert_eq!(view.can_answer, delta < DEADLINE_SECS);
         let service = Settlements::open(holds, ledger).unwrap();
         let result = service.answer(
             &PiiScanner::default(),
-            VERSION,
+            frozen.hash(),
             "test-passkey",
             T + delta,
             OwnerDecision::Approved,
         );
         assert_eq!(result.is_ok(), view.can_answer);
-        assert_eq!(service.may_run(VERSION, T + delta), view.can_answer);
+        assert_eq!(
+            service.may_run(&stored, frozen.hash(), SUITE, Some(T + delta)),
+            view.can_answer
+        );
         if !view.can_answer {
             let (holds, _) = service.into_parts().unwrap();
-            let parked = holds.get(VERSION).unwrap();
+            let parked = holds.get(frozen.hash()).unwrap();
             assert_eq!(parked.state, HoldState::Parked);
             assert!(
                 !deadline_view(parked, Some(T + delta), Lang::Indonesian)

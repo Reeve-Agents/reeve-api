@@ -21,6 +21,7 @@ use reeve_control::unknown_answer::{
     answer_trail, AnswerError, AnswerTrail, Answered, Raised, Reply, UnknownAnswer, UnknownDesk,
 };
 use reeve_receipts::{verify, Ledger, MemoryStore, PiiScanner, Store};
+use reeve_verify::ledger_bridge::{append_audit, AuditResult};
 use reeve_verify::validator::Facts;
 use reeve_verify::{draft_hash, Gate, Lang};
 
@@ -28,6 +29,7 @@ const RUN: &str = "run-1";
 const TEXT: &str =
     "Halo, sewa kamar K01 sebesar Rp1.250.000 jatuh tempo 2027-01-01. Dibuat dengan bantuan AI.";
 const VERSION: &str = "0000000000000000000000000000000000000000000000000000000000000001";
+const SUITE: &str = "suite-v1";
 /// A fixed fake "now".
 const NOW: u64 = 1_795_000_000;
 const DUE: u64 = NOW + UNDO_WINDOW_SECS;
@@ -50,6 +52,20 @@ fn checked_ledger() -> L {
     Gate::new(&facts)
         .check(&mut l, &scanner(), "2026-12-01T09:00:00.000Z", RUN, TEXT)
         .expect("the sample draft passes");
+    append_audit(
+        &mut l,
+        &scanner(),
+        &AuditResult {
+            at: "2026-12-01T09:01:00.000Z",
+            run_id: RUN,
+            version_hash: VERSION,
+            passed: true,
+            score: 100,
+            counts: Some((1, 1)),
+            suite_version: Some(SUITE),
+        },
+    )
+    .expect("audit recorded");
     l
 }
 
@@ -80,7 +96,8 @@ fn unsure(alias: &str) -> (Outbox, L, MockConnector, IdempotencyKey) {
         .key()
         .clone();
     let mut c = MockConnector::new().then(Behavior::Unknown);
-    let report = dispatch_due(&mut ob, &mut l, &scanner(), Some(DUE), &mut c).expect("sweep");
+    let report =
+        dispatch_due(&mut ob, &mut l, &scanner(), Some(DUE), SUITE, &mut c).expect("sweep");
     assert_eq!(report.dispatched[0].outcome, Outcome::Unknown);
     assert_eq!(report.cards.len(), 1);
     (ob, l, c, key)
@@ -154,7 +171,15 @@ fn hold_it_keeps_the_message_closed_and_writes_a_receipt() {
     assert_eq!(send_trail(&l, &key).unwrap().state, SendState::Unknown);
     assert_eq!(status(&ob, &key), ItemStatus::Unknown);
     // Even a late sweep sends nothing.
-    let r = dispatch_due(&mut ob, &mut l, &scanner(), Some(ANSWER_AT + 9_999), &mut c).unwrap();
+    let r = dispatch_due(
+        &mut ob,
+        &mut l,
+        &scanner(),
+        Some(ANSWER_AT + 9_999),
+        SUITE,
+        &mut c,
+    )
+    .unwrap();
     assert!(r.dispatched.is_empty());
     assert_eq!(c.calls().len(), 1);
     chain_ok(&l);
@@ -247,7 +272,15 @@ fn it_was_sent_records_sent_and_never_resends() {
     assert_eq!(status(&ob, &key), ItemStatus::Sent);
     assert_eq!(answer_trail(&l, &key).unwrap(), AnswerTrail::SaidSent);
     assert!(desk.open_keys().is_empty());
-    let r = dispatch_due(&mut ob, &mut l, &scanner(), Some(ANSWER_AT + 9_999), &mut c).unwrap();
+    let r = dispatch_due(
+        &mut ob,
+        &mut l,
+        &scanner(),
+        Some(ANSWER_AT + 9_999),
+        SUITE,
+        &mut c,
+    )
+    .unwrap();
     assert!(r.dispatched.is_empty());
     assert_eq!(c.calls().len(), 1, "no connector call for this answer");
     chain_ok(&l);
@@ -303,7 +336,15 @@ fn send_it_again_makes_exactly_one_new_attempt_under_a_new_key() {
         .to_string();
     assert_eq!(reason, format!("resend_of:{}", key.as_str()));
     // Nothing goes out before the undo window closes.
-    let early = dispatch_due(&mut ob, &mut l, &scanner(), Some(ANSWER_AT + 1), &mut c).unwrap();
+    let early = dispatch_due(
+        &mut ob,
+        &mut l,
+        &scanner(),
+        Some(ANSWER_AT + 1),
+        SUITE,
+        &mut c,
+    )
+    .unwrap();
     assert!(early.dispatched.is_empty());
     assert_eq!(c.calls().len(), 1);
     // After the window: exactly one send, under the new key, with the same text.
@@ -311,7 +352,7 @@ fn send_it_again_makes_exactly_one_new_attempt_under_a_new_key() {
     let mut c2 = MockConnector::new();
     let expected: Vec<OutboxItem> = ob.due(at).into_iter().cloned().collect();
     assert_eq!(expected.len(), 1);
-    let r = dispatch_due(&mut ob, &mut l, &scanner(), Some(at), &mut c2).unwrap();
+    let r = dispatch_due(&mut ob, &mut l, &scanner(), Some(at), SUITE, &mut c2).unwrap();
     assert_eq!(r.dispatched.len(), 1);
     assert_eq!(r.dispatched[0].outcome, Outcome::Accepted);
     assert_eq!(c2.calls_for(new_key.as_str()), 1);
@@ -321,7 +362,15 @@ fn send_it_again_makes_exactly_one_new_attempt_under_a_new_key() {
     assert_eq!(status(&ob, &new_key), ItemStatus::Sent);
     // The old unsure send is untouched and is never sent again.
     assert_eq!(status(&ob, &key), ItemStatus::Unknown);
-    let again = dispatch_due(&mut ob, &mut l, &scanner(), Some(at + 99_999), &mut c2).unwrap();
+    let again = dispatch_due(
+        &mut ob,
+        &mut l,
+        &scanner(),
+        Some(at + 99_999),
+        SUITE,
+        &mut c2,
+    )
+    .unwrap();
     assert!(again.dispatched.is_empty());
     assert_eq!(c2.calls().len(), 1);
     assert!(audit_calls(&expected, &[], c2.calls()).is_empty());
@@ -346,8 +395,16 @@ fn a_resend_that_fails_is_not_tried_a_second_time() {
     const { assert!(MAX_ATTEMPTS > 1) };
     let mut c2 = MockConnector::new().then(Behavior::NotDelivered("refused".into()));
     let at = ANSWER_AT + UNDO_WINDOW_SECS;
-    dispatch_due(&mut ob, &mut l, &scanner(), Some(at), &mut c2).unwrap();
-    let later = dispatch_due(&mut ob, &mut l, &scanner(), Some(at + 5_000), &mut c2).unwrap();
+    dispatch_due(&mut ob, &mut l, &scanner(), Some(at), SUITE, &mut c2).unwrap();
+    let later = dispatch_due(
+        &mut ob,
+        &mut l,
+        &scanner(),
+        Some(at + 5_000),
+        SUITE,
+        &mut c2,
+    )
+    .unwrap();
     assert_eq!(
         c2.calls_for(new_key.as_str()),
         1,
@@ -377,7 +434,7 @@ fn a_resend_with_no_answer_raises_its_own_card() {
     };
     let mut c2 = MockConnector::new().then(Behavior::Unknown);
     let at = ANSWER_AT + UNDO_WINDOW_SECS;
-    let r = dispatch_due(&mut ob, &mut l, &scanner(), Some(at), &mut c2).unwrap();
+    let r = dispatch_due(&mut ob, &mut l, &scanner(), Some(at), SUITE, &mut c2).unwrap();
     assert_eq!(r.cards.len(), 1);
     assert_eq!(desk.raise(&ob, &l, &new_key).unwrap(), Raised::Opened);
     assert_eq!(c2.calls().len(), 1);
@@ -571,7 +628,7 @@ fn a_question_cannot_be_raised_for_a_message_that_is_not_unsure() {
         .key()
         .clone();
     let mut c = MockConnector::new();
-    dispatch_due(&mut ob, &mut l, &scanner(), Some(DUE), &mut c).unwrap();
+    dispatch_due(&mut ob, &mut l, &scanner(), Some(DUE), SUITE, &mut c).unwrap();
     let mut desk = UnknownDesk::new();
     assert!(matches!(
         desk.raise(&ob, &l, &key),

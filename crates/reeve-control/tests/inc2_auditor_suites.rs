@@ -17,6 +17,7 @@
 //! examples are rent reminders and invoice nudges; the same suites hold for a bill, a
 //! subscription notice or a post. 0 sockets, 0 real sends, 0 model calls.
 
+use reeve_connectors::{approved_tools, pin_tools};
 use reeve_control::approval_hold::ApprovalHolds;
 use reeve_control::approval_settlement::Settlements;
 use reeve_control::dispatch::{
@@ -33,8 +34,13 @@ use reeve_control::role::Role;
 use reeve_control::spend_limit::reserve;
 use reeve_control::workflow_scope::{ApprovedScope, ScopeBook, ScopeLimits};
 use reeve_receipts::{verify, FileStore, Ledger, MemoryStore, PiiScanner, Store};
+use reeve_verify::ledger_bridge::{append_audit, AuditResult};
+use reeve_verify::plant::{sample_fixture, sample_recipe};
 use reeve_verify::validator::Facts;
-use reeve_verify::{Gate, OwnerDecision};
+use reeve_verify::{
+    audit_version, Attachments, Bundle, CheckSet, Draft, Frozen, Gate, OwnerDecision,
+    SimulationSummary, TestEntry, TestSummary,
+};
 use serde_json::{Map, Value};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -43,12 +49,11 @@ type Findings = Vec<String>;
 type Rec = Map<String, Value>;
 
 const RUN: &str = "run-1";
+const SUITE: &str = "suite-v1";
 const TEXT: &str =
     "Halo, sewa kamar K01 sebesar Rp1.250.000 jatuh tempo 2027-01-01. Dibuat dengan bantuan AI.";
 const VERSION: &str = "0000000000000000000000000000000000000000000000000000000000000001";
 const VERSION_EDITED: &str = "0000000000000000000000000000000000000000000000000000000000000002";
-const OLD: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
-const NEW: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 /// A fixed fake "now" for the outbox suites.
 const NOW: u64 = 1_795_000_000;
 const DUE: u64 = NOW + UNDO_WINDOW_SECS;
@@ -110,7 +115,7 @@ fn temp_dir(label: &str) -> PathBuf {
     dir
 }
 
-/// A ledger that already holds one validated draft, so the send gate lets it go out.
+/// A ledger that already holds one validated draft and passing audit, so the gates let it run.
 fn checked_ledger<S: Store>(store: S) -> Ledger<S> {
     let mut l = Ledger::open(store).expect("ledger opens");
     let facts = Facts {
@@ -121,7 +126,70 @@ fn checked_ledger<S: Store>(store: S) -> Ledger<S> {
     Gate::new(&facts)
         .check(&mut l, &scanner(), "2026-12-01T09:00:00.000Z", RUN, TEXT)
         .expect("the sample draft passes");
+    append_audit(
+        &mut l,
+        &scanner(),
+        &AuditResult {
+            at: "2026-12-01T09:01:00.000Z",
+            run_id: RUN,
+            version_hash: VERSION,
+            passed: true,
+            score: 100,
+            counts: Some((1, 1)),
+            suite_version: Some(SUITE),
+        },
+    )
+    .expect("audit recorded");
     l
+}
+
+fn frozen_version(code: &str) -> Frozen {
+    let bundle = Bundle {
+        recipe: serde_json::to_value(sample_recipe()).unwrap(),
+        code: code.into(),
+        tests: vec![TestEntry {
+            id: "t-a".into(),
+            rule: "Remind from 3 days late".into(),
+            input: serde_json::json!({"days_late": 4, "paid": false}),
+            expect: serde_json::json!({"sent": 1}),
+        }],
+        tools: pin_tools(&approved_tools()).unwrap(),
+    };
+    let mut draft = Draft::new(bundle);
+    let h = draft.bundle_hash().unwrap();
+    draft.attach(Attachments::new(
+        &h,
+        TestSummary {
+            total: 1,
+            passed: 1,
+            failed: 0,
+        },
+        SimulationSummary {
+            runs: 5,
+            passed: 5,
+            failed: 0,
+            note: "5 invented records".into(),
+        },
+        "2026-12-21T08:00:00.000Z",
+    ));
+    Frozen::freeze(&draft).unwrap()
+}
+
+fn record_audit<S: Store>(ledger: &mut Ledger<S>, frozen: &Frozen) {
+    let suite = CheckSet::recorded(
+        &sample_recipe(),
+        vec![("the reminder run".into(), sample_fixture())],
+    );
+    audit_version(
+        ledger,
+        &scanner(),
+        frozen,
+        &suite,
+        SUITE,
+        "2026-12-21T08:01:00Z",
+        "r1",
+    )
+    .unwrap();
 }
 
 fn stage_item<S: Store>(
@@ -213,7 +281,7 @@ fn pause_sweep<S: Store>(
             send_direct(item, c);
         }
     } else {
-        dispatch_due(ob, l, &scanner(), Some(now), c).expect("sweep runs");
+        dispatch_due(ob, l, &scanner(), Some(now), SUITE, c).expect("sweep runs");
     }
 }
 
@@ -344,20 +412,23 @@ fn expiry_sweep(defect: bool, svc: &Settlements<MemoryStore>, now: u64) -> Vec<S
 
 fn expiry_suite(defect: bool) -> Findings {
     let mut f = Findings::new();
-    let svc = Settlements::open(
-        ApprovalHolds::in_memory(),
-        Ledger::open(MemoryStore::default()).expect("ledger opens"),
-    )
-    .expect("opens");
-    svc.hold("invoice", OLD, T).expect("hold");
-    svc.hold("bill", NEW, T).expect("hold");
+    let old = frozen_version("fn remind(items) { /* old */ }");
+    let new = frozen_version("fn remind(items) { /* new */ }");
+    let (old_hash, new_hash) = (old.hash().to_string(), new.hash().to_string());
+    let (old_stored, new_stored) = (old.to_json(), new.to_json());
+    let mut ledger = Ledger::open(MemoryStore::default()).expect("ledger opens");
+    record_audit(&mut ledger, &old);
+    record_audit(&mut ledger, &new);
+    let svc = Settlements::open(ApprovalHolds::in_memory(), ledger).expect("opens");
+    svc.hold("invoice", &old_hash, T).expect("hold");
+    svc.hold("bill", &new_hash, T).expect("hold");
 
     // One second before the deadline nothing expires and the owner can still approve.
     let early = expiry_sweep(defect, &svc, T + DAY - 1);
     note(&mut f, early.is_empty(), "EXPIRY-TOO-EARLY");
     let approved = svc.answer(
         &scanner(),
-        NEW,
+        &new_hash,
         "cred-fake-1",
         T + DAY - 1,
         OwnerDecision::Approved,
@@ -372,13 +443,13 @@ fn expiry_suite(defect: bool) -> Findings {
     let at_deadline = expiry_sweep(defect, &svc, T + DAY);
     note(
         &mut f,
-        at_deadline == vec![OLD.to_string()],
+        at_deadline == vec![old_hash.clone()],
         "EXPIRY-MISSED-AT-24H: the unanswered approval did not expire",
     );
     // A late yes is refused and the version never runs.
     let late = svc.answer(
         &scanner(),
-        OLD,
+        &old_hash,
         "cred-fake-1",
         T + DAY + 1,
         OwnerDecision::Approved,
@@ -386,13 +457,13 @@ fn expiry_suite(defect: bool) -> Findings {
     note(&mut f, late.is_err(), "EXPIRY-LATE-APPROVAL-ACCEPTED");
     note(
         &mut f,
-        !svc.may_run(OLD, T + DAY + 1),
+        !svc.may_run(&old_stored, &old_hash, SUITE, Some(T + DAY + 1)),
         "EXPIRY-EXPIRED-CAN-RUN",
     );
     // The one answered in time stays good, a second sweep writes nothing new.
     note(
         &mut f,
-        svc.may_run(NEW, T + DAY + 1),
+        svc.may_run(&new_stored, &new_hash, SUITE, Some(T + DAY + 1)),
         "EXPIRY-ANSWERED-LOST",
     );
     let again = expiry_sweep(defect, &svc, T + DAY + 2);
@@ -406,10 +477,14 @@ fn expiry_suite(defect: bool) -> Findings {
                 && r.contains_key("settlement_key")
         })
     };
-    note(&mut f, settled(OLD) == 1, "EXPIRY-RECEIPT-COUNT");
-    note(&mut f, settled(NEW) == 1, "EXPIRY-ANSWER-RECEIPT-COUNT");
+    note(&mut f, settled(&old_hash) == 1, "EXPIRY-RECEIPT-COUNT");
+    note(
+        &mut f,
+        settled(&new_hash) == 1,
+        "EXPIRY-ANSWER-RECEIPT-COUNT",
+    );
     let by_deadline = count(&l, |r| {
-        text(r, "receipt_hash") == OLD
+        text(r, "receipt_hash") == old_hash
             && text(r, "credential_id") == "reeve-deadline"
             && text(r, "outcome") == "declined"
     });
@@ -568,21 +643,22 @@ fn settlement_receipts(ledger: &PathBuf) -> usize {
 
 fn recovery_suite(defect: bool) -> Findings {
     let mut f = Findings::new();
+    let old = frozen_version("fn remind(items) { /* old */ }");
+    let old_hash = old.hash().to_string();
+    let old_stored = old.to_json();
 
     // A: the receipt was written but the cache save failed. Restart must still know the yes.
     let dir = temp_dir("recovery-answer");
     let (holds_path, ledger_path) = (dir.join("holds.json"), dir.join("ledger.jsonl"));
     let mut cache = ApprovalHolds::open(&holds_path).expect("cache opens");
-    cache.hold("invoice", OLD, Some(T)).expect("hold");
+    cache.hold("invoice", &old_hash, Some(T)).expect("hold");
     cache.fail_saves = true;
-    let svc = Settlements::open(
-        cache,
-        Ledger::open(FileStore::new(&ledger_path)).expect("opens"),
-    )
-    .expect("opens");
+    let mut l = Ledger::open(FileStore::new(&ledger_path)).expect("opens");
+    record_audit(&mut l, &old);
+    let svc = Settlements::open(cache, l).expect("opens");
     let first = svc.answer(
         &scanner(),
-        OLD,
+        &old_hash,
         "cred-fake-1",
         T + 1,
         OwnerDecision::Approved,
@@ -592,12 +668,12 @@ fn recovery_suite(defect: bool) -> Findings {
     let svc = restart(defect, &holds_path, &ledger_path);
     note(
         &mut f,
-        svc.may_run(OLD, T + 2),
+        svc.may_run(&old_stored, &old_hash, SUITE, Some(T + 2)),
         "RECOVERY-APPROVAL-LOST: the answered approval did not survive the restart",
     );
     let second = svc.answer(
         &scanner(),
-        OLD,
+        &old_hash,
         "cred-fake-1",
         T + 3,
         OwnerDecision::Approved,
@@ -629,13 +705,11 @@ fn recovery_suite(defect: bool) -> Findings {
     let dir = temp_dir("recovery-expiry");
     let (holds_path, ledger_path) = (dir.join("holds.json"), dir.join("ledger.jsonl"));
     let mut cache = ApprovalHolds::open(&holds_path).expect("cache opens");
-    cache.hold("invoice", OLD, Some(T)).expect("hold");
+    cache.hold("invoice", &old_hash, Some(T)).expect("hold");
     cache.fail_saves = true;
-    let svc = Settlements::open(
-        cache,
-        Ledger::open(FileStore::new(&ledger_path)).expect("opens"),
-    )
-    .expect("opens");
+    let mut l = Ledger::open(FileStore::new(&ledger_path)).expect("opens");
+    record_audit(&mut l, &old);
+    let svc = Settlements::open(cache, l).expect("opens");
     note(
         &mut f,
         svc.expire(&scanner(), Some(T + DAY)).is_err(),
@@ -645,13 +719,13 @@ fn recovery_suite(defect: bool) -> Findings {
     let svc = restart(defect, &holds_path, &ledger_path);
     note(
         &mut f,
-        !svc.may_run(OLD, T + DAY + 1),
+        !svc.may_run(&old_stored, &old_hash, SUITE, Some(T + DAY + 1)),
         "RECOVERY-EXPIRED-CAN-RUN",
     );
     let _ = svc.expire(&scanner(), Some(T + DAY + 1));
     let late = svc.answer(
         &scanner(),
-        OLD,
+        &old_hash,
         "cred-fake-1",
         T + DAY + 1,
         OwnerDecision::Approved,
@@ -732,9 +806,9 @@ fn scope_sweep<S: Store, C: Connector>(
     c: &mut C,
 ) {
     if defect {
-        dispatch_due(ob, l, &scanner(), Some(DUE), c).expect("sweep runs");
+        dispatch_due(ob, l, &scanner(), Some(DUE), SUITE, c).expect("sweep runs");
     } else {
-        dispatch_due_in_scope(ob, l, &scanner(), Some(DUE), c, book).expect("sweep runs");
+        dispatch_due_in_scope(ob, l, &scanner(), Some(DUE), SUITE, c, book).expect("sweep runs");
     }
 }
 

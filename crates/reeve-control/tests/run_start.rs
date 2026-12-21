@@ -5,18 +5,23 @@
 use reeve_connectors::{approved_tools, pin_tools};
 use reeve_control::p2_defs::check;
 use reeve_control::run_start::{
-    verify_version, Outcome, PauseFlag, RunStarter, Skip, Tick, WorkflowRecord, WorkflowState,
+    verify_audited_version, Outcome, PauseFlag, RunStarter, Skip, StartError, Tick, WorkflowRecord,
+    WorkflowState,
 };
 use reeve_receipts::{Body, Ledger, LifecycleEvent, MemoryStore, PiiScanner};
-use reeve_verify::plant::sample_recipe;
-use reeve_verify::{Attachments, Bundle, Draft, Frozen, SimulationSummary, TestEntry, TestSummary};
+use reeve_verify::plant::{sample_fixture, sample_recipe};
+use reeve_verify::{
+    audit_version, Attachments, Bundle, CheckSet, Draft, Frozen, SimulationSummary, TestEntry,
+    TestSummary,
+};
 use reeve_workflow::copy::contains_jargon;
 use reeve_workflow::triggers::Trigger;
 use serde_json::json;
 
 const T: u64 = 1_800_000_000;
+const SUITE: &str = "suite-v1";
 
-fn frozen_text(code: &str) -> (String, String) {
+fn frozen_version(code: &str) -> Frozen {
     let bundle = Bundle {
         recipe: serde_json::to_value(sample_recipe()).unwrap(),
         code: code.into(),
@@ -45,8 +50,29 @@ fn frozen_text(code: &str) -> (String, String) {
         },
         "2027-01-01T00:00:00.000Z",
     ));
-    let f = Frozen::freeze(&draft).unwrap();
+    Frozen::freeze(&draft).unwrap()
+}
+
+fn frozen_text(code: &str) -> (String, String) {
+    let f = frozen_version(code);
     (f.to_json(), f.hash().to_string())
+}
+
+fn audit(l: &mut Ledger<MemoryStore>, frozen: &Frozen, suite_version: &str) {
+    let suite = CheckSet::recorded(
+        &sample_recipe(),
+        vec![("the reminder run".into(), sample_fixture())],
+    );
+    audit_version(
+        l,
+        &scanner(),
+        frozen,
+        &suite,
+        suite_version,
+        "2027-01-01T00:01:00.000Z",
+        "r1",
+    )
+    .unwrap();
 }
 
 fn schedule() -> Trigger {
@@ -78,6 +104,13 @@ fn fixtures() -> Vec<WorkflowRecord> {
 
 fn ledger() -> Ledger<MemoryStore> {
     Ledger::open(MemoryStore::default()).unwrap()
+}
+
+fn audited_ledger() -> Ledger<MemoryStore> {
+    let mut l = ledger();
+    let f = frozen_version("fn remind(items) { /* synthetic */ }");
+    audit(&mut l, &f, SUITE);
+    l
 }
 
 fn scanner() -> PiiScanner {
@@ -135,12 +168,12 @@ fn suite(run: impl Fn(&WorkflowRecord, &str) -> bool) -> Vec<&'static str> {
 
 fn real(rec: &WorkflowRecord, id: &str) -> bool {
     let mut starter = RunStarter::new();
-    let (mut l, s) = (ledger(), scanner());
+    let (mut l, s) = (audited_ledger(), scanner());
     // An unknown id is a tick for an automation the scheduler has never heard of.
     let list: Vec<WorkflowRecord> = fixtures().into_iter().filter(|r| r.id == rec.id).collect();
     let list = if id == "no-such-id" { Vec::new() } else { list };
     let r = starter
-        .tick(&mut l, &s, &list, &tick(id, 0), "rent reminders")
+        .tick(&mut l, &s, &list, &tick(id, 0), "rent reminders", SUITE)
         .unwrap();
     matches!(r.outcome, Outcome::Started { .. })
 }
@@ -154,7 +187,8 @@ fn five_fixtures_only_the_active_recipe_starts() {
 fn the_four_others_write_one_parked_or_ignored_receipt_each() {
     let recs = fixtures();
     let mut starter = RunStarter::new();
-    let (mut l, s) = (ledger(), scanner());
+    let (mut l, s) = (audited_ledger(), scanner());
+    let base = l.store().stored.len();
     let mut outcomes = Vec::new();
     for (n, id) in [
         "rent-reminders",
@@ -167,7 +201,14 @@ fn the_four_others_write_one_parked_or_ignored_receipt_each() {
     .enumerate()
     {
         let r = starter
-            .tick(&mut l, &s, &recs, &tick(id, n as u64), "rent reminders")
+            .tick(
+                &mut l,
+                &s,
+                &recs,
+                &tick(id, n as u64),
+                "rent reminders",
+                SUITE,
+            )
             .unwrap();
         assert!(r.card.is_none());
         outcomes.push(r.outcome);
@@ -181,6 +222,7 @@ fn the_four_others_write_one_parked_or_ignored_receipt_each() {
     assert!(!Skip::NotSchedule.is_parked() && !Skip::Unknown.is_parked());
     let ev = events(&l);
     assert_eq!(ev.len(), 5);
+    assert_eq!(l.store().stored.len(), base + 5);
     assert_eq!(ev[0].0, LifecycleEvent::ScheduleStarted);
     for (e, reason) in &ev[1..] {
         assert_eq!(*e, LifecycleEvent::ScheduleSkipped);
@@ -208,7 +250,14 @@ fn an_unknown_id_is_never_written_into_the_receipt() {
     let line = l.store().stored.len();
     assert_eq!(line, 0);
     starter
-        .tick(&mut l, &s, &fixtures(), &tick("Ani Contoh", 0), "bills")
+        .tick(
+            &mut l,
+            &s,
+            &fixtures(),
+            &tick("Ani Contoh", 0),
+            "bills",
+            SUITE,
+        )
         .unwrap();
     let text: String = l.store().stored[0].line().unwrap();
     assert!(!text.contains("Ani"));
@@ -221,10 +270,12 @@ fn one_changed_byte_starts_nothing_and_raises_one_message() {
     let i = text.iter().position(|b| *b == b'/').unwrap_or(40);
     text[i] = if text[i] == b'x' { b'y' } else { b'x' };
     recs[0].stored_version = String::from_utf8(text).unwrap();
-    assert!(verify_version(&recs[0].stored_version, &recs[0].approved_hash).is_err());
 
     let mut starter = RunStarter::new();
-    let (mut l, s) = (ledger(), scanner());
+    let (mut l, s) = (audited_ledger(), scanner());
+    assert!(
+        verify_audited_version(&l, &recs[0].stored_version, &recs[0].approved_hash, SUITE).is_err()
+    );
     let r = starter
         .tick(
             &mut l,
@@ -232,6 +283,7 @@ fn one_changed_byte_starts_nothing_and_raises_one_message() {
             &recs,
             &tick("rent-reminders", 0),
             "rent reminders",
+            SUITE,
         )
         .unwrap();
     assert_eq!(r.outcome, Outcome::Skipped(Skip::VersionChanged));
@@ -259,6 +311,7 @@ fn one_changed_byte_starts_nothing_and_raises_one_message() {
             &recs,
             &tick("rent-reminders", 60),
             "rent reminders",
+            SUITE,
         )
         .unwrap();
     assert!(again.card.is_none());
@@ -269,9 +322,10 @@ fn one_changed_byte_starts_nothing_and_raises_one_message() {
 fn a_swapped_approved_hash_is_refused() {
     let (text, hash) = frozen_text("fn remind(items) { /* synthetic */ }");
     let (_, other) = frozen_text("fn remind(items) { /* another */ }");
-    assert!(verify_version(&text, &hash).is_ok());
-    assert!(verify_version(&text, &other).is_err());
-    assert!(verify_version("not a version", &hash).is_err());
+    let l = audited_ledger();
+    assert!(verify_audited_version(&l, &text, &hash, SUITE).is_ok());
+    assert!(verify_audited_version(&l, &text, &other, SUITE).is_err());
+    assert!(verify_audited_version(&l, "not a version", &hash, SUITE).is_err());
 }
 
 #[test]
@@ -280,7 +334,7 @@ fn the_pause_flag_starts_nothing_and_raises_one_message() {
     let mut starter = RunStarter::new();
     starter.pause.pause();
     assert!(starter.pause.is_paused());
-    let (mut l, s) = (ledger(), scanner());
+    let (mut l, s) = (audited_ledger(), scanner());
     let r = starter
         .tick(
             &mut l,
@@ -288,6 +342,7 @@ fn the_pause_flag_starts_nothing_and_raises_one_message() {
             &recs,
             &tick("rent-reminders", 0),
             "rent reminders",
+            SUITE,
         )
         .unwrap();
     assert_eq!(r.outcome, Outcome::Skipped(Skip::Paused));
@@ -303,6 +358,7 @@ fn the_pause_flag_starts_nothing_and_raises_one_message() {
                 &recs,
                 &tick("rent-reminders", n * 60),
                 "rent reminders",
+                SUITE,
             )
             .unwrap();
         assert!(r.card.is_none());
@@ -312,7 +368,7 @@ fn the_pause_flag_starts_nothing_and_raises_one_message() {
     assert!(events(&l)
         .iter()
         .all(|(e, _)| *e == LifecycleEvent::ScheduleSkipped));
-    // The owner resumes: the next tick runs, because the version still matches.
+    // The owner resumes: the next tick runs, because the version is audited and matches.
     starter.pause.resume();
     starter.close_card("paused");
     let r = starter
@@ -322,6 +378,7 @@ fn the_pause_flag_starts_nothing_and_raises_one_message() {
             &recs,
             &tick("rent-reminders", 400),
             "rent reminders",
+            SUITE,
         )
         .unwrap();
     assert!(matches!(r.outcome, Outcome::Started { .. }));
@@ -331,16 +388,30 @@ fn the_pause_flag_starts_nothing_and_raises_one_message() {
 fn a_paused_ledger_stops_runs_too() {
     let recs = fixtures();
     let mut starter = RunStarter::new();
-    let (mut l, s) = (ledger(), scanner());
+    let (mut l, s) = (audited_ledger(), scanner());
     l.store_mut().fail_writes = true;
     assert!(starter
-        .tick(&mut l, &s, &recs, &tick("rent-reminders", 0), "bills")
+        .tick(
+            &mut l,
+            &s,
+            &recs,
+            &tick("rent-reminders", 0),
+            "bills",
+            SUITE
+        )
         .is_err());
     assert!(l.is_paused());
     l.store_mut().fail_writes = false;
     // While the ledger is paused nothing can be recorded, so nothing starts.
     assert!(starter
-        .tick(&mut l, &s, &recs, &tick("rent-reminders", 1), "bills")
+        .tick(
+            &mut l,
+            &s,
+            &recs,
+            &tick("rent-reminders", 1),
+            "bills",
+            SUITE
+        )
         .is_err());
     assert!(events(&l).is_empty());
 }
@@ -349,13 +420,14 @@ fn a_paused_ledger_stops_runs_too() {
 fn no_clock_decides_nothing_and_writes_nothing() {
     let recs = fixtures();
     let mut starter = RunStarter::new();
-    let (mut l, s) = (ledger(), scanner());
+    let (mut l, s) = (audited_ledger(), scanner());
+    let base = l.store().stored.len();
     let t = Tick {
         workflow_id: "rent-reminders".into(),
         at: None,
     };
-    assert!(starter.tick(&mut l, &s, &recs, &t, "bills").is_err());
-    assert!(l.store().stored.is_empty());
+    assert!(starter.tick(&mut l, &s, &recs, &t, "bills", SUITE).is_err());
+    assert_eq!(l.store().stored.len(), base);
 }
 
 #[test]
@@ -376,7 +448,8 @@ fn planted_hash_bypass_and_missing_message_field_are_caught() {
         }
         bad
     }
-    let real_verify = |t: &str, h: &str| verify_version(t, h).is_ok();
+    let l = audited_ledger();
+    let real_verify = |t: &str, h: &str| verify_audited_version(&l, t, h, SUITE).is_ok();
     let card = reeve_control::run_start::resume_template("rent reminders", Skip::Paused);
     assert!(gate(real_verify, check(&card).is_empty()).is_empty());
     // Planted: a version check that always says yes.
@@ -404,14 +477,98 @@ fn the_same_steps_work_for_other_kinds_of_reminder() {
         let recs = vec![record("any-due-date", WorkflowState::Active, schedule())];
         let mut starter = RunStarter::new();
         starter.pause.pause();
-        let (mut l, s) = (ledger(), scanner());
+        let (mut l, s) = (audited_ledger(), scanner());
         let r = starter
-            .tick(&mut l, &s, &recs, &tick("any-due-date", 0), subject)
+            .tick(&mut l, &s, &recs, &tick("any-due-date", 0), subject, SUITE)
             .unwrap();
         let card = r.card.unwrap();
         assert!(check(&card).is_empty());
         assert!(card.impact.contains(subject));
     }
+}
+
+#[test]
+fn run_starter_tick_refuses_unaudited_and_suite_bump_until_reaudited() {
+    let frozen = frozen_version("fn remind(items) { /* synthetic */ }");
+    let recs = vec![WorkflowRecord {
+        id: "rent-reminders".into(),
+        state: WorkflowState::Active,
+        trigger: schedule(),
+        approved_hash: frozen.hash().to_string(),
+        stored_version: frozen.to_json(),
+    }];
+    let (mut l, s) = (ledger(), scanner());
+    let mut starter = RunStarter::new();
+
+    // Unaudited version is refused.
+    let r = starter
+        .tick(
+            &mut l,
+            &s,
+            &recs,
+            &tick("rent-reminders", 0),
+            "rent reminders",
+            SUITE,
+        )
+        .unwrap();
+    assert_eq!(r.outcome, Outcome::Skipped(Skip::Unaudited));
+
+    // Audited for suite-v1 runs.
+    audit(&mut l, &frozen, SUITE);
+    let r = starter
+        .tick(
+            &mut l,
+            &s,
+            &recs,
+            &tick("rent-reminders", 60),
+            "rent reminders",
+            SUITE,
+        )
+        .unwrap();
+    assert!(matches!(r.outcome, Outcome::Started { .. }));
+
+    // Suite version bump refuses until re-audited for suite-v2.
+    let r = starter
+        .tick(
+            &mut l,
+            &s,
+            &recs,
+            &tick("rent-reminders", 120),
+            "rent reminders",
+            "suite-v2",
+        )
+        .unwrap();
+    assert_eq!(r.outcome, Outcome::Skipped(Skip::Unaudited));
+    audit(&mut l, &frozen, "suite-v2");
+    let r = starter
+        .tick(
+            &mut l,
+            &s,
+            &recs,
+            &tick("rent-reminders", 180),
+            "rent reminders",
+            "suite-v2",
+        )
+        .unwrap();
+    assert!(matches!(r.outcome, Outcome::Started { .. }));
+
+    // Broken ledger fails closed with StartError::Ledger.
+    let mut broken = l.store().stored.clone();
+    broken[0]
+        .fields_mut()
+        .insert("suite_version".into(), json!("tampered"));
+    l.store_mut().stored = broken;
+    assert!(matches!(
+        starter.tick(
+            &mut l,
+            &s,
+            &recs,
+            &tick("rent-reminders", 240),
+            "rent reminders",
+            "suite-v2",
+        ),
+        Err(StartError::Ledger)
+    ));
 }
 
 #[test]

@@ -1,14 +1,69 @@
+use reeve_connectors::{approved_tools, pin_tools};
 use reeve_control::approval_hold::{ApprovalHolds, HoldState};
 use reeve_control::approval_settlement::Settlements;
 use reeve_receipts::{verify, FileStore, Ledger, MemoryStore, PiiScanner, Store};
-use reeve_verify::OwnerDecision;
+use reeve_verify::plant::{sample_fixture, sample_recipe};
+use reeve_verify::{
+    audit_version, Attachments, Bundle, CheckSet, Draft, Frozen, OwnerDecision, SimulationSummary,
+    TestEntry, TestSummary,
+};
 use std::sync::Arc;
 
+const SUITE: &str = "suite-v1";
 const OLD: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const NEW: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 const TIME: u64 = 1_800_000_000;
 fn scanner() -> PiiScanner {
     PiiScanner::default()
+}
+fn frozen_version(code: &str) -> Frozen {
+    let bundle = Bundle {
+        recipe: serde_json::to_value(sample_recipe()).unwrap(),
+        code: code.into(),
+        tests: vec![TestEntry {
+            id: "t-a".into(),
+            rule: "Remind from 3 days late".into(),
+            input: serde_json::json!({"days_late": 4, "paid": false}),
+            expect: serde_json::json!({"sent": 1}),
+        }],
+        tools: pin_tools(&approved_tools()).unwrap(),
+    };
+    let mut draft = Draft::new(bundle);
+    let h = draft.bundle_hash().unwrap();
+    draft.attach(Attachments::new(
+        &h,
+        TestSummary {
+            total: 1,
+            passed: 1,
+            failed: 0,
+        },
+        SimulationSummary {
+            runs: 5,
+            passed: 5,
+            failed: 0,
+            note: "5 invented records".into(),
+        },
+        "2026-12-21T08:00:00.000Z",
+    ));
+    Frozen::freeze(&draft).unwrap()
+}
+fn audited_ledger<S: Store>(store: S, frozen: &Frozen) -> Ledger<S> {
+    let mut ledger = Ledger::open(store).unwrap();
+    let suite = CheckSet::recorded(
+        &sample_recipe(),
+        vec![("the reminder run".into(), sample_fixture())],
+    );
+    audit_version(
+        &mut ledger,
+        &scanner(),
+        frozen,
+        &suite,
+        SUITE,
+        "2026-12-21T08:01:00Z",
+        "r1",
+    )
+    .unwrap();
+    ledger
 }
 fn mem() -> Settlements<MemoryStore> {
     Settlements::open(
@@ -20,15 +75,24 @@ fn mem() -> Settlements<MemoryStore> {
 
 #[test]
 fn concurrent_answers_settle_once_and_record_refusal() {
-    let service = Arc::new(mem());
-    service.hold("invoice", OLD, TIME).unwrap();
+    let frozen = frozen_version("fn remind(items) { /* v1 */ }");
+    let stored = frozen.to_json();
+    let service = Arc::new(
+        Settlements::open(
+            ApprovalHolds::in_memory(),
+            audited_ledger(MemoryStore::default(), &frozen),
+        )
+        .unwrap(),
+    );
+    service.hold("invoice", frozen.hash(), TIME).unwrap();
     let threads: Vec<_> = (0..2)
         .map(|_| {
             let s = service.clone();
+            let h = frozen.hash().to_string();
             std::thread::spawn(move || {
                 s.answer(
                     &scanner(),
-                    OLD,
+                    &h,
                     "test-passkey",
                     TIME + 1,
                     OwnerDecision::Approved,
@@ -45,7 +109,9 @@ fn concurrent_answers_settle_once_and_record_refusal() {
             .count(),
         1
     );
-    assert!(service.may_run(OLD, TIME + 2));
+    assert!(service.may_run(&stored, frozen.hash(), SUITE, Some(TIME + 2)));
+    assert!(!service.may_run(&stored, frozen.hash(), "suite-v2", Some(TIME + 2)));
+    assert!(!service.may_run(&stored, frozen.hash(), SUITE, None));
     let (_, ledger) = Arc::try_unwrap(service).ok().unwrap().into_parts().unwrap();
     let entries = ledger.store().entries().unwrap();
     verify(&entries).unwrap();
@@ -85,8 +151,8 @@ fn edited_version_refuses_old_and_change_or_decline_never_activate() {
         service
             .answer(&scanner(), NEW, "test-passkey", TIME + 3, decision)
             .unwrap();
-        assert!(!service.may_run(OLD, TIME + 4));
-        assert!(!service.may_run(NEW, TIME + 4));
+        assert!(!service.may_run("", OLD, SUITE, Some(TIME + 4)));
+        assert!(!service.may_run("", NEW, SUITE, Some(TIME + 4)));
         let (holds, ledger) = service.into_parts().unwrap();
         assert_eq!(holds.get(OLD).unwrap().state, HoldState::Replaced);
         assert_eq!(
@@ -120,15 +186,17 @@ fn restart_reconciles_a_receipt_when_cache_save_failed() {
     std::fs::create_dir(&dir).unwrap();
     let holds_path = dir.join("holds.json");
     let ledger_path = dir.join("ledger.jsonl");
+    let frozen = frozen_version("fn remind(items) { /* v1 */ }");
+    let stored = frozen.to_json();
     let mut holds = ApprovalHolds::open(&holds_path).unwrap();
-    holds.hold("invoice", OLD, Some(TIME)).unwrap();
+    holds.hold("invoice", frozen.hash(), Some(TIME)).unwrap();
     holds.fail_saves = true;
     let service =
-        Settlements::open(holds, Ledger::open(FileStore::new(&ledger_path)).unwrap()).unwrap();
+        Settlements::open(holds, audited_ledger(FileStore::new(&ledger_path), &frozen)).unwrap();
     assert!(service
         .answer(
             &scanner(),
-            OLD,
+            frozen.hash(),
             "test-passkey",
             TIME + 1,
             OwnerDecision::Approved
@@ -137,7 +205,7 @@ fn restart_reconciles_a_receipt_when_cache_save_failed() {
     assert!(service
         .answer(
             &scanner(),
-            OLD,
+            frozen.hash(),
             "test-passkey",
             TIME + 2,
             OwnerDecision::Approved
@@ -149,18 +217,18 @@ fn restart_reconciles_a_receipt_when_cache_save_failed() {
         Ledger::open(FileStore::new(&ledger_path)).unwrap(),
     )
     .unwrap();
-    assert!(recovered.may_run(OLD, TIME + 2));
+    assert!(recovered.may_run(&stored, frozen.hash(), SUITE, Some(TIME + 2)));
     assert!(recovered
         .answer(
             &scanner(),
-            OLD,
+            frozen.hash(),
             "test-passkey",
             TIME + 3,
             OwnerDecision::Approved
         )
         .is_err());
     let (holds, ledger) = recovered.into_parts().unwrap();
-    assert_eq!(holds.get(OLD).unwrap().state, HoldState::Approved);
+    assert_eq!(holds.get(frozen.hash()).unwrap().state, HoldState::Approved);
     assert_eq!(
         ledger
             .store()
@@ -177,8 +245,14 @@ fn restart_reconciles_a_receipt_when_cache_save_failed() {
 #[test]
 fn expiry_boundary_and_approved_hold() {
     use reeve_control::approval_hold::DEADLINE_SECS;
-    let service = mem();
-    service.hold("invoice", OLD, TIME).unwrap();
+    let frozen = frozen_version("fn remind(items) { /* v1 */ }");
+    let stored = frozen.to_json();
+    let service = Settlements::open(
+        ApprovalHolds::in_memory(),
+        audited_ledger(MemoryStore::default(), &frozen),
+    )
+    .unwrap();
+    service.hold("invoice", frozen.hash(), TIME).unwrap();
     assert!(service
         .expire(&scanner(), Some(TIME + DEADLINE_SECS - 1))
         .unwrap()
@@ -186,7 +260,7 @@ fn expiry_boundary_and_approved_hold() {
     service
         .answer(
             &scanner(),
-            OLD,
+            frozen.hash(),
             "test-passkey",
             TIME + DEADLINE_SECS - 1,
             OwnerDecision::Approved,
@@ -196,11 +270,11 @@ fn expiry_boundary_and_approved_hold() {
         .expire(&scanner(), Some(TIME + DEADLINE_SECS))
         .unwrap()
         .is_empty());
-    assert!(service.may_run(OLD, TIME + DEADLINE_SECS));
+    assert!(service.may_run(&stored, frozen.hash(), SUITE, Some(TIME + DEADLINE_SECS)));
     assert!(service
         .answer(
             &scanner(),
-            OLD,
+            frozen.hash(),
             "test-passkey",
             TIME + DEADLINE_SECS,
             OwnerDecision::Approved
@@ -227,7 +301,7 @@ fn expiry_boundary_and_approved_hold() {
             OwnerDecision::Approved
         )
         .is_err());
-    assert!(!service.may_run(OLD, TIME + DEADLINE_SECS + 1));
+    assert!(!service.may_run("", OLD, SUITE, Some(TIME + DEADLINE_SECS + 1)));
     assert!(service.expire(&scanner(), None).is_err());
 }
 
@@ -252,7 +326,7 @@ fn restart_recovers_expiry_after_cache_save_failure() {
         Ledger::open(FileStore::new(&ledger_path)).unwrap(),
     )
     .unwrap();
-    assert!(!service.may_run(OLD, TIME + DEADLINE_SECS + 1));
+    assert!(!service.may_run("", OLD, SUITE, Some(TIME + DEADLINE_SECS + 1)));
     assert!(service
         .expire(&scanner(), Some(TIME + DEADLINE_SECS + 1))
         .unwrap()

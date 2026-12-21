@@ -130,9 +130,16 @@ impl Simulation {
         }
     }
 
-    /// Run the whole month. `stored_version` and `approved_hash` are an approved, frozen version
-    /// (every tenant uses the same one). Returns an error text if a tick or a registration fails.
-    pub fn run(&self, stored_version: &str, approved_hash: &str) -> Result<Report, String> {
+    /// Run the whole month. `ledger`, `stored_version` and `approved_hash` are an approved,
+    /// audited, frozen version (every tenant uses the same one). Returns an error text if a tick or
+    /// a registration fails.
+    pub fn run(
+        &self,
+        ledger: &mut Ledger<MemoryStore>,
+        stored_version: &str,
+        approved_hash: &str,
+        expected_suite_version: &str,
+    ) -> Result<Report, String> {
         let lease = MemoryLease::new();
         let mut primary = Scheduler::new(Arc::new(lease.clone()) as Arc<dyn Lease>);
         let mut replica = Scheduler::new(Arc::new(lease.clone()) as Arc<dyn Lease>);
@@ -141,9 +148,11 @@ impl Simulation {
             for s in [&mut primary, &mut replica] {
                 s.registry
                     .register(
+                        ledger,
                         &t.workflow_id(),
                         approved_hash,
                         stored_version,
+                        expected_suite_version,
                         t.due_day,
                         t.days_before_due,
                         "rent reminders",
@@ -161,7 +170,6 @@ impl Simulation {
                 stored_version: stored_version.to_string(),
             });
         }
-        let mut ledger = Ledger::open(MemoryStore::default()).map_err(|e| format!("{e:?}"))?;
         let scanner = PiiScanner::new(["Ani Contoh"]);
         let mut report = Report::default();
         let mut removed: BTreeSet<String> = BTreeSet::new();
@@ -186,7 +194,13 @@ impl Simulation {
                         report.early_ticks += 1;
                     }
                     let out = sched
-                        .tick(&mut ledger, &scanner, &records, Some(now))
+                        .tick(
+                            ledger,
+                            &scanner,
+                            &records,
+                            Some(now),
+                            expected_suite_version,
+                        )
                         .map_err(|e| e.owner_message().to_string())?;
                     if early && !out.is_empty() {
                         report.early_ticks_with_effect += 1;
