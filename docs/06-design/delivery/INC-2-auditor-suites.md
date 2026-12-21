@@ -36,4 +36,4 @@ One suite per INC-2 safety area. Each suite checks from the outside and has a pl
 
 ## Status
 
-Live as library tests with fakes. Nothing here sends, pays or calls a model. For candidate isolation (`T-PL-901`), Hans decided on 2026-12-21 (`KEP-19`) that the real enforcer is a WASI runtime via `wasmtime` (not an OS-level sandbox), tracked for implementation in `T-PL-904`; this suite uses a fake enforcer only, so untrusted execution stays disabled until `T-PL-904` lands.
+Live as library tests with fakes. Nothing here sends, pays or calls a model. For candidate isolation (`T-PL-901`), Hans decided on 2026-12-21 (`KEP-19`) that the real enforcer is a WASI runtime via `wasmtime` (not an OS-level sandbox), tracked for implementation in `T-PL-904`; this suite uses a fake enforcer only, so it does not prove isolation by itself. `T-PL-904` built the real enforcer (feature `wasi-enforcer`) with its own suite in `crates/reeve-verify/tests/isolation_wasi.rs`, including a planted twin that grants too much and must fail it; it ran on one macOS machine only [AWAITING DATA: Linux and Windows results], so untrusted execution stays disabled.

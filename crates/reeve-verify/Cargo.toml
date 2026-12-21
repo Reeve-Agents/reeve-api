@@ -11,6 +11,13 @@ reeve-receipts = { path = "../reeve-receipts" }
 serde_json = "1"
 serde = { version = "1", features = ["derive"] }
 regex = "1"
+wasmtime = { version = "=36.0.2", optional = true, default-features = false, features = ["cranelift", "runtime", "std", "wat"] }
+wasmtime-wasi = { version = "=36.0.2", optional = true }
+
+[features]
+# The real candidate isolation layer (T-PL-901): a wasmtime WASI runtime. Off by default so the
+# default build and small devices do not carry the runtime.
+wasi-enforcer = ["dep:wasmtime", "dep:wasmtime-wasi"]
 
 [dev-dependencies]
 reeve-packs = { path = "../reeve-packs" }
