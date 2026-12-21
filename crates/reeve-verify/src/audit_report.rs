@@ -79,6 +79,7 @@ pub fn complete<S: Store>(
         passed: summary.passed(),
         score: percent(summary),
         counts: Some((summary.planted, summary.caught.min(summary.planted))),
+        suite_version: None,
     };
     let receipt = append_audit(ledger, scanner, &audited).ok();
     let mut lines = owner_lines(summary, lang);

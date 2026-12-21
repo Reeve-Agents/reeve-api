@@ -131,6 +131,7 @@ fn mismatch<S: Store>(
         position: Some(AUDITOR_POSITION.to_string()),
         planted: None,
         caught: None,
+        suite_version: None,
     };
     IntakeError::Mismatch {
         expected: expected.to_string(),

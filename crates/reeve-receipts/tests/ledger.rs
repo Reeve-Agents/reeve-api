@@ -15,6 +15,7 @@ fn receipt(n: usize) -> Body {
         position: None,
         planted: None,
         caught: None,
+        suite_version: None,
     }
 }
 

@@ -352,6 +352,7 @@ pub fn run_scenario<S: Store>(
         position: None,
         planted: None,
         caught: None,
+        suite_version: None,
     };
     r.put(receipt)?;
     report.entries = r.entry_hashes.len();

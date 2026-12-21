@@ -235,6 +235,7 @@ impl<S: Store> Recorder<'_, S> {
             position: Some(SANDBOX_POSITION.to_string()),
             planted: None,
             caught: None,
+            suite_version: None,
         };
         append_checked(self.ledger, self.scanner, &body).is_ok()
     }

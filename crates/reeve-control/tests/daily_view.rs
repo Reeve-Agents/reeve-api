@@ -49,6 +49,7 @@ fn entries(hash: &str) -> Vec<Entry> {
             passed: true,
             score: 100,
             counts: None,
+            suite_version: None,
         },
     )
     .expect("append");
