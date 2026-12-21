@@ -7,6 +7,7 @@ pub mod approval_hold;
 pub mod approval_settlement;
 pub mod autonomy;
 pub mod chat_adapter;
+pub mod chat_decision;
 pub mod clarify;
 pub mod clock_sim;
 pub mod confirm;

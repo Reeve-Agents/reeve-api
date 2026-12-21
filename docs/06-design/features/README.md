@@ -157,7 +157,7 @@ Every Reeve feature, declared once here. Detail (what the owner sees, rules, pro
 | ID | Feature | Today |
 |---|---|---|
 | F-DC-01 | Decision message format (see principle P2) | Planned |
-| F-DC-02 | Decision messages on the owner's chat app, with buttons | Planned |
+| F-DC-02 | Decision messages on the owner's chat app, with buttons | Partial |
 | F-DC-03 | "Explain first" on every decision | Planned |
 | F-DC-04 | Defaults and deadlines for unanswered decisions | Planned |
 | F-DC-05 | Ask Reeve: conversation about the business | Built |
