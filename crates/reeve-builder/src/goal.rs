@@ -327,7 +327,7 @@ fn fingerprint_of(draft: &GoalDraft) -> String {
     sha256_hex(text.as_bytes())
 }
 
-fn ask_line(class: ActionClass, locale: Locale) -> &'static str {
+pub(crate) fn ask_line(class: ActionClass, locale: Locale) -> &'static str {
     match (class, locale) {
         (ActionClass::OutboundMessage, Locale::En) => {
             "Messages to people: Reeve asks you before each one goes out"
@@ -348,7 +348,7 @@ fn ask_line(class: ActionClass, locale: Locale) -> &'static str {
     }
 }
 
-fn never_line(class: ActionClass, locale: Locale) -> &'static str {
+pub(crate) fn never_line(class: ActionClass, locale: Locale) -> &'static str {
     match (class, locale) {
         (ActionClass::MoneyChange, Locale::En) => {
             "Reeve never changes money, fees or prices on its own"
@@ -363,14 +363,14 @@ fn never_line(class: ActionClass, locale: Locale) -> &'static str {
     }
 }
 
-fn other_line(locale: Locale) -> &'static str {
+pub(crate) fn other_line(locale: Locale) -> &'static str {
     match locale {
         Locale::En => "Every step: Reeve asks you first",
         Locale::Id => "Setiap langkah: Reeve bertanya dulu kepada Anda",
     }
 }
 
-fn wish_line(locale: Locale) -> &'static str {
+pub(crate) fn wish_line(locale: Locale) -> &'static str {
     match locale {
         Locale::En => "You asked Reeve to act without asking. It starts by asking and can do less asking later, only if you agree",
         Locale::Id => "Anda meminta Reeve bertindak tanpa bertanya. Reeve mulai dengan bertanya dan baru mengurangi pertanyaan nanti, hanya jika Anda setuju",
