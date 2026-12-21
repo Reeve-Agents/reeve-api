@@ -200,7 +200,7 @@ All tasks for this increment: 9, of which DONE: 0.
 | Lines with an open decision marker | 24 |
 | Lines with any open marker | 102 |
 | Research questions in the R&D register | 53 |
-| Research questions with a written finding | 38 |
+| Research questions with a written finding | 39 |
 
 Files with the most open markers:
 
