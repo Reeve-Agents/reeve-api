@@ -379,17 +379,40 @@ pub fn draft(request_id: &str, words: &Intake, pasted: Option<&Intake>) -> Draft
     if top.len() > 1 {
         return Drafted::Ambiguous(top.into_iter().take(MAX_CANDIDATES).collect());
     }
-    let shape = top[0];
+    Drafted::Proposed(Box::new(propose(request_id, words, pasted, top[0])))
+}
+
+/// Propose the goal for one kind the owner picked from a question (T-AG-921). The limits still
+/// come only from the owner's own words, and every step still starts at ask. Returns `None` when
+/// the words are not the owner's own or are empty, so a pasted message can never pick a kind.
+pub fn draft_as(
+    request_id: &str,
+    words: &Intake,
+    pasted: Option<&Intake>,
+    shape: Shape,
+) -> Option<GoalProposal> {
+    if words.origin != Origin::Owner || words.text.trim().is_empty() {
+        return None;
+    }
+    Some(propose(request_id, words, pasted, shape))
+}
+
+fn propose(
+    request_id: &str,
+    words: &Intake,
+    pasted: Option<&Intake>,
+    shape: Shape,
+) -> GoalProposal {
     let entry = shape.entry();
     let steps: Vec<Text> = entry.steps.iter().map(|s| Text::new(s.0, s.1)).collect();
     let english: Vec<&str> = entry.steps.iter().map(|s| s.0).collect();
-    Drafted::Proposed(Box::new(GoalProposal {
+    GoalProposal {
         request_id: request_id.to_string(),
         shape,
         steps,
         limits: initial_limits(&words.text, &english),
         outside_removed: pasted.map(|p| p.removed),
-    }))
+    }
 }
 
 /// Proposals waiting for the owner. It starts empty and nothing in it is ever active.
