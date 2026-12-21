@@ -63,12 +63,13 @@ Rules BR-022 to BR-030 started on 2026-12-20 as a description of the departments
 - **Decided:** Hans, before 2026-12-18 (recorded 2026-12-18).
 
 ### BR-007: Installments: at most 2, paid by the 25th, no fee if on time
-- **Rule:** A tenant who asks to pay later may split the bill into at most 2 payments, finished before day 25. If kept, no late fee. Any offer outside this bound goes to the owner.
+- **Rule:** A tenant who asks to pay later may split the bill into at most 2 payments, finished by day 25 (day 25 is still on time). If kept, no late fee. Any offer outside this bound goes to the owner.
 - **Example:** Two payments of Rp750,000 on the 10th and the 20th: no fee.
 - **Exception:** three payments, or paying after the 25th: owner decides.
 - **Code:** `packages/crew/src/cicilan.ts:18`.
 - **Tests:** `packages/crew/test/m5.test.ts`
 - **Decided:** Hans, before 2026-12-18 (recorded 2026-12-18).
+- **Confirmed:** Hans, 2026-12-21 (day 25 inclusive).
 
 ### BR-008: Formal notice at 14 days late
 - **Rule:** A bill still unpaid 14 days after the due date gets a formal notice.
