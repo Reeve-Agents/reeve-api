@@ -7,6 +7,7 @@
 //! - [`context`]: attaches the owner's declared pack and mock connectors to a saved request.
 //! - [`lessons`]: the owner's reason for declining a version reaches the next draft, and every blocked message becomes a saved test and a count (T-AG-812, T-AG-814).
 //! - [`repair`]: a failed message is rewritten once from the broken rules and checked from scratch, then held for the owner as a card (T-AG-813, T-CT-807).
+//! - [`build_budget`]: build work shares the owner's monthly model budget: warn at 80%, stop at 100%, never start on missing data (T-AG-924).
 //! - [`goal`]: restates the goal and limits for the owner and locks them as the build target on the owner's yes (T-AG-805).
 
 pub mod candidate;
@@ -19,5 +20,6 @@ pub mod repair;
 pub mod sources;
 pub mod tests_gen;
 
+pub mod build_budget;
 pub mod cost_router;
 pub mod spend_gate;
