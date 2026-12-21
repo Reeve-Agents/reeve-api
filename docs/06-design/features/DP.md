@@ -29,7 +29,7 @@ An agent department adds a written contract (BR-022): what it may do, what it is
 | Decision messages | "Which kind of business is this?" (options: closest pack, generic view, tell me more; recommend the closest pack; default: generic view; undo: switch pack any time, data stays). |
 | Processes served | BP-10.3, BP-11.2, BP-9.3 |
 | Sequence | SEQ-DP-01 |
-| Today | Built. Pack contract described in docs/03-modules/domain-packs.md; the stock pack parts are in packages/builder/src/codegen-stock.ts, packages/auditor/src/spec-stock.ts, packages/llm/src/flat-stock.ts and packages/pipeline/src/scenario-minimarket.ts. The pack contract is in the shared package `@reeve/core`, which this repo takes from the reeve-core repository (dependency at `package.json:52`); the contract file is `src/packs/contract.ts` there, with the `rent` and `minimarket` packs beside it. |
+| Today | Built. Pack contract described in docs/03-modules/domain-packs.md; the stock pack parts are in packages/builder/src/codegen-stock.ts, packages/auditor/src/spec-stock.ts, packages/llm/src/flat-stock.ts and packages/pipeline/src/scenario-minimarket.ts. The pack contract is in the shared package `@reeve/core`, which this repo takes from the reeve-core repository (dependency at `package.json:52`); the contract file is `src/packs/contract.ts` there, with the `rent` and `minimarket` packs beside it. The Rust foundation checks the same shape in `crates/reeve-packs/src/format.rs` (`validate`, `Registry`), with no default pack installed. |
 
 ## F-DP-02 Finance: bills, reminders, late fees, installments
 
