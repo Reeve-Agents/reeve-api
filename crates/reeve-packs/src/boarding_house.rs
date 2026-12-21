@@ -163,7 +163,7 @@ impl Day {
         era * 146_097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719_468
     }
 
-    fn days_from(self, other: Day) -> i64 {
+    pub(crate) fn days_from(self, other: Day) -> i64 {
         self.number() - other.number()
     }
 }
