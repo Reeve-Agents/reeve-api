@@ -5,10 +5,11 @@
 //! Everything else is denied. The gate ([`Isolation`]) checks each operation against the list before
 //! the enforcement layer sees it, and writes a refusal receipt before it reports a refusal.
 //!
-//! The enforcement layer is the [`Enforcer`] trait. A real one (for example the WASI runtime from the
-//! T-RD-056 spike) is the part that stops the candidate from reaching the machine by any other route.
-//! This module does not choose one `[AWAITING DECISION: Hans, real enforcer for T-PL-901]`. Tests use
-//! a fake. Until a real one passes the canary and socket tests, untrusted candidates stay disabled.
+//! The enforcement layer is the [`Enforcer`] trait. It is the part that stops the candidate from
+//! reaching the machine by any other route. Hans chose a WASI runtime (wasmtime) on 2026-12-21. That
+//! enforcer lives in `isolation_wasi`, behind the cargo feature `wasi-enforcer`, so the default build
+//! does not carry it. The gate tests here use a fake. Untrusted candidates stay disabled until the
+//! real enforcer is switched on after it passes the canary and socket tests.
 //!
 //! Fail closed (F-PL-03, SEQ-PL-03): with no enforcer, with an enforcer that cannot start, with a
 //! first receipt that cannot be stored, or with an enforcer that stops during the run, nothing runs
@@ -133,6 +134,16 @@ impl Capabilities {
         }
         self.env.insert(name.to_string());
         Ok(self)
+    }
+
+    /// Every granted path with its write flag, for an enforcer that must mount them.
+    pub fn file_grants(&self) -> impl Iterator<Item = (&str, bool)> {
+        self.files.iter().map(|(p, w)| (p.as_str(), *w))
+    }
+
+    /// Every granted variable name.
+    pub fn env_names(&self) -> impl Iterator<Item = &str> {
+        self.env.iter().map(String::as_str)
     }
 
     /// True when the path, or a folder above it, is granted. A `..` step is never allowed.

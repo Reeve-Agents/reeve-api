@@ -54,3 +54,21 @@ Honest limits, none of them solved:
 - T-RD-056 and T-PL-800 stay TODO: the real `reeve-verify::sandbox::Sandbox` is not built on this yet.
 
 The eventual `reeve-verify::sandbox::Sandbox` implementation must consume the stripped profile, expose only its declared tools, write and persist each refusal through the same ledger, and fail closed if a receipt fails. It also needs to establish how the running store accesses the ledger safely without relying on a guest-reported status, and test discarded errors and receipt write failures. OS hardening and other-platform evidence remain open. Keep untrusted execution disabled until these checks pass.
+
+## Follow-up: real enforcer (T-PL-904, follow-up of T-PL-901, 2026-12-21)
+
+Hans chose the WASI runtime (wasmtime) as the real enforcer. It is built as `crates/reeve-verify/src/isolation_wasi.rs` behind the cargo feature `wasi-enforcer` and pinned to the spike-audited wasmtime `=36.0.2`.
+
+- **Capability mapping.** No network is ever given, even for a declared host. The environment is empty except declared names. A folder is mounted only when it already exists, is a real directory and is already in canonical form; a symlink, missing path, file or non-canonical path stops the start. Read-only or write follows the declaration.
+- **Limits.** Fuel, a wall-clock watchdog (epoch) and a memory cap through the resource limiter. A refused memory growth counts as a refusal even when the guest ignores the answer and exits 0. Output over its cap is a refusal.
+- **Fail closed.** Any trap, limit hit, bad grant or missing capability returns an error to the gate, which writes the `ISOLATION_LOST` receipt and stops the run.
+- **Tests** (`crates/reeve-verify/tests/isolation_wasi.rs`, 10): denied file read, denied write outside a declared folder, symlink escape, denied network, denied environment, endless loop stopped by fuel and by the clock, memory bomb stopped, declared read works, plus a planted twin that grants too much and must fail the suite.
+- **Cost of the feature**, measured in a scratch release build (opt-level s, LTO, stripped): without it 286,096 bytes and 10.3 s clean build; with it 5,259,440 bytes and 134 s. The default build is unchanged.
+
+Honest limits, none of them solved:
+
+- A blocking host call is not interrupted by the watchdog.
+- A guest that swallows a denied error code is stopped from the effect but that attempt is not receipted (same limit as the spike).
+- Measured on one macOS machine. `[AWAITING DATA: Linux and Windows results]`.
+- wasmtime stays at 36.0.2 until a bump is audited as a separate task.
+- No production claim: untrusted execution stays disabled until the enforcer is switched on after the canary and socket tests pass on the target systems.

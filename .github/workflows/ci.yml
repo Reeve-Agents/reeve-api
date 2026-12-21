@@ -29,4 +29,5 @@ jobs:
           key: cargo-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: cargo-${{ runner.os }}-
       - run: cargo test --workspace --locked
+      - run: cargo test -p reeve-verify --features wasi-enforcer --locked
       - run: cargo run --locked -q -p reeve-receipts --bin verify-ledger -- docs/06-design/rnd/fixtures/receipt-chain-20.jsonl
