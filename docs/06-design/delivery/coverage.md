@@ -196,9 +196,9 @@ All tasks for this increment: 9, of which DONE: 0.
 
 | Item | Count |
 |---|---|
-| Lines with an open data marker | 89 |
-| Lines with an open decision marker | 36 |
-| Lines with any open marker | 114 |
+| Lines with an open data marker | 90 |
+| Lines with an open decision marker | 33 |
+| Lines with any open marker | 112 |
 | Research questions in the R&D register | 52 |
 | Research questions with a written finding | 37 |
 
@@ -212,8 +212,8 @@ Files with the most open markers:
 | `features/PL.md` | 8 |
 | `connectors/website-builder.md` | 6 |
 | `rnd/rnd-backlog.md` | 6 |
-| `delivery/INC-3-backlog.md` | 5 |
 | `rnd/findings/bank-statements.md` | 5 |
+| `delivery/INC-3-backlog.md` | 4 |
 | `platform/platform.md` | 4 |
 | `rnd/findings/connector-apis.md` | 4 |
 

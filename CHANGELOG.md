@@ -112,6 +112,7 @@ All notable changes to reeve-api. Format: [Keep a Changelog](https://keepachange
 - Tests carry the rule they prove (`BR-003: ...`); new tests for BR-008, BR-009 and BR-019; `check-business-rules` maps every rule to a test, a marker or another repo.
 
 ### Changed
+- `docs/01-business/business-rules.md`: updated `BR-023` (`Code`, `Tests`) and the `Gaps` bullet to reflect the merged Rust `spend_limit` (`crates/reeve-control/src/spend_limit.rs`) and `spend_gate` (`crates/reeve-builder/src/spend_gate.rs`) library work from `T-CT-901` (#186), while keeping the gaps in TypeScript `reeve-core`, live model-call wiring, live provider pricing for cheapest-model routing, and D-07 screen rendering clear.
 - A send now waits until its receipt is stored in the hosted ledger. If the store fails, the run pauses with "Reeve could not record this. Paused.", nothing is sent, and held actions go out in order after recovery (BL-018, D-09).
 - A send that may have gone out just before a crash is not sent a second time on replay. Payment invoices carry an idempotency key (test mode only); for messages and email Reeve asks "Was this already sent?" and waits for the owner (BL-019).
 - `docs/ARCHITECTURE.md`, `docs/BROKER.md`, `docs/PACKS.md` moved into the hub.
