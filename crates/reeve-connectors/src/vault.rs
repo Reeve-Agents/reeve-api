@@ -353,6 +353,17 @@ pub fn vault_receipt(
 }
 
 /// Local-first secret vault abstraction (T-PL-921, T-PL-920).
+///
+/// Callers hold only [`SecretRef`] handles; see [`crate::credential_boundary`] for the boundary
+/// that connectors use. Every method fails closed: a locked, missing or unreachable store is an
+/// error, never an empty value or an environment fallback.
+///
+/// **Open gap (RQ-030, T-RD-920):** KEP-20 names the Android Keystore through the `keyring`
+/// crate, but no official `keyring` page documents an Android store. Third-party Tauri plugins
+/// built on `keyring-core` exist and their licence is not stated. Until Hans picks one
+/// ([AWAITING DECISION: Android secret store for the owner phone]), an Android store is a custom
+/// implementation of this trait or a `keyring_core::CredentialStore` passed to
+/// [`KeyringVault::with_store`]. Server-held tokens stay open in RQ-056.
 pub trait SecretVault: Send + Sync {
     /// Store or update the secret for `reference`.
     fn store(&self, reference: &SecretRef, secret: &SecretValue) -> Result<(), VaultError>;

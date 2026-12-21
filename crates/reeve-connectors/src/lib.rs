@@ -31,6 +31,7 @@
 pub mod connection_test;
 pub mod consent;
 pub mod consent_store;
+pub mod credential_boundary;
 pub mod fallback;
 pub mod mock_build;
 pub mod mock_notify;
@@ -52,6 +53,7 @@ pub use consent_store::{
     ActionOutcome, ActionRecord, CredentialError, CredentialRef, FakePermissionStore, StoreOpError,
     StoreRestoreError, StoredPermission,
 };
+pub use credential_boundary::{scrub_secret, secret_ref_for, ConnectorCredentials, REDACTED};
 pub use fallback::{check_linked, decide, Availability, Card, Choice, Outcome};
 pub use mock_build::{
     approve_version, audit, build, request_approval, run_suite, ApprovalError, ApprovalRequest,
