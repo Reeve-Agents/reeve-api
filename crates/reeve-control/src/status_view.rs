@@ -1,6 +1,8 @@
 //! Safe status data for an owner screen. No connector text is copied into the output.
 //! Facts are caller supplied; this module does not monitor services or collect costs.
 
+use serde::{Deserialize, Serialize};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RunOutcome {
     Healthy,
@@ -19,14 +21,16 @@ pub enum Lease {
     HeldElsewhere,
     Unknown,
 }
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum State {
     Healthy,
     Degraded,
     Paused,
     Failing,
 }
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Reason {
     Paused,
     RunFailed,
@@ -48,7 +52,7 @@ pub struct Facts<'a> {
     /// Numeric aggregate from a trusted caller; unknown is not zero.
     pub cost_minor: Option<u64>,
 }
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Status {
     pub state: State,
     pub reasons: Vec<Reason>,

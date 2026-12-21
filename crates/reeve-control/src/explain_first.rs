@@ -18,6 +18,7 @@ use crate::p2_defs::{Choice, JARGON};
 use crate::role::Role;
 use reeve_verify::Lang;
 use reeve_workflow::copy::contains_jargon;
+use serde::{Deserialize, Serialize};
 
 const INTERNAL: [&str; 7] = [
     "audit", "builder", "hash", "ledger", "receipt", "sandbox", "agent",
@@ -88,7 +89,7 @@ impl ExplainBlock {
 }
 
 /// F-DC-03 P2 prompt shown with the explanation so the owner returns to the unchanged choice.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ExplainPrompt {
     pub question: String,
     pub options: Vec<Choice>,
@@ -101,7 +102,7 @@ pub struct ExplainPrompt {
 }
 
 /// Plain-word explanation paired with the unchanged decision and hold snapshot.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ExplainFirstView {
     pub owner: String,
     pub role: Role,

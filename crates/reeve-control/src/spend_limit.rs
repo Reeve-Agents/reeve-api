@@ -31,6 +31,7 @@ use reeve_receipts::{
     PiiScanner, Store,
 };
 use reeve_verify::Lang;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
 /// Receipt rail for everything in this module.
@@ -47,7 +48,8 @@ const MAX_CREDENTIAL_CHARS: usize = 128;
 const MAX_AMOUNT: u64 = i64::MAX as u64;
 
 /// How a held call is explained. Nothing was reserved and no call was made.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum HoldReason {
     /// The call would pass the cap, or the cap is already used up.
     CapReached,
@@ -82,7 +84,7 @@ pub struct Reserved {
 }
 
 /// Money this month, in whole rupiah.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Budget {
     pub cap: u64,
     pub settled: u64,
@@ -522,7 +524,7 @@ pub fn warning_line(b: &Budget, lang: Lang) -> String {
 }
 
 /// The decision card for a held call: a plain question, 2 to 4 options, one recommended.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HoldCard {
     pub question: String,
     pub detail: String,

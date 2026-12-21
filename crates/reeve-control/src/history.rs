@@ -15,10 +15,12 @@
 use crate::schedule::Date;
 use reeve_receipts::{Body, Entry, LifecycleEvent};
 use reeve_workflow::copy::Locale;
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 /// How the run ended, in the owner's four words.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum RunKind {
     /// The run started and reminders went out (or are going out).
     Sent,
@@ -31,7 +33,7 @@ pub enum RunKind {
 }
 
 /// The result of a run, as counted by the run itself.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Counts {
     pub reminded: u32,
     pub skipped: u32,
@@ -92,7 +94,7 @@ pub struct RunRecord {
 }
 
 /// One line of history.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HistoryLine {
     pub text: String,
     /// A path to the receipt, shown as a link. Not part of the sentence.
