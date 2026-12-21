@@ -8,6 +8,9 @@
 //! Everything is plain code: no model call, no network and no clock. Each check answers yes or no,
 //! so a test can plant a wrong draft and prove it was blocked.
 //!
+//! [`finance`] models bills, reminders, late fees, refunds and instalments as synthetic data in that
+//! format (T-DP-921). Every money action is only a proposal that waits for the owner.
+//!
 //! [`format`] is the neutral pack format (T-DP-920): it checks the shape of any pack and installs
 //! nothing, because Reeve starts empty.
 //!
@@ -15,4 +18,5 @@
 //! Auditor can all depend on it without a cycle. All sample data is synthetic.
 
 pub mod boarding_house;
+pub mod finance;
 pub mod format;
