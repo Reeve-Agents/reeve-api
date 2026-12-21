@@ -3,9 +3,11 @@ name = "reeve-connectors"
 version = "0.1.0"
 edition = "2021"
 publish = false
-description = "Mock connectors for INC-1a: the approved mock tool list, narrow step binding and tool pinning. No network, no model, no clock."
+description = "Connector boundaries and local OS keychain vault: narrow step binding, tool pinning, and opaque-reference secret storage. No model, no clock."
 
 [dependencies]
+keyring = { version = "4.2.0", default-features = false, features = ["v1"] }
+keyring-core = "1.1.0"
 reeve-receipts = { path = "../reeve-receipts" }
 reeve-workflow = { path = "../reeve-workflow" }
 serde = { version = "1", features = ["derive"] }
