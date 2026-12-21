@@ -66,6 +66,8 @@ pub mod freeze;
 pub mod gate;
 pub mod intake;
 pub mod isolation;
+#[cfg(feature = "wasi-enforcer")]
+pub mod isolation_wasi;
 pub mod ledger_bridge;
 pub mod plant;
 pub mod pseudonym;
