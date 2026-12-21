@@ -303,6 +303,7 @@ One question, two to four options, one recommendation. "Explain first" is never 
 - **Risk and cost:** Risk: A can send a wrong answer on a rare topic, and the undo window is 10 minutes. Cost: Rp0.
 - **If unanswered:** After 24 hours we use B.
 - **Undo:** You can change the rule for one reply class at any time.
+- **Confirmed: Hans, 2026-12-21 (KEP-22): A.** A reply about price, refund or complaint always asks the owner. Any other reply class may send alone after 20 clean runs of the same class, with a 10-minute undo window. Built as one policy point in `crates/reeve-control/src/reply_routing.rs` (`ReplyPolicy::DEFAULT`, `ALWAYS_ASK_TOPICS`, `REPLY_UNDO_MINUTES`).
 
 ### D-61 (T-RD-947): Which refunds and discounts must always ask you?
 
@@ -314,3 +315,4 @@ One question, two to four options, one recommendation. "Explain first" is never 
 - **Risk and cost:** Risk: a limit set too high lets a large discount through. Cost: Rp0.
 - **If unanswered:** After 24 hours we use B.
 - **Undo:** You can change the limit at any time.
+- **Confirmed: Hans, 2026-12-21 (KEP-22): A, stated as a general rule.** "If it is crucial it must ask first; if the answer is settled or it is just routine operations, no need to ask." Applied: refunds and deposit returns always ask (consistent with KEP-21); a discount asks above a limit the owner sets, and a routine discount below the limit runs. Each approved workflow declares at build time which of its steps are crucial (KEP-17). A step is crucial when it is money leaving, cannot be undone, is a promise to a customer or a legal matter, or differs from past clean runs. Reeve does not guess this at run time. The discount limit is a setting the owner makes; Hans set no number, so none is built in `[AWAITING DATA: owner-set discount limit, no default value]`.

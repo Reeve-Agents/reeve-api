@@ -10,15 +10,14 @@
 //! tries to give an order (the gate's flags) all go to the owner. The customer's text is data: it
 //! is only matched against words, never copied into a receipt and never followed.
 //!
-//! **The approval rule is one place: [`ReplyPolicy`].** Hans has not answered D-60 yet, so the
-//! default is its "if unanswered" option B: [`ReplyPolicy::EveryReplyApproved`], every customer
-//! reply needs the owner's yes, whatever the run count. Option A is built but switched off:
-//! [`ReplyPolicy::AfterCleanRuns`] lets a reply on a topic other than price go out after 20 clean
-//! message runs (BR-001, [`MESSAGE_CLEAN_RUNS`], floor-protected), counted from the ledger by
-//! [`ReplyStanding::from_ledger`] and never told by the caller. A price answer, a refund and a
-//! complaint never go out by themselves under either option. Switching to A is a change to
-//! [`ReplyPolicy::DEFAULT`] only, made after Hans's answer
-//! `[AWAITING DECISION: Hans, T-RD-944]`.
+//! **The approval rule is one place: [`ReplyPolicy`].** Hans answered D-60 on 2026-12-21 (KEP-22)
+//! with option A, so the default is [`ReplyPolicy::AfterCleanRuns`]: a reply about price, a refund
+//! and a complaint always ask the owner ([`ALWAYS_ASK_TOPICS`]; refunds and complaints never reach
+//! a draft at all), and any other reply class may go out by itself after 20 clean message runs
+//! ([`MESSAGE_CLEAN_RUNS`], floor-protected) with a [`REPLY_UNDO_MINUTES`] undo window. The clean
+//! runs are counted from the ledger by [`ReplyStanding::from_ledger`] and never told by the
+//! caller. [`ReplyPolicy::EveryReplyApproved`] stays as a stricter setting an owner may choose.
+//! The class list, the run count and the undo window each live in one place, here.
 //!
 //! This module only decides. Sending stays behind scoped dispatch (BR-031) and the Validator
 //! (BR-012), and a reply that "may go out" still passes both.
@@ -127,19 +126,30 @@ impl BusinessMemory {
     }
 }
 
+/// Reply topics that always ask the owner, whatever the run count (D-60 option A, KEP-22). A
+/// refund and a complaint are not here because they never get a draft: they go to the owner as
+/// [`OwnerReason::Refund`] and [`OwnerReason::Complaint`].
+pub const ALWAYS_ASK_TOPICS: &[Topic] = &[Topic::Price];
+
+/// Minutes the owner may take back a reply that went out by itself (D-60, KEP-22). The window
+/// itself is enforced by the outbox; this is the one number it is given.
+pub const REPLY_UNDO_MINUTES: u32 = 10;
+
 /// The approval rule for customer replies (D-60). The only place that decides it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReplyPolicy {
-    /// D-60 option B: every customer reply needs the owner's yes.
+    /// Stricter setting: every customer reply needs the owner's yes.
     EveryReplyApproved,
-    /// D-60 option A: a reply other than price, refund or complaint may go out after this many
+    /// D-60 option A: a reply on a topic outside [`ALWAYS_ASK_TOPICS`] may go out after this many
     /// clean message runs. Never below [`MESSAGE_CLEAN_RUNS`].
     AfterCleanRuns { needed: u32 },
 }
 
 impl ReplyPolicy {
-    /// The rule in force until Hans answers D-60: option B `[AWAITING DECISION: Hans, T-RD-944]`.
-    pub const DEFAULT: ReplyPolicy = ReplyPolicy::EveryReplyApproved;
+    /// The rule in force: D-60 option A, confirmed by Hans on 2026-12-21 (KEP-22).
+    pub const DEFAULT: ReplyPolicy = ReplyPolicy::AfterCleanRuns {
+        needed: MESSAGE_CLEAN_RUNS,
+    };
 
     /// Option A with a wait that can only be made longer than the floor.
     pub fn after_clean_runs(needed: u32) -> Self {
@@ -148,12 +158,18 @@ impl ReplyPolicy {
         }
     }
 
+    /// The undo window, in minutes, for a reply that goes out by itself.
+    pub fn undo_minutes(self) -> u32 {
+        REPLY_UNDO_MINUTES
+    }
+
     /// May a reply on this topic go out without the owner's yes?
     fn may_go_out(self, topic: Topic, standing: &ReplyStanding) -> bool {
         match self {
             ReplyPolicy::EveryReplyApproved => false,
             ReplyPolicy::AfterCleanRuns { needed } => {
-                topic != Topic::Price && standing.clean_runs >= needed.max(MESSAGE_CLEAN_RUNS)
+                !ALWAYS_ASK_TOPICS.contains(&topic)
+                    && standing.clean_runs >= needed.max(MESSAGE_CLEAN_RUNS)
             }
         }
     }
@@ -228,7 +244,7 @@ impl OwnerReason {
 pub enum Release {
     /// The owner approves it first.
     OwnerApproves,
-    /// It may go out by itself (D-60 option A only), still through scoped dispatch and the Validator.
+    /// It may go out by itself (D-60 option A), still through scoped dispatch and the Validator.
     MayGoOut,
 }
 

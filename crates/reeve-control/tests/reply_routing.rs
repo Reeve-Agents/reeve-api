@@ -11,7 +11,8 @@ use reeve_control::inbound_gate::{sign, InboundEvent, InboundGate, RateLimit, Ve
 use reeve_control::limits::ActionClass;
 use reeve_control::reply_routing::{
     holding_reply, owner_line, record_route, route_accepted, route_text, BusinessMemory, Fact,
-    OwnerReason, Release, ReplyPolicy, ReplyStanding, Route, Topic,
+    OwnerReason, Release, ReplyPolicy, ReplyStanding, Route, Topic, ALWAYS_ASK_TOPICS,
+    REPLY_UNDO_MINUTES,
 };
 use reeve_receipts::{verify, Ledger, MemoryStore, PiiScanner, Store};
 use reeve_verify::ledger_bridge::{append_audit, append_decision, AuditResult, DecisionRecord};
@@ -307,22 +308,73 @@ fn empty_or_very_long_text_goes_to_the_owner() {
     assert!(is_owner(&b(&long), OwnerReason::BadText));
 }
 
-// --- the approval rule (D-60) ---
+// --- the approval rule (D-60, confirmed by Hans 2026-12-21, KEP-22) ---
 
 #[test]
-fn br_001_by_default_every_reply_needs_the_owner_even_after_many_clean_runs() {
-    assert_eq!(ReplyPolicy::DEFAULT, ReplyPolicy::EveryReplyApproved);
+fn br_001_the_default_is_option_a_with_twenty_runs_and_a_ten_minute_undo() {
+    assert_eq!(
+        ReplyPolicy::DEFAULT,
+        ReplyPolicy::AfterCleanRuns { needed: 20 }
+    );
     assert_eq!(ReplyPolicy::default(), ReplyPolicy::DEFAULT);
+    assert_eq!(ReplyPolicy::DEFAULT.undo_minutes(), 10);
+    assert_eq!(REPLY_UNDO_MINUTES, 10);
+    assert_eq!(ALWAYS_ASK_TOPICS, &[Topic::Price]);
+}
+
+#[test]
+fn br_001_by_default_price_refund_and_complaint_always_ask_even_after_many_clean_runs() {
     let v = ver(2);
     let l = ledger_with_runs(&v, 60);
     let st = standing_of(&l, &v);
     assert_eq!(st.clean_runs(), 60);
-    for text in [
-        "Is there parking for a motorbike?",
-        "Can I book a viewing?",
+    match route(
+        ReplyPolicy::DEFAULT,
+        &st,
         "How much is the rent for a room?",
+    ) {
+        Route::Draft { release, .. } => assert_eq!(release, Release::OwnerApproves),
+        other => panic!("{other:?}"),
+    }
+    for text in [
+        "I want a refund for my room",
+        "I have a complaint about the noise",
     ] {
-        match route(ReplyPolicy::DEFAULT, &st, text) {
+        let r = route(ReplyPolicy::DEFAULT, &st, text);
+        assert!(r.needs_owner(), "{text}");
+        assert!(matches!(r, Route::ToOwner { .. }), "{text}");
+    }
+}
+
+#[test]
+fn br_001_by_default_another_reply_goes_out_after_twenty_clean_runs_not_nineteen() {
+    let v = ver(7);
+    let ask = "Is there parking for a motorbike?";
+    let l19 = ledger_with_runs(&v, 19);
+    assert!(matches!(
+        route(ReplyPolicy::DEFAULT, &standing_of(&l19, &v), ask),
+        Route::Draft {
+            release: Release::OwnerApproves,
+            ..
+        }
+    ));
+    let l20 = ledger_with_runs(&v, 20);
+    assert!(matches!(
+        route(ReplyPolicy::DEFAULT, &standing_of(&l20, &v), ask),
+        Route::Draft {
+            release: Release::MayGoOut,
+            ..
+        }
+    ));
+}
+
+#[test]
+fn br_001_the_stricter_setting_still_asks_for_every_reply() {
+    let v = ver(8);
+    let l = ledger_with_runs(&v, 60);
+    let st = standing_of(&l, &v);
+    for text in ["Is there parking for a motorbike?", "Can I book a viewing?"] {
+        match route(ReplyPolicy::EveryReplyApproved, &st, text) {
             Route::Draft { release, .. } => assert_eq!(release, Release::OwnerApproves, "{text}"),
             other => panic!("{other:?}"),
         }
