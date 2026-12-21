@@ -1,0 +1,270 @@
+//! T-DP-956 (SEQ-DP-04, F-DP-04, F-DP-05, F-DP-09; BR-001, BR-003, BR-012, BR-031): one inbound
+//! message, from the door to the owner's desk, in the order the design pack draws it.
+//!
+//! ```text
+//! signed event -> inbound gate -> router -> one route receipt
+//!                                   |-> a known answer, may go by itself  -> checked, held 10 minutes
+//!                                   |-> a known answer, owner must say yes -> checked, owner card
+//!                                   '-> anything else                      -> owner question + holding line
+//! ```
+//!
+//! This module only joins pieces that already exist. It adds no new way to send: a message leaves
+//! only through the outbox and the scoped sweep, which need an approved scope in the ledger. The
+//! holding line for the customer is returned as text and is not staged here.
+//!
+//! Library only: no network, no clock of its own (time comes in as Unix seconds), no model calls.
+//! The sources, customers and answers in the tests are invented.
+
+use crate::inbound_gate::{
+    Accepted, GateError, HoldReason, InboundEvent, InboundGate, Verdict, WORKSPACE,
+};
+use crate::limits::{ActionClass, Level};
+use crate::outbox::{IdempotencyKey, KeyParts, Outbox, OutboxError, Queued};
+use crate::outbox_gate::{AskDesk, Submit, Submitted};
+use crate::owner_question::{Card, QuestionDesk, QuestionError};
+use crate::reply_routing::{
+    record_route, route_accepted, stage_auto_reply, BusinessMemory, Release, ReplyPolicy,
+    ReplyStageError, ReplyStanding, Route, RouteError,
+};
+use reeve_api::requests::wib_timestamp;
+use reeve_receipts::{sha256_hex, Ledger, PiiScanner, Store};
+use reeve_verify::validator::Facts;
+use reeve_verify::{Gate, GateError as CheckError, Lang};
+use std::collections::BTreeMap;
+use std::fmt;
+
+/// What the shop has set up for the day. Everything here is read, never changed.
+pub struct Shop<'a> {
+    pub workflow_id: &'a str,
+    pub version_hash: &'a str,
+    pub memory: &'a BusinessMemory,
+    pub policy: ReplyPolicy,
+    /// What the Validator checks every draft against.
+    pub facts: &'a Facts,
+    pub lang: Lang,
+    /// The two answers Reeve proposes when a question goes to the owner (written by the Builder,
+    /// not by a model call here).
+    pub suggestions: [&'a str; 2],
+}
+
+/// What happened to one event.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Handled {
+    /// The gate refused it. Nothing was routed, staged or asked.
+    Held(HoldReason),
+    /// Seen before. Nothing happened.
+    Duplicate,
+    /// Over the source's rate. It waits at this place in line.
+    Waiting(usize),
+    /// Dropped because the gate is full.
+    Dropped,
+    /// A known answer, standing is enough: it waits out the undo window, then may be sent.
+    Staged(IdempotencyKey),
+    /// A known answer that needs the owner's yes. Nothing is staged until the owner answers.
+    OwnerCard(IdempotencyKey),
+    /// No known answer. The owner is asked; the customer gets the holding line.
+    OwnerAsked { holding: String, card: Card },
+}
+
+/// Why an event could not be handled. Nothing was sent in any of these cases.
+#[derive(Debug)]
+pub enum DayError {
+    Gate(GateError),
+    Route(RouteError),
+    /// The Validator or the ledger did not clear the draft.
+    Check(CheckError),
+    Stage(ReplyStageError),
+    Desk(OutboxError),
+    Question(QuestionError),
+}
+
+impl fmt::Display for DayError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            DayError::Gate(e) => write!(f, "gate: {e}"),
+            DayError::Route(e) => write!(f, "route: {e}"),
+            DayError::Check(e) => write!(f, "check: {}", e.owner_message()),
+            DayError::Stage(e) => write!(f, "stage: {e}"),
+            DayError::Desk(e) => write!(f, "desk: {e}"),
+            DayError::Question(e) => write!(f, "question: {e}"),
+        }
+    }
+}
+
+impl std::error::Error for DayError {}
+
+/// One shop's desks for one day. The fields are public so the owner's answers and the sweep can
+/// use the same outbox.
+#[derive(Debug, Default)]
+pub struct Day {
+    pub gate: InboundGate,
+    pub outbox: Outbox,
+    pub approvals: AskDesk,
+    pub questions: QuestionDesk,
+    /// Which event each staged or asked message came from.
+    origins: BTreeMap<String, String>,
+}
+
+/// The plain text of a quoted event (the gate prefixes each line with `> `).
+fn plain(a: &Accepted) -> String {
+    a.quoted()
+        .lines()
+        .map(|l| l.strip_prefix("> ").unwrap_or(l))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+impl Day {
+    pub fn new(gate: InboundGate) -> Day {
+        Day {
+            gate,
+            ..Day::default()
+        }
+    }
+
+    /// The event a staged message came from, if this day made it.
+    pub fn origin_of(&self, key: &str) -> Option<&str> {
+        self.origins.get(key).map(String::as_str)
+    }
+
+    /// Calls the connector got whose key this day never staged. A clean day returns none.
+    pub fn unexplained_calls<'a>(&self, keys: impl Iterator<Item = &'a str>) -> Vec<String> {
+        keys.filter(|k| !self.origins.contains_key(*k))
+            .map(str::to_string)
+            .collect()
+    }
+
+    /// Take one event through the day. Writes one gate receipt and, for an accepted event, one
+    /// route receipt.
+    pub fn handle<S: Store>(
+        &mut self,
+        ledger: &mut Ledger<S>,
+        scanner: &PiiScanner,
+        now: Option<u64>,
+        shop: &Shop<'_>,
+        event: &InboundEvent,
+    ) -> Result<Handled, DayError> {
+        let accepted = match self
+            .gate
+            .admit(ledger, scanner, now, event)
+            .map_err(DayError::Gate)?
+        {
+            Verdict::Accepted(a) => a,
+            Verdict::Held(r) => return Ok(Handled::Held(r)),
+            Verdict::Duplicate => return Ok(Handled::Duplicate),
+            Verdict::Queued { position } => return Ok(Handled::Waiting(position)),
+            Verdict::Dropped => return Ok(Handled::Dropped),
+        };
+        self.route_one(ledger, scanner, now, shop, &accepted)
+    }
+
+    fn route_one<S: Store>(
+        &mut self,
+        ledger: &mut Ledger<S>,
+        scanner: &PiiScanner,
+        now: Option<u64>,
+        shop: &Shop<'_>,
+        a: &Accepted,
+    ) -> Result<Handled, DayError> {
+        let at = now.unwrap_or_default();
+        let entries = ledger
+            .store()
+            .entries()
+            .map_err(|_| DayError::Check(CheckError::LedgerUntrusted))?;
+        let standing = ReplyStanding::from_ledger(&entries, shop.version_hash);
+        let route = route_accepted(shop.memory, shop.policy, &standing, a, shop.lang);
+        let run_id = format!("inbound-{}", a.event_id());
+        record_route(
+            ledger,
+            scanner,
+            now,
+            WORKSPACE,
+            &run_id,
+            a.event_id(),
+            &route,
+        )
+        .map_err(DayError::Route)?;
+        match &route {
+            Route::ToOwner { .. } => {
+                let asked = self
+                    .questions
+                    .ask(
+                        ledger,
+                        scanner,
+                        now,
+                        a.event_id(),
+                        &plain(a),
+                        &[],
+                        &route,
+                        shop.suggestions,
+                        shop.facts,
+                        shop.lang,
+                    )
+                    .map_err(DayError::Question)?;
+                Ok(Handled::OwnerAsked {
+                    holding: asked.holding,
+                    card: asked.card,
+                })
+            }
+            Route::Draft {
+                answer, release, ..
+            } => {
+                Gate::new(shop.facts)
+                    .check(ledger, scanner, &wib_timestamp(at as i64), &run_id, answer)
+                    .map_err(DayError::Check)?;
+                let parts = KeyParts {
+                    workflow_id: shop.workflow_id.to_string(),
+                    version_hash: shop.version_hash.to_string(),
+                    tenant_alias: format!("c-{}", &sha256_hex(a.source().as_bytes())[..12]),
+                    action_class: ActionClass::OutboundMessage,
+                    due_slot: wib_timestamp(at as i64)[..10].to_string(),
+                };
+                match release {
+                    Release::MayGoOut => {
+                        let q = stage_auto_reply(
+                            &mut self.outbox,
+                            ledger,
+                            scanner,
+                            now,
+                            shop.policy,
+                            &route,
+                            &run_id,
+                            parts,
+                            answer,
+                        )
+                        .map_err(DayError::Stage)?;
+                        self.origins
+                            .insert(q.key().as_str().to_string(), a.event_id().to_string());
+                        Ok(Handled::Staged(q.key().clone()))
+                    }
+                    Release::OwnerApproves => {
+                        let req = Submit {
+                            run_id: &run_id,
+                            parts,
+                            text: answer,
+                            supplied_key: None,
+                            level: Level::Ask,
+                            unusual: false,
+                            lang: shop.lang,
+                            subject: "the reply to a customer",
+                            recipient: "the customer",
+                        };
+                        match self
+                            .approvals
+                            .submit(&mut self.outbox, ledger, scanner, now, &req)
+                            .map_err(DayError::Desk)?
+                        {
+                            Submitted::Asked(k) | Submitted::AlreadyAsked(k) => {
+                                self.origins
+                                    .insert(k.as_str().to_string(), a.event_id().to_string());
+                                Ok(Handled::OwnerCard(k))
+                            }
+                            Submitted::Countdown(Queued::New(k)) => Ok(Handled::Staged(k)),
+                            Submitted::Countdown(Queued::Duplicate(_)) => Ok(Handled::Duplicate),
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -35,6 +35,7 @@ pub mod guided_setup;
 pub mod health;
 pub mod held_inbox;
 pub mod history;
+pub mod inbound_day;
 pub mod inbound_gate;
 pub mod intake;
 pub mod keep_simple;
