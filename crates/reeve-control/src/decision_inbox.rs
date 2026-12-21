@@ -23,6 +23,7 @@ use crate::p2_defs::{Choice, JARGON};
 use crate::role::Role;
 use reeve_verify::Lang;
 use reeve_workflow::copy::contains_jargon;
+use serde::{Deserialize, Serialize};
 use std::cmp::Reverse;
 
 const INTERNAL: [&str; 7] = [
@@ -37,7 +38,8 @@ fn pick<'a>(lang: Lang, en: &'a str, id: &'a str) -> &'a str {
 }
 
 /// Who inside one owner's business may see a held item.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum AccessScope {
     #[default]
     OwnerAndManager,
@@ -121,7 +123,8 @@ pub struct InboxInput<'a> {
 }
 
 /// Why no inbox view could be built.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum InboxBlock {
     NoOwner,
     OtherOwner,
@@ -142,7 +145,8 @@ impl InboxBlock {
 }
 
 /// Status of an item inside the decision inbox.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum ItemStatus {
     Held,
     Declined,
@@ -163,7 +167,8 @@ impl ItemStatus {
 }
 
 /// Safe actions that may appear on an inbox item.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum InboxAction {
     Approve,
     Decline,
@@ -193,7 +198,7 @@ impl InboxAction {
 }
 
 /// One decision inbox entry ready for screen rendering.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct InboxItem {
     pub rulebook_id: String,
     pub version_hash: String,
@@ -213,7 +218,7 @@ pub struct InboxItem {
 }
 
 /// Complete decision inbox view model for one owner and role.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DecisionInboxView {
     pub owner: String,
     pub role: Role,

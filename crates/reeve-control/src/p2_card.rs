@@ -28,6 +28,7 @@ use crate::version_summary::{Summary, SummaryError};
 use reeve_receipts::Entry;
 use reeve_verify::Lang;
 use reeve_workflow::copy::contains_jargon;
+use serde::{Deserialize, Serialize};
 
 /// Words an owner should never read on this card, in either language.
 const INTERNAL: [&str; 7] = [
@@ -122,7 +123,7 @@ fn change_label(lang: Lang) -> &'static str {
 }
 
 /// The card.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct P2Card {
     pub lang: Lang,
     /// The version the card is for.

@@ -6,9 +6,11 @@
 //! Library only: no network, no clock, no model calls.
 
 use reeve_verify::Lang;
+use serde::{Deserialize, Serialize};
 
 /// The part a person plays in one business.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Role {
     Owner,
     Manager,

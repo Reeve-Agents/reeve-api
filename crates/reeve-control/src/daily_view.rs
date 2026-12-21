@@ -25,6 +25,7 @@ use crate::p2_card::P2Card;
 use crate::p2_defs::{Choice, JARGON};
 use reeve_verify::Lang;
 use reeve_workflow::copy::{contains_jargon, Locale};
+use serde::{Deserialize, Serialize};
 use std::cmp::Reverse;
 
 /// Words an owner should never read in this view, in either language.
@@ -93,7 +94,8 @@ pub struct DailyInput<'a> {
 }
 
 /// Why no view was made.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum DailyBlock {
     /// The owner scope is empty.
     NoOwner,
@@ -128,7 +130,7 @@ impl DailyBlock {
 }
 
 /// One decision waiting for the owner.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DecisionLine {
     /// The version the decision is for, to open its card.
     pub version_hash: String,
@@ -142,7 +144,7 @@ pub struct DecisionLine {
 }
 
 /// One line of something that went wrong.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AttentionLine {
     pub text: String,
     /// A link to the proof of a failed run. `None` for a stopped or missed automation.
@@ -150,7 +152,7 @@ pub struct AttentionLine {
 }
 
 /// The daily view.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DailyView {
     pub owner: String,
     pub lang: Lang,
@@ -170,7 +172,7 @@ pub struct DailyView {
 }
 
 /// The one question the view asks.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Prompt {
     pub question: String,
     pub options: Vec<Choice>,
