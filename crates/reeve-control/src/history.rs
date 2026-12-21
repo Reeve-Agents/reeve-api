@@ -161,32 +161,32 @@ const DAYS_ID: [&str; 7] = [
 
 /// `Monday 08:00` from `2026-12-21T08:00:00+07:00`. A text that is not a Jakarta time gives
 /// the plain word for "an unknown time".
-fn when(at: &str, locale: Locale) -> String {
-    let parse = || {
-        let (date, time) = at.split_once('T')?;
-        let mut d = date.split('-');
-        let year: i64 = d.next()?.parse().ok()?;
-        let month: u32 = d.next()?.parse().ok()?;
-        let day: u32 = d.next()?.parse().ok()?;
-        if !(1..=12).contains(&month) || !(1..=31).contains(&day) {
-            return None;
-        }
-        let hm = time.get(..5)?;
-        Some((Date { year, month, day }, hm.to_string()))
-    };
-    match parse() {
-        Some((d, hm)) => {
-            let names = match locale {
-                Locale::En => &DAYS_EN,
-                Locale::Id => &DAYS_ID,
-            };
-            format!("{} {hm}", names[weekday(d)])
-        }
-        None => match locale {
-            Locale::En => "Unknown time".to_string(),
-            Locale::Id => "Waktu tidak diketahui".to_string(),
-        },
+pub(crate) fn when(at: &str, locale: Locale) -> String {
+    when_known(at, locale).unwrap_or_else(|| match locale {
+        Locale::En => "Unknown time".to_string(),
+        Locale::Id => "Waktu tidak diketahui".to_string(),
+    })
+}
+
+/// The same text as [`when`], or `None` when `at` is not a Jakarta time.
+pub(crate) fn when_known(at: &str, locale: Locale) -> Option<String> {
+    let (date, time) = at.split_once('T')?;
+    let mut d = date.split('-');
+    let year: i64 = d.next()?.parse().ok()?;
+    let month: u32 = d.next()?.parse().ok()?;
+    let day: u32 = d.next()?.parse().ok()?;
+    if !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+        return None;
     }
+    let hm = time.get(..5)?;
+    let names = match locale {
+        Locale::En => &DAYS_EN,
+        Locale::Id => &DAYS_ID,
+    };
+    Some(format!(
+        "{} {hm}",
+        names[weekday(Date { year, month, day })]
+    ))
 }
 
 /// The plain sentence for a receipt reason. A code that is not listed gets a general sentence.

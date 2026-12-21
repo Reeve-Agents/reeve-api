@@ -37,6 +37,7 @@ pub mod proof_badge;
 pub mod recipe_steps;
 pub mod recipe_view;
 pub mod role;
+pub mod run_explain;
 pub mod run_start;
 pub mod schedule;
 pub mod self_check;
