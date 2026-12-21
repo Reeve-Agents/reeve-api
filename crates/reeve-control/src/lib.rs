@@ -3,6 +3,7 @@
 //! Library only: no network, no clock, no model calls.
 
 pub mod accessible_view;
+pub mod app_start;
 pub mod approval_hold;
 pub mod approval_settlement;
 pub mod autonomy;

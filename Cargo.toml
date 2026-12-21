@@ -2,4 +2,4 @@
 [workspace]
 resolver = "2"
 members = ["crates/reeve-api", "crates/reeve-builder", "crates/reeve-connectors", "crates/reeve-control", "crates/reeve-packs", "crates/reeve-receipts", "crates/reeve-verify", "crates/reeve-workflow"]
-exclude = ["spikes"]
+exclude = ["spikes", "apps/owner/src-tauri"]

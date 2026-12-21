@@ -1,0 +1,467 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Reeve</title>
+  <style>
+/* Reeve Owner daily view style (T-UX-906, D-07 Option B, KEP-19).
+   Tokens and classes follow docs/06-design/ux/daily-view-style.md (reeve-web 13698924ada4).
+   No outlined boxes: filled groups, inset hairlines, solid labels; #dbe64c is the one accent. */
+:root {
+  --display: "Inter Tight", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, monospace;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: #000b16;
+  color: #f6f7ed;
+  font-family: var(--display);
+  -webkit-font-smoothing: antialiased;
+}
+
+body:has(.owner) {
+  background: #000b16;
+}
+
+.owner {
+  --o-bar: 60px;
+  --o-tab: 64px;
+  --o-bg: #000b16;
+  --o-fill: #001f3f;
+  --o-fill-2: #012a52;
+  --o-neutral: #2a3b52;
+  --o-label: #f6f7ed;
+  --o-label-2: rgba(246, 247, 237, 0.66);
+  --o-sep: rgba(246, 247, 237, 0.12);
+  --o-accent: #dbe64c;
+  --o-on-accent: #001f3f;
+  --o-blue: #1e488f;
+  --o-blue-text: #a9c1f2;
+  --o-teal: #00545f;
+  --o-bad: #c2413a;
+  --o-bad-text: #ff9b94;
+
+  min-height: 100svh;
+  max-width: 560px;
+  margin: 0 auto;
+  background: var(--o-bg);
+  color: var(--o-label);
+  display: grid;
+  grid-template-rows: auto auto 1fr;
+}
+
+.owner__bar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: calc(var(--o-bar) + env(safe-area-inset-top, 0px));
+  padding: env(safe-area-inset-top, 0px) max(16px, env(safe-area-inset-right, 0px)) 0 max(16px, env(safe-area-inset-left, 0px));
+  background: var(--o-bg);
+}
+
+.owner__title {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.owner__brand {
+  font: 600 11px var(--mono);
+  letter-spacing: 0.14em;
+  color: var(--o-accent);
+}
+
+.owner__biz {
+  font-weight: 800;
+  font-size: 20px;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.owner__domain {
+  font-size: 12px;
+  color: var(--o-label-2);
+}
+
+.owner__switch {
+  min-height: 44px;
+  font: 600 15px/1 var(--display);
+  color: var(--o-label);
+  background: var(--o-neutral);
+  border: 0;
+  border-radius: 999px;
+  padding: 0 18px;
+  cursor: pointer;
+  transition: transform 150ms;
+}
+
+.owner__switch:active {
+  transform: scale(0.97);
+}
+
+.owner :focus-visible {
+  outline: 3px solid var(--o-accent);
+  outline-offset: 2px;
+}
+
+.owner__error {
+  margin: 12px 16px 0;
+  padding: 12px 14px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: #ffd9d9;
+  background: #3a1418;
+  border-radius: 12px;
+}
+
+.owner__main {
+  padding: 16px max(16px, env(safe-area-inset-right, 0px)) calc(var(--o-tab) + 32px + env(safe-area-inset-bottom, 0px))
+    max(16px, env(safe-area-inset-left, 0px));
+}
+
+.owner__empty {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  padding: 32px 0;
+  color: var(--o-label-2);
+}
+
+.o-stack {
+  display: grid;
+  gap: 20px;
+}
+
+.o-card {
+  display: grid;
+  gap: 8px;
+  padding: 16px;
+  background: var(--o-fill);
+  border-radius: 14px;
+}
+
+.o-label {
+  font: 600 12px var(--mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--o-label-2);
+}
+
+.o-label--signal {
+  color: var(--o-accent);
+}
+
+.o-h {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.o-muted {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--o-label-2);
+}
+
+.o-foot {
+  margin: 4px 0 0;
+  font: 12px/1.5 var(--mono);
+  color: var(--o-label-2);
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+
+a.o-foot:hover {
+  color: var(--o-label);
+  text-decoration: underline;
+}
+
+.o-notice {
+  display: grid;
+  gap: 2px;
+  min-height: 56px;
+  text-align: left;
+  padding: 14px 16px;
+  font: inherit;
+  color: var(--o-on-accent);
+  background: var(--o-accent);
+  border: 0;
+  border-radius: 14px;
+  cursor: pointer;
+  transition: transform 150ms;
+}
+
+.o-notice:active {
+  transform: scale(0.98);
+}
+
+.o-notice--static {
+  cursor: default;
+  transition: none;
+}
+
+.o-notice--static:active {
+  transform: none;
+}
+
+.o-notice b {
+  font-size: 16px;
+}
+
+.o-notice span {
+  font-size: 14px;
+}
+
+.o-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+}
+
+.o-list li {
+  padding: 12px 0;
+  font-size: 15px;
+  line-height: 1.4;
+  display: grid;
+  gap: 4px;
+}
+
+.o-list li + li {
+  box-shadow: 0 -1px 0 var(--o-sep);
+}
+
+.o-flag {
+  display: grid;
+  gap: 4px;
+}
+
+.o-flag__date {
+  justify-self: start;
+  padding: 2px 8px;
+  font: 700 11px var(--mono);
+  color: var(--o-label);
+  background: var(--o-blue);
+  border-radius: 999px;
+}
+
+.o-flag__opts {
+  font-size: 13px;
+  color: var(--o-label-2);
+}
+
+.o-btn {
+  width: 100%;
+  min-height: 52px;
+  font: 700 16px/1 var(--display);
+  color: var(--o-on-accent);
+  background: var(--o-accent);
+  border: 0;
+  border-radius: 14px;
+  padding: 0 16px;
+  cursor: pointer;
+  transition: transform 150ms;
+}
+
+.o-btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.o-btn:disabled {
+  color: #7d8a9c;
+  background: var(--o-fill-2);
+  cursor: not-allowed;
+  opacity: 1;
+}
+
+.owner__empty .o-btn {
+  width: auto;
+  padding: 0 22px;
+}
+
+.o-btn--ghost {
+  color: var(--o-label);
+  background: var(--o-neutral);
+}
+
+.o-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.o-actions .o-btn {
+  flex: 1 1 140px;
+  width: auto;
+}
+
+.tabbar {
+  background: #00101f;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+  </style>
+</head>
+<body>
+  <div id="app" aria-live="polite"></div>
+  <script>
+    const HEADINGS = {
+      english: ["Needs your decision", "Recent activity", "Needs attention", "Money"],
+      indonesian: ["Perlu keputusan Anda", "Aktivitas terbaru", "Perlu perhatian", "Uang"]
+    };
+    const PROOF_LABEL = { english: "Proof", indonesian: "Bukti" };
+    const APPROVE_LABEL = { english: "Approve with passkey", indonesian: "Setujui dengan passkey" };
+    const WAIT_LABEL = { english: "Not yet", indonesian: "Belum dulu" };
+    const SWITCH_LABEL = { english: "Bahasa ID", indonesian: "English" };
+
+    const esc = (raw) => String(raw)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+
+    const formatDeadlineWib = (unixSeconds, lang) => {
+      const wib = new Date((unixSeconds + 7 * 3600) * 1000);
+      const monthsEn = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+      const monthsId = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+      const months = lang === "indonesian" ? monthsId : monthsEn;
+      const day = wib.getUTCDate();
+      const mon = months[wib.getUTCMonth()] || "";
+      const hh = String(wib.getUTCHours()).padStart(2, "0");
+      const mm = String(wib.getUTCMinutes()).padStart(2, "0");
+      return `${day} ${mon} ${hh}:${mm} WIB`;
+    };
+
+    const isMoneyUnavailable = (line) => {
+      const lower = line.toLowerCase();
+      return lower.includes("unavailable") || lower.includes("tidak tersedia");
+    };
+
+    const renderReady = (view, forceDisable) => {
+      const [hDec, hAct, hAtt, hMon] = HEADINGS[view.lang] || HEADINGS.english;
+      const proofText = PROOF_LABEL[view.lang] || "Proof";
+      const approveText = APPROVE_LABEL[view.lang] || "Approve with passkey";
+      const waitText = WAIT_LABEL[view.lang] || "Not yet";
+      const waiting = view.decisions.length > 0 || view.attention.length > 0;
+      const parts = [`<h1 class="o-h">${esc(view.title)}</h1>`];
+
+      if (waiting) {
+        parts.push(`<div class="o-notice o-notice--static"><b>${esc(view.summary_line)}</b></div>`);
+      } else {
+        parts.push(`<section class="o-card"><p class="o-muted">${esc(view.summary_line)}</p></section>`);
+      }
+
+      if (view.prompt && !forceDisable) {
+        const btns = view.prompt.options.map((opt, idx) => {
+          const cls = opt.recommended ? "o-btn" : "o-btn o-btn--ghost";
+          return `<button type="button" class="${cls}" data-action="prompt" data-index="${idx}">${esc(opt.label)}</button>`;
+        }).join("");
+        parts.push(`<section class="o-card" aria-label="${esc(view.prompt.question)}"><h2 class="o-h">${esc(view.prompt.question)}</h2><div class="o-actions">${btns}</div></section>`);
+      }
+
+      if (view.decisions.length > 0) {
+        const rows = view.decisions.map((d) => {
+          const enabled = d.can_approve && !forceDisable;
+          return `<li class="o-flag"><span class="o-flag__date">${esc(formatDeadlineWib(d.deadline, view.lang))}</span><span class="o-flag__question">${esc(d.question)}</span><span class="o-flag__opts">${esc(d.summary)}</span><div class="o-actions"><button type="button" class="o-btn" data-action="approve" data-version="${esc(d.version_hash)}"${enabled ? "" : " disabled"}>${esc(approveText)}</button><button type="button" class="o-btn o-btn--ghost" data-action="decline" data-version="${esc(d.version_hash)}"${forceDisable ? " disabled" : ""}>${esc(waitText)}</button></div></li>`;
+        }).join("");
+        parts.push(`<section class="o-card" aria-label="${esc(hDec)}"><span class="o-label o-label--signal">${esc(hDec)}</span><ul class="o-list">${rows}</ul></section>`);
+      }
+
+      if (view.attention.length > 0) {
+        const rows = view.attention.map((a) => {
+          const link = a.receipt_link ? `<a class="o-foot" href="${esc(a.receipt_link)}">${esc(proofText)}</a>` : "";
+          return `<li class="o-flag"><span>${esc(a.text)}</span>${link}</li>`;
+        }).join("");
+        parts.push(`<section class="o-card" aria-label="${esc(hAtt)}"><span class="o-label">${esc(hAtt)}</span><ul class="o-list">${rows}</ul></section>`);
+      }
+
+      if (view.activity.length > 0) {
+        const rows = view.activity.map((h) => `<li><span>${esc(h.text)}</span><a class="o-foot" href="${esc(h.receipt_link)}">${esc(proofText)}</a></li>`).join("");
+        parts.push(`<section class="o-card" aria-label="${esc(hAct)}"><span class="o-label">${esc(hAct)}</span><ul class="o-list">${rows}</ul></section>`);
+      }
+
+      const moneyCls = isMoneyUnavailable(view.money_line) ? "o-muted" : "o-h";
+      parts.push(`<section class="o-card" aria-label="${esc(hMon)}"><span class="o-label">${esc(hMon)}</span><p class="${moneyCls}">${esc(view.money_line)}</p></section>`);
+      parts.push(`<p class="o-foot">${esc(view.default_line)}</p>`);
+      return `<div class="o-stack">${parts.join("")}</div>`;
+    };
+
+    const renderPayload = (payload, statusMsg) => {
+      const lang = payload.view.lang;
+      const warn = payload.scope_warning ? `<p class="owner__error" role="alert">${esc(payload.scope_warning)}</p>` : "";
+      let mainHtml = "";
+      if (payload.view.state === "ready") {
+        mainHtml = renderReady(payload.view.data, !payload.view.can_approve);
+      } else if (payload.view.state === "loading") {
+        mainHtml = `<div class="owner__empty" role="status"><p>${esc(payload.view.message)}</p></div>`;
+      } else if (payload.view.state === "offline") {
+        const cached = payload.view.cached ? renderReady(payload.view.cached, true) : "";
+        mainHtml = `<div class="o-stack"><p class="owner__error" role="alert">${esc(payload.view.message)} ${esc(payload.view.next_step)}</p>${cached}</div>`;
+      } else {
+        mainHtml = `<div class="o-stack"><p class="owner__error" role="alert">${esc(payload.view.message)} ${esc(payload.view.next_step)}</p></div>`;
+      }
+      const statusHtml = statusMsg ? `<p class="o-foot" role="status">${esc(statusMsg)}</p>` : "";
+      const root = document.getElementById("app");
+      root.innerHTML = `<div class="owner" data-lang="${esc(lang)}"><header class="owner__bar"><div class="owner__title"><span class="owner__brand">REEVE</span><span class="owner__biz">${esc(payload.business_name)}</span><span class="owner__domain">${esc(payload.domain)}</span></div><button type="button" class="owner__switch" id="lang-switch">${esc(SWITCH_LABEL[lang] || "Bahasa ID")}</button></header>${warn}<main class="owner__main">${mainHtml}${statusHtml}</main></div>`;
+      document.documentElement.lang = lang === "indonesian" ? "id" : "en";
+      document.getElementById("lang-switch").addEventListener("click", () => {
+        load(lang === "indonesian" ? "en" : "id");
+      });
+      root.querySelectorAll("[data-action]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const action = btn.getAttribute("data-action");
+          const msg = lang === "indonesian"
+            ? `Mode pratinjau: pilihan '${action}' dicatat tanpa mengirim apa pun.`
+            : `Preview mode: '${action}' recorded without sending anything.`;
+          renderPayload(payload, msg);
+        });
+      });
+    };
+
+    async function fetchPayload(langCode) {
+      if (window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke) {
+        return window.__TAURI__.core.invoke("get_daily_view", { lang: langCode });
+      }
+      const apiBase = window.__REEVE_API__ || "";
+      const res = await fetch(`${apiBase}/api/daily-view?lang=${encodeURIComponent(langCode)}`);
+      return res.json();
+    }
+
+    async function load(langCode) {
+      try {
+        const payload = await fetchPayload(langCode);
+        renderPayload(payload, "");
+      } catch (_err) {
+        const root = document.getElementById("app");
+        root.innerHTML = `<div class="owner"><main class="owner__main"><p class="owner__error" role="alert">Your day could not be loaded right now. Nothing was approved or sent.</p></main></div>`;
+      }
+    }
+
+    const initialLang = new URLSearchParams(location.search).get("lang") === "id" ? "id" : "en";
+    load(initialLang);
+  </script>
+</body>
+</html>
