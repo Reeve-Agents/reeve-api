@@ -8,7 +8,11 @@
 //! Everything is plain code: no model call, no network and no clock. Each check answers yes or no,
 //! so a test can plant a wrong draft and prove it was blocked.
 //!
+//! [`format`] is the neutral pack format (T-DP-920): it checks the shape of any pack and installs
+//! nothing, because Reeve starts empty.
+//!
 //! The crate has no dependency on other Reeve crates on purpose: the Builder, the Validator and the
 //! Auditor can all depend on it without a cycle. All sample data is synthetic.
 
 pub mod boarding_house;
+pub mod format;
