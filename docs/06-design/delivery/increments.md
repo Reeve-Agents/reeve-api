@@ -41,6 +41,8 @@ All examples are invented. Every slice uses English and Indonesian owner screens
 
 ## INC-4: Customer requests and orders
 
+[Plan](INC-4-plan.md) and [backlog](INC-4-backlog.md).
+
 - **Owner example:** A bakery owner reviews a question and sees a new order in a shared list.
 - **Scope:** F-CN-03, F-CN-04, F-CN-13, F-CN-14, F-CN-15, F-DP-04, F-DP-05, F-DP-09, F-AG-06, F-DC-05; BP-2, BP-2.1, BP-2.2, BP-3, BP-3.1, BP-3.2, BP-4, BP-4.1, BP-4.3.
 - **Exit criteria:** Synthetic inbound events produce one recorded draft; unknown requests go to owner; no reply sends without appropriate approval.
