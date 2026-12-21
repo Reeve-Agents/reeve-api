@@ -24,7 +24,9 @@
 //!
 //! **Where it is checked.** [`ScopeBook::check_run`] gates a whole run before it starts (called by
 //! [`crate::run_start::RunStarter::tick_in_scope`]), and [`crate::dispatch::dispatch_due_in_scope`] gates every
-//! message right before it is sent. It is the only sweep: there is no send path without it, and a
+//! message right before it is sent with [`ScopeBook::prove_message`]. That call is the only way to
+//! get a [`ScopeProof`], and a real connector sends only when it holds a proof that covers the
+//! message (`Connector::send_scoped`), so a direct call to a connector reaches no transport. It is the only sweep: there is no send path without it, and a
 //! workflow with no approved scope sends nothing. Saved scopes come back at app start with
 //! [`book_at_start`] (which uses [`ScopeBook::restore`] and fails closed) and still need their approval in the ledger. Both checks sit
 //! next to the global pause (T-CT-900): a pause still wins, and the scope gate only adds refusals.
@@ -771,14 +773,18 @@ impl ScopeBook {
     /// same run already have a send receipt in the ledger, over every sweep so far (see
     /// [`messages_in_run`]). `None` means the count could not be read (unknown run id or an
     /// unreadable ledger): that counts as over the limit, so the message is refused (fail closed).
-    pub(crate) fn check_message<S: Store>(
+    ///
+    /// On success the answer is a [`ScopeProof`]: the only thing a connector accepts in
+    /// [`crate::dispatch::Connector::send_scoped`]. A proof can only come from here, so a send
+    /// cannot start without an approved scope that covers this very message (BR-031).
+    pub fn prove_message<S: Store>(
         &mut self,
         ledger: &mut Ledger<S>,
         scanner: &PiiScanner,
         now: u64,
         expected_suite_version: &str,
         message: &MessagePlan<'_>,
-    ) -> Result<(), Box<ScopeRefusal>> {
+    ) -> Result<ScopeProof, Box<ScopeRefusal>> {
         let plan = RunPlan {
             workflow_id: message.workflow_id.to_string(),
             version_hash: message.version_hash.to_string(),
@@ -791,20 +797,50 @@ impl ScopeBook {
             amount: 0,
             level: message.level,
         };
-        self.check_run(ledger, scanner, now, expected_suite_version, &plan)
+        self.check_run(ledger, scanner, now, expected_suite_version, &plan)?;
+        Ok(ScopeProof {
+            key: message.key.to_string(),
+            channel: message.channel.to_string(),
+            recipient: message.recipient.to_string(),
+            step: message.step.to_string(),
+        })
     }
 }
 
 /// One message at the send gate, borrowed from the outbox item.
-pub(crate) struct MessagePlan<'a> {
+pub struct MessagePlan<'a> {
+    /// The idempotency key of the message the proof will cover.
+    pub key: &'a str,
     pub workflow_id: &'a str,
     pub version_hash: &'a str,
     pub step: &'a str,
     pub channel: &'a str,
     pub recipient: &'a str,
-    /// See [`ScopeBook::check_message`].
+    /// See [`ScopeBook::prove_message`].
     pub sent_in_run: Option<u32>,
     pub level: Level,
+}
+
+/// Proof that an approved scope covers one message (BR-031). It has no public constructor and no
+/// `Clone`: [`ScopeBook::prove_message`] is the only way to get one, so a connector that needs it
+/// cannot be reached without the scope check. It names the message it covers; a connector refuses a
+/// proof that belongs to another key, channel, person or step.
+#[derive(Debug, PartialEq, Eq)]
+pub struct ScopeProof {
+    key: String,
+    channel: String,
+    recipient: String,
+    step: String,
+}
+
+impl ScopeProof {
+    /// True only when this proof was issued for exactly this key, channel, person and step.
+    pub fn covers(&self, channel: &str, key: &str, recipient: &str, step: &str) -> bool {
+        self.channel == channel
+            && self.key == key
+            && self.recipient == recipient
+            && self.step == step
+    }
 }
 
 /// How many messages of the run that `key` belongs to already have a send receipt (sent or

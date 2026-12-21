@@ -41,8 +41,9 @@
 //! work; nothing here holds one.
 
 use crate::chat_adapter::{AdapterError, ChatAdapter, WHATSAPP_CHANNEL};
-use crate::dispatch::{Connector, Outgoing, SendFailure};
+use crate::dispatch::{Connector, Outgoing, SendFailure, SCOPE_MISMATCH, SCOPE_REQUIRED};
 use crate::inbound_gate::{hmac_sha256_hex, sign, InboundEvent};
+use crate::workflow_scope::ScopeProof;
 use reeve_connectors::consent_store::{CredentialRef, FakePermissionStore};
 use reeve_connectors::credential_boundary::ConnectorCredentials;
 use reeve_connectors::http_wire::{HttpRequest, HttpTransport, TransportError};
@@ -337,7 +338,31 @@ impl<V: SecretVault, T: HttpTransport> Connector for WhatsAppCloudConnector<'_, 
         WHATSAPP_CHANNEL
     }
 
+    /// A direct call has no scope proof, so it refuses and never reaches the transport (BR-031).
     fn send(&mut self, msg: &Outgoing<'_>) -> Result<(), SendFailure> {
+        self.log.push(SendEvent {
+            idempotency_key: msg.idempotency_key.to_string(),
+            outcome: SCOPE_REQUIRED.to_string(),
+            provider_message_id: None,
+        });
+        Err(SendFailure::NotDelivered(SCOPE_REQUIRED.to_string()))
+    }
+
+    /// The only way out. The proof must cover this very message (channel, key, recipient, step).
+    fn send_scoped(&mut self, msg: &Outgoing<'_>, proof: &ScopeProof) -> Result<(), SendFailure> {
+        if !proof.covers(
+            WHATSAPP_CHANNEL,
+            msg.idempotency_key,
+            msg.tenant_alias,
+            msg.action_class,
+        ) {
+            self.log.push(SendEvent {
+                idempotency_key: msg.idempotency_key.to_string(),
+                outcome: SCOPE_MISMATCH.to_string(),
+                provider_message_id: None,
+            });
+            return Err(SendFailure::NotDelivered(SCOPE_MISMATCH.to_string()));
+        }
         let result = self.try_send(msg);
         self.log.push(SendEvent {
             idempotency_key: msg.idempotency_key.to_string(),
