@@ -263,6 +263,9 @@ pub enum OwnerReason {
     OrderInText,
     /// Empty or very long text.
     BadText,
+    /// The question is in a language Reeve does not write in (T-DP-946): only English and
+    /// Indonesian.
+    OtherLanguage,
 }
 
 impl OwnerReason {
@@ -275,6 +278,7 @@ impl OwnerReason {
             OwnerReason::AngryTone => "angry_tone",
             OwnerReason::OrderInText => "order_in_text",
             OwnerReason::BadText => "bad_text",
+            OwnerReason::OtherLanguage => "other_language",
         }
     }
 }
@@ -499,7 +503,7 @@ fn shouting(text: &str) -> bool {
 }
 
 /// Lower-case words, punctuation dropped.
-fn words(text: &str) -> Vec<String> {
+pub(crate) fn words(text: &str) -> Vec<String> {
     text.to_lowercase()
         .split(|c: char| !c.is_alphanumeric())
         .filter(|w| !w.is_empty())
@@ -508,7 +512,7 @@ fn words(text: &str) -> Vec<String> {
 }
 
 /// Whole-word (or whole-phrase) test on text already joined as `" w1 w2 "`.
-fn has(padded: &str, phrase: &str) -> bool {
+pub(crate) fn has(padded: &str, phrase: &str) -> bool {
     padded.contains(&format!(" {phrase} "))
 }
 
