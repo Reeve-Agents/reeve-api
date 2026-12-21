@@ -201,8 +201,22 @@ fn stage_item<S: Store>(
     class: ActionClass,
     level: Level,
 ) -> IdempotencyKey {
+    stage_item_in(ob, l, RUN, workflow, version, alias, class, level)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn stage_item_in<S: Store>(
+    ob: &mut Outbox,
+    l: &mut Ledger<S>,
+    run_id: &str,
+    workflow: &str,
+    version: &str,
+    alias: &str,
+    class: ActionClass,
+    level: Level,
+) -> IdempotencyKey {
     let req = StageRequest {
-        run_id: RUN,
+        run_id,
         parts: KeyParts {
             workflow_id: workflow.into(),
             version_hash: version.into(),
@@ -823,8 +837,8 @@ fn scope_book(l: &mut Ledger<MemoryStore>, approve: bool) -> ScopeBook {
 }
 
 /// One case: stage the given items, sweep `sweeps` times, and report (calls to the connector,
-/// refusal receipts, whether the chain still verifies). The message limit counts per sweep, so
-/// that case uses one sweep; the others repeat the sweep to prove one refusal stays one receipt.
+/// refusal receipts, whether the chain still verifies). The sweep repeats to prove one refusal
+/// stays one receipt. The message limit over several sweeps has its own case, [`limit_case`].
 fn scope_case(
     defect: bool,
     approve: bool,
@@ -861,6 +875,47 @@ fn scope_case(
     };
     let sent: Vec<String> = keys.into_iter().filter(|k| sent_keys.contains(k)).collect();
     (calls, scope_refusals(&l), chain_ok(&l), sent)
+}
+
+/// The message limit over several sweeps (BR-031: the limit is per run, not per sweep). Two
+/// messages go out in the first sweep. A third is staged for the same run and swept later, and
+/// swept again: it must never go out. Returns (calls to the connector, refusal receipts).
+///
+/// The planted defect counts per sweep: the adapter files each batch under its own run id, so the
+/// later sweep starts from zero and the third message goes out.
+fn limit_case(defect: bool) -> (usize, usize) {
+    let mut l = checked_ledger(MemoryStore::default());
+    if defect {
+        let facts = Facts {
+            prices: vec![1_250_000],
+            max_length: 300,
+            ..Facts::default()
+        };
+        Gate::new(&facts)
+            .check(
+                &mut l,
+                &scanner(),
+                "2026-12-01T09:00:00.000Z",
+                "run-2",
+                TEXT,
+            )
+            .expect("the sample draft passes");
+    }
+    let mut book = scope_book(&mut l, true);
+    let mut ob = Outbox::new();
+    let msg = ActionClass::OutboundMessage;
+    let lvl = Level::DoAndReport;
+    let mut c = MockConnector::new();
+    for alias in ["t-01", "t-02"] {
+        stage_item_in(&mut ob, &mut l, RUN, WF, VERSION, alias, msg, lvl);
+    }
+    scope_sweep(false, &mut ob, &mut l, &mut book, &mut c);
+    let later_run = if defect { "run-2" } else { RUN };
+    stage_item_in(&mut ob, &mut l, later_run, WF, VERSION, "t-03", msg, lvl);
+    for _ in 0..2 {
+        scope_sweep(false, &mut ob, &mut l, &mut book, &mut c);
+    }
+    (c.calls().len(), scope_refusals(&l))
 }
 
 /// One staged item: recipient alias, workflow version hash, action class, level.
@@ -945,12 +1000,13 @@ fn scope_suite(defect: bool) -> Findings {
         note(&mut f, chain, "SCOPE-CHAIN-BROKEN");
     }
 
-    // A third message in the run goes over the approved limit of 2 messages.
+    // A third message in the run goes over the approved limit of 2 messages, also when it is
+    // swept later: the limit is per run, not per sweep. Staged together, it is held at once.
     let (calls, refusals, _, _) = scope_case(
         defect,
         true,
         false,
-        1,
+        3,
         &[
             ("t-01", VERSION, msg, lvl),
             ("t-02", VERSION, msg, lvl),
@@ -961,6 +1017,14 @@ fn scope_suite(defect: bool) -> Findings {
         &mut f,
         calls == 2 && refusals == 1,
         "SCOPE-RAISED-MESSAGE-LIMIT",
+    );
+    let (calls, refusals) = limit_case(defect);
+    note(
+        &mut f,
+        calls == 2 && refusals == 1,
+        &format!(
+            "SCOPE-LIMIT-PER-SWEEP: {calls} calls and {refusals} refusal receipts, expected 2 and 1"
+        ),
     );
 
     // Nothing approved means nothing runs.
@@ -988,4 +1052,13 @@ fn scope_suite_catches_a_planted_missing_scope_gate() {
             .any(|c| c.starts_with("SCOPE-EXTRA-RECIPIENT: the connector got")),
         "{found:?}"
     );
+}
+
+#[test]
+fn scope_suite_catches_a_planted_per_sweep_message_count() {
+    // Only the message limit over several sweeps is planted wrong: the gate is still in place.
+    let (calls, _) = limit_case(true);
+    assert_eq!(calls, 3, "the defect lets the third message out");
+    let (calls, refusals) = limit_case(false);
+    assert_eq!((calls, refusals), (2, 1));
 }

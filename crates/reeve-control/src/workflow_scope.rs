@@ -27,6 +27,15 @@
 //! next to the global pause (T-CT-900): a pause still wins, and the scope gate only adds refusals.
 //! The same rules fit rent reminders, invoices, bills, subscription notices and posts alike.
 //!
+//! **The message limit is per run, not per sweep.** At the send gate the count of messages in the
+//! run comes from the send receipts already in the ledger ([`messages_in_run`]), so a third
+//! message held by a limit of two is still refused in every later sweep and after a restart. The
+//! count is read and the send receipt is written in the same turn, under the one `&mut Ledger`,
+//! so two sweeps cannot both see free room. A run id that cannot be found, or a ledger that
+//! cannot be read, counts as over the limit (fail closed). Amounts are not summed at the send
+//! gate: an outbox message carries no amount, and the amount limit is checked for the whole run
+//! by [`ScopeBook::check_run`].
+//!
 //! **One problem, one card.** The same refusal raised again by the next sweep writes no second
 //! receipt and builds no second card, until the owner approves a new scope for that workflow.
 //!
@@ -37,6 +46,7 @@
 use crate::clarify::explain_label;
 use crate::global_pause::{credential_ok, PasskeyRecord};
 use crate::limits::Level;
+use crate::outbox::IdempotencyKey;
 use crate::p2_defs::{Choice, OnSilence, P2Template, Undo};
 use crate::role::Role;
 use reeve_api::requests::wib_timestamp;
@@ -58,7 +68,9 @@ pub const RULEBOOK: &str = "workflow_scope";
 /// The most a run may use, as the owner approved it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ScopeLimits {
-    /// Most messages in one run (or one sweep, at the send gate).
+    /// Most messages in one run. A run is counted across every sweep, from the send receipts
+    /// already in the ledger (sent plus reserved), never from the current batch: a message held
+    /// by this limit does not go out later, in the next sweep, either (KEP-17).
     pub max_messages: u32,
     /// Largest amount a run may touch, in whole rupiah. 0 means the workflow touches no money.
     pub max_amount: i64,
@@ -279,6 +291,11 @@ pub struct ScopeRefusal {
 impl ScopeRefusal {
     /// Plain words for the owner, in either language. No names, no codes.
     pub fn owner_message(&self, lang: Lang) -> &'static str {
+        Self::message(lang)
+    }
+
+    /// The same words without a refusal in hand (view data lists them with the other states).
+    pub fn message(lang: Lang) -> &'static str {
         match lang {
             Lang::English => {
                 "Stopped: this goes beyond what you approved. Nothing was sent. Your other automations keep running."
@@ -597,8 +614,10 @@ impl ScopeBook {
         }
     }
 
-    /// Gate one message right before it is sent. `sent_so_far` is how many messages of this
-    /// workflow already went out in the same sweep, so the message limit holds across the sweep.
+    /// Gate one message right before it is sent. `sent_in_run` is how many other messages of the
+    /// same run already have a send receipt in the ledger, over every sweep so far (see
+    /// [`messages_in_run`]). `None` means the count could not be read (unknown run id or an
+    /// unreadable ledger): that counts as over the limit, so the message is refused (fail closed).
     pub(crate) fn check_message<S: Store>(
         &mut self,
         ledger: &mut Ledger<S>,
@@ -613,7 +632,9 @@ impl ScopeBook {
             steps: vec![message.step.to_string()],
             channels: vec![message.channel.to_string()],
             recipients: vec![message.recipient.to_string()],
-            messages: message.sent_so_far.saturating_add(1),
+            messages: message
+                .sent_in_run
+                .map_or(u32::MAX, |n| n.saturating_add(1)),
             amount: 0,
             level: message.level,
         };
@@ -628,8 +649,45 @@ pub(crate) struct MessagePlan<'a> {
     pub step: &'a str,
     pub channel: &'a str,
     pub recipient: &'a str,
-    pub sent_so_far: u32,
+    /// See [`ScopeBook::check_message`].
+    pub sent_in_run: Option<u32>,
     pub level: Level,
+}
+
+/// How many messages of the run that `key` belongs to already have a send receipt (sent or
+/// reserved), not counting `key` itself. Counted from the ledger, so it holds across sweeps and
+/// across a restart. A message is one key, however often it was tried. `None` when the ledger
+/// cannot be read or `key` has no staging receipt with a run id: the caller must refuse.
+pub(crate) fn messages_in_run<S: Store>(ledger: &Ledger<S>, key: &IdempotencyKey) -> Option<u32> {
+    let entries = ledger.store().entries().ok()?;
+    let mut staged: BTreeMap<String, String> = BTreeMap::new();
+    let mut started: BTreeSet<String> = BTreeSet::new();
+    for e in &entries {
+        let f = e.fields();
+        let text_of = |k: &str| f.get(k).and_then(|v| v.as_str());
+        let Some(id) = text_of("operation_id") else {
+            continue;
+        };
+        match (text_of("kind"), text_of("event")) {
+            (Some("lifecycle"), Some("outbox_staged")) => {
+                if let Some(run) = text_of("run_id") {
+                    staged
+                        .entry(id.to_string())
+                        .or_insert_with(|| run.to_string());
+                }
+            }
+            (Some("operation"), Some("send_started")) => {
+                started.insert(id.to_string());
+            }
+            _ => {}
+        }
+    }
+    let run = staged.get(key.as_str())?;
+    let others = started
+        .iter()
+        .filter(|id| id.as_str() != key.as_str() && staged.get(*id) == Some(run))
+        .count();
+    Some(u32::try_from(others).unwrap_or(u32::MAX))
 }
 
 fn choice(label: &str, recommended: bool) -> Choice {

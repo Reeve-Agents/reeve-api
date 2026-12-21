@@ -29,6 +29,8 @@ All examples are invented. Every slice uses English and Indonesian owner screens
 
 ## INC-3: Safe connected reminders
 
+[Plan](INC-3-plan.md) and [backlog](INC-3-backlog.md).
+
 - **Owner example:** A boarding house owner reviews a reminder before a mock chat delivery.
 - **Scope:** F-WF-02, F-WF-04, F-AG-02, F-AG-03, F-AG-04, F-AG-08, F-CT-02, F-CN-01, F-CN-02, F-CN-11, F-CN-12, F-DP-01, F-DP-02, F-DP-06, F-DP-07, F-UX-02, F-UX-09, F-PL-06, F-DC-02, F-DC-06; BP-10, BP-10.1, BP-10.4, BP-11, BP-11.1, BP-11.2, BP-14, BP-14.2.
 - **Exit criteria:** Consent and revoke work in mocks; count clean reminder runs; never promote below 20; changes require checking and approval.

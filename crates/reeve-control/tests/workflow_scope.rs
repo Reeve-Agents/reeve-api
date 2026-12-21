@@ -9,8 +9,8 @@
 use reeve_connectors::{approved_tools, pin_tools};
 use reeve_control::clarify::explain_label;
 use reeve_control::dispatch::{
-    dispatch_due, dispatch_due_in_scope, Connector, DispatchReport, Held, MockConnector, Outgoing,
-    SendFailure, MOCK_CHANNEL,
+    dispatch_due, dispatch_due_in_scope, Behavior, Connector, DispatchReport, Held, MockConnector,
+    Outgoing, SendFailure, MOCK_CHANNEL,
 };
 use reeve_control::global_pause::{pause, PasskeyRecord};
 use reeve_control::limits::{ActionClass, Level};
@@ -19,6 +19,7 @@ use reeve_control::outbox::{
 };
 use reeve_control::p2_defs::{check, Undo};
 use reeve_control::role::Role;
+use reeve_control::send_record::recover;
 use reeve_control::workflow_scope::{
     stored_version_hash, ApprovedScope, LimitKind, ReceiptState, RunPlan, ScopeBook, ScopeError,
     ScopeLimits, ScopeRefusal, Violation,
@@ -384,7 +385,7 @@ fn br_031_raised_message_limit_is_refused_with_receipt_and_card() {
     let (mut l, _) = checked_ledger();
     let mut book = approved_book(&mut l);
     let mut ob = Outbox::new();
-    // The scope allows 2 messages. A third one in the same sweep is a raised limit.
+    // The scope allows 2 messages. A third one in the same run is a raised limit, in this sweep or a later one.
     let k1 = stage(&mut ob, &mut l, "t-01");
     let k2 = stage(&mut ob, &mut l, "t-02");
     let mut wide = scope();
@@ -592,10 +593,11 @@ fn br_031_edited_workflow_is_refused_until_it_is_approved_again() {
         Level::Do,
     );
     let r = sweep(&mut ob, &mut l, &mut book, &mut c);
-    assert_eq!(
-        refusal_of(&r, &k3).violations,
-        vec![Violation::EditedWorkflow]
-    );
+    // This is also the run's third message (2 are allowed), so the limit is named too.
+    assert!(refusal_of(&r, &k3)
+        .violations
+        .contains(&Violation::EditedWorkflow));
+    assert_eq!(c.calls_for(k3.as_str()), 0);
 }
 
 #[test]
@@ -821,6 +823,189 @@ fn br_031_global_pause_still_wins_over_the_scope_gate() {
         .iter()
         .any(|(k, why)| k == &key && matches!(why, Held::Paused)));
     assert_eq!(refusal_receipts(&l), 0, "the pause answered first");
+}
+
+// --- the message limit is per run, over every sweep (KEP-17) ---
+
+/// A scope that names three people and allows 2 messages in a run.
+fn wide_book(l: &mut TestLedger) -> ScopeBook {
+    let mut book = ScopeBook::new();
+    let mut wide = scope();
+    wide.recipients.insert("t-03".into());
+    wide.recipients.insert("t-04".into());
+    approve(&mut book, l, wide);
+    book
+}
+
+/// How many send receipts (sent or reserved) the ledger holds.
+fn send_receipts(l: &TestLedger) -> usize {
+    l.store()
+        .stored
+        .iter()
+        .filter(|e| {
+            let f = e.fields();
+            f.get("kind").and_then(|v| v.as_str()) == Some("operation")
+                && f.get("event").and_then(|v| v.as_str()) == Some("send_started")
+        })
+        .count()
+}
+
+#[test]
+fn br_031_a_third_message_staged_after_the_first_sweep_is_refused() {
+    let (mut l, _) = checked_ledger();
+    let mut book = wide_book(&mut l);
+    let mut ob = Outbox::new();
+    stage(&mut ob, &mut l, "t-01");
+    stage(&mut ob, &mut l, "t-02");
+    let mut c = MockConnector::new();
+    let first = sweep(&mut ob, &mut l, &mut book, &mut c);
+    assert_eq!(first.dispatched.len(), 2);
+    // The third message of the same run arrives for a later sweep. It is still the third.
+    let k3 = stage(&mut ob, &mut l, "t-03");
+    let second = sweep(&mut ob, &mut l, &mut book, &mut c);
+    assert_eq!(c.calls().len(), 2, "no third send");
+    let refusal = refusal_of(&second, &k3);
+    assert_eq!(
+        refusal.violations,
+        vec![Violation::RaisedLimit(LimitKind::Messages)]
+    );
+    assert_eq!(refusal_receipts(&l), 1);
+    assert_cards_ok(refusal);
+    assert_eq!(ob.get(&k3).unwrap().status, ItemStatus::Staged);
+}
+
+#[test]
+fn br_031_a_held_third_message_never_goes_out_in_a_later_sweep() {
+    let (mut l, _) = checked_ledger();
+    let mut book = wide_book(&mut l);
+    let mut ob = Outbox::new();
+    let keys = [
+        stage(&mut ob, &mut l, "t-01"),
+        stage(&mut ob, &mut l, "t-02"),
+        stage(&mut ob, &mut l, "t-03"),
+    ];
+    let mut c = MockConnector::new();
+    let first = sweep(&mut ob, &mut l, &mut book, &mut c);
+    assert_eq!(first.dispatched.len(), 2);
+    assert_eq!(first.held.len(), 1);
+    let held = first.held[0].0.clone();
+    assert!(keys.contains(&held));
+    // Per sweep, each of these sweeps would start from zero and let the held one go.
+    for _ in 0..4 {
+        let r = sweep(&mut ob, &mut l, &mut book, &mut c);
+        assert!(r.dispatched.is_empty());
+        assert_eq!(r.held.len(), 1);
+        assert!(
+            refusal_of(&r, &held).card.is_none(),
+            "one problem, one card"
+        );
+    }
+    assert_eq!(c.calls().len(), 2);
+    assert_eq!(c.calls_for(held.as_str()), 0);
+    assert_eq!(send_receipts(&l), 2);
+    assert_eq!(refusal_receipts(&l), 1);
+}
+
+#[test]
+fn br_031_two_sweeps_taking_turns_never_pass_the_limit() {
+    // Two sweeps with their own outbox and book (two workers) share one ledger. Neither can see
+    // the room the other used from its own batch, only from the receipts in the ledger.
+    let (mut l, _) = checked_ledger();
+    let mut book_a = wide_book(&mut l);
+    let mut book_b = ScopeBook::new();
+    let mut wide = scope();
+    wide.recipients.insert("t-03".into());
+    wide.recipients.insert("t-04".into());
+    book_b.load(wide);
+    let mut ob_a = Outbox::new();
+    let mut ob_b = Outbox::new();
+    stage(&mut ob_a, &mut l, "t-01");
+    stage(&mut ob_a, &mut l, "t-02");
+    stage(&mut ob_b, &mut l, "t-03");
+    stage(&mut ob_b, &mut l, "t-04");
+    let mut c = MockConnector::new();
+    for _ in 0..3 {
+        sweep(&mut ob_a, &mut l, &mut book_a, &mut c);
+        sweep(&mut ob_b, &mut l, &mut book_b, &mut c);
+        assert!(c.calls().len() <= 2, "{} sends", c.calls().len());
+    }
+    assert_eq!(c.calls().len(), 2);
+    assert_eq!(send_receipts(&l), 2);
+}
+
+#[test]
+fn br_031_the_count_survives_a_restart() {
+    let (mut l, _) = checked_ledger();
+    let mut book = wide_book(&mut l);
+    let mut ob = Outbox::new();
+    stage(&mut ob, &mut l, "t-01");
+    stage(&mut ob, &mut l, "t-02");
+    let mut c = MockConnector::new();
+    assert_eq!(
+        sweep(&mut ob, &mut l, &mut book, &mut c).dispatched.len(),
+        2
+    );
+    let k3 = stage(&mut ob, &mut l, "t-03");
+    // A fresh process: nothing in memory but the saved items and the ledger.
+    let kept = ob.items().to_vec();
+    let mut restarted = recover(kept, &mut l, &scanner(), Some(DUE))
+        .expect("recovers")
+        .outbox;
+    let mut fresh_book = ScopeBook::new();
+    let mut wide = scope();
+    wide.recipients.insert("t-03".into());
+    wide.recipients.insert("t-04".into());
+    fresh_book.load(wide);
+    let mut fresh_connector = MockConnector::new();
+    let r = sweep(
+        &mut restarted,
+        &mut l,
+        &mut fresh_book,
+        &mut fresh_connector,
+    );
+    assert!(fresh_connector.calls().is_empty());
+    assert_eq!(
+        refusal_of(&r, &k3).violations,
+        vec![Violation::RaisedLimit(LimitKind::Messages)]
+    );
+    assert_eq!(send_receipts(&l), 2);
+}
+
+#[test]
+fn br_031_a_message_with_no_run_on_record_is_refused_not_counted_as_zero() {
+    // The item is in the outbox, but this ledger never saw it staged: no run id, no count.
+    let (mut other, _) = checked_ledger();
+    let mut ob = Outbox::new();
+    let key = stage(&mut ob, &mut other, "t-01");
+    let (mut l, _) = checked_ledger();
+    let mut book = approved_book(&mut l);
+    let mut c = MockConnector::new();
+    let r = sweep(&mut ob, &mut l, &mut book, &mut c);
+    assert!(c.calls().is_empty());
+    assert_eq!(
+        refusal_of(&r, &key).violations,
+        vec![Violation::RaisedLimit(LimitKind::Messages)]
+    );
+    assert_eq!(send_receipts(&l), 0);
+    assert_eq!(refusal_receipts(&l), 1);
+}
+
+#[test]
+fn br_031_a_retry_of_the_same_message_does_not_use_a_second_place() {
+    // One message tried twice is one message in the run.
+    let (mut l, _) = checked_ledger();
+    let mut book = wide_book(&mut l);
+    let mut ob = Outbox::new();
+    let k1 = stage(&mut ob, &mut l, "t-01");
+    let mut failing = MockConnector::new().then(Behavior::NotDelivered("no route".into()));
+    sweep(&mut ob, &mut l, &mut book, &mut failing);
+    assert_eq!(ob.get(&k1).unwrap().status, ItemStatus::Failed);
+    stage(&mut ob, &mut l, "t-02");
+    let mut c = MockConnector::new();
+    let r = sweep(&mut ob, &mut l, &mut book, &mut c);
+    // The retry of the first message and the second message are both inside the limit of 2.
+    assert_eq!(r.dispatched.len(), 2, "{:?}", r.held);
+    assert_eq!(c.calls().len(), 2);
 }
 
 // --- one problem, one receipt; others keep running; privacy ---
