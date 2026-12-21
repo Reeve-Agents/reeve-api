@@ -108,7 +108,7 @@ pub fn approve_label(lang: Lang) -> &'static str {
     }
 }
 
-fn wait_label(lang: Lang) -> &'static str {
+pub fn wait_label(lang: Lang) -> &'static str {
     match lang {
         Lang::English => "Not yet",
         Lang::Indonesian => "Belum dulu",
