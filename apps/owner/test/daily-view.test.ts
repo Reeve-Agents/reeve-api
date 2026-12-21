@@ -2,23 +2,65 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { escapeHtml, renderDailyViewHtml, type DailyShellPayload } from "../src/daily-view.js";
 
 const ROOT = path.resolve(import.meta.dirname, "../../..");
 const OWNER_CSS = fs.readFileSync(path.join(ROOT, "apps/owner/src/owner.css"), "utf8");
 const FRONTEND_HTML = fs.readFileSync(path.join(ROOT, "apps/owner/frontend/index.html"), "utf8");
 
-function runRustOwnerApp(args: string[]): DailyShellPayload {
-  const out = execFileSync(
+let ownerAppBin = "";
+
+function buildOwnerAppBinary(): string {
+  const output = execFileSync(
     "cargo",
-    ["run", "--locked", "-q", "-p", "reeve-control", "--bin", "reeve-owner-app", "--", ...args],
-    { cwd: ROOT, encoding: "utf8" }
+    [
+      "build",
+      "--locked",
+      "-q",
+      "-p",
+      "reeve-control",
+      "--bin",
+      "reeve-owner-app",
+      "--message-format=json",
+    ],
+    { cwd: ROOT, encoding: "utf8", timeout: 300_000 }
   );
+
+  for (const line of output.split(/\r?\n/)) {
+    if (!line.trim()) {
+      continue;
+    }
+    const msg = JSON.parse(line) as {
+      reason?: string;
+      target?: { kind?: string[]; name?: string };
+      executable?: string | null;
+    };
+    if (
+      msg.reason === "compiler-artifact" &&
+      msg.target?.name === "reeve-owner-app" &&
+      msg.target.kind?.includes("bin") &&
+      msg.executable
+    ) {
+      return msg.executable;
+    }
+  }
+
+  throw new Error("cargo build did not report an executable path for reeve-owner-app");
+}
+
+function runRustOwnerApp(args: string[]): DailyShellPayload {
+  if (!ownerAppBin) {
+    throw new Error("reeve-owner-app binary was not built in beforeAll");
+  }
+  const out = execFileSync(ownerAppBin, args, { cwd: ROOT, encoding: "utf8" });
   return JSON.parse(out) as DailyShellPayload;
 }
 
 describe("T-UX-906 daily view style and contract parity", () => {
+  beforeAll(() => {
+    ownerAppBin = buildOwnerAppBinary();
+  }, 300_000);
   it("keeps every reeve-web owner palette, typography, and size token from daily-view-style.md", () => {
     const requiredTokens = [
       "--o-bg: #000b16;",
