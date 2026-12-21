@@ -28,6 +28,7 @@ use crate::p2_card::P2Block;
 use crate::role::Role;
 use crate::spend_limit::{self, Budget, CapError};
 use crate::unknown_answer::AnswerError;
+use crate::workflow_scope::{ScopeError, ScopeRefusal};
 use reeve_api::requests::wib_timestamp;
 use reeve_receipts::{
     append_checked, sha256_hex, verify, Body, GuardError, Ledger, OperationBody, OperationEvent,
@@ -299,6 +300,10 @@ pub enum Surface<'a> {
     BudgetRefused(CapError),
     /// A call was held by the monthly budget (T-CT-901): the card question.
     BudgetHeld(&'a spend_limit::Hold, Option<&'a Budget>),
+    /// A run or message went beyond the approved workflow and was stopped (T-CT-014).
+    ScopeRefused(&'a ScopeRefusal),
+    /// An approval of a workflow was not stored (T-CT-014).
+    ScopeApprovalRefused(&'a ScopeError),
     /// The "Explain first" choice label (T-DC-900 builds its data on this label).
     ExplainFirst,
     /// The language could not be saved.
@@ -336,6 +341,10 @@ impl Surface<'_> {
                         }
                     })
             }),
+            Surface::ScopeRefused(r) => Line::both("scope_refused", |l| r.owner_message(l).into()),
+            Surface::ScopeApprovalRefused(e) => {
+                Line::both("scope_approval_refused", |l| e.owner_message(l).into())
+            }
             Surface::ExplainFirst => Line::both("explain_first", |l| explain_label(l).into()),
             Surface::LanguageRefused(e) => {
                 Line::both("language_refused", |l| e.owner_message(l).into())

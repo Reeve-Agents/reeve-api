@@ -13,6 +13,7 @@ use reeve_control::p2_card::P2Block;
 use reeve_control::role::Role;
 use reeve_control::spend_limit::{self, Budget, CapError, HoldReason};
 use reeve_control::unknown_answer::AnswerError;
+use reeve_control::workflow_scope::{ReceiptState, ScopeError, ScopeRefusal};
 use reeve_receipts::{Ledger, MemoryStore, PiiScanner, Store};
 use reeve_verify::Lang;
 use reeve_workflow::copy::contains_jargon;
@@ -201,7 +202,20 @@ fn every_inc2_line_reads_in_the_chosen_language_without_a_fallback() {
         P2Block::Stale,
         P2Block::MixedLanguage,
     ];
+    let scope_stop = ScopeRefusal {
+        workflow_id: "rent-reminders".into(),
+        violations: vec![],
+        receipt: ReceiptState::AlreadyOpen,
+        card: None,
+    };
+    let scope_errors = [
+        ScopeError::WrongRole,
+        ScopeError::ClockUnavailable,
+        ScopeError::NoPasskey,
+        ScopeError::BadScope,
+    ];
     let mut surfaces: Vec<Surface> = vec![
+        Surface::ScopeRefused(&scope_stop),
         Surface::ReviewRefused(&past),
         Surface::ReviewRefused(&ledger_err),
         Surface::RoleRefused(Role::Viewer),
@@ -216,6 +230,7 @@ fn every_inc2_line_reads_in_the_chosen_language_without_a_fallback() {
         Surface::BudgetHeld(&paused_held, None),
         Surface::ExplainFirst,
     ];
+    surfaces.extend(scope_errors.iter().map(Surface::ScopeApprovalRefused));
     surfaces.extend(inbox.iter().map(Surface::InboxBlocked));
     surfaces.extend(day.iter().map(Surface::DayBlocked));
     surfaces.extend(cards.iter().map(Surface::CardBlocked));
