@@ -80,7 +80,7 @@ Owner-facing examples are synthetic. All new flows are planned; a partial or bui
 - **Data touched:** display settings and authorised content.
 - **Failure cases:** unreadable content or insufficient resources prevents an action rather than hiding its consequences.
 - **Decision message:** "Use larger text?" Options: Use larger text (recommended: larger text can make decisions easier to read); Keep current size; Explain first. Impact: more content may require scrolling. Risk: a screen might still need assistive technology. Cost and time: [AWAITING DATA: measured cost in rupiah and time in minutes]. Default if unanswered by [AWAITING DECISION: deadline]: retain current display settings. Undo: change display settings again.
-- **Today:** Planned, no code yet for end-to-end accessibility and low-end guarantees. Sequence SEQ-UX-08.
+- **Today:** View data and its checks are built (T-UX-904, `crates/reeve-control/src/accessible_view.rs`): every control has a plain label and each of 9 states (held, declined, expired, paused, over budget, outside workflow, loading, offline, error) has a short name and description in English and Indonesian, never colour or an icon alone. The checks run in both languages and catch an unlabelled control. No screen yet, so large-text and screen-reader behaviour in a real app is untested. Sequence SEQ-UX-08.
 
 ## F-UX-09 Guided first setup
 
