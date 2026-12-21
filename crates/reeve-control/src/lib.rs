@@ -51,6 +51,7 @@ pub mod send_record;
 pub mod spend_limit;
 pub mod unknown_answer;
 pub mod version_summary;
+pub mod whatsapp_cloud;
 pub mod workflow_scope;
 
 pub mod status_view;

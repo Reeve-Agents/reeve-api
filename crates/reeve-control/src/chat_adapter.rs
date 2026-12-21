@@ -355,6 +355,37 @@ impl ChatAdapter {
         result
     }
 
+    /// Run every check for one send without recording it. Real connectors call this before they
+    /// build a wire request, so one rule set covers the mock and the real path.
+    pub fn check(
+        &self,
+        requested_channel: &str,
+        msg: &Outgoing<'_>,
+    ) -> Result<MockDelivery, AdapterError> {
+        self.validate_and_build(requested_channel, msg)
+    }
+
+    pub fn connector_id(&self) -> &str {
+        &self.connector_id
+    }
+
+    /// The reference to the secret (never the secret itself).
+    pub fn credential_ref(&self) -> &CredentialRef {
+        &self.credential_ref
+    }
+
+    /// Phone number id and template name when this is a WhatsApp Cloud adapter.
+    pub fn whatsapp_target(&self) -> Option<(String, String)> {
+        match &self.kind {
+            AdapterKind::WhatsAppCloud {
+                phone_number_id,
+                template_name,
+                ..
+            } => Some((phone_number_id.clone(), template_name.clone())),
+            AdapterKind::Email { .. } => None,
+        }
+    }
+
     fn validate_and_build(
         &self,
         requested_channel: &str,
