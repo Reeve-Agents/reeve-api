@@ -67,7 +67,7 @@ The ranked connector catalogue and the worked website case are in [connectors](.
 | Processes served | BP-10.4 Connect the first apps, BP-5.3 Keep the books, BP-3.2 Keep stock right, BP-9.2 Review results |
 | Business rules | BR-012 |
 | Sequence | SEQ-CN-04: Owner links a sheet, Reeve reads and maps the columns, the owner confirms, and a later run writes one value back. |
-| Today | Partial. CSV parsing and column typing are in `reeve-connectors/src/csv.ts` and `records.ts`; Google Sheets reads work through the connector layer. Mock only (demo): `reeve_control::sheet_connector` (`crates/reeve-control/src/sheet_connector.rs`) reads a mock sheet and document as quoted data, asks which column is meant when one is renamed, holds a bulk write with old and new values, sends only through scoped dispatch and restores old values on undo. No real sheet service is connected. |
+| Today | Partial. CSV parsing and column typing are in `reeve-connectors/src/csv.ts` and `records.ts`; Google Sheets reads work through the connector layer. Mock only (demo): `reeve_control::sheet_connector` (`crates/reeve-control/src/sheet_connector.rs`) reads a mock sheet and document as quoted data, asks which column is meant when one is renamed, holds a bulk write with old and new values, sends only through scoped dispatch and restores old values on undo. `reeve_control::sheet_facts` (`crates/reeve-control/src/sheet_facts.rs`) turns a mock sheet into a price list or fact list preview for the owner to approve; a row with suspect text, a missing value, a duplicate or an unknown topic is left out and listed. One approved document write keeps its old text for undo. No real sheet service is connected. |
 
 ## F-CN-05 Payment rails in test mode (Stripe, Xendit, mock)
 
