@@ -9,7 +9,8 @@ use reeve_control::dispatch::{Behavior, MockConnector};
 use reeve_control::limits::{ActionClass, Level};
 use reeve_control::memory_facts::ReceiptBook;
 use reeve_control::order_confirm::{
-    ConfirmBook, ConfirmError, Confirmed, Desks, MessageFate, Run, ShortAnswer, ShortOutcome,
+    Cancelled, ConfirmBook, ConfirmError, Confirmed, Desks, MessageFate, Run, ShortAnswer,
+    ShortOutcome,
 };
 use reeve_control::order_record::{
     CaptureOutcome, OrderBook, OrderInput, OrderLineInput, OrderRecord, OrderSource,
@@ -19,7 +20,7 @@ use reeve_control::outbox::{
 };
 use reeve_control::outbox_gate::{check_approve_card, Answer, Answered, AskDesk, Submitted};
 use reeve_control::role::Role;
-use reeve_control::stock_rules::{Cancellation, OrderState, StockBook};
+use reeve_control::stock_rules::{Cancellation, OrderState, StockBook, StockRefusal};
 use reeve_control::unknown_answer::{
     Answered as Resent, Raised, Reply, UnknownAnswer, UnknownDesk,
 };
@@ -961,5 +962,167 @@ fn t_dp_952_the_rest_card_says_the_customer_was_not_told_about_the_first_part() 
             assert_eq!(card.template.reason.matches(note).count(), 1);
             assert!(check_approve_card(card).is_empty());
         }
+    }
+}
+
+fn cancel(w: &mut World, order: &OrderRecord) -> Result<Cancelled, ConfirmError> {
+    let (book, mut desks) = w.parts();
+    book.cancel(&mut desks, &order.order_id)
+}
+
+const FIVE: &[(&str, i64, i64)] = &[("roti", 5, 15_000)];
+
+#[test]
+fn t_dp_952_a_cancelled_order_stays_cancelled_after_a_restart() {
+    // Cancelled while held for stock, with its card open, in the undo window, or after a split.
+    for stage in ["held", "asked", "staged", "split"] {
+        let short = matches!(stage, "held" | "split");
+        let mut w = World::new(&[("roti", if short { 3 } else { 10 })]);
+        let order = w.order("event-1", "cust-01", FIVE);
+        if stage == "split" {
+            split_order(&mut w, &order, Lang::English);
+        } else {
+            w.confirm(&order).unwrap();
+        }
+        if stage == "staged" {
+            let key = w.ask.pending()[0].key.clone();
+            let (outbox, ledger) = (&mut w.outbox, &mut w.ledger);
+            w.ask
+                .answer(outbox, ledger, &w.scanner, Some(NOW), &key, Answer::SendIt)
+                .unwrap();
+        }
+        cancel(&mut w, &order).unwrap();
+
+        // The shop's event arrives again, with stock on the shelf and trust earned.
+        w.restart(&[("roti", 10)]);
+        earn_trust(&mut w);
+        let order = w.order("event-1", "cust-01", FIVE);
+        let again = w.confirm(&order);
+        assert!(
+            matches!(again, Err(ConfirmError::Stock(StockRefusal::OrderClosed))),
+            "{stage}: {again:?}"
+        );
+        assert_eq!(w.stock.available("roti"), Some(10), "{stage}");
+        assert!(w.ask.pending().is_empty() && w.outbox.items().is_empty());
+        w.receipts_ok();
+    }
+}
+
+#[test]
+fn t_dp_952_the_rest_can_be_cancelled_after_the_first_part_shipped() {
+    let mut w = World::new(&[("roti", 3)]);
+    let order = w.order("event-1", "cust-01", FIVE);
+    split_order(&mut w, &order, Lang::English);
+    w.send_waiting();
+    let mut receipts = ReceiptBook {
+        ledger: &mut w.ledger,
+        scanner: &w.scanner,
+        now: Some(NOW),
+    };
+    w.stock
+        .shipped(&mut receipts, "ship-1", "ORD-0001-A")
+        .unwrap();
+    w.count("roti", 10);
+    w.confirm(&order).unwrap();
+    assert_eq!(w.stock.available("roti"), Some(8));
+
+    let cancelled = cancel(&mut w, &order).unwrap();
+    assert_eq!(cancelled.stock, Cancellation::Returned);
+    assert_eq!(cancelled.message, MessageFate::Stopped);
+    assert!(w.ask.pending().is_empty());
+    assert_eq!(w.stock.available("roti"), Some(10));
+    assert_eq!(w.stock.state("ORD-0001-A"), Some(OrderState::Shipped));
+}
+
+#[test]
+fn t_dp_952_cancel_also_stops_a_confirmation_queued_again() {
+    let mut w = World::new(&[("roti", 10)]);
+    let order = w.order("event-1", "cust-01", FIVE);
+    w.confirm(&order).unwrap();
+    let key = w.ask.pending()[0].key.clone();
+    let (outbox, ledger) = (&mut w.outbox, &mut w.ledger);
+    w.ask
+        .answer(outbox, ledger, &w.scanner, Some(NOW), &key, Answer::SendIt)
+        .unwrap();
+    // Twice unsure, and the owner asks to send it again each time.
+    let mut key = key;
+    for _ in 0..2 {
+        let mut unsure = MockConnector::new().then(Behavior::Unknown);
+        w.dispatch(&mut unsure);
+        assert_eq!(unsure.calls().len(), 1);
+        let mut desk = UnknownDesk::new();
+        desk.raise(&w.outbox, &w.ledger, &key).unwrap();
+        w.now += 4_000;
+        let reply = Reply {
+            key: &key,
+            role: Role::Owner,
+            answer: UnknownAnswer::SendItAgain,
+        };
+        let (outbox, ledger) = (&mut w.outbox, &mut w.ledger);
+        let done = desk
+            .answer(outbox, ledger, &w.scanner, Some(w.now), reply)
+            .unwrap();
+        let Resent::SendAgain { new_key, .. } = done else {
+            panic!("expected a new send");
+        };
+        key = new_key;
+    }
+
+    let cancelled = cancel(&mut w, &order).unwrap();
+    // The first one may have arrived; the second must not leave.
+    assert_eq!(cancelled.message, MessageFate::MayBeOut);
+    let mut mock = MockConnector::new();
+    w.dispatch(&mut mock);
+    assert!(mock.calls().is_empty(), "{:?}", mock.calls());
+}
+
+#[test]
+fn t_dp_952_cancel_finishes_when_repeated_after_any_receipt_fails() {
+    for split in [false, true] {
+        for step in 0.. {
+            let mut w = World::new(&[("roti", if split { 3 } else { 10 })]);
+            let order = w.order("event-1", "cust-01", FIVE);
+            if split {
+                split_order(&mut w, &order, Lang::English);
+            } else {
+                w.confirm(&order).unwrap();
+            }
+            w.ledger.store_mut().fail_after = Some(step);
+            if cancel(&mut w, &order).is_ok() {
+                assert!(step >= 2, "a cancel writes at least two receipts");
+                break;
+            }
+            w.ledger.resume().unwrap();
+            cancel(&mut w, &order).unwrap();
+            assert!(w.ask.pending().is_empty(), "split {split}, receipt {step}");
+            let all = if split { 3 } else { 10 };
+            assert_eq!(w.stock.available("roti"), Some(all));
+            w.receipts_ok();
+        }
+    }
+}
+
+#[test]
+fn t_dp_952_an_open_refund_question_keeps_the_confirmation_asking() {
+    for restarted in [false, true] {
+        let mut w = World::new(&[("roti", 3)]);
+        earn_trust(&mut w);
+        let mut order = w.order("event-1", "cust-01", FIVE);
+        w.confirm(&order).unwrap();
+        for _ in 0..2 {
+            let (book, mut desks) = w.parts();
+            book.answer_short(&mut desks, &order, ShortAnswer::Refund, &run())
+                .unwrap();
+        }
+        if restarted {
+            w.restart(&[]);
+            order = w.order("event-1", "cust-01", FIVE);
+        }
+        w.count("roti", 10);
+        let again = w.confirm(&order);
+        assert!(
+            matches!(again, Ok(Confirmed::Queued(Submitted::Asked(_)))),
+            "{again:?}"
+        );
     }
 }

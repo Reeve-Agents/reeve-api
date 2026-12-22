@@ -727,6 +727,7 @@ pub(crate) fn staged_in_ledger<S: Store>(
 const DECLINE_AGENT: &str = "reeve-outbox";
 const DECLINE_ACTION: &str = "message_declined";
 const ASKED_ACTION: &str = "message_asked";
+const CANCELLED_ACTION: &str = "order_cancelled";
 
 /// Writes down the owner's "Don't send" for one key, so it holds after a restart. The receipt
 /// carries a code and the key only.
@@ -764,6 +765,25 @@ pub(crate) fn asked_in_ledger<S: Store>(
     key: &IdempotencyKey,
 ) -> Result<bool, OutboxError> {
     marked_in_ledger(ledger, key, ASKED_ACTION)
+}
+
+/// Writes down that the order behind this key was cancelled, so its event arriving again after a
+/// restart does not reserve stock or confirm it.
+pub(crate) fn record_cancelled<S: Store>(
+    ledger: &mut Ledger<S>,
+    scanner: &PiiScanner,
+    now: Option<u64>,
+    key: &IdempotencyKey,
+) -> Result<(), OutboxError> {
+    record_mark(ledger, scanner, now, key, CANCELLED_ACTION)
+}
+
+/// True when the order behind this key was cancelled (see [`record_cancelled`]).
+pub(crate) fn cancelled_in_ledger<S: Store>(
+    ledger: &Ledger<S>,
+    key: &IdempotencyKey,
+) -> Result<bool, OutboxError> {
+    marked_in_ledger(ledger, key, CANCELLED_ACTION)
 }
 
 fn record_mark<S: Store>(

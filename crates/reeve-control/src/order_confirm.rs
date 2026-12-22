@@ -18,8 +18,8 @@ use crate::limits::{ActionClass, Level};
 use crate::memory_facts::ReceiptBook;
 use crate::order_record::{OrderLine, OrderRecord, OrderStatus};
 use crate::outbox::{
-    asked_in_ledger, declined_in_ledger, staged_in_ledger, IdempotencyKey, ItemStatus, KeyParts,
-    Outbox, OutboxError, Queued,
+    asked_in_ledger, cancelled_in_ledger, declined_in_ledger, record_asked, record_cancelled,
+    staged_in_ledger, IdempotencyKey, ItemStatus, KeyParts, Outbox, OutboxError, Queued,
 };
 use crate::outbox_gate::{Answer, AskDesk, Submit, Submitted};
 use crate::p2_defs::Choice;
@@ -311,6 +311,18 @@ fn text_for(lang: Lang, order_id: &str, part: Part, lines: &Lines) -> String {
 pub struct ConfirmBook {
     keys: BTreeMap<String, IdempotencyKey>,
     split: Vec<String>,
+    /// The key of each order's whole confirmation. A cancel is written down under it.
+    whole: BTreeMap<String, IdempotencyKey>,
+}
+
+fn key_parts(order: &OrderRecord, run: &Run<'_>, at: u64) -> KeyParts {
+    KeyParts {
+        workflow_id: WORKFLOW.to_string(),
+        version_hash: run.version_hash.to_string(),
+        tenant_alias: order.customer_alias.clone(),
+        action_class: ActionClass::OutboundMessage,
+        due_slot: wib_timestamp(at as i64).chars().take(10).collect(),
+    }
 }
 
 impl ConfirmBook {
@@ -333,6 +345,14 @@ impl ConfirmBook {
         if order.status != OrderStatus::Captured {
             return Err(ConfirmError::OrderNotReady);
         }
+        let at = desks.now.ok_or(ConfirmError::ClockUnavailable)?;
+        let whole =
+            IdempotencyKey::derive_for_order(&key_parts(order, run, at), &order.stable_ref())
+                .map_err(ConfirmError::Outbox)?;
+        if cancelled_in_ledger(desks.ledger, &whole).map_err(ConfirmError::Outbox)? {
+            return Err(StockRefusal::OrderClosed.into());
+        }
+        self.whole.insert(order.order_id.clone(), whole);
         let (id, part, lines): (String, Part, Vec<(String, u32)>) =
             if self.split.contains(&order.order_id) {
                 let id = rest_id(&order.order_id);
@@ -375,13 +395,7 @@ impl ConfirmBook {
     ) -> Result<Submitted, ConfirmError> {
         let at = desks.now.ok_or(ConfirmError::ClockUnavailable)?;
         let stamp = wib_timestamp(at as i64);
-        let parts = KeyParts {
-            workflow_id: WORKFLOW.to_string(),
-            version_hash: run.version_hash.to_string(),
-            tenant_alias: order.customer_alias.clone(),
-            action_class: ActionClass::OutboundMessage,
-            due_slot: stamp.chars().take(10).collect(),
-        };
+        let parts = key_parts(order, run, at);
         // A restart forgets that an order was split, so the ledger is asked about the other shape
         // of this order's confirmation too.
         let mut part_asked = false;
@@ -519,6 +533,13 @@ impl ConfirmBook {
                 receipts
                     .write(STOCK_WORKSPACE, "refund_asked", &json!({"order": id}))
                     .map_err(StockRefusal::from)?;
+                // Until the refund is settled, stock arriving must not confirm the order alone.
+                if let Some(whole) = self.whole.get(&order.order_id) {
+                    if !asked_in_ledger(desks.ledger, whole).map_err(ConfirmError::Outbox)? {
+                        record_asked(desks.ledger, desks.scanner, desks.now, whole)
+                            .map_err(ConfirmError::Outbox)?;
+                    }
+                }
                 let total_rupiah = match desks.stock.lines(id) {
                     Some(rest) if split => value_of(order, rest),
                     _ => order.total_rupiah,
@@ -573,6 +594,8 @@ impl ConfirmBook {
     }
 
     /// Cancels an order: stops a confirmation that has not left, then puts the stock back once.
+    /// Of a split order, a part that shipped stays shipped and the other part is cancelled. The
+    /// cancel is written down first, so it holds after a restart.
     pub fn cancel<S: Store>(
         &mut self,
         desks: &mut Desks<'_, S>,
@@ -583,16 +606,26 @@ impl ConfirmBook {
         } else {
             vec![order_id.to_string()]
         };
-        for id in &ids {
-            match desks.stock.state(id) {
+        let mut open = Vec::new();
+        for id in ids {
+            match desks.stock.state(&id) {
                 None => return Err(StockRefusal::UnknownOrder.into()),
-                Some(OrderState::Shipped) => return Err(StockRefusal::OrderClosed.into()),
-                _ => {}
+                Some(OrderState::Shipped) => {}
+                _ => open.push(id),
+            }
+        }
+        if open.is_empty() {
+            return Err(StockRefusal::OrderClosed.into());
+        }
+        if let Some(whole) = self.whole.get(order_id) {
+            if !cancelled_in_ledger(desks.ledger, whole).map_err(ConfirmError::Outbox)? {
+                record_cancelled(desks.ledger, desks.scanner, desks.now, whole)
+                    .map_err(ConfirmError::Outbox)?;
             }
         }
         let mut message = MessageFate::NoneWaiting;
         let mut outcome = Cancellation::AlreadyCancelled;
-        for id in &ids {
+        for id in &open {
             let fate = self.stop_message(desks, id);
             if fate == MessageFate::MayBeOut || message == MessageFate::NoneWaiting {
                 message = fate;
@@ -627,20 +660,36 @@ impl ConfirmBook {
                 Err(_) => MessageFate::MayBeOut,
             };
         }
+        // The owner may have asked to send an unsure one again: that one must not leave either.
+        let mut sends = vec![key.clone()];
+        let mut again = Vec::new();
+        for item in desks.outbox.items() {
+            if item.resend_of.as_ref().is_some_and(|k| sends.contains(k)) {
+                sends.push(item.key.clone());
+                if item.status == ItemStatus::Staged {
+                    again.push(item.key.clone());
+                }
+            }
+        }
+        for key in &again {
+            stop_staged(desks, key);
+        }
         match desks.outbox.get(key).map(|i| i.status) {
             // Not in this outbox but staged once, or the ledger cannot say: tell the customer.
             None if staged_in_ledger(desks.ledger, key).unwrap_or(true) => MessageFate::MayBeOut,
             None | Some(ItemStatus::Undone) => MessageFate::NoneWaiting,
-            Some(ItemStatus::Staged) => {
-                match desks
-                    .outbox
-                    .undo(desks.ledger, desks.scanner, desks.now, key, Level::Do)
-                {
-                    Ok(_) => MessageFate::Stopped,
-                    Err(_) => MessageFate::MayBeOut,
-                }
-            }
+            Some(ItemStatus::Staged) => stop_staged(desks, key),
             Some(_) => MessageFate::MayBeOut,
         }
+    }
+}
+
+fn stop_staged<S: Store>(desks: &mut Desks<'_, S>, key: &IdempotencyKey) -> MessageFate {
+    match desks
+        .outbox
+        .undo(desks.ledger, desks.scanner, desks.now, key, Level::Do)
+    {
+        Ok(_) => MessageFate::Stopped,
+        Err(_) => MessageFate::MayBeOut,
     }
 }
