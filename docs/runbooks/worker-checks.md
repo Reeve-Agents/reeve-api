@@ -42,8 +42,9 @@ Then run the checks in [docs/README.md](../README.md#checks) and the Rust checks
 Each worktree keeps its own Rust `target` folder, often 1 to 5 GB. On 2026-12-23 the project folder held 130 GB of build output in 142 folders.
 
 - Reuse your worktree for the next task. Make a new one only when two branches must be open at once.
-- When a PR is merged and nobody uses that worktree any more, run `cargo clean` in it. [AWAITING DECISION: Hans approves the first cleanup; until then nobody deletes build output]
+- When a PR is merged and you will not use that worktree again, run `cargo clean` in it. In a worktree you keep, do the same between two tasks once `target` is over 10 GB.
 - Only `target` in your own worktree. Never code, `.env`, `.git`, a database, a video, a worktree itself, or another worker's folder. Check first that no `cargo` or `node` process uses it.
+- A daily OpenBot routine of the orchestrator clears what is left in the project folder: build output of worktrees whose PR is merged and that nobody used for 24 hours. It skips folders in use, key files, committed folders and ready-made installers. (Hans left this choice to the orchestrator, 2026-12-23)
 
 ## Not taken over from pstack, and why
 
