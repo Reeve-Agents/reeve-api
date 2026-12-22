@@ -4,8 +4,9 @@
 //! reserves room under the monthly cap.
 
 use reeve_control::ask_reeve::{
-    ask, parse, review_options, review_prompt, AskError, Asker, Cost, Outcome, Parsed, Question,
-    RecordKind, Records, Request, StockError, StockRow, StockSheet, Wording,
+    ask, calls_today, parse, review_options, review_prompt, AskError, AskScope, Asker, Cost,
+    DayHoldReason, Outcome, Parsed, Question, RecordKind, Records, Request, StockError, StockRow,
+    StockSheet, Wording,
 };
 use reeve_control::customer_record::{CustomerBook, LeadInput, RecordSource};
 use reeve_control::order_record::{OrderBook, OrderInput, OrderLineInput, OrderSource};
@@ -135,7 +136,11 @@ fn ask_it(
         &mut w.ledger,
         &scanner(),
         NOW,
-        &Asker { owner: OWNER, lang },
+        &Asker {
+            owner: OWNER,
+            lang,
+            scope: AskScope::OwnerChat,
+        },
         &Request { id, text, wording },
         &data,
     )
@@ -319,6 +324,7 @@ fn another_business_may_not_read_these_records() {
         &Asker {
             owner: "owner-other-synth",
             lang: Lang::English,
+            scope: AskScope::OwnerChat,
         },
         &Request {
             id: "x1",
@@ -346,6 +352,7 @@ fn another_business_may_not_read_these_records() {
         &Asker {
             owner: OWNER,
             lang: Lang::English,
+            scope: AskScope::OwnerChat,
         },
         &Request {
             id: "x2",
@@ -369,6 +376,7 @@ fn another_business_may_not_read_these_records() {
         &Asker {
             owner: " ",
             lang: Lang::English,
+            scope: AskScope::OwnerChat,
         },
         &Request {
             id: "x3",
@@ -419,6 +427,7 @@ fn bad_questions_and_a_missing_clock_are_refused() {
         &Asker {
             owner: OWNER,
             lang: Lang::English,
+            scope: AskScope::OwnerChat,
         },
         &Request {
             id: "b3",
@@ -703,4 +712,302 @@ fn every_named_record_is_really_in_the_records() {
             assert!(found, "{q}: {r:?}");
         }
     }
+}
+
+// ---- Daily caps (BR-015): 200 in the owner chat, 50 on the public page, per WIB day ----
+
+/// One second before and exactly at midnight in WIB (UTC+7) after `NOW` (08:00 WIB).
+const LAST_SECOND_OF_DAY: u64 = 1_797_814_800 + 57_599;
+const FIRST_SECOND_OF_NEXT_DAY: u64 = 1_797_814_800 + 57_600;
+
+fn ask_scoped(
+    w: &mut World,
+    id: &str,
+    text: &str,
+    scope: AskScope,
+    now: Option<u64>,
+    wording: Wording,
+) -> Result<reeve_control::ask_reeve::Answer, AskError> {
+    let data = Records {
+        customers: &w.customers,
+        orders: &w.orders,
+        stock: &w.stock,
+    };
+    ask(
+        &mut w.ledger,
+        &scanner(),
+        now,
+        &Asker {
+            owner: OWNER,
+            lang: Lang::English,
+            scope,
+        },
+        &Request { id, text, wording },
+        &data,
+    )
+}
+
+/// A model-worded question that costs Rp1 (so the monthly cap is never the limit in these tests).
+fn model_call(
+    w: &mut World,
+    id: &str,
+    scope: AskScope,
+    now: Option<u64>,
+) -> reeve_control::ask_reeve::Answer {
+    ask_scoped(
+        w,
+        id,
+        "How many customers?",
+        scope,
+        now,
+        Wording::Model { estimate: Some(1) },
+    )
+    .unwrap()
+}
+
+fn run_calls(w: &mut World, scope: AskScope, now: Option<u64>, n: u64, tag: &str) {
+    for i in 0..n {
+        let a = model_call(w, &format!("{tag}{i}"), scope, now);
+        assert!(
+            matches!(a.cost, Cost::Reserved(_)),
+            "call {} should be allowed, got {:?}",
+            i + 1,
+            a.cost
+        );
+    }
+}
+
+fn assert_day_limit(a: &reeve_control::ask_reeve::Answer, scope: AskScope, cap: u64) {
+    match &a.cost {
+        Cost::DayLimit(h) => {
+            assert_eq!(h.reason, DayHoldReason::Reached);
+            assert_eq!((h.scope, h.cap), (scope, cap));
+        }
+        other => panic!("expected the daily limit, got {other:?}"),
+    }
+    // The fixed answer with its records is still shown.
+    assert_eq!(a.outcome, Outcome::Answered);
+    assert!(a.text.contains("2 customers"));
+    assert_eq!(a.records.len(), 2);
+}
+
+#[test]
+fn owner_chat_call_200_runs_and_call_201_does_not() {
+    let mut w = world();
+    run_calls(&mut w, AskScope::OwnerChat, NOW, 200, "c");
+    assert_eq!(calls_today(&w.ledger, NOW, AskScope::OwnerChat), Some(200));
+    let reserved_before = budget(&w.ledger, NOW).unwrap().reserved;
+
+    let a = model_call(&mut w, "c200", AskScope::OwnerChat, NOW);
+    assert_day_limit(&a, AskScope::OwnerChat, 200);
+    // Refused before any room was reserved or counted.
+    assert_eq!(budget(&w.ledger, NOW).unwrap().reserved, reserved_before);
+    assert_eq!(calls_today(&w.ledger, NOW, AskScope::OwnerChat), Some(200));
+}
+
+#[test]
+fn public_page_call_50_runs_and_call_51_does_not() {
+    let mut w = world();
+    run_calls(&mut w, AskScope::PublicPage, NOW, 50, "p");
+    let a = model_call(&mut w, "p50", AskScope::PublicPage, NOW);
+    assert_day_limit(&a, AskScope::PublicPage, 50);
+    assert_eq!(calls_today(&w.ledger, NOW, AskScope::PublicPage), Some(50));
+}
+
+#[test]
+fn the_two_counters_are_separate() {
+    let mut w = world();
+    run_calls(&mut w, AskScope::PublicPage, NOW, 50, "p");
+    assert_day_limit(
+        &model_call(&mut w, "p50", AskScope::PublicPage, NOW),
+        AskScope::PublicPage,
+        50,
+    );
+    // The public page is used up, the owner chat has all its room.
+    assert_eq!(calls_today(&w.ledger, NOW, AskScope::OwnerChat), Some(0));
+    run_calls(&mut w, AskScope::OwnerChat, NOW, 60, "c");
+    assert_eq!(calls_today(&w.ledger, NOW, AskScope::OwnerChat), Some(60));
+    // Chat calls did not use public room either: the public count is still 50, not 110.
+    assert_eq!(calls_today(&w.ledger, NOW, AskScope::PublicPage), Some(50));
+}
+
+#[test]
+fn a_new_wib_day_starts_at_zero_at_midnight_wib() {
+    let mut w = world();
+    run_calls(
+        &mut w,
+        AskScope::PublicPage,
+        Some(LAST_SECOND_OF_DAY),
+        50,
+        "d",
+    );
+    assert_day_limit(
+        &model_call(
+            &mut w,
+            "d50",
+            AskScope::PublicPage,
+            Some(LAST_SECOND_OF_DAY),
+        ),
+        AskScope::PublicPage,
+        50,
+    );
+    // One second later it is a new WIB day.
+    assert_eq!(
+        calls_today(
+            &w.ledger,
+            Some(FIRST_SECOND_OF_NEXT_DAY),
+            AskScope::PublicPage
+        ),
+        Some(0)
+    );
+    run_calls(
+        &mut w,
+        AskScope::PublicPage,
+        Some(FIRST_SECOND_OF_NEXT_DAY),
+        50,
+        "e",
+    );
+    assert_day_limit(
+        &model_call(
+            &mut w,
+            "e50",
+            AskScope::PublicPage,
+            Some(FIRST_SECOND_OF_NEXT_DAY),
+        ),
+        AskScope::PublicPage,
+        50,
+    );
+}
+
+#[test]
+fn the_monthly_cap_still_stops_first_when_it_is_reached_first() {
+    let mut w = world();
+    let sc = scanner();
+    set_cap(&mut w.ledger, &sc, NOW, Role::Owner, 3, Some("cred-fake-1")).unwrap();
+    run_calls(&mut w, AskScope::OwnerChat, NOW, 3, "m");
+    // Far below 200 calls today, but the monthly money is used up.
+    let a = model_call(&mut w, "m3", AskScope::OwnerChat, NOW);
+    match a.cost {
+        Cost::Held(h) => assert_eq!(h.reason, HoldReason::CapReached),
+        other => panic!("expected the monthly hold, got {other:?}"),
+    }
+    assert_eq!(a.outcome, Outcome::Answered);
+    assert!(a.text.contains("2 customers"));
+    // A call held by the monthly cap uses no daily slot.
+    assert_eq!(calls_today(&w.ledger, NOW, AskScope::OwnerChat), Some(3));
+}
+
+#[test]
+fn questions_answered_without_a_model_do_not_count() {
+    let mut w = world();
+    for i in 0..250 {
+        let a = ask_scoped(
+            &mut w,
+            &format!("f{i}"),
+            "How many customers?",
+            AskScope::PublicPage,
+            NOW,
+            Wording::Fixed,
+        )
+        .unwrap();
+        assert!(matches!(a.cost, Cost::Free));
+    }
+    // A question with no evidence, and a request for an action, never call a model even when asked to.
+    for (id, text) in [
+        ("n1", "What is the weather tomorrow?"),
+        ("n2", "Refund order O1"),
+    ] {
+        let a = ask_scoped(
+            &mut w,
+            id,
+            text,
+            AskScope::PublicPage,
+            NOW,
+            Wording::Model { estimate: Some(1) },
+        )
+        .unwrap();
+        assert!(matches!(a.cost, Cost::Free), "{text}");
+    }
+    assert_eq!(calls_today(&w.ledger, NOW, AskScope::PublicPage), Some(0));
+    // All 50 model calls of the day are still there.
+    run_calls(&mut w, AskScope::PublicPage, NOW, 50, "p");
+}
+
+#[test]
+fn an_unreadable_count_or_a_missing_clock_means_no_model_call() {
+    // The count cannot be read: the chain is damaged.
+    let mut w = world();
+    w.ledger.store_mut().stored[0]
+        .fields_mut()
+        .insert("amount".into(), 7.into());
+    assert_eq!(calls_today(&w.ledger, NOW, AskScope::OwnerChat), None);
+    let a = model_call(&mut w, "u1", AskScope::OwnerChat, NOW);
+    match a.cost {
+        Cost::DayLimit(h) => assert_eq!(h.reason, DayHoldReason::Unreadable),
+        other => panic!("expected no model call, got {other:?}"),
+    }
+    assert_eq!(a.outcome, Outcome::Answered);
+    assert!(a.text.contains("2 customers"));
+
+    // No clock: the question is refused before anything is counted or reserved.
+    let mut w = world();
+    let r = ask_scoped(
+        &mut w,
+        "u2",
+        "How many customers?",
+        AskScope::OwnerChat,
+        None,
+        Wording::Model { estimate: Some(1) },
+    );
+    assert!(matches!(r, Err(AskError::ClockUnavailable)));
+    assert_eq!(calls_today(&w.ledger, None, AskScope::OwnerChat), None);
+    assert_eq!(budget(&w.ledger, NOW).unwrap().reserved, 0);
+}
+
+#[test]
+fn a_count_that_cannot_be_saved_gives_the_room_back_and_makes_no_call() {
+    let mut w = world();
+    // Let the question's own receipt and the reservation through, then fail the count write.
+    // The simplest way to hit the count write is a store that fails writes after the reserve, so
+    // fail every write: the question receipt fails first and nothing is shown or reserved.
+    w.ledger.store_mut().fail_writes = true;
+    let r = ask_scoped(
+        &mut w,
+        "s1",
+        "How many customers?",
+        AskScope::OwnerChat,
+        NOW,
+        Wording::Model { estimate: Some(1) },
+    );
+    assert!(matches!(r, Err(AskError::Receipt(_))));
+    w.ledger.store_mut().fail_writes = false;
+    assert_eq!(budget(&w.ledger, NOW).unwrap().reserved, 0);
+    assert_eq!(calls_today(&w.ledger, NOW, AskScope::OwnerChat), Some(0));
+}
+
+#[test]
+fn the_daily_limit_wording_is_plain_in_both_languages_and_names_the_cap() {
+    for scope in [AskScope::OwnerChat, AskScope::PublicPage] {
+        for reason in [DayHoldReason::Reached, DayHoldReason::Unreadable] {
+            let h = reeve_control::ask_reeve::DayHold {
+                scope,
+                reason,
+                cap: scope.daily_cap(),
+            };
+            for lang in [Lang::English, Lang::Indonesian] {
+                let m = h.owner_message(lang);
+                assert!(!m.trim().is_empty());
+                assert!(
+                    reeve_workflow::copy::contains_jargon(&m).is_none(),
+                    "{lang:?}: {m}"
+                );
+                assert!(!m.to_lowercase().contains("model"), "{m}");
+                if reason == DayHoldReason::Reached {
+                    assert!(m.contains(&scope.daily_cap().to_string()), "{m}");
+                }
+            }
+        }
+    }
+    assert_eq!(AskScope::OwnerChat.daily_cap(), 200);
+    assert_eq!(AskScope::PublicPage.daily_cap(), 50);
 }

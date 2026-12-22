@@ -17,6 +17,14 @@
 //!   [`crate::spend_limit::reserve`]. If the reserve is held, the fixed answer is still given and
 //!   the hold comes back with it. The caller settles or releases a reservation it received.
 //!
+//! - **Daily caps (BR-015).** On top of the monthly cap, a model-worded answer is limited per WIB day
+//!   and per scope: [`DAILY_CAP_CHAT`] (200) in the owner chat and [`DAILY_CAP_PUBLIC`] (50) on the
+//!   public page. The two counters are separate. The next call over the cap is refused before any room
+//!   is reserved or any call is made, and the fixed answer with its records is still shown
+//!   ([`Cost::DayLimit`]). An unreadable count, or a count that cannot be saved, means no model call.
+//!   Only a reserved model call counts: fixed answers, "no evidence" answers, refusals and calls held
+//!   by the monthly cap do not.
+//!
 //! Receipts carry short codes and hashes only: no question text and no names. Library only: no
 //! network, no clock of its own (time comes in as Unix seconds), no model calls.
 
@@ -24,11 +32,11 @@ use crate::autonomy::class_code;
 use crate::customer_record::CustomerBook;
 use crate::limits::ActionClass;
 use crate::order_record::OrderBook;
-use crate::spend_limit::{reserve, Hold, Reserved};
+use crate::spend_limit::{release, reserve, Hold, Reserved};
 use reeve_api::requests::wib_timestamp;
 use reeve_receipts::{
-    append_checked, canonical_json, sha256_hex, Body, DecisionBody, GuardError, Ledger, PiiScanner,
-    Store,
+    append_checked, canonical_json, sha256_hex, verify, Body, DecisionBody, GuardError, Ledger,
+    OperationBody, OperationEvent, PiiScanner, Store,
 };
 use reeve_verify::Lang;
 use serde_json::json;
@@ -44,6 +52,38 @@ pub const MAX_QUESTION: usize = 300;
 pub const MAX_ITEM: usize = 60;
 /// Most order or stock lines named in one answer.
 pub const MAX_LISTED: usize = 5;
+/// Model-worded answers per WIB day in the owner chat (BR-015).
+pub const DAILY_CAP_CHAT: u64 = 200;
+/// Model-worded answers per WIB day on the public page (BR-015).
+pub const DAILY_CAP_PUBLIC: u64 = 50;
+/// Receipt rail of the daily counter. One receipt is one counted model call.
+pub const DAY_RAIL: &str = "ask_day";
+
+/// Where the question comes from. Each scope has its own daily counter (BR-015).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AskScope {
+    /// The owner's own chat.
+    OwnerChat,
+    /// The public page, which has no sign-in.
+    PublicPage,
+}
+
+impl AskScope {
+    /// Model-worded answers allowed per WIB day.
+    pub fn daily_cap(self) -> u64 {
+        match self {
+            AskScope::OwnerChat => DAILY_CAP_CHAT,
+            AskScope::PublicPage => DAILY_CAP_PUBLIC,
+        }
+    }
+
+    fn code(self) -> &'static str {
+        match self {
+            AskScope::OwnerChat => "chat",
+            AskScope::PublicPage => "public",
+        }
+    }
+}
 
 fn pick(lang: Lang, en: &str, id: &str) -> String {
     match lang {
@@ -332,6 +372,50 @@ pub enum Cost {
     Reserved(Reserved),
     /// The cap or a check held the model call. The fixed answer is given instead.
     Held(Hold),
+    /// The daily limit held the model call before any room was reserved. The fixed answer is given.
+    DayLimit(DayHold),
+}
+
+/// Why the daily limit held a model call.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DayHoldReason {
+    /// Today's calls in this scope are already at the cap.
+    Reached,
+    /// Today's count could not be read or saved, so no call is made.
+    Unreadable,
+}
+
+/// A model call held by the daily limit. Nothing was reserved and no call was made.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DayHold {
+    pub scope: AskScope,
+    pub reason: DayHoldReason,
+    /// The cap of this scope for one day.
+    pub cap: u64,
+}
+
+impl DayHold {
+    /// What the owner reads. The answer and its records are still shown as they are.
+    pub fn owner_message(&self, lang: Lang) -> String {
+        let cap = self.cap;
+        match (self.reason, self.scope) {
+            (DayHoldReason::Reached, AskScope::OwnerChat) => pick(
+                lang,
+                &format!("Today's {cap} reworded answers are used up. This answer and its records are shown as they are. Rewording starts again tomorrow."),
+                &format!("{cap} jawaban dengan susunan kata baru untuk hari ini sudah habis. Jawaban ini dan datanya ditampilkan apa adanya. Susunan kata baru mulai lagi besok."),
+            ),
+            (DayHoldReason::Reached, AskScope::PublicPage) => pick(
+                lang,
+                &format!("The public page has used its {cap} reworded answers for today. This answer and its records are shown as they are. Rewording starts again tomorrow."),
+                &format!("Halaman publik sudah memakai {cap} jawaban dengan susunan kata baru hari ini. Jawaban ini dan datanya ditampilkan apa adanya. Susunan kata baru mulai lagi besok."),
+            ),
+            (DayHoldReason::Unreadable, _) => pick(
+                lang,
+                "Reeve cannot check today's count, so it did not reword this answer. The answer and its records are shown as they are.",
+                "Reeve tidak bisa memeriksa hitungan hari ini, jadi jawaban ini tidak disusun ulang. Jawaban dan datanya ditampilkan apa adanya.",
+            ),
+        }
+    }
 }
 
 /// One question.
@@ -348,6 +432,8 @@ pub struct Request<'a> {
 pub struct Asker<'a> {
     pub owner: &'a str,
     pub lang: Lang,
+    /// Where the question comes from. It picks the daily counter.
+    pub scope: AskScope,
 }
 
 /// The answer.
@@ -643,6 +729,91 @@ fn note<S: Store>(
         .map_err(AskError::Receipt)
 }
 
+/// The WIB day (`YYYY-MM-DD`) that contains `now`.
+fn day_of(now: u64) -> Option<String> {
+    let at = wib_timestamp(i64::try_from(now).ok()?);
+    Some(at.get(..10)?.to_string())
+}
+
+fn day_ref(scope: AskScope, day: &str) -> String {
+    format!("{DAY_RAIL}:{}:{day}", scope.code())
+}
+
+/// Counted model calls of this scope on the WIB day that contains `now`. `None` when the clock is
+/// missing or the ledger cannot be read or verified: the caller must then make no model call.
+pub fn calls_today<S: Store>(ledger: &Ledger<S>, now: Option<u64>, scope: AskScope) -> Option<u64> {
+    let want = day_ref(scope, &day_of(now?)?);
+    let entries = ledger.store().entries().ok()?;
+    verify(&entries).ok()?;
+    let count = entries
+        .iter()
+        .filter(|e| {
+            let f = e.fields();
+            let text = |k: &str| f.get(k).and_then(|v| v.as_str());
+            text("kind") == Some("operation")
+                && text("rail") == Some(DAY_RAIL)
+                && text("ref") == Some(want.as_str())
+        })
+        .count();
+    u64::try_from(count).ok()
+}
+
+/// Write the receipt that counts one model call. `false` when it could not be saved.
+fn count_call<S: Store>(
+    ledger: &mut Ledger<S>,
+    scanner: &PiiScanner,
+    now: u64,
+    id: &str,
+    scope: AskScope,
+) -> bool {
+    let Some(day) = day_of(now) else {
+        return false;
+    };
+    let body = Body::Operation(OperationBody {
+        at: wib_timestamp(now as i64),
+        operation_id: format!("{DAY_RAIL}:{id}"),
+        rail: DAY_RAIL.into(),
+        event: OperationEvent::SendStarted,
+        tenant: None,
+        amount: Some(1),
+        r#ref: Some(day_ref(scope, &day)),
+        channel: None,
+        receipt_hash: sha256_hex(DAY_RAIL.as_bytes()),
+        recipe_version_hash: None,
+    });
+    append_checked(ledger, scanner, &body).is_ok()
+}
+
+/// The cost of a model-worded answer: the daily limit first (it needs no write), then the monthly
+/// reserve (BR-023). The day is counted only after the room is reserved, so a call held by the monthly
+/// cap uses no slot. If the count cannot be saved, the room is released and no call is made.
+fn model_cost<S: Store>(
+    ledger: &mut Ledger<S>,
+    scanner: &PiiScanner,
+    now: Option<u64>,
+    scope: AskScope,
+    id: &str,
+    estimate: Option<u64>,
+) -> Cost {
+    let cap = scope.daily_cap();
+    let day_hold = |reason| Cost::DayLimit(DayHold { scope, reason, cap });
+    match calls_today(ledger, now, scope) {
+        None => return day_hold(DayHoldReason::Unreadable),
+        Some(n) if n >= cap => return day_hold(DayHoldReason::Reached),
+        Some(_) => {}
+    }
+    match reserve(ledger, scanner, now, id, estimate) {
+        Err(h) => Cost::Held(h),
+        Ok(r) => match now.is_some_and(|n| count_call(ledger, scanner, n, id, scope)) {
+            true => Cost::Reserved(r),
+            false => {
+                let _ = release(ledger, scanner, now, id);
+                day_hold(DayHoldReason::Unreadable)
+            }
+        },
+    }
+}
+
 /// Answer one question from the owner's records.
 ///
 /// The answer never changes a record. A receipt is written first; if it cannot be written, nothing
@@ -685,10 +856,7 @@ pub fn ask<S: Store>(
 
     let cost = match (&req.wording, outcome) {
         (Wording::Model { estimate }, Outcome::Answered) => {
-            match reserve(ledger, scanner, now, req.id, *estimate) {
-                Ok(r) => Cost::Reserved(r),
-                Err(h) => Cost::Held(h),
-            }
+            model_cost(ledger, scanner, now, who.scope, req.id, *estimate)
         }
         _ => Cost::Free,
     };
