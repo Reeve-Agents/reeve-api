@@ -735,3 +735,135 @@ fn grant_after_pending_withdrawal_is_allowed_when_newer() {
         Ok(())
     );
 }
+
+/// Records `Given` at 10, then a withdrawal that could not be stored normally.
+fn book_with_withdrawal(
+    withdrawal: ConsentRecord,
+    now: Option<u64>,
+    held_as: Hold,
+) -> (ConsentBook, Ledger<MemoryStore>) {
+    let mut book = ConsentBook::default();
+    let mut ledger = Ledger::open(MemoryStore::default()).unwrap();
+    let given = record(Consent::Given, 10, None);
+    book.record("case-a", given, Some(10), &mut ledger, &scanner())
+        .unwrap();
+    assert_eq!(
+        book.record("case-a", withdrawal, now, &mut ledger, &scanner()),
+        Err(held_as)
+    );
+    (book, ledger)
+}
+fn grant(
+    book: &mut ConsentBook,
+    ledger: &mut Ledger<MemoryStore>,
+    at: u64,
+    now: u64,
+) -> Result<(), Hold> {
+    let given = record(Consent::Given, at, None);
+    book.record("case-a", given, Some(now), ledger, &scanner())
+}
+
+#[test]
+fn an_older_yes_never_beats_a_no_received_without_a_clock() {
+    // The withdrawal may carry its own time, or none at all.
+    for own_time in [12, 0] {
+        let no = record(Consent::Withdrawn, own_time, None);
+        let (mut book, mut ledger) = book_with_withdrawal(no, None, Hold::Clock);
+        assert_eq!(
+            grant(&mut book, &mut ledger, 11, 20),
+            Err(Hold::OlderRecord),
+            "own time {own_time}"
+        );
+        assert_eq!(
+            book.promotion_allowed("case-a", Some(21), &mut ledger, &scanner()),
+            Err(Hold::Withdrawn)
+        );
+        // A yes given after the clock came back still counts.
+        grant(&mut book, &mut ledger, 21, 21).unwrap();
+        assert_eq!(
+            book.promotion_allowed("case-a", Some(21), &mut ledger, &scanner()),
+            Ok(())
+        );
+    }
+}
+
+#[test]
+fn an_older_yes_never_beats_a_no_with_incomplete_details() {
+    let mut no_source = record(Consent::Withdrawn, 12, None);
+    no_source.source.clear();
+    let no_time = record(Consent::Withdrawn, 0, None);
+    let slightly_ahead = record(Consent::Withdrawn, 14, None);
+    for no in [no_source, no_time, slightly_ahead] {
+        let (mut book, mut ledger) =
+            book_with_withdrawal(no.clone(), Some(13), Hold::InvalidRecord);
+        assert_eq!(
+            grant(&mut book, &mut ledger, 11, 15),
+            Err(Hold::OlderRecord),
+            "{no:?}"
+        );
+        assert_eq!(
+            book.promotion_allowed("case-a", Some(15), &mut ledger, &scanner()),
+            Err(Hold::Withdrawn)
+        );
+        grant(&mut book, &mut ledger, 15, 15).unwrap();
+    }
+}
+
+#[test]
+fn a_second_no_without_a_clock_is_not_dated_by_the_first() {
+    let mut no_source = record(Consent::Withdrawn, 12, None);
+    no_source.source.clear();
+    let (mut book, mut ledger) = book_with_withdrawal(no_source, Some(12), Hold::InvalidRecord);
+    let again = record(Consent::Withdrawn, 0, None);
+    assert_eq!(
+        book.record("case-a", again, None, &mut ledger, &scanner()),
+        Err(Hold::Clock)
+    );
+    assert_eq!(
+        grant(&mut book, &mut ledger, 13, 20),
+        Err(Hold::OlderRecord)
+    );
+}
+
+#[test]
+fn completing_a_held_no_is_stored_and_keeps_the_older_yes_out() {
+    let no = record(Consent::Withdrawn, 0, None);
+    let (mut book, mut ledger) = book_with_withdrawal(no, None, Hold::Clock);
+    let complete = record(Consent::Withdrawn, 12, None);
+    book.record("case-a", complete, Some(20), &mut ledger, &scanner())
+        .unwrap();
+    assert_eq!(
+        grant(&mut book, &mut ledger, 13, 21),
+        Err(Hold::OlderRecord)
+    );
+    assert_eq!(
+        book.promotion_allowed("case-a", Some(21), &mut ledger, &scanner()),
+        Err(Hold::Withdrawn)
+    );
+}
+
+#[test]
+fn two_open_questions_from_one_contact_keep_their_own_replies() {
+    let sc = scanner();
+    let mut book = ConsentBook::default();
+    let mut ledger = Ledger::open(MemoryStore::default()).unwrap();
+    let asked = [
+        ("question-a", "Is the shop open?", "The shop is open."),
+        ("question-b", "Is there parking?", "There is parking."),
+    ];
+    for (id, question, reply) in asked {
+        book.open_question("case-a", id, question, reply, Some(10), &mut ledger, &sc)
+            .unwrap();
+    }
+    let mut check = |id, reply| {
+        let yes = Check(Some(true));
+        book.service_reply_allowed("case-a", id, reply, &yes, Some(11), &mut ledger, &sc)
+    };
+    for (id, _, reply) in asked {
+        assert_eq!(check(id, reply), Ok(()), "{id}");
+    }
+    assert_eq!(
+        check("question-a", "There is parking."),
+        Err(Hold::ChangedReply)
+    );
+}
