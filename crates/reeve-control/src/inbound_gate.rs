@@ -9,12 +9,16 @@
 //! What the gate does, in this order:
 //!
 //! 1. **Known source only.** An event from a name that was never registered is held, never acted on.
-//! 2. **Signed by that source.** The event carries an HMAC-SHA-256 over its source, id, kind, time
-//!    and body. A wrong or missing signature (a forged sender) is held. The check is constant time
+//! 2. **Signed by that source.** The event carries an HMAC-SHA-256 over its source, id, kind, time,
+//!    sender and body. A wrong or missing signature (a forged sender) is held. The check is constant time
 //!    and runs before anything is remembered, so a forged event can never use up a real event's id.
 //! 3. **Fresh.** The signed time must be within [`MAX_AGE_SECS`] of now (and not from the future
 //!    beyond a small skew), so an old capture cannot be replayed after its id was forgotten.
-//! 4. **An allowed kind** for this source, with a plain id and a body below [`MAX_BODY`].
+//! 4. **A sender, an allowed kind** for this source, with a plain id and a body below [`MAX_BODY`].
+//!    The sender is the source's own name for the person behind the event (a hashed alias, never a
+//!    phone number or an address). The source sets it, the signature covers it and the message
+//!    text can never change it. An event without one is held for a person: two customers on one
+//!    channel are never merged into one.
 //! 5. **Once only.** The same `(source, id)` is counted once. A repeat is dropped quietly and
 //!    counted; it does not use the source's rate budget.
 //! 6. **Bounded rate.** Each source may hand on only [`RateLimit::max_events`] events per
@@ -94,6 +98,9 @@ pub struct InboundEvent {
     pub source: String,
     pub event_id: String,
     pub kind: String,
+    /// The source's alias for the person behind the event. Signed, so the text cannot change it.
+    /// Empty means the source did not say, and the event is held ([`HoldReason::NoSender`]).
+    pub sender: String,
     /// Unix seconds, as the sender signed it.
     pub at: u64,
     pub body: String,
@@ -109,6 +116,8 @@ pub enum HoldReason {
     Stale,
     KindNotAllowed,
     Malformed,
+    /// The source did not say who the event is from.
+    NoSender,
 }
 
 impl HoldReason {
@@ -119,6 +128,7 @@ impl HoldReason {
             HoldReason::Stale => "held_stale",
             HoldReason::KindNotAllowed => "held_kind_not_allowed",
             HoldReason::Malformed => "held_malformed",
+            HoldReason::NoSender => "held_no_sender",
         }
     }
 }
@@ -129,6 +139,7 @@ pub struct Accepted {
     source: String,
     event_id: String,
     kind: String,
+    sender: String,
     at: u64,
     quoted: String,
     flags: Vec<Pattern>,
@@ -143,6 +154,10 @@ impl Accepted {
     }
     pub fn kind(&self) -> &str {
         &self.kind
+    }
+    /// The source's alias for the person behind the event. Never empty.
+    pub fn sender(&self) -> &str {
+        &self.sender
     }
     pub fn at(&self) -> u64 {
         self.at
@@ -275,11 +290,12 @@ pub fn hmac_sha256_hex(key: &[u8], message: &[u8]) -> String {
 
 fn signed_text(e: &InboundEvent) -> String {
     format!(
-        "{}\n{}\n{}\n{}\n{}",
+        "{}\n{}\n{}\n{}\n{}\n{}",
         e.source,
         e.event_id,
         e.kind,
         e.at,
+        e.sender,
         sha256_hex(e.body.as_bytes())
     )
 }
@@ -370,7 +386,10 @@ impl InboundGate {
         if e.at.saturating_add(MAX_AGE_SECS) < now || e.at > now.saturating_add(MAX_SKEW_SECS) {
             return Some(HoldReason::Stale);
         }
-        if !plain_id(&e.event_id) || e.body.chars().count() > MAX_BODY {
+        if e.sender.trim().is_empty() {
+            return Some(HoldReason::NoSender);
+        }
+        if !plain_id(&e.event_id) || !plain_id(&e.sender) || e.body.chars().count() > MAX_BODY {
             return Some(HoldReason::Malformed);
         }
         if !src.kinds.contains(&e.kind) {
@@ -424,6 +443,7 @@ impl InboundGate {
             source: e.source.clone(),
             event_id: e.event_id.clone(),
             kind: e.kind.clone(),
+            sender: e.sender.clone(),
             at: e.at,
             quoted: tagged.quoted().to_string(),
             flags,
@@ -527,6 +547,7 @@ impl InboundGate {
                     source: a.source.clone(),
                     event_id: a.event_id.clone(),
                     kind: a.kind.clone(),
+                    sender: a.sender.clone(),
                     at: a.at,
                     body,
                     // Checked when it was queued; the queue never reads it again.

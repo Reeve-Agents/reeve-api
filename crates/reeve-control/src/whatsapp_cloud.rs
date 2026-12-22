@@ -324,6 +324,8 @@ impl<'v, V: SecretVault, T: HttpTransport> WhatsAppCloudConnector<'v, V, T> {
                     KIND_MESSAGE
                 }
                 .to_string(),
+                // The same person, whichever alias they are on file under; never the number.
+                sender: format!("wa-{}", &sha256_hex(from_digits.as_bytes())[..16]),
                 at: t.timestamp,
                 body: t.text,
                 signature: String::new(),
