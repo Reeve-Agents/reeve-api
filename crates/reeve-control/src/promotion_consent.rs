@@ -11,7 +11,7 @@ use reeve_receipts::{
 };
 use reeve_verify::Lang;
 use serde_json::json;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ConsentRecord {
@@ -102,7 +102,8 @@ pub trait ServiceCheck {
 pub struct ConsentBook {
     records: BTreeMap<String, ConsentRecord>,
     questions: BTreeMap<String, Question>,
-    pending_withdrawals: BTreeSet<String>,
+    // None means the withdrawal time was not trustworthy.
+    pending_withdrawals: BTreeMap<String, Option<u64>>,
 }
 fn timestamp(now: Option<u64>) -> Option<i64> {
     now.and_then(|n| i64::try_from(n).ok())
@@ -161,13 +162,33 @@ impl ConsentBook {
             record.recorded_at < r.recorded_at
                 || (record.recorded_at == r.recorded_at
                     && !(record.state == Consent::Withdrawn && r.state != Consent::Withdrawn))
-        }) {
+        }) || self
+            .pending_withdrawals
+            .get(contact)
+            .copied()
+            .flatten()
+            .is_some_and(|pending| match record.state {
+                Consent::Given => record.recorded_at <= pending,
+                Consent::Withdrawn => record.recorded_at < pending,
+                Consent::Unknown => false,
+            })
+        {
             Some(Hold::OlderRecord)
         } else {
             None
         };
         if is_withdrawal && issue != Some(Hold::OlderRecord) {
-            self.pending_withdrawals.insert(contact.into());
+            let pending_time = if issue.is_none() {
+                Some(record.recorded_at)
+            } else {
+                None
+            };
+            self.pending_withdrawals
+                .entry(contact.into())
+                .and_modify(|previous| {
+                    *previous = (*previous).max(pending_time);
+                })
+                .or_insert(pending_time);
         }
         let code = issue.map_or("consent_recorded", Hold::code);
         receipt(
@@ -203,7 +224,7 @@ impl ConsentBook {
     ) -> Result<(), Hold> {
         let issue = match (timestamp(now), self.records.get(contact)) {
             (None, _) => Some(Hold::Clock),
-            (_, _) if self.pending_withdrawals.contains(contact) => Some(Hold::Withdrawn),
+            (_, _) if self.pending_withdrawals.contains_key(contact) => Some(Hold::Withdrawn),
             (_, None) => Some(Hold::Unknown),
             (Some(n), Some(r)) if (n as u64) < r.recorded_at => Some(Hold::Clock),
             (_, Some(r)) if r.state == Consent::Unknown => Some(Hold::Unknown),

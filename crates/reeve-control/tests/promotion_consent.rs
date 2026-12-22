@@ -498,3 +498,200 @@ fn same_time_withdrawal_wins_in_either_order_and_older_withdrawal_is_refused() {
         Ok(())
     );
 }
+
+#[test]
+fn pending_withdrawal_rejects_older_or_equal_grants_and_allows_a_retry() {
+    let sc = scanner();
+    let mut ledger = Ledger::open(MemoryStore::default()).unwrap();
+    let mut book = ConsentBook::default();
+    book.record(
+        "case-a",
+        record(Consent::Given, 10, None),
+        Some(10),
+        &mut ledger,
+        &sc,
+    )
+    .unwrap();
+    ledger.store_mut().fail_writes = true;
+    assert_eq!(
+        book.record(
+            "case-a",
+            record(Consent::Withdrawn, 12, None),
+            Some(12),
+            &mut ledger,
+            &sc
+        ),
+        Err(Hold::Receipt)
+    );
+    ledger.store_mut().fail_writes = false;
+    ledger.resume().unwrap();
+    for at in [11, 12] {
+        assert_eq!(
+            book.record(
+                "case-a",
+                record(Consent::Given, at, None),
+                Some(13),
+                &mut ledger,
+                &sc
+            ),
+            Err(Hold::OlderRecord)
+        );
+        assert_eq!(
+            book.promotion_allowed("case-a", Some(13), &mut ledger, &sc),
+            Err(Hold::Withdrawn)
+        );
+    }
+    book.record(
+        "case-a",
+        record(Consent::Withdrawn, 12, None),
+        Some(13),
+        &mut ledger,
+        &sc,
+    )
+    .unwrap();
+    assert_eq!(
+        book.promotion_allowed("case-a", Some(13), &mut ledger, &sc),
+        Err(Hold::Withdrawn)
+    );
+    book.record(
+        "case-a",
+        record(Consent::Given, 13, None),
+        Some(13),
+        &mut ledger,
+        &sc,
+    )
+    .unwrap();
+    assert_eq!(
+        book.promotion_allowed("case-a", Some(13), &mut ledger, &sc),
+        Ok(())
+    );
+}
+
+#[test]
+fn later_grant_must_beat_the_latest_pending_withdrawal() {
+    let sc = scanner();
+    let mut book = ConsentBook::default();
+    let mut ledger = Ledger::open(MemoryStore::default()).unwrap();
+    book.record(
+        "case-a",
+        record(Consent::Given, 10, None),
+        Some(10),
+        &mut ledger,
+        &sc,
+    )
+    .unwrap();
+    ledger.store_mut().fail_writes = true;
+    assert_eq!(
+        book.record(
+            "case-a",
+            record(Consent::Withdrawn, 12, None),
+            Some(12),
+            &mut ledger,
+            &sc
+        ),
+        Err(Hold::Receipt)
+    );
+    ledger.store_mut().fail_writes = false;
+    ledger.resume().unwrap();
+    ledger.store_mut().fail_writes = true;
+    assert_eq!(
+        book.record(
+            "case-a",
+            record(Consent::Withdrawn, 14, None),
+            Some(14),
+            &mut ledger,
+            &sc
+        ),
+        Err(Hold::Receipt)
+    );
+    ledger.store_mut().fail_writes = false;
+    ledger.resume().unwrap();
+    assert_eq!(
+        book.record(
+            "case-a",
+            record(Consent::Given, 13, None),
+            Some(15),
+            &mut ledger,
+            &sc
+        ),
+        Err(Hold::OlderRecord)
+    );
+    assert_eq!(
+        book.record(
+            "case-a",
+            record(Consent::Given, 14, None),
+            Some(15),
+            &mut ledger,
+            &sc
+        ),
+        Err(Hold::OlderRecord)
+    );
+    assert_eq!(
+        book.promotion_allowed("case-a", Some(15), &mut ledger, &sc),
+        Err(Hold::Withdrawn)
+    );
+    book.record(
+        "case-a",
+        record(Consent::Given, 15, None),
+        Some(15),
+        &mut ledger,
+        &sc,
+    )
+    .unwrap();
+    assert_eq!(
+        book.promotion_allowed("case-a", Some(15), &mut ledger, &sc),
+        Ok(())
+    );
+}
+
+#[test]
+fn unknown_time_does_not_erase_a_later_known_pending_withdrawal() {
+    let sc = scanner();
+    let mut book = ConsentBook::default();
+    let mut ledger = Ledger::open(MemoryStore::default()).unwrap();
+    book.record(
+        "case-a",
+        record(Consent::Given, 10, None),
+        Some(10),
+        &mut ledger,
+        &sc,
+    )
+    .unwrap();
+    assert_eq!(
+        book.record(
+            "case-a",
+            record(Consent::Withdrawn, 0, None),
+            None,
+            &mut ledger,
+            &sc
+        ),
+        Err(Hold::Clock)
+    );
+    ledger.store_mut().fail_writes = true;
+    assert_eq!(
+        book.record(
+            "case-a",
+            record(Consent::Withdrawn, 14, None),
+            Some(14),
+            &mut ledger,
+            &sc
+        ),
+        Err(Hold::Receipt)
+    );
+    ledger.store_mut().fail_writes = false;
+    ledger.resume().unwrap();
+    assert_eq!(
+        book.record(
+            "case-a",
+            record(Consent::Given, 13, None),
+            Some(15),
+            &mut ledger,
+            &sc
+        ),
+        Err(Hold::OlderRecord)
+    );
+    assert_eq!(
+        book.promotion_allowed("case-a", Some(15), &mut ledger, &sc),
+        Err(Hold::Withdrawn)
+    );
+}

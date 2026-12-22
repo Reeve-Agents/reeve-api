@@ -1,0 +1,405 @@
+//! T-DP-942: stock reservation rules (BP-3.1.2.1, BP-3.1.2.3, BP-3.2.1.1; F-DP-05, SEQ-DP-05,
+//! BR-020, KEP-21).
+//!
+//! Plain code, whole units. The book starts empty (KEP-17): an item with no count is refused, never
+//! guessed. An order reserves all of its items once or nothing at all. A cancel puts the stock back
+//! once. A sale or delivery changes the count once per event id. Short stock holds the order and
+//! asks the owner "wait, split or refund?". Nothing here moves money: a refund stays on the ask
+//! list (KEP-21). Every change writes its receipt first. No sends.
+
+use crate::memory_facts::{ReceiptBook, ReceiptError};
+use crate::p2_defs::Choice;
+use crate::role::Role;
+use reeve_receipts::Store;
+use reeve_verify::Lang;
+use serde_json::json;
+use std::collections::{BTreeMap, BTreeSet};
+
+pub const WORKSPACE: &str = "stock";
+
+/// One item and how many. Item keys are the business's own item codes.
+pub type Lines = BTreeMap<String, u32>;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OrderState {
+    /// Waiting for stock. Nothing is set aside.
+    Held,
+    Reserved,
+    /// The goods left. A return is its own flow.
+    Shipped,
+    Cancelled,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct StockOrder {
+    lines: Lines,
+    state: OrderState,
+}
+
+/// One item an order cannot get yet.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Missing {
+    pub item: String,
+    pub wanted: u32,
+    pub available: u32,
+}
+
+/// An order held for stock, with the one question for the owner.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ShortStock {
+    pub order_id: String,
+    pub missing: Vec<Missing>,
+}
+
+impl ShortStock {
+    pub fn question(&self, lang: Lang) -> String {
+        let id = &self.order_id;
+        match lang {
+            Lang::English => {
+                format!("Not enough stock for order {id}. Wait, split or refund?")
+            }
+            Lang::Indonesian => {
+                format!("Stok tidak cukup untuk pesanan {id}. Tunggu, bagi, atau kembalikan uang?")
+            }
+        }
+    }
+
+    /// Three answers, one recommended. Waiting moves no money.
+    pub fn choices(&self, lang: Lang) -> [Choice; 3] {
+        let labels = match lang {
+            Lang::English => ["Wait", "Split", "Refund"],
+            Lang::Indonesian => ["Tunggu", "Bagi", "Kembalikan uang"],
+        };
+        let mut recommended = true;
+        labels.map(|label| Choice {
+            label: label.to_string(),
+            recommended: std::mem::take(&mut recommended),
+        })
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Reservation {
+    Reserved,
+    /// This order already holds its stock. Nothing changed.
+    AlreadyReserved,
+    Short(ShortStock),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Cancellation {
+    /// The reserved stock is available again.
+    Returned,
+    /// The order held nothing, so there was nothing to put back.
+    NothingHeld,
+    AlreadyCancelled,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Counted {
+    Changed,
+    /// This event was counted before. Nothing changed.
+    AlreadyCounted,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StockRefusal {
+    NotAllowed,
+    /// No items, or a quantity of zero.
+    BadOrder,
+    /// No count was ever entered for this item.
+    UnknownItem(String),
+    UnknownOrder,
+    /// The same order id came back with different items.
+    OrderChanged,
+    /// The order is cancelled or shipped.
+    OrderClosed,
+    /// The order holds no stock, so it cannot ship.
+    NotReserved,
+    /// The count and what happened disagree.
+    CheckShelf(String),
+    NoReceipt(ReceiptError),
+}
+
+impl From<ReceiptError> for StockRefusal {
+    fn from(e: ReceiptError) -> Self {
+        StockRefusal::NoReceipt(e)
+    }
+}
+
+impl StockRefusal {
+    pub fn owner_message(&self, lang: Lang) -> String {
+        let en = matches!(lang, Lang::English);
+        let (a, b) = match self {
+            StockRefusal::NotAllowed => (
+                "Only the owner or a manager can change the stock count.",
+                "Hanya pemilik atau manajer yang bisa mengubah jumlah stok.",
+            ),
+            StockRefusal::BadOrder => (
+                "The order has no items to count.",
+                "Pesanan tidak punya barang untuk dihitung.",
+            ),
+            StockRefusal::UnknownItem(_) => (
+                "There is no stock count for one item yet. Enter it first.",
+                "Satu barang belum punya jumlah stok. Isi dulu.",
+            ),
+            StockRefusal::UnknownOrder => ("I cannot find that order.", "Pesanan itu tidak ada."),
+            StockRefusal::OrderChanged => (
+                "That order changed after its stock was set aside. Check it first.",
+                "Pesanan berubah setelah stoknya disisihkan. Periksa dulu.",
+            ),
+            StockRefusal::OrderClosed => (
+                "That order is already closed.",
+                "Pesanan itu sudah ditutup.",
+            ),
+            StockRefusal::NotReserved => (
+                "That order has no stock set aside yet.",
+                "Pesanan itu belum punya stok yang disisihkan.",
+            ),
+            StockRefusal::CheckShelf(_) => (
+                "The count does not match. Please check the shelf.",
+                "Jumlahnya tidak cocok. Tolong periksa rak.",
+            ),
+            StockRefusal::NoReceipt(_) => (
+                "Reeve could not record this, so the stock was not changed.",
+                "Reeve tidak bisa mencatatnya, jadi stok tidak diubah.",
+            ),
+        };
+        if en { a } else { b }.to_string()
+    }
+}
+
+/// Counts, orders and the events already counted.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct StockBook {
+    on_hand: BTreeMap<String, u32>,
+    orders: BTreeMap<String, StockOrder>,
+    events: BTreeSet<String>,
+}
+
+impl StockBook {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Physical count, or `None` when nobody entered one.
+    pub fn on_hand(&self, item: &str) -> Option<u32> {
+        self.on_hand.get(item).copied()
+    }
+
+    /// Count minus what reserved orders hold.
+    pub fn available(&self, item: &str) -> Option<u32> {
+        let held: u64 = self
+            .orders
+            .values()
+            .filter(|o| o.state == OrderState::Reserved)
+            .filter_map(|o| o.lines.get(item))
+            .map(|q| u64::from(*q))
+            .sum();
+        self.on_hand(item)
+            .map(|n| u64::from(n).saturating_sub(held) as u32)
+    }
+
+    pub fn state(&self, order_id: &str) -> Option<OrderState> {
+        self.orders.get(order_id).map(|o| o.state)
+    }
+
+    /// The owner's own count of an item.
+    pub fn set_count<S: Store>(
+        &mut self,
+        book: &mut ReceiptBook<'_, S>,
+        by: Role,
+        item: &str,
+        count: u32,
+    ) -> Result<(), StockRefusal> {
+        if !by.may_decide() {
+            return Err(StockRefusal::NotAllowed);
+        }
+        book.write(
+            WORKSPACE,
+            "stock_counted",
+            &json!({"item": item, "count": count}),
+        )?;
+        self.on_hand.insert(item.to_string(), count);
+        Ok(())
+    }
+
+    /// Sets aside every item of an order, or none of them. A held order can be tried again after a
+    /// delivery.
+    pub fn reserve<S: Store>(
+        &mut self,
+        book: &mut ReceiptBook<'_, S>,
+        order_id: &str,
+        lines: &[(&str, u32)],
+    ) -> Result<Reservation, StockRefusal> {
+        let mut wanted = Lines::new();
+        for (item, quantity) in lines {
+            let total = wanted.entry((*item).to_string()).or_insert(0);
+            *total = total.checked_add(*quantity).ok_or(StockRefusal::BadOrder)?;
+            if *quantity == 0 {
+                return Err(StockRefusal::BadOrder);
+            }
+        }
+        if wanted.is_empty() || order_id.trim().is_empty() {
+            return Err(StockRefusal::BadOrder);
+        }
+        match self.orders.get(order_id) {
+            Some(o) if matches!(o.state, OrderState::Shipped | OrderState::Cancelled) => {
+                return Err(StockRefusal::OrderClosed);
+            }
+            Some(o) if o.lines != wanted => return Err(StockRefusal::OrderChanged),
+            Some(o) if o.state == OrderState::Reserved => return Ok(Reservation::AlreadyReserved),
+            _ => {}
+        }
+        let mut missing = Vec::new();
+        for (item, quantity) in &wanted {
+            let available = self
+                .available(item)
+                .ok_or_else(|| StockRefusal::UnknownItem(item.clone()))?;
+            if *quantity > available {
+                missing.push(Missing {
+                    item: item.clone(),
+                    wanted: *quantity,
+                    available,
+                });
+            }
+        }
+        let (state, code) = if missing.is_empty() {
+            (OrderState::Reserved, "stock_reserved")
+        } else {
+            (OrderState::Held, "stock_short_held")
+        };
+        book.write(
+            WORKSPACE,
+            code,
+            &json!({"order": order_id, "lines": wanted}),
+        )?;
+        self.orders.insert(
+            order_id.to_string(),
+            StockOrder {
+                lines: wanted,
+                state,
+            },
+        );
+        Ok(if missing.is_empty() {
+            Reservation::Reserved
+        } else {
+            Reservation::Short(ShortStock {
+                order_id: order_id.to_string(),
+                missing,
+            })
+        })
+    }
+
+    /// Cancels an order. Its reserved stock becomes available once.
+    pub fn cancel<S: Store>(
+        &mut self,
+        book: &mut ReceiptBook<'_, S>,
+        order_id: &str,
+    ) -> Result<Cancellation, StockRefusal> {
+        let outcome = match self.state(order_id) {
+            None => return Err(StockRefusal::UnknownOrder),
+            Some(OrderState::Shipped) => return Err(StockRefusal::OrderClosed),
+            Some(OrderState::Cancelled) => return Ok(Cancellation::AlreadyCancelled),
+            Some(OrderState::Held) => Cancellation::NothingHeld,
+            Some(OrderState::Reserved) => Cancellation::Returned,
+        };
+        book.write(WORKSPACE, "stock_cancelled", &json!({"order": order_id}))?;
+        if let Some(order) = self.orders.get_mut(order_id) {
+            order.state = OrderState::Cancelled;
+        }
+        Ok(outcome)
+    }
+
+    /// Goods arrived.
+    pub fn delivered<S: Store>(
+        &mut self,
+        book: &mut ReceiptBook<'_, S>,
+        event_id: &str,
+        item: &str,
+        quantity: u32,
+    ) -> Result<Counted, StockRefusal> {
+        if self.events.contains(event_id) {
+            return Ok(Counted::AlreadyCounted);
+        }
+        let now = self
+            .on_hand(item)
+            .ok_or_else(|| StockRefusal::UnknownItem(item.to_string()))?;
+        let total = now
+            .checked_add(quantity)
+            .ok_or_else(|| StockRefusal::CheckShelf(item.to_string()))?;
+        book.write(
+            WORKSPACE,
+            "stock_delivered",
+            &json!({"event": event_id, "item": item, "quantity": quantity}),
+        )?;
+        self.on_hand.insert(item.to_string(), total);
+        self.events.insert(event_id.to_string());
+        Ok(Counted::Changed)
+    }
+
+    /// A sale with no order, over the counter. It may not eat stock reserved for an order.
+    pub fn sold<S: Store>(
+        &mut self,
+        book: &mut ReceiptBook<'_, S>,
+        event_id: &str,
+        item: &str,
+        quantity: u32,
+    ) -> Result<Counted, StockRefusal> {
+        if self.events.contains(event_id) {
+            return Ok(Counted::AlreadyCounted);
+        }
+        let (Some(on_hand), Some(available)) = (self.on_hand(item), self.available(item)) else {
+            return Err(StockRefusal::UnknownItem(item.to_string()));
+        };
+        if quantity > available {
+            return Err(StockRefusal::CheckShelf(item.to_string()));
+        }
+        book.write(
+            WORKSPACE,
+            "stock_sold",
+            &json!({"event": event_id, "item": item, "quantity": quantity}),
+        )?;
+        self.on_hand.insert(item.to_string(), on_hand - quantity);
+        self.events.insert(event_id.to_string());
+        Ok(Counted::Changed)
+    }
+
+    /// A reserved order leaves the shop.
+    pub fn shipped<S: Store>(
+        &mut self,
+        book: &mut ReceiptBook<'_, S>,
+        event_id: &str,
+        order_id: &str,
+    ) -> Result<Counted, StockRefusal> {
+        if self.events.contains(event_id) {
+            return Ok(Counted::AlreadyCounted);
+        }
+        let order = self
+            .orders
+            .get(order_id)
+            .ok_or(StockRefusal::UnknownOrder)?;
+        if order.state != OrderState::Reserved {
+            return Err(StockRefusal::NotReserved);
+        }
+        let mut counts = Vec::new();
+        for (item, quantity) in &order.lines {
+            let left = self
+                .on_hand(item)
+                .and_then(|n| n.checked_sub(*quantity))
+                .ok_or_else(|| StockRefusal::CheckShelf(item.clone()))?;
+            counts.push((item.clone(), left));
+        }
+        book.write(
+            WORKSPACE,
+            "stock_shipped",
+            &json!({"event": event_id, "order": order_id}),
+        )?;
+        self.on_hand.extend(counts);
+        if let Some(order) = self.orders.get_mut(order_id) {
+            order.state = OrderState::Shipped;
+        }
+        self.events.insert(event_id.to_string());
+        Ok(Counted::Changed)
+    }
+}
