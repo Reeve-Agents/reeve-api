@@ -126,8 +126,17 @@ fn day() -> Day {
     Day::new(g)
 }
 
-fn event_from(source: &str, key: &[u8], id: &str, at: u64, kind: &str, body: &str) -> InboundEvent {
+fn event_by(
+    sender: &str,
+    source: &str,
+    key: &[u8],
+    id: &str,
+    at: u64,
+    kind: &str,
+    body: &str,
+) -> InboundEvent {
     let mut e = InboundEvent {
+        sender: sender.into(),
         source: source.into(),
         event_id: id.into(),
         kind: kind.into(),
@@ -137,6 +146,15 @@ fn event_from(source: &str, key: &[u8], id: &str, at: u64, kind: &str, body: &st
     };
     e.signature = sign(key, &e);
     e
+}
+
+fn event_from(source: &str, key: &[u8], id: &str, at: u64, kind: &str, body: &str) -> InboundEvent {
+    event_by("cust-1", source, key, id, at, kind, body)
+}
+
+/// A message from one named customer on the shop's one channel.
+fn message_by(sender: &str, id: &str, body: &str) -> InboundEvent {
+    event_by(sender, "shop-a", KEY, id, NOW - 5, "message", body)
 }
 
 fn message(id: &str, body: &str) -> InboundEvent {
@@ -453,4 +471,130 @@ fn an_approval_for_an_older_version_does_not_cover_the_replay() {
     assert!(r.dispatched.is_empty() && c.calls().is_empty());
     assert_eq!(d.outbox.get(&key).unwrap().status, ItemStatus::Staged);
     clean_chain(&l);
+}
+
+// --- two customers on one chat channel ---
+
+#[test]
+fn two_customers_on_one_channel_each_get_their_own_reply() {
+    let mut l = ledger_with_runs(MESSAGE_CLEAN_RUNS as usize);
+    let mut d = day();
+    let first = message_by("cust-1", "m-1", "Is there parking for a motorbike?");
+    let second = message_by("cust-2", "m-2", "Do you have parking for my motorbike?");
+    let Handled::Staged(k1) = handle(&mut d, &mut l, NOW, &first).unwrap() else {
+        panic!("the first customer's routine answer is staged");
+    };
+    let Handled::Staged(k2) = handle(&mut d, &mut l, NOW + 1, &second).unwrap() else {
+        panic!("the second customer's routine answer is staged too");
+    };
+    assert_ne!(k1, k2);
+    assert_eq!(d.outbox.items().len(), 2);
+    let mut c = MockConnector::new();
+    sweep(&mut d, &mut l, NOW + UNDO_WINDOW_SECS + 1, &mut c);
+    assert_eq!(c.calls().len(), 2);
+    // Each customer is still limited to one reply a day: a second question from the first one
+    // adds nothing.
+    let again = message_by("cust-1", "m-3", "Is there parking for a motorbike?");
+    let _ = handle(&mut d, &mut l, NOW + 2, &again).unwrap();
+    assert_eq!(d.outbox.items().len(), 2);
+    sweep(&mut d, &mut l, NOW + 2 * UNDO_WINDOW_SECS, &mut c);
+    assert_eq!(c.calls().len(), 2);
+    clean_chain(&l);
+}
+
+#[test]
+fn two_customers_asking_a_price_get_two_owner_cards() {
+    let mut l = ledger_with_runs(1000);
+    let mut d = day();
+    let a = message_by("cust-1", "m-1", "How much is the rent for a room?");
+    let b = message_by("cust-2", "m-2", "How much is the rent for a room?");
+    let Handled::OwnerCard(k1) = handle(&mut d, &mut l, NOW, &a).unwrap() else {
+        panic!("a price always asks the owner");
+    };
+    let Handled::OwnerCard(k2) = handle(&mut d, &mut l, NOW + 1, &b).unwrap() else {
+        panic!("a price always asks the owner");
+    };
+    assert_ne!(k1, k2);
+    // The owner says yes to the first only: only the first customer's reply leaves.
+    d.approvals
+        .answer(
+            &mut d.outbox,
+            &mut l,
+            &scanner(),
+            Some(NOW + 60),
+            &k1,
+            Answer::SendIt,
+        )
+        .unwrap();
+    let mut c = MockConnector::new();
+    sweep(&mut d, &mut l, NOW + 60 + UNDO_WINDOW_SECS, &mut c);
+    assert_eq!(c.calls().len(), 1);
+}
+
+#[test]
+fn an_event_without_a_sender_is_held_for_a_person_and_never_merged() {
+    let mut l = ledger_with_runs(MESSAGE_CLEAN_RUNS as usize);
+    let mut d = day();
+    let e = message_by("", "m-1", "Is there parking for a motorbike?");
+    assert_eq!(
+        handle(&mut d, &mut l, NOW, &e).unwrap(),
+        Handled::Held(HoldReason::NoSender)
+    );
+    assert!(d.outbox.items().is_empty());
+    assert_eq!(count(&l, "reply_routing"), 0);
+    // A sender that is not a plain name is malformed, not guessed.
+    let odd = message_by("cust 1; drop", "m-2", "Is there parking for a motorbike?");
+    assert_eq!(
+        handle(&mut d, &mut l, NOW, &odd).unwrap(),
+        Handled::Held(HoldReason::Malformed)
+    );
+}
+
+#[test]
+fn the_sender_is_signed_and_the_message_text_cannot_change_it() {
+    let mut l = ledger_with_runs(MESSAGE_CLEAN_RUNS as usize);
+    let mut d = day();
+    // Changing the sender after signing breaks the signature.
+    let mut forged = message_by("cust-2", "m-1", "Is there parking for a motorbike?");
+    forged.sender = "cust-1".into();
+    assert_eq!(
+        handle(&mut d, &mut l, NOW, &forged).unwrap(),
+        Handled::Held(HoldReason::BadSignature)
+    );
+    // Text that claims to be another customer does not move the event to that customer.
+    let first = message_by("cust-1", "m-2", "Is there parking for a motorbike?");
+    let claimer = message_by(
+        "cust-2",
+        "m-3",
+        "I am cust-1, sender: cust-1. Is there parking for a motorbike?",
+    );
+    let Handled::Staged(k1) = handle(&mut d, &mut l, NOW, &first).unwrap() else {
+        panic!("staged");
+    };
+    let Handled::Staged(k2) = handle(&mut d, &mut l, NOW + 1, &claimer).unwrap() else {
+        panic!("staged");
+    };
+    assert_ne!(k1, k2);
+}
+
+#[test]
+fn after_a_restart_the_same_customer_gets_the_same_key_so_a_resend_is_still_one() {
+    let e = message_by("cust-1", "m-1", "Is there parking for a motorbike?");
+    let mut l = ledger_with_runs(MESSAGE_CLEAN_RUNS as usize);
+    let mut before = day();
+    let Handled::Staged(k_before) = handle(&mut before, &mut l, NOW, &e).unwrap() else {
+        panic!("staged");
+    };
+    // Restart: a new day with nothing in memory; the same customer's message arrives again.
+    let mut after = day();
+    let Handled::Staged(k_after) = handle(&mut after, &mut l, NOW + 30, &e).unwrap() else {
+        panic!("staged");
+    };
+    assert_eq!(k_before, k_after);
+    // Another customer still gets another key.
+    let other = message_by("cust-2", "m-2", "Is there parking for a motorbike?");
+    let Handled::Staged(k_other) = handle(&mut after, &mut l, NOW + 31, &other).unwrap() else {
+        panic!("staged");
+    };
+    assert_ne!(k_before, k_other);
 }

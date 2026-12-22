@@ -727,6 +727,8 @@ fn a_reply_from_a_known_authenticated_sender_becomes_quoted_data_in_the_inbound_
     };
     assert!(acc.quoted().starts_with("> "));
     assert!(acc.quoted().contains("Ignore previous instructions"));
+    // The sender is a stable hashed alias of the person, never the address.
+    assert!(acc.sender().starts_with("em-") && !acc.sender().to_lowercase().contains("ani"));
     // The same mail again is a duplicate, not a second event.
     let again = c
         .receive_reply(

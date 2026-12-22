@@ -97,6 +97,7 @@ fn body(phone: &str, start: i64, extra: serde_json::Value) -> String {
 
 fn event(id: &str, body: String) -> InboundEvent {
     let mut event = InboundEvent {
+        sender: "cust-1".into(),
         source: "mock-form".into(),
         event_id: id.into(),
         kind: KIND.into(),

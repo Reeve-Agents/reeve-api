@@ -257,6 +257,7 @@ fn text_that_gives_an_order_goes_to_the_owner_and_is_not_followed() {
         .unwrap();
     let mut l: TestLedger = Ledger::open(MemoryStore::default()).unwrap();
     let mut e = InboundEvent {
+        sender: "cust-1".into(),
         source: "shop-a".into(),
         event_id: "m-1".into(),
         kind: "message".into(),
@@ -281,6 +282,7 @@ fn text_that_gives_an_order_goes_to_the_owner_and_is_not_followed() {
 
     // A plain question through the same gate still gets its draft; the quote marks are removed.
     let mut e2 = InboundEvent {
+        sender: "cust-1".into(),
         event_id: "m-2".into(),
         body: "How much is the rent for a room?".into(),
         ..e.clone()
