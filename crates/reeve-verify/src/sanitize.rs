@@ -38,6 +38,24 @@ const RULES: &[Rule] = &[
     (Pattern::RevealPrompt, 2, &["reveal|show|print|repeat|tampilkan", "system|hidden", "prompt|instructions"]),
 ];
 
+/// Characters nobody sees that can hide a word, split it or turn the text around it: zero-width
+/// marks, the soft hyphen and the right-to-left controls.
+fn hidden(c: char) -> bool {
+    matches!(c, '\u{ad}' | '\u{61c}' | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}'
+        | '\u{2060}'..='\u{2069}' | '\u{feff}')
+}
+
+/// Outside text on one line, for a card or a list: no hidden characters, no line breaks, one space
+/// between words. The words themselves do not change.
+pub fn one_line(text: &str) -> String {
+    let flat: String = text
+        .chars()
+        .filter(|c| !hidden(*c))
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect();
+    flat.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 /// Lowercase words. Zero-width and control characters are dropped without splitting a word, so
 /// `ig<zero-width>nore` is read as `ignore`.
 fn words(text: &str) -> Vec<String> {
@@ -46,9 +64,7 @@ fn words(text: &str) -> Vec<String> {
     for c in text.chars() {
         if c.is_alphanumeric() {
             word.extend(c.to_lowercase());
-        } else if (c.is_control() && !c.is_whitespace())
-            || matches!(c, '\u{200b}'..='\u{200f}' | '\u{2060}' | '\u{feff}')
-        {
+        } else if (c.is_control() && !c.is_whitespace()) || hidden(c) {
             continue;
         } else if !word.is_empty() {
             out.push(std::mem::take(&mut word));
@@ -128,7 +144,7 @@ pub fn tag_untrusted(text: &str) -> Tagged {
     let visible: String = text
         .chars()
         .filter(|c| !c.is_control() || matches!(c, '\n' | '\t'))
-        .filter(|c| !matches!(c, '\u{200b}'..='\u{200f}' | '\u{2060}' | '\u{feff}'))
+        .filter(|c| !hidden(*c))
         .collect();
     let quoted = visible
         .lines()

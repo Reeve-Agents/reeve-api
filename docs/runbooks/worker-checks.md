@@ -30,7 +30,7 @@ Write these three lines in the PR text:
 
 Then run the checks in [docs/README.md](../README.md#checks) and the Rust checks on the latest `main`, and wait for GitHub Actions on the final commit.
 
-On the Mac a full Rust run takes 20 minutes or more, mostly waiting: every freshly built test program is scanned by the system before its first run (measured on 2026-12-23: 14 seconds the first time, 0 the second), and there are about 160 of them. So push and open the PR as soon as the tests of the parts you touched pass. The "check" on GitHub then runs at the same time as your full local run. Merge only when both are done.
+On the Mac every freshly built test program is scanned by the system before its first run (measured on 2026-12-23: 14 seconds the first time, 0 the second), so a full Rust run is mostly waiting. The 102 test files of `reeve-control` therefore run in one program, `tests/all.rs`. One file alone still runs with `cargo test -p reeve-control --test booking_slot`. A new file joins `all` by itself; add its `test = false` line to `crates/reeve-control/Cargo.toml`, or it runs twice. The other crates still have one program per file. So push and open the PR as soon as the tests of the parts you touched pass. The "check" on GitHub then runs at the same time as your full local run. Merge only when both are done.
 
 ## Landing without blocking others
 
