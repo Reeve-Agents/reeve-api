@@ -9,6 +9,9 @@ All notable changes to reeve-api. Format: [Keep a Changelog](https://keepachange
 
 ## [Unreleased]
 
+### Fixed
+- Split order can no longer get stuck (`T-DP-952`, `F-DP-05`, `BR-020`): if saving a step fails while an order is being split, the owner can answer "split" again and it finishes, with stock reserved once and one confirmation for the part in stock. The stock split is now one receipt, so the order is either still held or fully split.
+
 ### Added
 - Order confirmation (`T-DP-952`, `F-DP-05`, `SEQ-DP-05`, `BR-020`, `BR-031`, `KEP-21`): new `reeve_control::order_confirm` reserves stock once, queues one confirmation through scoped dispatch, asks "wait, split or refund?" on short stock and never moves money. A cancel returns the stock and stops a message that has not left. The confirmation and the order acknowledgement question are keyed by order, so a second order from the same customer on the same day is no longer dropped.
 - Calendar connector boundary (`T-CN-944`, `F-CN-03`, `SEQ-CN-03`, `BR-011`, `BR-031`): new `reeve_control::calendar_boundary`, a mock calendar behind consent that reads free and busy times only, creates an event only inside owner-set hours and treats event titles as data. Mock only, no real calendar.

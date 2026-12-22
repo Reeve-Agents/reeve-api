@@ -23,7 +23,7 @@ use reeve_control::stock_rules::{Cancellation, OrderState, StockBook};
 use reeve_control::unknown_answer::{
     Answered as Resent, Raised, Reply, UnknownAnswer, UnknownDesk,
 };
-use reeve_receipts::{verify, Ledger, MemoryStore, PiiScanner, Store};
+use reeve_receipts::{verify, Entry, Ledger, MemoryStore, PiiScanner, Store, StoreError};
 use reeve_verify::ledger_bridge::{append_audit, append_decision, AuditResult, DecisionRecord};
 use reeve_verify::{Lang, OwnerDecision};
 
@@ -32,11 +32,33 @@ const OWNER: &str = "owner-bakery-synth";
 const VERSION: &str = "1111111111111111111111111111111111111111111111111111111111111111";
 const SUITE: &str = "suite-1";
 
+/// A memory store that refuses one write: the one after `fail_after` more have been stored.
+#[derive(Debug, Default)]
+struct FlakyStore {
+    inner: MemoryStore,
+    fail_after: Option<u32>,
+}
+
+impl Store for FlakyStore {
+    fn entries(&self) -> Result<Vec<Entry>, StoreError> {
+        self.inner.entries()
+    }
+
+    fn write(&mut self, entry: &Entry) -> Result<(), StoreError> {
+        if self.fail_after == Some(0) {
+            self.fail_after = None;
+            return Err(StoreError::Io("write refused (test)".into()));
+        }
+        self.fail_after = self.fail_after.map(|left| left - 1);
+        self.inner.write(entry)
+    }
+}
+
 struct World {
     stock: StockBook,
     outbox: Outbox,
     ask: AskDesk,
-    ledger: Ledger<MemoryStore>,
+    ledger: Ledger<FlakyStore>,
     scanner: PiiScanner,
     orders: OrderBook,
     book: ConfirmBook,
@@ -53,7 +75,7 @@ impl World {
             stock: StockBook::new(),
             outbox: Outbox::default(),
             ask: AskDesk::new(),
-            ledger: Ledger::open(MemoryStore::default()).unwrap(),
+            ledger: Ledger::open(FlakyStore::default()).unwrap(),
             scanner: scanner(),
             orders: OrderBook::new(OWNER).unwrap(),
             book: ConfirmBook::new(),
@@ -123,7 +145,7 @@ impl World {
         }
     }
 
-    fn parts(&mut self) -> (&mut ConfirmBook, Desks<'_, MemoryStore>) {
+    fn parts(&mut self) -> (&mut ConfirmBook, Desks<'_, FlakyStore>) {
         (
             &mut self.book,
             Desks {
@@ -416,6 +438,58 @@ fn t_dp_952_split_sends_what_is_in_stock_and_holds_the_rest() {
     assert_eq!(cancelled.message, MessageFate::MayBeOut);
     assert_eq!(w.stock.available("Sourdough"), Some(3));
     w.receipts_ok();
+}
+
+#[test]
+fn t_dp_952_split_finishes_when_the_owner_answers_again_after_any_receipt_fails() {
+    let mut stuck = Vec::new();
+    // Fail each receipt a split writes, one at a time, until it needs no more.
+    for step in 0.. {
+        let mut w = World::new(&[("Sourdough", 3), ("Croissant", 0)]);
+        let order = w.order(
+            "e1",
+            "K01",
+            &[("Sourdough", 5, 45_000), ("Croissant", 2, 20_000)],
+        );
+        w.confirm(&order).unwrap();
+
+        w.ledger.store_mut().fail_after = Some(step);
+        let (book, mut desks) = w.parts();
+        if book
+            .answer_short(&mut desks, &order, ShortAnswer::Split, &run())
+            .is_ok()
+        {
+            assert!(step >= 2, "a split writes at least two receipts");
+            break;
+        }
+        assert!(w.ask.pending().is_empty() && w.outbox.items().is_empty());
+        w.ledger.resume().unwrap();
+
+        let (book, mut desks) = w.parts();
+        let again = book.answer_short(&mut desks, &order, ShortAnswer::Split, &run());
+        if !matches!(again, Ok(ShortOutcome::Split(Submitted::Asked(_)))) {
+            stuck.push(format!("receipt {step}: {again:?}"));
+            continue;
+        }
+        assert_eq!(w.stock.available("Sourdough"), Some(0));
+        assert_eq!(w.stock.state("ORD-0001-A"), Some(OrderState::Reserved));
+        assert_eq!(w.stock.state("ORD-0001-B"), Some(OrderState::Held));
+        assert_eq!(w.ask.pending().len(), 1);
+        let (book, mut desks) = w.parts();
+        assert!(matches!(
+            book.answer_short(&mut desks, &order, ShortAnswer::Split, &run()),
+            Err(ConfirmError::AlreadySplit)
+        ));
+
+        let mock = w.send_waiting();
+        assert_eq!(mock.calls().len(), 1);
+        assert!(mock.calls()[0].text.contains("3 x Sourdough"));
+        let (book, mut desks) = w.parts();
+        book.cancel(&mut desks, &order.order_id).unwrap();
+        assert_eq!(w.stock.available("Sourdough"), Some(3));
+        w.receipts_ok();
+    }
+    assert!(stuck.is_empty(), "the order stays stuck: {stuck:#?}");
 }
 
 const ONE: &[(&str, i64, i64)] = &[("Sourdough", 1, 45_000)];
