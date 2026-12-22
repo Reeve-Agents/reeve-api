@@ -4,21 +4,25 @@
 //! the owner. Then the question is matched to one saved answer. Before the reply may move, plain
 //! code checks it (BR-025): the Validator against the owner's price record, the facts it states,
 //! and its dates against today. A reply that may go out by itself waits out the outbox undo window.
+//! Every other drafted reply is put to the owner. Both are counted once per incoming question, so a
+//! customer who asks two things on one day can get two replies.
 //!
 //! Library only: no network, no clock, no model calls.
 
-use reeve_receipts::{Ledger, PiiScanner, Store};
+use reeve_receipts::{sha256_hex, Ledger, PiiScanner, Store};
 use reeve_verify::validator::{Facts, AI_LABEL, AI_LABEL_EN};
 use reeve_verify::{Gate, GateError, Lang};
 use serde_json::json;
 
 use crate::first_enquiry::detect_language;
+use crate::limits::{ActionClass, Level};
 use crate::memory_facts::{HeldWhy, MemoryFacts, ReceiptBook, ReceiptError, WORKSPACE};
-use crate::outbox::{KeyParts, Outbox, Queued};
+use crate::outbox::{KeyParts, Outbox, OutboxError, Queued};
+use crate::outbox_gate::{AskDesk, Submit, Submitted};
 use crate::p2_defs::Choice;
 use crate::reply_routing::{
-    holding_reply, route_text, stage_auto_reply, BusinessMemory, Fact, OwnerReason, ReplyPolicy,
-    ReplyStageError, ReplyStanding, Route,
+    holding_reply, route_text, stage_auto_reply_once, BusinessMemory, Fact, OwnerReason,
+    ReplyPolicy, ReplyStageError, ReplyStanding, Route,
 };
 use crate::saved_answers::{AnswerBook, SavedAnswer};
 use reeve_api::requests::wib_timestamp;
@@ -33,6 +37,26 @@ pub struct Shop<'a> {
     pub answers: &'a AnswerBook,
     /// The owner's price record and Validator settings.
     pub record: &'a Facts,
+}
+
+/// Which incoming question a reply answers: the source it came from and that source's event id.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Question<'a> {
+    pub source: &'a str,
+    pub event_id: &'a str,
+}
+
+impl Question<'_> {
+    /// An opaque id that is the same every time this question is delivered, also after a restart.
+    /// It is never made from the text or a running number. `None` without a source and an id.
+    pub fn reference(&self) -> Option<String> {
+        let (source, id) = (self.source.trim(), self.event_id.trim());
+        if source.is_empty() || id.is_empty() {
+            return None;
+        }
+        let text = format!("{}:{source}{id}", source.len());
+        Some(format!("q-{}", &sha256_hex(text.as_bytes())[..32]))
+    }
 }
 
 /// Why a question goes to the owner.
@@ -243,34 +267,42 @@ fn bounded(record: &Facts) -> Facts {
 pub enum SendError {
     /// Held, or waiting for the owner: nothing goes out by itself.
     NotReady,
+    /// The question has no source or no event id, so a second delivery could not be told apart.
+    NoQuestionId,
     /// The facts, the record or the day moved since the draft was made.
     ChangedSinceDraft(Held),
     ClockUnavailable,
     /// The Validator did not write a pass for this exact text (BR-012).
     Validator(GateError),
     Stage(ReplyStageError),
+    /// The owner could not be asked. Nothing was queued.
+    Ask(OutboxError),
 }
 
-/// Queue a reply that may go out by itself, checked again first. It waits out the undo window
-/// (BR-003) and is sent later through scoped dispatch (BR-031).
-#[allow(clippy::too_many_arguments)]
-pub fn stage_answer<S: Store>(
-    outbox: &mut Outbox,
+/// A draft that passed the checks again, just before it is queued or put to the owner.
+struct Ready<'a> {
+    route: &'a Route,
+    answer: &'a str,
+    lang: Lang,
+    reference: String,
+}
+
+fn recheck<'a, S: Store>(
     ledger: &mut Ledger<S>,
     scanner: &PiiScanner,
     now: Option<u64>,
     shop: Shop<'_>,
-    policy: ReplyPolicy,
-    answered: &Answered,
+    answered: &'a Answered,
+    question: Question<'_>,
     run_id: &str,
-    parts: KeyParts,
-) -> Result<Queued, SendError> {
+) -> Result<Ready<'a>, SendError> {
     let Answered::Draft { answer_id, route } = answered else {
         return Err(SendError::NotReady);
     };
     let Route::Draft { answer, .. } = route else {
         return Err(SendError::NotReady);
     };
+    let reference = question.reference().ok_or(SendError::NoQuestionId)?;
     let today = ReceiptBook {
         ledger: &mut *ledger,
         scanner,
@@ -288,10 +320,82 @@ pub fn stage_answer<S: Store>(
     Gate::new(&bounded(shop.record))
         .check(ledger, scanner, &at, run_id, answer)
         .map_err(SendError::Validator)?;
-    stage_auto_reply(
-        outbox, ledger, scanner, now, policy, route, run_id, parts, answer,
+    Ok(Ready {
+        route,
+        answer,
+        lang: saved.lang,
+        reference,
+    })
+}
+
+/// Queue a reply that may go out by itself, checked again first. One reply per `question`: a second
+/// delivery of it queues nothing. It waits out the undo window (BR-003) and is sent later through
+/// scoped dispatch (BR-031).
+#[allow(clippy::too_many_arguments)]
+pub fn stage_answer<S: Store>(
+    outbox: &mut Outbox,
+    ledger: &mut Ledger<S>,
+    scanner: &PiiScanner,
+    now: Option<u64>,
+    shop: Shop<'_>,
+    policy: ReplyPolicy,
+    answered: &Answered,
+    question: Question<'_>,
+    run_id: &str,
+    parts: KeyParts,
+) -> Result<Queued, SendError> {
+    let ready = recheck(ledger, scanner, now, shop, answered, question, run_id)?;
+    stage_auto_reply_once(
+        outbox,
+        ledger,
+        scanner,
+        now,
+        policy,
+        ready.route,
+        run_id,
+        parts,
+        ready.answer,
+        Some(&ready.reference),
     )
     .map_err(SendError::Stage)
+}
+
+/// Put a drafted reply to the owner, checked again first: one card per `question`. Price replies
+/// and replies without enough clean runs go this way (D-60). Nothing is staged until they answer.
+#[allow(clippy::too_many_arguments)]
+pub fn ask_to_send<S: Store>(
+    desk: &mut AskDesk,
+    outbox: &mut Outbox,
+    ledger: &mut Ledger<S>,
+    scanner: &PiiScanner,
+    now: Option<u64>,
+    shop: Shop<'_>,
+    answered: &Answered,
+    question: Question<'_>,
+    run_id: &str,
+    parts: KeyParts,
+) -> Result<Submitted, SendError> {
+    if parts.action_class != ActionClass::OutboundMessage {
+        return Err(SendError::Stage(ReplyStageError::WrongClass));
+    }
+    let ready = recheck(ledger, scanner, now, shop, answered, question, run_id)?;
+    let (subject, recipient) = match ready.lang {
+        Lang::English => ("the reply to a customer", "the customer"),
+        Lang::Indonesian => ("balasan untuk pelanggan", "pelanggan"),
+    };
+    let request = Submit {
+        run_id,
+        parts,
+        text: ready.answer,
+        supplied_key: None,
+        level: Level::Ask,
+        unusual: false,
+        lang: ready.lang,
+        subject,
+        recipient,
+    };
+    desk.submit_for_order(outbox, ledger, scanner, now, &request, &ready.reference)
+        .map_err(SendError::Ask)
 }
 
 const MONTHS: &[(&str, u32)] = &[

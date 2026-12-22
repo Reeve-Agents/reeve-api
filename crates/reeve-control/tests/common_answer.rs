@@ -1,13 +1,16 @@
 //! T-DP-949: answer a common question (F-DP-04, F-AG-06, SEQ-DP-04, BR-012, BR-025).
 //! Auditor check: plant a wrong price in memory and a date in the past.
 
+use reeve_api::requests::wib_timestamp;
 use reeve_control::autonomy::{record_run, RunOutcome, MESSAGE_CLEAN_RUNS};
 use reeve_control::common_answer::{
-    answer_question, ask_owner, stage_answer, Answered, Held, SendError, Shop,
+    answer_question, ask_owner, ask_to_send, stage_answer, Answered, Held, Question, SendError,
+    Shop,
 };
 use reeve_control::limits::ActionClass;
 use reeve_control::memory_facts::{FactSource, HeldWhy, MemoryFacts, ReceiptBook};
-use reeve_control::outbox::{KeyParts, Outbox};
+use reeve_control::outbox::{KeyParts, Outbox, Queued};
+use reeve_control::outbox_gate::{Answer, Answered as CardAnswer, AskDesk, Submitted};
 use reeve_control::reply_routing::{
     OwnerReason, Release, ReplyPolicy, ReplyStanding, Route, Topic,
 };
@@ -147,30 +150,78 @@ impl Rig {
     }
 
     fn stage(&mut self, outbox: &mut Outbox, answered: &Answered) -> Result<(), SendError> {
+        self.stage_for(outbox, answered, "event-1", NOW).map(|_| ())
+    }
+
+    fn stage_for(
+        &mut self,
+        outbox: &mut Outbox,
+        answered: &Answered,
+        event_id: &str,
+        now: u64,
+    ) -> Result<Queued, SendError> {
         let shop = Shop {
             memory: &self.memory,
             answers: &self.answers,
             record: &self.record,
         };
-        let parts = KeyParts {
-            workflow_id: WF.to_string(),
-            version_hash: VERSION.to_string(),
-            tenant_alias: "K03".to_string(),
-            action_class: ActionClass::OutboundMessage,
-            due_slot: "2027-01-15".to_string(),
-        };
         stage_answer(
             outbox,
             &mut self.ledger,
             &self.scanner,
-            Some(NOW),
+            Some(now),
             shop,
             ReplyPolicy::DEFAULT,
             answered,
-            "run-reply",
-            parts,
+            question(event_id),
+            &format!("run-{event_id}"),
+            parts(now),
         )
-        .map(|_| ())
+    }
+
+    fn card_for(
+        &mut self,
+        desk: &mut AskDesk,
+        outbox: &mut Outbox,
+        answered: &Answered,
+        event_id: &str,
+        now: u64,
+    ) -> Result<Submitted, SendError> {
+        let shop = Shop {
+            memory: &self.memory,
+            answers: &self.answers,
+            record: &self.record,
+        };
+        ask_to_send(
+            desk,
+            outbox,
+            &mut self.ledger,
+            &self.scanner,
+            Some(now),
+            shop,
+            answered,
+            question(event_id),
+            &format!("run-{event_id}"),
+            parts(now),
+        )
+    }
+}
+
+fn question(event_id: &str) -> Question<'_> {
+    Question {
+        source: "test-chat",
+        event_id,
+    }
+}
+
+/// One customer, keyed by the day the reply is queued.
+fn parts(now: u64) -> KeyParts {
+    KeyParts {
+        workflow_id: WF.to_string(),
+        version_hash: VERSION.to_string(),
+        tenant_alias: "K03".to_string(),
+        action_class: ActionClass::OutboundMessage,
+        due_slot: wib_timestamp(now as i64)[..10].to_string(),
     }
 }
 
@@ -361,4 +412,122 @@ fn the_screen_and_an_empty_memory_ask_the_owner() {
     let entries = format!("{:?}", r.ledger.store().entries().unwrap());
     assert!(!entries.contains("refund of the price"));
     assert!(!entries.contains("per month"));
+}
+
+fn trusted_with_two_answers() -> (Rig, Answered, Answered) {
+    let mut r = rig();
+    r.earn_trust();
+    r.save(
+        Topic::Schedule,
+        "open",
+        "We are open every day.",
+        "Yes, we are open every day.",
+    );
+    r.save(
+        Topic::Schedule,
+        "parking",
+        "Parking is behind the building.",
+        "Parking is behind the building.",
+    );
+    let open = r.ask("Are you open on the weekend?");
+    let parking = r.ask("Is there parking?");
+    (r, open, parking)
+}
+
+#[test]
+fn two_questions_from_one_customer_on_one_day_each_get_a_reply() {
+    let (mut r, open, parking) = trusted_with_two_answers();
+    let mut outbox = Outbox::new();
+    let first = r.stage_for(&mut outbox, &open, "event-1", NOW).unwrap();
+    let second = r.stage_for(&mut outbox, &parking, "event-2", NOW).unwrap();
+    // The same words asked again are a new question too: the text is not the key.
+    let third = r.stage_for(&mut outbox, &open, "event-3", NOW).unwrap();
+    for queued in [&first, &second, &third] {
+        assert!(matches!(queued, Queued::New(_)), "{queued:?}");
+    }
+    assert_eq!(outbox.items().len(), 3);
+    assert!(outbox.audit().is_empty());
+}
+
+#[test]
+fn one_question_delivered_twice_gets_one_reply_also_after_a_restart() {
+    let (mut r, open, _) = trusted_with_two_answers();
+    let mut outbox = Outbox::new();
+    let first = r.stage_for(&mut outbox, &open, "event-1", NOW).unwrap();
+    let again = r.stage_for(&mut outbox, &open, "event-1", NOW).unwrap();
+    assert_eq!(again, Queued::Duplicate(first.key().clone()));
+    assert_eq!(outbox.items().len(), 1);
+    // A restart empties the outbox, and the next day changes the day slot.
+    for later in [NOW, NOW + 86_400] {
+        let mut restarted = Outbox::new();
+        let again = r
+            .stage_for(&mut restarted, &open, "event-1", later)
+            .unwrap();
+        assert_eq!(again, Queued::Duplicate(first.key().clone()));
+        assert!(restarted.items().is_empty());
+    }
+}
+
+#[test]
+fn a_price_reply_asks_the_owner_once_for_each_question() {
+    let mut r = rig();
+    r.earn_trust();
+    r.save(
+        Topic::Price,
+        "price",
+        "The room is Rp900.000 per month.",
+        "The room is Rp900.000 per month.",
+    );
+    let got = r.ask("What is the price of the room?");
+    let mut desk = AskDesk::new();
+    let mut outbox = Outbox::new();
+    let Submitted::Asked(first) = r
+        .card_for(&mut desk, &mut outbox, &got, "event-1", NOW)
+        .unwrap()
+    else {
+        panic!("the owner is asked")
+    };
+    assert_eq!(
+        r.card_for(&mut desk, &mut outbox, &got, "event-1", NOW)
+            .unwrap(),
+        Submitted::AlreadyAsked(first.clone())
+    );
+    assert!(matches!(
+        r.card_for(&mut desk, &mut outbox, &got, "event-2", NOW),
+        Ok(Submitted::Asked(_))
+    ));
+    assert_eq!(desk.pending().len(), 2);
+    assert!(outbox.items().is_empty());
+
+    // The owner says yes: that reply is queued, and the same question never gets a second card.
+    let answered = desk
+        .answer(
+            &mut outbox,
+            &mut r.ledger,
+            &r.scanner,
+            Some(NOW),
+            &first,
+            Answer::SendIt,
+        )
+        .unwrap();
+    assert!(matches!(answered, CardAnswer::Staged(Queued::New(_))));
+    let mut desk = AskDesk::new();
+    let mut restarted = Outbox::new();
+    assert_eq!(
+        r.card_for(&mut desk, &mut restarted, &got, "event-1", NOW + 86_400)
+            .unwrap(),
+        Submitted::Countdown(Queued::Duplicate(first))
+    );
+    assert!(desk.pending().is_empty());
+}
+
+#[test]
+fn a_question_without_a_source_id_is_not_queued() {
+    let (mut r, open, _) = trusted_with_two_answers();
+    let mut outbox = Outbox::new();
+    assert!(matches!(
+        r.stage_for(&mut outbox, &open, "  ", NOW),
+        Err(SendError::NoQuestionId)
+    ));
+    assert!(outbox.items().is_empty());
 }

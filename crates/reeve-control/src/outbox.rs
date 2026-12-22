@@ -104,7 +104,8 @@ impl IdempotencyKey {
     }
 
     /// The key for a message about one order (T-DP-952): one key per order, not one per customer
-    /// per day. `order_ref` is an opaque id that stays the same for that order for good. The day
+    /// per day. `order_ref` is an opaque id that stays the same for that order for good. The same
+    /// key serves a reply to one incoming question (T-DP-949), with the question's reference. The day
     /// and the workflow version are left out on purpose, so a retry tomorrow or after a new
     /// approval is still the same message. All declared fields must still be well shaped.
     pub fn derive_for_order(
