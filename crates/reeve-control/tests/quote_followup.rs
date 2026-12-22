@@ -172,7 +172,9 @@ fn t_dp_948_auditor_skips_won_and_expired_quotes_asks_once_and_dispatches_in_sco
     ));
 
     // Plan selects only Q-01 and asks `"Follow up on these quotes?"` once.
-    let plan = book.plan_follow_ups(OWNER, Some(NOW)).unwrap();
+    let plan = book
+        .plan_follow_ups(OWNER, Some(NOW), &mut ledger, &sc)
+        .unwrap();
     let prompt = plan.prompt.expect("expected prompt for Q-01");
     assert_eq!(prompt.quote_ids, vec!["Q-01".to_string()]);
     assert_eq!(prompt.question(Lang::English), "Follow up on these quotes?");
@@ -188,7 +190,9 @@ fn t_dp_948_auditor_skips_won_and_expired_quotes_asks_once_and_dispatches_in_sco
         .contains(&("Q-03".to_string(), FollowUpExclusion::Expired)));
 
     // Calling plan_follow_ups again does NOT ask a second time for Q-01.
-    let second_plan = book.plan_follow_ups(OWNER, Some(NOW + 5)).unwrap();
+    let second_plan = book
+        .plan_follow_ups(OWNER, Some(NOW + 5), &mut ledger, &sc)
+        .unwrap();
     assert!(second_plan.prompt.is_none());
 
     // Owner approves batch -> stages Q-01 into Outbox and dispatches via BR-031 ChatAdapter.
@@ -310,7 +314,7 @@ fn t_dp_948_auditor_quote_won_after_asking_is_not_staged_and_staff_cannot_approv
     book.add_sent_quote(OWNER, "Q-11", "K11", 120_000, sent_at, NOW + 86_400)
         .unwrap();
     let prompt = book
-        .plan_follow_ups(OWNER, Some(NOW))
+        .plan_follow_ups(OWNER, Some(NOW), &mut ledger, &sc)
         .unwrap()
         .prompt
         .unwrap();
@@ -431,7 +435,7 @@ fn t_dp_948_skip_waits_then_asks_again_and_nudge_limit_stops_it() {
 
     // Round 1: the owner skips. Nothing is staged and Reeve waits before asking again.
     let p1 = book
-        .plan_follow_ups(OWNER, Some(NOW))
+        .plan_follow_ups(OWNER, Some(NOW), &mut ledger, &sc)
         .unwrap()
         .prompt
         .unwrap();
@@ -457,7 +461,7 @@ fn t_dp_948_skip_waits_then_asks_again_and_nudge_limit_stops_it() {
         QuoteError::AlreadyAnswered(_)
     ));
     assert!(book
-        .plan_follow_ups(OWNER, Some(NOW + 60))
+        .plan_follow_ups(OWNER, Some(NOW + 60), &mut ledger, &sc)
         .unwrap()
         .prompt
         .is_none());
@@ -466,7 +470,7 @@ fn t_dp_948_skip_waits_then_asks_again_and_nudge_limit_stops_it() {
     // Round 2: after the wait, Reeve asks again and the owner approves.
     let t2 = NOW + 1 + DEFAULT_NUDGE_AFTER_SECS;
     let p2 = book
-        .plan_follow_ups(OWNER, Some(t2))
+        .plan_follow_ups(OWNER, Some(t2), &mut ledger, &sc)
         .unwrap()
         .prompt
         .unwrap();
@@ -494,7 +498,7 @@ fn t_dp_948_skip_waits_then_asks_again_and_nudge_limit_stops_it() {
     // Round 3: a second nudge is allowed after another wait, then the limit of 2 stops it.
     let t3 = t2 + DEFAULT_NUDGE_AFTER_SECS;
     let p3 = book
-        .plan_follow_ups(OWNER, Some(t3))
+        .plan_follow_ups(OWNER, Some(t3), &mut ledger, &sc)
         .unwrap()
         .prompt
         .unwrap();
@@ -513,7 +517,9 @@ fn t_dp_948_skip_waits_then_asks_again_and_nudge_limit_stops_it() {
     )
     .unwrap();
     let t4 = t3 + DEFAULT_NUDGE_AFTER_SECS;
-    let plan4 = book.plan_follow_ups(OWNER, Some(t4)).unwrap();
+    let plan4 = book
+        .plan_follow_ups(OWNER, Some(t4), &mut ledger, &sc)
+        .unwrap();
     assert!(plan4.prompt.is_none());
     assert!(plan4
         .skipped
