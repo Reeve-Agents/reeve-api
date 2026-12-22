@@ -836,3 +836,41 @@ fn a_price_changed_or_a_day_passed_while_the_card_waits_stops_send_it() {
     );
     assert!(outbox.items().is_empty());
 }
+
+#[test]
+fn an_unanswered_card_lost_in_a_restart_never_becomes_an_auto_reply() {
+    let (mut r, _lost_desk, _lost_outbox, _) = waiting_card();
+    let mut desk = AskDesk::new();
+    let mut outbox = Outbox::new();
+    r.earn_trust();
+    let got = r.ask(WEEKEND);
+    let staged = r.stage_for(&mut outbox, &got, "event-1", NOW + 86_400);
+    assert!(
+        matches!(
+            staged,
+            Err(SendError::Stage(ReplyStageError::Outbox(
+                OutboxError::NeedsApproval
+            )))
+        ),
+        "{staged:?}"
+    );
+    assert!(outbox.items().is_empty());
+
+    // The owner is asked again, and their yes stages it as usual.
+    let Submitted::Asked(key) = r
+        .card_for(&mut desk, &mut outbox, &got, "event-1", NOW + 86_400)
+        .unwrap()
+    else {
+        panic!("the owner is asked again")
+    };
+    let sent = desk.answer(
+        &mut outbox,
+        &mut r.ledger,
+        &r.scanner,
+        Some(NOW + 86_400),
+        &key,
+        Answer::SendIt,
+    );
+    assert!(matches!(sent, Ok(CardAnswer::Staged(_))));
+    assert_eq!(outbox.items().len(), 1);
+}
