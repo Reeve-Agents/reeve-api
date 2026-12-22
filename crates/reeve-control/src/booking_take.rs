@@ -511,6 +511,21 @@ impl<S: Store> Desks<'_, S> {
     }
 }
 
+/// The customer a queued confirmation is for, found by its request id. After a restart the book is
+/// empty while the queue is not.
+pub(crate) fn queued_for(outbox: &Outbox, request_id: &str) -> Option<String> {
+    let reference = reference(request_id);
+    outbox
+        .items()
+        .iter()
+        .find(|i| {
+            i.parts.workflow_id == WORKFLOW
+                && IdempotencyKey::derive_for_order(&i.parts, &reference)
+                    .is_ok_and(|key| key == i.key)
+        })
+        .map(|i| i.parts.tenant_alias.clone())
+}
+
 /// Takes back a booking's confirmation that has not left, for a change or a cancel (T-CN-946).
 /// A waiting card is closed, and the request cannot queue its confirmation again.
 pub fn stop_confirmation<S: Store>(
