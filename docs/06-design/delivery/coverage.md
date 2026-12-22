@@ -8,14 +8,14 @@ Generated on 2026-12-22 by `npm run design:coverage`. This file is generated: do
 
 | Kind | Declared | With a task | Without a task | Coverage | Tasks naming them | Of those DONE |
 |---|---|---|---|---|---|---|
-| Features | 96 | 96 | 0 | 100.0% | 513 | 36 |
-| Sequences | 96 | 96 | 0 | 100.0% | 327 | 24 |
+| Features | 96 | 96 | 0 | 100.0% | 513 | 37 |
+| Sequences | 96 | 96 | 0 | 100.0% | 327 | 25 |
 | DFD processes | 10 | 10 | 0 | 100.0% | 24 | 0 |
 | Business processes, level 1 | 16 | 16 | 0 | 100.0% | 56 | 7 |
 | Business processes, level 2 | 79 | 34 | 45 | 43.0% | 31 | 4 |
 | Business processes, level 3 | 235 | 64 | 171 | 27.2% | 73 | 19 |
-| Business processes, level 4 | 564 | 157 | 407 | 27.8% | 131 | 24 |
-| **All** | 1096 | 473 | 623 | 43.2% | 591 | 48 |
+| Business processes, level 4 | 564 | 157 | 407 | 27.8% | 131 | 25 |
+| **All** | 1096 | 473 | 623 | 43.2% | 591 | 49 |
 
 A task that names several kinds is counted once per kind, so the "Tasks naming them" column does not add up; the last row shows all tasks in the pack. A process counts when a task names it, or when every process directly below it is covered. A task on a level 1 or level 2 process does not cover the level 3 and 4 rows below it.
 
@@ -25,8 +25,8 @@ A task that names several kinds is counted once per kind, so the "Tasks naming t
 |---|---|
 | TODO | 360 |
 | IN PROGRESS | 2 |
-| AUDIT | 167 |
-| DONE | 48 |
+| AUDIT | 166 |
+| DONE | 49 |
 | ON HOLD | 14 |
 | **All** | 591 |
 
@@ -61,7 +61,7 @@ Each cell is processes with a task / processes declared.
 | INC-1 | First trustworthy recipe | 124 | 124 | 0 | 100.0% | 190 | 5 |
 | INC-2 | Safe daily view | 245 | 68 | 177 | 27.8% | 153 | 4 |
 | INC-3 | Safe connected reminders | 216 | 157 | 59 | 72.7% | 174 | 24 |
-| INC-4 | Customer requests and orders | 197 | 94 | 103 | 47.7% | 91 | 21 |
+| INC-4 | Customer requests and orders | 197 | 94 | 103 | 47.7% | 91 | 22 |
 | INC-5 | Money and people drafts | 173 | 12 | 161 | 6.9% | 21 | 0 |
 | INC-6 | Creative drafts and presence | 109 | 19 | 90 | 17.4% | 37 | 0 |
 | INC-7 | Installed apps and offline drafts | 41 | 19 | 22 | 46.3% | 13 | 1 |
@@ -120,14 +120,14 @@ All tasks for this increment: 174, of which DONE: 24.
 
 | Kind | In scope | With a task | Without a task | Coverage | Tasks naming them | Of those DONE |
 |---|---|---|---|---|---|---|
-| Features | 10 | 10 | 0 | 100.0% | 78 | 21 |
-| Sequences | 10 | 10 | 0 | 100.0% | 53 | 12 |
+| Features | 10 | 10 | 0 | 100.0% | 78 | 22 |
+| Sequences | 10 | 10 | 0 | 100.0% | 53 | 13 |
 | Business processes, level 1 | 3 | 3 | 0 | 100.0% | 10 | 1 |
 | Business processes, level 2 | 15 | 7 | 8 | 46.7% | 3 | 2 |
 | Business processes, level 3 | 45 | 18 | 27 | 40.0% | 31 | 12 |
-| Business processes, level 4 | 114 | 46 | 68 | 40.4% | 45 | 18 |
+| Business processes, level 4 | 114 | 46 | 68 | 40.4% | 45 | 19 |
 
-All tasks for this increment: 91, of which DONE: 21.
+All tasks for this increment: 91, of which DONE: 22.
 
 ### INC-5: Money and people drafts
 
