@@ -385,3 +385,37 @@ fn the_web_screen_never_approves_and_offline_it_loses_the_question_and_the_butto
         }
     }
 }
+
+#[test]
+fn after_a_restart_the_rebuilt_list_has_lost_a_status_set_by_hand() {
+    // Before the restart a request was moved to "waiting for your answer".
+    let before = view(Lang::English, Role::Owner, &small_list());
+    assert_eq!(before.waiting, 1);
+    assert!(before.prompt.is_some());
+    // After it the list is rebuilt from the same orders and requests only: the status set by hand
+    // is gone, so the request is new again and nobody is asked.
+    let (mut list, mut l, sc) = active_list();
+    add_request(
+        &mut list,
+        &mut l,
+        &sc,
+        "q-1",
+        "K03",
+        "Can you make a cake for Saturday?",
+        NOW + 1,
+    );
+    add_order(
+        &mut list,
+        &mut l,
+        &sc,
+        &order("e-1", "K01", "Rye bread", NOW + 2),
+    );
+    let after = view(
+        Lang::English,
+        Role::Owner,
+        &lines(&mut list, &mut l, &sc, Role::Owner),
+    );
+    assert_eq!(after.rows.len(), before.rows.len());
+    assert_eq!((after.waiting, after.prompt.is_some()), (0, false));
+    assert_eq!(after.rows[1].status, "New request");
+}
