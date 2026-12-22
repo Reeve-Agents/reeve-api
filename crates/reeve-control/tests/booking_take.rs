@@ -4,10 +4,13 @@ mod common;
 
 use reeve_connectors::{CredentialRef, FakePermissionStore};
 use reeve_control::autonomy::{record_run, RunOutcome};
+use reeve_control::booking_change::{CancelRule, Changes, Moved};
 use reeve_control::booking_reminder::Consent;
-use reeve_control::booking_slot::{BookingBook, Slot, TimeZone};
+use reeve_control::booking_slot::{BookingBook, Hold, Slot, TimeZone};
 use reeve_control::booking_take::{Desks, Request, Run, Silent, TakeError, Taken};
-use reeve_control::calendar_boundary::{consent_request, ApprovedHours, MockCalendar};
+use reeve_control::calendar_boundary::{
+    consent_request, ApprovedHours, CalendarRefusal, MockCalendar, Slot as CalendarSlot,
+};
 use reeve_control::connector_consent::grant_consent;
 use reeve_control::dispatch::MockConnector;
 use reeve_control::global_pause::PasskeyRecord;
@@ -72,6 +75,7 @@ fn request<'a>(id: &'a str, alias: &'a str, start: i64) -> Request<'a> {
 
 struct World {
     bookings: Arc<BookingBook>,
+    rule: CancelRule,
     calendar: MockCalendar,
     hours: ApprovedHours,
     permissions: FakePermissionStore,
@@ -119,6 +123,7 @@ impl World {
         hours.set(Role::Owner, 9 * 60, 17 * 60).unwrap();
         World {
             bookings,
+            rule: CancelRule::new(),
             calendar: MockCalendar::new(),
             hours,
             permissions,
@@ -142,6 +147,18 @@ impl World {
             ledger: &mut self.ledger,
             scanner: &self.scanner,
             now: Some(self.now),
+        }
+    }
+
+    fn changes(&mut self) -> Changes<'_, FlakyStore> {
+        Changes {
+            book: &self.bookings,
+            rule: &self.rule,
+            outbox: &mut self.outbox,
+            ask: &mut self.ask,
+            ledger: &mut self.ledger,
+            scanner: &self.scanner,
+            now: Some(self.now as i64),
         }
     }
 
@@ -221,15 +238,16 @@ fn two_customers_book_one_slot_at_once_and_only_one_is_confirmed() {
                     gate.wait();
                     let result = w.take(&request(id, alias, TEN));
                     w.approve_all();
-                    (result, w.sweep().len(), w.calendar.len())
+                    let booked = w.bookings.get(id).unwrap().is_some();
+                    (result, w.sweep().len(), booked)
                 })
             })
             .collect();
         let mut won = 0;
         for handle in handles {
             match handle.join().unwrap() {
-                (Ok(Taken::Confirming(_)), 1, 1) => won += 1,
-                (Ok(Taken::Unavailable(free)), 0, 0) => {
+                (Ok(Taken::Confirming(_)), 1, true) => won += 1,
+                (Ok(Taken::Unavailable(free)), 0, false) => {
                     assert_eq!(free, [slot(TEN + HOUR), slot(TEN + 2 * HOUR)]);
                 }
                 other => panic!("unexpected {other:?}"),
@@ -275,7 +293,7 @@ fn the_same_event_twice_books_once_and_asks_once() {
         w.take(&event),
         Ok(Taken::Confirming(Submitted::AlreadyAsked(_)))
     ));
-    assert_eq!(w.calendar.len(), 1);
+    assert!(w.bookings.get("req-a").unwrap().is_some());
     w.approve_all();
     assert_eq!(w.take(&event).unwrap(), Taken::AlreadyHandled);
     assert_eq!(w.sweep().len(), 1);
@@ -374,7 +392,7 @@ fn no_consent_books_without_a_message_and_bad_times_change_nothing() {
     let mut quiet = request("req-a", "cust-a", TEN);
     quiet.consent = Consent::Unknown;
     assert_eq!(w.take(&quiet).unwrap(), Taken::NotTold(Silent::NoConsent));
-    assert_eq!(w.calendar.len(), 1);
+    assert!(w.bookings.get("req-a").unwrap().is_some());
     assert!(w.ask.pending().is_empty());
 
     // 20:00 is outside the booking hours; yesterday is past.
@@ -391,48 +409,95 @@ fn no_consent_books_without_a_message_and_bad_times_change_nothing() {
         w.take(&request("req-d", "not a name", TEN + HOUR)),
         Err(TakeError::Message(_))
     ));
-    assert_eq!(w.calendar.len(), 1);
+    assert!(w.bookings.get("req-a").unwrap().is_some());
     assert!(w.bookings.get("req-b").unwrap().is_none());
     assert!(w.bookings.get("req-d").unwrap().is_none());
 }
 
 #[test]
-fn a_cancel_stops_a_confirmation_that_has_not_left() {
+fn a_cancel_stops_a_confirmation_that_has_not_left_and_frees_the_time() {
     let event = request("req-a", "cust-a", TEN);
-    // With the owner, then still counting down, then already sent.
+    let cancelled = |w: &mut World| w.changes().cancel("req-a", None).unwrap().confirmation;
+
+    // With the owner: the card closes, and another customer can take the time.
     let mut w = world();
     assert!(asked(w.take(&event)));
-    let fate = w.desks().stop_confirmation("req-a", "cust-a");
-    assert_eq!(fate, MessageFate::Stopped);
-    // A second cancel after a restart changes nothing.
+    assert_eq!(cancelled(&mut w), MessageFate::Stopped);
+    assert!(w.ask.pending().is_empty());
+    assert!(matches!(
+        w.take(&event),
+        Err(TakeError::Held(Hold::Cancelled))
+    ));
+    assert!(asked(w.take(&request("req-b", "cust-b", TEN))));
+    // A cancelled booking does not come back after a restart.
     w.restart();
-    let fate = w.desks().stop_confirmation("req-a", "cust-a");
-    assert_eq!(fate, MessageFate::Stopped);
-    assert_eq!(w.take(&event).unwrap(), Taken::NotTold(Silent::Declined));
+    assert!(matches!(
+        w.take(&event),
+        Err(TakeError::Held(Hold::Cancelled))
+    ));
 
+    // Still counting down.
     let mut w = world();
     assert!(asked(w.take(&event)));
     w.approve_all();
-    let fate = w.desks().stop_confirmation("req-a", "cust-a");
-    assert_eq!(fate, MessageFate::Stopped);
-    let fate = w.desks().stop_confirmation("req-a", "cust-a");
-    assert_eq!(fate, MessageFate::NoneWaiting);
+    assert_eq!(cancelled(&mut w), MessageFate::Stopped);
+    assert_eq!(cancelled(&mut w), MessageFate::NoneWaiting);
     assert!(w.sweep().is_empty());
 
+    // Already sent: the owner is told.
     let mut w = world();
     assert!(asked(w.take(&event)));
     w.approve_all();
     w.sweep();
-    let fate = w.desks().stop_confirmation("req-a", "cust-a");
-    assert_eq!(fate, MessageFate::MayBeOut);
+    assert_eq!(cancelled(&mut w), MessageFate::MayBeOut);
+}
 
-    // The card was lost in a restart: the cancel still holds for good.
+#[test]
+fn a_move_stops_the_old_time_and_the_offers_follow_the_book() {
     let mut w = world();
+    let event = request("req-a", "cust-a", TEN);
     assert!(asked(w.take(&event)));
-    w.restart();
-    let fate = w.desks().stop_confirmation("req-a", "cust-a");
-    assert_eq!(fate, MessageFate::Stopped);
-    assert_eq!(w.take(&event).unwrap(), Taken::NotTold(Silent::Declined));
+    let moved = w.changes().move_to("req-a", slot(TEN + HOUR), &[]).unwrap();
+    assert!(matches!(
+        moved,
+        Moved::Moved {
+            confirmation: MessageFate::Stopped,
+            ..
+        }
+    ));
+    assert!(w.ask.pending().is_empty());
+    assert!(matches!(w.take(&event), Err(TakeError::Held(Hold::Moved))));
+    let offered = [slot(TEN), slot(TEN + HOUR), slot(TEN + 2 * HOUR)];
+    assert_eq!(
+        w.desks().free_times(&offered).unwrap(),
+        [slot(TEN), slot(TEN + 2 * HOUR)]
+    );
+    assert!(asked(w.take(&request("req-b", "cust-b", TEN))));
+}
+
+#[test]
+fn the_owners_own_calendar_entry_and_unset_hours_block_a_booking() {
+    let mut w = world();
+    w.calendar.seed(
+        CalendarSlot {
+            date: "2027-01-16".into(),
+            start: 10 * 60,
+            end: 11 * 60,
+        },
+        "Dentist",
+    );
+    let Ok(Taken::Unavailable(free)) = w.take(&request("req-a", "cust-a", TEN)) else {
+        panic!("booked over the owner's own entry");
+    };
+    assert_eq!(free, [slot(TEN + HOUR), slot(TEN + 2 * HOUR)]);
+
+    let mut w = world();
+    w.hours = ApprovedHours::new();
+    assert!(matches!(
+        w.take(&request("req-a", "cust-a", TEN)),
+        Err(TakeError::Calendar(CalendarRefusal::NoApprovedHours))
+    ));
+    assert!(w.bookings.get("req-a").unwrap().is_none());
 }
 
 #[test]
@@ -455,11 +520,11 @@ fn a_failed_record_write_at_any_step_is_finished_by_taking_again() {
                 w.restart();
             }
             assert!(asked_or_waiting(w.take(&event)), "write {write}");
-            assert_eq!(w.calendar.len(), 1, "write {write}");
+            assert!(w.bookings.get("req-a").unwrap().is_some(), "write {write}");
             w.approve_all();
             assert_eq!(w.sweep().len(), 1, "write {write}");
         }
-        // Booking, time record, calendar, check and question each have a write that can fail.
-        assert!(failures >= 5, "{failures}");
+        // Booking, time record, check and question each have a write that can fail.
+        assert!(failures >= 4, "{failures}");
     }
 }

@@ -1,9 +1,12 @@
 //! T-CN-945: take a booking (BP-4.3.1, BP-4.3.1.1, BP-4.3.1.2, BP-4.3.1.3; F-CN-15, F-CN-03,
 //! SEQ-CN-15, BR-003, BR-031).
 //!
-//! Offer free times, record one booking per slot in the [`BookingBook`], add it to the mock
-//! calendar and queue one confirmation. The confirmation goes the same way out as every message:
-//! the Validator, the ask-or-countdown gate, the outbox and scoped dispatch.
+//! Offer free times, record one booking per slot in the [`BookingBook`] and queue one
+//! confirmation. The confirmation goes the same way out as every message: the Validator, the
+//! ask-or-countdown gate, the outbox and scoped dispatch.
+//!
+//! The mock calendar is only read, for the owner's own busy times. Adding an entry is marked
+//! ask-first and the calendar cannot release one, so a cancelled time would stay busy.
 //!
 //! **The fact that makes it safe:** a slot is claimed only by [`BookingBook::book`], which checks
 //! and records under one lock, and a confirmation is queued only after that claim.
@@ -23,9 +26,7 @@ use crate::booking_reminder::{Booking, BookingStatus, Consent};
 use crate::booking_slot::{BookingBook, BookingResult, Hold, Slot, TimeZone};
 use crate::calendar_boundary::{
     ApprovedHours, CalendarBoundary, CalendarRefusal, MockCalendar, Slot as CalendarSlot,
-    CONNECTOR_ID, CREATE_ACTION,
 };
-use crate::connector_consent::require_active_consent;
 use crate::limits::{ActionClass, Level};
 use crate::memory_facts::ReceiptBook;
 use crate::order_confirm::MessageFate;
@@ -153,10 +154,9 @@ pub enum TakeError {
     Calendar(CalendarRefusal),
     /// The same request came back with another time or customer.
     Changed,
-    Cancelled,
     /// Taken before a restart, and another booking has the time now.
     TimeLost,
-    /// The time is held but the calendar or record was not written. Taking it again finishes it.
+    /// The time is held but its record was not written. Taking it again finishes it.
     Unfinished,
     /// Booked, but the confirmation could not be queued. Taking it again retries.
     Message(OutboxError),
@@ -170,10 +170,6 @@ impl TakeError {
             TakeError::Changed => (
                 "This booking request came again with different details. Please check it.",
                 "Permintaan jadwal ini datang lagi dengan rincian berbeda. Mohon periksa.",
-            ),
-            TakeError::Cancelled => (
-                "This booking was cancelled. Nothing was sent.",
-                "Jadwal ini sudah dibatalkan. Tidak ada yang dikirim.",
             ),
             TakeError::TimeLost => (
                 "Another booking now has this customer's time. Please contact one of them.",
@@ -267,23 +263,46 @@ impl<S: Store> Desks<'_, S> {
         }
     }
 
-    /// The offered times that are still to come, inside the booking hours and not taken.
+    /// The offered times that are still to come, not booked, inside the booking hours and free
+    /// in the owner's calendar.
     pub fn free_times(&mut self, offered: &[Slot]) -> Result<Vec<Slot>, TakeError> {
         let now = self.now.ok_or(TakeError::Held(Hold::Clock))?;
+        let open = self
+            .bookings
+            .open(offered, now as i64)
+            .map_err(TakeError::Held)?;
         let zone = self.business_zone;
         let calendar = self.calendar();
         let mut free = Vec::new();
-        for slot in offered {
-            let Some(time) = on_calendar(slot, zone).filter(|_| upcoming(slot, now)) else {
+        for slot in open {
+            let Some(time) = on_calendar(&slot, zone) else {
                 continue;
             };
             match calendar.is_free(&time) {
-                Ok(true) => free.push(slot.clone()),
+                Ok(true) => free.push(slot),
                 Ok(false) | Err(CalendarRefusal::BadTime) => {}
                 Err(refusal) => return Err(TakeError::Calendar(refusal)),
             }
         }
         Ok(free)
+    }
+
+    /// Why the calendar does not offer this time: the owner's own entry, or the booking hours.
+    fn not_free(&mut self, time: &CalendarSlot) -> Result<(), TakeError> {
+        if *self.hours == ApprovedHours::new() {
+            return Err(TakeError::Calendar(CalendarRefusal::NoApprovedHours));
+        }
+        let busy = self
+            .calendar()
+            .busy(&time.date)
+            .map_err(TakeError::Calendar)?;
+        if busy
+            .iter()
+            .any(|b| b.start < time.end && time.start < b.end)
+        {
+            return Ok(());
+        }
+        Err(TakeError::Calendar(CalendarRefusal::OutsideHours))
     }
 
     /// The time first recorded for this request, also before a restart.
@@ -322,7 +341,7 @@ impl<S: Store> Desks<'_, S> {
             .map_err(|_| TakeError::Unfinished)
     }
 
-    /// Books the time, adds it to the calendar and queues the confirmation. `offered` are the
+    /// Books the time and queues the confirmation. `offered` are the
     /// owner's other times, given back when this one is not free.
     pub fn take(
         &mut self,
@@ -359,32 +378,24 @@ impl<S: Store> Desks<'_, S> {
         {
             Some((held, slot)) => {
                 if held.status != BookingStatus::Booked {
-                    return Err(TakeError::Cancelled);
+                    return Err(TakeError::Held(Hold::Cancelled));
                 }
-                if held.alias != request.alias || slot != request.slot {
+                if held.alias != request.alias || (slot != request.slot && recorded.is_none()) {
                     return Err(TakeError::Changed);
+                }
+                // The request is the one first recorded, so the booking was moved since.
+                if slot != request.slot {
+                    return Err(TakeError::Held(Hold::Moved));
                 }
             }
             None => {
-                require_active_consent(
-                    self.permissions,
-                    self.ledger,
-                    CONNECTOR_ID,
-                    CREATE_ACTION,
-                    WORKFLOW,
-                )
-                .map_err(|block| TakeError::Calendar(CalendarRefusal::Consent(block)))?;
-                let mut calendar = self.calendar();
-                if !calendar.is_free(&time).map_err(TakeError::Calendar)? {
-                    // Creating cannot succeed on a time that is not free, unless the calendar
-                    // already holds this very booking.
-                    match calendar.create(request.request_id, time.clone(), "Booking") {
-                        Ok(_) => {}
-                        Err(CalendarRefusal::Taken) => {
-                            return self.refused(recorded.is_some(), offered)
-                        }
-                        Err(refusal) => return Err(TakeError::Calendar(refusal)),
-                    }
+                if !self
+                    .calendar()
+                    .is_free(&time)
+                    .map_err(TakeError::Calendar)?
+                {
+                    self.not_free(&time)?;
+                    return self.refused(recorded.is_some(), offered);
                 }
                 let booking = Booking {
                     alias: request.alias.into(),
@@ -413,9 +424,6 @@ impl<S: Store> Desks<'_, S> {
         if recorded.is_none() {
             self.record(&reference, fingerprint, now)?;
         }
-        self.calendar()
-            .create(request.request_id, time, "Booking")
-            .map_err(|_| TakeError::Unfinished)?;
         if request.consent != Consent::Given {
             return Ok(Taken::NotTold(Silent::NoConsent));
         }
@@ -501,54 +509,48 @@ impl<S: Store> Desks<'_, S> {
             Err(error) => Err(TakeError::Message(error)),
         }
     }
+}
 
-    /// Stops a booking's confirmation that has not left, for a change or a cancel (T-CN-946).
-    pub fn stop_confirmation(&mut self, request_id: &str, alias: &str) -> MessageFate {
-        // An order key ignores the version and day, so any well-formed ones give the same key.
-        let parts = key_parts(alias, &"0".repeat(64), "2000-01-01".into());
-        let Ok(key) = IdempotencyKey::derive_for_order(&parts, &reference(request_id)) else {
-            return MessageFate::NoneWaiting;
+/// Takes back a booking's confirmation that has not left, for a change or a cancel (T-CN-946).
+/// A waiting card is closed, and the request cannot queue its confirmation again.
+pub fn stop_confirmation<S: Store>(
+    outbox: &mut Outbox,
+    ask: &mut AskDesk,
+    ledger: &mut Ledger<S>,
+    scanner: &PiiScanner,
+    now: Option<u64>,
+    request_id: &str,
+    alias: &str,
+) -> MessageFate {
+    // An order key ignores the version and day, so any well-formed ones give the same key.
+    let parts = key_parts(alias, &"0".repeat(64), "2000-01-01".into());
+    let Ok(key) = IdempotencyKey::derive_for_order(&parts, &reference(request_id)) else {
+        return MessageFate::NoneWaiting;
+    };
+    if ask.is_open(&key) {
+        return match ask.answer(outbox, ledger, scanner, now, &key, Answer::DontSend) {
+            Ok(_) => MessageFate::Stopped,
+            Err(_) => MessageFate::MayBeOut,
         };
-        if self.ask.is_open(&key) {
-            let closed = self.ask.answer(
-                self.outbox,
-                self.ledger,
-                self.scanner,
-                self.now,
-                &key,
-                Answer::DontSend,
-            );
-            return match closed {
-                Ok(_) => MessageFate::Stopped,
+    }
+    match outbox.get(&key).map(|i| i.status) {
+        Some(ItemStatus::Undone) => MessageFate::NoneWaiting,
+        Some(ItemStatus::Staged) => match outbox.undo(ledger, scanner, now, &key, Level::Do) {
+            Ok(_) => MessageFate::Stopped,
+            Err(_) => MessageFate::MayBeOut,
+        },
+        Some(_) => MessageFate::MayBeOut,
+        // Not in this outbox: staged once, asked once before a restart, or never.
+        None => match (
+            staged_in_ledger(ledger, &key),
+            asked_in_ledger(ledger, &key),
+        ) {
+            (Ok(false), Ok(false)) => MessageFate::NoneWaiting,
+            (Ok(false), Ok(true)) => match record_decline(ledger, scanner, now, &key) {
+                Ok(()) => MessageFate::Stopped,
                 Err(_) => MessageFate::MayBeOut,
-            };
-        }
-        match self.outbox.get(&key).map(|i| i.status) {
-            Some(ItemStatus::Undone) => MessageFate::NoneWaiting,
-            Some(ItemStatus::Staged) => {
-                match self
-                    .outbox
-                    .undo(self.ledger, self.scanner, self.now, &key, Level::Do)
-                {
-                    Ok(_) => MessageFate::Stopped,
-                    Err(_) => MessageFate::MayBeOut,
-                }
-            }
-            Some(_) => MessageFate::MayBeOut,
-            // Not in this outbox: staged once, asked once before a restart, or never.
-            None => match (
-                staged_in_ledger(self.ledger, &key),
-                asked_in_ledger(self.ledger, &key),
-            ) {
-                (Ok(false), Ok(false)) => MessageFate::NoneWaiting,
-                (Ok(false), Ok(true)) => {
-                    match record_decline(self.ledger, self.scanner, self.now, &key) {
-                        Ok(()) => MessageFate::Stopped,
-                        Err(_) => MessageFate::MayBeOut,
-                    }
-                }
-                _ => MessageFate::MayBeOut,
             },
-        }
+            _ => MessageFate::MayBeOut,
+        },
     }
 }
