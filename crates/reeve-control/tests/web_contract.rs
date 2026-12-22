@@ -33,7 +33,7 @@ const T: u64 = 1_800_000_000;
 const ME: &str = "owner-1";
 const V1: &str = "1111111111111111111111111111111111111111111111111111111111111111";
 const LANGS: [Lang; 2] = [Lang::English, Lang::Indonesian];
-const SCREENS: [Inc2Screen; 8] = [
+const SCREENS: [Inc2Screen; 9] = [
     Inc2Screen::DailyView,
     Inc2Screen::DecisionInbox,
     Inc2Screen::ExplainFirst,
@@ -42,6 +42,7 @@ const SCREENS: [Inc2Screen; 8] = [
     Inc2Screen::WorkflowScope,
     Inc2Screen::HealthStatus,
     Inc2Screen::BusinessMemory,
+    Inc2Screen::SharedList,
 ];
 
 fn sample_inbox(lang: Lang) -> DecisionInboxView {

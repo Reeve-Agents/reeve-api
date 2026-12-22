@@ -10,7 +10,7 @@ Owner-facing examples are synthetic. All new flows are planned; a partial or bui
 - **Data touched:** authorised summaries, activity and decision counts.
 - **Failure cases:** unavailable or stale balance is labelled unavailable, never zero.
 - **Decision message:** "Review today’s decisions?" Options: Review decisions (recommended: pending items may need attention); Not now; Explain first. Impact: the owner sees outstanding work. Risk: a stale summary can omit a recent change. Cost and time: [AWAITING DATA: measured cost in rupiah and time in minutes]. Default if unanswered by [AWAITING DECISION: deadline]: nothing is approved or sent. Undo: leave the screen without changing data.
-- **Today:** Partial: reeve-web `src/owner/OwnerApp.tsx:194` defines Today, and the D-07 Option B daily view renderer + Tauri 2 shell (`T-UX-906`) render a synthetic day in English and Indonesian (`crates/reeve-control/src/app_start.rs`, `apps/owner/`); live data wiring is planned. Sequence SEQ-UX-01.
+- **Today:** Partial: reeve-web `src/owner/OwnerApp.tsx:194` defines Today, and the D-07 Option B daily view renderer + Tauri 2 shell (`T-UX-906`) render a synthetic day in English and Indonesian (`crates/reeve-control/src/app_start.rs`, `apps/owner/`); live data wiring is planned. Sequence SEQ-UX-01. Shared list view data (T-UX-940, `crates/reeve-control/src/list_view.rs`): one list of requests and orders in plain words, English and Indonesian, with one question when a request waits; mock data and a demo, no real screen.
 
 ## F-UX-02 Plain-words recipe editor
 
@@ -30,7 +30,7 @@ Owner-facing examples are synthetic. All new flows are planned; a partial or bui
 - **Data touched:** held action, exact version, deadline and decision receipt.
 - **Failure cases:** missing item or changed version is refused; unanswered held actions decline after 24 hours.
 - **Decision message:** "Review this held action?" Options: Review now (recommended: review gives the owner the action details); Decline; Explain first. Impact: a decision may release an action only after approval. Risk: a stale item could otherwise be mistaken for the current one. Cost and time: [AWAITING DATA: measured cost in rupiah and time in minutes]. Default if unanswered: decline at 24 hours and record the outcome. Undo: a declined action requires a new request.
-- **Today:** Partial: reeve-web `src/owner/OwnerApp.tsx:456` defines LiveHeld; the full P2 inbox is planned. Sequence SEQ-UX-03.
+- **Today:** Partial: reeve-web `src/owner/OwnerApp.tsx:456` defines LiveHeld; the full P2 inbox is planned. Sequence SEQ-UX-03. The shared list (T-UX-940, `crates/reeve-control/src/list_view.rs`) asks the owner or a manager one question when a request waits; mock data and a demo, not the full inbox.
 
 ## F-UX-04 Desktop application
 
@@ -70,7 +70,7 @@ Owner-facing examples are synthetic. All new flows are planned; a partial or bui
 - **Data touched:** language preference and translation keys.
 - **Failure cases:** missing translation falls back to clearly marked English without hiding a decision.
 - **Decision message:** "Use Indonesian for your screens?" Options: Use Indonesian (recommended: the owner can choose the language they understand); Keep English; Explain first. Impact: labels change for this owner. Risk: a missing translation may reduce clarity. Cost and time: [AWAITING DATA: measured cost in rupiah and time in minutes]. Default if unanswered by [AWAITING DECISION: deadline]: keep the current language. Undo: change the language again in settings.
-- **Today:** Library code only, in audit (T-UX-903): the owner's choice is saved as a receipt (`crates/reeve-control/src/owner_language.rs`, `choose`) and every INC-2 owner line follows it (`Surface`, `LanguageDesk::render`), with marked English and a recorded key when a translation is missing. No settings screen yet, and only the Explain first label goes through the desk, so coverage is not complete. Sequence SEQ-UX-07.
+- **Today:** Library code only, in audit (T-UX-903): the owner's choice is saved as a receipt (`crates/reeve-control/src/owner_language.rs`, `choose`) and every INC-2 owner line follows it (`Surface`, `LanguageDesk::render`), with marked English and a recorded key when a translation is missing. No settings screen yet, and only the Explain first label goes through the desk, so coverage is not complete. Sequence SEQ-UX-07. The shared list view (T-UX-940, `crates/reeve-control/src/list_view.rs`) has every Reeve line in both languages; mock data and a demo.
 
 ## F-UX-08 Accessible and low-end experience
 
@@ -80,7 +80,7 @@ Owner-facing examples are synthetic. All new flows are planned; a partial or bui
 - **Data touched:** display settings and authorised content.
 - **Failure cases:** unreadable content or insufficient resources prevents an action rather than hiding its consequences.
 - **Decision message:** "Use larger text?" Options: Use larger text (recommended: larger text can make decisions easier to read); Keep current size; Explain first. Impact: more content may require scrolling. Risk: a screen might still need assistive technology. Cost and time: [AWAITING DATA: measured cost in rupiah and time in minutes]. Default if unanswered by [AWAITING DECISION: deadline]: retain current display settings. Undo: change display settings again.
-- **Today:** View data and its checks are built (T-UX-904, `crates/reeve-control/src/accessible_view.rs`): every control has a plain label and each of 9 states (held, declined, expired, paused, over budget, outside workflow, loading, offline, error) has a short name and description in English and Indonesian, never colour or an icon alone. The checks run in both languages and catch an unlabelled control. No screen yet, so large-text and screen-reader behaviour in a real app is untested. Sequence SEQ-UX-08.
+- **Today:** View data and its checks are built (T-UX-904, `crates/reeve-control/src/accessible_view.rs`): every control has a plain label and each of 9 states (held, declined, expired, paused, over budget, outside workflow, loading, offline, error) has a short name and description in English and Indonesian, never colour or an icon alone. The checks run in both languages and catch an unlabelled control. No screen yet, so large-text and screen-reader behaviour in a real app is untested. Sequence SEQ-UX-08. The shared list view (T-UX-940, `crates/reeve-control/src/list_view.rs`) keeps one short line per customer text and adds a web screen name for the accessible checks; mock data and a demo, no real screen.
 
 ## F-UX-09 Guided first setup
 

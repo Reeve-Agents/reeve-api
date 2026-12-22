@@ -333,7 +333,7 @@ fn web_contract_states_and_buttons_are_covered_and_clean() {
         .filter(|s| s.screen.starts_with("web_"))
         .collect();
     // 8 screens with loading, offline and error, plus 6 more error kinds.
-    assert_eq!(web.len(), 8 + 6);
+    assert_eq!(web.len(), 9 + 6);
     for s in &web {
         assert!(!s.states.is_empty(), "{} has no state text", s.screen);
     }
