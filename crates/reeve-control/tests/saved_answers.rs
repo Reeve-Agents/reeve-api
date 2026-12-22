@@ -252,3 +252,80 @@ fn a_deleted_fact_outdates_its_answers() {
     assert_eq!(question.answers.len(), 3);
     assert!(question.answers.iter().all(|a| a.new_text.is_none()));
 }
+
+/// Audit 2026-12-22: two rooms at one price, and only the first one changed.
+#[test]
+fn a_price_two_facts_share_is_never_rewritten_by_code() {
+    let mut r = rig();
+    let both = "Room A is Rp900.000 and room B is Rp900.000.";
+    let mut book = ReceiptBook {
+        ledger: &mut r.ledger,
+        scanner: &r.scanner,
+        now: Some(NOW),
+    };
+    let other = r
+        .memory
+        .add(
+            &mut book,
+            Role::Owner,
+            "Room B is Rp 900.000 per month.",
+            FactSource::Owner,
+        )
+        .unwrap();
+    let new = NewAnswer {
+        topic: Topic::Price,
+        lang: Lang::English,
+        must: &["rooms"],
+        must_not: &[],
+        text: both,
+        uses: &["fact-1", &other],
+    };
+    let id = r
+        .answers
+        .add(&mut book, Role::Owner, &r.memory, new)
+        .unwrap();
+    let question = r.change_price(NEW_FACT).unwrap();
+    let shared = question.answers.iter().find(|a| a.answer_id == id).unwrap();
+    assert_eq!(shared.new_text, None, "code cannot tell which room it is");
+    let done = r.decide(Role::Owner, UpdateChoice::Replace).unwrap();
+    assert_eq!((done.replaced.len(), done.held.len()), (3, 1));
+    assert_eq!(r.answers.get(&id).unwrap().text, both);
+    assert!(r.answers.get(&id).unwrap().outdated(&r.memory));
+}
+
+/// Audit 2026-12-22: no receipt means no change, and "Not now" can still become "Update them".
+#[test]
+fn a_failed_receipt_changes_nothing_and_a_later_answer_still_counts() {
+    let mut r = rig();
+    r.change_price(NEW_FACT).unwrap();
+    let before = texts(&r.answers);
+    let kept = r.ledger.store().stored.clone();
+    r.ledger = Ledger::open(MemoryStore {
+        stored: kept.clone(),
+        fail_writes: true,
+    })
+    .unwrap();
+    for choice in [UpdateChoice::Replace, UpdateChoice::Retire] {
+        let got = r.decide(Role::Owner, choice);
+        assert_eq!(got, Err(AnswerRefusal::NoReceipt));
+    }
+    assert_eq!(texts(&r.answers), before);
+    assert!(r.answers.list().iter().all(|a| !a.retired));
+
+    r.ledger = Ledger::open(MemoryStore {
+        stored: kept,
+        fail_writes: false,
+    })
+    .unwrap();
+    assert_eq!(
+        r.decide(Role::Owner, UpdateChoice::KeepHeld).unwrap().held,
+        ["answer-1", "answer-2", "answer-3"]
+    );
+    let done = r.decide(Role::Owner, UpdateChoice::Replace).unwrap();
+    assert_eq!(done.replaced.len(), 3);
+    // Settled: the same answer again, or another one, does nothing.
+    for choice in [UpdateChoice::Replace, UpdateChoice::Retire] {
+        let got = r.decide(Role::Owner, choice);
+        assert_eq!(got, Err(AnswerRefusal::NotFound));
+    }
+}

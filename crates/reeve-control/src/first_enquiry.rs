@@ -22,8 +22,8 @@
 //! the date it was read), no model calls.
 
 use crate::reply_routing::{
-    has, holding_reply, route_text, words, BusinessMemory, OwnerReason, ReplyPolicy, ReplyStanding,
-    ReplySubject, Route, Topic,
+    has, holding_reply, route_text, subject_of, words, BusinessMemory, OwnerReason, ReplyPolicy,
+    ReplyStanding, Route, Topic,
 };
 use reeve_verify::{validator, Lang};
 
@@ -325,7 +325,7 @@ pub fn answer_enquiry(
     Route::Draft {
         fact_id: format!("enquiry:{}:{kind}", item.id),
         topic,
+        release: policy.release(subject_of(topic, &answer), standing),
         answer,
-        release: policy.release(ReplySubject::Topic(topic), standing),
     }
 }

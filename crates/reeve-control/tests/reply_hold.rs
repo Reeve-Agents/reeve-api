@@ -554,3 +554,47 @@ fn undoing_twice_still_leaves_standing_at_zero_and_unknown_keys_are_refused() {
         ))
     ));
 }
+
+/// Audit 2026-12-22: the price rule reads the text too, not only the topic the fact was filed under.
+#[test]
+fn br_001_a_price_filed_under_another_topic_never_goes_out_by_itself() {
+    let mut l = ledger_with_runs(1_000);
+    let text = "Parkir motor Rp50.000 sebulan. Dibuat dengan bantuan AI.";
+    let memory = BusinessMemory::new(vec![Fact::new(
+        "f-moto",
+        Topic::Facilities,
+        &["parking"],
+        &[],
+        text,
+    )]);
+    let route = route_text(
+        &memory,
+        ReplyPolicy::DEFAULT,
+        &standing(&l),
+        "Is there parking?",
+        false,
+        Lang::English,
+    );
+    assert!(!is_auto(&route), "{route:?}");
+    // The second lock: a route that claims it may go out is refused as well.
+    let forged = Route::Draft {
+        fact_id: "f-moto".into(),
+        topic: Topic::Facilities,
+        answer: text.into(),
+        release: Release::MayGoOut,
+    };
+    let mut ob = Outbox::new();
+    let got = stage_auto_reply(
+        &mut ob,
+        &mut l,
+        &scanner(),
+        Some(NOW),
+        ReplyPolicy::DEFAULT,
+        &forged,
+        RUN,
+        parts(),
+        text,
+    );
+    assert!(got.is_err(), "{got:?}");
+    assert!(ob.items().is_empty());
+}

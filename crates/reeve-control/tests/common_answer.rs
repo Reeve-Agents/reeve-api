@@ -4,8 +4,8 @@
 use reeve_api::requests::wib_timestamp;
 use reeve_control::autonomy::{record_run, RunOutcome, MESSAGE_CLEAN_RUNS};
 use reeve_control::common_answer::{
-    answer_question, ask_owner, ask_to_send, stage_answer, Answered, Held, Question, SendError,
-    Shop,
+    answer_card, answer_question, ask_owner, ask_to_send, stage_answer, Answered, Held, Question,
+    SendError, Shop,
 };
 use reeve_control::limits::ActionClass;
 use reeve_control::memory_facts::{FactSource, HeldWhy, MemoryFacts, ReceiptBook};
@@ -663,4 +663,176 @@ fn a_no_that_cannot_be_written_down_keeps_the_card_open() {
         Ok(CardAnswer::NotSent)
     ));
     assert!(desk.pending().is_empty());
+}
+
+/// Audit 2026-12-22: a price under another topic went out alone, because the rule read the topic
+/// only. A price always asks the owner (D-60), however it is written.
+#[test]
+fn a_price_under_another_topic_still_asks_the_owner() {
+    for price in [
+        "Rp900.000",
+        "Rp 900 ribu",
+        "900rb",
+        "900 ribu",
+        "900k",
+        "IDR 900,000",
+        "IDR900000",
+        "900.000",
+        "900000 rupiah",
+        "900 thousand",
+        "$60",
+        "60 USD",
+        "USD60",
+    ] {
+        let mut r = rig();
+        r.earn_trust();
+        let said = format!("Parking is {price} per month.");
+        r.save(Topic::Facilities, "parking", &said, &said);
+        match r.ask("Is there parking?") {
+            Answered::AskOwner { .. } => {}
+            got => assert_eq!(release(&got), Release::OwnerApproves, "{said}"),
+        }
+    }
+    // Numbers that are no price still go out.
+    for said in [
+        "Parking is for 20 bikes.",
+        "Parking is open 24/7.",
+        "Parking is free until 30 June 2027.",
+        "Parking is at 12 Example Street, 100 m from the gate.",
+        "Parking opens at 08.00.",
+    ] {
+        let mut r = rig();
+        r.earn_trust();
+        r.save(Topic::Facilities, "parking", said, said);
+        assert_eq!(
+            release(&r.ask("Is there parking?")),
+            Release::MayGoOut,
+            "{said}"
+        );
+    }
+}
+
+/// Audit 2026-12-22: these ways to write a past day were read as a later day or not at all.
+#[test]
+fn a_past_date_is_held_however_it_is_written() {
+    for said in [
+        "We are open until the 1st of January 2027.",
+        "We are open 1-5 January 2027.",
+        "We are open 1 - 5 January 2027.",
+        "We are open from 1 to 5 January 2027.",
+        "We are open until 20/12/26.",
+        "We are open until 20-12-26.",
+        "We are open until 20-Dec-2026.",
+        "We are open until 20 Dec '26.",
+        "We are open until 12/2026.",
+        "We are open until 20 Agt 2026.",
+        "We are open until 20 Ags 2026.",
+        "We are open until 20 Nop 2026.",
+        "We are open until 20 Peb 2026.",
+        "We are open until 20Dec2026.",
+        "We are open until 2026/12/20.",
+        "We are open until 20 December 2026.",
+    ] {
+        let mut r = rig();
+        r.earn_trust();
+        r.save(Topic::Schedule, "open", said, said);
+        let got = r.ask("Are you open?");
+        assert!(
+            matches!(
+                &got,
+                Answered::AskOwner {
+                    why: Held::PastDate(_) | Held::UnreadableDate,
+                    ..
+                }
+            ),
+            "{said}: {got:?}"
+        );
+    }
+}
+
+/// Audit 2026-12-22: a card waits up to a day, so the owner may press "Send it" on an old text.
+fn send_it(
+    r: &mut Rig,
+    desk: &mut AskDesk,
+    outbox: &mut Outbox,
+    key: &IdempotencyKey,
+    now: u64,
+) -> Result<CardAnswer, SendError> {
+    let shop = Shop {
+        memory: &r.memory,
+        answers: &r.answers,
+        record: &r.record,
+    };
+    answer_card(
+        desk,
+        outbox,
+        &mut r.ledger,
+        &r.scanner,
+        Some(now),
+        shop,
+        key,
+        Answer::SendIt,
+    )
+}
+
+#[test]
+fn a_fact_changed_while_the_card_waits_stops_send_it() {
+    let (mut r, mut desk, mut outbox, key) = waiting_card();
+    let mut book = ReceiptBook {
+        ledger: &mut r.ledger,
+        scanner: &r.scanner,
+        now: Some(NOW),
+    };
+    r.memory
+        .edit(&mut book, Role::Owner, "fact-1", "We are closed on Sunday.")
+        .unwrap();
+    let got = send_it(&mut r, &mut desk, &mut outbox, &key, NOW + 60);
+    assert!(
+        matches!(got, Err(SendError::ChangedSinceDraft(Held::Outdated))),
+        "{got:?}"
+    );
+    assert!(outbox.items().is_empty());
+    assert!(desk.is_open(&key));
+    // The owner can still close it, and it stays closed.
+    dont_send(&mut r, &mut desk, &mut outbox, &key).unwrap();
+    assert!(!desk.is_open(&key));
+}
+
+#[test]
+fn a_price_changed_or_a_day_passed_while_the_card_waits_stops_send_it() {
+    let card = |fact: &str, topic, word: &str| {
+        let mut r = rig();
+        r.save(topic, word, fact, fact);
+        let got = r.ask(&format!("What is the {word} of the room?"));
+        let (mut desk, mut outbox) = (AskDesk::new(), Outbox::new());
+        let Submitted::Asked(key) = r
+            .card_for(&mut desk, &mut outbox, &got, "event-1", NOW)
+            .unwrap()
+        else {
+            panic!("the owner is asked")
+        };
+        (r, desk, outbox, key)
+    };
+    let (mut r, mut desk, mut outbox, key) =
+        card("The room is Rp900.000 per month.", Topic::Price, "price");
+    r.record.prices = vec![950_000];
+    let got = send_it(&mut r, &mut desk, &mut outbox, &key, NOW + 60);
+    assert!(
+        matches!(got, Err(SendError::ChangedSinceDraft(Held::Checks(_)))),
+        "{got:?}"
+    );
+    assert!(outbox.items().is_empty());
+    // An unchanged price is sent as before.
+    r.record.prices = vec![PRICE];
+    let sent = send_it(&mut r, &mut desk, &mut outbox, &key, NOW + 60);
+    assert!(matches!(sent, Ok(CardAnswer::Staged(_))), "{sent:?}");
+
+    let (mut r, mut desk, mut outbox, key) =
+        card("The offer ends 15 January 2027.", Topic::Schedule, "offer");
+    let got = send_it(&mut r, &mut desk, &mut outbox, &key, NOW + 86_400);
+    assert!(
+        matches!(got, Err(SendError::ChangedSinceDraft(Held::PastDate(_)))),
+        "{got:?}"
+    );
+    assert!(outbox.items().is_empty());
 }
