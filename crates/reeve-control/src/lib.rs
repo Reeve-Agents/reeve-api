@@ -54,6 +54,7 @@ pub mod owner_language;
 pub mod owner_question;
 pub mod p2_card;
 pub mod p2_defs;
+pub mod place_sync;
 pub mod proof_badge;
 pub mod quote_followup;
 pub mod recipe_steps;
