@@ -31,6 +31,11 @@
 //! 6. **Old values are kept.** [`SheetConnector::undo_write`] puts every cell back that still
 //!    holds the new value. A cell the owner changed again is left alone and reported.
 //!
+//! 7. **A document is written the same way** (T-CN-948): [`SheetConnector::propose_doc_write`]
+//!    holds the whole new text next to the old one, [`SheetConnector::approve_doc_write`] is the
+//!    owner's yes, the scoped dispatch writes it once (`doc-<name>` is the scope alias), and
+//!    [`SheetConnector::undo_doc_write`] puts the old text back if nobody changed it since.
+//!
 //! A refusal is always [`SendFailure::NotDelivered`] with a fixed code, and the provider is not
 //! called. Logs and `Debug` output hold codes and counts, never cell or document text. The access
 //! token is read inside one closure ([`ConnectorCredentials::with_credential`]).
@@ -57,6 +62,8 @@ pub const MAX_WRITE_CELLS: usize = 2_000;
 pub const MAX_CELL_CHARS: usize = 1_000;
 /// Most characters one document read returns.
 pub const MAX_DOC_CHARS: usize = 20_000;
+/// Longest new text for one document write.
+pub const MAX_DOC_WRITE_CHARS: usize = MAX_DOC_CHARS;
 /// Old and new lines shown on the owner's card. The rest is counted.
 pub const PREVIEW_LINES: usize = 5;
 
@@ -93,6 +100,8 @@ pub enum SheetError {
     DuplicateEdit,
     CellTooLong,
     TooManyCells,
+    /// The new document text is longer than [`MAX_DOC_WRITE_CHARS`].
+    DocumentTooLong,
     NothingToChange,
     UnknownWrite,
     NotApproved,
@@ -119,6 +128,7 @@ impl SheetError {
             SheetError::DuplicateEdit => "duplicate_edit",
             SheetError::CellTooLong => "cell_too_long",
             SheetError::TooManyCells => "too_many_cells",
+            SheetError::DocumentTooLong => "document_too_long",
             SheetError::NothingToChange => "nothing_to_change",
             SheetError::UnknownWrite => "unknown_write",
             SheetError::NotApproved => "write_not_approved",
@@ -149,7 +159,7 @@ impl SheetError {
             }
             SheetError::AlreadyApplied => "This change was already made.".into(),
             SheetError::AlreadyUndone => "This change was already undone.".into(),
-            SheetError::TooManyCells | SheetError::CellTooLong => {
+            SheetError::TooManyCells | SheetError::CellTooLong | SheetError::DocumentTooLong => {
                 "This change is too big to do in one go. Please split it.".into()
             }
             _ => "I could not find what I need in the sheet, so I did nothing.".into(),
@@ -177,7 +187,7 @@ impl SheetError {
             }
             SheetError::AlreadyApplied => "Perubahan ini sudah dilakukan.".into(),
             SheetError::AlreadyUndone => "Perubahan ini sudah dibatalkan.".into(),
-            SheetError::TooManyCells | SheetError::CellTooLong => {
+            SheetError::TooManyCells | SheetError::CellTooLong | SheetError::DocumentTooLong => {
                 "Perubahan ini terlalu besar untuk sekali jalan. Mohon dibagi.".into()
             }
             _ => "Saya tidak menemukan yang saya perlukan di lembar, jadi saya tidak melakukan apa pun.".into(),
@@ -188,6 +198,7 @@ impl SheetError {
 /// One cell, as outside text: quoted, with what it tried to order. Never a command.
 #[derive(Clone, PartialEq)]
 pub struct Cell {
+    text: String,
     quoted: String,
     flags: Vec<Pattern>,
     number: Option<f64>,
@@ -204,6 +215,7 @@ impl Cell {
         };
         let tagged = tag_untrusted(text);
         Some(Cell {
+            text: text.to_string(),
             quoted: tagged.quoted().to_string(),
             flags: tagged.flags().to_vec(),
             number,
@@ -218,6 +230,12 @@ impl Cell {
     /// The kinds of order this text tried to give.
     pub fn flags(&self) -> &[Pattern] {
         &self.flags
+    }
+
+    /// The plain text, only when it did not try to give an order. Use it as a value (a name, a
+    /// price, an answer the owner will review), never as a command. A flagged cell gives `None`.
+    pub fn clean_text(&self) -> Option<&str> {
+        (!self.is_flagged()).then_some(self.text.as_str())
     }
 
     pub fn is_flagged(&self) -> bool {
@@ -384,6 +402,65 @@ impl HeldWrite {
     }
 }
 
+/// A document write that waits for the owner. The document has not changed. `Debug` shows
+/// counts only, never text.
+#[derive(Clone, PartialEq, Eq)]
+pub struct HeldDocWrite {
+    pub write_id: String,
+    pub document: String,
+    pub old_chars: usize,
+    pub new_chars: usize,
+    /// The first part of the old and the new text, cut short, for the owner's card.
+    preview: Vec<String>,
+}
+
+impl fmt::Debug for HeldDocWrite {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("HeldDocWrite")
+            .field("old_chars", &self.old_chars)
+            .field("new_chars", &self.new_chars)
+            .finish()
+    }
+}
+
+impl HeldDocWrite {
+    /// The text the outbox stages for this write. It names the write id, never document text.
+    pub fn outbox_text(&self) -> String {
+        format!(
+            "Document change {}. Dibuat dengan bantuan AI.",
+            self.write_id
+        )
+    }
+
+    /// The scope alias the dispatch step must cover for this write.
+    pub fn scope_alias(&self) -> String {
+        doc_alias(&self.document)
+    }
+
+    pub fn owner_text_en(&self) -> String {
+        format!(
+            "Replace the text of \"{}\"? It has {} characters now and {} after. The old text is kept so you can undo.",
+            self.document, self.old_chars, self.new_chars
+        )
+    }
+
+    pub fn owner_text_id(&self) -> String {
+        format!(
+            "Ganti isi \"{}\"? Sekarang {} karakter, setelahnya {}. Teks lama disimpan agar bisa dibatalkan.",
+            self.document, self.old_chars, self.new_chars
+        )
+    }
+
+    /// Two short lines: the old start and the new start.
+    pub fn preview(&self) -> &[String] {
+        &self.preview
+    }
+}
+
+fn doc_alias(document: &str) -> String {
+    format!("doc-{document}")
+}
+
 fn short(s: &str) -> String {
     let cut: String = s.chars().take(40).filter(|c| !c.is_control()).collect();
     if s.chars().count() > 40 {
@@ -473,6 +550,18 @@ impl MockWorkbook {
         s.rows.get(row.checked_sub(1)?)?.get(c).map(String::as_str)
     }
 
+    /// The text of one document, as the owner would see it. Not a connector read.
+    pub fn document(&self, name: &str) -> Option<&str> {
+        self.documents.get(name).map(String::as_str)
+    }
+
+    /// Change a document outside the connector, as the owner typing in it.
+    pub fn set_document(&mut self, name: &str, text: &str) {
+        if let Some(d) = self.documents.get_mut(name) {
+            *d = text.to_string();
+        }
+    }
+
     /// Times the provider was reached (reads, writes and undos).
     pub fn calls(&self) -> usize {
         self.calls
@@ -497,6 +586,13 @@ struct Pending {
     state: WriteState,
 }
 
+struct PendingDoc {
+    write: HeldDocWrite,
+    old: String,
+    new: String,
+    state: WriteState,
+}
+
 /// The sheet and document connector.
 pub struct SheetConnector<'v, V: SecretVault> {
     connector_id: String,
@@ -506,6 +602,9 @@ pub struct SheetConnector<'v, V: SecretVault> {
     maps: BTreeMap<String, Vec<MappedColumn>>,
     pending: BTreeMap<String, Pending>,
     undo: BTreeMap<String, Vec<CellChange>>,
+    doc_pending: BTreeMap<String, PendingDoc>,
+    /// Applied document writes: the document, the old text and the new text.
+    doc_undo: BTreeMap<String, (String, String, String)>,
     undone: BTreeSet<String>,
     applied_keys: BTreeSet<String>,
     consent_checked: bool,
@@ -520,7 +619,8 @@ impl<V: SecretVault> fmt::Debug for SheetConnector<'_, V> {
         f.debug_struct("SheetConnector")
             .field("channel", &SHEET_CHANNEL)
             .field("held_writes", &self.pending.len())
-            .field("undo_records", &self.undo.len())
+            .field("held_doc_writes", &self.doc_pending.len())
+            .field("undo_records", &(self.undo.len() + self.doc_undo.len()))
             .field("consent_checked", &self.consent_checked)
             .field("events_logged", &self.log.len())
             .finish()
@@ -543,6 +643,8 @@ impl<'v, V: SecretVault> SheetConnector<'v, V> {
             maps: BTreeMap::new(),
             pending: BTreeMap::new(),
             undo: BTreeMap::new(),
+            doc_pending: BTreeMap::new(),
+            doc_undo: BTreeMap::new(),
             undone: BTreeSet::new(),
             applied_keys: BTreeSet::new(),
             consent_checked: false,
@@ -832,6 +934,146 @@ impl<'v, V: SecretVault> SheetConnector<'v, V> {
         Ok(report)
     }
 
+    /// Step 1 of a document write: keep the old text next to the new one and hold it. The
+    /// document is only read. Asking for the same change twice gives the same write id.
+    pub fn propose_doc_write(
+        &mut self,
+        document: &str,
+        new_text: &str,
+    ) -> Result<HeldDocWrite, SheetError> {
+        self.need(true)?;
+        if new_text.chars().count() > MAX_DOC_WRITE_CHARS {
+            return Err(SheetError::DocumentTooLong);
+        }
+        let old = self
+            .with_access(|p| p.documents.get(document).cloned())?
+            .ok_or(SheetError::NoSuchDocument)?;
+        if old == new_text {
+            return Err(SheetError::NothingToChange);
+        }
+        let write = HeldDocWrite {
+            write_id: doc_write_id_for(document, &old, new_text),
+            document: document.to_string(),
+            old_chars: old.chars().count(),
+            new_chars: new_text.chars().count(),
+            preview: vec![
+                format!("now: \"{}\"", short(&old)),
+                format!("after: \"{}\"", short(new_text)),
+            ],
+        };
+        let applied = self
+            .doc_pending
+            .get(&write.write_id)
+            .is_some_and(|p| p.state == WriteState::Applied);
+        if applied || !self.doc_pending.contains_key(&write.write_id) {
+            self.doc_pending.insert(
+                write.write_id.clone(),
+                PendingDoc {
+                    write: write.clone(),
+                    old,
+                    new: new_text.to_string(),
+                    state: WriteState::Held,
+                },
+            );
+        }
+        Ok(write)
+    }
+
+    /// Step 2: the owner approves one held document write, exactly as shown.
+    pub fn approve_doc_write(&mut self, write_id: &str) -> Result<(), SheetError> {
+        match self.doc_pending.get_mut(write_id) {
+            Some(p) if p.state == WriteState::Applied => Err(SheetError::AlreadyApplied),
+            Some(p) => {
+                p.state = WriteState::Approved;
+                Ok(())
+            }
+            None => Err(SheetError::UnknownWrite),
+        }
+    }
+
+    /// Document writes waiting for the owner.
+    pub fn held_doc_writes(&self) -> Vec<&HeldDocWrite> {
+        self.doc_pending
+            .values()
+            .filter(|p| p.state == WriteState::Held)
+            .map(|p| &p.write)
+            .collect()
+    }
+
+    /// Put the old text back for one applied document write. Once only. If someone changed the
+    /// document after the write, it is left alone (`left_alone` is 1).
+    pub fn undo_doc_write(&mut self, write_id: &str) -> Result<UndoReport, SheetError> {
+        self.need(true)?;
+        if self.undone.contains(write_id) {
+            return Err(SheetError::AlreadyUndone);
+        }
+        let (document, old, new) = self
+            .doc_undo
+            .get(write_id)
+            .cloned()
+            .ok_or(SheetError::UnknownWrite)?;
+        let report = self.with_access(|p| match p.documents.get_mut(&document) {
+            Some(cur) if *cur == new => {
+                *cur = old;
+                p.writes += 1;
+                UndoReport {
+                    restored: 1,
+                    left_alone: 0,
+                }
+            }
+            _ => UndoReport {
+                restored: 0,
+                left_alone: 1,
+            },
+        })?;
+        self.undone.insert(write_id.to_string());
+        self.log.push(SheetEvent {
+            key: write_id.to_string(),
+            outcome: "restored".to_string(),
+        });
+        Ok(report)
+    }
+
+    /// The write a send step is about: an approved document change for this alias and text.
+    fn approved_doc_write(&self, msg: &Outgoing<'_>) -> Option<(HeldDocWrite, String, String)> {
+        self.doc_pending
+            .values()
+            .find(|p| {
+                p.state == WriteState::Approved
+                    && p.write.scope_alias() == msg.tenant_alias
+                    && p.write.outbox_text() == msg.text
+            })
+            .map(|p| (p.write.clone(), p.old.clone(), p.new.clone()))
+    }
+
+    fn apply_doc_write(
+        &mut self,
+        write: HeldDocWrite,
+        old: String,
+        new: String,
+        key: &str,
+    ) -> Result<(), SheetError> {
+        let outcome = self.with_access(|p| match p.documents.get_mut(&write.document) {
+            // The document must still hold what the owner saw.
+            Some(cur) if *cur == old => {
+                *cur = new.clone();
+                p.writes += 1;
+                Ok(())
+            }
+            Some(_) => Err(SheetError::SheetChanged),
+            None => Err(SheetError::NoSuchDocument),
+        })?;
+        outcome?;
+        if let Some(p) = self.doc_pending.get_mut(&write.write_id) {
+            p.state = WriteState::Applied;
+        }
+        self.undone.remove(&write.write_id);
+        self.doc_undo
+            .insert(write.write_id.clone(), (write.document, old, new));
+        self.applied_keys.insert(key.to_string());
+        Ok(())
+    }
+
     fn undo_sheet(&self, write_id: &str) -> Option<String> {
         self.pending.get(write_id).map(|p| p.write.sheet.clone())
     }
@@ -844,6 +1086,9 @@ impl<'v, V: SecretVault> SheetConnector<'v, V> {
             return Ok(());
         }
         self.need(true)?;
+        if let Some((write, old, new)) = self.approved_doc_write(msg) {
+            return self.apply_doc_write(write, old, new, msg.idempotency_key);
+        }
         let write = self
             .pending
             .values()
@@ -901,6 +1146,11 @@ fn write_id_for(sheet: &str, changes: &[CellChange]) -> String {
         ));
     }
     format!("w-{}", &sha256_hex(text.as_bytes())[..16])
+}
+
+fn doc_write_id_for(document: &str, old: &str, new: &str) -> String {
+    let text = format!("{document}\u{1f}{old}\u{1f}{new}");
+    format!("d-{}", &sha256_hex(text.as_bytes())[..16])
 }
 
 impl<V: SecretVault> SheetConnector<'_, V> {
