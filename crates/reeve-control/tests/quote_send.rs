@@ -3,6 +3,7 @@
 
 mod common;
 
+use common::restart::{check_restarts, Accepted, RestartWorld};
 use reeve_control::dispatch::{Behavior, MockConnector};
 use reeve_control::outbox::Outbox;
 use reeve_control::p2_defs::check;
@@ -164,6 +165,79 @@ impl World {
         self.sweep_at(self.now + 601, &mut mock);
         mock.calls().iter().map(|c| c.text.clone()).collect()
     }
+}
+
+/// What the owner does, for the shared restart check.
+#[derive(Debug)]
+enum Step {
+    Yes(u64),
+    No(u64),
+    TimePasses,
+}
+
+impl RestartWorld for World {
+    type Step = Step;
+    fn new() -> Self {
+        World::new()
+    }
+    fn restarted(mut self) -> Self {
+        self.restart();
+        self
+    }
+    fn step(&mut self, step: &Step) -> Vec<String> {
+        match step {
+            Step::Yes(quantity) | Step::No(quantity) => match self.prepare(&draft(*quantity)) {
+                Ok(Prepared::Ask(card)) if matches!(step, Step::Yes(_)) => {
+                    self.approve(&card.version).unwrap();
+                    vec![format!("yes to {}", card.total_rupiah)]
+                }
+                Ok(Prepared::Ask(card)) => {
+                    let (desk, mut desks, _) = self.parts();
+                    desk.decline(&mut desks, &card.version, Role::Owner)
+                        .unwrap();
+                    vec![format!("no to {}", card.total_rupiah)]
+                }
+                other => vec![format!("{other:?}")],
+            },
+            Step::TimePasses => self
+                .sweep()
+                .iter()
+                .map(|text| format!("sent {}", text.split(" @ ").next().unwrap_or_default()))
+                .collect(),
+        }
+    }
+    fn open(&self) -> Vec<String> {
+        // A card is memory only by design: asking again shows it again.
+        Vec::new()
+    }
+}
+
+#[test]
+fn a_quote_goes_the_same_with_a_restart_at_any_point() {
+    let lost = "the queued quote is memory only; it is not sent, and the owner is told";
+    let accepted = [
+        Accepted {
+            normally: "saw [sent Quote q-7: 3 x bread] open []",
+            after_restart: "saw [] open []",
+            because: lost,
+        },
+        Accepted {
+            normally: "saw [Ok(Handled(Already))] open []",
+            after_restart: "saw [Ok(Handled(MayNotHaveArrived))] open []",
+            because: lost,
+        },
+    ];
+    check_restarts::<World>(
+        &[
+            Step::Yes(3),
+            Step::TimePasses,
+            Step::Yes(3),
+            Step::No(4),
+            Step::Yes(4),
+            Step::TimePasses,
+        ],
+        &accepted,
+    );
 }
 
 #[test]
