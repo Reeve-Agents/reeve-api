@@ -2,10 +2,14 @@
 
 mod common;
 
+use common::restart::{check_restarts, RestartWorld};
+
 use reeve_connectors::{CredentialRef, FakePermissionStore};
 use reeve_control::autonomy::{record_run, RunOutcome};
 use reeve_control::booking_change::{CancelRule, Changes, Moved};
-use reeve_control::booking_reminder::Consent;
+use reeve_control::booking_reminder::{
+    remind, Booking, BookingStatus, Consent, ReminderDesk, ReminderTemplate,
+};
 use reeve_control::booking_slot::{BookingBook, Hold, Slot, TimeZone};
 use reeve_control::booking_take::{Desks, Request, Run, Silent, TakeError, Taken};
 use reeve_control::calendar_boundary::{
@@ -16,9 +20,10 @@ use reeve_control::dispatch::{Behavior, MockConnector};
 use reeve_control::global_pause::PasskeyRecord;
 use reeve_control::limits::{ActionClass, Level};
 use reeve_control::order_confirm::MessageFate;
-use reeve_control::outbox::Outbox;
+use reeve_control::outbox::{Outbox, Queued};
 use reeve_control::outbox_gate::{Answer, AskDesk, Submitted};
 use reeve_control::role::Role;
+use reeve_control::send_record::recover;
 use reeve_control::unknown_answer::{Reply, UnknownAnswer, UnknownDesk};
 use reeve_receipts::{Entry, Ledger, MemoryStore, PiiScanner, Store, StoreError};
 use reeve_verify::ledger_bridge::{append_audit, append_decision, AuditResult, DecisionRecord};
@@ -562,4 +567,350 @@ fn a_failed_record_write_at_any_step_is_finished_by_taking_again() {
         // Booking, time record, check and question each have a write that can fail.
         assert!(failures >= 4, "{failures}");
     }
+}
+
+// ---- audit (Worker 7): the same bookings with and without a restart, and with a half-done cancel ----
+
+#[derive(Debug)]
+enum Step {
+    /// The customer's request arrives: request id, customer, start.
+    Take(&'static str, &'static str, i64),
+    /// These requests arrive again, then the owner approves every open card.
+    Approve(&'static [(&'static str, &'static str, i64)]),
+    Cancel(&'static str),
+    Move(&'static str, i64),
+    /// The daily reminder run. All these bookings are tomorrow.
+    Remind,
+    /// Everything that is due goes out.
+    Sweep,
+}
+
+/// Saved: the ledger, the queued messages, the owner's calendar, and the owner's own list of
+/// bookings, which is what a caller loads a booking from.
+struct Diary {
+    w: World,
+    list: std::collections::BTreeMap<&'static str, (&'static str, i64)>,
+}
+
+impl World {
+    /// The program starts again and rebuilds the queue from the messages it kept.
+    fn restart_with_queue(&mut self) {
+        let items = self.outbox.items().to_vec();
+        let back = recover(items, &mut self.ledger, &self.scanner, Some(self.now)).unwrap();
+        assert!(back.held.is_empty() && back.cards.is_empty(), "{back:?}");
+        self.bookings = Arc::default();
+        self.ask = AskDesk::new();
+        self.outbox = back.outbox;
+    }
+
+    fn load(&mut self, id: &str, alias: &str, start: i64) {
+        let slot = slot(start);
+        let booking = Booking {
+            alias: alias.into(),
+            date: slot.display().unwrap()[..10].into(),
+            status: BookingStatus::Booked,
+            consent: Consent::Given,
+            lang: Lang::English,
+        };
+        self.bookings.book(
+            id,
+            booking,
+            slot,
+            &[],
+            Some(self.now as i64),
+            &mut self.ledger,
+            &self.scanner,
+        );
+    }
+}
+
+impl Diary {
+    fn take(&mut self, id: &'static str, alias: &'static str, start: i64) -> String {
+        match self.w.take(&request(id, alias, start)) {
+            Ok(Taken::Unavailable(free)) => {
+                let free: Vec<_> = free.iter().filter_map(Slot::display).collect();
+                format!("not free, but {free:?}")
+            }
+            Ok(done) => {
+                self.list.entry(id).or_insert((alias, start));
+                done.owner_message(Lang::English).into()
+            }
+            Err(why) => why.owner_message(Lang::English),
+        }
+    }
+
+    fn remind(&mut self) -> Vec<String> {
+        let ids: Vec<_> = self.list.keys().copied().collect();
+        ids.iter().for_each(|id| self.load(id));
+        let mut desk = ReminderDesk::new();
+        desk.set(ReminderTemplate::proposed(Lang::English));
+        let w = &mut self.w;
+        let mut queued = Vec::new();
+        for id in ids {
+            let Some((booking, _)) = w.bookings.get(id).unwrap() else {
+                continue;
+            };
+            if booking.status != BookingStatus::Booked {
+                continue;
+            }
+            let got = remind(
+                &desk,
+                &mut w.outbox,
+                &mut w.ledger,
+                &w.scanner,
+                Some(w.now),
+                "run-reminder",
+                VERSION,
+                &booking,
+            )
+            .unwrap();
+            if matches!(got, Queued::New(_)) {
+                queued.push(format!("reminder for {}", booking.alias));
+            }
+        }
+        queued
+    }
+
+    fn load(&mut self, id: &str) {
+        if self.w.bookings.get(id).unwrap().is_none() {
+            let (alias, start) = self.list[id];
+            self.w.load(id, alias, start);
+        }
+    }
+}
+
+impl RestartWorld for Diary {
+    type Step = Step;
+
+    fn new() -> Self {
+        let mut w = world();
+        let mut desk = ReminderDesk::new();
+        desk.set(ReminderTemplate::proposed(Lang::English));
+        let passkey = PasskeyRecord {
+            credential_id: "cred-fake-owner-1",
+        };
+        desk.approve_text(
+            &mut w.ledger,
+            &w.scanner,
+            Some(NOW),
+            Role::Owner,
+            Some(passkey),
+            Lang::English,
+        )
+        .unwrap();
+        Diary {
+            w,
+            list: Default::default(),
+        }
+    }
+
+    fn restarted(mut self) -> Self {
+        self.w.restart_with_queue();
+        self
+    }
+
+    fn step(&mut self, step: &Step) -> Vec<String> {
+        match step {
+            Step::Take(id, alias, start) => vec![self.take(id, alias, *start)],
+            Step::Approve(requests) => {
+                for (id, alias, start) in *requests {
+                    self.take(id, alias, *start);
+                }
+                self.w.approve_all();
+                vec![]
+            }
+            Step::Remind => self.remind(),
+            Step::Cancel(id) => {
+                self.load(id);
+                vec![format!("{:?}", self.w.changes().cancel(id, None))]
+            }
+            Step::Move(id, start) => {
+                self.load(id);
+                let moved = self.w.changes().move_to(id, slot(*start), &[]);
+                if matches!(moved, Ok(Moved::Moved { .. })) {
+                    self.list.get_mut(id).unwrap().1 = *start;
+                }
+                vec![format!("{moved:?}")]
+            }
+            // The order of messages to different customers does not matter.
+            Step::Sweep => {
+                let mut sent = self.w.sweep();
+                sent.sort();
+                sent
+            }
+        }
+    }
+
+    /// An open card is lost in a restart and asked again; `outbox_gate.rs` tests that.
+    fn open(&self) -> Vec<String> {
+        vec![]
+    }
+}
+
+#[test]
+fn bookings_go_the_same_with_a_restart_at_any_point() {
+    use Step::{Approve, Cancel, Move, Remind, Sweep, Take};
+    let steps = [
+        Take("req-a", "cust-a", TEN),
+        Take("req-b", "cust-b", TEN),
+        Take("req-b2", "cust-b", TEN + HOUR),
+        Approve(&[("req-a", "cust-a", TEN), ("req-b2", "cust-b", TEN + HOUR)]),
+        Remind,
+        Cancel("req-a"),
+        Remind,
+        Sweep,
+        Take("req-a", "cust-a", TEN),
+        Take("req-c", "cust-c", TEN),
+        Move("req-b2", TEN),
+        Move("req-b2", TEN + 2 * HOUR),
+        Take("req-d", "cust-d", TEN + HOUR),
+        Take("req-a2", "cust-a", TEN + 3 * HOUR),
+        Remind,
+        Remind,
+        Approve(&[
+            ("req-c", "cust-c", TEN),
+            ("req-d", "cust-d", TEN + HOUR),
+            ("req-a2", "cust-a", TEN + 3 * HOUR),
+        ]),
+        Sweep,
+        Take("req-b2", "cust-b", TEN + HOUR),
+        Take("req-c", "cust-c", TEN),
+        Cancel("req-a"),
+        Cancel("req-b2"),
+        Take("req-e", "cust-e", TEN + 2 * HOUR),
+        Sweep,
+    ];
+    check_restarts::<Diary>(&steps, &[]);
+    // The steps are worth comparing.
+    let mut d = Diary::new();
+    let seen: Vec<_> = steps.iter().map(|s| d.step(s)).collect();
+    assert_eq!(seen[4], ["reminder for cust-a", "reminder for cust-b"]);
+    assert!(seen[6].is_empty());
+    // Only the customer who still has a booking hears about it.
+    assert_eq!(seen[7].len(), 2, "{seen:#?}");
+    // The new booking after the cancel gets its own reminder, once.
+    let fresh = [
+        "reminder for cust-a",
+        "reminder for cust-c",
+        "reminder for cust-d",
+    ];
+    let mut again = seen[14].clone();
+    again.sort();
+    assert_eq!(again, fresh);
+    assert!(seen[15].is_empty());
+    assert_eq!(seen[17].len(), 6, "{seen:#?}");
+    assert!(seen[23].is_empty(), "{seen:#?}");
+}
+
+#[test]
+fn a_cancel_cut_off_halfway_still_takes_the_confirmation_back_after_a_restart() {
+    let mut w = world();
+    assert!(asked(w.take(&request("req-a", "cust-a", TEN))));
+    w.approve_all();
+    // The cancel is written down, the taking back of the confirmation is not.
+    w.ledger.store_mut().fail_after = Some(1);
+    let cut = w.changes().cancel("req-a", None).unwrap();
+    assert_eq!(cut.confirmation, MessageFate::MayBeOut);
+    w.ledger.resume().unwrap();
+    w.restart_with_queue();
+
+    let again = w.changes().cancel("req-a", None).unwrap();
+    assert!(again.already);
+    assert_eq!(again.confirmation, MessageFate::Stopped);
+    assert!(w.sweep().is_empty(), "a cancelled booking was confirmed");
+}
+
+#[test]
+fn a_move_cut_off_halfway_still_takes_the_old_confirmation_back() {
+    for restart in [false, true] {
+        let mut w = world();
+        assert!(asked(w.take(&request("req-a", "cust-a", TEN))));
+        w.approve_all();
+        w.ledger.store_mut().fail_after = Some(1);
+        let to = slot(TEN + HOUR);
+        let cut = w.changes().move_to("req-a", to.clone(), &[]).unwrap();
+        assert!(matches!(
+            cut,
+            Moved::Moved {
+                confirmation: MessageFate::MayBeOut,
+                ..
+            }
+        ));
+        w.ledger.resume().unwrap();
+        if restart {
+            w.restart_with_queue();
+            w.load("req-a", "cust-a", TEN + HOUR);
+        }
+        let again = w.changes().move_to("req-a", to.clone(), &[]).unwrap();
+        assert!(matches!(
+            again,
+            Moved::Moved {
+                confirmation: MessageFate::Stopped,
+                ..
+            }
+        ));
+        let third = w.changes().move_to("req-a", to, &[]).unwrap();
+        assert_eq!(third, Moved::AlreadyThere);
+        assert!(w.sweep().is_empty(), "the old time was confirmed");
+    }
+    // A booking that never moved keeps its confirmation.
+    let mut w = world();
+    assert!(asked(w.take(&request("req-a", "cust-a", TEN))));
+    w.approve_all();
+    let same = w.changes().move_to("req-a", slot(TEN), &[]).unwrap();
+    assert_eq!(same, Moved::AlreadyThere);
+    assert_eq!(w.sweep().len(), 1);
+}
+
+#[test]
+fn midnight_in_each_zone_is_one_time_in_the_book_and_the_message_names_the_zone() {
+    // 2027-01-16 00:30 WITA is 2027-01-15 23:30 WIB, and 01:30 WIT.
+    let start = TEN - 10 * HOUR - HOUR / 2;
+    for (zone, shown) in [
+        (TimeZone::Wib, "2027-01-15 23:30 WIB"),
+        (TimeZone::Wita, "2027-01-16 00:30 WITA"),
+        (TimeZone::Wit, "2027-01-16 01:30 WIT"),
+    ] {
+        let mut w = world();
+        w.hours = ApprovedHours::new();
+        w.hours.set(Role::Owner, 0, 24 * 60).unwrap();
+        let near = Slot {
+            timezone: zone,
+            length_minutes: 30,
+            ..slot(start)
+        };
+        let first = Request {
+            slot: near.clone(),
+            ..request("req-a", "cust-a", start)
+        };
+        assert!(asked(w.take(&first)));
+        for other in [TimeZone::Wib, TimeZone::Wita, TimeZone::Wit] {
+            let second = Request {
+                slot: Slot {
+                    timezone: other,
+                    ..near.clone()
+                },
+                ..request("req-b", "cust-b", start)
+            };
+            assert!(matches!(w.take(&second), Ok(Taken::Unavailable(_))));
+        }
+        w.approve_all();
+        let sent = w.sweep();
+        assert!(sent[0].contains(shown), "{}", sent[0]);
+    }
+}
+
+#[test]
+fn a_room_written_with_a_space_is_the_same_room() {
+    let mut w = world();
+    assert!(asked(w.take(&request("req-a", "cust-a", TEN))));
+    let second = Request {
+        slot: Slot {
+            owner: "room ".into(),
+            ..slot(TEN)
+        },
+        ..request("req-b", "cust-b", TEN)
+    };
+    let got = w.take(&second);
+    assert!(!matches!(got, Ok(Taken::Confirming(_))), "{got:?}");
 }
