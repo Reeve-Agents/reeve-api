@@ -55,6 +55,7 @@ pub mod quote_followup;
 pub mod recipe_steps;
 pub mod recipe_view;
 pub mod reply_routing;
+pub mod request_card;
 pub mod role;
 pub mod run_explain;
 pub mod run_start;
