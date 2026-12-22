@@ -85,3 +85,4 @@ pub mod promotion_consent;
 pub mod quote;
 
 pub mod booking_slot;
+pub mod booking_take;
