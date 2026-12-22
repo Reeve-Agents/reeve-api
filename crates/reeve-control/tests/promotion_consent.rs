@@ -695,3 +695,43 @@ fn unknown_time_does_not_erase_a_later_known_pending_withdrawal() {
         Err(Hold::Withdrawn)
     );
 }
+
+#[test]
+fn grant_after_pending_withdrawal_is_allowed_when_newer() {
+    let sc = scanner();
+    let mut book = ConsentBook::default();
+    let mut ledger = Ledger::open(MemoryStore::default()).unwrap();
+    book.record(
+        "case-a",
+        record(Consent::Given, 10, None),
+        Some(10),
+        &mut ledger,
+        &sc,
+    )
+    .unwrap();
+    ledger.store_mut().fail_writes = true;
+    assert_eq!(
+        book.record(
+            "case-a",
+            record(Consent::Withdrawn, 12, None),
+            Some(12),
+            &mut ledger,
+            &sc
+        ),
+        Err(Hold::Receipt)
+    );
+    ledger.store_mut().fail_writes = false;
+    ledger.resume().unwrap();
+    book.record(
+        "case-a",
+        record(Consent::Given, 13, None),
+        Some(13),
+        &mut ledger,
+        &sc,
+    )
+    .unwrap();
+    assert_eq!(
+        book.promotion_allowed("case-a", Some(13), &mut ledger, &sc),
+        Ok(())
+    );
+}

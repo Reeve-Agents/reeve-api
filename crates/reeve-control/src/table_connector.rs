@@ -11,13 +11,18 @@
 //! - Bulk writes (> 1 row, e.g. 42 rows per T-CN-027) are held for owner approval with a sample
 //!   of up to 5 rows and preserve old values for undo/restore.
 //! - Text inside table cells is tagged as untrusted data (`P6`) and never executed.
+//! - A new connector starts with consent inactive; nothing is read or written until
+//!   [`MockTableConnector::sync_consent`] sees an active grant.
+//! - A new row must carry every required column that the connector may write.
+//! - Undo only restores cells that still hold what that write set; a later change blocks it.
 //!
 //! Library only: no network, no real database, no clock of its own, no model calls.
 
 use crate::connector_health::{ConnectorHealthMonitor, HealthBlock};
-use crate::dispatch::{Connector, Outgoing, SendFailure};
+use crate::dispatch::{Connector, Outgoing, SendFailure, SCOPE_MISMATCH, SCOPE_REQUIRED};
 use crate::p2_defs::Choice;
 use crate::role::Role;
+use crate::workflow_scope::ScopeProof;
 use reeve_api::requests::wib_timestamp;
 use reeve_connectors::consent_store::FakePermissionStore;
 use reeve_connectors::mock_build::looks_secret;
@@ -166,6 +171,9 @@ pub struct WriteUndoRecord {
     pub table_name: String,
     /// `None` means the row was newly inserted and undo removes it.
     pub previous_rows: BTreeMap<String, Option<TableRow>>,
+    /// The cells this write set, per row (later updates to the same row win). Undo checks that
+    /// each of them still holds this value before it restores anything.
+    pub written: BTreeMap<String, BTreeMap<String, TableValue>>,
     pub written_at: u64,
 }
 
@@ -220,12 +228,27 @@ pub enum TableError {
     SuspectBlocked,
     HealthBlocked(HealthBlock),
     WriteNotPermitted,
-    TableOutsideScope { expected: String, got: String },
-    ColumnOutsideScope { column: String },
-    ColumnTypeMismatch { column: String },
-    SchemaChanged { reason: String },
+    TableOutsideScope {
+        expected: String,
+        got: String,
+    },
+    ColumnOutsideScope {
+        column: String,
+    },
+    ColumnTypeMismatch {
+        column: String,
+    },
+    SchemaChanged {
+        reason: String,
+    },
     RunStopped,
     NotFound(String),
+    /// A new row lacks a required column the connector may write.
+    RequiredColumnMissing {
+        column: String,
+    },
+    /// A later change touched the same cells, so undo would overwrite it.
+    UndoBlocked(String),
     UnsafeValue(&'static str),
     Receipt(String),
 }
@@ -277,6 +300,18 @@ impl TableError {
                 "Dihentikan: kolom di tabel Anda berubah atau berganti nama, jadi Reeve menghentikan proses ini.",
             )
             .to_string(),
+            TableError::RequiredColumnMissing { .. } => pick(
+                lang,
+                "Blocked: a new row is missing a column that must be filled in.",
+                "Diblokir: baris baru belum mengisi kolom yang wajib diisi.",
+            )
+            .to_string(),
+            TableError::UndoBlocked(_) => pick(
+                lang,
+                "Not undone: those cells were changed again after this update, so Reeve left them alone.",
+                "Tidak dibatalkan: sel itu diubah lagi setelah pembaruan ini, jadi Reeve membiarkannya.",
+            )
+            .to_string(),
             TableError::NotFound(_) => pick(
                 lang,
                 "That pending update or undo record was not found.",
@@ -318,6 +353,10 @@ impl fmt::Display for TableError {
             TableError::SchemaChanged { reason } => write!(f, "schema changed: {reason}"),
             TableError::RunStopped => write!(f, "run stopped due to earlier schema change"),
             TableError::NotFound(id) => write!(f, "not found: {id}"),
+            TableError::RequiredColumnMissing { column } => {
+                write!(f, "required column {column} missing on a new row")
+            }
+            TableError::UndoBlocked(id) => write!(f, "undo {id} blocked by a later change"),
             TableError::UnsafeValue(w) => write!(f, "unsafe table value: {w}"),
             TableError::Receipt(e) => write!(f, "receipt error: {e}"),
         }
@@ -385,7 +424,7 @@ impl MockTableConnector {
             pinned_schema_hash,
             allowed_columns: cols,
             allow_write,
-            consent_active: true,
+            consent_active: false,
             suspect_blocked: false,
             health_required: false,
             health_state: None,
@@ -604,6 +643,42 @@ impl MockTableConnector {
         Ok(())
     }
 
+    /// A row that does not exist yet must carry every required column the connector may write.
+    fn check_required_for_new_row(
+        &self,
+        update: &RowWrite,
+        planned_new: &BTreeSet<String>,
+    ) -> Result<(), TableError> {
+        if self.rows.contains_key(&update.row_id) || planned_new.contains(&update.row_id) {
+            return Ok(());
+        }
+        for (name, spec) in &self.pinned_schema.columns {
+            if spec.required
+                && self.allowed_columns.contains(name)
+                && !update.columns.contains_key(name)
+            {
+                return Err(TableError::RequiredColumnMissing {
+                    column: name.clone(),
+                });
+            }
+        }
+        Ok(())
+    }
+
+    /// Check a whole batch: scope, types, and required columns for rows that would be new.
+    /// A row id that appears twice in one batch is checked once, on its first update.
+    fn validate_batch(&self, updates: &[RowWrite]) -> Result<(), TableError> {
+        let mut planned_new: BTreeSet<String> = BTreeSet::new();
+        for u in updates {
+            self.validate_row_write(u)?;
+            self.check_required_for_new_row(u, &planned_new)?;
+            if !self.rows.contains_key(&u.row_id) {
+                planned_new.insert(u.row_id.clone());
+            }
+        }
+        Ok(())
+    }
+
     /// List rows in one shared view visible to owner, manager, staff, and viewer (`BP-2.1.1.1`, `BP-3.1.1.1`).
     /// Cell text is returned tagged/quoted as untrusted data (`P6`).
     pub fn list_shared_rows<S: Store>(
@@ -672,7 +747,6 @@ impl MockTableConnector {
         scanner: &PiiScanner,
     ) -> Result<String, TableError> {
         let undo_id = format!("undo-{:04}", self.next_id);
-        self.next_id += 1;
         let now_i64 = i64::try_from(now).map_err(|_| TableError::ClockUnavailable)?;
         let at = wib_timestamp(now_i64);
         let trace_hash = sha256_hex(
@@ -702,9 +776,15 @@ impl MockTableConnector {
         )
         .map(|_| ())
         .map_err(|e: GuardError| TableError::Receipt(e.to_string()))?;
+        self.next_id += 1;
 
         let mut previous_rows = BTreeMap::new();
+        let mut written: BTreeMap<String, BTreeMap<String, TableValue>> = BTreeMap::new();
         for u in updates {
+            let w = written.entry(u.row_id.clone()).or_default();
+            for (k, v) in &u.columns {
+                w.insert(k.clone(), v.clone());
+            }
             let prev = self.rows.get(&u.row_id).cloned();
             previous_rows.entry(u.row_id.clone()).or_insert(prev);
 
@@ -728,6 +808,7 @@ impl MockTableConnector {
                 undo_id: undo_id.clone(),
                 table_name: self.pinned_schema.table_name.clone(),
                 previous_rows,
+                written,
                 written_at: now,
             },
         );
@@ -763,14 +844,15 @@ impl MockTableConnector {
             });
         }
         self.check_schema_or_stop(ledger, scanner, now)?;
+        if !role.may_decide() {
+            return Err(TableError::WrongRole);
+        }
         if updates.is_empty() {
             return Err(TableError::InvalidConfig("empty updates"));
         }
-        for u in &updates {
-            if let Err(err) = self.validate_row_write(u) {
-                self.record_block_receipt(ledger, scanner, now, "invalid_write_scope")?;
-                return Err(err);
-            }
+        if let Err(err) = self.validate_batch(&updates) {
+            self.record_block_receipt(ledger, scanner, now, "invalid_write_scope")?;
+            return Err(err);
         }
 
         if updates.len() > 1 {
@@ -836,9 +918,6 @@ impl MockTableConnector {
             });
         }
 
-        if !role.may_decide() {
-            return Err(TableError::WrongRole);
-        }
         let undo_id = self.apply_updates_with_undo(&updates, now, ledger, scanner)?;
         Ok(TableWriteOutcome::Applied {
             rows_written: 1,
@@ -866,17 +945,85 @@ impl MockTableConnector {
 
         let proposal = self
             .pending_bulk
-            .remove(proposal_id)
+            .get(proposal_id)
+            .cloned()
             .ok_or_else(|| TableError::NotFound(proposal_id.to_string()))?;
+        // The table may have changed since the question was asked: check the batch again.
+        if let Err(err) = self.validate_batch(&proposal.updates) {
+            self.record_block_receipt(ledger, scanner, now, "invalid_write_scope")?;
+            return Err(err);
+        }
         let count = proposal.updates.len();
         let undo_id = self.apply_updates_with_undo(&proposal.updates, now, ledger, scanner)?;
+        // Forget the proposal only after the write and its receipt succeeded.
+        self.pending_bulk.remove(proposal_id);
         Ok(TableWriteOutcome::Applied {
             rows_written: count,
             undo_id,
         })
     }
 
-    /// Restore old row values saved from a previous write (`T-CN-027`, `F-CN-14`).
+    /// Cancel a held bulk write (`Owner` or `Manager` only). Nothing is written. Works even when
+    /// consent is off: dropping a question never touches the table.
+    pub fn cancel_bulk_write<S: Store>(
+        &mut self,
+        owner: &str,
+        role: Role,
+        proposal_id: &str,
+        now: Option<u64>,
+        ledger: &mut Ledger<S>,
+        scanner: &PiiScanner,
+    ) -> Result<(), TableError> {
+        self.check_owner(owner)?;
+        if !role.may_decide() {
+            return Err(TableError::WrongRole);
+        }
+        let now = now.ok_or(TableError::ClockUnavailable)?;
+        if !self.pending_bulk.contains_key(proposal_id) {
+            return Err(TableError::NotFound(proposal_id.to_string()));
+        }
+        self.append_undo_style_receipt(ledger, scanner, now, proposal_id, "cancel_table_write")?;
+        self.pending_bulk.remove(proposal_id);
+        Ok(())
+    }
+
+    fn append_undo_style_receipt<S: Store>(
+        &self,
+        ledger: &mut Ledger<S>,
+        scanner: &PiiScanner,
+        now: u64,
+        id: &str,
+        what: &str,
+    ) -> Result<(), TableError> {
+        let now_i64 = i64::try_from(now).map_err(|_| TableError::ClockUnavailable)?;
+        let at = wib_timestamp(now_i64);
+        let trace_hash = sha256_hex(format!("{what}:{id}").as_bytes());
+        append_checked(
+            ledger,
+            scanner,
+            &Body::Operation(OperationBody {
+                at,
+                operation_id: format!("table-{what}-{id}"),
+                rail: RAIL.to_string(),
+                event: OperationEvent::MessageLogged,
+                tenant: None,
+                amount: None,
+                r#ref: Some(what.to_string()),
+                channel: Some(TABLE_CHANNEL.to_string()),
+                receipt_hash: trace_hash,
+                recipe_version_hash: Some(self.pinned_schema_hash.clone()),
+            }),
+        )
+        .map(|_| ())
+        .map_err(|e: GuardError| TableError::Receipt(e.to_string()))
+    }
+
+    /// Restore the cells a previous write changed (`T-CN-027`, `F-CN-14`).
+    ///
+    /// Only that write's own cells are restored, and only when each still holds the value that
+    /// write set. If anything touched them since, nothing is restored (`UndoBlocked`) and the undo
+    /// record is kept. The connector gates (consent, health, schema) apply as for a write. The
+    /// record is dropped only after the receipt is written and the rows are restored.
     pub fn undo_write<S: Store>(
         &mut self,
         owner: &str,
@@ -891,45 +1038,55 @@ impl MockTableConnector {
             return Err(TableError::WrongRole);
         }
         let now = now.ok_or(TableError::ClockUnavailable)?;
-        let now_i64 = i64::try_from(now).map_err(|_| TableError::ClockUnavailable)?;
-        let at = wib_timestamp(now_i64);
+        self.check_active_gates()?;
+        self.check_schema_or_stop(ledger, scanner, now)?;
         let record = self
             .undo_log
-            .remove(undo_id)
+            .get(undo_id)
+            .cloned()
             .ok_or_else(|| TableError::NotFound(undo_id.to_string()))?;
 
-        let trace_hash = sha256_hex(undo_id.as_bytes());
-        append_checked(
-            ledger,
-            scanner,
-            &Body::Operation(OperationBody {
-                at,
-                operation_id: format!("table-undo-{undo_id}"),
-                rail: RAIL.to_string(),
-                event: OperationEvent::MessageLogged,
-                tenant: None,
-                amount: None,
-                r#ref: Some("undo_table_write".to_string()),
-                channel: Some(TABLE_CHANNEL.to_string()),
-                receipt_hash: trace_hash,
-                recipe_version_hash: Some(self.pinned_schema_hash.clone()),
-            }),
-        )
-        .map(|_| ())
-        .map_err(|e: GuardError| TableError::Receipt(e.to_string()))?;
+        // Check every row first so a blocked undo changes nothing.
+        for (row_id, cells) in &record.written {
+            let Some(row) = self.rows.get(row_id) else {
+                return Err(TableError::UndoBlocked(undo_id.to_string()));
+            };
+            if cells.iter().any(|(k, v)| row.cells.get(k) != Some(v)) {
+                return Err(TableError::UndoBlocked(undo_id.to_string()));
+            }
+            let was_new = matches!(record.previous_rows.get(row_id), Some(None));
+            if was_new && row.cells.keys().any(|k| !cells.contains_key(k)) {
+                return Err(TableError::UndoBlocked(undo_id.to_string()));
+            }
+        }
 
-        let restored = record.previous_rows.len();
-        for (row_id, prev) in record.previous_rows {
-            match prev {
-                Some(old_row) => {
-                    self.rows.insert(row_id, old_row);
+        self.append_undo_style_receipt(ledger, scanner, now, undo_id, "undo_table_write")?;
+
+        let restored = record.written.len();
+        for (row_id, cells) in &record.written {
+            match record.previous_rows.get(row_id) {
+                Some(Some(old_row)) => {
+                    if let Some(row) = self.rows.get_mut(row_id) {
+                        for k in cells.keys() {
+                            match old_row.cells.get(k) {
+                                Some(v) => {
+                                    row.cells.insert(k.clone(), v.clone());
+                                }
+                                None => {
+                                    row.cells.remove(k);
+                                }
+                            }
+                        }
+                        row.updated_at = old_row.updated_at;
+                    }
                 }
-                None => {
-                    self.rows.remove(&row_id);
-                    self.row_order.retain(|id| id != &row_id);
+                _ => {
+                    self.rows.remove(row_id);
+                    self.row_order.retain(|id| id != row_id);
                 }
             }
         }
+        self.undo_log.remove(undo_id);
         Ok(restored)
     }
 }
@@ -946,7 +1103,27 @@ impl Connector for MockTableConnector {
         TABLE_CHANNEL
     }
 
-    fn send(&mut self, msg: &Outgoing<'_>) -> Result<(), SendFailure> {
+    /// A direct call has no scope proof, so it refuses and writes nothing (BR-031).
+    fn send(&mut self, _msg: &Outgoing<'_>) -> Result<(), SendFailure> {
+        Err(SendFailure::NotDelivered(SCOPE_REQUIRED.into()))
+    }
+
+    /// The only way to write through dispatch. The proof must cover this very message.
+    fn send_scoped(&mut self, msg: &Outgoing<'_>, proof: &ScopeProof) -> Result<(), SendFailure> {
+        if !proof.covers(
+            TABLE_CHANNEL,
+            msg.idempotency_key,
+            msg.tenant_alias,
+            msg.action_class,
+        ) {
+            return Err(SendFailure::NotDelivered(SCOPE_MISMATCH.into()));
+        }
+        self.apply_dispatch(msg)
+    }
+}
+
+impl MockTableConnector {
+    fn apply_dispatch(&mut self, msg: &Outgoing<'_>) -> Result<(), SendFailure> {
         if self.suspect_blocked || !self.consent_active {
             return Err(SendFailure::NotDelivered(
                 "connector_consent_inactive".into(),
@@ -977,7 +1154,10 @@ impl Connector for MockTableConnector {
             row_id: payload.row_id.clone(),
             columns: payload.columns.clone(),
         };
-        if self.validate_row_write(&row_write).is_err() {
+        if self
+            .validate_batch(std::slice::from_ref(&row_write))
+            .is_err()
+        {
             return Err(SendFailure::NotDelivered("column_outside_scope".into()));
         }
 

@@ -657,6 +657,26 @@ pub fn stage_auto_reply<S: Store>(
     parts: KeyParts,
     text: &str,
 ) -> Result<Queued, ReplyStageError> {
+    stage_auto_reply_once(
+        outbox, ledger, scanner, now, policy, route, run_id, parts, text, None,
+    )
+}
+
+/// [`stage_auto_reply`], staged once per `reference` when there is one (an opaque id of the
+/// incoming question), not once per customer per day.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn stage_auto_reply_once<S: Store>(
+    outbox: &mut Outbox,
+    ledger: &mut Ledger<S>,
+    scanner: &PiiScanner,
+    now: Option<u64>,
+    policy: ReplyPolicy,
+    route: &Route,
+    run_id: &str,
+    parts: KeyParts,
+    text: &str,
+    reference: Option<&str>,
+) -> Result<Queued, ReplyStageError> {
     let Route::Draft {
         topic,
         answer,
@@ -688,7 +708,7 @@ pub fn stage_auto_reply<S: Store>(
         origin: Origin::Auto(Level::Do),
     };
     outbox
-        .stage(ledger, scanner, now, &req)
+        .stage_keyed(ledger, scanner, now, &req, reference)
         .map_err(ReplyStageError::Outbox)
 }
 

@@ -288,6 +288,36 @@ fn t_dp_951_auditor_same_order_from_two_sources_captured_once_and_missing_detail
         ])
         .unwrap();
 
+    // A new table connector is off until the owner says yes (read only here).
+    let mut table_store = FakePermissionStore::new();
+    grant_consent(
+        &mut table_store,
+        &mut ledger,
+        &sc,
+        Some(NOW),
+        Role::Owner,
+        Some(PASSKEY),
+        &ConsentRequest {
+            connector_id: "mock_table".into(),
+            app_name_en: "Orders Table (practice)".into(),
+            app_name_id: "Tabel Pesanan (latihan)".into(),
+            actions: vec![ConsentAction {
+                id: "mock_table.read_rows".into(),
+                kind: ActionKind::Read,
+                permission: "mock_table:read".into(),
+                plain_en: "Read rows from the orders table".into(),
+                plain_id: "Membaca baris dari tabel pesanan".into(),
+                ask_first: false,
+            }],
+            cost_en: None,
+            cost_id: None,
+        },
+        CredentialRef::new("vault-ref:ord-table").unwrap(),
+        &["wf-order-clarify"],
+    )
+    .unwrap();
+    table.sync_consent(&table_store, "mock_table.read_rows", None);
+
     let table_outcomes = receiver
         .receive_from_table(
             OWNER,
@@ -576,4 +606,66 @@ fn t_dp_951_auditor_no_reference_same_basket_cross_source_once_repeat_order_kept
     let entries = ledger.store().entries().unwrap();
     verify(&entries).unwrap();
     assert!(sc.scan_entries(&entries).is_empty());
+}
+
+#[test]
+fn t_dp_952_two_orders_from_one_customer_in_one_slot_both_get_their_question() {
+    let mut ledger = Ledger::open(MemoryStore::default()).unwrap();
+    let sc = scanner();
+    let mut receiver = OrderReceiver::new(OWNER).unwrap();
+    let mut gate = InboundGate::new();
+    gate.register("mock-form", FORM_KEY, &["order"], RateLimit::new(20, 60))
+        .unwrap();
+
+    // Two orders without a delivery address: each holds its own question.
+    let questions: Vec<String> = ["f-1", "f-2"]
+        .iter()
+        .map(|event| {
+            let inbound = signed_order("mock-form", FORM_KEY, event, basket("K05", None));
+            match receiver
+                .receive_inbound(
+                    OWNER,
+                    OrderSource::Form,
+                    &mut gate,
+                    &inbound,
+                    Some(NOW),
+                    &mut ledger,
+                    &sc,
+                )
+                .unwrap()
+            {
+                ReceiveOutcome::Captured { held_question, .. } => {
+                    held_question.expect("a held question").question_id
+                }
+                other => panic!("unexpected: {other:?}"),
+            }
+        })
+        .collect();
+
+    let mut outbox = Outbox::new();
+    let facts = Facts {
+        max_length: 300,
+        ..Facts::default()
+    };
+    let validator_gate = Gate::new(&facts);
+    for question in &questions {
+        receiver
+            .approve_and_stage_question(
+                OWNER,
+                Role::Owner,
+                question,
+                Lang::English,
+                "wf-order-clarify",
+                &"1".repeat(64),
+                "2027-01-01",
+                Some(NOW + 20),
+                &validator_gate,
+                &mut outbox,
+                &mut ledger,
+                &sc,
+            )
+            .unwrap();
+    }
+    assert_eq!(outbox.items().len(), 2);
+    assert_ne!(outbox.items()[0].key, outbox.items()[1].key);
 }
