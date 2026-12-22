@@ -15,9 +15,9 @@
 //! one customer on one day each get theirs, and a repeated event adds nothing. Taking the same
 //! request again finishes whatever an earlier try could not.
 //!
-//! **After a restart** the ledger still knows the request's time and whether its confirmation was
-//! queued or declined. The bookings themselves are memory only (see the T-CN-940 and T-CN-945
-//! slice notes).
+//! **After a restart** the ledger still knows the request's time, that the time is taken, and
+//! whether its confirmation was queued or declined. The book itself is memory: taking the same
+//! request again loads it.
 //!
 //! Mock data only. No network, no clock of its own, no model calls.
 
@@ -269,7 +269,7 @@ impl<S: Store> Desks<'_, S> {
         let now = self.now.ok_or(TakeError::Held(Hold::Clock))?;
         let open = self
             .bookings
-            .open(offered, now as i64)
+            .open(offered, now as i64, self.ledger)
             .map_err(TakeError::Held)?;
         let zone = self.business_zone;
         let calendar = self.calendar();

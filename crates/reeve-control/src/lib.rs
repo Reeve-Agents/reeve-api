@@ -19,6 +19,7 @@ pub mod confirm;
 pub mod connection_setup;
 pub mod connector_consent;
 pub mod connector_health;
+pub mod contact_stop;
 pub mod cost_card;
 pub mod crew;
 pub mod customer_record;

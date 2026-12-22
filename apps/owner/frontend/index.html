@@ -360,6 +360,12 @@ a.o-foot:hover {
       return lower.includes("unavailable") || lower.includes("tidak tersedia");
     };
 
+    // A proof link is data too. Only a receipt address of this app is ever linked, so a
+    // `javascript:` or outside address cannot run code or take the app somewhere else.
+    const proofLink = (href, text) => /^\/receipts\/[\w.:-]+$/.test(href || "")
+      ? `<a class="o-foot" href="${esc(href)}">${esc(text)}</a>`
+      : "";
+
     const renderReady = (view, forceDisable) => {
       const [hDec, hAct, hAtt, hMon] = HEADINGS[view.lang] || HEADINGS.english;
       const proofText = PROOF_LABEL[view.lang] || "Proof";
@@ -392,14 +398,14 @@ a.o-foot:hover {
 
       if (view.attention.length > 0) {
         const rows = view.attention.map((a) => {
-          const link = a.receipt_link ? `<a class="o-foot" href="${esc(a.receipt_link)}">${esc(proofText)}</a>` : "";
+          const link = proofLink(a.receipt_link, proofText);
           return `<li class="o-flag"><span>${esc(a.text)}</span>${link}</li>`;
         }).join("");
         parts.push(`<section class="o-card" aria-label="${esc(hAtt)}"><span class="o-label">${esc(hAtt)}</span><ul class="o-list">${rows}</ul></section>`);
       }
 
       if (view.activity.length > 0) {
-        const rows = view.activity.map((h) => `<li><span>${esc(h.text)}</span><a class="o-foot" href="${esc(h.receipt_link)}">${esc(proofText)}</a></li>`).join("");
+        const rows = view.activity.map((h) => `<li><span>${esc(h.text)}</span>${proofLink(h.receipt_link, proofText)}</li>`).join("");
         parts.push(`<section class="o-card" aria-label="${esc(hAct)}"><span class="o-label">${esc(hAct)}</span><ul class="o-list">${rows}</ul></section>`);
       }
 

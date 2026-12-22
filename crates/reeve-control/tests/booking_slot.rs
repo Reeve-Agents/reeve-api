@@ -1,7 +1,7 @@
 //! T-CN-940: concurrent booking and time-zone boundary audit.
 use reeve_control::booking_reminder::{Booking, BookingStatus, Consent};
 use reeve_control::booking_slot::{BookingBook, BookingResult, Hold, Slot, TimeZone};
-use reeve_receipts::{Ledger, MemoryStore, PiiScanner, Store};
+use reeve_receipts::{append_checked, Body, DecisionBody, Ledger, MemoryStore, PiiScanner, Store};
 use reeve_verify::Lang;
 use std::sync::{Arc, Barrier};
 fn scanner() -> PiiScanner {
@@ -192,7 +192,121 @@ fn receipt_failure_prevents_booking_and_receipts_hide_booking_data() {
     let entries = format!("{:?}", ledger.store().entries().unwrap());
     assert!(!entries.contains("private-alias"));
     assert!(!entries.contains("private-reference"));
+    // The person or room booked is only a hash.
+    assert!(!entries.contains("room"));
     for lang in [Lang::English, Lang::Indonesian] {
         assert!(!Hold::Zone.owner_message(lang).is_empty());
     }
+}
+/// One customer's booking through a book that may have just been started again.
+fn take(
+    book: &BookingBook,
+    ledger: &mut Ledger<MemoryStore>,
+    id: &str,
+    alias: &str,
+    wanted: Slot,
+) -> BookingResult {
+    let date = wanted.display().unwrap()[..10].to_string();
+    let free = [slot(90_000, 30, TimeZone::Wib)];
+    book.book(
+        id,
+        booking(alias, &date),
+        wanted,
+        &free,
+        Some(0),
+        ledger,
+        &scanner(),
+    )
+}
+#[test]
+fn a_restart_does_not_give_a_booked_time_to_a_second_customer() {
+    let mut ledger = ledger();
+    let held = slot(36_000, 60, TimeZone::Wib);
+    let first = take(
+        &BookingBook::default(),
+        &mut ledger,
+        "one",
+        "a",
+        held.clone(),
+    );
+    assert_eq!(first, BookingResult::Booked);
+
+    let restarted = BookingBook::default();
+    let offered = [held.clone(), slot(39_600, 30, TimeZone::Wib)];
+    assert_eq!(
+        restarted.open(&offered, 0, &ledger).unwrap(),
+        [offered[1].clone()]
+    );
+    for wanted in [
+        held.clone(),
+        slot(37_800, 60, TimeZone::Wib),
+        slot(36_000, 30, TimeZone::Wita),
+    ] {
+        let refused = take(&restarted, &mut ledger, "two", "b", wanted);
+        assert!(
+            matches!(refused, BookingResult::Unavailable(_)),
+            "{refused:?}"
+        );
+    }
+    // Another room is free, and the first customer's own record loads again.
+    let other = Slot {
+        owner: "other-room".into(),
+        ..held.clone()
+    };
+    assert_eq!(
+        take(&restarted, &mut ledger, "three", "c", other),
+        BookingResult::Booked
+    );
+    for (alias, wanted) in [("b", held.clone()), ("a", slot(50_000, 60, TimeZone::Wib))] {
+        let changed = take(&restarted, &mut ledger, "one", alias, wanted);
+        assert_eq!(changed, BookingResult::Held(Hold::Invalid));
+    }
+    assert_eq!(
+        take(&restarted, &mut ledger, "one", "a", held),
+        BookingResult::AlreadyBooked
+    );
+    assert!(restarted.get("one").unwrap().is_some());
+}
+#[test]
+fn a_record_that_cannot_be_read_offers_and_books_nothing() {
+    let held = slot(36_000, 60, TimeZone::Wib);
+    let mut broken = ledger();
+    take(
+        &BookingBook::default(),
+        &mut broken,
+        "one",
+        "a",
+        held.clone(),
+    );
+    broken.store_mut().stored.clear();
+    broken.store_mut().stored.extend({
+        // A booking receipt that does not say which time it holds.
+        let mut other = ledger();
+        append_checked(
+            &mut other,
+            &scanner(),
+            &Body::Decision(DecisionBody {
+                at: "1970-01-01T07:00:00+07:00".into(),
+                workspace: "bookings".into(),
+                run_id: "run".into(),
+                agent: "booking_slot".into(),
+                conversation_id: "booking".into(),
+                trace_hash: "hash".into(),
+                action: Some("slot_booked".into()),
+                action_class: None,
+                subject: None,
+            }),
+        )
+        .unwrap();
+        other.store().entries().unwrap()
+    });
+    let restarted = BookingBook::default();
+    assert_eq!(
+        restarted.open(std::slice::from_ref(&held), 0, &broken),
+        Err(Hold::Receipt)
+    );
+    assert_eq!(
+        take(&restarted, &mut broken, "two", "b", held),
+        BookingResult::Held(Hold::Receipt)
+    );
 }
