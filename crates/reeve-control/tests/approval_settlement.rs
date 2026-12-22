@@ -212,6 +212,8 @@ fn restart_reconciles_a_receipt_when_cache_save_failed() {
             OwnerDecision::Approved
         )
         .is_err());
+    // The yes is written down, but the list still says open: nothing runs on half an answer.
+    assert!(!service.may_run(&stored, frozen.hash(), SUITE, Some(TIME + 2)));
     drop(service);
     let recovered = Settlements::open(
         ApprovalHolds::open(&holds_path).unwrap(),
