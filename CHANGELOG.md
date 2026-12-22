@@ -13,6 +13,9 @@ All notable changes to reeve-api. Format: [Keep a Changelog](https://keepachange
 - Change or cancel a booking (`T-CN-946`, `F-CN-15`, `F-CT-05`, `SEQ-CN-15`, `BR-020`, `KEP-21`): new `reeve_control::booking_change` frees or moves a slot, keeps the old time when the new one is taken, takes back a reminder that has not left and asks "Refund this deposit?" for any paid deposit. The free cancel time is set by the owner with no default. No money moves here. Mock only.
 
 ### Fixed
+- No customer event is lost when a step fails (`T-WF-940`, `F-WF-03`, `F-CN-12`): the same event is taken when the sender delivers it again, instead of being dropped as a repeat, and events waiting out a burst keep their place.
+- Sheets with two columns of one name are asked about, never guessed, and a row that ends early can be filled in (`T-CN-941`, `F-CN-04`). A day that does not exist, such as 30 February, is not booked (`T-CN-944`, `F-CN-03`).
+- Ask Reeve says "I do not have that" to a count its records cannot answer, such as cancelled orders, says how many low items it left out, and matches items by whole words (`T-DC-940`, `F-DC-05`).
 - Stock events count once and completely (`T-DP-942`, `F-DP-05`, `BR-020`): a delivery with two items now counts both, and a sale or delivery that arrives again after a restart is not counted twice.
 - A note the owner has not confirmed now also holds a reply that writes the same amount or day another way (`T-AG-940`, `F-AG-06`, `BR-012`), such as "200rb" for "Rp200.000", or "May".
 - A customer's no to promotions always beats an older yes (`T-CT-940`, `BR-011`), also when the no arrived while the time was unavailable or with incomplete details. Two open questions from one contact each keep their own approved reply.
