@@ -13,9 +13,11 @@ use reeve_control::request_card::{
     MAX_HISTORY, MAX_SHOWN,
 };
 use reeve_control::role::Role;
-use reeve_receipts::{Ledger, MemoryStore, PiiScanner};
+use reeve_receipts::{Entry, Ledger, MemoryStore, PiiScanner, Store, StoreError};
 use reeve_verify::validator::Facts;
 use reeve_verify::Lang;
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 
 const NOW: u64 = 1_795_000_000;
 const OWNER: &str = "kos-contoh";
@@ -637,4 +639,187 @@ fn a_suggested_answer_with_a_wrong_price_is_blocked_before_any_card() {
         .unwrap_err();
     assert!(matches!(e, CardError::DraftBlocked(_)), "{e}");
     assert!(d.cards().is_empty());
+}
+
+/// A store that can refuse chosen writes (by receipt event or action) or refuse to be read, from
+/// outside, even in the middle of an answer.
+#[derive(Default)]
+struct SwitchStore {
+    stored: Vec<Entry>,
+    refuse: Rc<RefCell<Vec<String>>>,
+    unreadable: Rc<Cell<bool>>,
+}
+
+impl Store for SwitchStore {
+    fn entries(&self) -> Result<Vec<Entry>, StoreError> {
+        if self.unreadable.get() {
+            return Err(StoreError::Io("read refused (test)".into()));
+        }
+        Ok(self.stored.clone())
+    }
+    fn write(&mut self, entry: &Entry) -> Result<(), StoreError> {
+        let f = entry.fields();
+        let named = |k: &str| f.get(k).and_then(|v| v.as_str()).map(String::from);
+        let hit =
+            self.refuse.borrow().iter().any(|r| {
+                named("event").as_deref() == Some(r) || named("action").as_deref() == Some(r)
+            });
+        if hit {
+            return Err(StoreError::Io("write refused (test)".into()));
+        }
+        self.stored.push(entry.clone());
+        Ok(())
+    }
+}
+
+type Switch = (
+    Ledger<SwitchStore>,
+    Rc<RefCell<Vec<String>>>,
+    Rc<Cell<bool>>,
+);
+
+fn switch_ledger() -> Switch {
+    let store = SwitchStore::default();
+    let refuse = store.refuse.clone();
+    let unreadable = store.unreadable.clone();
+    (Ledger::open(store).unwrap(), refuse, unreadable)
+}
+
+fn open_in<S: Store>(
+    d: &mut RequestCards,
+    l: &mut Ledger<S>,
+    b: &CustomerBook,
+    alias: &str,
+    id: &str,
+) -> Result<Opened, CardError> {
+    let text = "this is a complaint";
+    d.open(
+        l,
+        &scanner(),
+        Some(NOW),
+        b,
+        &facts(),
+        &req(id, alias, text, Lang::English),
+        &route(text),
+    )
+}
+
+fn pick_in<S: Store>(
+    d: &mut RequestCards,
+    o: &mut Outbox,
+    l: &mut Ledger<S>,
+    at: u64,
+    id: &str,
+    choice: Pick,
+) -> Result<Picked, CardError> {
+    d.answer(o, l, &scanner(), Some(at), Role::Owner, id, choice)
+}
+
+/// T-UX-941 problem A: the first pick fails at staging, then the owner picks the other answer.
+/// The text that goes out must be the one picked last.
+#[test]
+fn the_text_that_goes_out_is_the_one_the_owner_picked_last() {
+    let (b, alias) = book(1);
+    let (mut l, refuse, _) = switch_ledger();
+    let mut d = RequestCards::new(OWNER, VERSION).unwrap();
+    let mut o = Outbox::new();
+    assert_eq!(
+        open_in(&mut d, &mut l, &b, &alias, "r1").unwrap(),
+        Opened::Card
+    );
+    refuse.borrow_mut().push("outbox_staged".into());
+    assert!(pick_in(&mut d, &mut o, &mut l, NOW + 5, "r1", Pick::First).is_err());
+    assert!(o.items().is_empty(), "nothing was staged");
+    assert_eq!(d.get("r1").unwrap().state, CardState::Open);
+    refuse.borrow_mut().clear();
+    l.resume().unwrap();
+    let r = pick_in(&mut d, &mut o, &mut l, NOW + 10, "r1", Pick::Second).unwrap();
+    assert!(matches!(r, Picked::Staged(_)));
+    assert_eq!(o.items().len(), 1);
+    assert_eq!(o.items()[0].text, d.get("r1").unwrap().suggestions[1]);
+}
+
+/// T-UX-941 problem B: the message is staged but the "sent" note cannot be written. The owner
+/// must not be told "nothing was sent" and then be able to cancel with a "Don't send" that does
+/// nothing.
+#[test]
+fn a_staged_message_is_never_shown_as_not_sent() {
+    let (b, alias) = book(1);
+    let (mut l, refuse, _) = switch_ledger();
+    let mut d = RequestCards::new(OWNER, VERSION).unwrap();
+    let mut o = Outbox::new();
+    open_in(&mut d, &mut l, &b, &alias, "r1").unwrap();
+    refuse.borrow_mut().push("request_card_sent".into());
+    let _ = pick_in(&mut d, &mut o, &mut l, NOW + 5, "r1", Pick::First);
+    refuse.borrow_mut().clear();
+    l.resume().unwrap();
+    let staged = o.items().iter().any(|i| i.status == ItemStatus::Staged);
+    assert!(staged, "the message is on its way");
+    assert_eq!(
+        d.get("r1").unwrap().state,
+        CardState::Sent,
+        "the card must say sent while the message is staged"
+    );
+    let e = pick_in(&mut d, &mut o, &mut l, NOW + 6, "r1", Pick::DontSend).unwrap_err();
+    assert!(matches!(e, CardError::Closed(CardState::Sent)));
+    assert_eq!(o.items().len(), 1);
+}
+
+/// T-UX-941 problem C: after a restart a request that was already answered gets no new card.
+#[test]
+fn an_answered_request_gets_no_new_card_after_a_restart() {
+    for (id, how) in [("r-sent", 0), ("r-no", 1), ("r-late", 2)] {
+        let (b, alias) = book(1);
+        let (mut l, _, _) = switch_ledger();
+        let mut d = RequestCards::new(OWNER, VERSION).unwrap();
+        let mut o = Outbox::new();
+        open_in(&mut d, &mut l, &b, &alias, id).unwrap();
+        match how {
+            0 => {
+                pick_in(&mut d, &mut o, &mut l, NOW + 5, id, Pick::First).unwrap();
+            }
+            1 => {
+                pick_in(&mut d, &mut o, &mut l, NOW + 5, id, Pick::DontSend).unwrap();
+            }
+            _ => {
+                d.sweep(&mut l, &scanner(), Some(NOW + DAY)).unwrap();
+            }
+        }
+        // The program restarts: the cards in memory are gone, the ledger stays.
+        let mut fresh = RequestCards::new(OWNER, VERSION).unwrap();
+        let r = open_in(&mut fresh, &mut l, &b, &alias, id).unwrap();
+        assert!(!matches!(r, Opened::Card), "{id}: a second card was made");
+        assert!(fresh.cards().is_empty(), "{id}: no card is kept");
+    }
+}
+
+#[test]
+fn a_staged_message_without_its_note_gets_no_new_card_after_a_restart() {
+    let (b, alias) = book(1);
+    let (mut l, refuse, _) = switch_ledger();
+    let mut d = RequestCards::new(OWNER, VERSION).unwrap();
+    let mut o = Outbox::new();
+    open_in(&mut d, &mut l, &b, &alias, "r1").unwrap();
+    refuse.borrow_mut().push("request_card_sent".into());
+    let _ = pick_in(&mut d, &mut o, &mut l, NOW + 5, "r1", Pick::First);
+    refuse.borrow_mut().clear();
+    l.resume().unwrap();
+    let mut fresh = RequestCards::new(OWNER, VERSION).unwrap();
+    let r = open_in(&mut fresh, &mut l, &b, &alias, "r1").unwrap();
+    assert!(!matches!(r, Opened::Card));
+}
+
+#[test]
+fn an_unreadable_ledger_opens_no_card() {
+    let (b, alias) = book(1);
+    let (mut l, _, unreadable) = switch_ledger();
+    let mut d = RequestCards::new(OWNER, VERSION).unwrap();
+    unreadable.set(true);
+    assert!(open_in(&mut d, &mut l, &b, &alias, "r1").is_err());
+    assert!(d.cards().is_empty());
+    unreadable.set(false);
+    assert_eq!(
+        open_in(&mut d, &mut l, &b, &alias, "r1").unwrap(),
+        Opened::Card
+    );
 }

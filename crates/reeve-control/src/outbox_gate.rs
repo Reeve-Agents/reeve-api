@@ -291,6 +291,14 @@ impl AskDesk {
         self.pending.iter().any(|p| &p.key == key)
     }
 
+    /// Drop the waiting card for this key, if any. Nothing is staged and nothing is written. Used
+    /// when the owner changes the answer, so the old text can never be the one that goes out.
+    pub fn withdraw(&mut self, key: &IdempotencyKey) -> bool {
+        let before = self.pending.len();
+        self.pending.retain(|p| &p.key != key);
+        self.pending.len() != before
+    }
+
     /// Put a validated message through the gate. At ask it only creates the card.
     pub fn submit<S: Store>(
         &mut self,

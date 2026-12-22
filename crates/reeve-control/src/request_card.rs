@@ -29,7 +29,9 @@ use crate::approval_hold::DEADLINE_SECS;
 use crate::autonomy::class_code;
 use crate::customer_record::{CustomerBook, CustomerError};
 use crate::limits::{ActionClass, Level};
-use crate::outbox::{IdempotencyKey, KeyParts, Outbox, OutboxError, Queued, UNDO_WINDOW_SECS};
+use crate::outbox::{
+    staged_in_ledger, IdempotencyKey, KeyParts, Outbox, OutboxError, Queued, UNDO_WINDOW_SECS,
+};
 use crate::outbox_gate::{Answer, Answered, AskDesk, DeskError, Submit, Submitted, MOCK_COST};
 use crate::p2_defs::{check, Choice, OnSilence, P2Template, Undo};
 use crate::reply_routing::{holding_reply, OwnerReason, Release, Route, Topic, ALWAYS_ASK_TOPICS};
@@ -182,6 +184,9 @@ pub enum Opened {
     Card,
     /// This request already has a card (open or closed). No second one was made.
     AlreadyOpen,
+    /// The ledger shows this request was already answered (before a restart, say): sent, "Don't
+    /// send", or no answer in 24 hours. No new card was made.
+    AlreadyAnswered(CardState),
     /// The reply may go out by itself, so no card is needed.
     NoCardNeeded,
 }
@@ -574,6 +579,14 @@ impl RequestCards {
         if !needs_card(route) {
             return Ok(Opened::NoCardNeeded);
         }
+        // Cards live in memory only. The ledger remembers what the owner already decided, so a
+        // request that comes in again after a restart does not ask the owner a second time. If the
+        // ledger cannot be read, nothing is opened.
+        if let Some(state) =
+            closed_in_ledger(ledger, &self.owner, &self.version_hash, req.request_id)?
+        {
+            return Ok(Opened::AlreadyAnswered(state));
+        }
         let record = book
             .get(&self.owner, req.customer_alias)
             .map_err(CardError::Customer)?;
@@ -693,6 +706,7 @@ impl RequestCards {
             )),
             Pick::DontSend => {
                 note(ledger, scanner, at, request_id, "request_card_not_sent")?;
+                self.drop_waiting_item(request_id);
                 self.cards[i].state = CardState::NotSent;
                 Ok(Picked::NotSent)
             }
@@ -715,6 +729,9 @@ impl RequestCards {
                     subject: &subject,
                     recipient: &recipient,
                 };
+                // An earlier pick that did not get through must not leave its text behind: the
+                // card the desk holds is always for the answer picked now.
+                self.drop_waiting_item(request_id);
                 let key = match self
                     .ask
                     .submit(outbox, ledger, scanner, Some(at), &submit)
@@ -722,8 +739,10 @@ impl RequestCards {
                 {
                     Submitted::Asked(k) | Submitted::AlreadyAsked(k) => k,
                     Submitted::Countdown(q) => {
-                        note(ledger, scanner, at, request_id, "request_card_sent")?;
+                        // The message is already staged (it has its own receipt), so the card is
+                        // closed as Sent first. The note below is best effort.
                         self.cards[i].state = CardState::Sent;
+                        let _ = note(ledger, scanner, at, request_id, "request_card_sent");
                         return Ok(Picked::Staged(q));
                     }
                 };
@@ -733,8 +752,11 @@ impl RequestCards {
                     .map_err(CardError::Desk)?
                 {
                     Answered::Staged(q) => {
-                        note(ledger, scanner, at, request_id, "request_card_sent")?;
+                        // Staged means it goes out in 10 minutes unless undone. From here the
+                        // card must say Sent, even if the note below cannot be written: the
+                        // staged receipt is already in the ledger and shows the same.
                         self.cards[i].state = CardState::Sent;
+                        let _ = note(ledger, scanner, at, request_id, "request_card_sent");
                         Ok(Picked::Staged(q))
                     }
                     Answered::NotSent | Answered::Explained(_) => Err(CardError::NoSuchCard),
@@ -742,6 +764,57 @@ impl RequestCards {
             }
         }
     }
+}
+
+impl RequestCards {
+    /// Forget the question the ask desk holds for this request, if any.
+    fn drop_waiting_item(&mut self, request_id: &str) {
+        let parts = parts_for(&self.owner, &self.version_hash, request_id);
+        if let Ok(key) = IdempotencyKey::derive(&parts) {
+            self.ask.withdraw(&key);
+        }
+    }
+}
+
+/// What the ledger says about this request: the closing state, if the owner already decided or
+/// the message was already staged. `Err` when the ledger cannot be read.
+fn closed_in_ledger<S: Store>(
+    ledger: &Ledger<S>,
+    owner: &str,
+    version_hash: &str,
+    request_id: &str,
+) -> Result<Option<CardState>, CardError> {
+    let key = IdempotencyKey::derive(&parts_for(owner, version_hash, request_id))
+        .map_err(|_| CardError::BadInput("request id"))?;
+    if staged_in_ledger(ledger, &key).map_err(CardError::Outbox)? {
+        return Ok(Some(CardState::Sent));
+    }
+    let entries = ledger
+        .store()
+        .entries()
+        .map_err(|_| CardError::Outbox(OutboxError::LedgerUntrusted))?;
+    let mut found = None;
+    for e in &entries {
+        let f = e.fields();
+        let text_of = |k: &str| f.get(k).and_then(|v| v.as_str());
+        if text_of("kind") != Some("decision")
+            || text_of("agent") != Some(AGENT)
+            || text_of("conversation_id") != Some(request_id)
+        {
+            continue;
+        }
+        let state = match text_of("action") {
+            Some("request_card_sent") => CardState::Sent,
+            Some("request_card_not_sent") => CardState::NotSent,
+            Some("request_card_declined_24h") => CardState::Declined,
+            _ => continue,
+        };
+        if state == CardState::Sent {
+            return Ok(Some(state));
+        }
+        found.get_or_insert(state);
+    }
+    Ok(found)
 }
 
 fn run_id_for(request_id: &str) -> String {
