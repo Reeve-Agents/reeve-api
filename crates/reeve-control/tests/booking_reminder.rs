@@ -15,7 +15,7 @@ use reeve_control::limits::Level;
 use reeve_control::outbox::{ItemStatus, Outbox, Queued, UndoRefused};
 use reeve_control::role::Role;
 use reeve_control::workflow_scope::{ApprovedScope, ScopeBook, ScopeLimits};
-use reeve_receipts::{Ledger, MemoryStore, PiiScanner, Store};
+use reeve_receipts::{Entry, Ledger, MemoryStore, PiiScanner, Store, StoreError};
 use reeve_verify::ledger_bridge::{append_audit, append_decision, AuditResult, DecisionRecord};
 use reeve_verify::{Lang, OwnerDecision};
 
@@ -802,4 +802,102 @@ fn staging_a_raw_text_needs_the_same_checks() {
     let r = stage(&mut outbox, &mut l, &scanner(), Some(NOW), RUN, &p);
     assert!(r.is_err());
     assert!(outbox.items().is_empty());
+}
+
+#[test]
+fn a_reminder_taken_back_for_a_cancel_does_not_use_up_the_day() {
+    let desk = desk_with_both();
+    let b = due_booking("K01");
+    for restart in [false, true] {
+        let mut l = ledger();
+        approve(&desk, &mut l, Lang::English);
+        let mut outbox = Outbox::new();
+        // Booked, reminded, cancelled; then booked and cancelled once more the same day.
+        for round in 0..2 {
+            let queued = remind_one(&desk, &mut outbox, &mut l, &b).unwrap();
+            let Queued::New(key) = queued else {
+                panic!("round {round}, restart {restart}: {queued:?}");
+            };
+            withdraw(&mut outbox, &mut l, &scanner(), Some(NOW + 60), &key).unwrap();
+            if restart {
+                outbox = Outbox::new();
+            }
+        }
+        // The booking that stands gets exactly one reminder, also when asked twice.
+        let queued = remind_one(&desk, &mut outbox, &mut l, &b).unwrap();
+        assert!(matches!(queued, Queued::New(_)), "{queued:?}");
+        let again = remind_one(&desk, &mut outbox, &mut l, &b).unwrap();
+        assert!(matches!(again, Queued::Duplicate(_)), "{again:?}");
+        let mut mock = MockConnector::new();
+        assert_eq!(sweep(&mut outbox, &mut l, &mut mock), 1);
+        let after = remind_one(&desk, &mut Outbox::new(), &mut l, &b).unwrap();
+        assert!(matches!(after, Queued::Duplicate(_)), "{after:?}");
+    }
+}
+
+#[test]
+fn the_owners_own_undo_of_a_reminder_stays_final() {
+    let desk = desk_with_both();
+    let b = due_booking("K01");
+    let mut l = ledger();
+    approve(&desk, &mut l, Lang::English);
+    let mut outbox = Outbox::new();
+    let Ok(Queued::New(key)) = remind_one(&desk, &mut outbox, &mut l, &b) else {
+        panic!("a new message");
+    };
+    outbox
+        .undo(&mut l, &scanner(), Some(NOW + 60), &key, Level::Do)
+        .unwrap();
+    // A later cancel finds nothing to take back and does not reopen the day.
+    let late = withdraw(&mut outbox, &mut l, &scanner(), Some(NOW + 61), &key);
+    assert!(matches!(late, Err(UndoRefused::AlreadyUndone)));
+    for outbox in [&mut outbox, &mut Outbox::new()] {
+        let queued = remind_one(&desk, outbox, &mut l, &b).unwrap();
+        assert!(matches!(queued, Queued::Duplicate(_)), "{queued:?}");
+    }
+}
+
+/// Refuses the one write after `fail_after` good ones.
+struct FlakyStore {
+    inner: MemoryStore,
+    fail_after: Option<u32>,
+}
+
+impl Store for FlakyStore {
+    fn entries(&self) -> Result<Vec<Entry>, StoreError> {
+        self.inner.entries()
+    }
+
+    fn write(&mut self, entry: &Entry) -> Result<(), StoreError> {
+        if self.fail_after == Some(0) {
+            self.fail_after = None;
+            return Err(StoreError::Io("write refused (test)".into()));
+        }
+        self.fail_after = self.fail_after.map(|left| left - 1);
+        self.inner.write(entry)
+    }
+}
+
+#[test]
+fn a_take_back_that_fails_halfway_does_not_queue_a_second_reminder() {
+    let desk = desk_with_both();
+    let b = due_booking("K01");
+    let mut l = ledger();
+    approve(&desk, &mut l, Lang::English);
+    let mut outbox = Outbox::new();
+    let Ok(Queued::New(key)) = remind_one(&desk, &mut outbox, &mut l, &b) else {
+        panic!("a new message");
+    };
+    // The first write of the take-back is saved, the undo itself is not.
+    let store = FlakyStore {
+        inner: std::mem::take(l.store_mut()),
+        fail_after: Some(1),
+    };
+    let mut flaky = Ledger::open(store).unwrap();
+    let failed = withdraw(&mut outbox, &mut flaky, &scanner(), Some(NOW + 60), &key);
+    assert!(matches!(failed, Err(UndoRefused::Receipt(_))), "{failed:?}");
+    let mut l = Ledger::open(std::mem::take(&mut flaky.store_mut().inner)).unwrap();
+    let queued = remind_one(&desk, &mut outbox, &mut l, &b).unwrap();
+    assert!(matches!(queued, Queued::Duplicate(_)), "{queued:?}");
+    assert_eq!(outbox.items().len(), 1);
 }
