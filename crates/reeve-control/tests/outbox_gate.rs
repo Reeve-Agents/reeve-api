@@ -896,3 +896,33 @@ fn a_no_to_a_daily_key_does_not_block_another_message_that_day() {
         Ok(Answered::Staged(Queued::New(_)))
     ));
 }
+
+#[test]
+fn a_question_about_an_order_is_not_open_until_it_is_written_down() {
+    let mut w = world();
+    let r = submit(
+        ActionClass::OutboundMessage,
+        Level::Ask,
+        false,
+        Lang::English,
+    );
+    let ask = |w: &mut World| {
+        w.desk.submit_for_order(
+            &mut w.outbox,
+            &mut w.ledger,
+            &scanner(),
+            Some(NOW),
+            &r,
+            "order-1",
+        )
+    };
+    w.ledger.store_mut().fail_writes = true;
+    let failed = ask(&mut w);
+    assert!(matches!(failed, Err(OutboxError::Receipt(_))), "{failed:?}");
+    assert!(w.desk.pending().is_empty());
+
+    w.ledger.store_mut().fail_writes = false;
+    w.ledger.resume().unwrap();
+    assert!(matches!(ask(&mut w), Ok(Submitted::Asked(_))));
+    assert_eq!(w.desk.pending().len(), 1);
+}

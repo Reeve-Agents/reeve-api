@@ -10,6 +10,8 @@ All notable changes to reeve-api. Format: [Keep a Changelog](https://keepachange
 ## [Unreleased]
 
 ### Fixed
+- A question the owner has not answered no longer turns into an automatic send (`T-DP-952`, `T-DP-949`, `BR-012`, `BR-031`): asking about a reply or order confirmation is now written down before the card opens, so after a restart the owner is asked again, also when the version has earned sending alone. If it cannot be written down, no card opens and the call can be retried.
+- Both parts of a split order now always ask the owner (`T-DP-952`, `KEP-22`, `D-61`). When the first part was declined, the card for the rest says in English or Indonesian that the customer was not told about it.
 - Split order can no longer get stuck (`T-DP-952`, `F-DP-05`, `BR-020`): if saving a step fails while an order is being split, the owner can answer "split" again and it finishes, with stock reserved once and one confirmation for the part in stock. The stock split is now one receipt, so the order is either still held or fully split.
 - An owner's "Don't send" now stays a no (`T-DP-949`, `T-DP-952`, `BR-012`, `BR-031`): for a reply or order confirmation tied to a question or order, the decision is recorded before the card closes, so a redelivery is not asked again or sent, also after a restart. While the card is still open, nothing else is queued for the same question. If the record cannot be written, the card stays open. Daily messages with no reference behave as before.
 
