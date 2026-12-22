@@ -706,7 +706,7 @@ impl RequestCards {
             )),
             Pick::DontSend => {
                 note(ledger, scanner, at, request_id, "request_card_not_sent")?;
-                self.drop_waiting_item(request_id);
+                self.drop_waiting_item(outbox, ledger, scanner, at, request_id);
                 self.cards[i].state = CardState::NotSent;
                 Ok(Picked::NotSent)
             }
@@ -731,7 +731,7 @@ impl RequestCards {
                 };
                 // An earlier pick that did not get through must not leave its text behind: the
                 // card the desk holds is always for the answer picked now.
-                self.drop_waiting_item(request_id);
+                self.drop_waiting_item(outbox, ledger, scanner, at, request_id);
                 let key = match self
                     .ask
                     .submit(outbox, ledger, scanner, Some(at), &submit)
@@ -767,11 +767,23 @@ impl RequestCards {
 }
 
 impl RequestCards {
-    /// Forget the question the ask desk holds for this request, if any.
-    fn drop_waiting_item(&mut self, request_id: &str) {
+    /// Close the question the ask desk holds for this request, if any, as "Don't send". Nothing
+    /// is staged. A card with no waiting question is left alone.
+    fn drop_waiting_item<S: Store>(
+        &mut self,
+        outbox: &mut Outbox,
+        ledger: &mut Ledger<S>,
+        scanner: &PiiScanner,
+        now: u64,
+        request_id: &str,
+    ) {
         let parts = parts_for(&self.owner, &self.version_hash, request_id);
         if let Ok(key) = IdempotencyKey::derive(&parts) {
-            self.ask.withdraw(&key);
+            if self.ask.is_open(&key) {
+                let _ = self
+                    .ask
+                    .answer(outbox, ledger, scanner, Some(now), &key, Answer::DontSend);
+            }
         }
     }
 }
