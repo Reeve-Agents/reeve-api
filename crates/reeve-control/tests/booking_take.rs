@@ -404,6 +404,10 @@ fn a_cancel_stops_a_confirmation_that_has_not_left() {
     assert!(asked(w.take(&event)));
     let fate = w.desks().stop_confirmation("req-a", "cust-a");
     assert_eq!(fate, MessageFate::Stopped);
+    // A second cancel after a restart changes nothing.
+    w.restart();
+    let fate = w.desks().stop_confirmation("req-a", "cust-a");
+    assert_eq!(fate, MessageFate::Stopped);
     assert_eq!(w.take(&event).unwrap(), Taken::NotTold(Silent::Declined));
 
     let mut w = world();
@@ -411,6 +415,8 @@ fn a_cancel_stops_a_confirmation_that_has_not_left() {
     w.approve_all();
     let fate = w.desks().stop_confirmation("req-a", "cust-a");
     assert_eq!(fate, MessageFate::Stopped);
+    let fate = w.desks().stop_confirmation("req-a", "cust-a");
+    assert_eq!(fate, MessageFate::NoneWaiting);
     assert!(w.sweep().is_empty());
 
     let mut w = world();
