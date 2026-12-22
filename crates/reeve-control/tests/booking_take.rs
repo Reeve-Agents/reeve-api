@@ -12,13 +12,14 @@ use reeve_control::calendar_boundary::{
     consent_request, ApprovedHours, CalendarRefusal, MockCalendar, Slot as CalendarSlot,
 };
 use reeve_control::connector_consent::grant_consent;
-use reeve_control::dispatch::MockConnector;
+use reeve_control::dispatch::{Behavior, MockConnector};
 use reeve_control::global_pause::PasskeyRecord;
 use reeve_control::limits::{ActionClass, Level};
 use reeve_control::order_confirm::MessageFate;
 use reeve_control::outbox::Outbox;
 use reeve_control::outbox_gate::{Answer, AskDesk, Submitted};
 use reeve_control::role::Role;
+use reeve_control::unknown_answer::{Reply, UnknownAnswer, UnknownDesk};
 use reeve_receipts::{Entry, Ledger, MemoryStore, PiiScanner, Store, StoreError};
 use reeve_verify::ledger_bridge::{append_audit, append_decision, AuditResult, DecisionRecord};
 use reeve_verify::{Lang, OwnerDecision};
@@ -450,6 +451,40 @@ fn a_cancel_stops_a_confirmation_that_has_not_left_and_frees_the_time() {
     w.approve_all();
     w.sweep();
     assert_eq!(cancelled(&mut w), MessageFate::MayBeOut);
+}
+
+#[test]
+fn a_cancel_also_stops_a_confirmation_queued_again() {
+    let mut w = world();
+    assert!(asked(w.take(&request("req-a", "cust-a", TEN))));
+    let key = w.ask.pending()[0].key.clone();
+    w.approve_all();
+    let mut unsure = MockConnector::new().then(Behavior::Unknown);
+    common::sweep_in_covering_scope(
+        &mut w.outbox,
+        &mut w.ledger,
+        &w.scanner,
+        Some(NOW + 601),
+        SUITE,
+        &mut unsure,
+    )
+    .unwrap();
+    assert_eq!(unsure.calls().len(), 1);
+    let mut desk = UnknownDesk::new();
+    desk.raise(&w.outbox, &w.ledger, &key).unwrap();
+    w.now = NOW + 4_000;
+    let reply = Reply {
+        key: &key,
+        role: Role::Owner,
+        answer: UnknownAnswer::SendItAgain,
+    };
+    desk.answer(&mut w.outbox, &mut w.ledger, &w.scanner, Some(w.now), reply)
+        .unwrap();
+
+    let cancelled = w.changes().cancel("req-a", None).unwrap();
+    // The first one may have arrived; the second must not leave.
+    assert_eq!(cancelled.confirmation, MessageFate::MayBeOut);
+    assert!(w.sweep().is_empty());
 }
 
 #[test]

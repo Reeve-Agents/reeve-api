@@ -533,6 +533,26 @@ pub fn stop_confirmation<S: Store>(
             Err(_) => MessageFate::MayBeOut,
         };
     }
+    // The owner may have asked to send an unsure one again: that one must not leave either.
+    let mut sends = vec![key.clone()];
+    let mut again = Vec::new();
+    for item in outbox.items() {
+        if item.resend_of.as_ref().is_some_and(|k| sends.contains(k)) {
+            sends.push(item.key.clone());
+            if item.status == ItemStatus::Staged {
+                again.push(item.key.clone());
+            }
+        }
+    }
+    for resend in &again {
+        // One that cannot be taken back leaves the first send unsure, which is reported below.
+        if outbox
+            .undo(ledger, scanner, now, resend, Level::Do)
+            .is_err()
+        {
+            return MessageFate::MayBeOut;
+        }
+    }
     match outbox.get(&key).map(|i| i.status) {
         Some(ItemStatus::Undone) => MessageFate::NoneWaiting,
         Some(ItemStatus::Staged) => match outbox.undo(ledger, scanner, now, &key, Level::Do) {
