@@ -2,11 +2,13 @@
 //! Auditor check: edit a fact and check the answers that used it; test empty list and missing
 //! source.
 
-use reeve_control::memory_facts::{FactSource, HeldWhy, MemoryFacts, ReceiptBook};
+use reeve_control::memory_facts::{FactRefusal, FactSource, HeldWhy, MemoryFacts, ReceiptBook};
 use reeve_control::memory_view::{
     build, build_rows, MemoryAction, MemoryBlock, MemoryView, RawFact, MAX_SHOWN,
 };
+use reeve_control::reply_routing::Topic;
 use reeve_control::role::Role;
+use reeve_control::saved_answers::{AnswerBook, NewAnswer};
 use reeve_control::web_contract::{from_memory_result, Inc2Screen, WebErrorKind, WebView};
 use reeve_receipts::{Ledger, MemoryStore, PiiScanner};
 use reeve_verify::validator::{Facts, AI_LABEL_EN};
@@ -331,4 +333,63 @@ fn editing_a_fact_changes_the_view_and_the_answers_that_used_it() {
     assert!(view(Lang::English, Role::Owner, &m).rows.is_empty());
     let gone = m.check_reply(&draft, &[&id], &record).unwrap_err();
     assert!(gone.contains(&HeldWhy::UnknownFact));
+}
+
+#[test]
+fn an_edit_from_the_list_outdates_the_saved_answer_that_used_it_and_the_view_is_stable() {
+    let mut r = rig();
+    let mut m = MemoryFacts::new();
+    let id = m
+        .add(
+            &mut r.book(),
+            Role::Owner,
+            "A room costs Rp500.000 a month.",
+            FactSource::Owner,
+        )
+        .unwrap();
+    let mut answers = AnswerBook::new();
+    let answer_id = answers
+        .add(
+            &mut r.book(),
+            Role::Owner,
+            &m,
+            NewAnswer {
+                topic: Topic::Price,
+                lang: Lang::English,
+                must: &["price"],
+                must_not: &[],
+                text: "A room is Rp500.000 a month.",
+                uses: &[&id],
+            },
+        )
+        .unwrap();
+    assert!(answers.update_question(&m, &id).is_none());
+
+    // Reading the list twice shows the same thing and changes nothing.
+    let first = view(Lang::English, Role::Owner, &m);
+    assert_eq!(first, view(Lang::English, Role::Owner, &m));
+
+    m.edit(
+        &mut r.book(),
+        Role::Owner,
+        &id,
+        "A room costs Rp550.000 a month.",
+    )
+    .unwrap();
+    let after = view(Lang::English, Role::Owner, &m);
+    assert!(after.rows[0].sentence.contains("550.000"));
+    // The answer that stated the old price is outdated and the owner is asked once.
+    assert!(answers.get(&answer_id).unwrap().outdated(&m));
+    let question = answers.update_question(&m, &id).unwrap();
+    assert_eq!(question.answers.len(), 1);
+    assert_eq!(question.answers[0].answer_id, answer_id);
+
+    // Deleting twice: the second time the note is simply not found.
+    m.delete(&mut r.book(), Role::Owner, &id).unwrap();
+    assert_eq!(
+        m.delete(&mut r.book(), Role::Owner, &id),
+        Err(FactRefusal::NotFound)
+    );
+    assert!(view(Lang::English, Role::Owner, &m).rows.is_empty());
+    assert!(answers.get(&answer_id).unwrap().outdated(&m));
 }
