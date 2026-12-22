@@ -17,9 +17,6 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run typecheck
-      - run: npm test
-      - run: npm run test:py
-      - run: npm run check
       - uses: actions/cache@v4
         with:
           path: |
@@ -28,6 +25,10 @@ jobs:
             target
           key: cargo-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: cargo-${{ runner.os }}-
+      - run: cargo build --locked -p reeve-control --bin reeve-owner-app
+      - run: npm test
+      - run: npm run test:py
+      - run: npm run check
       - run: cargo test --workspace --locked
       - run: cargo test -p reeve-verify --features wasi-enforcer --locked
       - run: cargo run --locked -q -p reeve-receipts --bin verify-ledger -- docs/06-design/rnd/fixtures/receipt-chain-20.jsonl

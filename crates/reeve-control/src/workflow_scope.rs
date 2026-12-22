@@ -545,6 +545,14 @@ impl ScopeBook {
         self.scopes.get(workflow_id)
     }
 
+    pub fn len(&self) -> usize {
+        self.scopes.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.scopes.is_empty()
+    }
+
     /// Approve a scope. Owner or manager only, with a passkey-approved record. The approval names
     /// the scope by its hash. Approving a new scope replaces the old one for that workflow, which
     /// is how an edited workflow becomes runnable again.

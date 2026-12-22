@@ -1,0 +1,20 @@
+[package]
+name = "reeve-owner-tauri"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Reeve Owner Tauri 2 shell for D-07 Option B (T-UX-906)."
+
+[lib]
+name = "reeve_owner_tauri_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "=2.8.1", features = [] }
+
+[dependencies]
+reeve-control = { path = "../../../crates/reeve-control" }
+reeve-verify = { path = "../../../crates/reeve-verify" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "=2.13.1", features = [] }

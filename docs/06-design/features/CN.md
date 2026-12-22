@@ -202,7 +202,7 @@ The ranked connector catalogue and the worked website case are in [connectors](.
 | Processes served | BP-8.1 Track licences and permits, BP-8.2 Keep contracts and documents, BP-7.5 Keep the brand consistent, BP-3.3 Buy from suppliers |
 | Business rules | BR-012 |
 | Sequence | SEQ-CN-13: Owner picks a folder, Reeve reads a file, saves a new version, and records a receipt. |
-| Today | Partial. Google Drive is reachable through the Composio layer in `reeve-connectors`; folder limits and versioned saves are not built. |
+| Today | Partial. Google Drive is reachable through the Composio layer in `reeve-connectors`. The folder limits, no-delete rule and versioned saves are built against a mock drive in `crates/reeve-control/src/files_boundary.rs` (T-CN-942); no real drive is connected. |
 
 ## F-CN-14 Databases and no-code tables
 

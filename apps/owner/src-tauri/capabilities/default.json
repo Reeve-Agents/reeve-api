@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Default capability for the Reeve Owner Tauri 2 shell",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}
