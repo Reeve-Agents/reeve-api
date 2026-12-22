@@ -10,6 +10,7 @@
 chat_adapter: covered whatsapp_cloud.rs a_talk_with_a_customer_goes_the_same_with_a_restart_at_any_point
 contact_stop: covered whatsapp_cloud.rs a_talk_with_a_customer_goes_the_same_with_a_restart_at_any_point
 outbox_gate: covered outbox_gate.rs the_gate_goes_the_same_with_a_restart_at_any_point
+quote_send: covered quote_send.rs a_quote_goes_the_same_with_a_restart_at_any_point
 
 # Older tests, each written for one fault.
 approval_hold: covered approval_hold.rs an_approved_version_runs_and_stays_approved_after_a_restart

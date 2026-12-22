@@ -17,11 +17,15 @@
 //!
 //! | sheet | required | optional |
 //! |-------|----------|----------|
-//! | prices | `name`, `price` (number), `unit` | `keywords` (comma separated; the name is used if empty) |
+//! | prices | `name`, `price` (number), `unit` | `name_en`, `name_id`, `keywords` (comma separated) |
 //! | facts | `topic`, `keywords` (comma separated; all must be in the question), `answer` | `not_keywords` |
 //!
-//! `[AWAITING DECISION: Hans, one name per language or two columns (name_en, name_id) for the
-//! price sheet]`: today the one name is shown in both languages.
+//! Names in the price sheet (the owner's choice for now, Hans can change it): `name` is always
+//! needed. `name_en` and `name_id` are optional, and an empty or missing one falls back to `name`.
+//! The same item under any of its names is one item: a row whose `name`, `name_en` or `name_id`
+//! matches a name already listed above is left out as a duplicate. When `keywords` is empty the
+//! item is found by its names. Stock and orders keep using `name`. A flagged cell in any of the
+//! columns leaves the whole row out.
 
 use crate::first_enquiry::{PriceItem, PriceList};
 use crate::reply_routing::{words, BusinessMemory, Fact, Topic};
@@ -159,21 +163,41 @@ impl PriceImport {
     }
 }
 
-fn price_row(row: &SheetRow, id: &str) -> Result<(PriceItem, String), LeftOutReason> {
+/// The key that makes two names one: lower case words, one space.
+fn name_key(name: &str) -> String {
+    words(name).join(" ")
+}
+
+/// One item of the price sheet and the keys of all its names.
+fn price_row(row: &SheetRow, id: &str) -> Result<(PriceItem, Vec<String>), LeftOutReason> {
     if any_flagged(row) {
         return Err(LeftOutReason::SuspectText);
     }
     let name = clean(row, "name")?.ok_or(LeftOutReason::Incomplete)?;
+    let given_en = clean(row, "name_en")?;
+    let given_id = clean(row, "name_id")?;
+    let (name_en, name_id) = (given_en.unwrap_or(name), given_id.unwrap_or(name));
     let unit = clean(row, "unit")?.ok_or(LeftOutReason::Incomplete)?;
     let price = cell(row, "price")
         .and_then(Cell::number)
         .filter(|n| n.fract() == 0.0 && *n >= 1.0 && *n <= f64::from(u32::MAX))
         .ok_or(LeftOutReason::Incomplete)?;
-    let keywords = clean(row, "keywords")?.unwrap_or(name);
-    let keys = split_list(keywords);
+    let mut keys: Vec<&str> = match clean(row, "keywords")? {
+        Some(k) => split_list(k),
+        None => vec![name],
+    };
+    // A name the owner wrote for a language also finds the item.
+    for n in [given_en, given_id].into_iter().flatten() {
+        if !keys.contains(&n) {
+            keys.push(n);
+        }
+    }
     // The cast is safe: the price was filtered to a whole number from 1 to u32::MAX.
-    let item = PriceItem::new(id, &keys, (name, name), price as u32, (unit, unit));
-    Ok((item, words(name).join(" ")))
+    let item = PriceItem::new(id, &keys, (name_en, name_id), price as u32, (unit, unit));
+    let mut names: Vec<String> = [name, name_en, name_id].map(name_key).to_vec();
+    names.sort();
+    names.dedup();
+    Ok((item, names))
 }
 
 /// Turn one page of a prices sheet into a price list preview.
@@ -183,7 +207,10 @@ pub fn import_prices(page: &SheetPage) -> PriceImport {
     let mut seen = BTreeSet::new();
     for row in &page.rows {
         match price_row(row, &format!("row-{}", row.row)) {
-            Ok((item, key)) if seen.insert(key.clone()) => items.push(item),
+            Ok((item, names)) if names.iter().all(|n| !seen.contains(n)) => {
+                seen.extend(names);
+                items.push(item);
+            }
             Ok(_) => left_out.push(LeftOut {
                 row: row.row,
                 reason: LeftOutReason::Duplicate,
