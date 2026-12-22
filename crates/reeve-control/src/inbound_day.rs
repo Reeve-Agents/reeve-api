@@ -106,7 +106,7 @@ pub struct Day {
 }
 
 /// The plain text of a quoted event (the gate prefixes each line with `> `).
-fn plain(a: &Accepted) -> String {
+pub(crate) fn plain(a: &Accepted) -> String {
     a.quoted()
         .lines()
         .map(|l| l.strip_prefix("> ").unwrap_or(l))
@@ -155,10 +155,12 @@ impl Day {
             Verdict::Queued { position } => return Ok(Handled::Waiting(position)),
             Verdict::Dropped => return Ok(Handled::Dropped),
         };
-        self.route_one(ledger, scanner, now, shop, &accepted)
+        self.handle_accepted(ledger, scanner, now, shop, &accepted)
     }
 
-    fn route_one<S: Store>(
+    /// Route an event the gate already accepted (one route receipt). The event hub (`T-WF-940`)
+    /// comes in here for customer messages, so message routing has one path.
+    pub fn handle_accepted<S: Store>(
         &mut self,
         ledger: &mut Ledger<S>,
         scanner: &PiiScanner,
