@@ -10,6 +10,7 @@ All notable changes to reeve-api. Format: [Keep a Changelog](https://keepachange
 ## [Unreleased]
 
 ### Added
+- Shared list view (`T-UX-940`, `F-UX-01`, `F-UX-03`, `F-UX-07`, `F-UX-08`, `BP-4.1.2.2`, `BP-3.1.3`): new `reeve_control::list_view` turns the lines of the shared orders and requests list (`T-CN-949`) into plain words in English and Indonesian for the web screen: newest first, one line per customer text (quoted, cut, alias only), a note on text that reads like an instruction, one question with one recommended answer when a request waits (asked only of the owner or a manager), a count of lines beyond the first 50, and a plain empty state. A list of another owner is refused whole. New web screen `Inc2Screen::SharedList` (the screen never approves and offline loses the question and the button). Mock data only, no real screen.
 - Change or cancel a booking (`T-CN-946`, `F-CN-15`, `F-CT-05`, `SEQ-CN-15`, `BR-020`, `KEP-21`): new `reeve_control::booking_change` frees or moves a slot, keeps the old time when the new one is taken, takes back a reminder that has not left and asks "Refund this deposit?" for any paid deposit. The free cancel time is set by the owner with no default. No money moves here. Mock only.
 
 ### Fixed
