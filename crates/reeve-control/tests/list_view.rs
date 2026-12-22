@@ -419,3 +419,44 @@ fn after_a_restart_the_rebuilt_list_has_lost_a_status_set_by_hand() {
     assert_eq!((after.waiting, after.prompt.is_some()), (0, false));
     assert_eq!(after.rows[1].status, "New request");
 }
+
+// ---- audit (Worker 7) ----
+
+#[test]
+fn a_line_that_waits_for_the_owner_is_on_the_page_however_old_it_is() {
+    let mut entries: Vec<ListEntry> = (1..=120).map(entry).collect();
+    entries[2].status = ListStatus::WaitingForOwner;
+    entries[4].status = ListStatus::WaitingForOwner;
+    for lang in LANGS {
+        let v = view(lang, Role::Owner, &entries);
+        assert_eq!((v.rows.len(), v.more, v.waiting), (MAX_SHOWN, 70, 2));
+        let shown: Vec<&str> = v
+            .rows
+            .iter()
+            .filter(|r| r.can_answer)
+            .map(|r| r.id.as_str())
+            .collect();
+        assert_eq!(
+            shown,
+            ["req-r-005", "req-r-003"],
+            "asked about lines not shown"
+        );
+        assert_eq!(v.rows[0].id, "req-r-120");
+        assert!(check_view(&v).is_empty());
+    }
+}
+
+#[test]
+fn hidden_marks_in_customer_text_cannot_turn_a_line_around() {
+    let mut e = entry(1);
+    e.summary = "2 cakes \u{202e}000,05 pR latoT\u{2069}".into();
+    e.customer_alias = "K01\u{200f}\u{2066}".into();
+    e.file_name = Some("quote\u{202e}fdp.txt".into());
+    let text = view(Lang::English, Role::Owner, &[e]).text();
+    assert!(
+        !text
+            .chars()
+            .any(|c| "\u{202e}\u{2069}\u{200f}\u{2066}".contains(c)),
+        "{text:?}"
+    );
+}
