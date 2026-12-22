@@ -508,8 +508,46 @@ impl InboundGate {
         Ok(Verdict::Queued { position: len + 1 })
     }
 
+    /// The step after the gate failed, so this event was not handled. Forgets it, so the same
+    /// event is taken when the sender delivers it again, instead of being dropped as a repeat.
+    pub(crate) fn forget(&mut self, a: &Accepted) {
+        self.seen.remove(&(a.source.clone(), a.event_id.clone()));
+        self.give_back_room(a);
+    }
+
+    /// Like [`Self::forget`] for an event that came out of the queue: it goes back in front, so
+    /// the next [`Self::release`] hands it on again. `body` is its plain text.
+    pub(crate) fn put_back(&mut self, a: &Accepted, body: String) {
+        self.give_back_room(a);
+        self.queues
+            .entry(a.source.clone())
+            .or_default()
+            .push_front(Queued {
+                event: InboundEvent {
+                    source: a.source.clone(),
+                    event_id: a.event_id.clone(),
+                    kind: a.kind.clone(),
+                    at: a.at,
+                    body,
+                    // Checked when it was queued; the queue never reads it again.
+                    signature: String::new(),
+                },
+            });
+    }
+
+    fn give_back_room(&mut self, a: &Accepted) {
+        if let Some(w) = self.windows.get_mut(&a.source) {
+            w.pop_back();
+        }
+        self.counts.accepted = self.counts.accepted.saturating_sub(1);
+        if !a.flags.is_empty() {
+            self.counts.order_like = self.counts.order_like.saturating_sub(1);
+        }
+    }
+
     /// Hand on waiting events as each source's rate allows, oldest first. A waiting event whose
-    /// signed time has gone stale while it waited is held, not accepted.
+    /// signed time has gone stale while it waited is held, not accepted. When a receipt cannot be
+    /// written, the events already taken out are still handed on and the rest keep waiting.
     pub fn release<S: Store>(
         &mut self,
         ledger: &mut Ledger<S>,
@@ -525,7 +563,11 @@ impl InboundGate {
                     break;
                 };
                 if next.event.at.saturating_add(MAX_AGE_SECS) < now {
-                    Self::receipt(ledger, scanner, now, &next.event, HoldReason::Stale.code())?;
+                    if let Err(e) =
+                        Self::receipt(ledger, scanner, now, &next.event, HoldReason::Stale.code())
+                    {
+                        return if out.is_empty() { Err(e) } else { Ok(out) };
+                    }
                     if let Some(q) = self.queues.get_mut(&name) {
                         q.pop_front();
                     }
@@ -539,7 +581,11 @@ impl InboundGate {
                     }
                     continue;
                 }
-                Self::receipt(ledger, scanner, now, &next.event, "accepted_from_queue")?;
+                if let Err(e) =
+                    Self::receipt(ledger, scanner, now, &next.event, "accepted_from_queue")
+                {
+                    return if out.is_empty() { Err(e) } else { Ok(out) };
+                }
                 if let Some(q) = self.queues.get_mut(&name) {
                     q.pop_front();
                 }

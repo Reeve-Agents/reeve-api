@@ -155,7 +155,11 @@ impl Day {
             Verdict::Queued { position } => return Ok(Handled::Waiting(position)),
             Verdict::Dropped => return Ok(Handled::Dropped),
         };
-        self.handle_accepted(ledger, scanner, now, shop, &accepted)
+        let done = self.handle_accepted(ledger, scanner, now, shop, &accepted);
+        if done.is_err() {
+            self.gate.forget(&accepted);
+        }
+        done
     }
 
     /// Route an event the gate already accepted (one route receipt). The event hub (`T-WF-940`)
