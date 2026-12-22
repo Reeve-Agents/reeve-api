@@ -14,7 +14,9 @@
 //! - active consent (revoked or missing consent refuses to send).
 
 use crate::connector_health::{ConnectorHealthMonitor, HealthBlock};
+use crate::contact_stop::{self, Word};
 use crate::dispatch::{Connector, Outgoing, SendFailure};
+use crate::memory_facts::{ReceiptBook, ReceiptError};
 use reeve_connectors::consent_store::FakePermissionStore;
 use reeve_connectors::mock_build::looks_secret;
 use reeve_connectors::CredentialRef;
@@ -281,9 +283,30 @@ impl ChatAdapter {
         })
     }
 
-    /// Mark a recipient as opted out (`F-CN-02`).
+    /// Mark a recipient as opted out (`F-CN-02`) in this process. A customer's own STOP is also
+    /// written down, see [`crate::contact_stop`].
     pub fn mark_opted_out(&mut self, recipient_alias: &str) {
         self.opted_out.insert(recipient_alias.to_string());
+    }
+
+    /// Handle a contact word from these aliases of one customer: hold first, then write it down.
+    /// Fails when it could not be written; the recipient then stays held in this process.
+    pub(crate) fn take_word<S: Store>(
+        &mut self,
+        book: &mut ReceiptBook<'_, S>,
+        aliases: &[String],
+        word: Word,
+        said_at: u64,
+    ) -> Result<(), ReceiptError> {
+        if word == Word::Stop {
+            self.opted_out.extend(aliases.iter().cloned());
+        }
+        for alias in aliases {
+            if contact_stop::record(book, alias, word, said_at)? && word == Word::Start {
+                self.opted_out.remove(alias);
+            }
+        }
+        Ok(())
     }
 
     /// Synchronise this adapter's consent status from [`FakePermissionStore`]. When consent was

@@ -10,6 +10,7 @@ use reeve_control::connector_consent::grant_consent;
 use reeve_control::dispatch::{Connector, Outgoing, SendFailure};
 use reeve_control::global_pause::PasskeyRecord;
 use reeve_control::inbound_gate::{hmac_sha256_hex, InboundGate, RateLimit, Verdict};
+use reeve_control::memory_facts::ReceiptBook;
 use reeve_control::role::Role;
 use reeve_control::whatsapp_cloud::{
     WhatsAppCloudConfig, WhatsAppCloudConnector, KIND_MESSAGE, KIND_OPT_OUT,
@@ -102,7 +103,17 @@ fn signed_replies_stay_quoted_and_stop_words_block() {
             hmac_sha256_hex(b"practice-value", raw.as_bytes())
         );
         let batch = c
-            .receive_webhook(&raw, &sig, "practice", b"practice-key-for-tests-only")
+            .receive_webhook(
+                &raw,
+                &sig,
+                "practice",
+                b"practice-key-for-tests-only",
+                &mut ReceiptBook {
+                    ledger: &mut ledger,
+                    scanner: &PiiScanner::new(["Example"]),
+                    now: Some(1_800_000_000),
+                },
+            )
             .unwrap();
         assert_eq!(batch.events.len(), 1);
         assert_eq!(batch.events[0].kind, kind);

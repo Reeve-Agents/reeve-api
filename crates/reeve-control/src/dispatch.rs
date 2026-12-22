@@ -30,6 +30,7 @@
 
 use crate::connector_consent::{check_connector_call, ConnectorBlock};
 use crate::connector_health::{check_ledger_health, HealthBlock};
+use crate::contact_stop::may_contact;
 use crate::global_pause::{check_call_start, PauseBlock};
 use crate::limits::Level;
 use crate::outbox::{
@@ -143,6 +144,10 @@ pub enum Held {
     ConnectorUnhealthy,
     /// The connector hit its per-minute rate limit (T-CN-924). Remaining sends wait.
     ConnectorRateLimited,
+    /// The customer said STOP, or said it after this message was written (F-CN-02). It is not sent.
+    ContactStopped,
+    /// The record of who said STOP cannot be read, so nothing goes out (fail closed, F-CN-02).
+    ContactUnreadable,
     /// The message goes beyond the approved workflow (T-CT-014, BR-031). Nothing was sent. The
     /// refusal holds the receipt state and the owner's decision card.
     OutsideWorkflow(Box<ScopeRefusal>),
@@ -173,7 +178,17 @@ impl Held {
                 retry_after_secs: 0,
             }
             .owner_message(lang),
-            Held::PauseUnreadable | Held::LedgerUntrusted | Held::Receipt(_) => {
+            Held::ContactStopped => {
+                if en {
+                    "This customer asked for no more messages, so nothing was sent."
+                } else {
+                    "Pelanggan ini meminta tidak dikirimi pesan lagi, jadi tidak ada yang dikirim."
+                }
+            }
+            Held::ContactUnreadable
+            | Held::PauseUnreadable
+            | Held::LedgerUntrusted
+            | Held::Receipt(_) => {
                 if en {
                     "Reeve could not verify the saved record, so nothing was sent."
                 } else {
@@ -338,6 +353,20 @@ fn sweep<S: Store, C: Connector>(
             };
             report.held.push((item.key.clone(), why));
             continue;
+        }
+        // F-CN-02: a customer's STOP is read from the ledger, so it also holds after a restart.
+        match may_contact(ledger, &item.parts.tenant_alias, item.staged_at) {
+            Ok(true) => {}
+            Ok(false) => {
+                report.held.push((item.key.clone(), Held::ContactStopped));
+                continue;
+            }
+            Err(_) => {
+                report
+                    .held
+                    .push((item.key.clone(), Held::ContactUnreadable));
+                continue;
+            }
         }
         let proof = {
             let channel = connector.channel().to_string();

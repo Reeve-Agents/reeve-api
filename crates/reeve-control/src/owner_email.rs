@@ -48,8 +48,10 @@
 //! `[AWAITING DECISION: live SMTP client with TLS and who holds the mailbox password on a server (RQ-056)]`.
 
 use crate::chat_adapter::{AdapterError, ChatAdapter, EMAIL_CHANNEL};
+use crate::contact_stop::{word_in, Word};
 use crate::dispatch::{Connector, Outgoing, SendFailure, SCOPE_MISMATCH, SCOPE_REQUIRED};
 use crate::inbound_gate::{sign, InboundEvent};
+use crate::memory_facts::ReceiptBook;
 use crate::workflow_scope::ScopeProof;
 use reeve_connectors::consent_store::FakePermissionStore;
 use reeve_connectors::credential_boundary::ConnectorCredentials;
@@ -57,7 +59,7 @@ use reeve_connectors::smtp_wire::{
     EmailAddress, EmailMessage, SmtpAnswer, SmtpError, SmtpLogin, SmtpRequest, SmtpTransport,
 };
 use reeve_connectors::vault::SecretVault;
-use reeve_receipts::sha256_hex;
+use reeve_receipts::{sha256_hex, Store};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
@@ -65,8 +67,6 @@ use std::fmt;
 pub const KIND_MESSAGE: &str = "message";
 /// Event kind for an opt-out word.
 pub const KIND_OPT_OUT: &str = "opt_out";
-/// Words that opt a customer out (compared in lowercase, whole message only).
-const OPT_OUT_WORDS: [&str; 3] = ["stop", "berhenti", "unsubscribe"];
 /// An inbound body is cut at this many bytes before it reaches the gate.
 pub const MAX_INBOUND_BYTES: usize = 8 * 1024;
 
@@ -145,6 +145,8 @@ pub enum ReplyError {
     UnknownSender,
     /// The sender address or message id is not valid.
     Malformed,
+    /// A STOP or START could not be written down. Take the same mail again.
+    NotRecorded,
 }
 
 impl ReplyError {
@@ -153,6 +155,7 @@ impl ReplyError {
             ReplyError::Unauthenticated => "email_unauthenticated",
             ReplyError::UnknownSender => "email_unknown_sender",
             ReplyError::Malformed => "email_malformed",
+            ReplyError::NotRecorded => "opt_out_not_recorded",
         }
     }
 }
@@ -399,11 +402,14 @@ impl<'v, V: SecretVault, T: SmtpTransport> OwnerEmailConnector<'v, V, T> {
     /// `gate_source` and `gate_key` are the source name and signing key registered with the
     /// [`crate::inbound_gate::InboundGate`]; the connector signs the event only after the
     /// sender and the provider's sender check passed.
-    pub fn receive_reply(
+    /// A STOP or START is written to the ledger here first. If that fails the answer is
+    /// [`ReplyError::NotRecorded`] and the same mail has to be taken again.
+    pub fn receive_reply<S: Store>(
         &mut self,
         mail: &InboundEmail,
         gate_source: &str,
         gate_key: &[u8],
+        book: &mut ReceiptBook<'_, S>,
     ) -> Result<InboundEvent, ReplyError> {
         if !mail.authentication_passed {
             return Err(ReplyError::Unauthenticated);
@@ -412,14 +418,17 @@ impl<'v, V: SecretVault, T: SmtpTransport> OwnerEmailConnector<'v, V, T> {
         if mail.message_id.trim().is_empty() {
             return Err(ReplyError::Malformed);
         }
-        let alias = self
+        // One person can be on file under more than one alias.
+        let aliases: Vec<String> = self
             .addresses
             .iter()
-            .find_map(|(alias, address)| (*address == from).then(|| alias.clone()));
-        let Some(alias) = alias else {
+            .filter(|(_, address)| **address == from)
+            .map(|(alias, _)| alias.clone())
+            .collect();
+        if aliases.is_empty() {
             self.unknown_senders += 1;
             return Err(ReplyError::UnknownSender);
-        };
+        }
         let mut body = mail.body.as_str();
         if body.len() > MAX_INBOUND_BYTES {
             let mut cut = MAX_INBOUND_BYTES;
@@ -428,10 +437,13 @@ impl<'v, V: SecretVault, T: SmtpTransport> OwnerEmailConnector<'v, V, T> {
             }
             body = &body[..cut];
         }
-        let is_opt_out = OPT_OUT_WORDS.contains(&body.trim().to_lowercase().as_str());
-        if is_opt_out {
-            self.adapter.mark_opted_out(&alias);
+        let word = word_in(body);
+        if let Some(word) = word {
+            self.adapter
+                .take_word(book, &aliases, word, mail.received_at)
+                .map_err(|_| ReplyError::NotRecorded)?;
         }
+        let is_opt_out = word == Some(Word::Stop);
         let mut event = InboundEvent {
             source: gate_source.to_string(),
             event_id: format!(
