@@ -4,6 +4,9 @@
 //! Every value is invented, and every clock is a fixed fake. The reminder is a rent reminder, one
 //! example of a message; the same gate serves an invoice, a bill, a subscription notice or a post.
 
+mod common;
+use common::restart::{check_restarts, Accepted, RestartWorld};
+use reeve_control::dispatch::MockConnector;
 use reeve_control::limits::{ActionClass, Level};
 use reeve_control::outbox::{
     audit_items, AuditProblem, IdempotencyKey, ItemStatus, KeyParts, Origin, Outbox, OutboxError,
@@ -15,7 +18,9 @@ use reeve_control::outbox_gate::{
     MOCK_COST, WINDOW_ANSWERS,
 };
 use reeve_control::p2_defs::{OnSilence, Undo};
+use reeve_control::send_record::recover;
 use reeve_receipts::{Ledger, MemoryStore, PiiScanner};
+use reeve_verify::ledger_bridge::{append_audit, AuditResult};
 use reeve_verify::validator::Facts;
 use reeve_verify::{draft_hash, Gate, Lang};
 
@@ -925,4 +930,218 @@ fn a_question_about_an_order_is_not_open_until_it_is_written_down() {
     w.ledger.resume().unwrap();
     assert!(matches!(ask(&mut w), Ok(Submitted::Asked(_))));
     assert_eq!(w.desk.pending().len(), 1);
+}
+
+// ---- the same steps with and without a restart ----
+
+const SUITE: &str = "suite-v1";
+
+/// One message: who gets it, which month, which order it is about, and its level.
+#[derive(Debug, Clone, Copy)]
+struct Message(&'static str, &'static str, Option<&'static str>, Level);
+
+#[derive(Debug)]
+enum GateStep {
+    /// Reeve's own check wants to send this message.
+    Check(Message, u64),
+    /// Reeve's check runs again, and then the owner answers the card.
+    Answer(Message, Answer, u64),
+    /// The owner taps Undo.
+    Undo(Message, u64),
+    /// Everything that is due goes out.
+    Sweep(u64),
+}
+
+/// Saved: the ledger and the queued messages. The desk with its open cards is memory.
+struct GateWorld(World);
+
+impl GateWorld {
+    fn check(&mut self, m: &Message, at: u64) -> (IdempotencyKey, String) {
+        let Message(who, slot, order, level) = *m;
+        let r = Submit {
+            parts: KeyParts {
+                tenant_alias: who.into(),
+                due_slot: slot.into(),
+                ..parts(ActionClass::OutboundMessage)
+            },
+            ..submit(ActionClass::OutboundMessage, level, false, Lang::English)
+        };
+        let key = match order {
+            Some(o) => IdempotencyKey::derive_for_order(&r.parts, o).unwrap(),
+            None => IdempotencyKey::derive(&r.parts).unwrap(),
+        };
+        let World {
+            desk,
+            outbox,
+            ledger,
+        } = &mut self.0;
+        let now = Some(NOW + at);
+        let got = match order {
+            Some(o) => desk.submit_for_order(outbox, ledger, &scanner(), now, &r, o),
+            None => desk.submit(outbox, ledger, &scanner(), now, &r),
+        };
+        let said = match got {
+            Ok(Submitted::Asked(_) | Submitted::AlreadyAsked(_)) => "the owner is asked".into(),
+            Ok(Submitted::Countdown(Queued::New(_))) => "counting down".into(),
+            Ok(Submitted::Countdown(Queued::Duplicate(_))) => "handled before".into(),
+            Err(e) => format!("refused: {}", e.owner_message()),
+        };
+        (key, said)
+    }
+}
+
+impl RestartWorld for GateWorld {
+    type Step = GateStep;
+
+    fn new() -> Self {
+        let mut w = world();
+        append_audit(
+            &mut w.ledger,
+            &scanner(),
+            &AuditResult {
+                at: "2026-12-01T09:01:00.000Z",
+                run_id: RUN,
+                version_hash: VERSION,
+                passed: true,
+                score: 100,
+                counts: Some((1, 1)),
+                suite_version: Some(SUITE),
+            },
+        )
+        .unwrap();
+        GateWorld(w)
+    }
+
+    fn restarted(self) -> Self {
+        let mut ledger = self.0.ledger;
+        let items = self.0.outbox.items().to_vec();
+        let back = recover(items, &mut ledger, &scanner(), Some(NOW + 1)).unwrap();
+        assert!(back.held.is_empty() && back.cards.is_empty(), "{back:?}");
+        GateWorld(World {
+            ledger,
+            outbox: back.outbox,
+            desk: AskDesk::new(),
+        })
+    }
+
+    fn step(&mut self, step: &GateStep) -> Vec<String> {
+        match step {
+            GateStep::Check(m, at) => vec![self.check(m, *at).1],
+            GateStep::Answer(m, answer, at) => {
+                let (key, _) = self.check(m, *at);
+                vec![match self.0.answer(&key, *answer, NOW + at) {
+                    Ok(Answered::Staged(_)) => "will be sent".into(),
+                    Ok(Answered::NotSent) => "will not be sent".into(),
+                    Ok(Answered::Explained(why)) => why,
+                    Err(e) => e.owner_message().into(),
+                }]
+            }
+            GateStep::Undo(m, at) => {
+                let (key, _) = self.check(m, *at);
+                let World { outbox, ledger, .. } = &mut self.0;
+                match outbox.undo(ledger, &scanner(), Some(NOW + at), &key, Level::Do) {
+                    Ok(_) => vec!["undone".into()],
+                    Err(e) => vec![e.owner_message(Lang::English).into()],
+                }
+            }
+            GateStep::Sweep(at) => {
+                let mut mock = MockConnector::new();
+                common::sweep_in_covering_scope(
+                    &mut self.0.outbox,
+                    &mut self.0.ledger,
+                    &scanner(),
+                    Some(NOW + at),
+                    SUITE,
+                    &mut mock,
+                )
+                .unwrap();
+                let sent = mock.calls().iter().map(|c| {
+                    let key = IdempotencyKey(c.idempotency_key.clone());
+                    let slot = &self.0.outbox.get(&key).unwrap().parts.due_slot;
+                    format!("{} gets {slot}", c.tenant_alias)
+                });
+                sent.collect()
+            }
+        }
+    }
+
+    fn open(&self) -> Vec<String> {
+        let card = |p: &reeve_control::outbox_gate::PendingApproval| {
+            format!("card {} {}", p.parts.tenant_alias, p.parts.due_slot)
+        };
+        self.0.desk.pending().iter().map(card).collect()
+    }
+}
+
+#[test]
+fn the_gate_goes_the_same_with_a_restart_at_any_point() {
+    use GateStep::{Check, Sweep, Undo};
+    let ask = Message("t-01", "2027-01", None, Level::Ask);
+    let order = Message("t-02", "2027-01", Some("order-1"), Level::Ask);
+    // The class has earned its trust meanwhile. The owner's "no" to this order still holds.
+    let order_later = Message("t-02", "2027-01", Some("order-1"), Level::Do);
+    // An order the owner has not answered about: more trust does not answer for them.
+    let waiting = Message("t-05", "2027-01", Some("order-2"), Level::Ask);
+    let waiting_later = Message("t-05", "2027-01", Some("order-2"), Level::Do);
+    let own = Message("t-03", "2027-01", None, Level::Do);
+    let stopped = Message("t-04", "2027-01", None, Level::Do);
+    let steps = [
+        Check(ask, 0),
+        GateStep::Answer(ask, Answer::ExplainFirst, 10),
+        GateStep::Answer(ask, Answer::SendIt, 20),
+        Check(ask, 30),
+        Check(order, 40),
+        GateStep::Answer(order, Answer::DontSend, 50),
+        Check(order, 60),
+        Check(order_later, 70),
+        Check(own, 80),
+        Check(stopped, 90),
+        Undo(stopped, 100),
+        Undo(stopped, 105),
+        Check(stopped, 110),
+        Sweep(300),
+        Sweep(1_000),
+        Sweep(1_100),
+        Check(ask, 1_200),
+        Check(own, 1_300),
+        Check(waiting, 1_400),
+        Check(waiting_later, 1_500),
+        Sweep(3_000),
+    ];
+    let because = "an open card is memory only; nothing was sent, and the next check asks again";
+    check_restarts::<GateWorld>(
+        &steps,
+        &[
+            Accepted {
+                normally: "saw [the owner is asked] open [card t-01 2027-01]",
+                after_restart: "saw [the owner is asked] open []",
+                because,
+            },
+            Accepted {
+                normally: "saw [the owner is asked] open [card t-02 2027-01]",
+                after_restart: "saw [the owner is asked] open []",
+                because,
+            },
+            Accepted {
+                normally: "saw [the owner is asked] open [card t-05 2027-01]",
+                after_restart: "saw [the owner is asked] open []",
+                because,
+            },
+            Accepted {
+                normally: "saw [] open [card t-05 2027-01]",
+                after_restart: "saw [] open []",
+                because,
+            },
+            Accepted {
+                normally: "saw [Reeve asks before it sends the rent reminder to Room K01 because it has not earned the right to send on its own yet. You decide each time.] open [card t-01 2027-01]",
+                after_restart: "saw [Reeve asks before it sends the rent reminder to Room K01 because it has not earned the right to send on its own yet. You decide each time.] open []",
+                because,
+            },
+        ],
+    );
+    // The steps are worth comparing: two messages leave, once each, and nobody else hears.
+    let mut w = GateWorld::new();
+    let seen: Vec<_> = steps.iter().map(|s| w.step(s)).collect();
+    assert_eq!(seen[14], ["t-01 gets 2027-01", "t-03 gets 2027-01"]);
+    assert!(seen[13].is_empty() && seen[15].is_empty() && seen[20].is_empty());
 }

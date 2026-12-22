@@ -4,9 +4,12 @@
 //! template.
 
 mod common;
+use common::restart::{check_restarts, RestartWorld};
 use common::SendInScope;
 use reeve_connectors::fake_server::{FakeHttpServer, Reply};
-use reeve_connectors::http_wire::{HttpRequest, HttpTransport, LoopbackHttp, ScriptedHttp};
+use reeve_connectors::http_wire::{
+    HttpRequest, HttpResponse, HttpTransport, LoopbackHttp, ScriptedHttp,
+};
 use reeve_connectors::vault::{InMemoryVault, SecretValue, SecretVault};
 use reeve_connectors::{
     secret_ref_for, ActionKind, ConsentAction, ConsentRequest, CredentialRef, FakePermissionStore,
@@ -21,8 +24,11 @@ use reeve_control::global_pause::PasskeyRecord;
 use reeve_control::inbound_gate::{hmac_sha256_hex, InboundGate, RateLimit, Verdict};
 use reeve_control::limits::{ActionClass, Level};
 use reeve_control::memory_facts::ReceiptBook;
-use reeve_control::outbox::{ItemStatus, KeyParts, Origin, Outbox, StageRequest, UNDO_WINDOW_SECS};
+use reeve_control::outbox::{
+    ItemStatus, KeyParts, Origin, Outbox, Queued, StageRequest, UNDO_WINDOW_SECS,
+};
 use reeve_control::role::Role;
+use reeve_control::send_record::recover;
 use reeve_control::whatsapp_cloud::{
     WebhookError, WhatsAppCloudConfig, WhatsAppCloudConnector, KIND_MESSAGE, KIND_OPT_OUT,
 };
@@ -1041,4 +1047,175 @@ fn a_stop_covers_every_alias_of_that_number_and_its_receipt_holds_no_number() {
             assert!(!line.contains(&sha256_hex(secret.as_bytes())), "{line}");
         }
     }
+}
+
+// ---- the same talk with and without a restart ----
+
+#[derive(Debug)]
+enum TalkStep {
+    /// The customer K01 writes this at this many seconds after `NOW`.
+    Says(&'static str, u64),
+    /// A message for this customer enters the queue.
+    Queue(&'static str, &'static str, u64),
+    /// Everything that is due goes out.
+    Sweep(u64),
+}
+
+type Live = WhatsAppCloudConnector<'static, InMemoryVault, ScriptedHttp>;
+
+/// One business with one connector that stays alive until a restart. Saved: the ledger, the
+/// permissions and the queued messages.
+struct LiveTalk {
+    vault: &'static InMemoryVault,
+    store: FakePermissionStore,
+    ledger: Ledger<MemoryStore>,
+    outbox: Outbox,
+    connector: Live,
+}
+
+fn live(vault: &'static InMemoryVault, store: &FakePermissionStore) -> Live {
+    let ok = || {
+        Ok(HttpResponse {
+            status: 200,
+            body: OK_REPLY.into(),
+        })
+    };
+    let replies = (0..20).map(|_| ok()).collect();
+    ready(
+        vault,
+        "http://127.0.0.1:9",
+        ScriptedHttp::new(replies),
+        store,
+    )
+}
+
+impl RestartWorld for LiveTalk {
+    type Step = TalkStep;
+
+    fn new() -> Self {
+        // One small vault per run of the steps lives as long as the test.
+        let vault: &'static InMemoryVault = Box::leak(Box::new(vault_with_secrets()));
+        let mut ledger = checked_ledger();
+        let store = granted_store(&mut ledger);
+        LiveTalk {
+            connector: live(vault, &store),
+            vault,
+            store,
+            ledger,
+            outbox: Outbox::new(),
+        }
+    }
+
+    fn restarted(mut self) -> Self {
+        let items = self.outbox.items().to_vec();
+        let back = recover(items, &mut self.ledger, &scanner(), Some(NOW + 1)).unwrap();
+        assert!(back.held.is_empty() && back.cards.is_empty(), "{back:?}");
+        LiveTalk {
+            connector: live(self.vault, &self.store),
+            outbox: back.outbox,
+            ..self
+        }
+    }
+
+    fn step(&mut self, step: &TalkStep) -> Vec<String> {
+        match *step {
+            TalkStep::Says(text, at) => {
+                let at = NOW + at;
+                let body = webhook_body("6281200000001", &format!("wamid.{at}"), text)
+                    .replace(&NOW.to_string(), &at.to_string());
+                let mut book = ReceiptBook {
+                    ledger: &mut self.ledger,
+                    scanner: &scanner(),
+                    now: Some(at),
+                };
+                let sig = signature(&body);
+                let got = self
+                    .connector
+                    .receive_webhook(&body, &sig, "whatsapp-inbound", GATE_KEY, &mut book)
+                    .unwrap();
+                got.events.iter().map(|e| e.kind.to_string()).collect()
+            }
+            TalkStep::Queue(alias, slot, at) => {
+                let req = StageRequest {
+                    run_id: RUN,
+                    parts: KeyParts {
+                        workflow_id: "rent-reminders".into(),
+                        version_hash: VERSION.into(),
+                        tenant_alias: alias.into(),
+                        action_class: ActionClass::OutboundMessage,
+                        due_slot: slot.into(),
+                    },
+                    text: TEXT,
+                    supplied_key: None,
+                    origin: Origin::Auto(Level::Do),
+                };
+                let now = Some(NOW + at);
+                let queued = self
+                    .outbox
+                    .stage(&mut self.ledger, &scanner(), now, &req)
+                    .unwrap();
+                match queued {
+                    Queued::New(_) => vec!["queued".into()],
+                    Queued::Duplicate(_) => vec!["queued before".into()],
+                }
+            }
+            TalkStep::Sweep(at) => {
+                let report = common::sweep_in_covering_scope(
+                    &mut self.outbox,
+                    &mut self.ledger,
+                    &scanner(),
+                    Some(NOW + at),
+                    SUITE,
+                    &mut self.connector,
+                )
+                .unwrap();
+                let slot = |key| {
+                    let p = &self.outbox.get(key).unwrap().parts;
+                    format!("{} {}", p.tenant_alias, p.due_slot)
+                };
+                let sent = report
+                    .dispatched
+                    .iter()
+                    .map(|d| format!("{}: {:?}", slot(&d.key), d.outcome));
+                let held = report
+                    .held
+                    .iter()
+                    .map(|(key, why)| format!("{} not sent: {why:?}", slot(key)));
+                sent.chain(held).collect()
+            }
+        }
+    }
+
+    fn open(&self) -> Vec<String> {
+        vec![]
+    }
+}
+
+#[test]
+fn a_talk_with_a_customer_goes_the_same_with_a_restart_at_any_point() {
+    use TalkStep::{Queue, Says, Sweep};
+    let steps = [
+        Queue("K01", "2027-01", 0),
+        Queue("K02", "2027-01", 0),
+        Says("STOP", 60),
+        Queue("K01", "2027-02", 70),
+        Sweep(1_000),
+        Says("thanks", 1_100),
+        Sweep(1_200),
+        Queue("K01", "2027-02", 1_300),
+        Says("START", 1_400),
+        Queue("K01", "2027-03", 1_500),
+        Sweep(3_000),
+        Sweep(3_100),
+        Says("Stop.", 3_200),
+        Queue("K01", "2027-04", 3_300),
+        Sweep(5_000),
+    ];
+    check_restarts::<LiveTalk>(&steps, &[]);
+    // The steps are worth comparing: messages leave, and some are held.
+    let mut w = LiveTalk::new();
+    let seen: Vec<String> = steps.iter().map(|s| w.step(s).join(", ")).collect();
+    assert!(seen[4].contains("K02 2027-01: Accepted") && !seen[4].contains("K01 2027-01: Acc"));
+    assert!(seen[10].contains("K01 2027-03: Accepted"), "{seen:#?}");
+    assert!(!seen[14].contains("Accepted"), "{seen:#?}");
 }
