@@ -189,7 +189,21 @@ pub fn check(t: &P2Template) -> Vec<String> {
     if t.on_silence == OnSilence::Proceed && !matches!(t.undo, Undo::Minutes(m) if m > 0) {
         bad.push("going ahead on silence needs an undo window".to_string());
     }
-    let all = format!("{} {} {} {}", t.question, t.impact, t.risk, t.explain_first).to_lowercase();
+    let mut lines = vec![
+        &t.question,
+        &t.reason,
+        &t.impact,
+        &t.risk,
+        &t.cost,
+        &t.explain_first,
+        &t.silence_after,
+    ];
+    lines.extend(t.choices.iter().map(|c| &c.label));
+    let all = lines
+        .iter()
+        .map(|l| l.to_lowercase())
+        .collect::<Vec<_>>()
+        .join(" ");
     if let Some(w) = JARGON
         .iter()
         .find(|w| all.split(|c: char| !c.is_alphanumeric()).any(|x| x == **w))
@@ -281,6 +295,24 @@ mod tests {
         let mut t = ok;
         t.impact = "A webhook fires.".into();
         assert!(check(&t).iter().any(|p| p.contains("technical")));
+    }
+
+    #[test]
+    fn a_technical_word_is_found_in_every_line_the_owner_reads() {
+        type Put = fn(&mut P2Template);
+        let lines: [(&str, Put); 4] = [
+            ("reason", |t| t.reason = "The webhook is safe.".into()),
+            ("cost", |t| t.cost = "One token".into()),
+            ("time", |t| t.silence_after = "When the API stops".into()),
+            ("button", |t| {
+                t.choices[1].label = "Retry the endpoint".into()
+            }),
+        ];
+        for (line, put) in lines {
+            let mut t = template_for(ActionClass::OutboundMessage, "rent reminders");
+            put(&mut t);
+            assert!(!check(&t).is_empty(), "{line}");
+        }
     }
 
     #[test]

@@ -1,11 +1,12 @@
 use reeve_connectors::{approved_tools, pin_tools};
-use reeve_control::approval_hold::{ApprovalHolds, HoldState};
+use reeve_control::approval_hold::{ApprovalHolds, HoldState, DEADLINE_SECS, REMINDER_LEAD_SECS};
 use reeve_control::approval_settlement::Settlements;
 use reeve_receipts::{verify, FileStore, Ledger, MemoryStore, PiiScanner, Store};
 use reeve_verify::plant::{sample_fixture, sample_recipe};
+use reeve_verify::validator::Facts;
 use reeve_verify::{
-    audit_version, Attachments, Bundle, CheckSet, Draft, Frozen, OwnerDecision, SimulationSummary,
-    TestEntry, TestSummary,
+    audit_version, Attachments, Bundle, CheckSet, Draft, Frozen, Gate, MockChat, OwnerDecision,
+    SimulationSummary, TestEntry, TestSummary,
 };
 use std::sync::Arc;
 
@@ -353,4 +354,66 @@ fn restart_recovers_expiry_after_cache_save_failure() {
         1
     );
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn one_answer_whose_save_failed_does_not_block_the_others() {
+    let dir = std::env::temp_dir().join(format!("reeve-settle-{}-stuck", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("holds.json");
+    let (v1, v2, v3) = ("1".repeat(64), "2".repeat(64), "3".repeat(64));
+    let ledger = Ledger::open(MemoryStore::default()).unwrap();
+    let service = Settlements::open(ApprovalHolds::open(&path).unwrap(), ledger).unwrap();
+    let (at, sc) = (1_800_000_000, scanner());
+    service.hold("rent-reminders", &v1, at).unwrap();
+    service.hold("invoices", &v2, at).unwrap();
+    service.hold("posts", &v3, at + 10).unwrap();
+
+    // The folder is gone for a moment: the owner's no is written down but the list is not saved.
+    std::fs::remove_dir_all(&dir).unwrap();
+    let no = service.answer(&sc, &v1, "passkey-K03", at + 5, OwnerDecision::Declined);
+    assert!(no.is_err());
+    std::fs::create_dir_all(&dir).unwrap();
+
+    // Past the deadline of the first two, inside that of the third.
+    let late = at + DEADLINE_SECS;
+    assert_eq!(service.expire(&sc, Some(late)).unwrap(), vec![v2.clone()]);
+    service
+        .answer(&sc, &v3, "passkey-K03", late + 1, OwnerDecision::Approved)
+        .unwrap();
+
+    let (holds, ledger) = service.into_parts().unwrap();
+    assert_eq!(holds.get(&v1).unwrap().state, HoldState::Declined);
+    assert_eq!(holds.get(&v2).unwrap().state, HoldState::Parked);
+    assert_eq!(holds.get(&v3).unwrap().state, HoldState::Approved);
+    assert_eq!(ledger.store().entries().unwrap().len(), 3);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn the_shared_service_reminds_once_and_never_about_an_answered_version() {
+    let ledger = Ledger::open(MemoryStore::default()).unwrap();
+    let service = Settlements::open(ApprovalHolds::in_memory(), ledger).unwrap();
+    let (at, sc) = (TIME, scanner());
+    service.hold("rent-reminders", OLD, at).unwrap();
+    service.hold("invoices", NEW, at).unwrap();
+    service
+        .answer(&sc, OLD, "passkey-K03", at + 5, OwnerDecision::Declined)
+        .unwrap();
+    let facts = Facts {
+        max_length: 300,
+        ..Facts::default()
+    };
+    let (gate, mut chat) = (Gate::new(&facts), MockChat::default());
+    let mut remind = |now| {
+        service
+            .remind_due(&mut chat, &sc, &gate, Some(now))
+            .unwrap()
+    };
+    let last_hour = at + DEADLINE_SECS - REMINDER_LEAD_SECS;
+    assert!(remind(last_hour - 1).is_empty());
+    assert_eq!(remind(last_hour), vec![NEW.to_string()]);
+    assert!(remind(last_hour + 60).is_empty());
+    assert!(remind(at + DEADLINE_SECS).is_empty());
+    assert_eq!(chat.delivered().len(), 1);
 }

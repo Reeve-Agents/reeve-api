@@ -12,7 +12,8 @@ use reeve_control::p2_defs::OnSilence;
 use reeve_receipts::{Ledger, MemoryStore, PiiScanner};
 use reeve_verify::validator::Facts;
 use reeve_verify::{
-    FlowOutcome, Gate, HeldInbox, Lang, MockChat, Outbox, Reason, RetryError, HELD_REASON,
+    FlowOutcome, Gate, GateError, HeldInbox, Lang, MockChat, Outbox, Reason, RetryError,
+    HELD_REASON,
 };
 use reeve_workflow::copy::contains_jargon;
 use std::cell::Cell;
@@ -249,6 +250,73 @@ fn a_held_run_cannot_be_repaired_again() {
     assert!(matches!(
         again,
         Err(RepairError::Retry(RetryError::AlreadyHeld))
+    ));
+}
+
+#[test]
+fn a_held_message_stays_held_after_a_restart() {
+    let f = facts();
+    let gate = Gate::new(&f);
+    let (mut l, s) = (ledger(), scanner());
+    let routes = repair_routes();
+    let fix = |text: &str| {
+        let value = text.to_string();
+        move |_: &str, _: &CorrectionRequest| {
+            Ok::<_, ()>(Done {
+                value,
+                actual: Some(0),
+            })
+        }
+    };
+    let first = repair_once(
+        &gate,
+        &mut l,
+        &s,
+        &mut HeldInbox::default(),
+        &at(1),
+        RUN,
+        TWO_BROKEN,
+        &call("rep-7", &routes),
+        fix(FIXED_A_ONLY),
+    );
+    assert!(matches!(first.unwrap().outcome, FlowOutcome::Held(_)));
+
+    // The inbox is gone. A third draft that would pass must still not go out without the owner.
+    let again = repair_once(
+        &gate,
+        &mut l,
+        &s,
+        &mut HeldInbox::default(),
+        &at(2),
+        RUN,
+        TWO_BROKEN,
+        &call("rep-8", &routes),
+        |_, _| -> Result<Done<String>, ()> { panic!("the writer must not run for a held run") },
+    );
+    assert!(
+        matches!(
+            again,
+            Err(RepairError::Retry(RetryError::Gate(
+                GateError::HeldForOwner
+            )))
+        ),
+        "{again:?}"
+    );
+    // Another message is not affected.
+    let other = repair_once(
+        &gate,
+        &mut l,
+        &s,
+        &mut HeldInbox::default(),
+        &at(3),
+        "run-other",
+        TWO_BROKEN,
+        &call("rep-9", &routes),
+        fix(GOOD),
+    );
+    assert!(matches!(
+        other.unwrap().outcome,
+        FlowOutcome::Passed { attempts: 2, .. }
     ));
 }
 
