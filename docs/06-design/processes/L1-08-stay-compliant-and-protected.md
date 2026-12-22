@@ -48,7 +48,7 @@ Rules that apply to every row here:
 | BP-8.3.3 | Handle a request to see or erase data | SH-03, SH-01, SH-13 | A customer asks, or a rule requires it | The customer's data is shown or erased, and the owner can prove it was done | F-DP-10, F-VF-03 | Gmail, WhatsApp | "Erase this customer's data?" |
 | BP-8.3.3.1 | Confirm who is asking | SH-01, SH-03 | A request arrives | The agent is sure the request is from the person concerned | F-DP-10, F-CT-06 | WhatsApp, Gmail | "Is this the customer?" |
 | BP-8.3.3.2 | Find every place the data is kept | SH-07 | Identity is confirmed | A list of tables, files and connected apps that hold the data | F-DP-10, F-CN-14, F-CN-13 | Google Drive, Google Sheets | none |
-| BP-8.3.3.3 | Erase or export, then record a receipt that holds no personal data | SH-07, SH-01 | Owner approves | The data is gone or handed over, and a receipt says so; `[AWAITING DATA: how long records must be kept before erasure is allowed]` | F-DP-10, F-VF-03 | Google Drive, Google Sheets | "Erase this customer's data?" |
+| BP-8.3.3.3 | Erase or export, then record a receipt that holds no personal data | SH-07, SH-01 | Owner approves | The data is gone or handed over, and a receipt says so; transaction records stay without the name for the periods in the [retention finding](../rnd/findings/retention.md) (KEP-23) `[AWAITING DATA: legal confirmation, T-RD-048]` | F-DP-10, F-VF-03 | Google Drive, Google Sheets | "Erase this customer's data?" |
 
 ## BP-8.4 Keep records and proof
 
