@@ -43,6 +43,7 @@ pub mod keep_simple;
 pub mod lead_capture;
 pub mod limits;
 pub mod memory_facts;
+pub mod memory_view;
 pub mod order_confirm;
 pub mod order_receive;
 pub mod order_record;
