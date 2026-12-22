@@ -15,7 +15,7 @@ Checked against code: 2026-12-18 @ 13b85c9.
 | `04-data/` | Tables, storage, migration log | [schema.md](04-data/schema.md) |
 | `05-ai/` | Models, cost caps, AI safety, prompts, evaluation | [safety.md](05-ai/safety.md) |
 | `06-design/` | Design pack: vision, stakeholders, features, processes, DFD, sequences, engine, connectors, screens, platform, backlogs | [README.md](06-design/README.md) |
-| `runbooks/` | Deploy, release, rollback | [deploy.md](runbooks/deploy.md) |
+| `runbooks/` | Deploy, release, rollback, [worker checks](runbooks/worker-checks.md) | [deploy.md](runbooks/deploy.md) |
 | `status/` | Tracker, backlog, decision log, assumptions, E2E log, reports | [tracker.md](status/tracker.md) |
 | `../CHANGELOG.md` | What changed per version | [CHANGELOG](../CHANGELOG.md) |
 
