@@ -840,3 +840,59 @@ fn the_gate_source_has_no_clock_or_random_source() {
         assert!(!code.contains(word), "outbox_gate.rs must not use {word}");
     }
 }
+
+// ---- "Don't send" holds for good, for a message about one order or question ----
+
+#[test]
+fn an_open_card_stops_the_same_order_from_counting_down() {
+    let mut w = world();
+    let class = ActionClass::OutboundMessage;
+    let submit_at = |w: &mut World, level| {
+        w.desk.submit_for_order(
+            &mut w.outbox,
+            &mut w.ledger,
+            &scanner(),
+            Some(NOW),
+            &submit(class, level, false, Lang::English),
+            "order-1",
+        )
+    };
+    let Ok(Submitted::Asked(key)) = submit_at(&mut w, Level::Ask) else {
+        panic!("expected a question");
+    };
+    assert!(matches!(
+        submit_at(&mut w, Level::Do),
+        Ok(Submitted::AlreadyAsked(k)) if k == key
+    ));
+    assert_eq!(staged_receipts(&w.ledger), 0);
+
+    w.answer(&key, Answer::DontSend, NOW + 1).unwrap();
+    assert!(matches!(
+        submit_at(&mut w, Level::Do),
+        Err(OutboxError::Declined)
+    ));
+    assert_eq!(staged_receipts(&w.ledger), 0);
+}
+
+#[test]
+fn a_no_to_a_daily_key_does_not_block_another_message_that_day() {
+    let mut w = world();
+    let req = submit(
+        ActionClass::OutboundMessage,
+        Level::Ask,
+        false,
+        Lang::English,
+    );
+    let Ok(Submitted::Asked(key)) = w.submit(&req, NOW) else {
+        panic!("expected a question");
+    };
+    w.answer(&key, Answer::DontSend, NOW + 1).unwrap();
+    assert!(matches!(
+        w.submit(&req, NOW + 2),
+        Ok(Submitted::Asked(k)) if k == key
+    ));
+    assert!(matches!(
+        w.answer(&key, Answer::SendIt, NOW + 3),
+        Ok(Answered::Staged(Queued::New(_)))
+    ));
+}
