@@ -342,12 +342,12 @@ fn a_changed_event_or_a_lost_time_after_a_restart_is_raised_not_sent() {
         w.take(&request("req-a", "cust-a", TEN + HOUR)),
         Err(TakeError::Changed)
     ));
-    // Not covered: the restart forgot the booking, so another customer can take the time.
-    assert!(asked(w.take(&request("req-b", "cust-b", TEN))));
+    // The restart emptied the book, and the time is still the first customer's.
     assert!(matches!(
-        w.take(&request("req-a", "cust-a", TEN)),
-        Err(TakeError::TimeLost)
+        w.take(&request("req-b", "cust-b", TEN)),
+        Ok(Taken::Unavailable(_))
     ));
+    assert!(asked(w.take(&request("req-a", "cust-a", TEN))));
     assert_eq!(w.ask.pending().len(), 1);
 }
 
