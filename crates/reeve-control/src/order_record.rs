@@ -157,6 +157,21 @@ pub struct OrderRecord {
     pub captured_at: u64,
 }
 
+impl OrderRecord {
+    /// An opaque id for this order that survives a restart: a hash of the source and its event
+    /// id. `order_id` is a running number that starts again with a new [`OrderBook`], so it
+    /// must not be used to tell whether a message about this order already went out.
+    pub fn stable_ref(&self) -> String {
+        let text = format!(
+            "{}:{}{}",
+            self.source_name.len(),
+            self.source_name,
+            self.source_event_id
+        );
+        format!("ord-{}", &sha256_hex(text.as_bytes())[..32])
+    }
+}
+
 /// Result of announcing an order from a source.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CaptureOutcome {

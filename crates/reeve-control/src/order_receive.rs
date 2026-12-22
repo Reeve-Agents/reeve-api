@@ -362,8 +362,9 @@ impl OrderReceiver {
 
         gate.check(ledger, scanner, &at, &run_id, &draft)
             .map_err(OrderReceiveError::Validator)?;
+        let order_ref = self.orders.get(owner, &approved.order_id)?.stable_ref();
         outbox
-            .stage(
+            .stage_for_order(
                 ledger,
                 scanner,
                 now,
@@ -380,6 +381,7 @@ impl OrderReceiver {
                     supplied_key: None,
                     origin: Origin::OwnerApproved(Approval::new()),
                 },
+                &order_ref,
             )
             .map_err(OrderReceiveError::Stage)?;
         Ok(())
