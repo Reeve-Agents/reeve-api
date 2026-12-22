@@ -17,7 +17,8 @@
 //! ([`MESSAGE_CLEAN_RUNS`], floor-protected) with a [`REPLY_UNDO_MINUTES`] undo window. The clean
 //! runs are counted from the ledger by [`ReplyStanding::from_ledger`] and never told by the
 //! caller. [`ReplyPolicy::EveryReplyApproved`] stays as a stricter setting an owner may choose.
-//! The class list, the run count and the undo window each live in one place, here.
+//! The class list, the run count and the undo window each live in one place, here. A draft that
+//! states an amount of money counts as a price reply, whatever its topic says ([`subject_of`]).
 //!
 //! **The hold and the undo.** A reply that may go out by itself is not sent at once. It reaches the
 //! outbox only through [`stage_auto_reply`], which reads the standing again from the ledger and
@@ -45,6 +46,7 @@ use reeve_receipts::{
     append_checked, canonical_json, sha256_hex, Body, DecisionBody, Entry, GuardError, Ledger,
     PiiScanner, Store,
 };
+use reeve_verify::validator::rupiah_in;
 use reeve_verify::Lang;
 use serde_json::json;
 use std::fmt;
@@ -225,6 +227,64 @@ pub enum ReplySubject {
     Refund,
     Complaint,
     AngryTone,
+}
+
+/// What a drafted reply is about. A reply that states an amount of money is about price, whatever
+/// topic its fact was filed under, so a price never goes out without the owner's yes (D-60).
+pub fn subject_of(topic: Topic, text: &str) -> ReplySubject {
+    ReplySubject::Topic(if states_amount(text) {
+        Topic::Price
+    } else {
+        topic
+    })
+}
+
+/// True when a text seems to state an amount of money. Wider than the Validator's `rupiah_in`, which
+/// has to read the amount: here a doubt only means that the owner is asked.
+fn states_amount(text: &str) -> bool {
+    const MONEY: &[&str] = &[
+        "rp", "idr", "rupiah", "ribu", "juta", "jt", "thousand", "million", "usd", "dollar",
+        "dollars", "eur", "euro", "euros", "sgd", "myr",
+    ];
+    if !rupiah_in(text).is_empty() || text.contains(['$', '\u{20ac}', '\u{a3}', '\u{a5}']) {
+        return true;
+    }
+    let text = text.to_lowercase();
+    // Runs of digits (with the dots and commas inside them) and runs of letters.
+    let mut runs: Vec<String> = Vec::new();
+    let mut open = false;
+    for c in text.chars() {
+        let number = c.is_ascii_digit();
+        let joins = runs.last().filter(|_| open).is_some_and(|run| {
+            if run.starts_with(|f: char| f.is_ascii_digit()) {
+                number || matches!(c, '.' | ',')
+            } else {
+                c.is_alphabetic()
+            }
+        });
+        match runs.last_mut() {
+            Some(run) if joins => run.push(c),
+            _ if number || c.is_alphabetic() => runs.push(c.to_string()),
+            _ => {
+                open = false;
+                continue;
+            }
+        }
+        open = true;
+    }
+    runs.iter().enumerate().any(|(i, run)| {
+        if MONEY.contains(&run.as_str()) {
+            return true;
+        }
+        let run = run.trim_end_matches(['.', ',']);
+        if !run.starts_with(|c: char| c.is_ascii_digit()) {
+            return false;
+        }
+        let parts: Vec<&str> = run.split(['.', ',']).collect();
+        let grouped = parts.len() > 1 && parts[1..].iter().all(|p| p.len() == 3);
+        let round = run.len() >= 5 && run.ends_with("000");
+        grouped || round || matches!(runs.get(i + 1).map(String::as_str), Some("k" | "rb"))
+    })
 }
 
 impl Default for ReplyPolicy {
@@ -465,7 +525,7 @@ pub fn route_text(
             fact_id: f.id.clone(),
             topic: f.topic,
             answer: f.answer.clone(),
-            release: policy.release(ReplySubject::Topic(f.topic), standing),
+            release: policy.release(subject_of(f.topic, &f.answer), standing),
         },
         _ => to_owner(OwnerReason::Unclear),
     }
@@ -657,6 +717,26 @@ pub fn stage_auto_reply<S: Store>(
     parts: KeyParts,
     text: &str,
 ) -> Result<Queued, ReplyStageError> {
+    stage_auto_reply_once(
+        outbox, ledger, scanner, now, policy, route, run_id, parts, text, None,
+    )
+}
+
+/// [`stage_auto_reply`], staged once per `reference` when there is one (an opaque id of the
+/// incoming question), not once per customer per day.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn stage_auto_reply_once<S: Store>(
+    outbox: &mut Outbox,
+    ledger: &mut Ledger<S>,
+    scanner: &PiiScanner,
+    now: Option<u64>,
+    policy: ReplyPolicy,
+    route: &Route,
+    run_id: &str,
+    parts: KeyParts,
+    text: &str,
+    reference: Option<&str>,
+) -> Result<Queued, ReplyStageError> {
     let Route::Draft {
         topic,
         answer,
@@ -677,7 +757,7 @@ pub fn stage_auto_reply<S: Store>(
         .entries()
         .map_err(|_| ReplyStageError::LedgerUnreadable)?;
     let standing = ReplyStanding::from_ledger(&entries, &parts.version_hash);
-    if policy.release(ReplySubject::Topic(*topic), &standing) != Release::MayGoOut {
+    if policy.release(subject_of(*topic, text), &standing) != Release::MayGoOut {
         return Err(ReplyStageError::NotEnoughCleanRuns);
     }
     let req = StageRequest {
@@ -688,7 +768,7 @@ pub fn stage_auto_reply<S: Store>(
         origin: Origin::Auto(Level::Do),
     };
     outbox
-        .stage(ledger, scanner, now, &req)
+        .stage_keyed(ledger, scanner, now, &req, reference)
         .map_err(ReplyStageError::Outbox)
 }
 

@@ -200,6 +200,11 @@ impl StockBook {
             .map(|n| u64::from(n).saturating_sub(held) as u32)
     }
 
+    /// What an order asks for.
+    pub fn lines(&self, order_id: &str) -> Option<&Lines> {
+        self.orders.get(order_id).map(|o| &o.lines)
+    }
+
     pub fn state(&self, order_id: &str) -> Option<OrderState> {
         self.orders.get(order_id).map(|o| o.state)
     }
@@ -289,6 +294,41 @@ impl StockBook {
                 missing,
             })
         })
+    }
+
+    /// Replaces a held order with two: `now` reserved and `rest` held. One receipt covers all of
+    /// it, so when it cannot be written nothing changes and the split can be asked again.
+    pub(crate) fn split<S: Store>(
+        &mut self,
+        book: &mut ReceiptBook<'_, S>,
+        order_id: &str,
+        (now_id, now): (&str, Lines),
+        (rest_id, rest): (&str, Lines),
+    ) -> Result<(), StockRefusal> {
+        if self.state(order_id) != Some(OrderState::Held) {
+            return Err(StockRefusal::UnknownOrder);
+        }
+        for (item, quantity) in &now {
+            if self.available(item).is_none_or(|have| *quantity > have) {
+                return Err(StockRefusal::CheckShelf(item.clone()));
+            }
+        }
+        book.write(
+            WORKSPACE,
+            "stock_split",
+            &json!({"order": order_id, "now": now, "rest": rest}),
+        )?;
+        if let Some(order) = self.orders.get_mut(order_id) {
+            order.state = OrderState::Cancelled;
+        }
+        for (id, lines, state) in [
+            (now_id, now, OrderState::Reserved),
+            (rest_id, rest, OrderState::Held),
+        ] {
+            self.orders
+                .insert(id.to_string(), StockOrder { lines, state });
+        }
+        Ok(())
     }
 
     /// Cancels an order. Its reserved stock becomes available once.
