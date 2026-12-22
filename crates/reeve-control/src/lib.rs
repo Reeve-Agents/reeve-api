@@ -72,6 +72,7 @@ pub mod stock_rules;
 pub mod unknown_answer;
 pub mod version_summary;
 pub mod whatsapp_cloud;
+pub mod workflow_events;
 pub mod workflow_scope;
 
 pub mod status_view;
