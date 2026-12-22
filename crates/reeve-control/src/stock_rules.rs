@@ -118,6 +118,8 @@ pub enum StockRefusal {
     NotReserved,
     /// The count and what happened disagree.
     CheckShelf(String),
+    /// A discount must be from 1 to 99 percent.
+    BadPercent,
     NoReceipt(ReceiptError),
 }
 
@@ -159,6 +161,10 @@ impl StockRefusal {
             StockRefusal::CheckShelf(_) => (
                 "The count does not match. Please check the shelf.",
                 "Jumlahnya tidak cocok. Tolong periksa rak.",
+            ),
+            StockRefusal::BadPercent => (
+                "Choose a discount from 1 to 99 percent.",
+                "Pilih diskon dari 1 sampai 99 persen.",
             ),
             StockRefusal::NoReceipt(_) => (
                 "Reeve could not record this, so the stock was not changed.",
@@ -408,6 +414,30 @@ impl StockBook {
         Ok(Counted::Changed)
     }
 
+    /// Puts right one item from a physical count the owner accepted. `by_units` is what the count
+    /// found above or below the book at the time, so sales made since then stay counted. Once per
+    /// count and item, also after a restart.
+    pub(crate) fn correct<S: Store>(
+        &mut self,
+        book: &mut ReceiptBook<'_, S>,
+        count_id: &str,
+        item: &str,
+        by_units: i64,
+    ) -> Result<Counted, StockRefusal> {
+        let about = json!({"count": count_id, "item": item});
+        if book.written(WORKSPACE, "stock_corrected", &about)? {
+            return Ok(Counted::AlreadyCounted);
+        }
+        let now = self
+            .on_hand(item)
+            .ok_or_else(|| StockRefusal::UnknownItem(item.to_string()))?;
+        let right = u32::try_from(i64::from(now).saturating_add(by_units))
+            .map_err(|_| StockRefusal::CheckShelf(item.to_string()))?;
+        book.write(WORKSPACE, "stock_corrected", &about)?;
+        self.on_hand.insert(item.to_string(), right);
+        Ok(Counted::Changed)
+    }
+
     /// A reserved order leaves the shop.
     pub fn shipped<S: Store>(
         &mut self,
@@ -416,7 +446,12 @@ impl StockBook {
         order_id: &str,
     ) -> Result<Counted, StockRefusal> {
         let key = event_key("stock_shipped", event_id, order_id);
-        if self.events.contains(&key) {
+        let about = json!({"event": event_id, "order": order_id});
+        // After a restart the ledger remembers it, and a reloaded order must not keep its hold.
+        if self.events.contains(&key) || book.written(WORKSPACE, "stock_shipped", &about)? {
+            if let Some(order) = self.orders.get_mut(order_id) {
+                order.state = OrderState::Shipped;
+            }
             return Ok(Counted::AlreadyCounted);
         }
         let order = self
@@ -434,11 +469,7 @@ impl StockBook {
                 .ok_or_else(|| StockRefusal::CheckShelf(item.clone()))?;
             counts.push((item.clone(), left));
         }
-        book.write(
-            WORKSPACE,
-            "stock_shipped",
-            &json!({"event": event_id, "order": order_id}),
-        )?;
+        book.write(WORKSPACE, "stock_shipped", &about)?;
         self.on_hand.extend(counts);
         if let Some(order) = self.orders.get_mut(order_id) {
             order.state = OrderState::Shipped;
