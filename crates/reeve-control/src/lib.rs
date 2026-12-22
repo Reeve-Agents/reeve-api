@@ -63,6 +63,7 @@ pub mod run_start;
 pub mod schedule;
 pub mod self_check;
 pub mod send_record;
+pub mod sheet_connector;
 pub mod spend_limit;
 pub mod stock_rules;
 pub mod unknown_answer;
@@ -73,3 +74,5 @@ pub mod workflow_scope;
 pub mod status_view;
 pub mod table_connector;
 pub mod web_contract;
+
+pub mod quote;

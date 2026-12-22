@@ -578,3 +578,129 @@ fn stock_rows_need_the_right_owner_and_a_real_item() {
     s.set(OWNER, row("Tea")).unwrap();
     assert_eq!(s.len(), 1);
 }
+
+// ---- T-DC-940 Auditor check: an action, an unknown fact and a question over budget ----
+
+#[test]
+fn auditor_check_an_action_an_unknown_fact_and_a_question_over_budget() {
+    let mut w = world();
+    let sc = scanner();
+    let before = (w.customers.len(), w.orders.len(), w.stock.len());
+    set_cap(
+        &mut w.ledger,
+        &sc,
+        NOW,
+        Role::Owner,
+        500,
+        Some("cred-fake-1"),
+    )
+    .unwrap();
+
+    // 1. An action: refused in plain words, no record changes, nothing is spent or reserved.
+    let act = ask_it(
+        &mut w,
+        "z1",
+        "Refund the order of K01 now",
+        Lang::English,
+        Wording::Model {
+            estimate: Some(200),
+        },
+    )
+    .unwrap();
+    assert_eq!(act.outcome, Outcome::ReadOnly);
+    assert!(act.text.contains("Nothing was changed"));
+    assert!(act.records.is_empty() && act.cost == Cost::Free);
+    assert_eq!(before, (w.customers.len(), w.orders.len(), w.stock.len()));
+    assert_eq!(budget(&w.ledger, NOW).unwrap().used(), 0);
+
+    // 2. An unknown fact: "I do not have that", a person is offered, no record is named, no guess.
+    for (id, lang, q, words) in [
+        (
+            "z2",
+            Lang::English,
+            "What is the phone number of K01?",
+            "I do not have that",
+        ),
+        (
+            "z3",
+            Lang::Indonesian,
+            "Berapa stok emas batangan?",
+            "Saya tidak punya data itu",
+        ),
+    ] {
+        let a = ask_it(&mut w, id, q, lang, Wording::Fixed).unwrap();
+        assert_eq!(a.outcome, Outcome::NoEvidence, "{q}");
+        assert!(a.text.contains(words), "{}", a.text);
+        assert!(a.offer_person && a.records.is_empty());
+    }
+
+    // 3. Over budget: the first model-worded question fits, the second would pass the cap. It is
+    //    held, the fixed answer is still given with its records, and the reservation stays at 400.
+    let first = ask_it(
+        &mut w,
+        "z4",
+        "How many customers?",
+        Lang::English,
+        Wording::Model {
+            estimate: Some(400),
+        },
+    )
+    .unwrap();
+    assert!(matches!(first.cost, Cost::Reserved(_)));
+    let second = ask_it(
+        &mut w,
+        "z5",
+        "How many orders are there?",
+        Lang::English,
+        Wording::Model {
+            estimate: Some(300),
+        },
+    )
+    .unwrap();
+    assert_eq!(second.outcome, Outcome::Answered);
+    assert!(second.text.contains("3 orders"));
+    assert_eq!(second.records.len(), 3);
+    match second.cost {
+        Cost::Held(h) => {
+            assert_eq!(h.reason, HoldReason::CapReached);
+            assert_eq!(h.remaining, Some(100));
+        }
+        other => panic!("expected a hold, got {other:?}"),
+    }
+    assert_eq!(budget(&w.ledger, NOW).unwrap().reserved, 400);
+}
+
+#[test]
+fn every_named_record_is_really_in_the_records() {
+    let mut w = world();
+    for (i, q) in [
+        "How many customers?",
+        "How many orders?",
+        "Tell me about customer K01",
+        "How many orders did K02 place?",
+        "Which stock is low?",
+        "stock of rye bread",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let a = plain(&mut w, &format!("r{i}"), q);
+        assert_eq!(a.outcome, Outcome::Answered, "{q}");
+        assert!(!a.records.is_empty());
+        for r in &a.records {
+            let found = match r.kind {
+                RecordKind::Customer => w.customers.get(OWNER, &r.id).is_ok(),
+                RecordKind::Order => w
+                    .orders
+                    .list(OWNER)
+                    .unwrap()
+                    .iter()
+                    .any(|o| o.order_id == r.id),
+                RecordKind::Stock => {
+                    ["Sourdough Loaf", "Butter Croissant", "Rye Bread"].contains(&r.id.as_str())
+                }
+            };
+            assert!(found, "{q}: {r:?}");
+        }
+    }
+}
