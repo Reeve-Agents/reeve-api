@@ -11,7 +11,7 @@ use reeve_receipts::{
 };
 use reeve_verify::Lang;
 use serde_json::json;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ConsentRecord {
@@ -50,8 +50,8 @@ impl Hold {
     }
     pub fn owner_message(self, lang: Lang) -> &'static str {
         match (self, lang) {
-            (Self::Clock, Lang::English) => "The time is unavailable, so nothing changed.",
-            (Self::Clock, Lang::Indonesian) => "Waktu tidak tersedia, jadi tidak ada yang berubah.",
+            (Self::Clock, Lang::English) => "The time is unavailable. Please try again.",
+            (Self::Clock, Lang::Indonesian) => "Waktu tidak tersedia. Silakan coba lagi.",
             (Self::InvalidRecord, Lang::English) => {
                 "The permission details are incomplete. Please check them."
             }
@@ -79,10 +79,10 @@ impl Hold {
                 "Balasan ini perlu diperiksa sebelum digunakan."
             }
             (Self::Receipt, Lang::English) => {
-                "The decision could not be recorded, so nothing changed."
+                "The decision could not be recorded. Please try again."
             }
             (Self::Receipt, Lang::Indonesian) => {
-                "Keputusan tidak dapat dicatat, jadi tidak ada yang berubah."
+                "Keputusan tidak dapat dicatat. Silakan coba lagi."
             }
         }
     }
@@ -102,6 +102,7 @@ pub trait ServiceCheck {
 pub struct ConsentBook {
     records: BTreeMap<String, ConsentRecord>,
     questions: BTreeMap<String, Question>,
+    pending_withdrawals: BTreeSet<String>,
 }
 fn timestamp(now: Option<u64>) -> Option<i64> {
     now.and_then(|n| i64::try_from(n).ok())
@@ -146,6 +147,7 @@ impl ConsentBook {
         ledger: &mut Ledger<S>,
         scanner: &PiiScanner,
     ) -> Result<(), Hold> {
+        let is_withdrawal = record.state == Consent::Withdrawn && !contact.trim().is_empty();
         let issue = if timestamp(now).is_none() {
             Some(Hold::Clock)
         } else if contact.trim().is_empty()
@@ -155,15 +157,18 @@ impl ConsentBook {
             || record.expires_at.is_some_and(|e| e <= record.recorded_at)
         {
             Some(Hold::InvalidRecord)
-        } else if self
-            .records
-            .get(contact)
-            .is_some_and(|r| record.recorded_at <= r.recorded_at)
-        {
+        } else if self.records.get(contact).is_some_and(|r| {
+            record.recorded_at < r.recorded_at
+                || (record.recorded_at == r.recorded_at
+                    && !(record.state == Consent::Withdrawn && r.state != Consent::Withdrawn))
+        }) {
             Some(Hold::OlderRecord)
         } else {
             None
         };
+        if is_withdrawal && issue != Some(Hold::OlderRecord) {
+            self.pending_withdrawals.insert(contact.into());
+        }
         let code = issue.map_or("consent_recorded", Hold::code);
         receipt(
             ledger,
@@ -182,7 +187,11 @@ impl ConsentBook {
         if let Some(issue) = issue {
             return Err(issue);
         }
+        let clear_pending = matches!(record.state, Consent::Given | Consent::Withdrawn);
         self.records.insert(contact.into(), record);
+        if clear_pending {
+            self.pending_withdrawals.remove(contact);
+        }
         Ok(())
     }
     pub fn promotion_allowed<S: Store>(
@@ -194,6 +203,7 @@ impl ConsentBook {
     ) -> Result<(), Hold> {
         let issue = match (timestamp(now), self.records.get(contact)) {
             (None, _) => Some(Hold::Clock),
+            (_, _) if self.pending_withdrawals.contains(contact) => Some(Hold::Withdrawn),
             (_, None) => Some(Hold::Unknown),
             (Some(n), Some(r)) if (n as u64) < r.recorded_at => Some(Hold::Clock),
             (_, Some(r)) if r.state == Consent::Unknown => Some(Hold::Unknown),
