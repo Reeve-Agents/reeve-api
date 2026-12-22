@@ -191,3 +191,52 @@ fn nothing_is_guessed_and_nothing_changes_without_a_receipt() {
     assert_eq!(stock.available("item-a"), Some(2));
     assert_eq!(stock.state("ORD-1"), None);
 }
+
+#[test]
+fn one_event_with_two_items_counts_both() {
+    let (mut r, mut stock) = rig(1);
+    stock
+        .set_count(&mut r.book(), Role::Owner, "item-b", 1)
+        .unwrap();
+    for want in [Counted::Changed, Counted::AlreadyCounted] {
+        for item in ["item-a", "item-b"] {
+            assert_eq!(stock.delivered(&mut r.book(), "van-1", item, 4), Ok(want));
+        }
+    }
+    // A sale that happens to carry the delivery's id is still a sale.
+    assert_eq!(
+        stock.sold(&mut r.book(), "van-1", "item-a", 1),
+        Ok(Counted::Changed)
+    );
+    assert_eq!(stock.on_hand("item-a"), Some(4));
+    assert_eq!(stock.on_hand("item-b"), Some(5));
+}
+
+#[test]
+fn a_repeated_event_is_not_counted_again_after_a_restart() {
+    let (mut r, mut stock) = rig(5);
+    stock.sold(&mut r.book(), "sale-1", "item-a", 1).unwrap();
+    stock
+        .delivered(&mut r.book(), "van-1", "item-a", 3)
+        .unwrap();
+
+    // The book is gone. The owner counts the shelf again, then both events arrive again.
+    let mut stock = StockBook::new();
+    stock
+        .set_count(&mut r.book(), Role::Owner, "item-a", 7)
+        .unwrap();
+    assert_eq!(
+        stock.sold(&mut r.book(), "sale-1", "item-a", 1),
+        Ok(Counted::AlreadyCounted)
+    );
+    assert_eq!(
+        stock.delivered(&mut r.book(), "van-1", "item-a", 3),
+        Ok(Counted::AlreadyCounted)
+    );
+    assert_eq!(stock.on_hand("item-a"), Some(7));
+    // A new sale still counts.
+    assert_eq!(
+        stock.sold(&mut r.book(), "sale-2", "item-a", 1),
+        Ok(Counted::Changed)
+    );
+}
