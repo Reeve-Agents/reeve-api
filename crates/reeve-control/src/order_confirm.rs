@@ -466,6 +466,17 @@ impl ConfirmBook {
         run: &Run<'_>,
     ) -> Result<ShortOutcome, ConfirmError> {
         let split = self.split.contains(&order.order_id);
+        // A split whose first confirmation could not be queued is finished by "split" again.
+        let first = now_id(&order.order_id);
+        if split
+            && answer == ShortAnswer::Split
+            && !self.keys.contains_key(&first)
+            && desks.stock.state(&first) == Some(OrderState::Reserved)
+        {
+            return self
+                .queue(desks, order, &first, Part::Now, run)
+                .map(ShortOutcome::Split);
+        }
         let held = if split {
             rest_id(&order.order_id)
         } else {
@@ -509,7 +520,7 @@ impl ConfirmBook {
             .lines(id)
             .ok_or(StockRefusal::UnknownOrder)?
             .clone();
-        let (mut now, mut rest) = (Vec::new(), Vec::new());
+        let (mut now, mut rest) = (Lines::new(), Lines::new());
         for (item, quantity) in &wanted {
             let have = desks
                 .stock
@@ -517,10 +528,10 @@ impl ConfirmBook {
                 .ok_or_else(|| StockRefusal::UnknownItem(item.clone()))?
                 .min(*quantity);
             if have > 0 {
-                now.push((item.as_str(), have));
+                now.insert(item.clone(), have);
             }
             if have < *quantity {
-                rest.push((item.as_str(), quantity - have));
+                rest.insert(item.clone(), quantity - have);
             }
         }
         if rest.is_empty() {
@@ -530,9 +541,7 @@ impl ConfirmBook {
             return Err(ConfirmError::NothingToSplit);
         }
         let (stock, mut receipts) = desks.receipts();
-        stock.cancel(&mut receipts, id)?;
-        stock.reserve(&mut receipts, &now_id(id), &now)?;
-        stock.reserve(&mut receipts, &rest_id(id), &rest)?;
+        stock.split(&mut receipts, id, (&now_id(id), now), (&rest_id(id), rest))?;
         self.split.push(id.to_string());
         self.queue(desks, order, &now_id(id), Part::Now, run)
     }
