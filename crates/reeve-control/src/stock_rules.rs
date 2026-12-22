@@ -200,6 +200,11 @@ impl StockBook {
             .map(|n| u64::from(n).saturating_sub(held) as u32)
     }
 
+    /// What an order asks for.
+    pub fn lines(&self, order_id: &str) -> Option<&Lines> {
+        self.orders.get(order_id).map(|o| &o.lines)
+    }
+
     pub fn state(&self, order_id: &str) -> Option<OrderState> {
         self.orders.get(order_id).map(|o| o.state)
     }
