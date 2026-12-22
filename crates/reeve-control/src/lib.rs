@@ -68,6 +68,7 @@ pub mod saved_answers;
 pub mod schedule;
 pub mod self_check;
 pub mod send_record;
+pub mod shared_list;
 pub mod sheet_connector;
 pub mod sheet_facts;
 pub mod spend_limit;

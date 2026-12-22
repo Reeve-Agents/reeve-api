@@ -53,11 +53,7 @@ impl<S: Store> ReceiptBook<'_, S> {
         about: &Value,
     ) -> Result<(), ReceiptError> {
         let now = self.now.ok_or(ReceiptError::ClockUnavailable)?;
-        let hash = sha256_hex(
-            canonical_json(&json!({"code": code, "about": about}))
-                .map_err(|_| ReceiptError::Failed)?
-                .as_bytes(),
-        );
+        let hash = about_hash(code, about)?;
         let body = Body::Decision(DecisionBody {
             at: wib_timestamp(now as i64),
             workspace: workspace.to_string(),
@@ -73,6 +69,32 @@ impl<S: Store> ReceiptBook<'_, S> {
             .map(|_| ())
             .map_err(|_| ReceiptError::Failed)
     }
+
+    /// True when [`Self::write`] already wrote this exact receipt, also before a restart.
+    pub(crate) fn written(
+        &self,
+        workspace: &str,
+        code: &str,
+        about: &Value,
+    ) -> Result<bool, ReceiptError> {
+        let hash = about_hash(code, about)?;
+        let entries = self
+            .ledger
+            .store()
+            .entries()
+            .map_err(|_| ReceiptError::Failed)?;
+        Ok(entries.iter().any(|e| {
+            let f = e.fields();
+            let is = |k: &str, want: &str| f.get(k).and_then(Value::as_str) == Some(want);
+            is("kind", "decision") && is("workspace", workspace) && is("trace_hash", &hash)
+        }))
+    }
+}
+
+fn about_hash(code: &str, about: &Value) -> Result<String, ReceiptError> {
+    canonical_json(&json!({"code": code, "about": about}))
+        .map(|text| sha256_hex(text.as_bytes()))
+        .map_err(|_| ReceiptError::Failed)
 }
 
 /// Where a fact came from.
@@ -206,9 +228,15 @@ impl HeldWhy {
     }
 }
 
-const DATE_WORDS: [&str; 38] = [
+const DATE_WORDS: &[&str] = &[
     "today",
+    "tonight",
     "tomorrow",
+    "yesterday",
+    "weekend",
+    "besok",
+    "lusa",
+    "kemarin",
     "monday",
     "tuesday",
     "wednesday",
@@ -216,16 +244,6 @@ const DATE_WORDS: [&str; 38] = [
     "friday",
     "saturday",
     "sunday",
-    "january",
-    "february",
-    "march",
-    "april",
-    "june",
-    "july",
-    "august",
-    "december",
-    "besok",
-    "lusa",
     "senin",
     "selasa",
     "rabu",
@@ -233,6 +251,19 @@ const DATE_WORDS: [&str; 38] = [
     "jumat",
     "sabtu",
     "minggu",
+    "ahad",
+    "january",
+    "february",
+    "march",
+    "april",
+    "may",
+    "june",
+    "july",
+    "august",
+    "september",
+    "october",
+    "november",
+    "december",
     "januari",
     "februari",
     "maret",
@@ -240,28 +271,71 @@ const DATE_WORDS: [&str; 38] = [
     "juni",
     "juli",
     "agustus",
-    "desember",
-    "september",
-    "october",
     "oktober",
-    "november",
+    "desember",
+    "jan",
+    "feb",
+    "mar",
+    "apr",
+    "jun",
+    "jul",
+    "aug",
+    "agu",
+    "agt",
+    "sep",
+    "sept",
+    "oct",
+    "okt",
+    "nov",
+    "dec",
+    "des",
 ];
 
-/// The prices, numbers and day words in a text, in a comparable form.
+/// The unit after a number as the Validator reads it: `200rb`, `200 thousand`, `1,5 juta`.
+fn unit(word: &str) -> Option<&'static str> {
+    match word {
+        "k" | "rb" | "ribu" | "thousand" => Some("rb"),
+        "jt" | "juta" | "million" => Some("jt"),
+        _ => None,
+    }
+}
+
+/// The prices, numbers and day words in a text, in a comparable form. An amount reads the same
+/// however it is written: `Rp200.000`, `200.000`, `200rb` and `200 ribu` are one value.
 fn values(text: &str) -> BTreeSet<String> {
-    let mut out: BTreeSet<String> = rupiah_in(text)
-        .iter()
-        .map(|n| format!("rp{n:.0}"))
-        .collect();
-    for word in text.split_whitespace() {
-        let w: String = word
-            .chars()
-            .filter(|c| c.is_alphanumeric())
-            .collect::<String>()
-            .to_lowercase();
+    let mut amounts = rupiah_in(text);
+    let mut out = BTreeSet::new();
+    let text = text.to_lowercase();
+    let mut words = text
+        .split_whitespace()
+        .map(|w| w.trim_matches(|c: char| !c.is_alphanumeric()))
+        .peekable();
+    while let Some(word) = words.next() {
+        let bare = word.strip_prefix("rp").unwrap_or(word);
+        let end = bare
+            .find(|c: char| !c.is_ascii_digit() && c != '.' && c != ',')
+            .unwrap_or(bare.len());
+        let (number, rest) = bare.split_at(end);
+        if !number.is_empty() {
+            let mut short = unit(rest);
+            if rest.is_empty() {
+                short = words.peek().and_then(|next| unit(next));
+                if short.is_some() {
+                    words.next();
+                }
+            }
+            if let Some(short) = short {
+                amounts.extend(rupiah_in(&format!("rp{number}{short}")));
+                continue;
+            }
+        }
+        let w: String = word.chars().filter(|c| c.is_alphanumeric()).collect();
         if w.chars().any(|c| c.is_ascii_digit()) || DATE_WORDS.contains(&w.as_str()) {
             out.insert(w);
         }
+    }
+    for n in amounts {
+        out.extend([format!("rp{n:.0}"), format!("{n:.0}")]);
     }
     out
 }
