@@ -240,6 +240,75 @@ const CONTACT_WORDS: [&str; 10] = [
     "phone", "email", "address", "name", "whatsapp", "telepon", "alamat", "nama", "nomor", "hp",
 ];
 
+/// The words a plain count question is made of. Any other word ("today", "cancelled", "unpaid")
+/// narrows the count in a way these records cannot answer, so the total is not given for it.
+const COUNT_WORDS: &[&str] = &[
+    "how",
+    "many",
+    "much",
+    "count",
+    "total",
+    "number",
+    "of",
+    "the",
+    "a",
+    "all",
+    "do",
+    "does",
+    "did",
+    "i",
+    "we",
+    "you",
+    "me",
+    "my",
+    "our",
+    "have",
+    "has",
+    "got",
+    "is",
+    "are",
+    "there",
+    "in",
+    "on",
+    "record",
+    "records",
+    "tell",
+    "show",
+    "what",
+    "please",
+    "s",
+    "and",
+    "worth",
+    "customer",
+    "customers",
+    "order",
+    "orders",
+    "berapa",
+    "jumlah",
+    "banyak",
+    "banyaknya",
+    "semua",
+    "seluruh",
+    "yang",
+    "ada",
+    "di",
+    "saya",
+    "kami",
+    "kita",
+    "punya",
+    "data",
+    "catatan",
+    "tolong",
+    "sih",
+    "dan",
+    "nilai",
+    "nilainya",
+    "pelanggan",
+    "pesanan",
+    "totalnya",
+    "jumlahnya",
+];
+
 fn tokens(text: &str) -> Vec<String> {
     text.to_lowercase()
         .split(|c: char| !c.is_alphanumeric())
@@ -260,7 +329,6 @@ pub fn parse(text: &str, data: &Records, owner: &str) -> Parsed {
     }
     let customers = has(&t, &["customer", "customers", "pelanggan"]);
     let orders = has(&t, &["order", "orders", "pesanan"]);
-    let lowered = text.to_lowercase();
     // A named customer alias wins over the general counts.
     let alias = data.customers.list(owner).ok().and_then(|list| {
         list.iter()
@@ -292,7 +360,11 @@ pub fn parse(text: &str, data: &Records, owner: &str) -> Parsed {
             .stock
             .rows
             .iter()
-            .filter(|(key, _)| lowered.contains(key.as_str()))
+            // Whole words only: "rye bread" is not in "rye breadcrumbs".
+            .filter(|(key, _)| {
+                let item = tokens(key);
+                !item.is_empty() && t.windows(item.len()).any(|w| w == item)
+            })
             .max_by_key(|(key, _)| key.len())
             .map(|(_, r)| r.item.clone());
         return match item {
@@ -300,10 +372,12 @@ pub fn parse(text: &str, data: &Records, owner: &str) -> Parsed {
             None => Parsed::Unknown,
         };
     }
-    if orders && has(&t, &["how", "many", "berapa", "count", "total", "jumlah"]) {
+    let counting = has(&t, &["how", "many", "berapa", "count", "total", "jumlah"])
+        && t.iter().all(|w| COUNT_WORDS.contains(&w.as_str()));
+    if orders && counting {
         return Parsed::Fixed(Question::OrderCount);
     }
-    if customers && has(&t, &["how", "many", "berapa", "count", "total", "jumlah"]) {
+    if customers && counting {
         return Parsed::Fixed(Question::CustomerCount);
     }
     Parsed::Unknown
@@ -653,6 +727,11 @@ fn build(q: &Question, data: &Records, owner: &str, lang: Lang) -> Option<Built>
                 .take(MAX_LISTED)
                 .map(|r| format!("{} ({})", r.item, r.on_hand))
                 .collect();
+            // Never a short list that looks complete.
+            let more = match low.len().saturating_sub(MAX_LISTED) {
+                0 => String::new(),
+                n => pick(lang, &format!(", and {n} more"), &format!(", dan {n} lagi")),
+            };
             let text = if low.is_empty() {
                 pick(
                     lang,
@@ -662,8 +741,8 @@ fn build(q: &Question, data: &Records, owner: &str, lang: Lang) -> Option<Built>
             } else {
                 pick(
                     lang,
-                    &format!("Low on stock: {}.", names.join(", ")),
-                    &format!("Stok menipis: {}.", names.join(", ")),
+                    &format!("Low on stock: {}{more}.", names.join(", ")),
+                    &format!("Stok menipis: {}{more}.", names.join(", ")),
                 )
             };
             Some(Built {

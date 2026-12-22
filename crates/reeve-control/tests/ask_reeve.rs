@@ -521,8 +521,12 @@ fn an_unknown_price_is_held_and_no_evidence_or_refusals_never_reserve() {
 #[test]
 fn every_question_leaves_a_receipt_with_codes_and_hashes_only() {
     let mut w = world();
-    plain(&mut w, "r1", "How many customers does Sari Contoh have?");
-    plain(&mut w, "r2", "weather?");
+    plain(&mut w, "r1", "How many customers do we have?");
+    plain(
+        &mut w,
+        "r2",
+        "How many customers does Sari Contoh have in this weather?",
+    );
     plain(&mut w, "r3", "delete customer K01");
     let entries = w.ledger.store().entries().unwrap();
     verify(&entries).unwrap();
@@ -1010,4 +1014,71 @@ fn the_daily_limit_wording_is_plain_in_both_languages_and_names_the_cap() {
     }
     assert_eq!(AskScope::OwnerChat.daily_cap(), 200);
     assert_eq!(AskScope::PublicPage.daily_cap(), 50);
+}
+
+#[test]
+fn a_count_with_a_condition_the_records_lack_is_not_answered_with_the_total() {
+    let mut w = world();
+    for (i, question) in [
+        "How many orders came in today?",
+        "How many orders were cancelled?",
+        "How many orders are unpaid?",
+        "How many customers complained last week?",
+        "Berapa pesanan hari ini?",
+        "Berapa pelanggan baru bulan ini?",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let a = plain(&mut w, &format!("cond-{i}"), question);
+        assert_eq!(a.outcome, Outcome::NoEvidence, "{question}: {}", a.text);
+        assert!(a.offer_person);
+    }
+    for (i, question) in [
+        "How many orders do we have in total?",
+        "What is the total number of customers?",
+        "Berapa jumlah semua pesanan saya?",
+        "Ada berapa pelanggan?",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let a = plain(&mut w, &format!("all-{i}"), question);
+        assert_eq!(a.outcome, Outcome::Answered, "{question}");
+    }
+}
+
+#[test]
+fn a_long_low_stock_list_says_how_many_are_left_out() {
+    let mut w = world();
+    for i in 0..6 {
+        let row = StockRow {
+            item: format!("Item {i}"),
+            on_hand: 1,
+            reorder_at: 5,
+            counted_on: "2026-12-20".into(),
+        };
+        w.stock.set(OWNER, row).unwrap();
+    }
+    // Six new ones and the Sourdough Loaf are low; five are named.
+    let a = plain(&mut w, "low-en", "Which stock is low?");
+    assert!(a.text.ends_with("Item 4 (1), and 2 more."), "{}", a.text);
+    let a = ask_it(
+        &mut w,
+        "low-id",
+        "Stok apa yang menipis?",
+        Lang::Indonesian,
+        Wording::Fixed,
+    );
+    let text = a.unwrap().text;
+    assert!(text.ends_with("Item 4 (1), dan 2 lagi."), "{text}");
+}
+
+#[test]
+fn a_stock_question_matches_whole_words_only() {
+    let mut w = world();
+    let a = plain(&mut w, "crumbs", "Do we have stock of rye breadcrumbs?");
+    assert_eq!(a.outcome, Outcome::NoEvidence, "{}", a.text);
+    let a = plain(&mut w, "bread", "How much stock of Rye-Bread is there?");
+    assert_eq!(a.outcome, Outcome::Answered);
 }

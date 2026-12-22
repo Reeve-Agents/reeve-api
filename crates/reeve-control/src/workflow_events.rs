@@ -233,7 +233,11 @@ impl EventHub {
             Verdict::Queued { position } => return Ok(Delivered::Waiting(position)),
             Verdict::Dropped => return Ok(Delivered::Dropped),
         };
-        self.deliver(ledger, scanner, now, shop, &accepted, &event.body)
+        let done = self.deliver(ledger, scanner, now, shop, &accepted, &event.body);
+        if done.is_err() {
+            self.day.gate.forget(&accepted);
+        }
+        done
     }
 
     /// Hand on the events that waited out a burst, oldest first. They come from the same gate and
@@ -251,9 +255,17 @@ impl EventHub {
             .release(ledger, scanner, now)
             .map_err(HubError::Gate)?;
         let mut out = Vec::with_capacity(released.len());
-        for a in &released {
-            let body = plain(a);
-            out.push(self.deliver(ledger, scanner, now, shop, a, &body)?);
+        for (i, a) in released.iter().enumerate() {
+            match self.deliver(ledger, scanner, now, shop, a, &plain(a)) {
+                Ok(done) => out.push(done),
+                Err(e) => {
+                    // This one and the ones after it wait again, in the same order.
+                    for left in released[i..].iter().rev() {
+                        self.day.gate.put_back(left, plain(left));
+                    }
+                    return Err(e);
+                }
+            }
         }
         Ok(out)
     }
