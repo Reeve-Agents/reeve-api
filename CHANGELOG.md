@@ -10,6 +10,7 @@ All notable changes to reeve-api. Format: [Keep a Changelog](https://keepachange
 ## [Unreleased]
 
 ### Added
+- Pass orders to preparation (`T-DP-953`, `F-DP-05`, `F-UX-01`, `SEQ-DP-05`): new `reeve_control::prepare_list` lists confirmed orders soonest delivery first, marks late ones, keeps finished and cancelled ones off and asks "Slow new orders or call extra help?" when the owner's own list limit is passed. No limit, no warning. Nothing is sent.
 - Change or cancel a booking (`T-CN-946`, `F-CN-15`, `F-CT-05`, `SEQ-CN-15`, `BR-020`, `KEP-21`): new `reeve_control::booking_change` frees or moves a slot, keeps the old time when the new one is taken, takes back a reminder that has not left and asks "Refund this deposit?" for any paid deposit. The free cancel time is set by the owner with no default. No money moves here. Mock only.
 
 ### Fixed
