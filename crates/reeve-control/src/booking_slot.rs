@@ -503,6 +503,19 @@ impl BookingBook {
             .cloned()
             .collect())
     }
+    /// A live booking of this customer that has not ended yet. A book that cannot be read says
+    /// yes, so nothing is erased on a guess (T-DP-945).
+    pub(crate) fn has_upcoming(&self, alias: &str, now: u64) -> bool {
+        let Ok(records) = self.slots.lock() else {
+            return true;
+        };
+        let now = i64::try_from(now).unwrap_or(i64::MAX);
+        records.values().any(|r| {
+            r.booking.alias == alias
+                && r.booking.status == BookingStatus::Booked
+                && r.slot.end().is_none_or(|end| end > now)
+        })
+    }
     /// Writes a receipt under the same lock before creating the booking.
     #[allow(clippy::too_many_arguments)]
     pub fn book<S: Store>(

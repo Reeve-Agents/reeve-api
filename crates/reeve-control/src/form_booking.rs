@@ -105,9 +105,9 @@ impl FormError {
 pub struct FormBooking {
     leads: LeadWorkflow,
     settings: FormSettings,
-    /// Who asked for which time, and under which booking. Memory only: the contact must not go
-    /// into the ledger, not even as a hash.
-    asked: BTreeMap<(String, i64), String>,
+    /// Who asked for which time: the booking and the customer's pseudonym. Memory only: the
+    /// contact must not go into the ledger, not even as a hash.
+    asked: BTreeMap<(String, i64), (String, String)>,
 }
 
 fn reference(event: &InboundEvent) -> String {
@@ -143,6 +143,17 @@ impl FormBooking {
         &self.leads
     }
 
+    /// Removes this customer's record and contact (T-DP-945).
+    pub(crate) fn erase_customer(&mut self, alias: &str) {
+        self.asked.retain(|_, (_, who)| who != alias);
+        self.leads.customers_mut().erase_customer(alias);
+    }
+
+    pub(crate) fn holds_customer(&self, alias: &str) -> bool {
+        self.asked.values().any(|(_, who)| who == alias)
+            || self.leads.customers().holds_customer(alias)
+    }
+
     fn done<S: Store>(desks: &Desks<'_, S>, reference: &str) -> Result<bool, FormError> {
         let entries = desks
             .ledger
@@ -165,7 +176,7 @@ impl FormBooking {
         who: &(String, i64),
         reference: &str,
     ) -> Result<bool, FormError> {
-        let Some(first) = self.asked.get(who).filter(|first| *first != reference) else {
+        let Some((first, _)) = self.asked.get(who).filter(|(first, _)| first != reference) else {
             return Ok(false);
         };
         let cancelled = marks(desks.ledger, first)
@@ -273,7 +284,7 @@ impl FormBooking {
             .take(&request, offered, run)
             .map_err(FormError::Booking)?;
         if !matches!(taken, Taken::Unavailable(_)) {
-            self.asked.insert(who, reference.clone());
+            self.asked.insert(who, (reference.clone(), alias.clone()));
         }
         let now = desks.now.ok_or(FormError::Record)?;
         let body = Body::Decision(DecisionBody {

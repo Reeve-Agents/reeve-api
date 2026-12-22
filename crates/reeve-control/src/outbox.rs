@@ -670,6 +670,16 @@ impl Outbox {
         })
     }
 
+    /// Empties the text of every message to this customer that is no longer waiting (T-DP-945).
+    /// The keys and states stay, so nothing is sent twice; an empty text is never sent again.
+    pub(crate) fn remove_texts(&mut self, alias: &str) {
+        for item in &mut self.items {
+            if item.parts.tenant_alias == alias && item.status != ItemStatus::Staged {
+                item.text.clear();
+            }
+        }
+    }
+
     /// Problems in the current items (see [`audit_items`]). Empty means clean.
     pub fn audit(&self) -> Vec<AuditProblem> {
         audit_items(&self.items)

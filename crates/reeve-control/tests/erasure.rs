@@ -1,0 +1,376 @@
+//! T-DP-945: erasing a customer. Auditor check: delete a contact that has an open order, and
+//! promote to a contact without consent.
+
+mod common;
+
+use common::restart::{check_restarts, Accepted, RestartWorld};
+use reeve_control::booking_reminder::Consent;
+use reeve_control::customer_record::{CustomerBook, LeadInput, MergeDecision, RecordSource};
+use reeve_control::erasure::{
+    answer, card, due_again, request, run, Answer, ErasureError, Holder, NotErased, Status,
+    ASK_AGAIN_SECS,
+};
+use reeve_control::erasure_holders::{Customers, Messages};
+use reeve_control::outbox::Outbox;
+use reeve_control::outbox_gate::AskDesk;
+use reeve_control::p2_defs::check;
+use reeve_control::promotion_consent::{ConsentBook, ConsentRecord};
+use reeve_control::role::Role;
+use reeve_receipts::{Ledger, MemoryStore, PiiScanner, Store};
+use reeve_verify::Lang;
+
+const NOW: u64 = 1_800_000_000;
+const OWNER: &str = "owner-bakery-synth";
+const NAME: &str = "Sari Contoh";
+const PHONE: &str = "081299990000";
+const EMAIL: &str = "sari@example.test";
+const NOTE: &str = "Likes rye bread";
+
+/// A part the test controls: it can be busy with an open order, or fail to erase.
+#[derive(Default)]
+struct Part {
+    has: bool,
+    open: bool,
+    fails: bool,
+    erased: u32,
+}
+
+impl Holder<MemoryStore> for Part {
+    fn code(&self) -> &'static str {
+        "other"
+    }
+    fn removes(&self, _: Lang) -> &'static str {
+        "other details"
+    }
+    fn open_business(&self, _: &str, _: u64) -> bool {
+        self.open
+    }
+    fn erase(
+        &mut self,
+        _: &str,
+        _: &mut Ledger<MemoryStore>,
+        _: &PiiScanner,
+        _: u64,
+    ) -> Result<(), NotErased> {
+        if self.fails {
+            return Err(NotErased);
+        }
+        self.erased += 1;
+        self.has = false;
+        Ok(())
+    }
+    fn holds(&self, _: &str) -> bool {
+        self.has
+    }
+}
+
+struct World {
+    customers: CustomerBook,
+    consent: ConsentBook,
+    outbox: Outbox,
+    ask: AskDesk,
+    part: Part,
+    ledger: Ledger<MemoryStore>,
+    scanner: PiiScanner,
+    now: u64,
+}
+
+fn lead(event: &str) -> LeadInput {
+    LeadInput {
+        source: RecordSource::Form,
+        source_label: "mock-form".into(),
+        source_event_id: event.into(),
+        display_name: NAME.into(),
+        phone: Some(PHONE.into()),
+        email: Some(EMAIL.into()),
+        note: Some(NOTE.into()),
+    }
+}
+
+/// One person who filled the form twice.
+fn saved_customers(ledger: &mut Ledger<MemoryStore>, scanner: &PiiScanner) -> CustomerBook {
+    let mut customers = CustomerBook::new(OWNER).unwrap();
+    for event in ["e-1", "e-2"] {
+        customers
+            .capture_lead(OWNER, lead(event), Some(NOW), ledger, scanner)
+            .unwrap();
+    }
+    customers
+}
+
+impl World {
+    fn new() -> Self {
+        let scanner = PiiScanner::new([NAME]);
+        let mut ledger = Ledger::open(MemoryStore::default()).unwrap();
+        let customers = saved_customers(&mut ledger, &scanner);
+        World {
+            customers,
+            consent: ConsentBook::default(),
+            outbox: Outbox::default(),
+            ask: AskDesk::new(),
+            part: Part {
+                has: true,
+                ..Part::default()
+            },
+            ledger,
+            scanner,
+            now: NOW,
+        }
+    }
+
+    fn alias(&self) -> String {
+        self.customers.list(OWNER).unwrap()[0].alias.clone()
+    }
+
+    fn ask_to_erase(&mut self) -> String {
+        request(
+            "K01",
+            &mut self.consent,
+            &mut self.ledger,
+            &self.scanner,
+            Some(self.now),
+        )
+        .unwrap()
+    }
+
+    fn say(&mut self, reference: &str, what: Answer) -> Result<(), ErasureError> {
+        answer(
+            &mut self.ledger,
+            &self.scanner,
+            Some(self.now),
+            reference,
+            what,
+            Role::Owner,
+        )
+    }
+
+    fn run(&mut self, reference: &str) -> Status {
+        let mut customers = Customers(&mut self.customers);
+        let mut messages = Messages {
+            outbox: &mut self.outbox,
+            ask: &mut self.ask,
+        };
+        let parts: &mut [&mut dyn Holder<MemoryStore>] =
+            &mut [&mut customers, &mut messages, &mut self.part];
+        run(
+            &mut self.ledger,
+            &self.scanner,
+            Some(self.now),
+            reference,
+            parts,
+        )
+        .unwrap()
+    }
+
+    fn promotion(&mut self) -> bool {
+        self.consent
+            .promotion_allowed("K01", Some(self.now), &mut self.ledger, &self.scanner)
+            .is_ok()
+    }
+
+    /// Everything about the customer that is anywhere in memory or in the ledger.
+    fn everything(&self) -> String {
+        let entries = format!("{:?}", self.ledger.store().entries().unwrap());
+        format!("{:?}{entries}", self.customers)
+    }
+
+    fn nothing_of_them_left(&self) -> bool {
+        let all = self.everything().to_lowercase();
+        ["sari", "99990000", "sari@", "rye bread"]
+            .iter()
+            .all(|word| !all.contains(word))
+    }
+}
+
+#[test]
+fn nothing_is_erased_without_the_owners_yes_and_silence_is_neither() {
+    let mut w = World::new();
+    assert_eq!(w.alias(), "K01", "the alias the tests ask about");
+    let yes = ConsentRecord {
+        state: Consent::Given,
+        source: "form".into(),
+        recorded_at: NOW - 100,
+        expires_at: None,
+    };
+    w.consent
+        .record("K01", yes, Some(NOW), &mut w.ledger, &w.scanner)
+        .unwrap();
+    assert!(w.promotion(), "they had agreed");
+    let reference = w.ask_to_erase();
+    assert!(!w.promotion(), "promotions stop when the request arrives");
+    assert_eq!(w.ask_to_erase(), reference, "asked twice is one request");
+    assert_eq!(w.run(&reference), Status::Asking);
+
+    for lang in [Lang::English, Lang::Indonesian] {
+        let customers = Customers(&mut w.customers);
+        let mut customers = customers;
+        let parts: &[&mut dyn Holder<MemoryStore>] = &[&mut customers];
+        let card = card(&w.ledger, &reference, parts, NOW, lang).unwrap();
+        assert_eq!(check(&card), Vec::<String>::new());
+        assert_eq!(card.choices.len(), 4);
+        assert!(card.choices[0].recommended);
+    }
+
+    // Days pass without an answer: asked again once a day, nothing erased.
+    let day = |w: &mut World| due_again(&mut w.ledger, &w.scanner, Some(w.now)).unwrap();
+    w.now = NOW + ASK_AGAIN_SECS - 1;
+    assert!(day(&mut w).is_empty());
+    w.now = NOW + ASK_AGAIN_SECS;
+    assert_eq!(day(&mut w), std::slice::from_ref(&reference));
+    assert!(day(&mut w).is_empty());
+    w.now = NOW + 10 * ASK_AGAIN_SECS;
+    assert_eq!(day(&mut w), std::slice::from_ref(&reference));
+    assert_eq!(w.run(&reference), Status::Asking);
+    assert!(!w.nothing_of_them_left());
+
+    assert_eq!(
+        answer(
+            &mut w.ledger,
+            &w.scanner,
+            Some(w.now),
+            &reference,
+            Answer::Erase,
+            Role::Manager
+        ),
+        Err(ErasureError::NotOwner)
+    );
+    w.say(&reference, Answer::AskAdviser).unwrap();
+    assert_eq!(w.run(&reference), Status::WithAdviser);
+    w.say(&reference, Answer::KeepAndExplain).unwrap();
+    assert_eq!(w.run(&reference), Status::Kept);
+    assert_eq!(
+        w.say(&reference, Answer::Erase),
+        Err(ErasureError::NotWaiting)
+    );
+    assert!(!w.nothing_of_them_left());
+}
+
+#[test]
+fn an_open_order_makes_it_wait_and_then_both_merged_records_go() {
+    let mut w = World::new();
+    let question = w.customers.pending_merges(OWNER).unwrap()[0]
+        .suggestion_id
+        .clone();
+    w.customers
+        .resolve_merge(
+            OWNER,
+            Role::Owner,
+            &question,
+            MergeDecision::Merge,
+            Some(NOW),
+            &mut w.ledger,
+            &w.scanner,
+        )
+        .unwrap();
+    w.part.open = true;
+    let reference = w.ask_to_erase();
+    w.say(&reference, Answer::Erase).unwrap();
+    assert_eq!(w.run(&reference), Status::WaitingForOpenBusiness);
+    assert_eq!(w.part.erased, 0);
+    assert!(!w.nothing_of_them_left());
+
+    w.part.open = false;
+    assert_eq!(w.run(&reference), Status::Done);
+    assert!(w.nothing_of_them_left(), "{}", w.everything());
+    assert_eq!(w.run(&reference), Status::Done);
+    assert_eq!(w.part.erased, 1);
+    assert!(!w.promotion());
+}
+
+#[test]
+fn a_request_under_the_merged_away_record_erases_the_kept_one_too() {
+    let mut w = World::new();
+    let question = w.customers.pending_merges(OWNER).unwrap()[0]
+        .suggestion_id
+        .clone();
+    w.customers
+        .resolve_merge(
+            OWNER,
+            Role::Owner,
+            &question,
+            MergeDecision::Merge,
+            Some(NOW),
+            &mut w.ledger,
+            &w.scanner,
+        )
+        .unwrap();
+    // K02 was merged into K01, and their old form link still says K02.
+    let reference = request("K02", &mut w.consent, &mut w.ledger, &w.scanner, Some(NOW)).unwrap();
+    w.say(&reference, Answer::Erase).unwrap();
+    assert_eq!(w.run(&reference), Status::Done);
+    assert!(w.nothing_of_them_left(), "{}", w.everything());
+}
+
+#[test]
+fn a_failed_part_is_not_done_and_only_it_is_tried_again() {
+    let mut w = World::new();
+    w.part.fails = true;
+    let reference = w.ask_to_erase();
+    w.say(&reference, Answer::Erase).unwrap();
+    assert_eq!(w.run(&reference), Status::Unfinished(vec!["other"]));
+    assert!(!Status::Unfinished(vec![])
+        .owner_message(Lang::English)
+        .starts_with("Erased"));
+    w.part.fails = false;
+    assert_eq!(w.run(&reference), Status::Done);
+    assert_eq!(w.part.erased, 1);
+    // A part that has their data again, say reloaded from a saved copy, is erased again.
+    w.part.has = true;
+    assert_eq!(w.run(&reference), Status::Done);
+    assert_eq!(w.part.erased, 2);
+}
+
+/// What the owner does, for the shared restart check.
+#[derive(Debug)]
+enum Step {
+    Request,
+    Yes,
+    Erase,
+}
+
+impl RestartWorld for World {
+    type Step = Step;
+    fn new() -> Self {
+        World::new()
+    }
+    fn restarted(mut self) -> Self {
+        // The customer records are the owner's saved data. Cards, consent and queued messages
+        // are memory only.
+        self.consent = ConsentBook::default();
+        self.outbox = Outbox::default();
+        self.ask = AskDesk::new();
+        self
+    }
+    fn step(&mut self, step: &Step) -> Vec<String> {
+        match step {
+            Step::Request => vec![self.ask_to_erase()],
+            Step::Yes => vec![format!("{:?}", self.say("erase-1", Answer::Erase))],
+            Step::Erase => vec![format!("{:?}", self.run("erase-1"))],
+        }
+    }
+    fn open(&self) -> Vec<String> {
+        vec![format!("records: {}", !self.nothing_of_them_left_in_book())]
+    }
+}
+
+impl World {
+    fn nothing_of_them_left_in_book(&self) -> bool {
+        self.customers.is_empty()
+    }
+}
+
+#[test]
+fn a_request_and_its_yes_go_the_same_with_a_restart_at_any_point() {
+    let accepted: [Accepted; 0] = [];
+    check_restarts::<World>(
+        &[
+            Step::Request,
+            Step::Erase,
+            Step::Yes,
+            Step::Request,
+            Step::Erase,
+            Step::Erase,
+        ],
+        &accepted,
+    );
+}

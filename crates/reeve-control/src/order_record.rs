@@ -378,6 +378,32 @@ impl OrderBook {
         &self.owner
     }
 
+    pub(crate) fn order_ids_of(&self, alias: &str) -> Vec<String> {
+        self.orders
+            .values()
+            .filter(|o| o.customer_alias == alias)
+            .map(|o| o.order_id.clone())
+            .collect()
+    }
+
+    /// Removes the address, note and drafted questions. Items and totals stay (T-DP-945).
+    pub(crate) fn erase_customer(&mut self, alias: &str) {
+        for order in self.orders.values_mut() {
+            if order.customer_alias == alias {
+                order.quoted_delivery_address = None;
+                order.quoted_note = None;
+            }
+        }
+        self.questions.retain(|_, q| q.customer_alias != alias);
+    }
+
+    pub(crate) fn holds_customer(&self, alias: &str) -> bool {
+        self.orders.values().any(|o| {
+            o.customer_alias == alias
+                && (o.quoted_delivery_address.is_some() || o.quoted_note.is_some())
+        }) || self.questions.values().any(|q| q.customer_alias == alias)
+    }
+
     pub fn is_empty(&self) -> bool {
         self.orders.is_empty()
     }
