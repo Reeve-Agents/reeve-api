@@ -8,7 +8,7 @@
 //!
 //! Library only: no network, no clock of its own, no model calls, synthetic data only.
 
-use crate::inbound_gate::{HoldReason, InboundEvent, InboundGate, Verdict};
+use crate::inbound_gate::{Accepted, HoldReason, InboundEvent, InboundGate, Verdict};
 use crate::limits::ActionClass;
 use crate::order_record::{
     CaptureOutcome, ClarificationQuestion, OrderBook, OrderError, OrderInput, OrderLineInput,
@@ -221,8 +221,24 @@ impl OrderReceiver {
             Verdict::Dropped => return Ok(ReceiveOutcome::DroppedAtGate),
         };
 
+        self.receive_admitted(owner, source, &accepted, &event.body, now, ledger, scanner)
+    }
+
+    /// Capture an order the gate already accepted. The event hub (`T-WF-940`) comes in here after
+    /// it admitted the event itself, so there is one gate and no second way in.
+    #[allow(clippy::too_many_arguments)]
+    pub fn receive_admitted<S: Store>(
+        &mut self,
+        owner: &str,
+        source: OrderSource,
+        accepted: &Accepted,
+        body: &str,
+        now: Option<u64>,
+        ledger: &mut Ledger<S>,
+        scanner: &PiiScanner,
+    ) -> Result<ReceiveOutcome, OrderReceiveError> {
         let payload: OrderEventPayload =
-            serde_json::from_str(&event.body).map_err(|_| OrderReceiveError::MalformedPayload)?;
+            serde_json::from_str(body).map_err(|_| OrderReceiveError::MalformedPayload)?;
 
         let input = OrderInput {
             source,

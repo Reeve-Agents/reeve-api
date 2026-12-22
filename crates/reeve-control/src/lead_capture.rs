@@ -11,7 +11,7 @@ use crate::customer_record::{
     CaptureOutcome, CustomerBook, CustomerError, CustomerRecord, ImportPreview, ImportRow,
     ImportSummary, LeadInput, MergeDecision, MergeStatus, MergeSuggestion, RecordSource,
 };
-use crate::inbound_gate::{HoldReason, InboundEvent, InboundGate, Verdict};
+use crate::inbound_gate::{Accepted, HoldReason, InboundEvent, InboundGate, Verdict};
 use crate::role::Role;
 use reeve_receipts::{Ledger, PiiScanner, Store};
 use serde::Deserialize;
@@ -132,8 +132,24 @@ impl LeadWorkflow {
             Verdict::Dropped => return Ok(LeadIngestOutcome::DroppedAtGate),
         };
 
+        self.ingest_admitted(owner, channel, &accepted, &event.body, now, ledger, scanner)
+    }
+
+    /// Capture a lead the gate already accepted. A caller that admitted the event itself (the
+    /// event hub, `T-WF-940`) comes in here, so there is one gate and no second way in.
+    #[allow(clippy::too_many_arguments)]
+    pub fn ingest_admitted<S: Store>(
+        &mut self,
+        owner: &str,
+        channel: LeadChannel,
+        accepted: &Accepted,
+        body: &str,
+        now: Option<u64>,
+        ledger: &mut Ledger<S>,
+        scanner: &PiiScanner,
+    ) -> Result<LeadIngestOutcome, LeadFlowError> {
         let payload: LeadPayload =
-            serde_json::from_str(&event.body).map_err(|_| LeadFlowError::MalformedPayload)?;
+            serde_json::from_str(body).map_err(|_| LeadFlowError::MalformedPayload)?;
 
         let input = LeadInput {
             source: channel.as_record_source(),

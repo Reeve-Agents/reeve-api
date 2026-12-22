@@ -32,7 +32,7 @@ Examples are invented (a boarding house, a bakery, a tutoring centre). Decision 
 - **Data touched:** reads D1; writes D3 (event keys, run).
 - **Failure cases:** unknown sender (ignored and recorded), duplicate event (ignored with a receipt), outage longer than a day (one catch-up run, and a message to the owner).
 - **Decision messages:** "Reeve was off for 3 days. Run the missed reminders now, or skip them?" Recommend skip when the action is customer-facing and stale; default skip after 24 hours; undo not applicable.
-- **Today:** schedule (`apps/api/src/scheduler.ts:78`) and chat message (`apps/api/src/app.ts:916`); the rest planned. Sequence SEQ-WF-03.
+- **Today:** schedule (`apps/api/src/scheduler.ts:78`) and chat message (`apps/api/src/app.ts:916`); form, chat and order events reach an automation in a mock (demo) through `crates/reeve-control/src/workflow_events.rs`; the rest planned. Sequence SEQ-WF-03.
 
 ## F-WF-04 Conditions
 
