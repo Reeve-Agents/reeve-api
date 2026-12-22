@@ -544,6 +544,13 @@ impl Outbox {
         if self.get(&key).is_some() || staged_in_ledger(ledger, &key)? {
             return Ok(Queued::Duplicate(key));
         }
+        // Asked and not answered: only the owner's yes may stage it now.
+        if order_ref.is_some()
+            && matches!(req.origin, Origin::Auto(_))
+            && asked_in_ledger(ledger, &key)?
+        {
+            return Err(OutboxError::NeedsApproval);
+        }
         let text_hash = draft_hash(req.text);
         let body = Body::Lifecycle(LifecycleBody {
             at: wib_timestamp(now as i64),
@@ -719,6 +726,7 @@ pub(crate) fn staged_in_ledger<S: Store>(
 
 const DECLINE_AGENT: &str = "reeve-outbox";
 const DECLINE_ACTION: &str = "message_declined";
+const ASKED_ACTION: &str = "message_asked";
 
 /// Writes down the owner's "Don't send" for one key, so it holds after a restart. The receipt
 /// carries a code and the key only.
@@ -728,6 +736,43 @@ pub(crate) fn record_decline<S: Store>(
     now: Option<u64>,
     key: &IdempotencyKey,
 ) -> Result<(), OutboxError> {
+    record_mark(ledger, scanner, now, key, DECLINE_ACTION)
+}
+
+/// True when the owner said "Don't send" to this key (see [`record_decline`]).
+pub(crate) fn declined_in_ledger<S: Store>(
+    ledger: &Ledger<S>,
+    key: &IdempotencyKey,
+) -> Result<bool, OutboxError> {
+    marked_in_ledger(ledger, key, DECLINE_ACTION)
+}
+
+/// Writes down that the owner was asked about this key. A restart forgets the open card, and
+/// this receipt is what keeps the message from going out without the answer.
+pub(crate) fn record_asked<S: Store>(
+    ledger: &mut Ledger<S>,
+    scanner: &PiiScanner,
+    now: Option<u64>,
+    key: &IdempotencyKey,
+) -> Result<(), OutboxError> {
+    record_mark(ledger, scanner, now, key, ASKED_ACTION)
+}
+
+/// True when the owner was once asked about this key (see [`record_asked`]).
+pub(crate) fn asked_in_ledger<S: Store>(
+    ledger: &Ledger<S>,
+    key: &IdempotencyKey,
+) -> Result<bool, OutboxError> {
+    marked_in_ledger(ledger, key, ASKED_ACTION)
+}
+
+fn record_mark<S: Store>(
+    ledger: &mut Ledger<S>,
+    scanner: &PiiScanner,
+    now: Option<u64>,
+    key: &IdempotencyKey,
+    action: &str,
+) -> Result<(), OutboxError> {
     let now = now.ok_or(OutboxError::ClockUnavailable)?;
     let body = Body::Decision(DecisionBody {
         at: wib_timestamp(now as i64),
@@ -735,8 +780,8 @@ pub(crate) fn record_decline<S: Store>(
         run_id: key.0.clone(),
         agent: DECLINE_AGENT.to_string(),
         conversation_id: key.0.clone(),
-        trace_hash: sha256_hex(format!("{DECLINE_ACTION}\n{}", key.0).as_bytes()),
-        action: Some(DECLINE_ACTION.to_string()),
+        trace_hash: sha256_hex(format!("{action}\n{}", key.0).as_bytes()),
+        action: Some(action.to_string()),
         action_class: None,
         subject: None,
     });
@@ -745,10 +790,10 @@ pub(crate) fn record_decline<S: Store>(
         .map_err(OutboxError::Receipt)
 }
 
-/// True when the owner said "Don't send" to this key (see [`record_decline`]).
-pub(crate) fn declined_in_ledger<S: Store>(
+fn marked_in_ledger<S: Store>(
     ledger: &Ledger<S>,
     key: &IdempotencyKey,
+    action: &str,
 ) -> Result<bool, OutboxError> {
     let entries = ledger
         .store()
@@ -759,7 +804,7 @@ pub(crate) fn declined_in_ledger<S: Store>(
         let text_of = |k: &str| f.get(k).and_then(|v| v.as_str());
         text_of("kind") == Some("decision")
             && text_of("agent") == Some(DECLINE_AGENT)
-            && text_of("action") == Some(DECLINE_ACTION)
+            && text_of("action") == Some(action)
             && text_of("conversation_id") == Some(key.as_str())
     }))
 }
