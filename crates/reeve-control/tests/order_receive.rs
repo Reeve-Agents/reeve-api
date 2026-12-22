@@ -288,6 +288,36 @@ fn t_dp_951_auditor_same_order_from_two_sources_captured_once_and_missing_detail
         ])
         .unwrap();
 
+    // A new table connector is off until the owner says yes (read only here).
+    let mut table_store = FakePermissionStore::new();
+    grant_consent(
+        &mut table_store,
+        &mut ledger,
+        &sc,
+        Some(NOW),
+        Role::Owner,
+        Some(PASSKEY),
+        &ConsentRequest {
+            connector_id: "mock_table".into(),
+            app_name_en: "Orders Table (practice)".into(),
+            app_name_id: "Tabel Pesanan (latihan)".into(),
+            actions: vec![ConsentAction {
+                id: "mock_table.read_rows".into(),
+                kind: ActionKind::Read,
+                permission: "mock_table:read".into(),
+                plain_en: "Read rows from the orders table".into(),
+                plain_id: "Membaca baris dari tabel pesanan".into(),
+                ask_first: false,
+            }],
+            cost_en: None,
+            cost_id: None,
+        },
+        CredentialRef::new("vault-ref:ord-table").unwrap(),
+        &["wf-order-clarify"],
+    )
+    .unwrap();
+    table.sync_consent(&table_store, "mock_table.read_rows", None);
+
     let table_outcomes = receiver
         .receive_from_table(
             OWNER,
