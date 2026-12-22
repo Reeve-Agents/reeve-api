@@ -607,3 +607,65 @@ fn t_dp_951_auditor_no_reference_same_basket_cross_source_once_repeat_order_kept
     verify(&entries).unwrap();
     assert!(sc.scan_entries(&entries).is_empty());
 }
+
+#[test]
+fn t_dp_952_two_orders_from_one_customer_in_one_slot_both_get_their_question() {
+    let mut ledger = Ledger::open(MemoryStore::default()).unwrap();
+    let sc = scanner();
+    let mut receiver = OrderReceiver::new(OWNER).unwrap();
+    let mut gate = InboundGate::new();
+    gate.register("mock-form", FORM_KEY, &["order"], RateLimit::new(20, 60))
+        .unwrap();
+
+    // Two orders without a delivery address: each holds its own question.
+    let questions: Vec<String> = ["f-1", "f-2"]
+        .iter()
+        .map(|event| {
+            let inbound = signed_order("mock-form", FORM_KEY, event, basket("K05", None));
+            match receiver
+                .receive_inbound(
+                    OWNER,
+                    OrderSource::Form,
+                    &mut gate,
+                    &inbound,
+                    Some(NOW),
+                    &mut ledger,
+                    &sc,
+                )
+                .unwrap()
+            {
+                ReceiveOutcome::Captured { held_question, .. } => {
+                    held_question.expect("a held question").question_id
+                }
+                other => panic!("unexpected: {other:?}"),
+            }
+        })
+        .collect();
+
+    let mut outbox = Outbox::new();
+    let facts = Facts {
+        max_length: 300,
+        ..Facts::default()
+    };
+    let validator_gate = Gate::new(&facts);
+    for question in &questions {
+        receiver
+            .approve_and_stage_question(
+                OWNER,
+                Role::Owner,
+                question,
+                Lang::English,
+                "wf-order-clarify",
+                &"1".repeat(64),
+                "2027-01-01",
+                Some(NOW + 20),
+                &validator_gate,
+                &mut outbox,
+                &mut ledger,
+                &sc,
+            )
+            .unwrap();
+    }
+    assert_eq!(outbox.items().len(), 2);
+    assert_ne!(outbox.items()[0].key, outbox.items()[1].key);
+}

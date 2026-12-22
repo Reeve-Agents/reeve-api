@@ -226,6 +226,8 @@ pub struct PendingApproval {
     pub text: String,
     pub asked_at: u64,
     pub card: ApproveCard,
+    /// Set for a message about one order, so the answer stages it under the same key.
+    pub order_ref: Option<String>,
 }
 
 /// A message to put through the gate.
@@ -292,9 +294,41 @@ impl AskDesk {
         now: Option<u64>,
         req: &Submit<'_>,
     ) -> Result<Submitted, OutboxError> {
+        self.submit_keyed(outbox, ledger, scanner, now, req, None)
+    }
+
+    /// [`AskDesk::submit`] for a message about one order: asked or staged once per `order_ref`.
+    pub fn submit_for_order<S: Store>(
+        &mut self,
+        outbox: &mut Outbox,
+        ledger: &mut Ledger<S>,
+        scanner: &PiiScanner,
+        now: Option<u64>,
+        req: &Submit<'_>,
+        order_ref: &str,
+    ) -> Result<Submitted, OutboxError> {
+        self.submit_keyed(outbox, ledger, scanner, now, req, Some(order_ref))
+    }
+
+    fn submit_keyed<S: Store>(
+        &mut self,
+        outbox: &mut Outbox,
+        ledger: &mut Ledger<S>,
+        scanner: &PiiScanner,
+        now: Option<u64>,
+        req: &Submit<'_>,
+        order_ref: Option<&str>,
+    ) -> Result<Submitted, OutboxError> {
         let at = now.ok_or(OutboxError::ClockUnavailable)?;
         // The same checks as staging, so the owner is never asked about an unchecked draft.
-        let key = admit(ledger, req.run_id, &req.parts, req.text, req.supplied_key)?;
+        let key = admit(
+            ledger,
+            req.run_id,
+            &req.parts,
+            order_ref,
+            req.text,
+            req.supplied_key,
+        )?;
         let class = req.parts.action_class;
         match route(class, req.level, req.unusual) {
             Route::Countdown => {
@@ -305,11 +339,12 @@ impl AskDesk {
                     supplied_key: req.supplied_key,
                     origin: Origin::Auto(effective_level(class, req.level)),
                 };
-                Ok(Submitted::Countdown(outbox.stage(
+                Ok(Submitted::Countdown(outbox.stage_keyed(
                     ledger,
                     scanner,
                     Some(at),
                     &stage,
+                    order_ref,
                 )?))
             }
             Route::AskOwner => {
@@ -326,6 +361,7 @@ impl AskDesk {
                     text: req.text.to_string(),
                     asked_at: at,
                     card: approve_card(req.lang, req.subject, req.recipient),
+                    order_ref: order_ref.map(str::to_string),
                 });
                 Ok(Submitted::Asked(key))
             }
@@ -366,7 +402,7 @@ impl AskDesk {
                     origin: Origin::OwnerApproved(Approval::new()),
                 };
                 let queued = outbox
-                    .stage(ledger, scanner, now, &stage)
+                    .stage_keyed(ledger, scanner, now, &stage, p.order_ref.as_deref())
                     .map_err(DeskError::Outbox)?;
                 self.pending.remove(i);
                 Ok(Answered::Staged(queued))
