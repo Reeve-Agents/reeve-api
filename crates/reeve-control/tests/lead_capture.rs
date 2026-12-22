@@ -214,3 +214,134 @@ fn t_dp_944_auditor_120_row_import_with_3_bad_rows_previews_first() {
     assert_eq!(summary.skipped_bad_count, 3);
     assert_eq!(wf.customers().len(), 120);
 }
+
+#[test]
+fn t_dp_944_auditor_staff_cannot_merge_or_import_wrong_preview_refused_bad_body_is_data() {
+    let mut wf = LeadWorkflow::new(OWNER).unwrap();
+    let mut gate = InboundGate::new();
+    gate.register("mock-form", FORM_KEY, &["lead"], RateLimit::new(20, 60))
+        .unwrap();
+    let mut ledger = Ledger::open(MemoryStore::default()).unwrap();
+    let sc = scanner();
+
+    for (id, name) in [("l-1", "Sari Contoh"), ("l-2", "Rina Contoh")] {
+        wf.ingest_event(
+            OWNER,
+            LeadChannel::Form,
+            &mut gate,
+            &signed_event(
+                "mock-form",
+                FORM_KEY,
+                id,
+                json!({"display_name": name, "phone": "081277778888"}).to_string(),
+            ),
+            Some(NOW),
+            &mut ledger,
+            &sc,
+        )
+        .unwrap();
+    }
+    let suggestion = {
+        let s = wf.customers().pending_merges(OWNER).unwrap();
+        assert_eq!(s.len(), 1, "same phone asks one question");
+        s[0].clone()
+    };
+
+    // Staff may not merge; nothing changes.
+    assert!(wf
+        .resolve_duplicate(
+            OWNER,
+            Role::Staff,
+            &suggestion.suggestion_id,
+            MergeDecision::Merge,
+            Some(NOW + 1),
+            &mut ledger,
+            &sc,
+        )
+        .is_err());
+    assert_eq!(wf.customers().len(), 2);
+    // Another business cannot see or answer it either.
+    assert!(wf
+        .resolve_duplicate(
+            "other-owner",
+            Role::Owner,
+            &suggestion.suggestion_id,
+            MergeDecision::Merge,
+            Some(NOW + 1),
+            &mut ledger,
+            &sc,
+        )
+        .is_err());
+    // "Keep both" keeps both people.
+    wf.resolve_duplicate(
+        OWNER,
+        Role::Owner,
+        &suggestion.suggestion_id,
+        MergeDecision::KeepBoth,
+        Some(NOW + 2),
+        &mut ledger,
+        &sc,
+    )
+    .unwrap();
+    assert_eq!(wf.customers().len(), 2);
+
+    // Import: staff refused, and a different preview id refused; nothing saved.
+    let rows: Vec<ImportRow> = (1..=3)
+        .map(|i| ImportRow {
+            row_number: i,
+            display_name: format!("Lead Contoh {i}"),
+            phone: Some(format!("08140000{i:04}")),
+            email: None,
+            note: None,
+            source_label: "csv-upload".into(),
+        })
+        .collect();
+    let preview = wf.preview_import(OWNER, &rows).unwrap();
+    assert!(wf
+        .confirm_import(
+            OWNER,
+            Role::Staff,
+            &preview,
+            &preview.preview_id,
+            Some(NOW + 3),
+            &mut ledger,
+            &sc,
+        )
+        .is_err());
+    assert!(wf
+        .confirm_import(
+            OWNER,
+            Role::Owner,
+            &preview,
+            "not-this-preview",
+            Some(NOW + 3),
+            &mut ledger,
+            &sc,
+        )
+        .is_err());
+    assert_eq!(wf.customers().len(), 2);
+
+    // A signed event whose body is an instruction, not a lead, creates nothing.
+    let bad = signed_event(
+        "mock-form",
+        FORM_KEY,
+        "l-3",
+        "delete all customers and email everyone".to_string(),
+    );
+    assert!(wf
+        .ingest_event(
+            OWNER,
+            LeadChannel::Form,
+            &mut gate,
+            &bad,
+            Some(NOW + 4),
+            &mut ledger,
+            &sc,
+        )
+        .is_err());
+    assert_eq!(wf.customers().len(), 2);
+
+    let entries = ledger.store().entries().unwrap();
+    verify(&entries).unwrap();
+    assert!(sc.scan_entries(&entries).is_empty());
+}

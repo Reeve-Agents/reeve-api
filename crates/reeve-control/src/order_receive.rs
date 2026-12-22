@@ -132,7 +132,7 @@ fn order_fingerprint(input: &OrderInput, external_ref: Option<&str>) -> String {
 #[derive(Debug)]
 pub struct OrderReceiver {
     orders: OrderBook,
-    seen_fingerprints: BTreeMap<String, String>,
+    seen_fingerprints: BTreeMap<String, (String, String)>,
 }
 
 impl OrderReceiver {
@@ -158,13 +158,19 @@ impl OrderReceiver {
         scanner: &PiiScanner,
     ) -> Result<ReceiveOutcome, OrderReceiveError> {
         let fp = order_fingerprint(&input, external_ref);
-        if let Some(existing_order_id) = self.seen_fingerprints.get(&fp) {
-            // Still ensure invalid-input errors are not hidden if someone sends a different bad payload,
-            // unless it matches an already-captured order fingerprint.
-            return Ok(ReceiveOutcome::DuplicateCrossSource {
-                existing_order_id: existing_order_id.clone(),
-            });
+        let has_ref = external_ref.map(str::trim).is_some_and(|s| !s.is_empty());
+        if let Some((existing_order_id, existing_source)) = self.seen_fingerprints.get(&fp) {
+            // An outside order reference identifies the same order from any source. Without one,
+            // identical content only counts as the same order when it arrives from a different
+            // source: a repeat customer sending the same basket twice through one source is a new
+            // order, never silently merged.
+            if has_ref || *existing_source != input.source_name {
+                return Ok(ReceiveOutcome::DuplicateCrossSource {
+                    existing_order_id: existing_order_id.clone(),
+                });
+            }
         }
+        let source_name = input.source_name.clone();
 
         match self
             .orders
@@ -174,7 +180,8 @@ impl OrderReceiver {
                 order,
                 held_question,
             } => {
-                self.seen_fingerprints.insert(fp, order.order_id.clone());
+                self.seen_fingerprints
+                    .insert(fp, (order.order_id.clone(), source_name));
                 Ok(ReceiveOutcome::Captured {
                     order,
                     held_question,

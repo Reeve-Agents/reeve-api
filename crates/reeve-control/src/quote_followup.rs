@@ -534,10 +534,79 @@ impl QuoteFollowUpBook {
             staged.push(quote_id.clone());
         }
 
+        self.close_batch(batch_id);
+        Ok(staged)
+    }
+
+    /// Release the quotes of an answered batch so a later round can ask again once the wait
+    /// has passed (the nudge limit still applies).
+    fn close_batch(&mut self, batch_id: &str) {
         if let Some(b) = self.batches.get_mut(batch_id) {
             b.answered = true;
+            for id in &b.quote_ids {
+                self.asked_quotes.remove(id);
+            }
         }
-        Ok(staged)
+    }
+
+    /// Owner chose "Skip for now" (`Owner` or `Manager` only): nothing is staged or sent, the
+    /// quotes wait one more nudge interval before Reeve asks again, and the choice is logged.
+    pub fn decline_batch<S: Store>(
+        &mut self,
+        owner: &str,
+        role: Role,
+        batch_id: &str,
+        now: Option<u64>,
+        ledger: &mut Ledger<S>,
+        scanner: &PiiScanner,
+    ) -> Result<(), QuoteError> {
+        self.check_owner(owner)?;
+        if !role.may_decide() {
+            return Err(QuoteError::WrongRole);
+        }
+        let now = now.ok_or(QuoteError::ClockUnavailable)?;
+        let now_i64 = i64::try_from(now).map_err(|_| QuoteError::ClockUnavailable)?;
+        let at = wib_timestamp(now_i64);
+        let batch = self
+            .batches
+            .get(batch_id)
+            .cloned()
+            .ok_or_else(|| QuoteError::NotFound(batch_id.to_string()))?;
+        if batch.answered {
+            return Err(QuoteError::AlreadyAnswered(batch_id.to_string()));
+        }
+        let trace_hash = sha256_hex(
+            canonical_json(&json!({
+                "batch_id": batch_id,
+                "quotes": batch.quote_ids,
+                "choice": "skip",
+            }))
+            .expect("canonical")
+            .as_bytes(),
+        );
+        append_checked(
+            ledger,
+            scanner,
+            &Body::Decision(DecisionBody {
+                at,
+                workspace: WORKSPACE.to_string(),
+                run_id: format!("followup-skip-{batch_id}"),
+                agent: AGENT.to_string(),
+                conversation_id: "followup".to_string(),
+                trace_hash,
+                action: Some("followup_skipped".to_string()),
+                action_class: None,
+                subject: None,
+            }),
+        )
+        .map_err(QuoteError::Receipt)?;
+        for id in &batch.quote_ids {
+            if let Some(q) = self.quotes.get_mut(id) {
+                q.last_nudged_at = Some(now);
+            }
+        }
+        self.close_batch(batch_id);
+        Ok(())
     }
 
     /// Mark a quote won or lost with a plain reason (`BP-2.2.3.2`).

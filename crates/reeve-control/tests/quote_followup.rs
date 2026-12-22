@@ -291,3 +291,234 @@ fn t_dp_948_auditor_skips_won_and_expired_quotes_asks_once_and_dispatches_in_sco
     verify(&entries).unwrap();
     assert!(sc.scan_entries(&entries).is_empty());
 }
+
+fn gate_facts() -> Facts {
+    Facts {
+        max_length: 300,
+        ..Facts::default()
+    }
+}
+
+#[test]
+fn t_dp_948_auditor_quote_won_after_asking_is_not_staged_and_staff_cannot_approve() {
+    let (version_hash, mut ledger, _scope_book) = setup_scope_and_ledger();
+    let sc = scanner();
+    let mut book = QuoteFollowUpBook::new(OWNER).unwrap();
+    let sent_at = NOW - DEFAULT_NUDGE_AFTER_SECS - 60;
+    book.add_sent_quote(OWNER, "Q-10", "K10", 100_000, sent_at, NOW + 86_400)
+        .unwrap();
+    book.add_sent_quote(OWNER, "Q-11", "K11", 120_000, sent_at, NOW + 86_400)
+        .unwrap();
+    let prompt = book
+        .plan_follow_ups(OWNER, Some(NOW))
+        .unwrap()
+        .prompt
+        .unwrap();
+    assert_eq!(prompt.quote_ids.len(), 2);
+
+    // Q-10 is won while the question waits for the owner.
+    book.mark_outcome(
+        OWNER,
+        Role::Owner,
+        "Q-10",
+        true,
+        "Paid by transfer",
+        Some(NOW + 1),
+        &mut ledger,
+        &sc,
+    )
+    .unwrap();
+
+    let facts = gate_facts();
+    let gate = Gate::new(&facts);
+    let mut outbox = Outbox::new();
+    // A staff member may not answer for the owner; nothing is staged.
+    let err = book
+        .approve_and_stage(
+            OWNER,
+            Role::Staff,
+            &prompt.batch_id,
+            "wf-quote-followup",
+            &version_hash,
+            "2027-01-01",
+            Some(NOW + 2),
+            &gate,
+            &mut outbox,
+            &mut ledger,
+            &sc,
+        )
+        .unwrap_err();
+    assert!(matches!(err, QuoteError::WrongRole));
+    // Another business cannot answer either.
+    assert!(matches!(
+        book.decline_batch(
+            "other-owner",
+            Role::Owner,
+            &prompt.batch_id,
+            Some(NOW),
+            &mut ledger,
+            &sc
+        )
+        .unwrap_err(),
+        QuoteError::WrongOwner
+    ));
+
+    let staged = book
+        .approve_and_stage(
+            OWNER,
+            Role::Owner,
+            &prompt.batch_id,
+            "wf-quote-followup",
+            &version_hash,
+            "2027-01-01",
+            Some(NOW + 3),
+            &gate,
+            &mut outbox,
+            &mut ledger,
+            &sc,
+        )
+        .unwrap();
+    assert_eq!(
+        staged,
+        vec!["Q-11".to_string()],
+        "the won quote is never staged"
+    );
+    // The question cannot be answered twice, and a closed quote cannot be closed again.
+    assert!(matches!(
+        book.approve_and_stage(
+            OWNER,
+            Role::Owner,
+            &prompt.batch_id,
+            "wf-quote-followup",
+            &version_hash,
+            "2027-01-01",
+            Some(NOW + 4),
+            &gate,
+            &mut outbox,
+            &mut ledger,
+            &sc,
+        )
+        .unwrap_err(),
+        QuoteError::AlreadyAnswered(_)
+    ));
+    assert!(matches!(
+        book.mark_outcome(
+            OWNER,
+            Role::Owner,
+            "Q-10",
+            false,
+            "Changed my mind",
+            Some(NOW + 5),
+            &mut ledger,
+            &sc,
+        )
+        .unwrap_err(),
+        QuoteError::AlreadyClosed(_)
+    ));
+    let entries = ledger.store().entries().unwrap();
+    verify(&entries).unwrap();
+    assert!(sc.scan_entries(&entries).is_empty());
+}
+
+#[test]
+fn t_dp_948_skip_waits_then_asks_again_and_nudge_limit_stops_it() {
+    let (version_hash, mut ledger, _scope_book) = setup_scope_and_ledger();
+    let sc = scanner();
+    let mut book = QuoteFollowUpBook::new(OWNER).unwrap();
+    let sent_at = NOW - DEFAULT_NUDGE_AFTER_SECS - 60;
+    book.add_sent_quote(OWNER, "Q-20", "K20", 100_000, sent_at, NOW + 30 * 86_400)
+        .unwrap();
+
+    // Round 1: the owner skips. Nothing is staged and Reeve waits before asking again.
+    let p1 = book
+        .plan_follow_ups(OWNER, Some(NOW))
+        .unwrap()
+        .prompt
+        .unwrap();
+    book.decline_batch(
+        OWNER,
+        Role::Owner,
+        &p1.batch_id,
+        Some(NOW + 1),
+        &mut ledger,
+        &sc,
+    )
+    .unwrap();
+    assert!(matches!(
+        book.decline_batch(
+            OWNER,
+            Role::Owner,
+            &p1.batch_id,
+            Some(NOW + 2),
+            &mut ledger,
+            &sc
+        )
+        .unwrap_err(),
+        QuoteError::AlreadyAnswered(_)
+    ));
+    assert!(book
+        .plan_follow_ups(OWNER, Some(NOW + 60))
+        .unwrap()
+        .prompt
+        .is_none());
+    assert_eq!(book.get(OWNER, "Q-20").unwrap().nudges_sent, 0);
+
+    // Round 2: after the wait, Reeve asks again and the owner approves.
+    let t2 = NOW + 1 + DEFAULT_NUDGE_AFTER_SECS;
+    let p2 = book
+        .plan_follow_ups(OWNER, Some(t2))
+        .unwrap()
+        .prompt
+        .unwrap();
+    let facts = gate_facts();
+    let gate = Gate::new(&facts);
+    let mut outbox = Outbox::new();
+    let staged = book
+        .approve_and_stage(
+            OWNER,
+            Role::Owner,
+            &p2.batch_id,
+            "wf-quote-followup",
+            &version_hash,
+            "2027-01-01",
+            Some(t2),
+            &gate,
+            &mut outbox,
+            &mut ledger,
+            &sc,
+        )
+        .unwrap();
+    assert_eq!(staged.len(), 1);
+    assert_eq!(book.get(OWNER, "Q-20").unwrap().nudges_sent, 1);
+
+    // Round 3: a second nudge is allowed after another wait, then the limit of 2 stops it.
+    let t3 = t2 + DEFAULT_NUDGE_AFTER_SECS;
+    let p3 = book
+        .plan_follow_ups(OWNER, Some(t3))
+        .unwrap()
+        .prompt
+        .unwrap();
+    book.approve_and_stage(
+        OWNER,
+        Role::Owner,
+        &p3.batch_id,
+        "wf-quote-followup",
+        &version_hash,
+        "2027-01-04",
+        Some(t3),
+        &gate,
+        &mut outbox,
+        &mut ledger,
+        &sc,
+    )
+    .unwrap();
+    let t4 = t3 + DEFAULT_NUDGE_AFTER_SECS;
+    let plan4 = book.plan_follow_ups(OWNER, Some(t4)).unwrap();
+    assert!(plan4.prompt.is_none());
+    assert!(plan4
+        .skipped
+        .contains(&("Q-20".to_string(), FollowUpExclusion::MaxNudgesReached)));
+    let entries = ledger.store().entries().unwrap();
+    verify(&entries).unwrap();
+    assert!(sc.scan_entries(&entries).is_empty());
+}
