@@ -25,8 +25,8 @@
 use crate::limits::{ActionClass, Level};
 use reeve_api::requests::wib_timestamp;
 use reeve_receipts::{
-    append_checked, sha256_hex, Body, GuardError, Ledger, LifecycleBody, LifecycleEvent,
-    PiiScanner, Store,
+    append_checked, sha256_hex, Body, DecisionBody, GuardError, Ledger, LifecycleBody,
+    LifecycleEvent, PiiScanner, Store,
 };
 use reeve_verify::{draft_hash, require_receipt, GateError, Lang};
 use std::fmt;
@@ -104,7 +104,8 @@ impl IdempotencyKey {
     }
 
     /// The key for a message about one order (T-DP-952): one key per order, not one per customer
-    /// per day. `order_ref` is an opaque id that stays the same for that order for good. The day
+    /// per day. `order_ref` is an opaque id that stays the same for that order for good. The same
+    /// key serves a reply to one incoming question (T-DP-949), with the question's reference. The day
     /// and the workflow version are left out on purpose, so a retry tomorrow or after a new
     /// approval is still the same message. All declared fields must still be well shaped.
     pub fn derive_for_order(
@@ -383,6 +384,8 @@ pub enum OutboxError {
     ClockUnavailable,
     /// The receipt could not be written, so nothing was staged.
     Receipt(GuardError),
+    /// The owner said "Don't send" to this message about one order or question.
+    Declined,
 }
 
 impl OutboxError {
@@ -402,6 +405,9 @@ impl OutboxError {
                 "Reeve did not queue this message because it could not read the time."
             }
             OutboxError::Receipt(e) => e.owner_message(),
+            OutboxError::Declined => {
+                "Reeve did not queue this message because you said not to send it."
+            }
         }
     }
 }
@@ -417,6 +423,7 @@ impl fmt::Display for OutboxError {
             OutboxError::LedgerUntrusted => write!(f, "ledger chain does not verify"),
             OutboxError::ClockUnavailable => write!(f, "clock not available"),
             OutboxError::Receipt(e) => write!(f, "{e}"),
+            OutboxError::Declined => write!(f, "the owner said not to send this message"),
         }
     }
 }
@@ -531,8 +538,18 @@ impl Outbox {
             req.text,
             req.supplied_key,
         )?;
+        if order_ref.is_some() && declined_in_ledger(ledger, &key)? {
+            return Err(OutboxError::Declined);
+        }
         if self.get(&key).is_some() || staged_in_ledger(ledger, &key)? {
             return Ok(Queued::Duplicate(key));
+        }
+        // Asked and not answered: only the owner's yes may stage it now.
+        if order_ref.is_some()
+            && matches!(req.origin, Origin::Auto(_))
+            && asked_in_ledger(ledger, &key)?
+        {
+            return Err(OutboxError::NeedsApproval);
         }
         let text_hash = draft_hash(req.text);
         let body = Body::Lifecycle(LifecycleBody {
@@ -704,6 +721,91 @@ pub(crate) fn staged_in_ledger<S: Store>(
         text_of("kind") == Some("lifecycle")
             && text_of("event") == Some("outbox_staged")
             && text_of("operation_id") == Some(key.as_str())
+    }))
+}
+
+const DECLINE_AGENT: &str = "reeve-outbox";
+const DECLINE_ACTION: &str = "message_declined";
+const ASKED_ACTION: &str = "message_asked";
+
+/// Writes down the owner's "Don't send" for one key, so it holds after a restart. The receipt
+/// carries a code and the key only.
+pub(crate) fn record_decline<S: Store>(
+    ledger: &mut Ledger<S>,
+    scanner: &PiiScanner,
+    now: Option<u64>,
+    key: &IdempotencyKey,
+) -> Result<(), OutboxError> {
+    record_mark(ledger, scanner, now, key, DECLINE_ACTION)
+}
+
+/// True when the owner said "Don't send" to this key (see [`record_decline`]).
+pub(crate) fn declined_in_ledger<S: Store>(
+    ledger: &Ledger<S>,
+    key: &IdempotencyKey,
+) -> Result<bool, OutboxError> {
+    marked_in_ledger(ledger, key, DECLINE_ACTION)
+}
+
+/// Writes down that the owner was asked about this key. A restart forgets the open card, and
+/// this receipt is what keeps the message from going out without the answer.
+pub(crate) fn record_asked<S: Store>(
+    ledger: &mut Ledger<S>,
+    scanner: &PiiScanner,
+    now: Option<u64>,
+    key: &IdempotencyKey,
+) -> Result<(), OutboxError> {
+    record_mark(ledger, scanner, now, key, ASKED_ACTION)
+}
+
+/// True when the owner was once asked about this key (see [`record_asked`]).
+pub(crate) fn asked_in_ledger<S: Store>(
+    ledger: &Ledger<S>,
+    key: &IdempotencyKey,
+) -> Result<bool, OutboxError> {
+    marked_in_ledger(ledger, key, ASKED_ACTION)
+}
+
+fn record_mark<S: Store>(
+    ledger: &mut Ledger<S>,
+    scanner: &PiiScanner,
+    now: Option<u64>,
+    key: &IdempotencyKey,
+    action: &str,
+) -> Result<(), OutboxError> {
+    let now = now.ok_or(OutboxError::ClockUnavailable)?;
+    let body = Body::Decision(DecisionBody {
+        at: wib_timestamp(now as i64),
+        workspace: DECLINE_AGENT.to_string(),
+        run_id: key.0.clone(),
+        agent: DECLINE_AGENT.to_string(),
+        conversation_id: key.0.clone(),
+        trace_hash: sha256_hex(format!("{action}\n{}", key.0).as_bytes()),
+        action: Some(action.to_string()),
+        action_class: None,
+        subject: None,
+    });
+    append_checked(ledger, scanner, &body)
+        .map(|_| ())
+        .map_err(OutboxError::Receipt)
+}
+
+fn marked_in_ledger<S: Store>(
+    ledger: &Ledger<S>,
+    key: &IdempotencyKey,
+    action: &str,
+) -> Result<bool, OutboxError> {
+    let entries = ledger
+        .store()
+        .entries()
+        .map_err(|_| OutboxError::LedgerUntrusted)?;
+    Ok(entries.iter().any(|e| {
+        let f = e.fields();
+        let text_of = |k: &str| f.get(k).and_then(|v| v.as_str());
+        text_of("kind") == Some("decision")
+            && text_of("agent") == Some(DECLINE_AGENT)
+            && text_of("action") == Some(action)
+            && text_of("conversation_id") == Some(key.as_str())
     }))
 }
 
