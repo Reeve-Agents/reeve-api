@@ -78,6 +78,8 @@ pub struct Difference {
     pub expected: u32,
     pub counted: u32,
     pub large: bool,
+    /// The count in the book this was compared with.
+    compared_at: Option<i64>,
 }
 
 impl Difference {
@@ -171,6 +173,7 @@ pub fn compare(
                 large: rules
                     .large_gap
                     .is_some_and(|limit| expected.abs_diff(counted) > limit),
+                compared_at: stock.counted_at(item),
             });
         }
     }
@@ -180,7 +183,8 @@ pub fn compare(
     })
 }
 
-/// The owner's yes. Returns how many items changed; accepting again changes none.
+/// The owner's yes. Returns how many items changed; accepting again changes none. An item that was
+/// counted again since is refused, so an old answer never takes the same units off twice.
 pub fn accept<S: Store>(
     report: &CountReport,
     by: Role,
@@ -191,7 +195,9 @@ pub fn accept<S: Store>(
     let mut changed = 0;
     for d in &report.differences {
         let by_units = i64::from(d.counted) - i64::from(d.expected);
-        if stock.correct(book, &report.count_id, &d.item, by_units)? == Counted::Changed {
+        if stock.correct(book, &report.count_id, &d.item, by_units, d.compared_at)?
+            == Counted::Changed
+        {
             changed += 1;
         }
     }

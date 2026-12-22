@@ -52,6 +52,16 @@ impl<S: Store> ReceiptBook<'_, S> {
         code: &str,
         about: &Value,
     ) -> Result<(), ReceiptError> {
+        self.write_at(workspace, code, about).map(|_| ())
+    }
+
+    /// The same, and says where in the record it stands. That place is never used again.
+    pub(crate) fn write_at(
+        &mut self,
+        workspace: &str,
+        code: &str,
+        about: &Value,
+    ) -> Result<i64, ReceiptError> {
         let now = self.now.ok_or(ReceiptError::ClockUnavailable)?;
         let hash = about_hash(code, about)?;
         let body = Body::Decision(DecisionBody {
@@ -66,8 +76,9 @@ impl<S: Store> ReceiptBook<'_, S> {
             subject: None,
         });
         append_checked(self.ledger, self.scanner, &body)
-            .map(|_| ())
-            .map_err(|_| ReceiptError::Failed)
+            .ok()
+            .and_then(|entry| entry.seq())
+            .ok_or(ReceiptError::Failed)
     }
 
     /// True when [`Self::write`] already wrote this exact receipt, also before a restart.

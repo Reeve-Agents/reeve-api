@@ -14,10 +14,10 @@
 
 use crate::booking_reminder::{withdraw, Booking, REMINDER_WORKFLOW};
 use crate::booking_slot::{
-    digest, marks, write_mark, BookingBook, Hold, Rescheduled, Slot, CANCELLED_IN_TIME,
+    digest, marks, write_mark, BookingBook, Hold, Mark, Rescheduled, Slot, CANCELLED_IN_TIME,
     CANCELLED_LATE, CANCELLED_NO_RULE,
 };
-use crate::booking_take::stop_confirmation;
+use crate::booking_take::{queued_for, stop_confirmation};
 use crate::cost_card::rupiah;
 use crate::global_pause::{credential_ok, PasskeyRecord};
 use crate::order_confirm::MessageFate;
@@ -251,9 +251,13 @@ impl<S: Store> Changes<'_, S> {
     }
 
     fn pull_confirmation(&mut self, id: &str) -> Result<MessageFate, ChangeError> {
-        // Not in the book means a restart: no card or queued message survived it either.
-        let Some((booking, _)) = self.book.get(id)? else {
-            return Ok(MessageFate::NoneWaiting);
+        let alias = match self.book.get(id)? {
+            Some((booking, _)) => booking.alias,
+            // Not in the book means a restart. An open card is gone, a queued message is not.
+            None => match queued_for(self.outbox, id) {
+                Some(alias) => alias,
+                None => return Ok(MessageFate::NoneWaiting),
+            },
         };
         Ok(stop_confirmation(
             self.outbox,
@@ -262,11 +266,12 @@ impl<S: Store> Changes<'_, S> {
             self.scanner,
             self.now.and_then(|n| u64::try_from(n).ok()),
             id,
-            &booking.alias,
+            &alias,
         ))
     }
 
-    /// Moves a booking. A deposit stays with it.
+    /// Moves a booking. A deposit stays with it. Moving again to the same time takes back a
+    /// confirmation the first try left waiting, and says so if it may have left.
     pub fn move_to(
         &mut self,
         id: &str,
@@ -293,6 +298,17 @@ impl<S: Store> Changes<'_, S> {
                 reminder_may_go,
                 confirmation: self.pull_confirmation(id)?,
             },
+            // A move that was cut off left the confirmation of the old time behind. Its text names
+            // the first time only, so a booking that never moved keeps it.
+            Rescheduled::AlreadyThere if marks(self.ledger, id)?.iter().any(Mark::is_move) => {
+                match self.pull_confirmation(id)? {
+                    MessageFate::NoneWaiting => Moved::AlreadyThere,
+                    confirmation => Moved::Moved {
+                        reminder_may_go,
+                        confirmation,
+                    },
+                }
+            }
             Rescheduled::AlreadyThere => Moved::AlreadyThere,
             Rescheduled::Unavailable(free) => Moved::Unavailable(free),
         })
