@@ -46,6 +46,12 @@ describe("Tanya usaha (read-only)", () => {
     expect(hold.text).toMatch(/izin dari pemilik/);
     expect((await ask.ask("Siapa yang sering telat?", { role: "tenant", subject: "K05" })).text).toMatch(/tidak bisa dibagikan/);
     expect((await ask.ask("Siapa yang sering telat?", { role: "owner" })).text).toContain("K05");
+    // A tenant whose id is not known gets nobody's record, not the latest one of somebody else.
+    for (const q of ["Kenapa saya didenda?", "Kenapa kamar 3 boleh telat?"]) {
+      const a = await ask.ask(q, { role: "tenant" });
+      expect(a.proofs, q).toEqual([]);
+      expect(a.text, q).toMatch(/Belum ada keputusan yang cocok/);
+    }
     expect(ws.decisions({ agent: "ask" }).every((d) => d.action === "explain")).toBe(true);
   });
 });
