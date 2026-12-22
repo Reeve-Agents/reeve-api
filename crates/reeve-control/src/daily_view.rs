@@ -29,7 +29,7 @@ use serde::{Deserialize, Serialize};
 use std::cmp::Reverse;
 
 /// Words an owner should never read in this view, in either language.
-const INTERNAL: [&str; 7] = [
+pub(crate) const INTERNAL: [&str; 7] = [
     "audit", "builder", "hash", "ledger", "receipt", "sandbox", "agent",
 ];
 
