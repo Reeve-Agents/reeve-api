@@ -16,7 +16,7 @@ Hans asked for this on 2026-12-23. The habits are adapted, in our own words, fro
 |---|---|
 | Failing test first | For a defect, write the test, see it fail for the right reason, then fix. If a test is not practical, say why and what you ran instead |
 | Fix the cause | Find the first wrong step, not the place where it showed. Then look for the same fault in other modules and list what you found |
-| Safe to repeat | For every step that changes state, test it twice, and test it with a restart in between. What is in memory is gone; only the ledger and the outbox remember |
+| Safe to repeat | For every step that changes state, test it twice, and test it with a restart in between. What is in memory is gone; only the ledger and the outbox remember. `check_restarts` (`crates/reeve-control/tests/common/restart.rs`) runs your steps with a restart at every point and compares what people see; add your module to `restart_modules.txt` |
 | Test what people can observe | A test must fail when the behaviour breaks and keep passing when only the inside changes. Pair "this never happens" with a case where it does happen |
 | Smallest change | No extra options, layers or checks "for later". The checks that keep Reeve safe (consent, approval, scope, undo, receipts) are never the thing to cut |
 

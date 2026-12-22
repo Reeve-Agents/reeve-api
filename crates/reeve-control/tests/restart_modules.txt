@@ -1,0 +1,25 @@
+# Which modules of reeve-control have a restart test. Checked by tests/restart.rs.
+#
+# One line per module, one of:
+#   module: covered <test file> <test name>     a test does the module's steps with a restart
+#   module: accepted, because <reason>          losing its memory in a restart is fine
+# A listed module with neither fails the check. "Covered" speaks for the steps in that test only.
+# New restart tests use check_restarts (tests/common/restart.rs). A module that keeps something in
+# memory and is not here yet has not been looked at.
+
+chat_adapter: covered whatsapp_cloud.rs a_talk_with_a_customer_goes_the_same_with_a_restart_at_any_point
+contact_stop: covered whatsapp_cloud.rs a_talk_with_a_customer_goes_the_same_with_a_restart_at_any_point
+outbox_gate: covered outbox_gate.rs the_gate_goes_the_same_with_a_restart_at_any_point
+
+# Older tests, each written for one fault.
+approval_hold: covered approval_hold.rs an_approved_version_runs_and_stays_approved_after_a_restart
+booking_change: covered booking_change.rs after_a_restart_the_cancel_and_the_deposit_answer_still_hold
+booking_take: covered booking_take.rs a_restart_does_not_send_twice_and_says_when_a_message_may_be_lost
+common_answer: covered common_answer.rs one_question_delivered_twice_gets_one_reply_also_after_a_restart
+global_pause: covered global_pause.rs the_pause_is_still_there_after_a_restart_of_the_program
+order_confirm: covered order_confirm.rs t_dp_952_a_split_order_is_not_confirmed_again_after_a_restart
+send_record: covered send_record.rs after_a_restart_only_the_refused_message_is_tried_again
+stock_rules: covered stock_rules.rs a_repeated_event_is_not_counted_again_after_a_restart
+stock_watch: covered stock_watch.rs a_replayed_sale_counts_once_also_after_a_restart
+unknown_answer: covered unknown_answer.rs a_restart_keeps_an_open_question_open_and_still_holding
+workflow_scope: covered workflow_scope.rs br_031_the_count_survives_a_restart
