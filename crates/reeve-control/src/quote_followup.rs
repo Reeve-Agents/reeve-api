@@ -5,10 +5,26 @@
 //! due batch, stages approved nudges through the validated outbox for [`dispatch_due_in_scope`]
 //! (`BR-031`), and records won/lost outcomes with plain reasons.
 //!
+//! **After a restart.** The book itself lives in memory, but what the owner was asked, said no to,
+//! was sent and opted out of is written to the ledger as marks, the same kind that keep a held
+//! message from going out by itself (`outbox::record_asked`, `record_decline`). Each mark is named
+//! by one key made from the quote, the number of the nudge and the day (see `mark_key`), so it can
+//! be found again from the quote alone. Before every plan and every staging the book reads those
+//! marks back ([`QuoteFollowUpBook::restore_from_ledger`]): a declined follow-up is not asked again
+//! before its wait is over, a nudge that was sent counts toward the limit and the wait, a customer
+//! who opted out is not nudged, and a quote that was won or lost stays closed. An old question does
+//! not survive a restart: it is asked again as a new one and nothing is sent without that answer.
+//! When the ledger cannot be read, nothing is planned and nothing is staged ([`QuoteError::Unreadable`]).
+//! Times read back are at day size, rounded up to the end of the day, so a wait is never shorter
+//! than promised.
+//!
 //! Library only: no network, no clock of its own, no model calls, synthetic data only.
 
 use crate::limits::ActionClass;
-use crate::outbox::{Approval, KeyParts, Origin, Outbox, OutboxError, StageRequest};
+use crate::outbox::{
+    declined_keys, marked_keys, record_asked, record_decline, record_other_mark, Approval,
+    IdempotencyKey, KeyParts, Origin, Outbox, OutboxError, StageRequest,
+};
 use crate::p2_defs::Choice;
 use crate::role::Role;
 use reeve_api::requests::wib_timestamp;
@@ -122,6 +138,9 @@ pub enum QuoteError {
     Gate(GateError),
     Stage(OutboxError),
     Receipt(GuardError),
+    /// The marks in the ledger could not be read (or a mark could not be named). Nothing was
+    /// planned or staged.
+    Unreadable,
 }
 
 impl QuoteError {
@@ -182,6 +201,12 @@ impl QuoteError {
                 "Tidak ada tindak lanjut dikirim karena penawaran ini tidak memenuhi syarat.",
             )
             .to_string(),
+            QuoteError::Unreadable => pick(
+                lang,
+                "Reeve could not read its notes, so no follow-up was prepared or sent.",
+                "Reeve tidak bisa membaca catatannya, jadi tidak ada tindak lanjut yang disiapkan atau dikirim.",
+            )
+            .to_string(),
             QuoteError::Gate(_) | QuoteError::Stage(_) | QuoteError::Receipt(_) => pick(
                 lang,
                 "Reeve could not prepare the follow-up safely, so nothing was sent.",
@@ -206,11 +231,99 @@ impl fmt::Display for QuoteError {
             QuoteError::Gate(e) => write!(f, "{e}"),
             QuoteError::Stage(e) => write!(f, "{e}"),
             QuoteError::Receipt(e) => write!(f, "{e}"),
+            QuoteError::Unreadable => {
+                write!(f, "follow-up marks could not be read from the ledger")
+            }
         }
     }
 }
 
 impl std::error::Error for QuoteError {}
+
+const MARK_WORKFLOW: &str = "quote-followup";
+const SENT_ACTION: &str = "followup_sent";
+const OPT_OUT_ACTION: &str = "quote_opted_out";
+const DAY_SECS: u64 = 86_400;
+/// Western Indonesia Time is seven hours ahead of UTC; a mark is named by its WIB day.
+const WIB_OFFSET_SECS: u64 = 7 * 3_600;
+
+/// The WIB calendar day of a Unix time, as `YYYY-MM-DD`.
+fn wib_day(secs: u64) -> String {
+    wib_timestamp(secs as i64).chars().take(10).collect()
+}
+
+/// Start of the WIB day that holds `secs`.
+fn day_start(secs: u64) -> u64 {
+    ((secs + WIB_OFFSET_SECS) / DAY_SECS) * DAY_SECS - WIB_OFFSET_SECS
+}
+
+/// One time inside every WIB day from the day of `from` to the day of `to`.
+fn days_between(from: u64, to: u64) -> Vec<u64> {
+    let start = day_start(from);
+    let last = day_start(to.max(from));
+    let mut out = Vec::new();
+    let mut d = start;
+    while d <= last {
+        out.push(d + 3_600);
+        d += DAY_SECS;
+    }
+    out
+}
+
+/// The name of one mark: the quote, the number of the nudge (0 for the customer's opt-out) and the
+/// day. It can be built again after a restart from the quote alone.
+fn mark_key(q: &QuoteRecord, nudge: u32, at: u64) -> Result<IdempotencyKey, QuoteError> {
+    IdempotencyKey::derive(&KeyParts {
+        workflow_id: MARK_WORKFLOW.to_string(),
+        version_hash: sha256_hex(format!("{MARK_WORKFLOW}\n{}\n{nudge}", q.quote_id).as_bytes()),
+        tenant_alias: q.customer_alias.clone(),
+        action_class: ActionClass::OutboundMessage,
+        due_slot: wib_day(at),
+    })
+    .map_err(|_| QuoteError::Unreadable)
+}
+
+/// What the ledger says about the follow-ups, read in one pass.
+struct Marks {
+    declined: BTreeSet<String>,
+    sent: BTreeSet<String>,
+    opted_out: BTreeSet<String>,
+    /// Quote id to `true` when it was won, `false` when it was lost.
+    closed: BTreeMap<String, bool>,
+}
+
+fn load_marks<S: Store>(ledger: &Ledger<S>) -> Result<Marks, QuoteError> {
+    let unreadable = |_| QuoteError::Unreadable;
+    let declined = declined_keys(ledger).map_err(unreadable)?;
+    let sent = marked_keys(ledger, SENT_ACTION).map_err(unreadable)?;
+    let opted_out = marked_keys(ledger, OPT_OUT_ACTION).map_err(unreadable)?;
+    let entries = ledger
+        .store()
+        .entries()
+        .map_err(|_| QuoteError::Unreadable)?;
+    let mut closed = BTreeMap::new();
+    for e in &entries {
+        let f = e.fields();
+        let text_of = |k: &str| f.get(k).and_then(|v| v.as_str());
+        if text_of("kind") != Some("decision") || text_of("agent") != Some(AGENT) {
+            continue;
+        }
+        let won = match text_of("action") {
+            Some("quote_won") => true,
+            Some("quote_lost") => false,
+            _ => continue,
+        };
+        if let Some(id) = text_of("run_id").and_then(|r| r.strip_prefix("quote-")) {
+            closed.insert(id.to_string(), won);
+        }
+    }
+    Ok(Marks {
+        declined,
+        sent,
+        opted_out,
+        closed,
+    })
+}
 
 /// Owner-scoped quote follow-up book (`KEP-17`: starts empty).
 #[derive(Debug, Clone)]
@@ -308,13 +421,94 @@ impl QuoteFollowUpBook {
         Ok(())
     }
 
-    pub fn set_opted_out(&mut self, owner: &str, quote_id: &str) -> Result<(), QuoteError> {
+    /// The customer asked to be left alone (`BP-2.2.3.1`). The choice is written to the ledger
+    /// first, so it holds after a restart; if it cannot be written it is not applied.
+    pub fn set_opted_out<S: Store>(
+        &mut self,
+        owner: &str,
+        quote_id: &str,
+        now: Option<u64>,
+        ledger: &mut Ledger<S>,
+        scanner: &PiiScanner,
+    ) -> Result<(), QuoteError> {
         self.check_owner(owner)?;
+        let now = now.ok_or(QuoteError::ClockUnavailable)?;
         let q = self
             .quotes
-            .get_mut(quote_id)
-            .ok_or_else(|| QuoteError::NotFound(quote_id.to_string()))?;
-        q.opted_out = true;
+            .get(quote_id)
+            .ok_or_else(|| QuoteError::NotFound(quote_id.to_string()))?
+            .clone();
+        let key = mark_key(&q, 0, q.sent_at)?;
+        record_other_mark(ledger, scanner, Some(now), &key, OPT_OUT_ACTION)
+            .map_err(QuoteError::Stage)?;
+        if let Some(slot) = self.quotes.get_mut(quote_id) {
+            slot.opted_out = true;
+        }
+        Ok(())
+    }
+
+    /// Read back from the ledger what happened to these quotes before a restart: nudges that were
+    /// sent (they count toward the limit and the wait), follow-ups the owner said no to (they wait
+    /// before the next question), customers who opted out, and quotes that were won or lost. Memory
+    /// that is newer is kept. Planning and staging call this first; a ledger that cannot be read
+    /// stops them ([`QuoteError::Unreadable`]).
+    pub fn restore_from_ledger<S: Store>(
+        &mut self,
+        owner: &str,
+        now: Option<u64>,
+        ledger: &Ledger<S>,
+    ) -> Result<(), QuoteError> {
+        self.check_owner(owner)?;
+        let now = now.ok_or(QuoteError::ClockUnavailable)?;
+        let marks = load_marks(ledger)?;
+        let max = self.max_nudges;
+        for id in self.order.clone() {
+            let Some(q) = self.quotes.get(&id).cloned() else {
+                continue;
+            };
+            let days = days_between(q.sent_at, now);
+            let mut nudges = 0u32;
+            let mut last: Option<u64> = None;
+            for n in 1..=max {
+                for &d in &days {
+                    let key = mark_key(&q, n, d)?;
+                    let end = day_start(d) + DAY_SECS;
+                    if marks.sent.contains(key.as_str()) {
+                        nudges = nudges.max(n);
+                        last = last.max(Some(end));
+                    }
+                    if marks.declined.contains(key.as_str()) {
+                        last = last.max(Some(end));
+                    }
+                }
+            }
+            let opted_out = marks
+                .opted_out
+                .contains(mark_key(&q, 0, q.sent_at)?.as_str());
+            if let Some(slot) = self.quotes.get_mut(&id) {
+                slot.nudges_sent = slot.nudges_sent.max(nudges);
+                if slot.last_nudged_at.is_none() {
+                    slot.last_nudged_at = last;
+                }
+                slot.opted_out |= opted_out;
+                if matches!(slot.state, QuoteState::Waiting) {
+                    if let Some(won) = marks.closed.get(&id) {
+                        let reason = "recorded before a restart".to_string();
+                        slot.state = if *won {
+                            QuoteState::Won {
+                                reason,
+                                closed_at: 0,
+                            }
+                        } else {
+                            QuoteState::Lost {
+                                reason,
+                                closed_at: 0,
+                            }
+                        };
+                    }
+                }
+            }
+        }
         Ok(())
     }
 
@@ -363,13 +557,16 @@ impl QuoteFollowUpBook {
     }
 
     /// Select due quotes from quote age and ask `"Follow up on these quotes?"` once (`BP-2.2.3.1`).
-    pub fn plan_follow_ups(
+    pub fn plan_follow_ups<S: Store>(
         &mut self,
         owner: &str,
         now: Option<u64>,
+        ledger: &mut Ledger<S>,
+        scanner: &PiiScanner,
     ) -> Result<FollowUpPlan, QuoteError> {
         self.check_owner(owner)?;
         let now = now.ok_or(QuoteError::ClockUnavailable)?;
+        self.restore_from_ledger(owner, Some(now), ledger)?;
 
         let mut due_ids = Vec::new();
         let mut due_aliases = Vec::new();
@@ -395,6 +592,13 @@ impl QuoteFollowUpBook {
             });
         }
 
+        // The question is written down first. A restart forgets the open question, and this is what
+        // shows it was asked; nothing is sent by it.
+        for id in &due_ids {
+            let q = self.quotes.get(id).cloned().ok_or(QuoteError::Unreadable)?;
+            let key = mark_key(&q, q.nudges_sent + 1, now)?;
+            record_asked(ledger, scanner, Some(now), &key).map_err(QuoteError::Stage)?;
+        }
         let batch_id = format!("fq-{:04}", self.next_batch);
         self.next_batch += 1;
         for id in &due_ids {
@@ -484,6 +688,9 @@ impl QuoteFollowUpBook {
         if batch.answered {
             return Err(QuoteError::AlreadyAnswered(batch_id.to_string()));
         }
+        // Read the marks again right before staging: a customer may have opted out, or a quote may
+        // have been won, since the question was asked. A ledger that cannot be read stages nothing.
+        self.restore_from_ledger(owner, Some(now), ledger)?;
 
         let mut staged = Vec::new();
         for quote_id in &batch.quote_ids {
@@ -525,6 +732,10 @@ impl QuoteFollowUpBook {
                         origin: Origin::OwnerApproved(Approval::new()),
                     },
                 )
+                .map_err(QuoteError::Stage)?;
+            // Written down before the count moves, so a restart still knows this nudge was sent.
+            let key = mark_key(&q, q.nudges_sent + 1, now)?;
+            record_other_mark(ledger, scanner, Some(now), &key, SENT_ACTION)
                 .map_err(QuoteError::Stage)?;
 
             if let Some(slot) = self.quotes.get_mut(quote_id) {
@@ -600,6 +811,13 @@ impl QuoteFollowUpBook {
             }),
         )
         .map_err(QuoteError::Receipt)?;
+        // The "no" is written per quote, so it holds after a restart.
+        for id in &batch.quote_ids {
+            if let Some(q) = self.quotes.get(id).cloned() {
+                let key = mark_key(&q, q.nudges_sent + 1, now)?;
+                record_decline(ledger, scanner, Some(now), &key).map_err(QuoteError::Stage)?;
+            }
+        }
         for id in &batch.quote_ids {
             if let Some(q) = self.quotes.get_mut(id) {
                 q.last_nudged_at = Some(now);
