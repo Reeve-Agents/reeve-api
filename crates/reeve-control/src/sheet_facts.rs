@@ -67,7 +67,7 @@ pub struct LeftOut {
     pub reason: LeftOutReason,
 }
 
-fn rows_text(left_out: &[LeftOut]) -> String {
+fn rows_text(left_out: &[LeftOut], en: bool) -> String {
     const SHOWN: usize = 10;
     let mut parts: Vec<String> = left_out
         .iter()
@@ -75,26 +75,46 @@ fn rows_text(left_out: &[LeftOut]) -> String {
         .map(|l| l.row.to_string())
         .collect();
     if left_out.len() > SHOWN {
-        parts.push(format!("and {} more", left_out.len() - SHOWN));
+        let rest = left_out.len() - SHOWN;
+        parts.push(if en {
+            format!("and {rest} more")
+        } else {
+            format!("dan {rest} lagi")
+        });
     }
     parts.join(", ")
 }
 
-fn owner_text(found: usize, left_out: &[LeftOut], en: bool, noun: (&str, &str)) -> String {
+fn owner_text(
+    found: usize,
+    left_out: &[LeftOut],
+    unread: usize,
+    en: bool,
+    noun: (&str, &str),
+) -> String {
+    let text = found_text(found, left_out, en, noun);
+    match (unread, en) {
+        (0, _) => text,
+        (n, true) => format!("{text} {n} rows are not read yet."),
+        (n, false) => format!("{text} {n} baris belum dibaca."),
+    }
+}
+
+fn found_text(found: usize, left_out: &[LeftOut], en: bool, noun: (&str, &str)) -> String {
     match (en, left_out.is_empty()) {
         (true, true) => format!("I found {found} {} in your sheet. Use them?", noun.0),
         (true, false) => format!(
             "I found {found} {} in your sheet. I left out {} rows ({}) because they were unclear or looked like an order. Use the {found}?",
             noun.0,
             left_out.len(),
-            rows_text(left_out)
+            rows_text(left_out, true)
         ),
         (false, true) => format!("Saya menemukan {found} {} di lembar Anda. Pakai?", noun.1),
         (false, false) => format!(
             "Saya menemukan {found} {} di lembar Anda. {} baris saya lewati ({}) karena kurang jelas atau terdengar seperti perintah. Pakai yang {found}?",
             noun.1,
             left_out.len(),
-            rows_text(left_out)
+            rows_text(left_out, false)
         ),
     }
 }
@@ -126,6 +146,11 @@ fn split_list(t: &str) -> Vec<&str> {
         .collect()
 }
 
+fn unread(page: &SheetPage) -> usize {
+    page.next_start
+        .map_or(0, |next| (page.total_rows + 1).saturating_sub(next))
+}
+
 /// The skipped rows of a page (text in a number column) as left-out rows.
 fn skipped(page: &SheetPage) -> Vec<LeftOut> {
     page.skipped
@@ -142,6 +167,8 @@ fn skipped(page: &SheetPage) -> Vec<LeftOut> {
 pub struct PriceImport {
     items: Vec<PriceItem>,
     pub left_out: Vec<LeftOut>,
+    /// Rows after this page. They are not in this list until they are read.
+    pub unread: usize,
 }
 
 impl PriceImport {
@@ -155,11 +182,23 @@ impl PriceImport {
     }
 
     pub fn owner_text_en(&self) -> String {
-        owner_text(self.found(), &self.left_out, true, ("prices", "harga"))
+        owner_text(
+            self.found(),
+            &self.left_out,
+            self.unread,
+            true,
+            ("prices", "harga"),
+        )
     }
 
     pub fn owner_text_id(&self) -> String {
-        owner_text(self.found(), &self.left_out, false, ("prices", "harga"))
+        owner_text(
+            self.found(),
+            &self.left_out,
+            self.unread,
+            false,
+            ("prices", "harga"),
+        )
     }
 }
 
@@ -222,7 +261,11 @@ pub fn import_prices(page: &SheetPage) -> PriceImport {
         }
     }
     left_out.sort_by_key(|l| l.row);
-    PriceImport { items, left_out }
+    PriceImport {
+        items,
+        left_out,
+        unread: unread(page),
+    }
 }
 
 /// Facts read from a sheet, waiting for the owner's yes.
@@ -230,6 +273,8 @@ pub fn import_prices(page: &SheetPage) -> PriceImport {
 pub struct FactImport {
     facts: Vec<Fact>,
     pub left_out: Vec<LeftOut>,
+    /// Rows after this page. They are not in this list until they are read.
+    pub unread: usize,
 }
 
 impl FactImport {
@@ -243,11 +288,23 @@ impl FactImport {
     }
 
     pub fn owner_text_en(&self) -> String {
-        owner_text(self.found(), &self.left_out, true, ("facts", "fakta"))
+        owner_text(
+            self.found(),
+            &self.left_out,
+            self.unread,
+            true,
+            ("facts", "fakta"),
+        )
     }
 
     pub fn owner_text_id(&self) -> String {
-        owner_text(self.found(), &self.left_out, false, ("facts", "fakta"))
+        owner_text(
+            self.found(),
+            &self.left_out,
+            self.unread,
+            false,
+            ("facts", "fakta"),
+        )
     }
 }
 
@@ -305,5 +362,9 @@ pub fn import_facts(page: &SheetPage) -> FactImport {
         }
     }
     left_out.sort_by_key(|l| l.row);
-    FactImport { facts, left_out }
+    FactImport {
+        facts,
+        left_out,
+        unread: unread(page),
+    }
 }

@@ -601,7 +601,7 @@ impl SharedList {
         role: Role,
         table_name: &str,
         row_id: &str,
-        columns: BTreeMap<String, TableValue>,
+        mut columns: BTreeMap<String, TableValue>,
         update_existing: bool,
         now: Option<u64>,
         ledger: &mut Ledger<S>,
@@ -617,6 +617,16 @@ impl SharedList {
             return Err(TableError::WrongRole.into());
         }
         let existing = rows.iter().find(|r| r.row_id == row_id);
+        // An order that comes in again says nothing about what was done with its line since.
+        let done_since = existing.is_some_and(|row| {
+            !matches!(
+                row.cells.get("status").map(|c| &c.value),
+                Some(TableValue::Text(s)) if is_order_status(s)
+            )
+        });
+        if done_since && columns.contains_key("kind") {
+            columns.remove("status");
+        }
         let change = match existing {
             None => Change::Added,
             Some(_) if !update_existing => return Ok(Change::Unchanged),
@@ -648,6 +658,13 @@ impl SharedList {
             TableWriteOutcome::HeldForApproval { .. } => Err(ListError::BadEntry("held write")),
         }
     }
+}
+
+/// The two states an order itself can be in. Every other one was set by a person on the line.
+fn is_order_status(code: &str) -> bool {
+    [ListStatus::Captured, ListStatus::NeedsDetail]
+        .iter()
+        .any(|s| s.code() == code)
 }
 
 fn entry_of(row: &SharedRow) -> Option<ListEntry> {
