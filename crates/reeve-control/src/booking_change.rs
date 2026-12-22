@@ -8,8 +8,9 @@
 //!
 //! A reminder still waiting for the old date is taken back, and so is a confirmation from
 //! [`crate::booking_take`] that has not left. Every change is written as a
-//! code-only receipt, so a cancel, a move and a deposit answer hold after a restart. The book
-//! itself is in memory. The mock calendar is not changed here.
+//! receipt of codes, hashes and times, so a cancel, a move and a deposit answer hold after a
+//! restart. The book itself is in memory: load a booking again before changing it. The mock
+//! calendar is not changed here.
 
 use crate::booking_reminder::{withdraw, Booking, REMINDER_WORKFLOW};
 use crate::booking_slot::{

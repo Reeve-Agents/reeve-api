@@ -291,7 +291,12 @@ fn a_move_frees_the_old_time_once_and_holds_after_a_restart() {
 
     w.restart();
     assert_eq!(w.book("b1", SOON), BookingResult::Held(Hold::Moved));
-    assert_eq!(w.book("b1", SOON + DAY), BookingResult::Booked);
+    // Another customer: the new time is still held, the one left behind is not.
+    assert!(matches!(
+        w.book("b4", SOON + DAY),
+        BookingResult::Unavailable(_)
+    ));
+    assert_eq!(w.book("b1", SOON + DAY), BookingResult::AlreadyBooked);
 }
 
 #[test]
@@ -366,4 +371,21 @@ fn a_waiting_reminder_is_taken_back_unless_the_day_still_has_a_booking() {
     late.now = SOON - DAY + HOUR;
     assert!(late.cancel("b1", None).reminder_may_go);
     assert!(late.cancel("b1", None).reminder_may_go);
+}
+
+#[test]
+fn after_a_restart_only_the_times_freed_before_it_are_free() {
+    let mut w = World::new(Some(24));
+    w.book("b1", SOON);
+    w.book("b2", SOON + 2 * HOUR);
+    w.cancel("b1", None);
+    w.restart();
+    assert_eq!(w.book("b3", SOON), BookingResult::Booked);
+    assert!(matches!(
+        w.book("b4", SOON + 2 * HOUR),
+        BookingResult::Unavailable(_)
+    ));
+    // A move onto a time booked before the restart is refused.
+    let moved = w.changes().move_to("b3", slot(SOON + 2 * HOUR), &[]);
+    assert_eq!(moved, Ok(Moved::Unavailable(vec![])));
 }
