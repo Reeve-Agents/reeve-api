@@ -3,11 +3,11 @@
 use crate::approval_hold::{ApprovalHolds, HoldError, HoldState, SYSTEM_CREDENTIAL};
 use reeve_api::requests::wib_timestamp;
 use reeve_receipts::{
-    append_checked, sha256_hex, verify, Body, Ledger, LifecycleBody, LifecycleEvent, PiiScanner,
-    Store,
+    append_checked, sha256_hex, verify, Body, Entry, Ledger, LifecycleBody, LifecycleEvent,
+    PiiScanner, Store,
 };
 use reeve_verify::ledger_bridge::{decision_body, decision_of, DecisionRecord, OwnerDecision};
-use reeve_verify::BoundAudit;
+use reeve_verify::{BoundAudit, Gate, MockChat};
 use std::sync::Mutex;
 
 #[derive(Debug)]
@@ -71,38 +71,7 @@ impl<S: Store> Settlements<S> {
                 return Err(SettlementError::Ledger);
             }
         }
-        let open = holds
-            .holds()
-            .iter()
-            .filter(|h| h.state == HoldState::Open)
-            .cloned()
-            .collect::<Vec<_>>();
-        for h in open {
-            let expected = key(&h.rulebook_id, &h.version_hash);
-            let mut found = entries.iter().filter(|e| {
-                e.fields().get("settlement_key").and_then(|v| v.as_str()) == Some(&expected)
-            });
-            if let Some(e) = found.next() {
-                if found.next().is_some()
-                    || e.fields().get("rulebook_id").and_then(|v| v.as_str())
-                        != Some(&h.rulebook_id)
-                {
-                    return Err(SettlementError::Ledger);
-                }
-                let (version, decision) = decision_of(e).ok_or(SettlementError::Ledger)?;
-                if version != h.version_hash {
-                    return Err(SettlementError::Ledger);
-                }
-                if decision == OwnerDecision::Declined
-                    && e.fields().get("credential_id").and_then(|v| v.as_str())
-                        == Some(SYSTEM_CREDENTIAL)
-                {
-                    holds.apply_expiry(version)?;
-                } else {
-                    holds.apply_settlement(version, decision)?;
-                }
-            }
-        }
+        recover(&mut holds, &entries)?;
         Ok(Self {
             inner: Mutex::new((holds, ledger)),
         })
@@ -127,6 +96,20 @@ impl<S: Store> Settlements<S> {
         let mut guard = self.inner.lock().map_err(|_| SettlementError::Lock)?;
         let (holds, ledger) = &mut *guard;
         expire_due(holds, ledger, scanner, now)
+    }
+
+    /// Send the one reminder of each hold in its last hour (T-CT-806), under the same lock as
+    /// owner answers. See [`ApprovalHolds::send_due_reminders`].
+    pub fn remind_due(
+        &self,
+        chat: &mut MockChat,
+        scanner: &PiiScanner,
+        gate: &Gate<'_>,
+        now: Option<u64>,
+    ) -> Result<Vec<String>, SettlementError> {
+        let mut guard = self.inner.lock().map_err(|_| SettlementError::Lock)?;
+        let (holds, ledger) = &mut *guard;
+        Ok(holds.send_due_reminders(chat, ledger, scanner, gate, now)?)
     }
 
     /// Owner answers once. An old or already settled version writes a refusal, never an approval.
@@ -216,6 +199,43 @@ impl<S: Store> Settlements<S> {
     }
 }
 
+/// Bring an open hold in line with its receipt, when the receipt was written but the list could not
+/// be saved. Without this, one such hold would stop every other answer until the next restart.
+fn recover(holds: &mut ApprovalHolds, entries: &[Entry]) -> Result<(), SettlementError> {
+    let open = holds
+        .holds()
+        .iter()
+        .filter(|h| h.state == HoldState::Open)
+        .cloned()
+        .collect::<Vec<_>>();
+    for h in open {
+        let expected = key(&h.rulebook_id, &h.version_hash);
+        let mut found = entries.iter().filter(|e| {
+            e.fields().get("settlement_key").and_then(|v| v.as_str()) == Some(&expected)
+        });
+        if let Some(e) = found.next() {
+            if found.next().is_some()
+                || e.fields().get("rulebook_id").and_then(|v| v.as_str()) != Some(&h.rulebook_id)
+            {
+                return Err(SettlementError::Ledger);
+            }
+            let (version, decision) = decision_of(e).ok_or(SettlementError::Ledger)?;
+            if version != h.version_hash {
+                return Err(SettlementError::Ledger);
+            }
+            if decision == OwnerDecision::Declined
+                && e.fields().get("credential_id").and_then(|v| v.as_str())
+                    == Some(SYSTEM_CREDENTIAL)
+            {
+                holds.apply_expiry(version)?;
+            } else {
+                holds.apply_settlement(version, decision)?;
+            }
+        }
+    }
+    Ok(())
+}
+
 fn expire_due<S: Store>(
     holds: &mut ApprovalHolds,
     ledger: &mut Ledger<S>,
@@ -227,6 +247,7 @@ fn expire_due<S: Store>(
         .entries()
         .map_err(|_| SettlementError::Ledger)?;
     verify(&entries).map_err(|_| SettlementError::Ledger)?;
+    recover(holds, &entries)?;
     let due: Vec<_> = holds
         .holds()
         .iter()
@@ -243,7 +264,7 @@ fn expire_due<S: Store>(
             })
             .collect();
         if !matches.is_empty() {
-            // A previously appended settlement must be recovered at open, never overwritten.
+            // A settlement that is already written down is recovered above, never overwritten.
             return Err(SettlementError::Ledger);
         }
         let stamp = wib_timestamp(now as i64);
