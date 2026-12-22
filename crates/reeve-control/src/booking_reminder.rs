@@ -18,7 +18,8 @@
 //! `dispatch_due_in_scope` with an approved scope (BR-031). They use two workflow ids, so each has
 //! its own scope and the owner approves each. Each message has one key per booking, so a second run
 //! on the same day sends nothing new. [`withdraw`] takes a staged message back when the booking is
-//! cancelled before the window closes. Receipts carry codes and hashes only, never text, names or
+//! cancelled before the window closes, and a booking made after that gets its own reminder. The
+//! owner's own undo stays final. Receipts carry codes and hashes only, never text, names or
 //! contacts.
 //!
 //! Mock data only, in memory. Library only: no network, no clock of its own (the caller passes
@@ -28,7 +29,8 @@ use crate::autonomy::class_code;
 use crate::global_pause::{credential_ok, PasskeyRecord};
 use crate::limits::{ActionClass, Level};
 use crate::outbox::{
-    IdempotencyKey, KeyParts, Origin, Outbox, OutboxError, Queued, StageRequest, UndoRefused,
+    IdempotencyKey, ItemStatus, KeyParts, Origin, Outbox, OutboxError, Queued, StageRequest,
+    UndoRefused,
 };
 use crate::role::Role;
 use reeve_api::requests::wib_timestamp;
@@ -55,6 +57,8 @@ pub const TEXT_RULEBOOK: &str = "booking_reminder_text";
 pub const NEW_TIME_DAYS: i64 = 3;
 /// Longest message the Validator accepts here, in characters.
 pub const MAX_TEXT: usize = 400;
+/// The mark on a message taken back for a change to its booking, not by the owner's choice.
+const PULLED: &str = "reminder_pulled";
 /// The place of the date in a template.
 pub const DATE_MARK: &str = "{date}";
 
@@ -470,20 +474,28 @@ pub fn stage<S: Store>(
             &planned.text,
         )
         .map_err(BookingError::Gate)?;
-    let queued = outbox
-        .stage(
-            ledger,
-            scanner,
-            Some(at),
-            &StageRequest {
-                run_id,
-                parts: planned.parts.clone(),
-                text: &planned.text,
-                supplied_key: None,
-                origin: Origin::Auto(Level::Do),
-            },
-        )
+    let request = StageRequest {
+        run_id,
+        parts: planned.parts.clone(),
+        text: &planned.text,
+        supplied_key: None,
+        origin: Origin::Auto(Level::Do),
+    };
+    let mut queued = outbox
+        .stage(ledger, scanner, Some(at), &request)
         .map_err(BookingError::Outbox)?;
+    // A key whose message was taken back for a cancel or move does not count: use the next one.
+    let mut round = 0u32;
+    while let Queued::Duplicate(key) = &queued {
+        if !pulled(ledger, key).map_err(BookingError::Outbox)? {
+            break;
+        }
+        round += 1;
+        let again = format!("{}.again-{round}", planned.parts.due_slot);
+        queued = outbox
+            .stage_for_order(ledger, scanner, Some(at), &request, &again)
+            .map_err(BookingError::Outbox)?;
+    }
     if matches!(queued, Queued::New(_)) {
         note(
             ledger,
@@ -558,9 +570,45 @@ pub fn withdraw<S: Store>(
     now: Option<u64>,
     key: &IdempotencyKey,
 ) -> Result<(), UndoRefused> {
+    // Written before the undo and counted only together with it, so a failure leaves no gap.
+    let waiting = now.filter(|at| {
+        outbox
+            .get(key)
+            .is_some_and(|i| i.status == ItemStatus::Staged && i.due_at > *at)
+    });
+    if let Some(at) = waiting {
+        let body = Body::Decision(DecisionBody {
+            at: wib_timestamp(at as i64),
+            workspace: WORKSPACE.to_string(),
+            run_id: key.as_str().to_string(),
+            agent: AGENT.to_string(),
+            conversation_id: key.as_str().to_string(),
+            trace_hash: sha256_hex(format!("{PULLED}\n{}", key.as_str()).as_bytes()),
+            action: Some(PULLED.to_string()),
+            action_class: None,
+            subject: None,
+        });
+        append_checked(ledger, scanner, &body).map_err(UndoRefused::Receipt)?;
+    }
     outbox
         .undo(ledger, scanner, now, key, Level::Do)
         .map(|_| ())
+}
+
+/// True when the message under `key` was taken back for a change to its booking.
+fn pulled<S: Store>(ledger: &Ledger<S>, key: &IdempotencyKey) -> Result<bool, OutboxError> {
+    let entries = ledger
+        .store()
+        .entries()
+        .map_err(|_| OutboxError::LedgerUntrusted)?;
+    let (mut marked, mut undone) = (false, false);
+    for entry in &entries {
+        let f = entry.fields();
+        let is = |k: &str, want: &str| f.get(k).and_then(|v| v.as_str()) == Some(want);
+        marked |= is("agent", AGENT) && is("action", PULLED) && is("conversation_id", key.as_str());
+        undone |= is("event", "outbox_undone") && is("operation_id", key.as_str());
+    }
+    Ok(marked && undone)
 }
 
 fn skipped<S: Store>(

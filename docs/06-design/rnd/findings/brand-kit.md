@@ -2,7 +2,7 @@
 
 Checked `2026-12-21` against [F-AS-05](../../features/AS.md#f-as-05-brand-kit-logo-colours-tone), [SEQ-AS-05](../../sequence/AS.md#seq-as-05-brand-kit), [BP-12.3.1.2](../../processes/L1-12-check-and-approve.md#bp-123-validate-every-message), [INC-1a-backlog.md](../../delivery/INC-1a-backlog.md), `BR-004`, `BR-012`, and `packages/crew/src/validator.ts:24-96`.
 
-**Takeaway:** Ten wording fields belong in the owner's versioned brand kit (`F-AS-05`, deferred past `INC-1` to `INC-6` per [increments.md](../../delivery/increments.md)). **Hard safety boundary (`BR-004`, `BR-012`):** brand-kit fields shape *how* a message sounds (greeting, formality, sign-off, language, emoji, banned owner words), **never** business facts (rupiah amounts, due dates, invoice/order IDs, recipients) and **never** override the deterministic Message Validator (AI disclosure label, no unverified superlatives/health/halal claims, no raw PII leaks, allowed domains only).
+**Takeaway:** Ten wording fields belong in the owner's versioned brand kit (`F-AS-05`, deferred past `INC-1` to `INC-6` per [increments.md](../../delivery/increments.md)). **Hard safety boundary (`BR-004`, `BR-012`):** brand-kit fields shape *how* a message sounds (greeting, formality, sign-off, language, emoji, banned owner words), **never** business facts (rupiah amounts, due dates, invoice/order IDs, recipients) and **never** override the deterministic Message Validator (AI disclosure label, no unverified superlatives/health/halal claims, no raw PII leaks, allowed domains only). Checked again `2026-12-23`: `F-AS-05` itself names only the logo, colours, a short tone description and words never to use, so of the fields below only `tone` and `forbidden_words` are in it; the others are **proposals** for the owner to decide. The code line references were reopened and match.
 
 ## Brand-kit wording fields and where each attaches to a recipe
 
@@ -31,5 +31,5 @@ flowchart LR
   VAL -->|"fail twice"| HOLD["Hold for owner<br/>(BP-12.3.2.2)"]
 ```
 
-- **Version pinning:** A recipe reads the **approved brand-kit version ID** at run time (`SEQ-AS-05`), and each ledger receipt records which brand-kit version shaped the draft. Updating a brand kit does not silently mutate already-approved held drafts (`F-AS-05`).
+- **Version pinning (proposed):** a recipe would read the approved brand-kit version when it runs, and each receipt would record which version shaped the draft. `SEQ-AS-05` today only has the orchestrator read the current kit and record approvals and restores; `F-AS-05` says assets already approved stay as they were.
 - **Open design detail:** `[AWAITING DATA: whether changing business_name or language_choice in the brand kit forces a fresh passkey re-approval of active recipes, or applies after one owner preview per SEQ-AS-05]`

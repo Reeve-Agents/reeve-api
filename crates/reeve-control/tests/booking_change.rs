@@ -341,6 +341,11 @@ fn a_waiting_reminder_is_taken_back_unless_the_day_still_has_a_booking() {
     w.now = SOON - DAY;
     assert!(!w.cancel("b1", None).reminder_may_go);
     assert_eq!(w.outbox.items()[0].status, ItemStatus::Undone);
+    // A new booking that day gets its own reminder.
+    w.book("b3", SOON);
+    w.remind("b3");
+    assert_eq!(w.outbox.items().len(), 2);
+    assert_eq!(w.outbox.items()[1].status, ItemStatus::Staged);
 
     let mut two = World::new(Some(1));
     two.book("b1", SOON);

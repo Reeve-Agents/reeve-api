@@ -44,6 +44,7 @@ pub mod intake;
 pub mod keep_simple;
 pub mod lead_capture;
 pub mod limits;
+pub mod list_view;
 pub mod memory_facts;
 pub mod memory_view;
 pub mod order_confirm;

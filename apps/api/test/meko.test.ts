@@ -1,14 +1,14 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { loadReview, rentTick, type ReviewItem, saveReview } from "@reeve/crew";
+import { type AskLlm, loadReview, rentTick, type ReviewItem, saveReview } from "@reeve/crew";
 import { FakeMeko, MekoWorkspace, verifyDecision } from "@reeve/meko";
 import { Ledger } from "@reeve/receipts";
 import { describe, expect, it } from "vitest";
 import { createMekoApp, createMekoOwnerApp, mekoOpener } from "../src/meko";
 import { Store } from "../src/store";
 
-async function setup(allowAsk = false) {
+async function setup(allowAsk = false, askLlm?: AskLlm) {
   const meko = new FakeMeko();
   const ledger = new Ledger(join(mkdtempSync(join(tmpdir(), "meko-api-")), "ledger.jsonl"));
   const ws = await MekoWorkspace.open(meko, { workspace: "kos-melati", ledger });
@@ -20,7 +20,7 @@ async function setup(allowAsk = false) {
     { id: "K05", room: "5", due: "2026-12-01", paid: false, tenure_months: 4 },
   ];
   const out = await rentTick(run, bills, "2026-12-08", { execute: async () => ({ ok: true, via: "log" }) });
-  const app = createMekoApp({ workspace: "kos-melati", ledger, connect: async () => meko, endpoint: { url: "fake", cloud: false }, allowAsk });
+  const app = createMekoApp({ workspace: "kos-melati", ledger, connect: async () => meko, endpoint: { url: "fake", cloud: false }, allowAsk, askLlm });
   const get = (p: string) => app.request(`/api/meko/public${p}`);
   return { meko, out, app, get };
 }
@@ -62,8 +62,29 @@ describe("public Meko view", () => {
     const closed = await setup(false);
     expect((await closed.app.request("/api/meko/public/ask", { method: "POST", body: JSON.stringify({ question: "kenapa saya didenda?" }) })).status).toBe(403);
     const open = await setup(true);
-    const res = await open.app.request("/api/meko/public/ask", { method: "POST", body: JSON.stringify({ question: "Kenapa saya didenda?", role: "tenant", subject: "K05" }) });
-    expect(((await res.json()) as { text: string }).text).toContain("Rp75.000");
+    expect((await open.app.request("/api/meko/public/ask", { method: "POST", body: JSON.stringify({ question: "Kenapa saya didenda?" }) })).status).toBe(200);
+  });
+
+  it("treats everyone on the public ask page as a visitor, whatever the request says it is", async () => {
+    let calls = 0;
+    const llm: AskLlm = async () => {
+      calls++;
+      return { text: "Kamar 5 didenda [R1].", usage: { name: "fake", model: "fake", input_tokens: 1, output_tokens: 1 } };
+    };
+    const { app } = await setup(true, llm);
+    const questions = ["Siapa yang sering telat?", "Kenapa saya didenda?", "Kenapa kamar 5 kena denda?", "Kenapa kamar 3 boleh telat?", "Apa saja yang terjadi di kamar 5?"];
+    const claims = [{}, { role: "owner" }, { role: "staff" }, { role: "tenant" }, { role: "tenant", subject: "K05" }, { role: "owner", subject: "K03" }];
+    for (const question of questions)
+      for (const claim of claims) {
+        const res = await app.request("/api/meko/public/ask", { method: "POST", body: JSON.stringify({ question, ...claim }) });
+        const a = (await res.json()) as { text: string; proofs: unknown[] };
+        const at = `${question} ${JSON.stringify(claim)}`;
+        expect(a.proofs, at).toEqual([]);
+        expect(a.text, at).not.toMatch(/K0\d|Rp|kamar|\d/i);
+        expect(a.text, at).toMatch(/hubungi usahanya/);
+        expect(a.text, at).toMatch(/contact the business/);
+      }
+    expect(calls).toBe(0);
   });
 });
 

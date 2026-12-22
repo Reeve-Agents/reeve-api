@@ -8,6 +8,9 @@
 //! - **Only the owner's own records.** The asker must be the owner of all three record sets. A
 //!   question about another business is refused, and a record that is not in this business gets
 //!   the same "no evidence" answer as one that never existed, so nothing is revealed.
+//! - **Nothing on the public page.** Nobody signs in there, so [`AskScope::PublicPage`] gets no
+//!   record at all and one fixed answer that points to the business. What a scope may read is
+//!   decided in one place, `records_for`.
 //! - **Masked people.** Customers are shown by alias only (`K01`). The name, phone, email,
 //!   delivery address and notes are never part of an answer.
 //! - **No evidence, no guess.** A question the records cannot answer says "I do not have that"
@@ -64,7 +67,7 @@ pub const DAY_RAIL: &str = "ask_day";
 pub enum AskScope {
     /// The owner's own chat.
     OwnerChat,
-    /// The public page, which has no sign-in.
+    /// The public page, which has no sign-in. It is shown no owner record.
     PublicPage,
 }
 
@@ -187,6 +190,15 @@ pub struct Records<'a> {
     pub customers: &'a CustomerBook,
     pub orders: &'a OrderBook,
     pub stock: &'a StockSheet,
+}
+
+/// The records this scope may read, or `None` for none at all. The safe default for the public page
+/// is none. To show visitors only what the owner marked as public, return just those records here.
+fn records_for<'a>(scope: AskScope, all: &Records<'a>) -> Option<Records<'a>> {
+    match scope {
+        AskScope::OwnerChat => Some(*all),
+        AskScope::PublicPage => None,
+    }
 }
 
 /// The fixed question types. They cost Rp0.
@@ -416,6 +428,8 @@ pub enum Outcome {
     NoEvidence,
     /// The question asked for an action. Nothing changed.
     ReadOnly,
+    /// This page shows no records of the business. The text points to the business itself.
+    NotPublic,
 }
 
 impl Outcome {
@@ -424,6 +438,7 @@ impl Outcome {
             Outcome::Answered => "ask_answered",
             Outcome::NoEvidence => "ask_no_evidence",
             Outcome::ReadOnly => "ask_read_only",
+            Outcome::NotPublic => "ask_not_public",
         }
     }
 }
@@ -584,6 +599,14 @@ fn read_only_text(lang: Lang) -> String {
         lang,
         "Ask Reeve only reads. It cannot change anything. Nothing was changed. To do this, start it as a task you approve.",
         "Tanya Reeve hanya membaca. Tidak bisa mengubah apa pun. Tidak ada yang diubah. Untuk melakukannya, mulai sebagai tugas yang Anda setujui.",
+    )
+}
+
+fn not_public_text(lang: Lang) -> String {
+    pick(
+        lang,
+        "This page cannot answer that. Please contact the business directly.",
+        "Pertanyaan ini tidak bisa dijawab di halaman ini. Silakan hubungi usahanya langsung.",
     )
 }
 
@@ -866,7 +889,9 @@ fn count_call<S: Store>(
 /// The cost of a model-worded answer: the daily limit first (it needs no write), then the monthly
 /// reserve (BR-023). The day is counted only after the room is reserved, so a call held by the monthly
 /// cap uses no slot. If the count cannot be saved, the room is released and no call is made.
-fn model_cost<S: Store>(
+///
+/// [`ask`] calls this for an answer it can word. On its own it reads no record of the owner.
+pub fn model_cost<S: Store>(
     ledger: &mut Ledger<S>,
     scanner: &PiiScanner,
     now: Option<u64>,
@@ -920,15 +945,18 @@ pub fn ask<S: Store>(
     let at = now.ok_or(AskError::ClockUnavailable)?;
     let lang = who.lang;
 
-    let (outcome, body, records) = match parse(text, data, owner) {
-        Parsed::Action => (Outcome::ReadOnly, read_only_text(lang), Vec::new()),
-        Parsed::Unknown => (Outcome::NoEvidence, person_offer(lang), Vec::new()),
-        Parsed::Fixed(q) => match build(&q, data, owner, lang) {
-            // A claim that names a record which is not there is never shown (T-DC-940).
-            Some(b) if b.records.iter().all(|r| exists(r, data, owner)) => {
-                (Outcome::Answered, b.text, b.records)
-            }
-            _ => (Outcome::NoEvidence, person_offer(lang), Vec::new()),
+    let (outcome, body, records) = match records_for(who.scope, data) {
+        None => (Outcome::NotPublic, not_public_text(lang), Vec::new()),
+        Some(data) => match parse(text, &data, owner) {
+            Parsed::Action => (Outcome::ReadOnly, read_only_text(lang), Vec::new()),
+            Parsed::Unknown => (Outcome::NoEvidence, person_offer(lang), Vec::new()),
+            Parsed::Fixed(q) => match build(&q, &data, owner, lang) {
+                // A claim that names a record which is not there is never shown (T-DC-940).
+                Some(b) if b.records.iter().all(|r| exists(r, &data, owner)) => {
+                    (Outcome::Answered, b.text, b.records)
+                }
+                _ => (Outcome::NoEvidence, person_offer(lang), Vec::new()),
+            },
         },
     };
     note(ledger, scanner, at, req.id, text, outcome, &records)?;
