@@ -8,14 +8,14 @@ Generated on 2026-12-23 by `npm run design:coverage`. This file is generated: do
 
 | Kind | Declared | With a task | Without a task | Coverage | Tasks naming them | Of those DONE |
 |---|---|---|---|---|---|---|
-| Features | 96 | 96 | 0 | 100.0% | 513 | 47 |
-| Sequences | 96 | 96 | 0 | 100.0% | 327 | 35 |
+| Features | 96 | 96 | 0 | 100.0% | 513 | 44 |
+| Sequences | 96 | 96 | 0 | 100.0% | 327 | 32 |
 | DFD processes | 10 | 10 | 0 | 100.0% | 24 | 0 |
 | Business processes, level 1 | 16 | 16 | 0 | 100.0% | 56 | 7 |
 | Business processes, level 2 | 79 | 34 | 45 | 43.0% | 31 | 4 |
-| Business processes, level 3 | 235 | 64 | 171 | 27.2% | 73 | 27 |
-| Business processes, level 4 | 564 | 157 | 407 | 27.8% | 131 | 35 |
-| **All** | 1096 | 473 | 623 | 43.2% | 591 | 59 |
+| Business processes, level 3 | 235 | 64 | 171 | 27.2% | 73 | 26 |
+| Business processes, level 4 | 564 | 157 | 407 | 27.8% | 131 | 32 |
+| **All** | 1096 | 473 | 623 | 43.2% | 591 | 56 |
 
 A task that names several kinds is counted once per kind, so the "Tasks naming them" column does not add up; the last row shows all tasks in the pack. A process counts when a task names it, or when every process directly below it is covered. A task on a level 1 or level 2 process does not cover the level 3 and 4 rows below it.
 
@@ -23,10 +23,10 @@ A task that names several kinds is counted once per kind, so the "Tasks naming t
 
 | Status | Tasks |
 |---|---|
-| TODO | 339 |
+| TODO | 342 |
 | IN PROGRESS | 2 |
 | AUDIT | 177 |
-| DONE | 59 |
+| DONE | 56 |
 | ON HOLD | 14 |
 | **All** | 591 |
 
@@ -58,10 +58,10 @@ Each cell is processes with a task / processes declared.
 | Increment | Name | Elements in scope | With a task | Without a task | Coverage | Tasks | DONE |
 |---|---|---|---|---|---|---|---|
 | INC-0 | Research spikes | 0 | 0 | 0 | n/a | 1 | 0 |
-| INC-1 | First trustworthy recipe | 124 | 124 | 0 | 100.0% | 190 | 7 |
+| INC-1 | First trustworthy recipe | 124 | 124 | 0 | 100.0% | 190 | 6 |
 | INC-2 | Safe daily view | 245 | 68 | 177 | 27.8% | 153 | 4 |
-| INC-3 | Safe connected reminders | 216 | 157 | 59 | 72.7% | 174 | 26 |
-| INC-4 | Customer requests and orders | 197 | 94 | 103 | 47.7% | 91 | 32 |
+| INC-3 | Safe connected reminders | 216 | 157 | 59 | 72.7% | 174 | 24 |
+| INC-4 | Customer requests and orders | 197 | 94 | 103 | 47.7% | 91 | 29 |
 | INC-5 | Money and people drafts | 173 | 12 | 161 | 6.9% | 21 | 0 |
 | INC-6 | Creative drafts and presence | 109 | 19 | 90 | 17.4% | 37 | 0 |
 | INC-7 | Installed apps and offline drafts | 41 | 19 | 22 | 46.3% | 13 | 1 |
@@ -82,13 +82,13 @@ All tasks for this increment: 1, of which DONE: 0.
 
 | Kind | In scope | With a task | Without a task | Coverage | Tasks naming them | Of those DONE |
 |---|---|---|---|---|---|---|
-| Features | 13 | 13 | 0 | 100.0% | 149 | 3 |
-| Sequences | 13 | 13 | 0 | 100.0% | 73 | 2 |
+| Features | 13 | 13 | 0 | 100.0% | 149 | 2 |
+| Sequences | 13 | 13 | 0 | 100.0% | 73 | 1 |
 | Business processes, level 2 | 7 | 7 | 0 | 100.0% | 4 | 1 |
 | Business processes, level 3 | 25 | 25 | 0 | 100.0% | 29 | 0 |
 | Business processes, level 4 | 66 | 66 | 0 | 100.0% | 76 | 3 |
 
-All tasks for this increment: 190, of which DONE: 7.
+All tasks for this increment: 190, of which DONE: 6.
 
 ### INC-2: Safe daily view
 
@@ -107,27 +107,27 @@ All tasks for this increment: 153, of which DONE: 4.
 
 | Kind | In scope | With a task | Without a task | Coverage | Tasks naming them | Of those DONE |
 |---|---|---|---|---|---|---|
-| Features | 21 | 21 | 0 | 100.0% | 149 | 26 |
-| Sequences | 21 | 21 | 0 | 100.0% | 73 | 16 |
+| Features | 21 | 21 | 0 | 100.0% | 149 | 24 |
+| Sequences | 21 | 21 | 0 | 100.0% | 73 | 14 |
 | Business processes, level 1 | 3 | 3 | 0 | 100.0% | 16 | 6 |
 | Business processes, level 2 | 15 | 12 | 3 | 80.0% | 8 | 1 |
 | Business processes, level 3 | 44 | 29 | 15 | 65.9% | 27 | 7 |
 | Business processes, level 4 | 112 | 71 | 41 | 63.4% | 45 | 6 |
 
-All tasks for this increment: 174, of which DONE: 26.
+All tasks for this increment: 174, of which DONE: 24.
 
 ### INC-4: Customer requests and orders
 
 | Kind | In scope | With a task | Without a task | Coverage | Tasks naming them | Of those DONE |
 |---|---|---|---|---|---|---|
-| Features | 10 | 10 | 0 | 100.0% | 78 | 31 |
-| Sequences | 10 | 10 | 0 | 100.0% | 53 | 22 |
+| Features | 10 | 10 | 0 | 100.0% | 78 | 29 |
+| Sequences | 10 | 10 | 0 | 100.0% | 53 | 20 |
 | Business processes, level 1 | 3 | 3 | 0 | 100.0% | 10 | 1 |
 | Business processes, level 2 | 15 | 7 | 8 | 46.7% | 3 | 2 |
-| Business processes, level 3 | 45 | 18 | 27 | 40.0% | 31 | 20 |
-| Business processes, level 4 | 114 | 46 | 68 | 40.4% | 45 | 29 |
+| Business processes, level 3 | 45 | 18 | 27 | 40.0% | 31 | 19 |
+| Business processes, level 4 | 114 | 46 | 68 | 40.4% | 45 | 26 |
 
-All tasks for this increment: 91, of which DONE: 32.
+All tasks for this increment: 91, of which DONE: 29.
 
 ### INC-5: Money and people drafts
 
@@ -197,8 +197,8 @@ All tasks for this increment: 9, of which DONE: 0.
 | Item | Count |
 |---|---|
 | Lines with an open data marker | 103 |
-| Lines with an open decision marker | 31 |
-| Lines with any open marker | 118 |
+| Lines with an open decision marker | 32 |
+| Lines with any open marker | 119 |
 | Research questions in the R&D register | 64 |
 | Research questions with a written finding | 41 |
 
@@ -208,8 +208,8 @@ Files with the most open markers:
 |---|---|
 | `connectors/README.md` | 15 |
 | `delivery/increments.md` | 11 |
+| `delivery/INC-4-backlog.md` | 9 |
 | `features/UX.md` | 9 |
-| `delivery/INC-4-backlog.md` | 8 |
 | `features/PL.md` | 7 |
 | `connectors/website-builder.md` | 6 |
 | `delivery/INC-3-backlog.md` | 5 |
