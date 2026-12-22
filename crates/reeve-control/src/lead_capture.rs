@@ -132,7 +132,12 @@ impl LeadWorkflow {
             Verdict::Dropped => return Ok(LeadIngestOutcome::DroppedAtGate),
         };
 
-        self.ingest_admitted(owner, channel, &accepted, &event.body, now, ledger, scanner)
+        let done =
+            self.ingest_admitted(owner, channel, &accepted, &event.body, now, ledger, scanner);
+        if matches!(&done, Err(e) if !matches!(e, LeadFlowError::MalformedPayload)) {
+            gate.forget(&accepted);
+        }
+        done
     }
 
     /// Capture a lead the gate already accepted. A caller that admitted the event itself (the

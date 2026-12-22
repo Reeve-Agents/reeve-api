@@ -180,3 +180,32 @@ fn consent_and_hours_start_empty() {
     ));
     assert!(r.calendar.is_empty());
 }
+
+#[test]
+fn a_day_that_does_not_exist_is_refused() {
+    let mut r = rig(true);
+    for date in [
+        "2027-02-30",
+        "2027-13-01",
+        "2027-00-10",
+        "2027-04-31",
+        "2027-01-00",
+    ] {
+        let slot = Slot {
+            date: date.into(),
+            start: 600,
+            end: 660,
+        };
+        assert_eq!(
+            boundary!(r).create("booking-1", slot, "Visit"),
+            Err(CalendarRefusal::BadTime),
+            "{date}"
+        );
+    }
+    let leap = Slot {
+        date: "2028-02-29".into(),
+        start: 600,
+        end: 660,
+    };
+    assert!(boundary!(r).create("booking-1", leap, "Visit").is_ok());
+}

@@ -493,6 +493,16 @@ pub struct MockSheet {
     pub rows: Vec<Vec<String>>,
 }
 
+/// The one column with this name. `None` when it is missing, or when two columns share the name:
+/// which one is meant is the owner's to say, never a guess.
+fn only_column(header: &[String], name: &str) -> Option<usize> {
+    let mut found = header.iter().enumerate().filter(|(_, h)| *h == name);
+    match (found.next(), found.next()) {
+        (Some((i, _)), None) => Some(i),
+        _ => None,
+    }
+}
+
 /// The mock provider: sheets and documents in memory, with call counters. It is the only thing
 /// the connector talks to, so a refused action leaves the counters at zero.
 #[derive(Default)]
@@ -538,6 +548,10 @@ impl MockWorkbook {
         if let Some(s) = self.sheets.get_mut(sheet) {
             if let Some(c) = s.header.iter().position(|h| h == column) {
                 if let Some(r) = s.rows.get_mut(row.wrapping_sub(1)) {
+                    // A row may end before this column.
+                    if r.len() <= c {
+                        r.resize(c + 1, String::new());
+                    }
                     r[c] = value.to_string();
                 }
             }
@@ -721,7 +735,7 @@ impl<'v, V: SecretVault> SheetConnector<'v, V> {
             .ok_or(SheetError::NoSuchSheet)?;
         let mut map = Vec::new();
         for (role, column, kind) in columns {
-            if !header.iter().any(|h| h == column) {
+            if only_column(&header, column).is_none() {
                 return Err(SheetError::NeedsMapping((*role).to_string()));
             }
             map.push(MappedColumn {
@@ -748,7 +762,7 @@ impl<'v, V: SecretVault> SheetConnector<'v, V> {
             .ok_or(SheetError::NoSuchSheet)?;
         let mut index = Vec::new();
         for m in &map {
-            match data.header.iter().position(|h| *h == m.column) {
+            match only_column(&data.header, &m.column) {
                 Some(i) => index.push(i),
                 None => return Err(SheetError::NeedsMapping(m.role.clone())),
             }
@@ -826,11 +840,7 @@ impl<'v, V: SecretVault> SheetConnector<'v, V> {
         let mut seen = BTreeSet::new();
         let mut changes = Vec::new();
         for e in edits {
-            let col = data
-                .header
-                .iter()
-                .position(|h| *h == e.column)
-                .ok_or(SheetError::UnknownColumn)?;
+            let col = only_column(&data.header, &e.column).ok_or(SheetError::UnknownColumn)?;
             let old = e
                 .row
                 .checked_sub(1)
@@ -1106,12 +1116,13 @@ impl<'v, V: SecretVault> SheetConnector<'v, V> {
             };
             // The sheet must still hold what the owner saw.
             for c in &write.changes {
-                let i = cols
-                    .iter()
-                    .position(|h| *h == c.column)
-                    .ok_or(SheetError::SheetChanged)?;
-                let now = current.rows.get(c.row - 1).and_then(|r| r.get(i));
-                if now.map(String::as_str) != Some(c.old.as_str()) {
+                let i = only_column(&cols, &c.column).ok_or(SheetError::SheetChanged)?;
+                // A row that ends before this column holds an empty cell there.
+                let now = current
+                    .rows
+                    .get(c.row - 1)
+                    .map(|r| r.get(i).map_or("", String::as_str));
+                if now != Some(c.old.as_str()) {
                     return Err(SheetError::SheetChanged);
                 }
             }
