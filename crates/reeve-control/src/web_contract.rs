@@ -19,6 +19,7 @@ use crate::daily_view::{DailyBlock, DailyView};
 use crate::decision_deadline::{deadline_view, DeadlineView};
 use crate::decision_inbox::{DecisionInboxView, InboxAction, InboxBlock};
 use crate::explain_first::{ExplainBlock, ExplainFirstView};
+use crate::memory_view::{MemoryBlock, MemoryView};
 use crate::p2_card::{approve_label, P2Block, P2Card};
 use crate::p2_defs::{Choice, P2Template, JARGON};
 use crate::spend_limit::{hold_card, Budget, Hold as SpendHold, HoldCard};
@@ -56,6 +57,7 @@ pub enum Inc2Screen {
     SpendLimit,
     WorkflowScope,
     HealthStatus,
+    BusinessMemory,
 }
 
 impl Inc2Screen {
@@ -75,6 +77,8 @@ impl Inc2Screen {
             (Self::WorkflowScope, Lang::Indonesian) => "pemeriksaan persetujuan",
             (Self::HealthStatus, Lang::English) => "your business status",
             (Self::HealthStatus, Lang::Indonesian) => "status usaha Anda",
+            (Self::BusinessMemory, Lang::English) => "your business notes",
+            (Self::BusinessMemory, Lang::Indonesian) => "catatan usaha Anda",
         }
     }
 }
@@ -223,6 +227,30 @@ impl ContractView for DailyView {
     }
     fn visible_text(&self) -> String {
         self.text()
+    }
+}
+
+impl ContractView for MemoryView {
+    fn screen(&self) -> Inc2Screen {
+        Inc2Screen::BusinessMemory
+    }
+    fn lang(&self) -> Lang {
+        self.lang
+    }
+    // Confirming a note is not an approval of an action; the view has no approve button.
+    fn view_can_approve(&self) -> bool {
+        false
+    }
+    fn strip_approval(&mut self) {
+        // Offline or after an error nobody may change a note: the question and the buttons go.
+        self.prompt = None;
+        for r in &mut self.rows {
+            r.actions.clear();
+        }
+    }
+    // Only the words Reeve writes. The notes are the owner's own text.
+    fn visible_text(&self) -> String {
+        self.reeve_words()
     }
 }
 
@@ -716,6 +744,24 @@ pub fn from_daily_result(lang: Lang, result: Result<DailyView, DailyBlock>) -> W
         }
         Err(DailyBlock::WrongLanguage) => {
             WebView::error(Inc2Screen::DailyView, lang, WebErrorKind::WrongLanguage)
+        }
+    }
+}
+
+/// Adapt `memory_view::build` result into the web contract.
+pub fn from_memory_result(
+    lang: Lang,
+    result: Result<MemoryView, MemoryBlock>,
+) -> WebView<MemoryView> {
+    match result {
+        Ok(view) => WebView::ready(view),
+        Err(MemoryBlock::NoOwner) => WebView::error(
+            Inc2Screen::BusinessMemory,
+            lang,
+            WebErrorKind::SessionExpired,
+        ),
+        Err(MemoryBlock::OtherOwner) => {
+            WebView::error(Inc2Screen::BusinessMemory, lang, WebErrorKind::OtherOwner)
         }
     }
 }

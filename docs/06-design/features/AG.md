@@ -62,7 +62,7 @@ Examples are invented. Decision messages follow the P2 format in [principles](..
 - **Data touched:** D2.
 - **Failure cases:** a fact from outside text with no confirmation (stored as unconfirmed and never used for money); personal data (pseudonymised before any model sees it, BR-014).
 - **Decision messages:** "I think room 4 always pays in cash. Remember this?" Options: remember, not always, forget; recommend remember after 3 matching cases; default do not remember.
-- **Today:** planned. Sequence SEQ-AG-06.
+- **Today:** partial. Mock only, Rust: `crates/reeve-control/src/memory_facts.rs` (T-AG-940) keeps each fact with source, date and confirmed mark, and `crates/reeve-control/src/memory_view.rs` (T-AG-942) turns the list into bilingual view data (source, mark, unconfirmed first, edit, delete and confirm for the owner or a manager only). It is a demo with fake notes: no reeve-web screen and no stored list yet. Sequence SEQ-AG-06.
 
 ## F-AG-07 Model routing and cost control
 
