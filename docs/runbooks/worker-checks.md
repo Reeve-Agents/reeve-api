@@ -30,6 +30,13 @@ Write these three lines in the PR text:
 
 Then run the checks in [docs/README.md](../README.md#checks) and the Rust checks on the latest `main`, and wait for GitHub Actions on the final commit.
 
+## Landing without blocking others
+
+- Leave `docs/06-design/delivery/coverage.md` and `CHANGELOG.md` out of your PR. They change in every task, so they made every open PR conflict with every other one. Write one line that starts with "Changelog:" in the PR text; the orchestrator updates both files on `main` in batches.
+- In a backlog, change only your own row.
+- If `main` moved after your push and your "check" is green, look at what landed. When it touches no module that your PR changes or calls, and there is no conflict, merge. When it does, merge `main` first and run the tests again.
+- Look at the check on `main` after your merge. If it is red, fixing it comes before new work.
+
 ## When you audit
 
 - Report a finding only when a run shows it: the command, what it printed, and what it should have printed.
