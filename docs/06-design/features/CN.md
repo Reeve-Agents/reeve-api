@@ -217,7 +217,7 @@ The ranked connector catalogue and the worked website case are in [connectors](.
 | Processes served | BP-3.2 Keep stock right, BP-2.1 Know the people who might buy, BP-9.2 Review results |
 | Business rules | BR-020 |
 | Sequence | SEQ-CN-14: An automation requests a named query, Reeve checks it is allowed, reads rows, and a bulk write waits for approval. |
-| Today | Planned. Only sheets and CSV exist today (see F-CN-04). |
+| Today | Partial (library slice). The named-table boundary, held bulk writes and undo are built against a mock table in `crates/reeve-control/src/table_connector.rs` (T-CN-943). One shared list of orders and customer requests for owner and staff, writing only into its own named table, is in `crates/reeve-control/src/shared_list.rs` (T-CN-949), exercised with the mock drive of F-CN-13. No real table app or database is connected; sheets and CSV exist as in F-CN-04. |
 
 ## F-CN-15 CRM, forms and bookings
 
