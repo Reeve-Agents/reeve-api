@@ -94,6 +94,7 @@ If unanswered by <time>: <safe temporary option>
 - Pitch video: soft SFX only, no loud stingers.
 
 ## More rules (in the hub)
+- How to build, prove, audit and hand over a task, and how to keep build output small: `docs/runbooks/worker-checks.md`. Every worker follows it. (Hans, 2026-12-23)
 - Tests and baseline, deploy, database, bugs, E2E: `docs/runbooks/` and `docs/02-architecture/security.md`.
 - AI safety, prompts, cost: `docs/05-ai/safety.md`, `docs/05-ai/models-and-costs.md`.
 - Delegation tiers and reports: `docs/README.md` section "How we work".

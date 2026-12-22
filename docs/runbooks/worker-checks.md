@@ -1,0 +1,57 @@
+# Worker checks
+
+How every worker and auditor builds, proves and hands over a task. In plain words: change little, prove the one thing that matters by running it, and leave no mess behind.
+
+Hans asked for this on 2026-12-23. The habits are adapted, in our own words, from [pstack](https://github.com/backnotprop/pstack), a mirror of `cursor/plugins/pstack` (MIT licence, read at commit `8dc8b6a`). Nothing from it is installed or copied. When this page and `CLAUDE.md` disagree, `CLAUDE.md` wins.
+
+## Before you write code
+
+1. Read the backlog row, its auditor check and the code you will touch. Look for an existing part to reuse first.
+2. Settle the data shape before the logic. A state that must never exist should not be possible to write down in the types.
+3. Split the work into small steps that can each be checked. One PR per backlog row.
+
+## While you build
+
+| Habit | What it means here |
+|---|---|
+| Failing test first | For a defect, write the test, see it fail for the right reason, then fix. If a test is not practical, say why and what you ran instead |
+| Fix the cause | Find the first wrong step, not the place where it showed. Then look for the same fault in other modules and list what you found |
+| Safe to repeat | For every step that changes state, test it twice, and test it with a restart in between. What is in memory is gone; only the ledger and the outbox remember |
+| Test what people can observe | A test must fail when the behaviour breaks and keep passing when only the inside changes. Pair "this never happens" with a case where it does happen |
+| Smallest change | No extra options, layers or checks "for later". The checks that keep Reeve safe (consent, approval, scope, undo, receipts) are never the thing to cut |
+
+## Before you say done
+
+Write these three lines in the PR text:
+
+- **Safe because:** the one fact the change depends on.
+- **Proven by:** the test or command that runs the real code and would fail if that fact were wrong. If there is none, write "unproven".
+- **Not covered:** what you did not test, and what is lost in a restart.
+
+Then run the checks in [docs/README.md](../README.md#checks) and the Rust checks on the latest `main`, and wait for GitHub Actions on the final commit.
+
+## When you audit
+
+- Report a finding only when a run shows it: the command, what it printed, and what it should have printed.
+- Anything you only read is marked "unproven", never reported as a defect.
+- "No findings" is a valid result. Planted defects show that the suite can catch one.
+- When the same kind of defect shows up a third time, propose one structural fix (a type, a shared test helper or a check) instead of a fourth separate fix.
+
+## Build output
+
+Each worktree keeps its own Rust `target` folder, often 1 to 5 GB. On 2026-12-23 the project folder held 130 GB of build output in 142 folders.
+
+- Reuse your worktree for the next task. Make a new one only when two branches must be open at once.
+- When a PR is merged and nobody uses that worktree any more, run `cargo clean` in it. [AWAITING DECISION: Hans approves the first cleanup; until then nobody deletes build output]
+- Only `target` in your own worktree. Never code, `.env`, `.git`, a database, a video, a worktree itself, or another worker's folder. Check first that no `cargo` or `node` process uses it.
+
+## Not taken over from pstack, and why
+
+| Part | Why not |
+|---|---|
+| Swarms, arenas and review panels that start many models | They cost tokens and computer time. Reeve uses the named workers, with one heavy build at a time |
+| Landing work while CI is red or flaky | Merges need a green "check" |
+| "Never block on the human" as a general rule | Money, messages, deploys, data and business rules go to Hans first |
+| No repeated checks inside the system | Reeve checks consent, scope and approval again right before a send, on purpose |
+| Removing code comments | Our comments carry backlog IDs and safety reasons |
+| Its setup step and automations | They change settings for every project on the computer |
