@@ -104,10 +104,11 @@ export function createMekoApp(deps: MekoAppDeps, open = mekoOpener(deps)) {
 
   app.post("/ask", async (c) => {
     if (!deps.allowAsk) return c.json({ error: "Tanya usaha belum dibuka untuk umum di server ini." }, 403);
-    const body = (await c.req.json().catch(() => ({}))) as { question?: string; role?: string; subject?: string };
-    const role = body.role === "staff" || body.role === "owner" ? body.role : "tenant";
-    if (!body.question || body.question.length > 300) return c.json({ error: "Tulis pertanyaan (maks. 300 karakter)." }, 400);
-    const answer = await new AskBusiness(await open(), explainUrl, deps.askLlm).ask(body.question, { role, subject: body.subject?.slice(0, 8) });
+    const body = (await c.req.json().catch(() => ({}))) as { question?: unknown } | null;
+    const question = body?.question;
+    if (typeof question !== "string" || !question || question.length > 300) return c.json({ error: "Tulis pertanyaan (maks. 300 karakter)." }, 400);
+    // No sign-in here, so everyone is a visitor. Who the request says it is does not count.
+    const answer = await new AskBusiness(await open(), explainUrl, deps.askLlm).ask(question, { role: "visitor", channel: "web" });
     return c.json(answer);
   });
 

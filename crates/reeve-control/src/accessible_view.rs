@@ -468,6 +468,7 @@ fn screen_name(screen: Inc2Screen) -> &'static str {
         Inc2Screen::WorkflowScope => "web_workflow_scope",
         Inc2Screen::HealthStatus => "web_health_status",
         Inc2Screen::BusinessMemory => "web_business_memory",
+        Inc2Screen::SharedList => "web_shared_list",
     }
 }
 
@@ -483,6 +484,7 @@ fn web_screens() -> Vec<ScreenData> {
         Inc2Screen::WorkflowScope,
         Inc2Screen::HealthStatus,
         Inc2Screen::BusinessMemory,
+        Inc2Screen::SharedList,
     ];
     let mut out: Vec<ScreenData> = screens
         .into_iter()

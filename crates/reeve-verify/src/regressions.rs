@@ -35,10 +35,51 @@ pub struct BlockedCase {
 }
 
 /// The saved blocked cases of one recipe.
+///
+/// A suite read back from storage is checked case by case ([`RegressionSuite::from_json`] and any
+/// other `serde` route, such as a suite held inside another stored record): a damaged or edited
+/// suite is refused instead of being read as a suite that catches everything.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "StoredSuite")]
 pub struct RegressionSuite {
     pub recipe_id: String,
     cases: Vec<BlockedCase>,
+}
+
+/// A suite as stored, before its cases are checked.
+#[derive(Deserialize)]
+struct StoredSuite {
+    recipe_id: String,
+    cases: Vec<BlockedCase>,
+}
+
+impl TryFrom<StoredSuite> for RegressionSuite {
+    type Error = String;
+
+    /// Every case must keep the promise `save_blocked` made: at least one reason to replay, an id
+    /// that is the hash of its own text, no second case with the same id, and no more cases than
+    /// [`MAX_CASES`]. A case with no reason would be "caught" by anything.
+    fn try_from(stored: StoredSuite) -> Result<Self, String> {
+        if stored.cases.len() > MAX_CASES {
+            return Err(format!("more than {MAX_CASES} saved cases"));
+        }
+        let mut seen = std::collections::BTreeSet::new();
+        for case in &stored.cases {
+            if case.expected.is_empty() {
+                return Err("a saved case has no refusal reason".to_string());
+            }
+            if case.id != draft_hash(&case.draft) {
+                return Err("a saved case does not match its own text".to_string());
+            }
+            if !seen.insert(case.id.as_str()) {
+                return Err("the same case is saved twice".to_string());
+            }
+        }
+        Ok(RegressionSuite {
+            recipe_id: stored.recipe_id,
+            cases: stored.cases,
+        })
+    }
 }
 
 /// What happened when a case was offered to the suite.
@@ -255,7 +296,8 @@ impl RegressionSuite {
         serde_json::to_string(self).expect("a suite is plain data")
     }
 
-    /// Read a stored suite. A text that is not a suite gives `None`.
+    /// Read a stored suite. A text that is not a suite, or whose cases do not check out (see
+    /// [`RegressionSuite`]), gives `None`.
     pub fn from_json(text: &str) -> Option<RegressionSuite> {
         serde_json::from_str(text).ok()
     }
