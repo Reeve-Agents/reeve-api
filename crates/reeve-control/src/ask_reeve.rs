@@ -10,7 +10,8 @@
 //!   the same "no evidence" answer as one that never existed, so nothing is revealed.
 //! - **Masked people.** Customers are shown by alias only (`K01`). The name, phone, email,
 //!   delivery address and notes are never part of an answer.
-//! - **No evidence, no guess.** A question the records cannot answer says so and offers a person.
+//! - **No evidence, no guess.** A question the records cannot answer says "I do not have that"
+//!   and offers a person. Every record an answer names is checked to exist before it is shown.
 //! - **Cost (BR-023).** The fixed question types cost Rp0 and need no model. When the caller wants
 //!   a model to word the answer ([`Wording::Model`]), the call is reserved first with
 //!   [`crate::spend_limit::reserve`]. If the reserve is held, the fixed answer is still given and
@@ -194,6 +195,11 @@ const ACTION_WORDS: [&str; 22] = [
     "ganti",
 ];
 
+/// Words that ask for a person's name or contact. These are never part of an answer.
+const CONTACT_WORDS: [&str; 10] = [
+    "phone", "email", "address", "name", "whatsapp", "telepon", "alamat", "nama", "nomor", "hp",
+];
+
 fn tokens(text: &str) -> Vec<String> {
     text.to_lowercase()
         .split(|c: char| !c.is_alphanumeric())
@@ -222,6 +228,10 @@ pub fn parse(text: &str, data: &Records, owner: &str) -> Parsed {
             .find(|a| t.contains(&a.to_lowercase()))
     });
     if let Some(alias) = alias {
+        // Contact details are masked, so a question for one is a fact Reeve does not hand out.
+        if has(&t, &CONTACT_WORDS) {
+            return Parsed::Unknown;
+        }
         return Parsed::Fixed(if orders {
             Question::OrdersOf { alias }
         } else {
@@ -404,8 +414,8 @@ fn rupiah(n: i64) -> String {
 fn person_offer(lang: Lang) -> String {
     pick(
         lang,
-        "Reeve cannot find this in your records. Ask a person to check?",
-        "Reeve tidak menemukan ini di data Anda. Minta orang memeriksa?",
+        "I do not have that in your records. Ask a person to check?",
+        "Saya tidak punya data itu di catatan Anda. Minta orang memeriksa?",
     )
 }
 
@@ -500,7 +510,11 @@ fn build(q: &Question, data: &Records, owner: &str, lang: Lang) -> Option<Built>
                 return None;
             }
             let total: i64 = list.iter().map(|o| o.total_rupiah).sum();
-            let mut records = refs(RecordKind::Customer, vec![alias.clone()]);
+            let mut records = if known {
+                refs(RecordKind::Customer, vec![alias.clone()])
+            } else {
+                Vec::new()
+            };
             records.extend(refs(
                 RecordKind::Order,
                 list.iter().map(|o| o.order_id.clone()).collect(),
@@ -577,6 +591,19 @@ fn build(q: &Question, data: &Records, owner: &str, lang: Lang) -> Option<Built>
     }
 }
 
+/// True when the record is really in the owner's data. An answer may name only such records.
+fn exists(r: &RecordRef, data: &Records, owner: &str) -> bool {
+    match r.kind {
+        RecordKind::Customer => data.customers.get(owner, &r.id).is_ok(),
+        RecordKind::Order => data
+            .orders
+            .list(owner)
+            .map(|list| list.iter().any(|o| o.order_id == r.id))
+            .unwrap_or(false),
+        RecordKind::Stock => data.stock.rows.contains_key(&r.id.to_lowercase()),
+    }
+}
+
 fn note<S: Store>(
     ledger: &mut Ledger<S>,
     scanner: &PiiScanner,
@@ -647,8 +674,11 @@ pub fn ask<S: Store>(
         Parsed::Action => (Outcome::ReadOnly, read_only_text(lang), Vec::new()),
         Parsed::Unknown => (Outcome::NoEvidence, person_offer(lang), Vec::new()),
         Parsed::Fixed(q) => match build(&q, data, owner, lang) {
-            Some(b) => (Outcome::Answered, b.text, b.records),
-            None => (Outcome::NoEvidence, person_offer(lang), Vec::new()),
+            // A claim that names a record which is not there is never shown (T-DC-940).
+            Some(b) if b.records.iter().all(|r| exists(r, data, owner)) => {
+                (Outcome::Answered, b.text, b.records)
+            }
+            _ => (Outcome::NoEvidence, person_offer(lang), Vec::new()),
         },
     };
     note(ledger, scanner, at, req.id, text, outcome, &records)?;
