@@ -148,6 +148,13 @@ export function escapeHtml(raw: string): string {
     .replace(/'/g, "&#39;");
 }
 
+/** Only a receipt address of this app is ever linked: a link is data from outside too. */
+function proofLink(href: string | null, text: string): string {
+  return /^\/receipts\/[\w.:-]+$/.test(href ?? "")
+    ? `<a class="o-foot" href="${escapeHtml(href ?? "")}">${escapeHtml(text)}</a>`
+    : "";
+}
+
 function formatDeadlineWib(unixSeconds: number, lang: Lang): string {
   const wib = new Date((unixSeconds + 7 * 3600) * 1000);
   const monthsEn = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -221,9 +228,7 @@ function renderReadyDailyView(view: DailyView, forceDisableApprove: boolean): st
   if (view.attention.length > 0) {
     const rows = view.attention
       .map((a) => {
-        const link = a.receipt_link
-          ? `<a class="o-foot" href="${escapeHtml(a.receipt_link)}">${escapeHtml(proofText)}</a>`
-          : "";
+        const link = proofLink(a.receipt_link, proofText);
         return `<li class="o-flag"><span>${escapeHtml(a.text)}</span>${link}</li>`;
       })
       .join("");
@@ -234,7 +239,7 @@ function renderReadyDailyView(view: DailyView, forceDisableApprove: boolean): st
 
   if (view.activity.length > 0) {
     const rows = view.activity
-      .map((h) => `<li><span>${escapeHtml(h.text)}</span><a class="o-foot" href="${escapeHtml(h.receipt_link)}">${escapeHtml(proofText)}</a></li>`)
+      .map((h) => `<li><span>${escapeHtml(h.text)}</span>${proofLink(h.receipt_link, proofText)}</li>`)
       .join("");
     parts.push(
       `<section class="o-card" aria-label="${escapeHtml(activityHeading)}"><span class="o-label">${escapeHtml(activityHeading)}</span><ul class="o-list">${rows}</ul></section>`
