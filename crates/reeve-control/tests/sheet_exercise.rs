@@ -755,3 +755,40 @@ fn five_hundred_rows_without_approval_write_nothing_and_one_small_write_can_be_u
     assert_eq!(c.provider().cell(STOCK, 1, "Price"), Some("10001"));
     assert_eq!(c.provider().cell(STOCK, 2, "Price"), Some("10002"));
 }
+
+// ---- a restart between "held" and "approved" ----
+
+#[test]
+fn a_held_write_lost_in_a_restart_writes_nothing_and_cannot_be_approved_by_its_old_id() {
+    let v = vault();
+    let mut ledger = plain_ledger();
+    let store = granted(&mut ledger);
+    let mut before = connector(&v, &store);
+    let held = before
+        .propose_write(
+            STOCK,
+            &[CellEdit {
+                row: 2,
+                column: "Price".into(),
+                new: "48000".into(),
+            }],
+        )
+        .unwrap();
+    let text = held.outbox_text();
+    drop(before);
+
+    // Restart: a new connector. The held write is gone, so the old id means nothing.
+    let mut after = connector(&v, &store);
+    assert_eq!(
+        after.approve_write(&held.write_id),
+        Err(SheetError::UnknownWrite)
+    );
+    assert_eq!(
+        after.undo_write(&held.write_id),
+        Err(SheetError::UnknownWrite)
+    );
+    let outcomes = sweep(&mut after, STOCK, &text, "2027-01");
+    assert!(not_delivered_with(&outcomes, "write_not_approved"));
+    assert_eq!(after.provider().writes(), 0);
+    assert_eq!(after.provider().cell(STOCK, 2, "Price"), Some("10002"));
+}
