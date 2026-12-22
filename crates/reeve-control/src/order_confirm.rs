@@ -18,7 +18,8 @@ use crate::limits::{ActionClass, Level};
 use crate::memory_facts::ReceiptBook;
 use crate::order_record::{OrderLine, OrderRecord, OrderStatus};
 use crate::outbox::{
-    staged_in_ledger, IdempotencyKey, ItemStatus, KeyParts, Outbox, OutboxError, Queued,
+    declined_in_ledger, staged_in_ledger, IdempotencyKey, ItemStatus, KeyParts, Outbox,
+    OutboxError, Queued,
 };
 use crate::outbox_gate::{Answer, AskDesk, Submit, Submitted};
 use crate::p2_defs::Choice;
@@ -215,6 +216,10 @@ impl ConfirmError {
                 "Belum ada stok sama sekali, jadi tidak bisa dibagi.",
             ),
             ConfirmError::Stock(e) => return e.owner_message(lang),
+            ConfirmError::Outbox(OutboxError::Declined) => (
+                "You said not to send this confirmation, so nothing was sent.",
+                "Konfirmasi ini sudah diputuskan untuk tidak dikirim, jadi tidak ada yang dikirim.",
+            ),
             ConfirmError::ClockUnavailable
             | ConfirmError::Validator(_)
             | ConfirmError::Outbox(_) => (
@@ -385,6 +390,12 @@ impl ConfirmBook {
             if staged_in_ledger(desks.ledger, &key).map_err(ConfirmError::Outbox)? {
                 self.keys.insert(stock_id.to_string(), key.clone());
                 return Ok(Submitted::Countdown(Queued::Duplicate(key)));
+            }
+            // "Don't send" to a part delivery also holds back the whole confirmation.
+            if part == Part::Whole
+                && declined_in_ledger(desks.ledger, &key).map_err(ConfirmError::Outbox)?
+            {
+                return Err(ConfirmError::Outbox(OutboxError::Declined));
             }
         }
         // A split order has two messages, so each part has its own reference.
