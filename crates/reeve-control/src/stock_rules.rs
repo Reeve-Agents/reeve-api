@@ -3,9 +3,9 @@
 //!
 //! Plain code, whole units. The book starts empty (KEP-17): an item with no count is refused, never
 //! guessed. An order reserves all of its items once or nothing at all. A cancel puts the stock back
-//! once. A sale or delivery changes the count once per event id. Short stock holds the order and
-//! asks the owner "wait, split or refund?". Nothing here moves money: a refund stays on the ask
-//! list (KEP-21). Every change writes its receipt first. No sends.
+//! once. A sale or delivery changes the count once per event id and item, also after a restart.
+//! Short stock holds the order and asks the owner "wait, split or refund?". Nothing here moves
+//! money: a refund stays on the ask list (KEP-21). Every change writes its receipt first. No sends.
 
 use crate::memory_facts::{ReceiptBook, ReceiptError};
 use crate::p2_defs::Choice;
@@ -174,7 +174,12 @@ impl StockRefusal {
 pub struct StockBook {
     on_hand: BTreeMap<String, u32>,
     orders: BTreeMap<String, StockOrder>,
-    events: BTreeSet<String>,
+    /// What was counted: the kind of event, its id, and the item or order it changed.
+    events: BTreeSet<(&'static str, String, String)>,
+}
+
+fn event_key(code: &'static str, event_id: &str, about: &str) -> (&'static str, String, String) {
+    (code, event_id.to_string(), about.to_string())
 }
 
 impl StockBook {
@@ -359,7 +364,10 @@ impl StockBook {
         item: &str,
         quantity: u32,
     ) -> Result<Counted, StockRefusal> {
-        if self.events.contains(event_id) {
+        let key = event_key("stock_delivered", event_id, item);
+        let about = json!({"event": event_id, "item": item, "quantity": quantity});
+        // After a restart the ledger remembers an event this book no longer does.
+        if self.events.contains(&key) || book.written(WORKSPACE, "stock_delivered", &about)? {
             return Ok(Counted::AlreadyCounted);
         }
         let now = self
@@ -368,13 +376,9 @@ impl StockBook {
         let total = now
             .checked_add(quantity)
             .ok_or_else(|| StockRefusal::CheckShelf(item.to_string()))?;
-        book.write(
-            WORKSPACE,
-            "stock_delivered",
-            &json!({"event": event_id, "item": item, "quantity": quantity}),
-        )?;
+        book.write(WORKSPACE, "stock_delivered", &about)?;
         self.on_hand.insert(item.to_string(), total);
-        self.events.insert(event_id.to_string());
+        self.events.insert(key);
         Ok(Counted::Changed)
     }
 
@@ -386,7 +390,10 @@ impl StockBook {
         item: &str,
         quantity: u32,
     ) -> Result<Counted, StockRefusal> {
-        if self.events.contains(event_id) {
+        let key = event_key("stock_sold", event_id, item);
+        let about = json!({"event": event_id, "item": item, "quantity": quantity});
+        // After a restart the ledger remembers an event this book no longer does.
+        if self.events.contains(&key) || book.written(WORKSPACE, "stock_sold", &about)? {
             return Ok(Counted::AlreadyCounted);
         }
         let (Some(on_hand), Some(available)) = (self.on_hand(item), self.available(item)) else {
@@ -395,13 +402,9 @@ impl StockBook {
         if quantity > available {
             return Err(StockRefusal::CheckShelf(item.to_string()));
         }
-        book.write(
-            WORKSPACE,
-            "stock_sold",
-            &json!({"event": event_id, "item": item, "quantity": quantity}),
-        )?;
+        book.write(WORKSPACE, "stock_sold", &about)?;
         self.on_hand.insert(item.to_string(), on_hand - quantity);
-        self.events.insert(event_id.to_string());
+        self.events.insert(key);
         Ok(Counted::Changed)
     }
 
@@ -412,7 +415,8 @@ impl StockBook {
         event_id: &str,
         order_id: &str,
     ) -> Result<Counted, StockRefusal> {
-        if self.events.contains(event_id) {
+        let key = event_key("stock_shipped", event_id, order_id);
+        if self.events.contains(&key) {
             return Ok(Counted::AlreadyCounted);
         }
         let order = self
@@ -439,7 +443,7 @@ impl StockBook {
         if let Some(order) = self.orders.get_mut(order_id) {
             order.state = OrderState::Shipped;
         }
-        self.events.insert(event_id.to_string());
+        self.events.insert(key);
         Ok(Counted::Changed)
     }
 }

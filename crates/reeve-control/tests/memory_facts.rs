@@ -223,3 +223,54 @@ fn bad_input_and_a_missing_clock_change_nothing() {
     assert!(memory.list().is_empty());
     assert_eq!(r.entries(), 0);
 }
+
+#[test]
+fn an_unconfirmed_fact_holds_a_draft_in_other_words_for_the_same_day_or_amount() {
+    let cases = [
+        ("We are closed in May.", "We are closed in May."),
+        ("Kami tutup kemarin.", "Kami tutup kemarin."),
+        ("The sale ends in Dec.", "The sale ends in Dec."),
+        ("The deposit is Rp200.000.", "The deposit is 200rb."),
+        ("The deposit is Rp200.000.", "The deposit is 200 ribu."),
+        ("The deposit is Rp200.000.", "The deposit is 200k."),
+        ("The deposit is Rp200.000.", "The deposit is 200.000."),
+        ("The deposit is Rp200.000.", "The deposit is 200 thousand."),
+        ("The deposit is Rp1.500.000.", "The deposit is 1,5 juta."),
+        ("The deposit is 200rb.", "The deposit is 200 ribu."),
+    ];
+    let mut passed = Vec::new();
+    for (fact, draft) in cases {
+        let mut r = rig();
+        let mut memory = MemoryFacts::new();
+        memory
+            .add(&mut r.book(), Role::Owner, fact, FactSource::Message)
+            .unwrap();
+        // An empty price record, so only the unconfirmed fact speaks of the amount.
+        let empty = Facts {
+            max_length: 500,
+            ..Facts::default()
+        };
+        if memory.check_reply(&quote(draft), &[], &empty).is_ok() {
+            passed.push((fact, draft));
+        }
+    }
+    assert!(passed.is_empty(), "went on: {passed:#?}");
+}
+
+#[test]
+fn a_short_amount_from_the_price_record_still_goes_on() {
+    let mut r = rig();
+    let mut memory = MemoryFacts::new();
+    memory
+        .add(
+            &mut r.book(),
+            Role::Owner,
+            "A room is Rp1.500.000 a month.",
+            FactSource::Message,
+        )
+        .unwrap();
+    for draft in ["A room is 1,5 juta.", "A room is 1.500 ribu."] {
+        let checked = memory.check_reply(&quote(draft), &[], &record());
+        assert_eq!(checked, Ok(()), "{draft}");
+    }
+}
