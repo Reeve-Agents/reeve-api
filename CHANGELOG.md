@@ -10,6 +10,7 @@ All notable changes to reeve-api. Format: [Keep a Changelog](https://keepachange
 ## [Unreleased]
 
 ### Added
+- Hold promotions without current consent and bind service replies to a contact question and exact checked text (T-CT-940).
 - Calculate quotes from item-specific prices in whole rupiah, hold unsafe discounts and record each decision (T-DP-943).
 - Spreadsheet and document connector boundary (`T-CN-941`, `F-CN-04`, `SEQ-CN-04`, `BR-011`, `BR-031`): new `reeve_control::sheet_connector` reads a mock sheet in pages and a mock document as quoted, flagged data (an order planted in a cell does nothing), asks which column is meant when one is renamed, holds a bulk write (500 rows in the test) with old and new values, writes only through `Connector::send_scoped` once per approval, and `undo_write` restores old values. Read and write are separate consents that start inactive. Mock only, in memory.
 - Ask Reeve limits (`T-DC-940`, `F-DC-05`, `BR-015`, `BR-023`): the no-evidence answer now says "I do not have that" (EN and ID) and offers a person; a question for a customer's name or contact gets that answer; every record an answer names is checked to exist before it is shown. Tests cover an action, an unknown fact and a question over the cap.

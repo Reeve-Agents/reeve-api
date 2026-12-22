@@ -1,0 +1,309 @@
+//! T-CT-940: promotion consent, question ownership and fail-closed receipts.
+use reeve_control::promotion_consent::{Consent, ConsentBook, ConsentRecord, Hold, ServiceCheck};
+use reeve_receipts::{Ledger, MemoryStore, PiiScanner, Store};
+use reeve_verify::Lang;
+struct Check(Option<bool>);
+impl ServiceCheck for Check {
+    fn is_service_reply(&self, question: &str, reply: &str) -> Option<bool> {
+        assert!(!question.is_empty());
+        assert!(!reply.is_empty());
+        self.0
+    }
+}
+fn scanner() -> PiiScanner {
+    PiiScanner::new([] as [&str; 0])
+}
+fn record(state: Consent, recorded_at: u64, expires_at: Option<u64>) -> ConsentRecord {
+    ConsentRecord {
+        state,
+        source: "form".into(),
+        recorded_at,
+        expires_at,
+    }
+}
+#[test]
+fn unknown_no_expired_and_unreadable_clock_hold_promotions() {
+    let mut book = ConsentBook::default();
+    let mut ledger = Ledger::open(MemoryStore::default()).unwrap();
+    let sc = scanner();
+    assert_eq!(
+        book.promotion_allowed("case-a", Some(12), &mut ledger, &sc),
+        Err(Hold::Unknown)
+    );
+    book.record(
+        "case-a",
+        record(Consent::Given, 10, Some(20)),
+        Some(10),
+        &mut ledger,
+        &sc,
+    )
+    .unwrap();
+    assert_eq!(
+        book.promotion_allowed("case-a", Some(19), &mut ledger, &sc),
+        Ok(())
+    );
+    assert_eq!(
+        book.promotion_allowed("case-a", Some(20), &mut ledger, &sc),
+        Err(Hold::Expired)
+    );
+    assert_eq!(
+        book.promotion_allowed("case-a", None, &mut ledger, &sc),
+        Err(Hold::Clock)
+    );
+    book.record(
+        "case-a",
+        record(Consent::Withdrawn, 15, None),
+        Some(15),
+        &mut ledger,
+        &sc,
+    )
+    .unwrap();
+    assert_eq!(
+        book.promotion_allowed("case-a", Some(16), &mut ledger, &sc),
+        Err(Hold::Withdrawn)
+    );
+    assert_eq!(
+        book.record(
+            "case-a",
+            record(Consent::Given, 14, None),
+            Some(16),
+            &mut ledger,
+            &sc
+        ),
+        Err(Hold::OlderRecord)
+    );
+    assert_eq!(
+        book.promotion_allowed("case-a", Some(16), &mut ledger, &sc),
+        Err(Hold::Withdrawn)
+    );
+}
+#[test]
+fn service_reply_is_bound_to_contact_question_and_exact_checked_reply() {
+    let mut book = ConsentBook::default();
+    let mut ledger = Ledger::open(MemoryStore::default()).unwrap();
+    let sc = scanner();
+    book.open_question(
+        "case-a",
+        "question-a",
+        "Is the shop open?",
+        "The shop is open.",
+        Some(10),
+        &mut ledger,
+        &sc,
+    )
+    .unwrap();
+    assert_eq!(
+        book.service_reply_allowed(
+            "case-a",
+            "question-a",
+            "The shop is open.",
+            &Check(Some(true)),
+            Some(10),
+            &mut ledger,
+            &sc
+        ),
+        Ok(())
+    );
+    assert_eq!(
+        book.service_reply_allowed(
+            "case-b",
+            "question-a",
+            "The shop is open.",
+            &Check(Some(true)),
+            Some(10),
+            &mut ledger,
+            &sc
+        ),
+        Err(Hold::NoQuestion)
+    );
+    assert_eq!(
+        book.service_reply_allowed(
+            "case-a",
+            "question-b",
+            "The shop is open.",
+            &Check(Some(true)),
+            Some(10),
+            &mut ledger,
+            &sc
+        ),
+        Err(Hold::NoQuestion)
+    );
+    assert_eq!(
+        book.service_reply_allowed(
+            "case-a",
+            "question-a",
+            "The shop is open. Promotion!",
+            &Check(Some(true)),
+            Some(10),
+            &mut ledger,
+            &sc
+        ),
+        Err(Hold::ChangedReply)
+    );
+    assert_eq!(
+        book.service_reply_allowed(
+            "case-a",
+            "question-a",
+            "The shop is open.",
+            &Check(Some(true)),
+            None,
+            &mut ledger,
+            &sc
+        ),
+        Err(Hold::Clock)
+    );
+    assert_eq!(
+        book.service_reply_allowed(
+            "case-a",
+            "question-a",
+            "The shop is open.",
+            &Check(Some(false)),
+            Some(10),
+            &mut ledger,
+            &sc
+        ),
+        Err(Hold::NotService)
+    );
+    assert_eq!(
+        book.service_reply_allowed(
+            "case-a",
+            "question-a",
+            "The shop is open.",
+            &Check(None),
+            Some(10),
+            &mut ledger,
+            &sc
+        ),
+        Err(Hold::NotService)
+    );
+    book.open_question(
+        "case-b",
+        "question-b",
+        "Is the shop open?",
+        "The shop is open. Promotion!",
+        Some(10),
+        &mut ledger,
+        &sc,
+    )
+    .unwrap();
+    assert_eq!(
+        book.service_reply_allowed(
+            "case-b",
+            "question-b",
+            "The shop is open. Promotion!",
+            &Check(Some(false)),
+            Some(10),
+            &mut ledger,
+            &sc
+        ),
+        Err(Hold::NotService)
+    );
+    let written = format!("{:?}", ledger.store().entries().unwrap());
+    assert!(!written.contains("case-a"));
+    assert!(!written.contains("The shop is open"));
+}
+#[test]
+fn failed_receipt_does_not_change_state_or_allow_a_decision() {
+    let mut book = ConsentBook::default();
+    let sc = scanner();
+    let mut fail = Ledger::open(MemoryStore {
+        fail_writes: true,
+        ..MemoryStore::default()
+    })
+    .unwrap();
+    assert_eq!(
+        book.record(
+            "case-a",
+            record(Consent::Given, 10, None),
+            Some(10),
+            &mut fail,
+            &sc
+        ),
+        Err(Hold::Receipt)
+    );
+    let mut ledger = Ledger::open(MemoryStore::default()).unwrap();
+    assert_eq!(
+        book.promotion_allowed("case-a", Some(11), &mut ledger, &sc),
+        Err(Hold::Unknown)
+    );
+    assert_eq!(
+        book.open_question(
+            "case-a",
+            "question",
+            "Question?",
+            "Answer.",
+            Some(10),
+            &mut fail,
+            &sc
+        ),
+        Err(Hold::Receipt)
+    );
+    assert_eq!(
+        book.service_reply_allowed(
+            "case-a",
+            "question",
+            "Answer.",
+            &Check(Some(true)),
+            Some(11),
+            &mut ledger,
+            &sc
+        ),
+        Err(Hold::NoQuestion)
+    );
+    for lang in [Lang::English, Lang::Indonesian] {
+        assert!(!Hold::Receipt.owner_message(lang).is_empty());
+    }
+}
+
+#[test]
+fn unreadable_ledger_holds_even_an_existing_consent() {
+    use reeve_receipts::{Entry, StoreError};
+    #[derive(Default)]
+    struct Unreadable {
+        inner: MemoryStore,
+        fail_reads: bool,
+    }
+    impl Store for Unreadable {
+        fn entries(&self) -> Result<Vec<Entry>, StoreError> {
+            if self.fail_reads {
+                Err(StoreError::Io("unavailable".into()))
+            } else {
+                self.inner.entries()
+            }
+        }
+        fn write(&mut self, entry: &Entry) -> Result<(), StoreError> {
+            self.inner.write(entry)
+        }
+    }
+    let mut book = ConsentBook::default();
+    let mut ledger = Ledger::open(Unreadable::default()).unwrap();
+    let sc = scanner();
+    book.record(
+        "case-a",
+        record(Consent::Given, 10, None),
+        Some(10),
+        &mut ledger,
+        &sc,
+    )
+    .unwrap();
+    ledger.store_mut().fail_reads = true;
+    assert_eq!(
+        book.promotion_allowed("case-a", Some(11), &mut ledger, &sc),
+        Err(Hold::Receipt)
+    );
+    assert_eq!(
+        book.record(
+            "case-a",
+            record(Consent::Withdrawn, 12, None),
+            Some(12),
+            &mut ledger,
+            &sc
+        ),
+        Err(Hold::Receipt)
+    );
+    ledger.store_mut().fail_reads = false;
+    assert_eq!(
+        book.promotion_allowed("case-a", Some(13), &mut ledger, &sc),
+        Ok(())
+    );
+}
