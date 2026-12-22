@@ -1,0 +1,581 @@
+//! T-DP-952: confirm an order and reserve its stock (BP-3.1.2; F-DP-05, SEQ-DP-05, BR-020,
+//! BR-031, KEP-21).
+//!
+//! An order reserves each item once, then its confirmation goes through the same way out as every
+//! message: the Validator, the ask-or-countdown gate, the outbox and scoped dispatch. It runs by
+//! itself only after [`MESSAGE_CLEAN_RUNS`] clean runs, otherwise the owner is asked. Short stock
+//! holds the order with "wait, split or refund?". A cancel puts the stock back once and stops a
+//! confirmation that has not left. Nothing here moves money: "refund" only asks again, with the
+//! amount (KEP-21). The message states no price, because price replies are the owner's.
+//!
+//! One limit: the outbox key holds one confirmation per customer per day. A second one is not
+//! dropped in silence: it comes back as [`ConfirmError::SecondToday`].
+
+use crate::autonomy::{clean_runs, MESSAGE_CLEAN_RUNS};
+use crate::cost_card::rupiah;
+use crate::limits::{ActionClass, Level};
+use crate::memory_facts::ReceiptBook;
+use crate::order_record::{OrderLine, OrderRecord, OrderStatus};
+use crate::outbox::{IdempotencyKey, ItemStatus, KeyParts, Outbox, OutboxError};
+use crate::outbox_gate::{Answer, AskDesk, Submit, Submitted};
+use crate::p2_defs::Choice;
+use crate::stock_rules::{
+    Cancellation, Lines, OrderState, Reservation, ShortStock, StockBook, StockRefusal,
+    WORKSPACE as STOCK_WORKSPACE,
+};
+use reeve_api::requests::wib_timestamp;
+use reeve_receipts::{Ledger, PiiScanner, Store};
+use reeve_verify::validator::{Facts, AI_LABEL, AI_LABEL_EN};
+use reeve_verify::{Gate, GateError, Lang};
+use serde_json::json;
+use std::collections::BTreeMap;
+
+pub const WORKFLOW: &str = "order_confirmation";
+const MAX_TEXT: usize = 500;
+
+/// Everything a confirmation touches.
+pub struct Desks<'a, S: Store> {
+    pub stock: &'a mut StockBook,
+    pub outbox: &'a mut Outbox,
+    pub ask: &'a mut AskDesk,
+    pub ledger: &'a mut Ledger<S>,
+    pub scanner: &'a PiiScanner,
+    pub now: Option<u64>,
+}
+
+impl<S: Store> Desks<'_, S> {
+    fn receipts(&mut self) -> (&mut StockBook, ReceiptBook<'_, S>) {
+        (
+            self.stock,
+            ReceiptBook {
+                ledger: self.ledger,
+                scanner: self.scanner,
+                now: self.now,
+            },
+        )
+    }
+}
+
+/// The run that sends a confirmation.
+#[derive(Debug, Clone, Copy)]
+pub struct Run<'a> {
+    pub run_id: &'a str,
+    /// The approved version of the confirmation workflow (64 hex).
+    pub version_hash: &'a str,
+    /// The level the owner's policy gives messages now.
+    pub level: Level,
+    /// The customer's language.
+    pub lang: Lang,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Confirmed {
+    /// Reserved. The confirmation waits for the owner, or runs out its undo window.
+    Queued(Submitted),
+    /// This order already has its confirmation. Nothing was added.
+    Already,
+    /// Not enough stock. The order is held and the owner has one question.
+    Held(ShortStock),
+}
+
+/// The owner's answer to "wait, split or refund?".
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShortAnswer {
+    Wait,
+    Split,
+    Refund,
+}
+
+/// The second question a "refund" answer raises. It moves no money.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RefundAsk {
+    pub order_id: String,
+    pub total_rupiah: i64,
+    /// Always [`ActionClass::AlwaysAsk`]: no run count ever lets a refund go alone.
+    pub class: ActionClass,
+}
+
+impl RefundAsk {
+    pub fn question(&self, lang: Lang) -> String {
+        let amount = rupiah(u64::try_from(self.total_rupiah).unwrap_or(0), lang);
+        let id = &self.order_id;
+        match lang {
+            Lang::English => {
+                format!("Refund {amount} for order {id}? Only if they already paid.")
+            }
+            Lang::Indonesian => {
+                format!(
+                    "Kembalikan {amount} untuk pesanan {id}? Hanya jika pelanggan sudah membayar."
+                )
+            }
+        }
+    }
+
+    /// "Not yet" is recommended: it moves nothing.
+    pub fn choices(&self, lang: Lang) -> [Choice; 2] {
+        let labels = match lang {
+            Lang::English => ["Not yet", "Refund"],
+            Lang::Indonesian => ["Belum", "Kembalikan uang"],
+        };
+        let mut recommended = true;
+        labels.map(|label| Choice {
+            label: label.to_string(),
+            recommended: std::mem::take(&mut recommended),
+        })
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ShortOutcome {
+    /// Still held. Confirm it again when stock arrives.
+    Waiting,
+    /// The part in stock is reserved and its confirmation is with the owner. The rest is held.
+    Split(Submitted),
+    RefundAsked(RefundAsk),
+}
+
+/// What happened to the confirmation when its order was cancelled.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MessageFate {
+    NoneWaiting,
+    Stopped,
+    /// It left, or is leaving. The owner has to tell the customer.
+    MayBeOut,
+}
+
+impl MessageFate {
+    pub fn owner_message(self, lang: Lang) -> Option<&'static str> {
+        match (self, lang) {
+            (MessageFate::MayBeOut, Lang::English) => {
+                Some("The customer may already have the confirmation. Please tell them.")
+            }
+            (MessageFate::MayBeOut, Lang::Indonesian) => {
+                Some("Pelanggan mungkin sudah menerima konfirmasi. Tolong beri tahu mereka.")
+            }
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Cancelled {
+    pub stock: Cancellation,
+    pub message: MessageFate,
+}
+
+#[derive(Debug)]
+pub enum ConfirmError {
+    /// A detail is still missing from the order.
+    OrderNotReady,
+    ClockUnavailable,
+    /// This customer already has a confirmation today.
+    SecondToday,
+    /// Only a held order can be split or refunded for short stock.
+    NotHeld,
+    /// The order was split once. Its rest can wait or be refunded.
+    AlreadySplit,
+    /// Stock is enough now, so confirm the whole order instead.
+    NotShort,
+    /// Nothing is in stock, so there is nothing to split.
+    NothingToSplit,
+    Stock(StockRefusal),
+    Validator(GateError),
+    Outbox(OutboxError),
+}
+
+impl From<StockRefusal> for ConfirmError {
+    fn from(e: StockRefusal) -> Self {
+        ConfirmError::Stock(e)
+    }
+}
+
+impl ConfirmError {
+    pub fn owner_message(&self, lang: Lang) -> String {
+        let en = matches!(lang, Lang::English);
+        let (a, b) = match self {
+            ConfirmError::OrderNotReady => (
+                "The order is missing a detail. Nothing was sent.",
+                "Pesanan belum lengkap. Tidak ada yang dikirim.",
+            ),
+            ConfirmError::SecondToday => (
+                "This customer already has a confirmation today. Please tell them about this one.",
+                "Pelanggan ini sudah mendapat konfirmasi hari ini. Tolong beri tahu soal pesanan ini.",
+            ),
+            ConfirmError::NotHeld => (
+                "That order is not waiting for stock.",
+                "Pesanan itu tidak sedang menunggu stok.",
+            ),
+            ConfirmError::AlreadySplit => (
+                "This order was already split. Wait for stock or refund the rest.",
+                "Pesanan ini sudah dibagi. Tunggu stok atau kembalikan uang untuk sisanya.",
+            ),
+            ConfirmError::NotShort => (
+                "There is enough stock now. Confirm the whole order.",
+                "Stok sekarang cukup. Konfirmasi seluruh pesanan.",
+            ),
+            ConfirmError::NothingToSplit => (
+                "Nothing is in stock yet, so there is nothing to split.",
+                "Belum ada stok sama sekali, jadi tidak bisa dibagi.",
+            ),
+            ConfirmError::Stock(e) => return e.owner_message(lang),
+            ConfirmError::ClockUnavailable
+            | ConfirmError::Validator(_)
+            | ConfirmError::Outbox(_) => (
+                "Reeve could not prepare the confirmation. Nothing was sent.",
+                "Reeve tidak bisa menyiapkan konfirmasi. Tidak ada yang dikirim.",
+            ),
+        };
+        if en { a } else { b }.to_string()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Part {
+    Whole,
+    Now,
+    Rest,
+}
+
+fn now_id(order_id: &str) -> String {
+    format!("{order_id}-A")
+}
+
+fn rest_id(order_id: &str) -> String {
+    format!("{order_id}-B")
+}
+
+/// The order record keeps item names quoted as outside data; stock is counted under the plain
+/// name. Only a name the owner has counted ever reaches a message.
+fn item_of(line: &OrderLine) -> String {
+    line.item_name
+        .lines()
+        .map(|l| l.strip_prefix("> ").unwrap_or(l))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// The price of the part of an order that was not delivered. Later lines of an item are the
+/// ones left over.
+fn value_of(order: &OrderRecord, rest: &Lines) -> i64 {
+    let mut left = rest.clone();
+    let mut total = 0i64;
+    for line in order.items.iter().rev() {
+        if let Some(quantity) = left.get_mut(&item_of(line)) {
+            let take = line.quantity.min(*quantity);
+            *quantity -= take;
+            total = total.saturating_add(i64::from(take).saturating_mul(line.unit_price_rupiah));
+        }
+    }
+    total
+}
+
+fn text_for(lang: Lang, order_id: &str, part: Part, lines: &Lines) -> String {
+    let items = lines
+        .iter()
+        .map(|(item, quantity)| format!("{quantity} x {item}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    match (lang, part) {
+        (Lang::English, Part::Whole) => {
+            format!("Your order {order_id} is confirmed: {items}. {AI_LABEL_EN}")
+        }
+        (Lang::English, Part::Now) => format!(
+            "Part of your order {order_id} is confirmed: {items}. The rest is not in stock yet. \
+             {AI_LABEL_EN}"
+        ),
+        (Lang::English, Part::Rest) => {
+            format!("The rest of your order {order_id} is confirmed: {items}. {AI_LABEL_EN}")
+        }
+        (Lang::Indonesian, Part::Whole) => {
+            format!("Pesanan {order_id} sudah dikonfirmasi: {items}. {AI_LABEL}")
+        }
+        (Lang::Indonesian, Part::Now) => format!(
+            "Sebagian pesanan {order_id} sudah dikonfirmasi: {items}. Sisanya belum ada stok. \
+             {AI_LABEL}"
+        ),
+        (Lang::Indonesian, Part::Rest) => {
+            format!("Sisa pesanan {order_id} sudah dikonfirmasi: {items}. {AI_LABEL}")
+        }
+    }
+}
+
+/// Which stock orders have a confirmation, and which orders were split.
+#[derive(Debug, Default)]
+pub struct ConfirmBook {
+    keys: BTreeMap<String, IdempotencyKey>,
+    split: Vec<String>,
+}
+
+impl ConfirmBook {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn key(&self, stock_order_id: &str) -> Option<&IdempotencyKey> {
+        self.keys.get(stock_order_id)
+    }
+
+    /// Reserves the order's stock once and queues its confirmation. For a split order this
+    /// confirms the rest, once its stock is there.
+    pub fn confirm<S: Store>(
+        &mut self,
+        desks: &mut Desks<'_, S>,
+        order: &OrderRecord,
+        run: &Run<'_>,
+    ) -> Result<Confirmed, ConfirmError> {
+        if order.status != OrderStatus::Captured {
+            return Err(ConfirmError::OrderNotReady);
+        }
+        let (id, part, lines): (String, Part, Vec<(String, u32)>) =
+            if self.split.contains(&order.order_id) {
+                let id = rest_id(&order.order_id);
+                let lines = desks
+                    .stock
+                    .lines(&id)
+                    .ok_or(StockRefusal::UnknownOrder)?
+                    .clone();
+                (id, Part::Rest, lines.into_iter().collect())
+            } else {
+                let lines = order
+                    .items
+                    .iter()
+                    .map(|l| (item_of(l), l.quantity))
+                    .collect();
+                (order.order_id.clone(), Part::Whole, lines)
+            };
+        let wanted: Vec<(&str, u32)> = lines.iter().map(|(i, q)| (i.as_str(), *q)).collect();
+        let (stock, mut receipts) = desks.receipts();
+        if let Reservation::Short(short) = stock.reserve(&mut receipts, &id, &wanted)? {
+            return Ok(Confirmed::Held(short));
+        }
+        if self.keys.contains_key(&id) {
+            return Ok(Confirmed::Already);
+        }
+        let submitted = self.queue(desks, order, &id, part, run)?;
+        Ok(Confirmed::Queued(submitted))
+    }
+
+    fn queue<S: Store>(
+        &mut self,
+        desks: &mut Desks<'_, S>,
+        order: &OrderRecord,
+        stock_id: &str,
+        part: Part,
+        run: &Run<'_>,
+    ) -> Result<Submitted, ConfirmError> {
+        let at = desks.now.ok_or(ConfirmError::ClockUnavailable)?;
+        let stamp = wib_timestamp(at as i64);
+        let parts = KeyParts {
+            workflow_id: WORKFLOW.to_string(),
+            version_hash: run.version_hash.to_string(),
+            tenant_alias: order.customer_alias.clone(),
+            action_class: ActionClass::OutboundMessage,
+            due_slot: stamp.chars().take(10).collect(),
+        };
+        let key = IdempotencyKey::derive(&parts).map_err(ConfirmError::Outbox)?;
+        if self.keys.values().any(|k| *k == key) || desks.outbox.get(&key).is_some() {
+            return Err(ConfirmError::SecondToday);
+        }
+        let lines = desks
+            .stock
+            .lines(stock_id)
+            .ok_or(StockRefusal::UnknownOrder)?;
+        let text = text_for(run.lang, &order.order_id, part, lines);
+        let facts = Facts {
+            max_length: MAX_TEXT,
+            ..Facts::default()
+        };
+        Gate::new(&facts)
+            .check(desks.ledger, desks.scanner, &stamp, run.run_id, &text)
+            .map_err(ConfirmError::Validator)?;
+        let entries = desks
+            .ledger
+            .store()
+            .entries()
+            .map_err(|_| ConfirmError::Outbox(OutboxError::LedgerUntrusted))?;
+        let earned = clean_runs(&entries, run.version_hash, ActionClass::OutboundMessage)
+            >= MESSAGE_CLEAN_RUNS;
+        // A part delivery is unlike past clean runs, so the owner always sees it first.
+        let level = if earned && part != Part::Now {
+            run.level
+        } else {
+            Level::Ask
+        };
+        let subject = match run.lang {
+            Lang::English => "the order confirmation",
+            Lang::Indonesian => "konfirmasi pesanan",
+        };
+        let submitted = desks
+            .ask
+            .submit(
+                desks.outbox,
+                desks.ledger,
+                desks.scanner,
+                Some(at),
+                &Submit {
+                    run_id: run.run_id,
+                    parts,
+                    text: &text,
+                    supplied_key: None,
+                    level,
+                    unusual: false,
+                    lang: run.lang,
+                    subject,
+                    recipient: &order.customer_alias,
+                },
+            )
+            .map_err(ConfirmError::Outbox)?;
+        self.keys.insert(stock_id.to_string(), key);
+        Ok(submitted)
+    }
+
+    /// Applies the owner's answer for a held order.
+    pub fn answer_short<S: Store>(
+        &mut self,
+        desks: &mut Desks<'_, S>,
+        order: &OrderRecord,
+        answer: ShortAnswer,
+        run: &Run<'_>,
+    ) -> Result<ShortOutcome, ConfirmError> {
+        let split = self.split.contains(&order.order_id);
+        let held = if split {
+            rest_id(&order.order_id)
+        } else {
+            order.order_id.clone()
+        };
+        if desks.stock.state(&held) != Some(OrderState::Held) {
+            return Err(ConfirmError::NotHeld);
+        }
+        let id = held.as_str();
+        match answer {
+            ShortAnswer::Wait => Ok(ShortOutcome::Waiting),
+            ShortAnswer::Refund => {
+                let (_, mut receipts) = desks.receipts();
+                receipts
+                    .write(STOCK_WORKSPACE, "refund_asked", &json!({"order": id}))
+                    .map_err(StockRefusal::from)?;
+                let total_rupiah = match desks.stock.lines(id) {
+                    Some(rest) if split => value_of(order, rest),
+                    _ => order.total_rupiah,
+                };
+                Ok(ShortOutcome::RefundAsked(RefundAsk {
+                    order_id: order.order_id.clone(),
+                    total_rupiah,
+                    class: ActionClass::AlwaysAsk,
+                }))
+            }
+            ShortAnswer::Split if split => Err(ConfirmError::AlreadySplit),
+            ShortAnswer::Split => self.split(desks, order, run).map(ShortOutcome::Split),
+        }
+    }
+
+    fn split<S: Store>(
+        &mut self,
+        desks: &mut Desks<'_, S>,
+        order: &OrderRecord,
+        run: &Run<'_>,
+    ) -> Result<Submitted, ConfirmError> {
+        let id = order.order_id.as_str();
+        let wanted = desks
+            .stock
+            .lines(id)
+            .ok_or(StockRefusal::UnknownOrder)?
+            .clone();
+        let (mut now, mut rest) = (Vec::new(), Vec::new());
+        for (item, quantity) in &wanted {
+            let have = desks
+                .stock
+                .available(item)
+                .ok_or_else(|| StockRefusal::UnknownItem(item.clone()))?
+                .min(*quantity);
+            if have > 0 {
+                now.push((item.as_str(), have));
+            }
+            if have < *quantity {
+                rest.push((item.as_str(), quantity - have));
+            }
+        }
+        if rest.is_empty() {
+            return Err(ConfirmError::NotShort);
+        }
+        if now.is_empty() {
+            return Err(ConfirmError::NothingToSplit);
+        }
+        let (stock, mut receipts) = desks.receipts();
+        stock.cancel(&mut receipts, id)?;
+        stock.reserve(&mut receipts, &now_id(id), &now)?;
+        stock.reserve(&mut receipts, &rest_id(id), &rest)?;
+        self.split.push(id.to_string());
+        self.queue(desks, order, &now_id(id), Part::Now, run)
+    }
+
+    /// Cancels an order: stops a confirmation that has not left, then puts the stock back once.
+    pub fn cancel<S: Store>(
+        &mut self,
+        desks: &mut Desks<'_, S>,
+        order_id: &str,
+    ) -> Result<Cancelled, ConfirmError> {
+        let ids = if self.split.iter().any(|s| s == order_id) {
+            vec![now_id(order_id), rest_id(order_id)]
+        } else {
+            vec![order_id.to_string()]
+        };
+        for id in &ids {
+            match desks.stock.state(id) {
+                None => return Err(StockRefusal::UnknownOrder.into()),
+                Some(OrderState::Shipped) => return Err(StockRefusal::OrderClosed.into()),
+                _ => {}
+            }
+        }
+        let mut message = MessageFate::NoneWaiting;
+        let mut outcome = Cancellation::AlreadyCancelled;
+        for id in &ids {
+            let fate = self.stop_message(desks, id);
+            if fate == MessageFate::MayBeOut || message == MessageFate::NoneWaiting {
+                message = fate;
+            }
+            let (stock, mut receipts) = desks.receipts();
+            let one = stock.cancel(&mut receipts, id)?;
+            if one == Cancellation::Returned || outcome == Cancellation::AlreadyCancelled {
+                outcome = one;
+            }
+        }
+        Ok(Cancelled {
+            stock: outcome,
+            message,
+        })
+    }
+
+    fn stop_message<S: Store>(&self, desks: &mut Desks<'_, S>, stock_id: &str) -> MessageFate {
+        let Some(key) = self.keys.get(stock_id) else {
+            return MessageFate::NoneWaiting;
+        };
+        if desks.ask.pending().iter().any(|p| &p.key == key) {
+            let closed = desks.ask.answer(
+                desks.outbox,
+                desks.ledger,
+                desks.scanner,
+                desks.now,
+                key,
+                Answer::DontSend,
+            );
+            return match closed {
+                Ok(_) => MessageFate::Stopped,
+                Err(_) => MessageFate::MayBeOut,
+            };
+        }
+        match desks.outbox.get(key).map(|i| i.status) {
+            None | Some(ItemStatus::Undone) => MessageFate::NoneWaiting,
+            Some(ItemStatus::Staged) => {
+                match desks
+                    .outbox
+                    .undo(desks.ledger, desks.scanner, desks.now, key, Level::Do)
+                {
+                    Ok(_) => MessageFate::Stopped,
+                    Err(_) => MessageFate::MayBeOut,
+                }
+            }
+            Some(_) => MessageFate::MayBeOut,
+        }
+    }
+}
