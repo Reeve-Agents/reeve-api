@@ -68,3 +68,5 @@ pub mod workflow_scope;
 pub mod status_view;
 pub mod table_connector;
 pub mod web_contract;
+
+pub mod quote;
