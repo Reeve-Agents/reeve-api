@@ -18,8 +18,8 @@ use crate::limits::{ActionClass, Level};
 use crate::memory_facts::ReceiptBook;
 use crate::order_record::{OrderLine, OrderRecord, OrderStatus};
 use crate::outbox::{
-    declined_in_ledger, staged_in_ledger, IdempotencyKey, ItemStatus, KeyParts, Outbox,
-    OutboxError, Queued,
+    asked_in_ledger, declined_in_ledger, staged_in_ledger, IdempotencyKey, ItemStatus, KeyParts,
+    Outbox, OutboxError, Queued,
 };
 use crate::outbox_gate::{Answer, AskDesk, Submit, Submitted};
 use crate::p2_defs::Choice;
@@ -231,6 +231,11 @@ impl ConfirmError {
     }
 }
 
+const FIRST_PART_UNSENT_EN: &str = "The customer was not told about the first part of this \
+     order, because you chose not to send that message.";
+const FIRST_PART_UNSENT_ID: &str = "Pelanggan belum diberi tahu soal bagian pertama pesanan \
+     ini, karena Anda memilih tidak mengirim pesan itu.";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Part {
     Whole,
@@ -379,6 +384,7 @@ impl ConfirmBook {
         };
         // A restart forgets that an order was split, so the ledger is asked about the other shape
         // of this order's confirmation too.
+        let mut part_asked = false;
         let other = match part {
             Part::Whole => Some(format!("{}-A", order.stable_ref())),
             Part::Now => Some(order.stable_ref()),
@@ -397,6 +403,9 @@ impl ConfirmBook {
             {
                 return Err(ConfirmError::Outbox(OutboxError::Declined));
             }
+            // An unanswered part delivery also keeps the whole confirmation with the owner.
+            part_asked = part == Part::Whole
+                && asked_in_ledger(desks.ledger, &key).map_err(ConfirmError::Outbox)?;
         }
         // A split order has two messages, so each part has its own reference.
         let part_of = stock_id.strip_prefix(&order.order_id).unwrap_or_default();
@@ -422,8 +431,8 @@ impl ConfirmBook {
             .map_err(|_| ConfirmError::Outbox(OutboxError::LedgerUntrusted))?;
         let earned = clean_runs(&entries, run.version_hash, ActionClass::OutboundMessage)
             >= MESSAGE_CLEAN_RUNS;
-        // A part delivery is unlike past clean runs, so the owner always sees it first.
-        let level = if earned && part != Part::Now {
+        // A split order is unlike past clean runs, so both its parts ask (KEP-22, D-61).
+        let level = if earned && part == Part::Whole && !part_asked {
             run.level
         } else {
             Level::Ask
@@ -431,6 +440,16 @@ impl ConfirmBook {
         let subject = match run.lang {
             Lang::English => "the order confirmation",
             Lang::Indonesian => "konfirmasi pesanan",
+        };
+        // The card for the rest says so if the customer never heard about the first part.
+        let first = if part == Part::Rest {
+            let part_ref = now_id(&order.stable_ref());
+            let key = IdempotencyKey::derive_for_order(&parts, &part_ref)
+                .map_err(ConfirmError::Outbox)?;
+            let declined = declined_in_ledger(desks.ledger, &key).map_err(ConfirmError::Outbox)?;
+            Some((key, declined))
+        } else {
+            None
         };
         let submitted = desks
             .ask
@@ -453,6 +472,13 @@ impl ConfirmBook {
                 &order_ref,
             )
             .map_err(ConfirmError::Outbox)?;
+        if let Some((first, declined)) = first {
+            let note = match run.lang {
+                Lang::English => FIRST_PART_UNSENT_EN,
+                Lang::Indonesian => FIRST_PART_UNSENT_ID,
+            };
+            desks.ask.follow_up(&key, first, note, declined);
+        }
         self.keys.insert(stock_id.to_string(), key);
         Ok(submitted)
     }
@@ -466,6 +492,17 @@ impl ConfirmBook {
         run: &Run<'_>,
     ) -> Result<ShortOutcome, ConfirmError> {
         let split = self.split.contains(&order.order_id);
+        // A split whose first confirmation could not be queued is finished by "split" again.
+        let first = now_id(&order.order_id);
+        if split
+            && answer == ShortAnswer::Split
+            && !self.keys.contains_key(&first)
+            && desks.stock.state(&first) == Some(OrderState::Reserved)
+        {
+            return self
+                .queue(desks, order, &first, Part::Now, run)
+                .map(ShortOutcome::Split);
+        }
         let held = if split {
             rest_id(&order.order_id)
         } else {
@@ -509,7 +546,7 @@ impl ConfirmBook {
             .lines(id)
             .ok_or(StockRefusal::UnknownOrder)?
             .clone();
-        let (mut now, mut rest) = (Vec::new(), Vec::new());
+        let (mut now, mut rest) = (Lines::new(), Lines::new());
         for (item, quantity) in &wanted {
             let have = desks
                 .stock
@@ -517,10 +554,10 @@ impl ConfirmBook {
                 .ok_or_else(|| StockRefusal::UnknownItem(item.clone()))?
                 .min(*quantity);
             if have > 0 {
-                now.push((item.as_str(), have));
+                now.insert(item.clone(), have);
             }
             if have < *quantity {
-                rest.push((item.as_str(), quantity - have));
+                rest.insert(item.clone(), quantity - have);
             }
         }
         if rest.is_empty() {
@@ -530,9 +567,7 @@ impl ConfirmBook {
             return Err(ConfirmError::NothingToSplit);
         }
         let (stock, mut receipts) = desks.receipts();
-        stock.cancel(&mut receipts, id)?;
-        stock.reserve(&mut receipts, &now_id(id), &now)?;
-        stock.reserve(&mut receipts, &rest_id(id), &rest)?;
+        stock.split(&mut receipts, id, (&now_id(id), now), (&rest_id(id), rest))?;
         self.split.push(id.to_string());
         self.queue(desks, order, &now_id(id), Part::Now, run)
     }

@@ -17,13 +17,13 @@ use reeve_control::order_record::{
 use reeve_control::outbox::{
     IdempotencyKey, ItemStatus, KeyParts, Origin, Outbox, OutboxError, StageRequest,
 };
-use reeve_control::outbox_gate::{Answer, Answered, AskDesk, Submitted};
+use reeve_control::outbox_gate::{check_approve_card, Answer, Answered, AskDesk, Submitted};
 use reeve_control::role::Role;
 use reeve_control::stock_rules::{Cancellation, OrderState, StockBook};
 use reeve_control::unknown_answer::{
     Answered as Resent, Raised, Reply, UnknownAnswer, UnknownDesk,
 };
-use reeve_receipts::{verify, Ledger, MemoryStore, PiiScanner, Store};
+use reeve_receipts::{verify, Entry, Ledger, MemoryStore, PiiScanner, Store, StoreError};
 use reeve_verify::ledger_bridge::{append_audit, append_decision, AuditResult, DecisionRecord};
 use reeve_verify::{Lang, OwnerDecision};
 
@@ -32,11 +32,33 @@ const OWNER: &str = "owner-bakery-synth";
 const VERSION: &str = "1111111111111111111111111111111111111111111111111111111111111111";
 const SUITE: &str = "suite-1";
 
+/// A memory store that refuses one write: the one after `fail_after` more have been stored.
+#[derive(Debug, Default)]
+struct FlakyStore {
+    inner: MemoryStore,
+    fail_after: Option<u32>,
+}
+
+impl Store for FlakyStore {
+    fn entries(&self) -> Result<Vec<Entry>, StoreError> {
+        self.inner.entries()
+    }
+
+    fn write(&mut self, entry: &Entry) -> Result<(), StoreError> {
+        if self.fail_after == Some(0) {
+            self.fail_after = None;
+            return Err(StoreError::Io("write refused (test)".into()));
+        }
+        self.fail_after = self.fail_after.map(|left| left - 1);
+        self.inner.write(entry)
+    }
+}
+
 struct World {
     stock: StockBook,
     outbox: Outbox,
     ask: AskDesk,
-    ledger: Ledger<MemoryStore>,
+    ledger: Ledger<FlakyStore>,
     scanner: PiiScanner,
     orders: OrderBook,
     book: ConfirmBook,
@@ -53,7 +75,7 @@ impl World {
             stock: StockBook::new(),
             outbox: Outbox::default(),
             ask: AskDesk::new(),
-            ledger: Ledger::open(MemoryStore::default()).unwrap(),
+            ledger: Ledger::open(FlakyStore::default()).unwrap(),
             scanner: scanner(),
             orders: OrderBook::new(OWNER).unwrap(),
             book: ConfirmBook::new(),
@@ -123,7 +145,7 @@ impl World {
         }
     }
 
-    fn parts(&mut self) -> (&mut ConfirmBook, Desks<'_, MemoryStore>) {
+    fn parts(&mut self) -> (&mut ConfirmBook, Desks<'_, FlakyStore>) {
         (
             &mut self.book,
             Desks {
@@ -418,6 +440,58 @@ fn t_dp_952_split_sends_what_is_in_stock_and_holds_the_rest() {
     w.receipts_ok();
 }
 
+#[test]
+fn t_dp_952_split_finishes_when_the_owner_answers_again_after_any_receipt_fails() {
+    let mut stuck = Vec::new();
+    // Fail each receipt a split writes, one at a time, until it needs no more.
+    for step in 0.. {
+        let mut w = World::new(&[("Sourdough", 3), ("Croissant", 0)]);
+        let order = w.order(
+            "e1",
+            "K01",
+            &[("Sourdough", 5, 45_000), ("Croissant", 2, 20_000)],
+        );
+        w.confirm(&order).unwrap();
+
+        w.ledger.store_mut().fail_after = Some(step);
+        let (book, mut desks) = w.parts();
+        if book
+            .answer_short(&mut desks, &order, ShortAnswer::Split, &run())
+            .is_ok()
+        {
+            assert!(step >= 2, "a split writes at least two receipts");
+            break;
+        }
+        assert!(w.ask.pending().is_empty() && w.outbox.items().is_empty());
+        w.ledger.resume().unwrap();
+
+        let (book, mut desks) = w.parts();
+        let again = book.answer_short(&mut desks, &order, ShortAnswer::Split, &run());
+        if !matches!(again, Ok(ShortOutcome::Split(Submitted::Asked(_)))) {
+            stuck.push(format!("receipt {step}: {again:?}"));
+            continue;
+        }
+        assert_eq!(w.stock.available("Sourdough"), Some(0));
+        assert_eq!(w.stock.state("ORD-0001-A"), Some(OrderState::Reserved));
+        assert_eq!(w.stock.state("ORD-0001-B"), Some(OrderState::Held));
+        assert_eq!(w.ask.pending().len(), 1);
+        let (book, mut desks) = w.parts();
+        assert!(matches!(
+            book.answer_short(&mut desks, &order, ShortAnswer::Split, &run()),
+            Err(ConfirmError::AlreadySplit)
+        ));
+
+        let mock = w.send_waiting();
+        assert_eq!(mock.calls().len(), 1);
+        assert!(mock.calls()[0].text.contains("3 x Sourdough"));
+        let (book, mut desks) = w.parts();
+        book.cancel(&mut desks, &order.order_id).unwrap();
+        assert_eq!(w.stock.available("Sourdough"), Some(3));
+        w.receipts_ok();
+    }
+    assert!(stuck.is_empty(), "the order stays stuck: {stuck:#?}");
+}
+
 const ONE: &[(&str, i64, i64)] = &[("Sourdough", 1, 45_000)];
 
 #[test]
@@ -706,4 +780,186 @@ fn t_dp_952_a_declined_part_holds_back_the_whole_confirmation_after_a_restart() 
     );
     assert!(w.ask.pending().is_empty());
     assert!(w.outbox.items().is_empty());
+}
+
+#[test]
+fn t_dp_952_a_split_whose_first_part_was_declined_stays_declined() {
+    let counts = [("roti", 3)];
+    let mut w = World::new(&counts);
+    let order = w.order("event-1", "cust-01", &[("roti", 5, 15_000)]);
+    assert!(matches!(w.confirm(&order), Ok(Confirmed::Held(_))));
+    let (book, mut desks) = w.parts();
+    book.answer_short(&mut desks, &order, ShortAnswer::Split, &run())
+        .unwrap();
+    decline_waiting(&mut w);
+
+    // Answering "split" again does not bring the declined message back.
+    let (book, mut desks) = w.parts();
+    let again = book.answer_short(&mut desks, &order, ShortAnswer::Split, &run());
+    assert!(
+        matches!(again, Err(ConfirmError::AlreadySplit)),
+        "{again:?}"
+    );
+    assert!(w.ask.pending().is_empty() && w.outbox.items().is_empty());
+
+    // Nor after a restart, when the order is short again and the owner splits it again.
+    w.restart(&counts);
+    let order = w.order("event-1", "cust-01", &[("roti", 5, 15_000)]);
+    assert!(matches!(w.confirm(&order), Ok(Confirmed::Held(_))));
+    for _ in 0..2 {
+        let (book, mut desks) = w.parts();
+        let again = book.answer_short(&mut desks, &order, ShortAnswer::Split, &run());
+        assert!(
+            matches!(again, Err(ConfirmError::Outbox(OutboxError::Declined))),
+            "{again:?}"
+        );
+        assert!(w.ask.pending().is_empty() && w.outbox.items().is_empty());
+    }
+    w.receipts_ok();
+}
+
+/// An approved version with 20 clean message runs, so it may send alone.
+fn earn_trust(w: &mut World) {
+    append_decision(
+        &mut w.ledger,
+        &w.scanner,
+        &DecisionRecord {
+            at: "2027-01-01T09:01:00.000Z",
+            rulebook_id: "order_confirmation",
+            version_hash: VERSION,
+            credential_id: "cred-fake-1",
+            decision: OwnerDecision::Approved,
+        },
+    )
+    .unwrap();
+    for n in 0..20 {
+        record_run(
+            &mut w.ledger,
+            &w.scanner,
+            Some(NOW + n),
+            SUITE,
+            "order_confirmation",
+            VERSION,
+            &format!("clean-{n}"),
+            ActionClass::OutboundMessage,
+            RunOutcome::Clean,
+        )
+        .unwrap();
+    }
+}
+
+fn split_order(w: &mut World, order: &OrderRecord, lang: Lang) {
+    assert!(matches!(w.confirm(order), Ok(Confirmed::Held(_))));
+    let (book, mut desks) = w.parts();
+    let run = Run { lang, ..run() };
+    let split = book.answer_short(&mut desks, order, ShortAnswer::Split, &run);
+    assert!(
+        matches!(split, Ok(ShortOutcome::Split(Submitted::Asked(_)))),
+        "{split:?}"
+    );
+}
+
+#[test]
+fn t_dp_952_an_unanswered_question_is_asked_again_after_a_restart() {
+    let counts = [("roti", 10)];
+    let mut w = World::new(&counts);
+    let order = w.order("event-1", "cust-01", &[("roti", 2, 15_000)]);
+    w.confirm(&order).unwrap();
+
+    // The card is lost with the restart, and the version earns its trust meanwhile.
+    w.restart(&counts);
+    earn_trust(&mut w);
+    let order = w.order("event-1", "cust-01", &[("roti", 2, 15_000)]);
+    let again = w.confirm(&order);
+    assert!(
+        matches!(again, Ok(Confirmed::Queued(Submitted::Asked(_)))),
+        "{again:?}"
+    );
+    assert!(w.outbox.items().is_empty());
+
+    assert_eq!(w.send_waiting().calls().len(), 1);
+    w.receipts_ok();
+}
+
+#[test]
+fn t_dp_952_an_unanswered_part_keeps_the_whole_confirmation_asking_after_a_restart() {
+    let mut w = World::new(&[("roti", 3)]);
+    let order = w.order("event-1", "cust-01", &[("roti", 5, 15_000)]);
+    split_order(&mut w, &order, Lang::English);
+
+    let counts = [("roti", 10)];
+    w.restart(&counts);
+    earn_trust(&mut w);
+    let order = w.order("event-1", "cust-01", &[("roti", 5, 15_000)]);
+    let again = w.confirm(&order);
+    assert!(
+        matches!(again, Ok(Confirmed::Queued(Submitted::Asked(_)))),
+        "{again:?}"
+    );
+    assert!(w.outbox.items().is_empty());
+}
+
+#[test]
+fn t_dp_952_both_parts_of_a_split_ask_even_after_trust_is_earned() {
+    let mut w = World::new(&[("roti", 3)]);
+    earn_trust(&mut w);
+    let order = w.order("event-1", "cust-01", &[("roti", 5, 15_000)]);
+    split_order(&mut w, &order, Lang::English);
+    w.send_waiting();
+
+    w.count("roti", 10);
+    let rest = w.confirm(&order);
+    assert!(
+        matches!(rest, Ok(Confirmed::Queued(Submitted::Asked(_)))),
+        "{rest:?}"
+    );
+    let reason = &w.ask.pending()[0].card.template.reason;
+    assert!(!reason.contains("first part"), "{reason}");
+}
+
+#[test]
+fn t_dp_952_the_rest_card_says_the_customer_was_not_told_about_the_first_part() {
+    let notes = [
+        (
+            Lang::English,
+            "The customer was not told about the first part of this order",
+        ),
+        (
+            Lang::Indonesian,
+            "Pelanggan belum diberi tahu soal bagian pertama pesanan ini",
+        ),
+    ];
+    for (lang, note) in notes {
+        // The first part is declined before the rest is asked about, or after.
+        for declined_first in [true, false] {
+            let mut w = World::new(&[("roti", 3)]);
+            let order = w.order("event-1", "cust-01", &[("roti", 5, 15_000)]);
+            split_order(&mut w, &order, lang);
+            let first = w.ask.pending()[0].key.clone();
+            if declined_first {
+                decline_waiting(&mut w);
+            }
+            w.count("roti", 10);
+            let (book, mut desks) = w.parts();
+            let run = Run { lang, ..run() };
+            book.confirm(&mut desks, &order, &run).unwrap();
+            if !declined_first {
+                assert!(!w.ask.pending()[1].card.template.reason.contains(note));
+                let answered = w.ask.answer(
+                    &mut w.outbox,
+                    &mut w.ledger,
+                    &w.scanner,
+                    Some(w.now),
+                    &first,
+                    Answer::DontSend,
+                );
+                assert!(matches!(answered, Ok(Answered::NotSent)));
+            }
+            assert_eq!(w.ask.pending().len(), 1);
+            let card = &w.ask.pending()[0].card;
+            assert!(card.template.reason.starts_with(note), "{card:?}");
+            assert_eq!(card.template.reason.matches(note).count(), 1);
+            assert!(check_approve_card(card).is_empty());
+        }
+    }
 }

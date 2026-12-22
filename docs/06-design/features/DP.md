@@ -85,7 +85,7 @@ An agent department adds a written contract (BR-022): what it may do, what it is
 | Decision messages | "Order these items from Supplier A?" (options: order as listed, change amounts, wait; recommend order as listed when under the limit; default: wait; undo: cancel before the supplier confirms). "Mark these items down?" (options: yes with the shown price, smaller markdown, no; recommend the smaller markdown that still clears stock; default: no change). |
 | Processes served | BP-3.1, BP-3.2, BP-3.3, BP-3.5 |
 | Sequence | SEQ-DP-05 |
-| Today | Partial. The minimarket pack (stock, expiry, purchase orders, supplier switch, markdowns, Monday alert) is built and passed audit in the test scenario: packages/broker/src/minimarket.ts, packages/builder/src/codegen-stock.ts, packages/auditor/src/spec-stock.ts, packages/pipeline/src/scenario-minimarket.ts. Customer orders, real supplier ordering and live stock sync are not built. |
+| Today | Partial. The minimarket pack (stock, expiry, purchase orders, supplier switch, markdowns, Monday alert) is built and passed audit in the test scenario: packages/broker/src/minimarket.ts, packages/builder/src/codegen-stock.ts, packages/auditor/src/spec-stock.ts, packages/pipeline/src/scenario-minimarket.ts. Customer orders, real supplier ordering and live stock sync are not built as real code. Mock only, Rust: `crates/reeve-control/src/place_sync.rs` (T-DP-955) keeps mock sales places in step with the stock book (one push per change, a failing place retried alone, a place paused after 3 failures in a row, sold out everywhere at zero, the last item never sold twice); it is a demo with fake places, not a live sync. |
 
 ## F-DP-06 Audit department: scheduled self-checks
 
