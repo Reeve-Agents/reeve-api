@@ -7,6 +7,8 @@
 //! Every value is invented. The mock passkey is a fake name, never a real credential.
 #![allow(dead_code)]
 
+pub mod restart;
+
 use reeve_control::dispatch::{
     dispatch_due_in_scope, Connector, DispatchError, DispatchReport, Outgoing, SendFailure,
 };
