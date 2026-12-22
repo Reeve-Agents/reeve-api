@@ -29,6 +29,7 @@ use reeve_receipts::{
     LifecycleEvent, PiiScanner, Store,
 };
 use reeve_verify::{draft_hash, require_receipt, GateError, Lang};
+use std::collections::BTreeSet;
 use std::fmt;
 
 /// The undo window: 10 minutes (BR-003). TypeScript `UNDO_WINDOW_MS` is `10 * 60_000`
@@ -784,6 +785,47 @@ pub(crate) fn cancelled_in_ledger<S: Store>(
     key: &IdempotencyKey,
 ) -> Result<bool, OutboxError> {
     marked_in_ledger(ledger, key, CANCELLED_ACTION)
+}
+
+/// Writes down a mark with an action of the caller's own (for example a follow-up that was sent),
+/// in the same shape as the asked and declined marks. The receipt carries a code and the key only.
+pub(crate) fn record_other_mark<S: Store>(
+    ledger: &mut Ledger<S>,
+    scanner: &PiiScanner,
+    now: Option<u64>,
+    key: &IdempotencyKey,
+    action: &str,
+) -> Result<(), OutboxError> {
+    record_mark(ledger, scanner, now, key, action)
+}
+
+/// Every key the owner said "Don't send" to, read in one pass (see [`record_decline`]).
+pub(crate) fn declined_keys<S: Store>(ledger: &Ledger<S>) -> Result<BTreeSet<String>, OutboxError> {
+    marked_keys(ledger, DECLINE_ACTION)
+}
+
+/// Every key marked with `action` by [`record_other_mark`], read in one pass. A ledger that cannot
+/// be read is an error, never an empty answer.
+pub(crate) fn marked_keys<S: Store>(
+    ledger: &Ledger<S>,
+    action: &str,
+) -> Result<BTreeSet<String>, OutboxError> {
+    let entries = ledger
+        .store()
+        .entries()
+        .map_err(|_| OutboxError::LedgerUntrusted)?;
+    Ok(entries
+        .iter()
+        .filter_map(|e| {
+            let f = e.fields();
+            let text_of = |k: &str| f.get(k).and_then(|v| v.as_str());
+            (text_of("kind") == Some("decision")
+                && text_of("agent") == Some(DECLINE_AGENT)
+                && text_of("action") == Some(action))
+            .then(|| text_of("conversation_id").map(str::to_string))
+            .flatten()
+        })
+        .collect())
 }
 
 fn record_mark<S: Store>(

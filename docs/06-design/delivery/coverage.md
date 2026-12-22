@@ -15,7 +15,7 @@ Generated on 2026-12-23 by `npm run design:coverage`. This file is generated: do
 | Business processes, level 2 | 79 | 34 | 45 | 43.0% | 31 | 5 |
 | Business processes, level 3 | 235 | 64 | 171 | 27.2% | 73 | 30 |
 | Business processes, level 4 | 564 | 157 | 407 | 27.8% | 131 | 45 |
-| **All** | 1096 | 473 | 623 | 43.2% | 591 | 73 |
+| **All** | 1096 | 473 | 623 | 43.2% | 591 | 78 |
 
 A task that names several kinds is counted once per kind, so the "Tasks naming them" column does not add up; the last row shows all tasks in the pack. A process counts when a task names it, or when every process directly below it is covered. A task on a level 1 or level 2 process does not cover the level 3 and 4 rows below it.
 
@@ -23,10 +23,10 @@ A task that names several kinds is counted once per kind, so the "Tasks naming t
 
 | Status | Tasks |
 |---|---|
-| TODO | 338 |
+| TODO | 337 |
 | IN PROGRESS | 2 |
-| AUDIT | 164 |
-| DONE | 73 |
+| AUDIT | 160 |
+| DONE | 78 |
 | ON HOLD | 14 |
 | **All** | 591 |
 
