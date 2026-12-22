@@ -68,6 +68,8 @@ The [coverage report](delivery/coverage.md) is generated from the pack. It count
 | [Increment plan](delivery/increments.md) (INC-2 onward) | Worker 3 |
 | [R&D register](rnd/README.md) and R&D backlog | Worker 2 |
 | Coverage report script | Worker 1 |
-| Detailing INC-1 processes into tasks | Worker 4 and Worker 5 |
+| Detailing INC-1 processes into tasks | Worker 4 and Worker 5 (finished) |
 
-Worker 4 is Worker-Hydrogen and Worker 5 is Worker-Hydrogen2 (OpenBot worker agents).
+Worker 4 is Worker-Hydrogen and Worker 5 is Worker-Hydrogen2 (OpenBot worker agents). Both are paused (Hans, 2026-12-23), and every open row they owned moved to another worker. For rows in `AUDIT` that Worker 4 or 5 built, the new owner runs the audit and fixes what it finds: nobody audits a row they built.
+
+Worker 6 is Worker-Sonnet3-Super. Worker 7 is SeniorWorker-Opus-Super, the independent auditor.

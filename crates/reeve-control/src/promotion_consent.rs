@@ -89,7 +89,6 @@ impl Hold {
 }
 #[derive(Clone)]
 struct Question {
-    id: String,
     reply_hash: String,
     text: String,
 }
@@ -98,12 +97,20 @@ struct Question {
 pub trait ServiceCheck {
     fn is_service_reply(&self, question: &str, reply: &str) -> Option<bool>;
 }
+/// A no that could not be stored normally. It holds promotions until a newer yes.
+#[derive(Clone, Copy, Default)]
+struct PendingNo {
+    /// A yes must be newer than this.
+    at: u64,
+    /// Received while the clock was unavailable, so its real time is still open.
+    unclocked: bool,
+}
 #[derive(Default)]
 pub struct ConsentBook {
     records: BTreeMap<String, ConsentRecord>,
-    questions: BTreeMap<String, Question>,
-    // None means the withdrawal time was not trustworthy.
-    pending_withdrawals: BTreeMap<String, Option<u64>>,
+    /// Open questions by contact and question id.
+    questions: BTreeMap<(String, String), Question>,
+    pending_withdrawals: BTreeMap<String, PendingNo>,
 }
 fn timestamp(now: Option<u64>) -> Option<i64> {
     now.and_then(|n| i64::try_from(n).ok())
@@ -148,6 +155,14 @@ impl ConsentBook {
         ledger: &mut Ledger<S>,
         scanner: &PiiScanner,
     ) -> Result<(), Hold> {
+        // The clock is back: a no received without it came before this moment.
+        if let Some(n) = now.filter(|_| timestamp(now).is_some()) {
+            for no in self.pending_withdrawals.values_mut() {
+                if std::mem::take(&mut no.unclocked) {
+                    no.at = no.at.max(n.saturating_sub(1));
+                }
+            }
+        }
         let is_withdrawal = record.state == Consent::Withdrawn && !contact.trim().is_empty();
         let issue = if timestamp(now).is_none() {
             Some(Hold::Clock)
@@ -162,33 +177,26 @@ impl ConsentBook {
             record.recorded_at < r.recorded_at
                 || (record.recorded_at == r.recorded_at
                     && !(record.state == Consent::Withdrawn && r.state != Consent::Withdrawn))
-        }) || self
-            .pending_withdrawals
-            .get(contact)
-            .copied()
-            .flatten()
-            .is_some_and(|pending| match record.state {
-                Consent::Given => record.recorded_at <= pending,
-                Consent::Withdrawn => record.recorded_at < pending,
-                Consent::Unknown => false,
-            })
+        }) || (record.state == Consent::Given
+            && self
+                .pending_withdrawals
+                .get(contact)
+                .is_some_and(|no| record.recorded_at <= no.at))
         {
             Some(Hold::OlderRecord)
         } else {
             None
         };
         if is_withdrawal && issue != Some(Hold::OlderRecord) {
-            let pending_time = if issue.is_none() {
-                Some(record.recorded_at)
-            } else {
-                None
-            };
-            self.pending_withdrawals
-                .entry(contact.into())
-                .and_modify(|previous| {
-                    *previous = (*previous).max(pending_time);
-                })
-                .or_insert(pending_time);
+            let no = self.pending_withdrawals.entry(contact.into()).or_default();
+            match now.filter(|_| timestamp(now).is_some()) {
+                None => no.unclocked = true,
+                // A missing or future time cannot be right, so the no counts from now.
+                Some(n) if record.recorded_at == 0 || record.recorded_at > n => {
+                    no.at = no.at.max(n)
+                }
+                Some(_) => no.at = no.at.max(record.recorded_at),
+            }
         }
         let code = issue.map_or("consent_recorded", Hold::code);
         receipt(
@@ -208,9 +216,17 @@ impl ConsentBook {
         if let Some(issue) = issue {
             return Err(issue);
         }
-        let clear_pending = matches!(record.state, Consent::Given | Consent::Withdrawn);
+        // A yes got here only by being newer; a no replaces a pending one it is as new as.
+        let settled = match record.state {
+            Consent::Given => true,
+            Consent::Withdrawn => self
+                .pending_withdrawals
+                .get(contact)
+                .is_some_and(|no| record.recorded_at >= no.at),
+            Consent::Unknown => false,
+        };
         self.records.insert(contact.into(), record);
-        if clear_pending {
+        if settled {
             self.pending_withdrawals.remove(contact);
         }
         Ok(())
@@ -280,9 +296,8 @@ impl ConsentBook {
             return Err(issue);
         }
         self.questions.insert(
-            contact.into(),
+            (contact.into(), question_id.into()),
             Question {
-                id: question_id.into(),
                 reply_hash,
                 text: question.into(),
             },
@@ -304,9 +319,8 @@ impl ConsentBook {
         let issue = if timestamp(now).is_none() {
             Some(Hold::Clock)
         } else {
-            match self.questions.get(contact) {
+            match self.questions.get(&(contact.into(), question_id.into())) {
                 None => Some(Hold::NoQuestion),
-                Some(q) if q.id != question_id => Some(Hold::NoQuestion),
                 Some(q) if q.reply_hash != sha256_hex(reply.as_bytes()) => Some(Hold::ChangedReply),
                 Some(q) if checker.is_service_reply(&q.text, reply) != Some(true) => {
                     Some(Hold::NotService)
