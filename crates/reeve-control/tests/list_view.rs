@@ -443,6 +443,17 @@ fn a_line_that_waits_for_the_owner_is_on_the_page_however_old_it_is() {
         );
         assert_eq!(v.rows[0].id, "req-r-120");
         assert!(check_view(&v).is_empty());
+        // More waiting lines than a page: the newest page of them, and a count of the rest.
+        let all: Vec<ListEntry> = entries
+            .iter()
+            .cloned()
+            .map(|mut e| {
+                e.status = ListStatus::WaitingForOwner;
+                e
+            })
+            .collect();
+        let v = view(lang, Role::Owner, &all);
+        assert_eq!((v.rows.len(), v.more, v.waiting), (MAX_SHOWN, 70, 120));
     }
 }
 
