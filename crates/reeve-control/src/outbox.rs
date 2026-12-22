@@ -44,6 +44,8 @@ pub const RESEND_REASON: &str = "resend_of:";
 const KEY_TAG: &str = "reeve.outbox.key.v1";
 /// Version tag for the key of a message the owner asked to send again.
 const RESEND_TAG: &str = "reeve.outbox.key.resend.v1";
+/// Version tag for the key of a message about one declared order.
+const ORDER_TAG: &str = "reeve.outbox.key.order.v1";
 
 /// The five declared fields a key is built from, and nothing else.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -96,6 +98,28 @@ impl IdempotencyKey {
             parts.tenant_alias,
             class_name(parts.action_class),
             parts.due_slot
+        );
+        let hex = sha256_hex(text.as_bytes());
+        Ok(IdempotencyKey(format!("{KEY_PREFIX}{}", &hex[..32])))
+    }
+
+    /// The key for a message about one order (T-DP-952): one key per order, not one per customer
+    /// per day. `order_ref` is an opaque id that stays the same for that order for good. The day
+    /// and the workflow version are left out on purpose, so a retry tomorrow or after a new
+    /// approval is still the same message. All declared fields must still be well shaped.
+    pub fn derive_for_order(
+        parts: &KeyParts,
+        order_ref: &str,
+    ) -> Result<IdempotencyKey, OutboxError> {
+        check_parts(parts)?;
+        if !word_ok(order_ref, 64, &['-', '_', '.']) {
+            return Err(OutboxError::BadField("order_ref"));
+        }
+        let text = format!(
+            "{ORDER_TAG}\nworkflow_id={}\ntenant_alias={}\naction_class={}\norder_ref={order_ref}",
+            parts.workflow_id,
+            parts.tenant_alias,
+            class_name(parts.action_class),
         );
         let hex = sha256_hex(text.as_bytes());
         Ok(IdempotencyKey(format!("{KEY_PREFIX}{}", &hex[..32])))
@@ -227,15 +251,19 @@ pub struct OutboxItem {
     /// Set when the owner asked to send an unsure message again: the key of that earlier send.
     /// The key is then built by [`IdempotencyKey::derive_resend`], and the item gets one try only.
     pub resend_of: Option<IdempotencyKey>,
+    /// Set for a message about one order. The key is then built by
+    /// [`IdempotencyKey::derive_for_order`].
+    pub order_ref: Option<String>,
 }
 
 impl OutboxItem {
     /// True when the key is exactly what the declared fields give (plus the earlier key, for a
     /// message sent again on the owner's word).
     pub fn key_is_declared(&self) -> bool {
-        let want = match &self.resend_of {
-            None => IdempotencyKey::derive(&self.parts),
-            Some(previous) => IdempotencyKey::derive_resend(&self.parts, previous),
+        let want = match (&self.resend_of, &self.order_ref) {
+            (Some(previous), _) => IdempotencyKey::derive_resend(&self.parts, previous),
+            (None, Some(order_ref)) => IdempotencyKey::derive_for_order(&self.parts, order_ref),
+            (None, None) => IdempotencyKey::derive(&self.parts),
         };
         matches!(want, Ok(k) if k == self.key)
     }
@@ -465,13 +493,44 @@ impl Outbox {
         now: Option<u64>,
         req: &StageRequest<'_>,
     ) -> Result<Queued, OutboxError> {
+        self.stage_keyed(ledger, scanner, now, req, None)
+    }
+
+    /// [`Outbox::stage`] for a message about one order: staged once per `order_ref`, whatever
+    /// the day (see [`IdempotencyKey::derive_for_order`]).
+    pub fn stage_for_order<S: Store>(
+        &mut self,
+        ledger: &mut Ledger<S>,
+        scanner: &PiiScanner,
+        now: Option<u64>,
+        req: &StageRequest<'_>,
+        order_ref: &str,
+    ) -> Result<Queued, OutboxError> {
+        self.stage_keyed(ledger, scanner, now, req, Some(order_ref))
+    }
+
+    pub(crate) fn stage_keyed<S: Store>(
+        &mut self,
+        ledger: &mut Ledger<S>,
+        scanner: &PiiScanner,
+        now: Option<u64>,
+        req: &StageRequest<'_>,
+        order_ref: Option<&str>,
+    ) -> Result<Queued, OutboxError> {
         let now = now.ok_or(OutboxError::ClockUnavailable)?;
         if let Origin::Auto(level) = req.origin {
             if level == Level::Ask || level > req.parts.action_class.max_level() {
                 return Err(OutboxError::NeedsApproval);
             }
         }
-        let key = admit(ledger, req.run_id, &req.parts, req.text, req.supplied_key)?;
+        let key = admit(
+            ledger,
+            req.run_id,
+            &req.parts,
+            order_ref,
+            req.text,
+            req.supplied_key,
+        )?;
         if self.get(&key).is_some() || staged_in_ledger(ledger, &key)? {
             return Ok(Queued::Duplicate(key));
         }
@@ -495,6 +554,7 @@ impl Outbox {
             status: ItemStatus::Staged,
             origin: req.origin.clone(),
             resend_of: None,
+            order_ref: order_ref.map(str::to_string),
         });
         Ok(Queued::New(key))
     }
@@ -513,7 +573,7 @@ impl Outbox {
         let key = IdempotencyKey::derive_resend(&unsure.parts, &unsure.key)?;
         let run_id = undo_run_id(ledger, &unsure.key).ok_or(OutboxError::LedgerUntrusted)?;
         // The draft must still pass the same check, and must not have been blocked since.
-        admit(ledger, &run_id, &unsure.parts, &unsure.text, None)?;
+        admit(ledger, &run_id, &unsure.parts, None, &unsure.text, None)?;
         if self.get(&key).is_some() || staged_in_ledger(ledger, &key)? {
             return Ok(Queued::Duplicate(key));
         }
@@ -536,6 +596,7 @@ impl Outbox {
             status: ItemStatus::Staged,
             origin: Origin::OwnerApproved(Approval::new()),
             resend_of: Some(unsure.key.clone()),
+            order_ref: unsure.order_ref.clone(),
         });
         Ok(Queued::New(key))
     }
@@ -604,10 +665,14 @@ pub(crate) fn admit<S: Store>(
     ledger: &Ledger<S>,
     run_id: &str,
     parts: &KeyParts,
+    order_ref: Option<&str>,
     text: &str,
     supplied_key: Option<&str>,
 ) -> Result<IdempotencyKey, OutboxError> {
-    let key = IdempotencyKey::derive(parts)?;
+    let key = match order_ref {
+        Some(order_ref) => IdempotencyKey::derive_for_order(parts, order_ref)?,
+        None => IdempotencyKey::derive(parts)?,
+    };
     if let Some(given) = supplied_key {
         if given != key.as_str() {
             return Err(OutboxError::KeyNotDeclared);
