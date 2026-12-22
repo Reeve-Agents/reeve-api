@@ -50,7 +50,7 @@ Planned behaviour unless a `path:line` is cited under Today. Decision prompts ar
 - **Data touched:** question, permitted business context and response.
 - **Failure cases:** No evidence, uncertain answer or unavailable service: say so and offer human review.
 - **Decision message:** "Review this answer?" Options: Show the records it used (recommended: every claim has a record tag, so you can check it in one tap); Ask a person to check; Leave it; Explain first. Impact: the answer never changes any record. Risk: an answer can be incomplete or wrong. Cost: Rp0 for the fixed question types (`packages/crew/src/ask.ts:122`); a model answer [AWAITING DATA: model cost per question]. Default: nothing happens if unanswered. Undo: dismiss the answer; no record changed.
-- **Today:** AskBusiness answers business questions (`packages/crew/src/ask.ts:129`, `:244`); the answer is told to only explain (`packages/crew/src/ask.ts:40`). The P2 review step is planned, no code yet. Sequence SEQ-DC-05.
+- **Today:** AskBusiness answers business questions (`packages/crew/src/ask.ts:129`, `:244`); the answer is told to only explain (`packages/crew/src/ask.ts:40`). Mock only (demo): `reeve_control::ask_reeve` (`crates/reeve-control/src/ask_reeve.rs:650`) answers six fixed question types read only from mock records, names the records used, says "I do not have that" and offers a person when there is no evidence, and reserves under the monthly cap (BR-023) when a model wording is asked. The review card words are in the same module; no screen yet. Sequence SEQ-DC-05.
 
 ## F-DC-06 Notification and digest preferences
 
