@@ -109,8 +109,16 @@ interface OpenResult {
   note: string;
 }
 
+/**
+ * All that a visitor without a sign-in gets. To show visitors what the owner marked as public,
+ * change the visitor branch in `AskBusiness.ask`; nothing else answers them.
+ */
+export const VISITOR_ANSWER =
+  "Pertanyaan ini tidak bisa dijawab di halaman ini. Silakan hubungi usahanya langsung.\nThis page cannot answer that. Please contact the business directly.";
+
 export interface Asker {
-  role: "tenant" | "staff" | "owner";
+  /** "visitor": anyone on a public page. The page cannot know who they are, so they see no record. */
+  role: "visitor" | "tenant" | "staff" | "owner";
   /** The tenant's pseudonymous id, for "kenapa saya didenda?". */
   subject?: string;
   /** Where the question came from ("telegram", "web"); recorded in the trace. */
@@ -118,6 +126,11 @@ export interface Asker {
 }
 
 const rp = (n: number) => `Rp${n.toLocaleString("id-ID")}`;
+
+/** May this asker see a record about `subject`? Only staff and the owner see more than their own. */
+function maySee(who: Asker, subject: string | undefined): boolean {
+  return who.role === "owner" || who.role === "staff" || (who.role === "tenant" && !!who.subject && subject === who.subject);
+}
 
 export function askKind(q: string): AskAnswer["kind"] {
   if (/kenapa .*(didenda|kena denda|denda)/i.test(q)) return "why_fee";
@@ -145,7 +158,7 @@ export class AskBusiness {
     if (llm.remaining && llm.remaining() <= 0) return { proofs: [], shown: 0, note: "the daily LLM cap is reached" };
     const visible = this.ws
       .decisions()
-      .filter((d) => d.agent !== "ask" && (who.role !== "tenant" || (!!who.subject && d.subject === who.subject)))
+      .filter((d) => d.agent !== "ask" && maySee(who, d.subject))
       .reverse();
     if (visible.length === 0) return { proofs: [], shown: 0, note: "no decision this asker may see" };
     const convs = new Map<string, string>();
@@ -179,7 +192,7 @@ export class AskBusiness {
         `alasan: ${clip(m.reasoning)}`,
       ].join("\n"),
     );
-    const notes = who.role === "tenant" ? [] : lookup.memory.slice(0, 5).map((n) => `- ${clip(n.text)}`);
+    const notes = who.role !== "owner" && who.role !== "staff" ? [] : lookup.memory.slice(0, 5).map((n) => `- ${clip(n.text)}`);
     const user = [
       `Penanya: ${who.role}${who.subject ? ` ${who.subject}` : ""}`,
       `Pertanyaan: ${maskNames(this.ws.pseudonyms.redact(question))}`,
@@ -244,6 +257,17 @@ export class AskBusiness {
   async ask(question: string, who: Asker): Promise<AskAnswer> {
     const kind = askKind(question);
     const t = await this.ws.run(`run_ask_${Date.now().toString(36)}`).agent("ask", `Tanya: ${who.role}`);
+    if (who.role === "visitor") {
+      // No search, no record and no model: the answer is the same for every question.
+      const d = await t.decide({
+        input: `visitor${who.channel ? ` via ${who.channel}` : ""}: ${question}`,
+        output: { kind: "unknown", answer: VISITOR_ANSWER, proofs: [] },
+        reasoning: "A visitor on a public page sees no record of the business; this agent has no tools that act.",
+        action: "explain",
+        action_class: "ask",
+      });
+      return { kind: "unknown", text: VISITOR_ANSWER, proofs: [], receipt: d.receipt_hash };
+    }
     const lookup = await t.search(question);
     let text = "Saya hanya bisa menjelaskan keputusan yang tercatat. Belum ada keputusan yang cocok dengan pertanyaan ini.";
     const proofs: AskAnswer["proofs"] = [];
@@ -251,7 +275,7 @@ export class AskBusiness {
     let answered: AskAnswer["kind"] = kind;
     let open: OpenResult | undefined;
     if (kind === "why_fee") {
-      const hit = await this.latest((d) => d.action === "charge_fee" && (!who.subject || d.subject === who.subject), room ? `kamar ${room}:` : undefined);
+      const hit = await this.latest((d) => d.action === "charge_fee" && maySee(who, d.subject) && (!who.subject || d.subject === who.subject), room ? `kamar ${room}:` : undefined);
       if (hit) {
         const out = JSON.parse(hit.m.output) as { amount_idr?: number };
         const late = hit.m.input.match(/telat (\d+) hari/)?.[1];
@@ -260,14 +284,14 @@ export class AskBusiness {
         proofs.push({ receipt: hit.d.entry_hash, url: this.proofUrl(hit.d.entry_hash) });
       }
     } else if (kind === "why_hold") {
-      const hit = await this.latest((d) => d.action === "hold" && (!who.subject || d.subject === who.subject), room ? `kamar ${room}:` : undefined);
+      const hit = await this.latest((d) => d.action === "hold" && maySee(who, d.subject) && (!who.subject || d.subject === who.subject), room ? `kamar ${room}:` : undefined);
       if (hit) {
         const exc = hit.m.reasoning?.match(/\("([^"]+)"\)/)?.[1];
         text = `Kamar ${room ?? hit.d.subject} tidak didenda karena ada izin dari pemilik${exc ? `: "${exc}"` : ""}. Reeve menemukan izin itu di catatan bersama sebelum memutuskan, jadi dendanya ditahan.`;
         proofs.push({ receipt: hit.d.entry_hash, url: this.proofUrl(hit.d.entry_hash) });
       }
     } else if (kind === "who_late") {
-      if (who.role === "tenant") text = "Maaf, informasi penghuni lain tidak bisa dibagikan.";
+      if (who.role !== "owner" && who.role !== "staff") text = "Maaf, informasi penghuni lain tidak bisa dibagikan.";
       else {
         const counts = new Map<string, number>();
         for (const d of this.ws.decisions({ action_class: "late_fee" }).concat(this.ws.decisions({ action_class: "reminder" })))
