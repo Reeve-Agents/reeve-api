@@ -17,7 +17,7 @@ use serde_json::json;
 use crate::first_enquiry::detect_language;
 use crate::limits::{ActionClass, Level};
 use crate::memory_facts::{HeldWhy, MemoryFacts, ReceiptBook, ReceiptError, WORKSPACE};
-use crate::outbox::{KeyParts, Outbox, OutboxError, Queued};
+use crate::outbox::{IdempotencyKey, KeyParts, Outbox, OutboxError, Queued};
 use crate::outbox_gate::{AskDesk, Submit, Submitted};
 use crate::p2_defs::Choice;
 use crate::reply_routing::{
@@ -277,6 +277,8 @@ pub enum SendError {
     Stage(ReplyStageError),
     /// The owner could not be asked. Nothing was queued.
     Ask(OutboxError),
+    /// The owner still has the card for this question. Nothing was queued.
+    CardOpen,
 }
 
 /// A draft that passed the checks again, just before it is queued or put to the owner.
@@ -330,9 +332,11 @@ fn recheck<'a, S: Store>(
 
 /// Queue a reply that may go out by itself, checked again first. One reply per `question`: a second
 /// delivery of it queues nothing. It waits out the undo window (BR-003) and is sent later through
-/// scoped dispatch (BR-031).
+/// scoped dispatch (BR-031). Nothing is queued while the owner's card for the question is open on
+/// `desk`, or after they said "Don't send" to it.
 #[allow(clippy::too_many_arguments)]
 pub fn stage_answer<S: Store>(
+    desk: &AskDesk,
     outbox: &mut Outbox,
     ledger: &mut Ledger<S>,
     scanner: &PiiScanner,
@@ -345,6 +349,11 @@ pub fn stage_answer<S: Store>(
     parts: KeyParts,
 ) -> Result<Queued, SendError> {
     let ready = recheck(ledger, scanner, now, shop, answered, question, run_id)?;
+    let key = IdempotencyKey::derive_for_order(&parts, &ready.reference)
+        .map_err(|e| SendError::Stage(ReplyStageError::Outbox(e)))?;
+    if desk.is_open(&key) {
+        return Err(SendError::CardOpen);
+    }
     stage_auto_reply_once(
         outbox,
         ledger,

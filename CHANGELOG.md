@@ -9,6 +9,9 @@ All notable changes to reeve-api. Format: [Keep a Changelog](https://keepachange
 
 ## [Unreleased]
 
+### Fixed
+- An owner's "Don't send" now stays a no (`T-DP-949`, `T-DP-952`, `BR-012`, `BR-031`): for a reply or order confirmation tied to a question or order, the decision is recorded before the card closes, so a redelivery is not asked again or sent, also after a restart. While the card is still open, nothing else is queued for the same question. If the record cannot be written, the card stays open. Daily messages with no reference behave as before.
+
 ### Added
 - Answer a common question (`T-DP-949`, `F-DP-04`, `SEQ-DP-04`, `BR-012`, `BR-025`): new `reeve_control::common_answer` drafts from one saved answer, holds it for the owner on a wrong price, a past date or an outdated fact, and queues a safe reply with the undo window. Replies are counted once per incoming question, so one customer can get two replies in a day and a question delivered twice gets one. Mock only, no real sends.
 - Keep answers up to date (`T-AG-941`, `F-AG-06`, `SEQ-AG-06`): new `reeve_control::saved_answers` lists the answers that state a changed fact and asks before they are replaced or retired. Mock only.

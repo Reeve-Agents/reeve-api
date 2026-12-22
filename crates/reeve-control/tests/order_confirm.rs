@@ -650,3 +650,60 @@ fn t_dp_952_a_badly_shaped_reference_and_a_wrong_key_are_refused() {
     ));
     assert!(w.outbox.items().is_empty());
 }
+
+/// The owner taps "Don't send" on the only waiting card.
+fn decline_waiting(w: &mut World) {
+    let key = w.ask.pending()[0].key.clone();
+    let answered = w.ask.answer(
+        &mut w.outbox,
+        &mut w.ledger,
+        &w.scanner,
+        Some(w.now),
+        &key,
+        Answer::DontSend,
+    );
+    assert!(matches!(answered, Ok(Answered::NotSent)));
+}
+
+#[test]
+fn t_dp_952_a_declined_confirmation_stays_declined_after_a_restart() {
+    let counts = [("roti", 10)];
+    let mut w = World::new(&counts);
+    let order = w.order("event-1", "cust-01", &[("roti", 2, 15_000)]);
+    w.confirm(&order).unwrap();
+    decline_waiting(&mut w);
+    assert!(matches!(w.confirm(&order), Ok(Confirmed::Already)));
+
+    w.restart(&counts);
+    let order = w.order("event-1", "cust-01", &[("roti", 2, 15_000)]);
+    let again = w.confirm(&order);
+    assert!(
+        matches!(again, Err(ConfirmError::Outbox(OutboxError::Declined))),
+        "{again:?}"
+    );
+    assert!(w.ask.pending().is_empty());
+    assert!(w.outbox.items().is_empty());
+    w.receipts_ok();
+}
+
+#[test]
+fn t_dp_952_a_declined_part_holds_back_the_whole_confirmation_after_a_restart() {
+    let mut w = World::new(&[("roti", 3)]);
+    let order = w.order("event-1", "cust-01", &[("roti", 5, 15_000)]);
+    assert!(matches!(w.confirm(&order), Ok(Confirmed::Held(_))));
+    let (book, mut desks) = w.parts();
+    book.answer_short(&mut desks, &order, ShortAnswer::Split, &run())
+        .unwrap();
+    decline_waiting(&mut w);
+
+    let counts = [("roti", 10)];
+    w.restart(&counts);
+    let order = w.order("event-1", "cust-01", &[("roti", 5, 15_000)]);
+    let again = w.confirm(&order);
+    assert!(
+        matches!(again, Err(ConfirmError::Outbox(OutboxError::Declined))),
+        "{again:?}"
+    );
+    assert!(w.ask.pending().is_empty());
+    assert!(w.outbox.items().is_empty());
+}

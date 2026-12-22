@@ -9,10 +9,10 @@ use reeve_control::common_answer::{
 };
 use reeve_control::limits::ActionClass;
 use reeve_control::memory_facts::{FactSource, HeldWhy, MemoryFacts, ReceiptBook};
-use reeve_control::outbox::{KeyParts, Outbox, Queued};
-use reeve_control::outbox_gate::{Answer, Answered as CardAnswer, AskDesk, Submitted};
+use reeve_control::outbox::{IdempotencyKey, KeyParts, Outbox, OutboxError, Queued};
+use reeve_control::outbox_gate::{Answer, Answered as CardAnswer, AskDesk, DeskError, Submitted};
 use reeve_control::reply_routing::{
-    OwnerReason, Release, ReplyPolicy, ReplyStanding, Route, Topic,
+    OwnerReason, Release, ReplyPolicy, ReplyStageError, ReplyStanding, Route, Topic,
 };
 use reeve_control::role::Role;
 use reeve_control::saved_answers::{AnswerBook, NewAnswer};
@@ -160,12 +160,25 @@ impl Rig {
         event_id: &str,
         now: u64,
     ) -> Result<Queued, SendError> {
+        self.stage_beside(&AskDesk::new(), outbox, answered, event_id, now)
+    }
+
+    /// [`Rig::stage_for`] with the owner's open cards in view.
+    fn stage_beside(
+        &mut self,
+        desk: &AskDesk,
+        outbox: &mut Outbox,
+        answered: &Answered,
+        event_id: &str,
+        now: u64,
+    ) -> Result<Queued, SendError> {
         let shop = Shop {
             memory: &self.memory,
             answers: &self.answers,
             record: &self.record,
         };
         stage_answer(
+            desk,
             outbox,
             &mut self.ledger,
             &self.scanner,
@@ -530,4 +543,124 @@ fn a_question_without_a_source_id_is_not_queued() {
         Err(SendError::NoQuestionId)
     ));
     assert!(outbox.items().is_empty());
+}
+
+/// A saved answer that has not earned auto-send, with its card open on the desk.
+fn waiting_card() -> (Rig, AskDesk, Outbox, IdempotencyKey) {
+    let mut r = rig();
+    r.save(
+        Topic::Schedule,
+        "open",
+        "We are open every day from morning to night.",
+        "Yes, we are open every day from morning to night.",
+    );
+    let got = r.ask(WEEKEND);
+    let mut desk = AskDesk::new();
+    let mut outbox = Outbox::new();
+    let Submitted::Asked(key) = r
+        .card_for(&mut desk, &mut outbox, &got, "event-1", NOW)
+        .unwrap()
+    else {
+        panic!("the owner is asked")
+    };
+    (r, desk, outbox, key)
+}
+
+const WEEKEND: &str = "Are you open on the weekend?";
+
+fn dont_send(
+    r: &mut Rig,
+    desk: &mut AskDesk,
+    outbox: &mut Outbox,
+    key: &IdempotencyKey,
+) -> Result<CardAnswer, DeskError> {
+    desk.answer(
+        outbox,
+        &mut r.ledger,
+        &r.scanner,
+        Some(NOW),
+        key,
+        Answer::DontSend,
+    )
+}
+
+fn declined_to_stage(result: &Result<Queued, SendError>) -> bool {
+    matches!(
+        result,
+        Err(SendError::Stage(ReplyStageError::Outbox(
+            OutboxError::Declined
+        )))
+    )
+}
+
+#[test]
+fn a_declined_reply_is_not_asked_again_or_sent_even_after_a_restart() {
+    let (mut r, mut desk, mut outbox, key) = waiting_card();
+    dont_send(&mut r, &mut desk, &mut outbox, &key).unwrap();
+    // The same question delivered again, before and after a restart.
+    for _ in 0..2 {
+        let got = r.ask(WEEKEND);
+        assert!(matches!(
+            r.card_for(&mut desk, &mut outbox, &got, "event-1", NOW),
+            Err(SendError::Ask(OutboxError::Declined))
+        ));
+        desk = AskDesk::new();
+        outbox = Outbox::new();
+    }
+    r.earn_trust();
+    let got = r.ask(WEEKEND);
+    let staged = r.stage_for(&mut outbox, &got, "event-1", NOW + 86_400);
+    assert!(declined_to_stage(&staged), "{staged:?}");
+    assert!(desk.pending().is_empty());
+    assert!(outbox.items().is_empty());
+    // Another question is not held back.
+    assert!(matches!(
+        r.stage_for(&mut outbox, &got, "event-2", NOW),
+        Ok(Queued::New(_))
+    ));
+}
+
+#[test]
+fn an_open_card_holds_the_reply_back_until_the_owner_answers() {
+    let (mut r, mut desk, mut outbox, key) = waiting_card();
+    r.earn_trust();
+    let got = r.ask(WEEKEND);
+    assert!(matches!(
+        r.stage_beside(&desk, &mut outbox, &got, "event-1", NOW),
+        Err(SendError::CardOpen)
+    ));
+    assert!(outbox.items().is_empty());
+
+    assert!(matches!(
+        dont_send(&mut r, &mut desk, &mut outbox, &key),
+        Ok(CardAnswer::NotSent)
+    ));
+    let staged = r.stage_beside(&desk, &mut outbox, &got, "event-1", NOW);
+    assert!(declined_to_stage(&staged), "{staged:?}");
+    assert!(outbox.items().is_empty());
+}
+
+#[test]
+fn a_no_that_cannot_be_written_down_keeps_the_card_open() {
+    let (mut r, mut desk, mut outbox, key) = waiting_card();
+    r.earn_trust();
+    let got = r.ask(WEEKEND);
+    r.ledger.store_mut().fail_writes = true;
+    assert!(matches!(
+        dont_send(&mut r, &mut desk, &mut outbox, &key),
+        Err(DeskError::Outbox(OutboxError::Receipt(_)))
+    ));
+    assert_eq!(desk.pending().len(), 1);
+    assert!(r
+        .stage_beside(&desk, &mut outbox, &got, "event-1", NOW)
+        .is_err());
+    assert!(outbox.items().is_empty());
+
+    r.ledger.store_mut().fail_writes = false;
+    r.ledger.resume().unwrap();
+    assert!(matches!(
+        dont_send(&mut r, &mut desk, &mut outbox, &key),
+        Ok(CardAnswer::NotSent)
+    ));
+    assert!(desk.pending().is_empty());
 }
