@@ -29,6 +29,7 @@ const MAX_ITEM_CHARS: usize = 120;
 const MAX_ADDRESS_CHARS: usize = 240;
 const MAX_NOTE_CHARS: usize = 500;
 const MAX_SOURCE_CHARS: usize = 64;
+const MAX_EVENT_ID_CHARS: usize = 128;
 
 fn pick<'a>(lang: Lang, en: &'a str, id: &'a str) -> &'a str {
     match lang {
@@ -425,6 +426,7 @@ impl OrderBook {
             || source_name.chars().count() > MAX_SOURCE_CHARS
             || looks_secret(&source_name)
             || source_event_id.is_empty()
+            || source_event_id.chars().count() > MAX_EVENT_ID_CHARS
             || looks_secret(&source_event_id)
         {
             return Err(OrderError::InvalidSource);
@@ -542,15 +544,14 @@ impl OrderBook {
             return Err(OrderError::ValidationFailed(issues));
         }
 
+        // Ids are only used up after the receipt is written, so a failed save leaves no gap.
         let order_id = format!("ORD-{:04}", self.next_order);
-        self.next_order += 1;
 
         let mut missing_details = Vec::new();
         let mut held_question = None;
         let status = if quoted_delivery_address.is_none() {
             missing_details.push(MissingDetail::DeliveryAddress);
             let qid = format!("oq-{:04}", self.next_question);
-            self.next_question += 1;
             let q = build_clarification_question(qid, &order_id, &customer_alias, now);
             held_question = Some(q.clone());
             OrderStatus::NeedsDetail
@@ -605,6 +606,10 @@ impl OrderBook {
             captured_at: now,
         };
 
+        self.next_order += 1;
+        if held_question.is_some() {
+            self.next_question += 1;
+        }
         self.orders.insert(order_id.clone(), record.clone());
         self.order_ids.push(order_id.clone());
         self.seen_events

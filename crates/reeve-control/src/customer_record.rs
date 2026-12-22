@@ -134,6 +134,8 @@ pub enum MergeStatus {
     Merged,
     KeptSeparate,
     Undone,
+    /// The question no longer applies because an earlier merge joined the two records.
+    Superseded,
 }
 
 /// A duplicate/near-duplicate prompt asking the owner `"Are these two the same person?"`.
@@ -177,6 +179,10 @@ struct MergeUndoSnapshot {
     primary_before: CustomerRecord,
     secondary_before: CustomerRecord,
     merged_at: u64,
+    /// Notes Reeve added to keep a contact detail the merged record could not hold.
+    contact_note_ids: Vec<String>,
+    filled_phone: bool,
+    filled_email: bool,
 }
 
 /// Outcome of capturing one customer lead.
@@ -290,6 +296,8 @@ pub enum CustomerError {
     SuggestionNotPending(String),
     StalePreview,
     EmptyImport,
+    AlreadyImported,
+    UndoBlocked(String),
     NoteLossDetected { expected: usize, got: usize },
     Receipt(GuardError),
 }
@@ -342,6 +350,18 @@ impl CustomerError {
                 "Tidak ada baris pelanggan yang sah untuk diimpor.",
             )
             .to_string(),
+            CustomerError::AlreadyImported => pick(
+                lang,
+                "This import list was already saved. Nothing was added twice.",
+                "Daftar impor ini sudah disimpan. Tidak ada yang ditambahkan dua kali.",
+            )
+            .to_string(),
+            CustomerError::UndoBlocked(_) => pick(
+                lang,
+                "This merge cannot be undone yet because a later merge or change builds on it. Undo the later one first.",
+                "Penggabungan ini belum bisa dibatalkan karena ada penggabungan atau perubahan lain di atasnya. Batalkan yang terbaru dulu.",
+            )
+            .to_string(),
             CustomerError::NoteLossDetected { .. } => pick(
                 lang,
                 "Merge stopped because a customer note would be lost.",
@@ -369,6 +389,8 @@ impl fmt::Display for CustomerError {
             CustomerError::SuggestionNotPending(id) => write!(f, "merge already resolved: {id}"),
             CustomerError::StalePreview => write!(f, "import preview is stale"),
             CustomerError::EmptyImport => write!(f, "no valid rows to import"),
+            CustomerError::AlreadyImported => write!(f, "import preview already saved"),
+            CustomerError::UndoBlocked(why) => write!(f, "merge undo blocked: {why}"),
             CustomerError::NoteLossDetected { expected, got } => {
                 write!(f, "note loss detected: expected {expected}, got {got}")
             }
@@ -544,6 +566,41 @@ fn one_char_apart(a: &str, b: &str) -> bool {
     true
 }
 
+fn revalidate_import_row(row: &ValidatedImportRow) -> Result<(), CustomerError> {
+    let bad =
+        |why: &str| CustomerError::InvalidInput(format!("import row {}: {why}", row.row_number));
+    let name = row.display_name.trim();
+    if name.is_empty() || name.chars().count() > MAX_NAME_CHARS || looks_secret(name) {
+        return Err(bad("invalid name"));
+    }
+    let source = row.source_label.trim();
+    if source.is_empty() || source.chars().count() > MAX_SOURCE_CHARS || looks_secret(source) {
+        return Err(bad("invalid source"));
+    }
+    if row.phone_normalized.is_none() && row.email_normalized.is_none() {
+        return Err(bad("phone or email is required"));
+    }
+    if let Some(phone) = row.phone_normalized.as_deref() {
+        if normalize_phone(phone).as_deref() != Ok(phone) {
+            return Err(bad("invalid phone"));
+        }
+    }
+    if let Some(email) = row.email_normalized.as_deref() {
+        if normalize_email(email).as_deref() != Ok(email) {
+            return Err(bad("invalid email"));
+        }
+    }
+    if let Some((text, _)) = &row.quoted_note {
+        if !text.starts_with("> ")
+            || text.chars().count() > MAX_NOTE_CHARS * 2
+            || looks_secret(text)
+        {
+            return Err(bad("note is not quoted data"));
+        }
+    }
+    Ok(())
+}
+
 /// Verify that a merged customer record kept every note from both inputs (`T-DP-940`).
 pub fn verify_merge_preserves_notes(
     primary_before: &[CustomerNote],
@@ -574,6 +631,7 @@ pub struct CustomerBook {
     seen_events: BTreeMap<(String, String), String>,
     suggestions: BTreeMap<String, MergeSuggestion>,
     undo_history: Vec<MergeUndoSnapshot>,
+    imported_previews: BTreeSet<String>,
     next_alias: u64,
     next_note: u64,
     next_suggestion: u64,
@@ -592,6 +650,7 @@ impl CustomerBook {
             seen_events: BTreeMap::new(),
             suggestions: BTreeMap::new(),
             undo_history: Vec::new(),
+            imported_previews: BTreeSet::new(),
             next_alias: 1,
             next_note: 1,
             next_suggestion: 1,
@@ -941,13 +1000,48 @@ impl CustomerBook {
                     .ok_or_else(|| CustomerError::NotFound(suggestion.secondary_alias.clone()))?;
 
                 let mut merged = primary_before.clone();
+                let mut filled_phone = false;
+                let mut filled_email = false;
+                let mut contact_note_ids = Vec::new();
                 if merged.phone_normalized.is_none() {
                     merged.phone_normalized = secondary_before.phone_normalized.clone();
+                    filled_phone = merged.phone_normalized.is_some();
                 }
                 if merged.email_normalized.is_none() {
                     merged.email_normalized = secondary_before.email_normalized.clone();
+                    filled_email = merged.email_normalized.is_some();
                 }
                 merged.notes.extend(secondary_before.notes.clone());
+                // A record holds one phone and one email. A different contact detail on the
+                // other record is kept as a note instead of being dropped silently.
+                let mut kept_contacts = Vec::new();
+                if let Some(other) = secondary_before.phone_normalized.as_deref() {
+                    if merged.phone_normalized.as_deref() != Some(other) {
+                        kept_contacts.push(format!(
+                            "Other phone number from the merged record: {other}"
+                        ));
+                    }
+                }
+                if let Some(other) = secondary_before.email_normalized.as_deref() {
+                    if merged.email_normalized.as_deref() != Some(other) {
+                        kept_contacts.push(format!(
+                            "Other email address from the merged record: {other}"
+                        ));
+                    }
+                }
+                for text in kept_contacts {
+                    let (quoted_text, untrusted_flags) =
+                        sanitize_note_text(&text).map_err(CustomerError::InvalidInput)?;
+                    let note_id = self.next_note_id();
+                    contact_note_ids.push(note_id.clone());
+                    merged.notes.push(CustomerNote {
+                        note_id,
+                        quoted_text,
+                        untrusted_flags,
+                        source: RecordSource::Manual,
+                        added_at: now,
+                    });
+                }
 
                 verify_merge_preserves_notes(
                     &primary_before.notes,
@@ -991,9 +1085,28 @@ impl CustomerBook {
                     primary_before,
                     secondary_before,
                     merged_at: now,
+                    contact_note_ids,
+                    filled_phone,
+                    filled_email,
                 });
                 if let Some(s) = self.suggestions.get_mut(suggestion_id) {
                     s.status = MergeStatus::Merged;
+                }
+                // Other open questions that named the removed record now point at the merged
+                // record, so none is left pointing at a record that no longer exists.
+                for other in self.suggestions.values_mut() {
+                    if other.status != MergeStatus::Pending {
+                        continue;
+                    }
+                    if other.primary_alias == suggestion.secondary_alias {
+                        other.primary_alias = suggestion.primary_alias.clone();
+                    }
+                    if other.secondary_alias == suggestion.secondary_alias {
+                        other.secondary_alias = suggestion.primary_alias.clone();
+                    }
+                    if other.primary_alias == other.secondary_alias {
+                        other.status = MergeStatus::Superseded;
+                    }
                 }
                 Ok(MergeStatus::Merged)
             }
@@ -1028,6 +1141,49 @@ impl CustomerBook {
             return Err(CustomerError::InvalidInput("undo window expired".into()));
         }
 
+        // Undo only takes back what this merge added. Anything a later merge brought into the
+        // kept record stays, and a merge that built on this one must be undone first.
+        let primary_alias = snap.primary_before.alias.clone();
+        let secondary_alias = snap.secondary_before.alias.clone();
+        let Some(current) = self.records.get(&primary_alias) else {
+            return Err(CustomerError::UndoBlocked(
+                "the kept record was merged again".to_string(),
+            ));
+        };
+        if self.records.contains_key(&secondary_alias) {
+            return Err(CustomerError::UndoBlocked(
+                "the other record already exists".to_string(),
+            ));
+        }
+        let taken_ids: BTreeSet<&str> = snap
+            .secondary_before
+            .notes
+            .iter()
+            .map(|n| n.note_id.as_str())
+            .chain(snap.contact_note_ids.iter().map(String::as_str))
+            .collect();
+        let current_ids: BTreeSet<&str> =
+            current.notes.iter().map(|n| n.note_id.as_str()).collect();
+        if !taken_ids.iter().all(|id| current_ids.contains(id)) {
+            return Err(CustomerError::UndoBlocked(
+                "a merged note is no longer on the kept record".to_string(),
+            ));
+        }
+        let mut restored_primary = current.clone();
+        restored_primary
+            .notes
+            .retain(|n| !taken_ids.contains(n.note_id.as_str()));
+        if snap.filled_phone
+            && restored_primary.phone_normalized == snap.secondary_before.phone_normalized
+        {
+            restored_primary.phone_normalized = snap.primary_before.phone_normalized.clone();
+        }
+        if snap.filled_email
+            && restored_primary.email_normalized == snap.secondary_before.email_normalized
+        {
+            restored_primary.email_normalized = snap.primary_before.email_normalized.clone();
+        }
+
         let trace_hash = sha256_hex(suggestion_id.as_bytes());
         append_checked(
             ledger,
@@ -1047,9 +1203,7 @@ impl CustomerBook {
         .map_err(CustomerError::Receipt)?;
 
         let snap = self.undo_history.remove(pos);
-        self.records
-            .insert(snap.primary_before.alias.clone(), snap.primary_before);
-        let secondary_alias = snap.secondary_before.alias.clone();
+        self.records.insert(primary_alias, restored_primary);
         self.records
             .insert(secondary_alias.clone(), snap.secondary_before);
         if !self.order.contains(&secondary_alias) {
@@ -1298,6 +1452,13 @@ impl CustomerBook {
         if preview.valid_rows.is_empty() {
             return Err(CustomerError::EmptyImport);
         }
+        if self.imported_previews.contains(&preview.preview_id) {
+            return Err(CustomerError::AlreadyImported);
+        }
+        // The preview is data handed back by the caller, so every row is checked again.
+        for row in &preview.valid_rows {
+            revalidate_import_row(row)?;
+        }
 
         let trace_hash = sha256_hex(
             canonical_json(&json!({
@@ -1380,6 +1541,7 @@ impl CustomerBook {
             }
         }
 
+        self.imported_previews.insert(preview.preview_id.clone());
         Ok(ImportSummary {
             saved_count: preview.valid_rows.len(),
             skipped_bad_count: preview.bad_rows.len(),
