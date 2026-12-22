@@ -5,7 +5,7 @@ mod common;
 
 use reeve_control::autonomy::{record_run, RunOutcome};
 use reeve_control::cost_card::rupiah;
-use reeve_control::dispatch::MockConnector;
+use reeve_control::dispatch::{Behavior, MockConnector};
 use reeve_control::limits::{ActionClass, Level};
 use reeve_control::memory_facts::ReceiptBook;
 use reeve_control::order_confirm::{
@@ -14,10 +14,15 @@ use reeve_control::order_confirm::{
 use reeve_control::order_record::{
     CaptureOutcome, OrderBook, OrderInput, OrderLineInput, OrderRecord, OrderSource,
 };
-use reeve_control::outbox::{ItemStatus, Outbox};
+use reeve_control::outbox::{
+    IdempotencyKey, ItemStatus, KeyParts, Origin, Outbox, OutboxError, StageRequest,
+};
 use reeve_control::outbox_gate::{Answer, Answered, AskDesk, Submitted};
 use reeve_control::role::Role;
 use reeve_control::stock_rules::{Cancellation, OrderState, StockBook};
+use reeve_control::unknown_answer::{
+    Answered as Resent, Raised, Reply, UnknownAnswer, UnknownDesk,
+};
 use reeve_receipts::{verify, Ledger, MemoryStore, PiiScanner, Store};
 use reeve_verify::ledger_bridge::{append_audit, append_decision, AuditResult, DecisionRecord};
 use reeve_verify::{Lang, OwnerDecision};
@@ -35,6 +40,7 @@ struct World {
     scanner: PiiScanner,
     orders: OrderBook,
     book: ConfirmBook,
+    now: u64,
 }
 
 fn scanner() -> PiiScanner {
@@ -51,6 +57,7 @@ impl World {
             scanner: scanner(),
             orders: OrderBook::new(OWNER).unwrap(),
             book: ConfirmBook::new(),
+            now: NOW,
         };
         append_audit(
             &mut w.ledger,
@@ -76,7 +83,7 @@ impl World {
         let mut receipts = ReceiptBook {
             ledger: &mut self.ledger,
             scanner: &self.scanner,
-            now: Some(NOW),
+            now: Some(self.now),
         };
         self.stock
             .set_count(&mut receipts, Role::Owner, item, count)
@@ -102,7 +109,13 @@ impl World {
         };
         match self
             .orders
-            .capture_order(OWNER, input, Some(NOW), &mut self.ledger, &self.scanner)
+            .capture_order(
+                OWNER,
+                input,
+                Some(self.now),
+                &mut self.ledger,
+                &self.scanner,
+            )
             .unwrap()
         {
             CaptureOutcome::Captured { order, .. } => *order,
@@ -119,7 +132,7 @@ impl World {
                 ask: &mut self.ask,
                 ledger: &mut self.ledger,
                 scanner: &self.scanner,
-                now: Some(NOW),
+                now: Some(self.now),
             },
         )
     }
@@ -138,7 +151,7 @@ impl World {
                 &mut self.outbox,
                 &mut self.ledger,
                 &self.scanner,
-                Some(NOW),
+                Some(self.now),
                 &key,
                 Answer::SendIt,
             )
@@ -154,11 +167,23 @@ impl World {
             &mut self.outbox,
             &mut self.ledger,
             &self.scanner,
-            Some(NOW + 601),
+            Some(self.now + 601),
             SUITE,
             mock,
         )
         .unwrap();
+    }
+
+    /// Everything held in memory is gone; the ledger stays. The owner counts stock again.
+    fn restart(&mut self, counts: &[(&str, u32)]) {
+        self.stock = StockBook::new();
+        self.outbox = Outbox::default();
+        self.ask = AskDesk::new();
+        self.orders = OrderBook::new(OWNER).unwrap();
+        self.book = ConfirmBook::new();
+        for (item, count) in counts {
+            self.count(item, *count);
+        }
     }
 
     fn receipts_ok(&self) {
@@ -393,15 +418,235 @@ fn t_dp_952_split_sends_what_is_in_stock_and_holds_the_rest() {
     w.receipts_ok();
 }
 
+const ONE: &[(&str, i64, i64)] = &[("Sourdough", 1, 45_000)];
+
 #[test]
-fn t_dp_952_a_second_order_the_same_day_is_not_dropped_in_silence() {
+fn t_dp_952_two_orders_from_one_customer_on_one_day_get_one_confirmation_each() {
     let mut w = World::new(&[("Sourdough", 5)]);
-    let first = w.order("e1", "K01", &[("Sourdough", 1, 45_000)]);
-    let second = w.order("e2", "K01", &[("Sourdough", 1, 45_000)]);
-    w.confirm(&first).unwrap();
-    let err = w.confirm(&second).unwrap_err();
-    assert!(matches!(err, ConfirmError::SecondToday));
-    assert!(err.owner_message(Lang::English).contains("tell them"));
+    let first = w.order("e1", "K01", ONE);
+    let second = w.order("e2", "K01", ONE);
+    for order in [&first, &second] {
+        assert!(matches!(
+            w.confirm(order).unwrap(),
+            Confirmed::Queued(Submitted::Asked(_))
+        ));
+    }
+    assert_eq!(w.ask.pending().len(), 2);
+
+    let one = w.send_waiting();
+    let two = w.send_waiting();
+    assert_eq!((one.calls().len(), two.calls().len()), (1, 1));
+    assert!(one.calls()[0].text.contains("ORD-0001"));
+    assert!(two.calls()[0].text.contains("ORD-0002"));
+
+    for order in [&first, &second] {
+        assert_eq!(w.confirm(order).unwrap(), Confirmed::Already);
+    }
+    assert!(w.ask.pending().is_empty());
+    assert_eq!(w.outbox.items().len(), 2);
+    let mut again = MockConnector::new();
+    w.dispatch(&mut again);
+    assert!(again.calls().is_empty());
+    assert_eq!(w.stock.available("Sourdough"), Some(3));
+    w.receipts_ok();
+}
+
+#[test]
+fn t_dp_952_the_same_order_gets_none_after_a_restart_on_the_next_day() {
+    let mut w = World::new(&[("Sourdough", 5)]);
+    let order = w.order("e1", "K01", ONE);
+    w.confirm(&order).unwrap();
+    assert_eq!(w.send_waiting().calls().len(), 1);
+
+    w.restart(&[("Sourdough", 5)]);
+    w.now = NOW + 86_400;
+    // Order numbers start over: another order now has the number the first one had.
+    let other = w.order("e9", "K01", ONE);
+    let again = w.order("e1", "K01", ONE);
+    assert_eq!(other.order_id, order.order_id);
+    assert_ne!(again.order_id, order.order_id);
+
+    assert_eq!(w.confirm(&again).unwrap(), Confirmed::Already);
+    assert!(w.ask.pending().is_empty() && w.outbox.items().is_empty());
+    assert!(matches!(
+        w.confirm(&other).unwrap(),
+        Confirmed::Queued(Submitted::Asked(_))
+    ));
+    // Cancelling the repeated order says the customer may already have heard.
+    let (book, mut desks) = w.parts();
+    let cancelled = book.cancel(&mut desks, &again.order_id).unwrap();
+    assert_eq!(cancelled.message, MessageFate::MayBeOut);
     assert_eq!(w.ask.pending().len(), 1);
-    assert_eq!(w.stock.state(&second.order_id), Some(OrderState::Reserved));
+    w.receipts_ok();
+}
+
+#[test]
+fn t_dp_952_a_split_order_is_not_confirmed_again_after_a_restart() {
+    let mut w = World::new(&[("Sourdough", 3)]);
+    let order = w.order("e1", "K01", &[("Sourdough", 5, 45_000)]);
+    w.confirm(&order).unwrap();
+    let (book, mut desks) = w.parts();
+    book.answer_short(&mut desks, &order, ShortAnswer::Split, &run())
+        .unwrap();
+    assert_eq!(w.send_waiting().calls().len(), 1);
+
+    w.restart(&[("Sourdough", 8)]);
+    let again = w.order("e1", "K01", &[("Sourdough", 5, 45_000)]);
+    assert_eq!(w.confirm(&again).unwrap(), Confirmed::Already);
+    assert!(w.ask.pending().is_empty() && w.outbox.items().is_empty());
+}
+
+#[test]
+fn t_dp_952_cancelling_one_order_leaves_the_other_confirmation_alone() {
+    let mut w = World::new(&[("Sourdough", 9)]);
+    // Still on the owner's card.
+    let a = w.order("e1", "K01", ONE);
+    let b = w.order("e2", "K01", ONE);
+    w.confirm(&a).unwrap();
+    w.confirm(&b).unwrap();
+    let (book, mut desks) = w.parts();
+    let cancelled = book.cancel(&mut desks, &a.order_id).unwrap();
+    assert_eq!(cancelled.message, MessageFate::Stopped);
+    assert_eq!(w.ask.pending().len(), 1);
+    let sent = w.send_waiting();
+    assert!(sent.calls()[0].text.contains(&b.order_id));
+
+    // In the undo window.
+    let c = w.order("e3", "K02", ONE);
+    let d = w.order("e4", "K02", ONE);
+    w.confirm(&c).unwrap();
+    w.confirm(&d).unwrap();
+    while let Some(key) = w.ask.pending().first().map(|p| p.key.clone()) {
+        w.ask
+            .answer(
+                &mut w.outbox,
+                &mut w.ledger,
+                &w.scanner,
+                Some(NOW),
+                &key,
+                Answer::SendIt,
+            )
+            .unwrap();
+    }
+    let (book, mut desks) = w.parts();
+    let cancelled = book.cancel(&mut desks, &c.order_id).unwrap();
+    assert_eq!(cancelled.message, MessageFate::Stopped);
+    let mut mock = MockConnector::new();
+    w.dispatch(&mut mock);
+    assert_eq!(mock.calls().len(), 1);
+    assert!(mock.calls()[0].text.contains(&d.order_id));
+    w.receipts_ok();
+}
+
+#[test]
+fn t_dp_952_send_again_works_for_a_confirmation_with_a_reference() {
+    let mut w = World::new(&[("Sourdough", 5)]);
+    let order = w.order("e1", "K01", ONE);
+    w.confirm(&order).unwrap();
+    let key = w.ask.pending()[0].key.clone();
+    w.ask
+        .answer(
+            &mut w.outbox,
+            &mut w.ledger,
+            &w.scanner,
+            Some(NOW),
+            &key,
+            Answer::SendIt,
+        )
+        .unwrap();
+    let mut unsure = MockConnector::new().then(Behavior::Unknown);
+    w.dispatch(&mut unsure);
+
+    let mut desk = UnknownDesk::new();
+    assert_eq!(
+        desk.raise(&w.outbox, &w.ledger, &key).unwrap(),
+        Raised::Opened
+    );
+    w.now = NOW + 4_000;
+    let done = desk
+        .answer(
+            &mut w.outbox,
+            &mut w.ledger,
+            &w.scanner,
+            Some(w.now),
+            Reply {
+                key: &key,
+                role: Role::Owner,
+                answer: UnknownAnswer::SendItAgain,
+            },
+        )
+        .unwrap();
+    let Resent::SendAgain { new_key, .. } = done else {
+        panic!("expected a new send");
+    };
+    let mut mock = MockConnector::new();
+    w.dispatch(&mut mock);
+    assert_eq!(mock.calls_for(new_key.as_str()), 1);
+    assert_eq!(mock.calls()[0].text, unsure.calls()[0].text);
+    assert_eq!(w.confirm(&order).unwrap(), Confirmed::Already);
+    w.receipts_ok();
+}
+
+fn key_parts() -> KeyParts {
+    KeyParts {
+        workflow_id: "rent-reminders".into(),
+        version_hash: "0000000000000000000000000000000000000000000000000000000000000001".into(),
+        tenant_alias: "t-01".into(),
+        action_class: ActionClass::OutboundMessage,
+        due_slot: "2027-01".into(),
+    }
+}
+
+#[test]
+fn t_dp_952_a_key_without_a_reference_has_not_changed() {
+    assert_eq!(
+        IdempotencyKey::derive(&key_parts()).unwrap().as_str(),
+        "idem_40078b46ed6be28846bd58348ae10f4c"
+    );
+}
+
+#[test]
+fn t_dp_952_a_badly_shaped_reference_and_a_wrong_key_are_refused() {
+    let parts = key_parts();
+    let long = "a".repeat(65);
+    for bad in ["", "a b", "a@b.example", "ord\n1", long.as_str()] {
+        assert!(
+            matches!(
+                IdempotencyKey::derive_for_order(&parts, bad),
+                Err(OutboxError::BadField("order_ref"))
+            ),
+            "{bad:?}"
+        );
+    }
+    // The day and the version do not change an order's key; the customer does.
+    let key = IdempotencyKey::derive_for_order(&parts, "ord-1").unwrap();
+    let mut later = key_parts();
+    later.due_slot = "2027-02".into();
+    later.version_hash = VERSION.into();
+    assert_eq!(
+        IdempotencyKey::derive_for_order(&later, "ord-1").unwrap(),
+        key
+    );
+    later.tenant_alias = "t-02".into();
+    assert_ne!(
+        IdempotencyKey::derive_for_order(&later, "ord-1").unwrap(),
+        key
+    );
+
+    // The key without the reference is not this order's key.
+    let mut w = World::new(&[]);
+    let wrong = IdempotencyKey::derive(&parts).unwrap();
+    let request = StageRequest {
+        run_id: "run-order-1",
+        parts,
+        text: "synthetic",
+        supplied_key: Some(wrong.as_str()),
+        origin: Origin::Auto(Level::Do),
+    };
+    assert!(matches!(
+        w.outbox
+            .stage_for_order(&mut w.ledger, &w.scanner, Some(NOW), &request, "ord-1"),
+        Err(OutboxError::KeyNotDeclared)
+    ));
+    assert!(w.outbox.items().is_empty());
 }

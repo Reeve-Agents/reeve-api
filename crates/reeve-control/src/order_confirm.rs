@@ -8,15 +8,18 @@
 //! confirmation that has not left. Nothing here moves money: "refund" only asks again, with the
 //! amount (KEP-21). The message states no price, because price replies are the owner's.
 //!
-//! One limit: the outbox key holds one confirmation per customer per day. A second one is not
-//! dropped in silence: it comes back as [`ConfirmError::SecondToday`].
+//! One confirmation per order: the outbox key is built from [`OrderRecord::stable_ref`], so two
+//! orders from one customer on one day each get theirs, and the same order never gets a second
+//! one, also after a restart or on a later day.
 
 use crate::autonomy::{clean_runs, MESSAGE_CLEAN_RUNS};
 use crate::cost_card::rupiah;
 use crate::limits::{ActionClass, Level};
 use crate::memory_facts::ReceiptBook;
 use crate::order_record::{OrderLine, OrderRecord, OrderStatus};
-use crate::outbox::{IdempotencyKey, ItemStatus, KeyParts, Outbox, OutboxError};
+use crate::outbox::{
+    staged_in_ledger, IdempotencyKey, ItemStatus, KeyParts, Outbox, OutboxError, Queued,
+};
 use crate::outbox_gate::{Answer, AskDesk, Submit, Submitted};
 use crate::p2_defs::Choice;
 use crate::stock_rules::{
@@ -168,8 +171,6 @@ pub enum ConfirmError {
     /// A detail is still missing from the order.
     OrderNotReady,
     ClockUnavailable,
-    /// This customer already has a confirmation today.
-    SecondToday,
     /// Only a held order can be split or refunded for short stock.
     NotHeld,
     /// The order was split once. Its rest can wait or be refunded.
@@ -196,10 +197,6 @@ impl ConfirmError {
             ConfirmError::OrderNotReady => (
                 "The order is missing a detail. Nothing was sent.",
                 "Pesanan belum lengkap. Tidak ada yang dikirim.",
-            ),
-            ConfirmError::SecondToday => (
-                "This customer already has a confirmation today. Please tell them about this one.",
-                "Pelanggan ini sudah mendapat konfirmasi hari ini. Tolong beri tahu soal pesanan ini.",
             ),
             ConfirmError::NotHeld => (
                 "That order is not waiting for stock.",
@@ -351,8 +348,11 @@ impl ConfirmBook {
         if self.keys.contains_key(&id) {
             return Ok(Confirmed::Already);
         }
-        let submitted = self.queue(desks, order, &id, part, run)?;
-        Ok(Confirmed::Queued(submitted))
+        Ok(match self.queue(desks, order, &id, part, run)? {
+            // Staged before a restart: the ledger remembers it.
+            Submitted::Countdown(Queued::Duplicate(_)) => Confirmed::Already,
+            submitted => Confirmed::Queued(submitted),
+        })
     }
 
     fn queue<S: Store>(
@@ -372,10 +372,26 @@ impl ConfirmBook {
             action_class: ActionClass::OutboundMessage,
             due_slot: stamp.chars().take(10).collect(),
         };
-        let key = IdempotencyKey::derive(&parts).map_err(ConfirmError::Outbox)?;
-        if self.keys.values().any(|k| *k == key) || desks.outbox.get(&key).is_some() {
-            return Err(ConfirmError::SecondToday);
+        // A restart forgets that an order was split, so the ledger is asked about the other shape
+        // of this order's confirmation too.
+        let other = match part {
+            Part::Whole => Some(format!("{}-A", order.stable_ref())),
+            Part::Now => Some(order.stable_ref()),
+            Part::Rest => None,
+        };
+        if let Some(other) = other {
+            let key =
+                IdempotencyKey::derive_for_order(&parts, &other).map_err(ConfirmError::Outbox)?;
+            if staged_in_ledger(desks.ledger, &key).map_err(ConfirmError::Outbox)? {
+                self.keys.insert(stock_id.to_string(), key.clone());
+                return Ok(Submitted::Countdown(Queued::Duplicate(key)));
+            }
         }
+        // A split order has two messages, so each part has its own reference.
+        let part_of = stock_id.strip_prefix(&order.order_id).unwrap_or_default();
+        let order_ref = format!("{}{part_of}", order.stable_ref());
+        let key =
+            IdempotencyKey::derive_for_order(&parts, &order_ref).map_err(ConfirmError::Outbox)?;
         let lines = desks
             .stock
             .lines(stock_id)
@@ -407,7 +423,7 @@ impl ConfirmBook {
         };
         let submitted = desks
             .ask
-            .submit(
+            .submit_for_order(
                 desks.outbox,
                 desks.ledger,
                 desks.scanner,
@@ -423,6 +439,7 @@ impl ConfirmBook {
                     subject,
                     recipient: &order.customer_alias,
                 },
+                &order_ref,
             )
             .map_err(ConfirmError::Outbox)?;
         self.keys.insert(stock_id.to_string(), key);
@@ -565,6 +582,8 @@ impl ConfirmBook {
             };
         }
         match desks.outbox.get(key).map(|i| i.status) {
+            // Not in this outbox but staged once, or the ledger cannot say: tell the customer.
+            None if staged_in_ledger(desks.ledger, key).unwrap_or(true) => MessageFate::MayBeOut,
             None | Some(ItemStatus::Undone) => MessageFate::NoneWaiting,
             Some(ItemStatus::Staged) => {
                 match desks

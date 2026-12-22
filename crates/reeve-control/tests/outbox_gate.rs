@@ -533,6 +533,7 @@ fn item(class: ActionClass, origin: Origin) -> OutboxItem {
         status: ItemStatus::Staged,
         origin,
         resend_of: None,
+        order_ref: None,
     }
 }
 
