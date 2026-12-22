@@ -19,6 +19,7 @@ use reeve_control::outbox::{
     IdempotencyKey, ItemStatus, KeyParts, Origin, Outbox, OutboxError, StageRequest,
 };
 use reeve_control::outbox_gate::{check_approve_card, Answer, Answered, AskDesk, Submitted};
+use reeve_control::place_sync::{MockPlace, PlaceSync, SyncRefusal};
 use reeve_control::role::Role;
 use reeve_control::stock_rules::{Cancellation, OrderState, StockBook, StockRefusal};
 use reeve_control::unknown_answer::{
@@ -1125,4 +1126,63 @@ fn t_dp_952_an_open_refund_question_keeps_the_confirmation_asking() {
             "{again:?}"
         );
     }
+}
+
+// ---- audit (Worker 7): a split order on two sales places ----
+
+#[test]
+fn a_split_order_shows_the_same_free_stock_on_two_places_until_the_rest_comes() {
+    let mut w = World::new(&[("Sourdough", 3)]);
+    let (stall, web) = (MockPlace::new(), MockPlace::new());
+    let mut sync = PlaceSync::new();
+    macro_rules! receipts {
+        () => {
+            &mut ReceiptBook {
+                ledger: &mut w.ledger,
+                scanner: &w.scanner,
+                now: Some(w.now),
+            }
+        };
+    }
+    for (name, place) in [("stall", &stall), ("web", &web)] {
+        sync.add_place(name, Box::new(place.clone())).unwrap();
+        sync.connect(receipts!(), Role::Owner, name).unwrap();
+    }
+    let both = |n: u32| {
+        for place in [&stall, &web] {
+            assert_eq!(place.shows("Sourdough"), Some((n, n == 0)));
+        }
+    };
+    sync.push_item(receipts!(), &w.stock, "Sourdough").unwrap();
+    both(3);
+
+    let order = w.order("e1", "K01", &[("Sourdough", 5, 45_000)]);
+    w.confirm(&order).unwrap();
+    let (book, mut desks) = w.parts();
+    book.answer_short(&mut desks, &order, ShortAnswer::Split, &run())
+        .unwrap();
+    // The three loaves are the customer's now, so neither place may sell them.
+    sync.push_item(receipts!(), &w.stock, "Sourdough").unwrap();
+    both(0);
+    let sale = sync.sell(receipts!(), &mut w.stock, "web", "w-1", "Sourdough", 1);
+    assert!(matches!(sale, Err(SyncRefusal::SoldOut(_))));
+
+    // Six more arrive, twice in the messages. The two that were missing go first.
+    for _ in 0..2 {
+        w.stock
+            .delivered(receipts!(), "truck-1", "Sourdough", 6)
+            .unwrap();
+    }
+    w.confirm(&order).unwrap();
+    assert_eq!(w.stock.state("ORD-0001-B"), Some(OrderState::Reserved));
+    sync.push_item(receipts!(), &w.stock, "Sourdough").unwrap();
+    both(4);
+
+    // A cancel gives every loaf back once.
+    for _ in 0..2 {
+        let (book, mut desks) = w.parts();
+        book.cancel(&mut desks, &order.order_id).unwrap();
+    }
+    sync.push_item(receipts!(), &w.stock, "Sourdough").unwrap();
+    both(9);
 }
