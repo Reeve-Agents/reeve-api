@@ -437,7 +437,7 @@ impl<'v, V: SecretVault, T: SmtpTransport> OwnerEmailConnector<'v, V, T> {
             }
             body = &body[..cut];
         }
-        let word = word_in(body);
+        let word = word_in_mail(body);
         if let Some(word) = word {
             self.adapter
                 .take_word(book, &aliases, word, mail.received_at)
@@ -465,6 +465,20 @@ impl<'v, V: SecretVault, T: SmtpTransport> OwnerEmailConnector<'v, V, T> {
     }
 }
 
+/// Mail programs add the old message, a signature or a footer under the reply, so a STOP on the
+/// customer's first own line counts. A START still has to be the whole message.
+fn word_in_mail(body: &str) -> Option<Word> {
+    word_in(body).or_else(|| {
+        let own = body.lines().map(str::trim).find(|line| {
+            !line.is_empty()
+                && !line.starts_with('>')
+                && !line.ends_with("wrote:")
+                && !line.ends_with("menulis:")
+        })?;
+        word_in(own).filter(|word| *word == Word::Stop)
+    })
+}
+
 fn refuse(e: &AdapterError) -> SendFailure {
     SendFailure::NotDelivered(e.code().to_string())
 }
@@ -472,6 +486,17 @@ fn refuse(e: &AdapterError) -> SendFailure {
 impl<V: SecretVault, T: SmtpTransport> Connector for OwnerEmailConnector<'_, V, T> {
     fn channel(&self) -> &str {
         EMAIL_CHANNEL
+    }
+
+    fn same_person(&self, alias: &str) -> Vec<String> {
+        let Some(mine) = self.addresses.get(alias) else {
+            return Vec::new();
+        };
+        self.addresses
+            .iter()
+            .filter(|(other, address)| *other != alias && *address == mine)
+            .map(|(other, _)| other.clone())
+            .collect()
     }
 
     /// A direct call has no scope proof, so it refuses and never reaches the transport (BR-031).

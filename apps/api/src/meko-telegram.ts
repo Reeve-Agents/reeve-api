@@ -3,11 +3,13 @@
 // the read-only ask agent, which answers from the Meko trace and the ledger with a "lihat bukti"
 // link. The answer is a traced decision. The reply rides in the webhook response (Telegram's
 // "reply with a method" feature), so no bot token is needed and nothing is sent to anyone else.
+// A tenant who sends STOP (or BERHENTI) gets no more reminders on that chat, and the ones still
+// waiting are cancelled; only their own MULAI (or START) opens it again (F-CN-02).
 // Only when the deployment sets TELEGRAM_BOT_TOKEN (so the live billing tick can message tenants) is
 // the chat id itself also kept, per pseudonym, in `meko_links.push`; without it only an HMAC is.
 // WhatsApp stays a wa.me link the owner opens and sends themselves.
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { type AskLlm, AskBusiness } from "@reeve/crew";
+import { type AskLlm, AskBusiness, loadOutbox } from "@reeve/crew";
 import type { MekoWorkspace } from "@reeve/meko";
 import type { Store } from "./store";
 
@@ -17,6 +19,8 @@ export interface MekoLinks {
   codes: Record<string, { subject: string; expires: number }>;
   /** Pseudonym -> the raw chat id, kept only when push messages are on (TELEGRAM_BOT_TOKEN), so the bot can write first. */
   push?: Record<string, { chat_id: string; at: string }>;
+  /** HMAC of a chat that said STOP -> when. Nothing is pushed to it until it says MULAI. */
+  stops?: Record<string, { at: string }>;
 }
 
 export interface MekoTelegramDeps {
@@ -40,6 +44,10 @@ const SUBJECT = /^K\d{2,3}$/;
 /** Subject of the owner's own chat link; tenant subjects are K05-style pseudonyms. */
 export const OWNER_SUBJECT = "PEMILIK";
 const CODE_TTL = 24 * 3_600_000;
+// The same words as the Rust core (contact_stop.rs); the whole message, punctuation aside.
+const STOP_WORDS = ["stop", "berhenti", "unsubscribe"];
+const START_WORDS = ["start", "mulai"];
+const bare = (text: string) => text.toLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
 
 export function mekoTelegram(deps: MekoTelegramDeps) {
   const now = deps.now ?? Date.now;
@@ -73,7 +81,10 @@ export function mekoTelegram(deps: MekoTelegramDeps) {
   }
 
   /** The chat to push a message to for one tenant pseudonym, or null (not linked, or linked before push was on). */
-  const chatFor = (subject: string): string | null => links().push?.[subject]?.chat_id ?? null;
+  const chatFor = (subject: string): string | null => {
+    const chat = links().push?.[subject]?.chat_id;
+    return chat === undefined || links().stops?.[chatKey(chat)] ? null : chat;
+  };
   const keepChat = (subject: string, chat: string | number) => {
     const l = links();
     const id = String(chat);
@@ -90,6 +101,27 @@ export function mekoTelegram(deps: MekoTelegramDeps) {
       changed = true;
     }
     if (changed) deps.store.save();
+  };
+
+  /** A tenant's own STOP: saved first, then every reminder still waiting for this chat is cancelled for good. */
+  const stop = async (subject: string, chat: string | number) => {
+    const l = links();
+    const at = new Date(now()).toISOString();
+    (l.stops ??= {})[chatKey(chat)] = { at };
+    const here = new Set([subject, ...Object.entries(l.push ?? {}).filter(([, p]) => p.chat_id === String(chat)).map(([k]) => k)]);
+    for (const i of loadOutbox(deps.store.data)) {
+      if (i.status === "staged" && here.has(String(i.args.to))) Object.assign(i, { status: "undone", undone_at: at, error: "penghuni minta berhenti" });
+    }
+    deps.store.save();
+    const agent = await (await deps.open()).run(`run_contact_${now().toString(36)}`).agent("operator", `Penghuni minta berhenti: ${subject}`);
+    await agent.decide({
+      input: `${subject} mengirim kata berhenti lewat Telegram`,
+      output: { subject, contact: "stopped" },
+      reasoning: "The tenant asked to stop, so Reeve pushes nothing to this chat and the reminders that were still waiting are cancelled. Only the tenant's own MULAI opens it again.",
+      action: "contact_stopped",
+      action_class: "reminder",
+      subject,
+    });
   };
 
   const ownerLinked = () => Object.values(links().chats).some((c) => c.subject === OWNER_SUBJECT);
@@ -134,6 +166,15 @@ export function mekoTelegram(deps: MekoTelegramDeps) {
       if (/^\/ringkasan(@\w+)?$/i.test(text) && deps.digest) return reply(await deps.digest());
       const a = await (await ask()).ask(text.slice(0, 300), { role: "owner", channel: "telegram" });
       return reply(a.text.replace(/\nLihat bukti: /, "\n\nLihat bukti: "));
+    }
+    if (STOP_WORDS.includes(bare(text))) {
+      await stop(who.subject, chat);
+      return reply("Baik. Reeve tidak akan mengirim pengingat lagi ke chat ini. Balas MULAI kalau ingin menerimanya lagi.");
+    }
+    if (START_WORDS.includes(bare(text)) && l.stops?.[chatKey(chat)]) {
+      delete l.stops[chatKey(chat)];
+      deps.store.save();
+      return reply("Baik, pengingat boleh dikirim lagi ke chat ini.");
     }
     const a = await (await ask()).ask(text.slice(0, 300), { role: "tenant", subject: who.subject, channel: "telegram" });
     return reply(a.text.replace(/\nLihat bukti: /, "\n\nLihat bukti: "));
