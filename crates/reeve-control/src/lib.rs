@@ -91,3 +91,4 @@ pub mod quote;
 
 pub mod booking_change;
 pub mod booking_slot;
+pub mod booking_take;
