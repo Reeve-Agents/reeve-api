@@ -26,8 +26,9 @@
 
 use crate::limits::{ActionClass, Level};
 use crate::outbox::{
-    admit, staged_in_ledger, Approval, IdempotencyKey, ItemStatus, KeyParts, Origin, Outbox,
-    OutboxError, OutboxItem, Queued, StageRequest, UNDO_WINDOW_SECS,
+    admit, declined_in_ledger, record_decline, staged_in_ledger, Approval, IdempotencyKey,
+    ItemStatus, KeyParts, Origin, Outbox, OutboxError, OutboxItem, Queued, StageRequest,
+    UNDO_WINDOW_SECS,
 };
 use crate::p2_defs::{check, Choice, OnSilence, P2Template, Undo, JARGON};
 use reeve_receipts::{Ledger, PiiScanner, Store};
@@ -285,6 +286,11 @@ impl AskDesk {
         &self.pending
     }
 
+    /// True while a card for this key waits for the owner.
+    pub fn is_open(&self, key: &IdempotencyKey) -> bool {
+        self.pending.iter().any(|p| &p.key == key)
+    }
+
     /// Put a validated message through the gate. At ask it only creates the card.
     pub fn submit<S: Store>(
         &mut self,
@@ -329,6 +335,16 @@ impl AskDesk {
             req.text,
             req.supplied_key,
         )?;
+        // A message about one order or question: a "no" holds for good, and an open card means the
+        // owner has not decided yet. Plain keys are one per customer per day, so neither applies.
+        if order_ref.is_some() {
+            if declined_in_ledger(ledger, &key)? {
+                return Err(OutboxError::Declined);
+            }
+            if self.is_open(&key) {
+                return Ok(Submitted::AlreadyAsked(key));
+            }
+        }
         let class = req.parts.action_class;
         match route(class, req.level, req.unusual) {
             Route::Countdown => {
@@ -348,7 +364,7 @@ impl AskDesk {
                 )?))
             }
             Route::AskOwner => {
-                if self.pending.iter().any(|p| p.key == key) {
+                if self.is_open(&key) {
                     return Ok(Submitted::AlreadyAsked(key));
                 }
                 if outbox.get(&key).is_some() || staged_in_ledger(ledger, &key)? {
@@ -369,7 +385,8 @@ impl AskDesk {
     }
 
     /// Record the owner's answer. `SendIt` stages the message (window starts now); the others
-    /// never send. If staging fails, the question stays open.
+    /// never send. If staging fails, the question stays open. `DontSend` on a message about one
+    /// order or question is written to the ledger first; if that fails, the question stays open.
     pub fn answer<S: Store>(
         &mut self,
         outbox: &mut Outbox,
@@ -389,6 +406,9 @@ impl AskDesk {
                 self.pending[i].card.template.explain_first.clone(),
             )),
             Answer::DontSend => {
+                if self.pending[i].order_ref.is_some() {
+                    record_decline(ledger, scanner, now, key).map_err(DeskError::Outbox)?;
+                }
                 self.pending.remove(i);
                 Ok(Answered::NotSent)
             }
