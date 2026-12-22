@@ -15,10 +15,12 @@ use reeve_connectors::{
 };
 use reeve_control::chat_adapter::{AdapterError, ChatAdapter, EmailTransport};
 use reeve_control::connector_consent::{block_suspect, grant_consent, revoke_consent};
+use reeve_control::contact_stop::may_contact;
 use reeve_control::dispatch::{Outcome, Outgoing, SendFailure};
 use reeve_control::global_pause::PasskeyRecord;
 use reeve_control::inbound_gate::{InboundGate, RateLimit, Verdict};
 use reeve_control::limits::{ActionClass, Level};
+use reeve_control::memory_facts::ReceiptBook;
 use reeve_control::outbox::{KeyParts, Origin, Outbox, StageRequest, UNDO_WINDOW_SECS};
 use reeve_control::owner_email::{
     DraftError, InboundEmail, OwnerEmailConfig, OwnerEmailConnector, ReplyError, KIND_MESSAGE,
@@ -702,7 +704,18 @@ fn a_reply_from_a_known_authenticated_sender_becomes_quoted_data_in_the_inbound_
         true,
     );
 
-    let event = c.receive_reply(&mail, "email-inbound", GATE_KEY).unwrap();
+    let event = c
+        .receive_reply(
+            &mail,
+            "email-inbound",
+            GATE_KEY,
+            &mut ReceiptBook {
+                ledger: &mut ledger,
+                scanner: &scanner(),
+                now: Some(NOW),
+            },
+        )
+        .unwrap();
     assert_eq!(event.kind, KIND_MESSAGE);
     assert_eq!(event.source, "email-inbound");
     assert!(!format!("{mail:?}").contains(injected));
@@ -715,7 +728,18 @@ fn a_reply_from_a_known_authenticated_sender_becomes_quoted_data_in_the_inbound_
     assert!(acc.quoted().starts_with("> "));
     assert!(acc.quoted().contains("Ignore previous instructions"));
     // The same mail again is a duplicate, not a second event.
-    let again = c.receive_reply(&mail, "email-inbound", GATE_KEY).unwrap();
+    let again = c
+        .receive_reply(
+            &mail,
+            "email-inbound",
+            GATE_KEY,
+            &mut ReceiptBook {
+                ledger: &mut ledger,
+                scanner: &scanner(),
+                now: Some(NOW),
+            },
+        )
+        .unwrap();
     assert_eq!(
         g.admit(&mut ledger, &scanner(), Some(NOW), &again).unwrap(),
         Verdict::Duplicate
@@ -736,17 +760,44 @@ fn unauthenticated_malformed_and_unknown_senders_produce_no_event() {
 
     let spoofed = reply(ADDR_K01, "<in-2@mail.example.test>", "hello", false);
     assert_eq!(
-        c.receive_reply(&spoofed, "email-inbound", GATE_KEY),
+        c.receive_reply(
+            &spoofed,
+            "email-inbound",
+            GATE_KEY,
+            &mut ReceiptBook {
+                ledger: &mut ledger,
+                scanner: &scanner(),
+                now: Some(NOW),
+            }
+        ),
         Err(ReplyError::Unauthenticated)
     );
     let bad = reply("not an address", "<in-3@mail.example.test>", "hello", true);
     assert_eq!(
-        c.receive_reply(&bad, "email-inbound", GATE_KEY),
+        c.receive_reply(
+            &bad,
+            "email-inbound",
+            GATE_KEY,
+            &mut ReceiptBook {
+                ledger: &mut ledger,
+                scanner: &scanner(),
+                now: Some(NOW),
+            }
+        ),
         Err(ReplyError::Malformed)
     );
     let no_id = reply(ADDR_K01, "  ", "hello", true);
     assert_eq!(
-        c.receive_reply(&no_id, "email-inbound", GATE_KEY),
+        c.receive_reply(
+            &no_id,
+            "email-inbound",
+            GATE_KEY,
+            &mut ReceiptBook {
+                ledger: &mut ledger,
+                scanner: &scanner(),
+                now: Some(NOW),
+            }
+        ),
         Err(ReplyError::Malformed)
     );
     assert_eq!(c.unknown_senders(), 0);
@@ -758,7 +809,16 @@ fn unauthenticated_malformed_and_unknown_senders_produce_no_event() {
         true,
     );
     assert_eq!(
-        c.receive_reply(&stranger, "email-inbound", GATE_KEY),
+        c.receive_reply(
+            &stranger,
+            "email-inbound",
+            GATE_KEY,
+            &mut ReceiptBook {
+                ledger: &mut ledger,
+                scanner: &scanner(),
+                now: Some(NOW),
+            }
+        ),
         Err(ReplyError::UnknownSender)
     );
     assert_eq!(c.unknown_senders(), 1);
@@ -779,12 +839,34 @@ fn a_long_body_is_cut_and_an_opt_out_word_stops_sending() {
         &"x".repeat(50_000),
         true,
     );
-    let event = c.receive_reply(&long, "email-inbound", GATE_KEY).unwrap();
+    let event = c
+        .receive_reply(
+            &long,
+            "email-inbound",
+            GATE_KEY,
+            &mut ReceiptBook {
+                ledger: &mut ledger,
+                scanner: &scanner(),
+                now: Some(NOW),
+            },
+        )
+        .unwrap();
     assert_eq!(event.body.len(), 8 * 1024);
 
     approve(&mut c, "K01", TEXT);
     let stop = reply(ADDR_K01, "<in-6@mail.example.test>", "  STOP ", true);
-    let event = c.receive_reply(&stop, "email-inbound", GATE_KEY).unwrap();
+    let event = c
+        .receive_reply(
+            &stop,
+            "email-inbound",
+            GATE_KEY,
+            &mut ReceiptBook {
+                ledger: &mut ledger,
+                scanner: &scanner(),
+                now: Some(NOW),
+            },
+        )
+        .unwrap();
     assert_eq!(event.kind, KIND_OPT_OUT);
     let mut g = gate();
     assert!(matches!(
@@ -797,4 +879,45 @@ fn a_long_body_is_cut_and_an_opt_out_word_stops_sending() {
         Err(SendFailure::NotDelivered(_))
     ));
     assert!(sessions(&server, 0).is_empty());
+}
+
+#[test]
+fn a_stop_by_email_is_written_down_for_every_alias_and_only_start_opens_it_again() {
+    let vault = vault_with_password();
+    let mut ledger = checked_ledger();
+    let store = granted_store(&mut ledger);
+    // Each step uses a new connector: only the ledger remembers.
+    let says = |ledger: &mut Ledger<MemoryStore>, id: &str, text: &str, at: u64| {
+        let mut c = OwnerEmailConnector::new(
+            adapter(),
+            config("smtp://127.0.0.1:9"),
+            &vault,
+            ScriptedSmtp::new(vec![]),
+            &[("K01", ADDR_K01), ("K02", ADDR_K01)],
+        )
+        .unwrap();
+        c.sync_consent(&store, ACTION);
+        let mut mail = reply(ADDR_K01, id, text, true);
+        mail.received_at = at;
+        let mut book = ReceiptBook {
+            ledger,
+            scanner: &scanner(),
+            now: Some(at),
+        };
+        c.receive_reply(&mail, "email-inbound", GATE_KEY, &mut book)
+    };
+    says(&mut ledger, "<s-1@mail.example.test>", "Stop.", NOW).unwrap();
+    for alias in ["K01", "K02"] {
+        assert_eq!(may_contact(&ledger, alias, NOW + 9), Ok(false), "{alias}");
+    }
+    says(&mut ledger, "<s-2@mail.example.test>", "hello?", NOW + 5).unwrap();
+    assert_eq!(may_contact(&ledger, "K01", NOW + 9), Ok(false));
+    says(&mut ledger, "<s-3@mail.example.test>", "START", NOW + 10).unwrap();
+    assert_eq!(may_contact(&ledger, "K01", NOW + 20), Ok(true));
+
+    ledger.store_mut().fail_writes = true;
+    assert_eq!(
+        says(&mut ledger, "<s-4@mail.example.test>", "stop", NOW + 30),
+        Err(ReplyError::NotRecorded)
+    );
 }
