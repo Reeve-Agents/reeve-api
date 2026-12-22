@@ -6,7 +6,8 @@
 //! deposit?": in time, late and no rule set only change which answer is recommended. **No money
 //! moves here.** The answer is recorded once; paying it back is another step.
 //!
-//! A reminder still waiting for the old date is taken back. Every change is written as a
+//! A reminder still waiting for the old date is taken back, and so is a confirmation from
+//! [`crate::booking_take`] that has not left. Every change is written as a
 //! code-only receipt, so a cancel, a move and a deposit answer hold after a restart. The book
 //! itself is in memory. The mock calendar is not changed here.
 
@@ -15,9 +16,12 @@ use crate::booking_slot::{
     digest, marks, write_mark, BookingBook, Hold, Rescheduled, Slot, CANCELLED_IN_TIME,
     CANCELLED_LATE, CANCELLED_NO_RULE,
 };
+use crate::booking_take::stop_confirmation;
 use crate::cost_card::rupiah;
 use crate::global_pause::{credential_ok, PasskeyRecord};
+use crate::order_confirm::MessageFate;
 use crate::outbox::{ItemStatus, Outbox};
+use crate::outbox_gate::AskDesk;
 use crate::p2_defs::Choice;
 use crate::role::Role;
 use reeve_receipts::{Ledger, PiiScanner, Store};
@@ -129,12 +133,15 @@ pub struct Cancelled {
     pub ask: Option<DepositAsk>,
     /// A reminder for this booking has left, or could not be taken back.
     pub reminder_may_go: bool,
+    pub confirmation: MessageFate,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Moved {
     Moved {
         reminder_may_go: bool,
+        /// No new confirmation is queued for the new time.
+        confirmation: MessageFate,
     },
     AlreadyThere,
     /// The new time is taken. The old one is still booked.
@@ -190,6 +197,7 @@ pub struct Changes<'a, S: Store> {
     pub book: &'a BookingBook,
     pub rule: &'a CancelRule,
     pub outbox: &'a mut Outbox,
+    pub ask: &'a mut AskDesk,
     pub ledger: &'a mut Ledger<S>,
     pub scanner: &'a PiiScanner,
     /// Unix seconds.
@@ -227,6 +235,7 @@ impl<S: Store> Changes<'_, S> {
             CANCELLED_LATE => Timing::Late,
             _ => Timing::NoRule,
         };
+        let confirmation = self.pull_confirmation(id)?;
         let open = paid > 0 && self.decided(id)?.is_none();
         Ok(Cancelled {
             already: done.already,
@@ -236,7 +245,24 @@ impl<S: Store> Changes<'_, S> {
                 timing,
             }),
             reminder_may_go,
+            confirmation,
         })
+    }
+
+    fn pull_confirmation(&mut self, id: &str) -> Result<MessageFate, ChangeError> {
+        // Not in the book means a restart: no card or queued message survived it either.
+        let Some((booking, _)) = self.book.get(id)? else {
+            return Ok(MessageFate::NoneWaiting);
+        };
+        Ok(stop_confirmation(
+            self.outbox,
+            self.ask,
+            self.ledger,
+            self.scanner,
+            self.now.and_then(|n| u64::try_from(n).ok()),
+            id,
+            &booking.alias,
+        ))
     }
 
     /// Moves a booking. A deposit stays with it.
@@ -262,7 +288,10 @@ impl<S: Store> Changes<'_, S> {
             },
         )?;
         Ok(match done {
-            Rescheduled::Moved => Moved::Moved { reminder_may_go },
+            Rescheduled::Moved => Moved::Moved {
+                reminder_may_go,
+                confirmation: self.pull_confirmation(id)?,
+            },
             Rescheduled::AlreadyThere => Moved::AlreadyThere,
             Rescheduled::Unavailable(free) => Moved::Unavailable(free),
         })

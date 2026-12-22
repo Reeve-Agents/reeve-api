@@ -5,7 +5,9 @@ use reeve_control::booking_change::{
 use reeve_control::booking_reminder::{self, Booking, BookingStatus, Consent, ReminderDesk};
 use reeve_control::booking_slot::{BookingBook, BookingResult, Hold, Slot, TimeZone};
 use reeve_control::global_pause::PasskeyRecord;
+use reeve_control::order_confirm::MessageFate;
 use reeve_control::outbox::{ItemStatus, Outbox};
+use reeve_control::outbox_gate::AskDesk;
 use reeve_control::role::Role;
 use reeve_receipts::{verify, Ledger, MemoryStore, PiiScanner, Store};
 use reeve_verify::Lang;
@@ -25,6 +27,7 @@ struct World {
     book: BookingBook,
     rule: CancelRule,
     outbox: Outbox,
+    ask: AskDesk,
     ledger: Ledger<MemoryStore>,
     scanner: PiiScanner,
     now: i64,
@@ -40,6 +43,7 @@ impl World {
             book: BookingBook::default(),
             rule,
             outbox: Outbox::new(),
+            ask: AskDesk::new(),
             ledger: Ledger::open(MemoryStore::default()).unwrap(),
             scanner: PiiScanner::new([] as [&str; 0]),
             now: NOW,
@@ -57,6 +61,7 @@ impl World {
             book: &self.book,
             rule: &self.rule,
             outbox: &mut self.outbox,
+            ask: &mut self.ask,
             ledger: &mut self.ledger,
             scanner: &self.scanner,
             now: Some(self.now),
@@ -348,7 +353,8 @@ fn a_waiting_reminder_is_taken_back_unless_the_day_still_has_a_booking() {
     assert_eq!(
         done,
         Ok(Moved::Moved {
-            reminder_may_go: false
+            reminder_may_go: false,
+            confirmation: MessageFate::NoneWaiting
         })
     );
     assert_eq!(moved.outbox.items()[0].status, ItemStatus::Undone);
