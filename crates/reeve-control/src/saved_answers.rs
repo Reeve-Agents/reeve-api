@@ -95,7 +95,7 @@ pub struct Affected {
     pub answer_id: String,
     pub old_text: String,
     /// The same answer with the new price. `None` when plain code cannot write it safely: the fact
-    /// changed in more than its price, or it was deleted.
+    /// changed in more than its price, it was deleted, or another fact in the answer has that price.
     pub new_text: Option<String>,
 }
 
@@ -262,7 +262,9 @@ impl AnswerBook {
                 Some(Affected {
                     answer_id: a.id.clone(),
                     old_text: a.text.clone(),
-                    new_text: now.and_then(|new| reprice(&a.text, &used.sentence, new)),
+                    new_text: now
+                        .filter(|_| !shares_price(a, used))
+                        .and_then(|new| reprice(&a.text, &used.sentence, new)),
                 })
             })
             .collect();
@@ -418,6 +420,21 @@ fn swap(text: &str, from: i64, to: i64) -> String {
         out = done;
     }
     out
+}
+
+/// True when another fact the answer states names the same amount, so code cannot tell which of the
+/// two a price in the text belongs to.
+fn shares_price(answer: &SavedAnswer, used: &FactRef) -> bool {
+    let amounts = rupiah_in(&used.sentence);
+    answer
+        .uses
+        .iter()
+        .filter(|other| other.id != used.id)
+        .any(|other| {
+            rupiah_in(&other.sentence)
+                .iter()
+                .any(|n| amounts.contains(n))
+        })
 }
 
 /// The answer with the new price, only when the fact changed in its price and in nothing else.

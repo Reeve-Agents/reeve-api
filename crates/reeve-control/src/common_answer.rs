@@ -18,7 +18,7 @@ use crate::first_enquiry::detect_language;
 use crate::limits::{ActionClass, Level};
 use crate::memory_facts::{HeldWhy, MemoryFacts, ReceiptBook, ReceiptError, WORKSPACE};
 use crate::outbox::{IdempotencyKey, KeyParts, Outbox, OutboxError, Queued};
-use crate::outbox_gate::{AskDesk, Submit, Submitted};
+use crate::outbox_gate::{Answer, Answered as CardAnswer, AskDesk, DeskError, Submit, Submitted};
 use crate::p2_defs::Choice;
 use crate::reply_routing::{
     holding_reply, route_text, stage_auto_reply_once, BusinessMemory, Fact, OwnerReason,
@@ -279,6 +279,8 @@ pub enum SendError {
     Ask(OutboxError),
     /// The owner still has the card for this question. Nothing was queued.
     CardOpen,
+    /// The card is gone, or its reply could not be queued.
+    Card(DeskError),
 }
 
 /// A draft that passed the checks again, just before it is queued or put to the owner.
@@ -287,6 +289,36 @@ struct Ready<'a> {
     answer: &'a str,
     lang: Lang,
     reference: String,
+}
+
+fn today<S: Store>(
+    ledger: &mut Ledger<S>,
+    scanner: &PiiScanner,
+    now: Option<u64>,
+) -> Result<String, SendError> {
+    ReceiptBook {
+        ledger,
+        scanner,
+        now,
+    }
+    .today()
+    .map_err(|_| SendError::ClockUnavailable)
+}
+
+/// The Validator's pass for this exact text, on the record (BR-012).
+fn validate<S: Store>(
+    ledger: &mut Ledger<S>,
+    scanner: &PiiScanner,
+    now: Option<u64>,
+    shop: Shop<'_>,
+    run_id: &str,
+    text: &str,
+) -> Result<(), SendError> {
+    let at = wib_timestamp(now.ok_or(SendError::ClockUnavailable)? as i64);
+    Gate::new(&bounded(shop.record))
+        .check(ledger, scanner, &at, run_id, text)
+        .map_err(SendError::Validator)?;
+    Ok(())
 }
 
 fn recheck<'a, S: Store>(
@@ -305,23 +337,14 @@ fn recheck<'a, S: Store>(
         return Err(SendError::NotReady);
     };
     let reference = question.reference().ok_or(SendError::NoQuestionId)?;
-    let today = ReceiptBook {
-        ledger: &mut *ledger,
-        scanner,
-        now,
-    }
-    .today()
-    .map_err(|_| SendError::ClockUnavailable)?;
+    let today = today(ledger, scanner, now)?;
     let saved = shop
         .answers
         .get(answer_id)
         .filter(|a| !a.retired && labelled(a) == *answer)
         .ok_or(SendError::ChangedSinceDraft(Held::Outdated))?;
     check(shop, saved, answer, &today).map_err(SendError::ChangedSinceDraft)?;
-    let at = wib_timestamp(now.ok_or(SendError::ClockUnavailable)? as i64);
-    Gate::new(&bounded(shop.record))
-        .check(ledger, scanner, &at, run_id, answer)
-        .map_err(SendError::Validator)?;
+    validate(ledger, scanner, now, shop, run_id, answer)?;
     Ok(Ready {
         route,
         answer,
@@ -407,6 +430,44 @@ pub fn ask_to_send<S: Store>(
         .map_err(SendError::Ask)
 }
 
+/// The owner's answer to a card from [`ask_to_send`]. "Send it" checks the text again first: a
+/// fact, a price or the day may have moved while the card waited. Then nothing is queued, the card
+/// stays open, and the owner can still press "Don't send".
+#[allow(clippy::too_many_arguments)]
+pub fn answer_card<S: Store>(
+    desk: &mut AskDesk,
+    outbox: &mut Outbox,
+    ledger: &mut Ledger<S>,
+    scanner: &PiiScanner,
+    now: Option<u64>,
+    shop: Shop<'_>,
+    key: &IdempotencyKey,
+    answer: Answer,
+) -> Result<CardAnswer, SendError> {
+    if matches!(answer, Answer::SendIt) {
+        let (text, run_id) = desk
+            .pending()
+            .iter()
+            .find(|p| p.key == *key)
+            .map(|p| (p.text.clone(), p.run_id.clone()))
+            .ok_or(SendError::Card(DeskError::NotWaiting))?;
+        let mut found = Err(Held::Outdated);
+        let today = today(ledger, scanner, now)?;
+        for saved in shop.answers.list() {
+            if !saved.retired && labelled(saved) == text {
+                found = check(shop, saved, &text, &today);
+                if found.is_ok() {
+                    break;
+                }
+            }
+        }
+        found.map_err(SendError::ChangedSinceDraft)?;
+        validate(ledger, scanner, now, shop, &run_id, &text)?;
+    }
+    desk.answer(outbox, ledger, scanner, now, key, answer)
+        .map_err(SendError::Card)
+}
+
 const MONTHS: &[(&str, u32)] = &[
     ("january", 1),
     ("januari", 1),
@@ -444,25 +505,64 @@ const MONTHS: &[(&str, u32)] = &[
     ("desember", 12),
     ("dec", 12),
     ("des", 12),
+    ("peb", 2),
+    ("pebruari", 2),
+    ("agt", 8),
+    ("ags", 8),
+    ("nop", 11),
+    ("nopember", 11),
 ];
+
+/// The words of a text for [`dates`]: "20-Dec-2026" and "20Dec2026" become three words, and "the"
+/// and "of" are dropped, so "the 1st of January" reads as "1st January".
+fn date_words(text: &str) -> Vec<String> {
+    let text = text
+        .to_lowercase()
+        .replace(['\u{2013}', '\u{2014}'], "-")
+        .replace(" / ", "/");
+    let is_month = |w: &str| MONTHS.iter().any(|(name, _)| *name == w);
+    let mut out = Vec::new();
+    for token in text.split(|c: char| c.is_whitespace() || matches!(c, ',' | '(' | ')' | ';' | ':'))
+    {
+        let token = token.trim_matches(|c: char| !c.is_alphanumeric());
+        if token.is_empty() || matches!(token, "of" | "the") {
+            continue;
+        }
+        let mut runs: Vec<String> = Vec::new();
+        let mut last: Option<bool> = None;
+        for c in token.chars() {
+            if !c.is_alphanumeric() {
+                last = None;
+                continue;
+            }
+            let digit = c.is_numeric();
+            match runs.last_mut() {
+                Some(run) if last == Some(digit) => run.push(c),
+                _ => runs.push(c.to_string()),
+            }
+            last = Some(digit);
+        }
+        if runs.len() > 1 && runs.iter().any(|r| is_month(r)) {
+            out.extend(runs);
+        } else {
+            out.push(token.to_string());
+        }
+    }
+    out
+}
 
 /// Every date a text names, as `YYYY-MM-DD`. `None` for one that cannot be placed. A month with a
 /// year and no day counts as the last day of that month.
 fn dates(text: &str) -> Vec<Option<String>> {
-    let tokens: Vec<String> = text
-        .split(|c: char| c.is_whitespace() || matches!(c, ',' | '(' | ')' | ';' | ':'))
-        .map(|t| {
-            t.trim_matches(|c: char| !c.is_alphanumeric())
-                .to_lowercase()
-        })
-        .filter(|t| !t.is_empty())
-        .collect();
+    let tokens = date_words(text);
     let number = |t: &str| -> Option<u32> {
         (!t.is_empty() && t.len() <= 4 && t.bytes().all(|b| b.is_ascii_digit()))
             .then(|| t.parse().ok())
             .flatten()
     };
+    // "1-5" before a month is a range: its last day counts.
     let day = |t: &str| {
+        let t = t.rsplit('-').next().unwrap_or(t);
         let t = ["st", "nd", "rd", "th"]
             .iter()
             .find_map(|end| t.strip_suffix(end))
@@ -482,6 +582,7 @@ fn dates(text: &str) -> Vec<Option<String>> {
             .contains(&d)
             .then(|| format!("{y:04}-{m:02}-{d:02}"))
     };
+    let month_end = |y: u32, m: u32| (28..=31).rev().find_map(|d| place(y, m, d));
     let mut out = Vec::new();
     for (i, token) in tokens.iter().enumerate() {
         let at = |k: usize| tokens.get(k).map(String::as_str);
@@ -495,8 +596,7 @@ fn dates(text: &str) -> Vec<Option<String>> {
                 }
                 (None, None) => {
                     if let Some(y) = at(i + 1).and_then(year) {
-                        let end = (28..=31).rev().find_map(|d| place(y, month, d));
-                        out.push(end);
+                        out.push(month_end(y, month));
                     }
                 }
             }
@@ -507,9 +607,20 @@ fn dates(text: &str) -> Vec<Option<String>> {
         match (numbers.as_deref(), parts.as_slice()) {
             (Some([y, m, d]), [first, _, _]) if first.len() == 4 => out.push(place(*y, *m, *d)),
             (Some([d, m, y]), [_, _, last]) if last.len() == 4 => out.push(place(*y, *m, *d)),
-            // "24/7" means all day, every day.
-            (Some([d, m]), [_, _])
-                if token.contains('/') && token != "24/7" && *d <= 31 && (1..=12).contains(m) =>
+            // "20/12/26": which part is the year is a guess.
+            (Some([_, _, _]), all) if all.iter().all(|p| p.len() <= 2) => out.push(None),
+            (Some([m, y]), [_, last]) if (1..=12).contains(m) && year(last).is_some() => {
+                out.push(month_end(*y, *m))
+            }
+            (Some([y, m]), [first, _]) if (1..=12).contains(m) && year(first).is_some() => {
+                out.push(month_end(*y, *m))
+            }
+            // A day and a month in either order. "24/7" means all day, every day.
+            (Some([a, b]), [_, _])
+                if token.contains('/')
+                    && token != "24/7"
+                    && (1..=31).contains(a.max(b))
+                    && (1..=12).contains(a.min(b)) =>
             {
                 out.push(None)
             }

@@ -10,6 +10,7 @@ All notable changes to reeve-api. Format: [Keep a Changelog](https://keepachange
 ## [Unreleased]
 
 ### Fixed
+- Common answers no longer send a price or old text without the owner (`T-DP-949`, `T-AG-941`, `F-DP-04`, `F-AG-06`, `BR-001`, `BR-012`): a reply that states an amount always asks the owner, whatever topic it was saved under; past dates written in more ways are held; "Send it" on a waiting card checks the fact, the price and the day again; an answer with two facts at the same price is no longer rewritten by code when one of them changes.
 - A question the owner has not answered no longer turns into an automatic send (`T-DP-952`, `T-DP-949`, `BR-012`, `BR-031`): asking about a reply or order confirmation is now written down before the card opens, so after a restart the owner is asked again, also when the version has earned sending alone. If it cannot be written down, no card opens and the call can be retried.
 - Both parts of a split order now always ask the owner (`T-DP-952`, `KEP-22`, `D-61`). When the first part was declined, the card for the rest says in English or Indonesian that the customer was not told about it.
 - Split order can no longer get stuck (`T-DP-952`, `F-DP-05`, `BR-020`): if saving a step fails while an order is being split, the owner can answer "split" again and it finishes, with stock reserved once and one confirmation for the part in stock. The stock split is now one receipt, so the order is either still held or fully split.
