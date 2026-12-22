@@ -221,7 +221,12 @@ impl OrderReceiver {
             Verdict::Dropped => return Ok(ReceiveOutcome::DroppedAtGate),
         };
 
-        self.receive_admitted(owner, source, &accepted, &event.body, now, ledger, scanner)
+        let done =
+            self.receive_admitted(owner, source, &accepted, &event.body, now, ledger, scanner);
+        if matches!(&done, Err(e) if !matches!(e, OrderReceiveError::MalformedPayload)) {
+            gate.forget(&accepted);
+        }
+        done
     }
 
     /// Capture an order the gate already accepted. The event hub (`T-WF-940`) comes in here after

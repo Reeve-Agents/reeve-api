@@ -707,3 +707,50 @@ fn debug_output_and_logs_never_hold_cell_text_or_the_token() {
     assert!(!held.outbox_text().contains("CANARY"));
     assert!(!held.outbox_text().contains("discount"));
 }
+
+#[test]
+fn two_columns_with_one_name_are_asked_about_never_guessed() {
+    let v = vault();
+    let mut ledger = plain_ledger();
+    let store = granted(&mut ledger, true);
+    let mut book = MockWorkbook::new();
+    book.add_sheet(
+        SHEET,
+        &["Item", "Price", "Price"],
+        vec![vec!["Sourdough".into(), "45000".into(), "30000".into()]],
+    );
+    let mut c = connector(&v, &store, book);
+    let mapped = c.confirm_mapping(SHEET, &[("price", "Price", ColumnKind::Number)]);
+    assert_eq!(mapped, Err(SheetError::NeedsMapping("price".into())));
+    let edit = CellEdit {
+        row: 1,
+        column: "Price".into(),
+        new: "50000".into(),
+    };
+    assert_eq!(
+        c.propose_write(SHEET, &[edit]).unwrap_err(),
+        SheetError::UnknownColumn
+    );
+}
+
+#[test]
+fn a_row_that_ends_early_can_still_be_filled_in_and_undone() {
+    let v = vault();
+    let mut ledger = plain_ledger();
+    let store = granted(&mut ledger, true);
+    let mut book = MockWorkbook::new();
+    // Sheet programs leave out the empty cells at the end of a row.
+    book.add_sheet(SHEET, &["Item", "Price"], vec![vec!["Sourdough".into()]]);
+    let mut c = connector(&v, &store, book);
+    let edit = CellEdit {
+        row: 1,
+        column: "Price".into(),
+        new: "45000".into(),
+    };
+    let held = c.propose_write(SHEET, &[edit]).unwrap();
+    c.approve_write(&held.write_id).unwrap();
+    assert_eq!(sweep(&mut c, &held, "2026-12"), vec![Outcome::Accepted]);
+    assert_eq!(c.provider().cell(SHEET, 1, "Price"), Some("45000"));
+    assert_eq!(c.undo_write(&held.write_id).unwrap().restored, 1);
+    assert_eq!(c.provider().cell(SHEET, 1, "Price"), Some(""));
+}

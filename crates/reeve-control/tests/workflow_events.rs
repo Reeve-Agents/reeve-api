@@ -15,7 +15,7 @@ use reeve_control::run_start::WorkflowState;
 use reeve_control::workflow_events::{
     Delivered, EventHub, HubError, PersonHold, Subscription, Target,
 };
-use reeve_receipts::{verify, Ledger, MemoryStore, PiiScanner, Store};
+use reeve_receipts::{verify, Entry, Ledger, MemoryStore, PiiScanner, Store, StoreError};
 use reeve_verify::validator::Facts;
 use reeve_verify::Lang;
 use reeve_workflow::triggers::Trigger;
@@ -578,4 +578,142 @@ fn an_instruction_planted_in_a_form_is_kept_as_customer_text_and_nothing_goes_ou
         .notice(Lang::English)
         .iter()
         .any(|x| x.contains("did not follow it")));
+}
+
+// --- a step that fails loses no event ---
+
+/// A memory store that refuses one write: the one after `fail_after` more have been stored.
+#[derive(Debug, Default)]
+struct FlakyStore {
+    inner: MemoryStore,
+    fail_after: Option<u32>,
+}
+
+impl Store for FlakyStore {
+    fn entries(&self) -> Result<Vec<Entry>, StoreError> {
+        self.inner.entries()
+    }
+
+    fn write(&mut self, entry: &Entry) -> Result<(), StoreError> {
+        if self.fail_after == Some(0) {
+            self.fail_after = None;
+            return Err(StoreError::Io("write refused (test)".into()));
+        }
+        self.fail_after = self.fail_after.map(|left| left - 1);
+        self.inner.write(entry)
+    }
+}
+
+/// How many leads, orders and questions the hub holds.
+fn captured(h: &EventHub) -> (usize, usize, usize) {
+    let waiting = h.day.questions.open_ids().len() + h.day.approvals.pending().len();
+    (h.leads.customers().len(), h.orders.orders().len(), waiting)
+}
+
+#[test]
+fn an_event_whose_step_failed_is_taken_when_it_is_delivered_again() {
+    let memory = memory();
+    let facts = Facts {
+        max_length: 300,
+        ..Facts::default()
+    };
+    let shop = Shop {
+        workflow_id: "wf-replies",
+        version_hash: VERSION,
+        memory: &memory,
+        policy: ReplyPolicy::DEFAULT,
+        facts: &facts,
+        lang: Lang::English,
+        suggestions: [
+            "a. Dibuat dengan bantuan AI.",
+            "b. Dibuat dengan bantuan AI.",
+        ],
+    };
+    let mut lost = Vec::new();
+    for (name, e, want) in [
+        (
+            "lead",
+            lead("ev-1", "Sari Contoh", "081200000001"),
+            (1, 0, 0),
+        ),
+        ("order", order("ev-2", "ext-1"), (0, 1, 0)),
+        (
+            "known answer",
+            chat("ev-3", "What are your open hours?"),
+            (0, 0, 1),
+        ),
+        (
+            "question",
+            chat("ev-4", "Can you bake a cake shaped like a boat?"),
+            (0, 0, 1),
+        ),
+        (
+            "poll",
+            event("mock-form", FORM_KEY, "ev-5", "poll", "x".into()),
+            (0, 0, 0),
+        ),
+    ] {
+        for step in 0.. {
+            let mut h = hub(20);
+            let mut l = Ledger::open(FlakyStore {
+                fail_after: Some(step),
+                ..FlakyStore::default()
+            })
+            .unwrap();
+            let first = h.receive(&mut l, &scanner(), Some(NOW), &shop, &e);
+            if first.is_ok() {
+                assert!(step >= 2, "{name}: an event writes at least two receipts");
+                break;
+            }
+            l.resume().unwrap();
+            // The sender did not hear back, so it delivers the same event again, twice.
+            for _ in 0..2 {
+                h.receive(&mut l, &scanner(), Some(NOW + 1), &shop, &e)
+                    .unwrap();
+            }
+            let held = usize::from(name == "poll");
+            if captured(&h) != want || h.waiting().len() != held {
+                lost.push(format!("{name}, receipt {step}: {:?}", captured(&h)));
+            }
+        }
+    }
+    assert!(lost.is_empty(), "lost: {lost:#?}");
+}
+
+#[test]
+fn a_failed_step_while_a_burst_is_released_loses_none_of_the_waiting_events() {
+    let memory = memory();
+    let facts = Facts::default();
+    let shop = Shop {
+        workflow_id: "wf-replies",
+        version_hash: VERSION,
+        memory: &memory,
+        policy: ReplyPolicy::DEFAULT,
+        facts: &facts,
+        lang: Lang::English,
+        suggestions: ["a", "b"],
+    };
+    for step in 0..6 {
+        let mut h = hub(3);
+        let mut l = Ledger::open(FlakyStore::default()).unwrap();
+        for i in 0..6 {
+            let e = lead(
+                &format!("b-{i}"),
+                &format!("Tamu {i}"),
+                &format!("08120000000{i}"),
+            );
+            h.receive(&mut l, &scanner(), Some(NOW), &shop, &e).unwrap();
+        }
+        assert_eq!(h.leads.customers().len(), 3);
+        l.store_mut().fail_after = Some(step);
+        let failed = h.release(&mut l, &scanner(), Some(NOW + 61), &shop);
+        assert!(failed.is_err(), "receipt {step}");
+        l.resume().unwrap();
+        h.release(&mut l, &scanner(), Some(NOW + 130), &shop)
+            .unwrap();
+        h.release(&mut l, &scanner(), Some(NOW + 200), &shop)
+            .unwrap();
+        assert_eq!(h.leads.customers().len(), 6, "receipt {step}");
+        assert_eq!(h.day.gate.counts().queued_now, 0);
+    }
 }

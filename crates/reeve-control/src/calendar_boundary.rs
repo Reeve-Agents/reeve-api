@@ -10,6 +10,7 @@
 use crate::connector_consent::{require_active_consent, ConnectorBlock};
 use crate::memory_facts::{ReceiptBook, ReceiptError};
 use crate::role::Role;
+use crate::schedule::days_in_month;
 use reeve_connectors::{
     validate_request, ActionKind, ConsentAction, ConsentRequest, FakePermissionStore,
 };
@@ -67,11 +68,15 @@ pub struct Slot {
 impl Slot {
     fn is_valid(&self) -> bool {
         let date = self.date.as_bytes();
-        date.len() == 10
+        let shaped = date.len() == 10
             && date.iter().enumerate().all(|(i, c)| match i {
                 4 | 7 => *c == b'-',
                 _ => c.is_ascii_digit(),
-            })
+            });
+        let number = |at: std::ops::Range<usize>| self.date[at].parse::<u32>().unwrap_or(0);
+        shaped
+            && (1..=12).contains(&number(5..7))
+            && (1..=days_in_month(i64::from(number(0..4)), number(5..7))).contains(&number(8..10))
             && self.start < self.end
             && self.end <= 24 * 60
     }
