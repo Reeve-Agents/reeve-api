@@ -73,3 +73,5 @@ pub mod table_connector;
 pub mod web_contract;
 
 pub mod quote;
+
+pub mod booking_slot;
