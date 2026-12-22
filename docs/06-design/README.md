@@ -28,7 +28,7 @@ The full declaration of what Reeve is and does: vision, people, features, busine
 | [delivery/](delivery/increments.md) | Increment plan and coverage report | Worker 3 (plan), Worker 1 (coverage script) |
 | [rnd/](rnd/README.md) | Research questions and the R&D backlog | Worker 2 |
 
-The Rust foundation decision is [ADR-0006](../02-architecture/decisions/ADR-0006-rust-foundation.md). Worker 1 is worker-Sonnet, Worker 2 is Worker-Sonnet2, Worker 3 is Worker-6.1Terra (OpenBot worker agents); Worker 4 is Worker-Hydrogen and Worker 5 is Worker-Hydrogen2. Sequence diagrams are split by area: each area owner writes `sequence/<AREA>.md`; Worker 1 owns `sequence/README.md` (conventions and participants).
+The Rust foundation decision is [ADR-0006](../02-architecture/decisions/ADR-0006-rust-foundation.md). Worker 1 is worker-Sonnet, Worker 2 is Worker-Sonnet2, Worker 3 is Worker-6.1Terra (OpenBot worker agents); Worker 4 is Worker-Hydrogen and Worker 5 is Worker-Hydrogen2, both paused since 2026-12-23 (see [owners](delivery-method.md#owners)). Sequence diagrams are split by area: each area owner writes `sequence/<AREA>.md`; Worker 1 owns `sequence/README.md` (conventions and participants).
 
 ## ID scheme
 
