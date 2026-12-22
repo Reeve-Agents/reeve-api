@@ -84,4 +84,5 @@ pub mod web_contract;
 pub mod promotion_consent;
 pub mod quote;
 
+pub mod booking_change;
 pub mod booking_slot;
