@@ -366,6 +366,17 @@ impl BookingBook {
             .get(request_id)
             .map(|r| (r.booking.clone(), r.slot.clone())))
     }
+    /// The offered times that are still to come and held by no live booking. Read only:
+    /// [`BookingBook::book`] stays the authority.
+    pub fn open(&self, offered: &[Slot], now: i64) -> Result<Vec<Slot>, Hold> {
+        let records = self.slots.lock().map_err(|_| Hold::Store)?;
+        Ok(offered
+            .iter()
+            .filter(|s| s.valid() && s.start_utc >= now)
+            .filter(|s| !records.values().any(|booked| booked.holds(s)))
+            .cloned()
+            .collect())
+    }
     /// Writes a receipt under the same lock before creating the booking.
     #[allow(clippy::too_many_arguments)]
     pub fn book<S: Store>(
