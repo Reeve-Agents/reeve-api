@@ -18,7 +18,7 @@ use crate::memory_facts::{ReceiptBook, ReceiptError};
 use crate::p2_defs::Choice;
 use crate::role::Role;
 use crate::stock_rules::{Counted, StockBook, StockRefusal};
-use reeve_receipts::Store;
+use reeve_receipts::{verify, Store};
 use reeve_verify::Lang;
 use serde_json::json;
 use std::cell::RefCell;
@@ -114,6 +114,9 @@ pub enum SyncRefusal {
     /// The stock book refused the change.
     Stock(StockRefusal),
     NoReceipt(ReceiptError),
+    /// The record could not be read, so a safe change number could not be made. Nothing was
+    /// pushed.
+    RecordUnreadable,
 }
 
 impl From<ReceiptError> for SyncRefusal {
@@ -151,6 +154,10 @@ impl SyncRefusal {
                 "Barang itu baru saja habis, jadi penjualan ini tidak dihitung. Tawarkan pelanggan menunggu.",
             ),
             SyncRefusal::Stock(s) => return s.owner_message(lang),
+            SyncRefusal::RecordUnreadable => (
+                "Reeve could not read its own record, so nothing was pushed.",
+                "Reeve tidak bisa membaca catatannya sendiri, jadi tidak ada yang dikirim.",
+            ),
             SyncRefusal::NoReceipt(_) => (
                 "Reeve could not record this, so nothing was pushed.",
                 "Reeve tidak bisa mencatatnya, jadi tidak ada yang dikirim.",
@@ -416,10 +423,12 @@ impl PlaceSync {
         let shown = stock
             .available(item)
             .ok_or_else(|| SyncRefusal::UnknownItem(item.to_string()))?;
+        // A change number is never reused for a different change, also after a restart: a new
+        // change takes the next number of the record, which only grows. A retry of the same
+        // change in this run keeps its number, so a place that keeps keys can ignore the repeat.
         let rev = match self.target.get(item) {
             Some((n, rev)) if *n == shown => *rev,
-            Some((_, rev)) => rev + 1,
-            None => 1,
+            _ => next_change_number(book)?,
         };
         self.target.insert(item.to_string(), (shown, rev));
         let sold_out = shown == 0;
@@ -489,4 +498,21 @@ impl PlaceSync {
         let push = self.push_item(book, stock, item)?;
         Ok(SaleReport { counted, push })
     }
+}
+
+/// The next number of the record. It only grows, and it survives a restart.
+fn next_change_number<S: Store>(book: &ReceiptBook<'_, S>) -> Result<u64, SyncRefusal> {
+    let entries = book
+        .ledger
+        .store()
+        .entries()
+        .map_err(|_| SyncRefusal::RecordUnreadable)?;
+    verify(&entries).map_err(|_| SyncRefusal::RecordUnreadable)?;
+    let last = entries
+        .iter()
+        .filter_map(|e| e.seq())
+        .max()
+        .unwrap_or(0)
+        .max(0) as u64;
+    Ok(last + 1)
 }

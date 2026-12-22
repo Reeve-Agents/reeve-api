@@ -385,3 +385,46 @@ fn receipts_carry_no_personal_data() {
     let text = format!("{:?}", w.r.ledger.store().entries().unwrap());
     assert!(!text.contains("Ani Contoh"));
 }
+
+#[test]
+fn after_a_restart_a_new_change_is_never_ignored_by_a_place_that_remembers_keys() {
+    let mut w = world(3);
+    w.sync
+        .push_item(&mut w.r.book(), &w.stock, "item-a")
+        .unwrap();
+    assert_eq!(w.shop.shows("item-a"), Some((3, false)));
+
+    // Restart: a new PlaceSync, the same places, the same ledger, nothing kept in memory.
+    let mut sync = PlaceSync::new();
+    for (n, p) in [("shop", &w.shop), ("web", &w.web), ("market", &w.market)] {
+        sync.add_place(n, Box::new(p.clone())).unwrap();
+        sync.connect(&mut w.r.book(), Role::Owner, n).unwrap();
+    }
+    w.stock
+        .set_count(&mut w.r.book(), Role::Owner, "item-a", 0)
+        .unwrap();
+    let report = sync.push_item(&mut w.r.book(), &w.stock, "item-a").unwrap();
+    assert!(report.sold_out);
+    assert_eq!(report.pushed.len(), 3);
+    for p in [&w.shop, &w.web, &w.market] {
+        assert_eq!(p.shows("item-a"), Some((0, true)));
+    }
+}
+
+#[test]
+fn a_retry_of_the_same_change_after_a_failure_still_shows_it_once() {
+    let mut w = world(3);
+    w.web.fail_next(1);
+    let first = w
+        .sync
+        .push_item(&mut w.r.book(), &w.stock, "item-a")
+        .unwrap();
+    assert_eq!(first.failed, vec!["web".to_string()]);
+    let again = w
+        .sync
+        .push_item(&mut w.r.book(), &w.stock, "item-a")
+        .unwrap();
+    assert_eq!(again.pushed, vec!["web".to_string()]);
+    assert_eq!(w.web.shows("item-a"), Some((3, false)));
+    assert_eq!(w.shop.calls(), 1);
+}
