@@ -83,6 +83,7 @@ pub mod status_view;
 pub mod table_connector;
 pub mod web_contract;
 
+pub mod prepare_list;
 pub mod promotion_consent;
 pub mod quote;
 
