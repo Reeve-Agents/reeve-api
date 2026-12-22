@@ -160,7 +160,10 @@ impl<S: Store> Settlements<S> {
             *slot = Some(settlement_key);
         }
         append_checked(ledger, scanner, &body).map_err(|_| SettlementError::Receipt)?;
-        holds.apply_settlement(version, decision)?;
+        // From here the answer is on record and a restart applies it, so never say it waits.
+        holds
+            .apply_settlement(version, decision)
+            .map_err(|_| HoldError::AnswerSaved)?;
         Ok(())
     }
 

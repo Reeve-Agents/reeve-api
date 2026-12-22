@@ -86,6 +86,12 @@ impl P2Block {
             (P2Block::Stale, Lang::Indonesian) => {
                 "Kartu ini untuk versi yang lebih lama. Reeve sedang membuat yang baru."
             }
+            (P2Block::NotOpen(HoldState::Approved), Lang::English) => {
+                "You already approved this. Your first answer stands."
+            }
+            (P2Block::NotOpen(HoldState::Approved), Lang::Indonesian) => {
+                "Anda sudah menyetujui ini. Jawaban pertama Anda yang berlaku."
+            }
             (P2Block::NotOpen(_) | P2Block::PastDeadline, Lang::English) => {
                 "This question is closed. Nothing runs from it."
             }
