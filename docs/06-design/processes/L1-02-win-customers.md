@@ -15,7 +15,7 @@ Levels 3 and 4 for the second level 1. Selling is wider than posting online: it 
 | BP-2.1.2.2 | Block promotions for anyone marked no or unknown | SH-07 | Promotion is queued | Plain code removes them from the audience before sending | F-VF-02, F-DP-03 | none | none |
 | BP-2.1.3 | Keep customer details current | SH-07, SH-01 | Clock, each month | Old numbers and stale leads are flagged or retired | F-DP-09, F-AG-06 | Google Sheets | "Retire these 40 old contacts?" |
 | BP-2.1.3.1 | Flag contacts with no reply for a long time | SH-07 | Clock | A list of cold contacts the owner can retire | F-DP-09, F-DP-12 | none | none |
-| BP-2.1.3.2 | Delete a contact on request and record that it was done | SH-03, SH-07 | Customer asks to be removed | The contact is erased and a receipt proves the erasure without storing the details | F-DP-10, F-VF-03, F-VF-07 | Google Sheets | none |
+| BP-2.1.3.2 | Delete a contact on request and record that it was done | SH-03, SH-07 | Customer asks to be removed | The owner says yes, the contact is erased and a receipt proves the erasure without storing the details | F-DP-10, F-VF-03, F-VF-07 | Google Sheets | "Erase this customer's data?" |
 
 ## BP-2.2 Answer interest and give quotes
 
