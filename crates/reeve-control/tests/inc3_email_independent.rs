@@ -10,6 +10,7 @@ use reeve_control::connector_consent::grant_consent;
 use reeve_control::dispatch::{Connector, Outgoing, SendFailure};
 use reeve_control::global_pause::PasskeyRecord;
 use reeve_control::inbound_gate::{InboundGate, RateLimit, Verdict};
+use reeve_control::memory_facts::ReceiptBook;
 use reeve_control::owner_email::{
     InboundEmail, OwnerEmailConfig, OwnerEmailConnector, KIND_MESSAGE, KIND_OPT_OUT,
 };
@@ -139,7 +140,16 @@ fn exact_draft_single_use_and_inbound_stop() {
             authentication_passed: true,
         };
         let event = c
-            .receive_reply(&reply, "practice", b"practice-key-for-tests-only")
+            .receive_reply(
+                &reply,
+                "practice",
+                b"practice-key-for-tests-only",
+                &mut ReceiptBook {
+                    ledger: &mut ledger,
+                    scanner: &scanner,
+                    now: Some(1_800_000_000),
+                },
+            )
             .unwrap();
         assert_eq!(event.kind, kind);
         let Verdict::Accepted(accepted) = gate

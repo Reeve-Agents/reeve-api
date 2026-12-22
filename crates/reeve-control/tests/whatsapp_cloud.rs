@@ -13,16 +13,22 @@ use reeve_connectors::{
 };
 use reeve_control::chat_adapter::{AdapterError, ChatAdapter};
 use reeve_control::connector_consent::{block_suspect, grant_consent, revoke_consent};
-use reeve_control::dispatch::{Held, Outcome, Outgoing, SendFailure};
+use reeve_control::contact_stop::may_contact;
+use reeve_control::dispatch::{
+    dispatch_due_in_scope, Held, MockConnector, Outcome, Outgoing, SendFailure,
+};
 use reeve_control::global_pause::PasskeyRecord;
 use reeve_control::inbound_gate::{hmac_sha256_hex, InboundGate, RateLimit, Verdict};
 use reeve_control::limits::{ActionClass, Level};
-use reeve_control::outbox::{KeyParts, Origin, Outbox, StageRequest, UNDO_WINDOW_SECS};
+use reeve_control::memory_facts::ReceiptBook;
+use reeve_control::outbox::{ItemStatus, KeyParts, Origin, Outbox, StageRequest, UNDO_WINDOW_SECS};
 use reeve_control::role::Role;
 use reeve_control::whatsapp_cloud::{
     WebhookError, WhatsAppCloudConfig, WhatsAppCloudConnector, KIND_MESSAGE, KIND_OPT_OUT,
 };
-use reeve_receipts::{Ledger, MemoryStore, PiiScanner};
+use reeve_receipts::{
+    sha256_hex, verify, Entry, Ledger, MemoryStore, PiiScanner, Store, StoreError,
+};
 use reeve_verify::ledger_bridge::{append_audit, AuditResult};
 use reeve_verify::validator::Facts;
 use reeve_verify::Gate;
@@ -603,7 +609,17 @@ fn webhook_with_a_good_signature_becomes_quoted_data_in_the_inbound_gate() {
     let body = webhook_body("6281200000001", "wamid.IN-1", injected);
 
     let batch = c
-        .receive_webhook(&body, &signature(&body), "whatsapp-inbound", GATE_KEY)
+        .receive_webhook(
+            &body,
+            &signature(&body),
+            "whatsapp-inbound",
+            GATE_KEY,
+            &mut ReceiptBook {
+                ledger: &mut ledger,
+                scanner: &scanner(),
+                now: Some(NOW),
+            },
+        )
         .unwrap();
     assert_eq!(batch.events.len(), 1);
     assert_eq!(batch.events[0].kind, KIND_MESSAGE);
@@ -645,18 +661,48 @@ fn webhook_with_a_bad_signature_or_a_locked_vault_produces_nothing() {
         signature("other body"),
         signature(&body).replace("sha256=", ""),
     ] {
-        let r = c.receive_webhook(&body, &bad, "whatsapp-inbound", GATE_KEY);
+        let r = c.receive_webhook(
+            &body,
+            &bad,
+            "whatsapp-inbound",
+            GATE_KEY,
+            &mut ReceiptBook {
+                ledger: &mut ledger,
+                scanner: &scanner(),
+                now: Some(NOW),
+            },
+        );
         assert_eq!(r.unwrap_err(), WebhookError::BadSignature, "{bad}");
     }
 
     vault.set_locked(true);
-    let r = c.receive_webhook(&body, &signature(&body), "whatsapp-inbound", GATE_KEY);
+    let r = c.receive_webhook(
+        &body,
+        &signature(&body),
+        "whatsapp-inbound",
+        GATE_KEY,
+        &mut ReceiptBook {
+            ledger: &mut ledger,
+            scanner: &scanner(),
+            now: Some(NOW),
+        },
+    );
     assert_eq!(r.unwrap_err(), WebhookError::VaultUnavailable);
     vault.set_locked(false);
 
     // A signed body that is not a WhatsApp webhook is malformed, not an event.
     let junk = "{\"hello\":1}";
-    let r = c.receive_webhook(junk, &signature(junk), "whatsapp-inbound", GATE_KEY);
+    let r = c.receive_webhook(
+        junk,
+        &signature(junk),
+        "whatsapp-inbound",
+        GATE_KEY,
+        &mut ReceiptBook {
+            ledger: &mut ledger,
+            scanner: &scanner(),
+            now: Some(NOW),
+        },
+    );
     assert_eq!(r.unwrap_err(), WebhookError::Malformed);
 }
 
@@ -675,6 +721,11 @@ fn unknown_senders_are_counted_not_admitted_and_an_opt_out_word_stops_sending() 
             &signature(&stranger),
             "whatsapp-inbound",
             GATE_KEY,
+            &mut ReceiptBook {
+                ledger: &mut ledger,
+                scanner: &scanner(),
+                now: Some(NOW),
+            },
         )
         .unwrap();
     assert!(batch.events.is_empty());
@@ -682,7 +733,17 @@ fn unknown_senders_are_counted_not_admitted_and_an_opt_out_word_stops_sending() 
 
     let stop = webhook_body("6281200000001", "wamid.IN-4", "  STOP ");
     let batch = c
-        .receive_webhook(&stop, &signature(&stop), "whatsapp-inbound", GATE_KEY)
+        .receive_webhook(
+            &stop,
+            &signature(&stop),
+            "whatsapp-inbound",
+            GATE_KEY,
+            &mut ReceiptBook {
+                ledger: &mut ledger,
+                scanner: &scanner(),
+                now: Some(NOW),
+            },
+        )
         .unwrap();
     assert_eq!(batch.events.len(), 1);
     assert_eq!(batch.events[0].kind, KIND_OPT_OUT);
@@ -698,4 +759,286 @@ fn unknown_senders_are_counted_not_admitted_and_an_opt_out_word_stops_sending() 
         Err(SendFailure::NotDelivered(_))
     ));
     assert!(server.requests().is_empty());
+}
+
+// ---- STOP and START (F-CN-02) ----
+
+/// A ledger store that can refuse writes or reads.
+#[derive(Debug, Default)]
+struct Shaky {
+    inner: MemoryStore,
+    no_writes: bool,
+    no_reads: bool,
+    /// Only the read with this number fails, counted down from here.
+    failing_read: std::cell::Cell<Option<usize>>,
+}
+
+impl Store for Shaky {
+    fn entries(&self) -> Result<Vec<Entry>, StoreError> {
+        if self.no_reads {
+            return Err(StoreError::Io("read refused (test)".into()));
+        }
+        if let Some(left) = self.failing_read.get() {
+            self.failing_read.set(left.checked_sub(1));
+            if left == 0 {
+                return Err(StoreError::Io("one read refused (test)".into()));
+            }
+        }
+        self.inner.entries()
+    }
+
+    fn write(&mut self, entry: &Entry) -> Result<(), StoreError> {
+        if self.no_writes {
+            return Err(StoreError::Io("write refused (test)".into()));
+        }
+        self.inner.write(entry)
+    }
+}
+
+/// One customer, K01, and the words they send. Every step rebuilds the connector, so nothing but
+/// the ledger is remembered from one step to the next.
+struct Talk {
+    vault: InMemoryVault,
+    store: FakePermissionStore,
+    ledger: Ledger<Shaky>,
+    outbox: Outbox,
+}
+
+impl Talk {
+    fn new() -> Talk {
+        let mut old = checked_ledger();
+        let store = granted_store(&mut old);
+        let shaky = Shaky {
+            inner: std::mem::take(old.store_mut()),
+            ..Shaky::default()
+        };
+        Talk {
+            vault: vault_with_secrets(),
+            store,
+            ledger: Ledger::open(shaky).unwrap(),
+            outbox: Outbox::new(),
+        }
+    }
+
+    fn says(&mut self, text: &str, at: u64, now: Option<u64>) -> Result<(), WebhookError> {
+        let body = webhook_body("6281200000001", &format!("wamid.{text}.{at}"), text)
+            .replace(&NOW.to_string(), &at.to_string());
+        let mut c = ready(
+            &self.vault,
+            "http://127.0.0.1:9",
+            ScriptedHttp::new(vec![]),
+            &self.store,
+        );
+        c.receive_webhook(
+            &body,
+            &signature(&body),
+            "whatsapp-inbound",
+            GATE_KEY,
+            &mut ReceiptBook {
+                ledger: &mut self.ledger,
+                scanner: &scanner(),
+                now,
+            },
+        )
+        .map(|_| ())
+    }
+
+    /// Queues one message for K01 or K02, written at `at`.
+    fn queue(&mut self, alias: &str, slot: &str, at: u64) {
+        let req = StageRequest {
+            run_id: RUN,
+            parts: KeyParts {
+                workflow_id: "rent-reminders".into(),
+                version_hash: VERSION.into(),
+                tenant_alias: alias.into(),
+                action_class: ActionClass::OutboundMessage,
+                due_slot: slot.into(),
+            },
+            text: TEXT,
+            supplied_key: None,
+            origin: Origin::Auto(Level::Do),
+        };
+        self.outbox
+            .stage(&mut self.ledger, &scanner(), Some(at), &req)
+            .unwrap();
+    }
+
+    /// Who got a message in a sweep at `now`, with a connector that knows nothing.
+    fn sweep(&mut self, now: u64) -> Vec<String> {
+        let mut mock = MockConnector::new();
+        common::sweep_in_covering_scope(
+            &mut self.outbox,
+            &mut self.ledger,
+            &scanner(),
+            Some(now),
+            SUITE,
+            &mut mock,
+        )
+        .unwrap();
+        mock.calls()
+            .iter()
+            .map(|c| c.tenant_alias.clone())
+            .collect()
+    }
+}
+
+#[test]
+fn a_stop_holds_after_a_restart_and_for_a_message_that_was_already_waiting() {
+    for word in ["STOP", "Stop.", " berhenti! ", "UNSUBSCRIBE"] {
+        let mut t = Talk::new();
+        t.queue("K01", "2027-01", NOW);
+        t.queue("K02", "2027-01", NOW);
+        t.says(word, NOW + 60, Some(NOW + 60)).unwrap();
+        t.queue("K01", "2027-02", NOW + 70);
+        // Only the other customer hears from the business.
+        assert_eq!(t.sweep(NOW + 1_000), ["K02"], "{word}");
+        assert!(t.sweep(NOW + 90_000).is_empty(), "{word}");
+        assert!(verify(&t.ledger.store().entries().unwrap()).is_ok());
+    }
+    // A message that only contains the word is not a STOP.
+    let mut t = Talk::new();
+    t.queue("K01", "2027-01", NOW);
+    t.says("does the bus stop here?", NOW + 60, Some(NOW + 60))
+        .unwrap();
+    assert_eq!(t.sweep(NOW + 1_000), ["K01"]);
+}
+
+#[test]
+fn only_the_customers_own_later_start_opens_contact_and_old_messages_stay() {
+    let mut t = Talk::new();
+    t.queue("K01", "2027-01", NOW);
+    t.says("STOP", NOW + 60, Some(NOW + 60)).unwrap();
+
+    // An older START delivered late, one from the future, one without a clock, other words.
+    t.says("START", NOW + 30, Some(NOW + 100)).unwrap();
+    t.says("START", NOW + 60, Some(NOW + 100)).unwrap();
+    t.says("START", NOW + 9_000, Some(NOW + 100)).unwrap();
+    t.says("START", NOW + 100, None).unwrap();
+    t.says("thanks", NOW + 100, Some(NOW + 100)).unwrap();
+    let entries = t.ledger.store().entries().unwrap();
+    let opened = |e: &Entry| e.line().unwrap().contains("contact_reopened");
+    assert!(!entries.iter().any(opened));
+    t.queue("K01", "2027-02", NOW + 110);
+    assert!(t.sweep(NOW + 1_000).is_empty());
+
+    t.says("Mulai", NOW + 1_100, Some(NOW + 1_100)).unwrap();
+    t.queue("K01", "2027-03", NOW + 1_200);
+    // February was written after the STOP, March too; January before it, so it never leaves.
+    assert_eq!(t.sweep(NOW + 2_000), ["K01", "K01"]);
+    assert_eq!(t.outbox.items()[0].status, ItemStatus::Staged);
+
+    // The first STOP delivered again changes nothing; a new one does.
+    t.says("STOP", NOW + 60, Some(NOW + 2_100)).unwrap();
+    t.queue("K01", "2027-04", NOW + 2_200);
+    assert_eq!(t.sweep(NOW + 3_000), ["K01"]);
+    t.says("STOP", NOW + 3_100, Some(NOW + 3_100)).unwrap();
+    t.queue("K01", "2027-05", NOW + 3_200);
+    assert!(t.sweep(NOW + 4_000).is_empty());
+}
+
+#[test]
+fn a_stop_that_cannot_be_written_or_read_sends_nothing() {
+    // Not written: the provider is told, and the same connector already holds the person.
+    let mut t = Talk::new();
+    t.queue("K01", "2027-01", NOW);
+    t.ledger.store_mut().no_writes = true;
+    let r = t.says("STOP", NOW + 60, Some(NOW + 60));
+    assert_eq!(r, Err(WebhookError::NotRecorded));
+    t.ledger.store_mut().no_writes = false;
+    t.ledger.resume().unwrap();
+    // The provider delivers it again.
+    t.says("STOP", NOW + 60, Some(NOW + 90)).unwrap();
+    assert!(t.sweep(NOW + 1_000).is_empty());
+
+    // Written without our own clock.
+    let mut t = Talk::new();
+    t.queue("K01", "2027-01", NOW);
+    t.says("STOP", NOW + 60, None).unwrap();
+    assert!(t.sweep(NOW + 1_000).is_empty());
+
+    // Not readable: nothing goes to anyone. First every read fails, then only one of them, each
+    // in turn, so the read of the STOP record itself is one of the cases.
+    let mut stop_record_unread = 0;
+    for failing in std::iter::once(None).chain((0..20).map(Some)) {
+        let mut t = Talk::new();
+        t.queue("K02", "2027-01", NOW);
+        let mut book = common::covering_book(
+            &t.outbox,
+            &mut t.ledger,
+            &scanner(),
+            Some(NOW + 1_000),
+            "mock",
+        );
+        t.ledger.store_mut().no_reads = failing.is_none();
+        t.ledger.store_mut().failing_read.set(failing);
+        let mut mock = MockConnector::new();
+        let report = dispatch_due_in_scope(
+            &mut t.outbox,
+            &mut t.ledger,
+            &scanner(),
+            Some(NOW + 1_000),
+            SUITE,
+            &mut mock,
+            &mut book,
+        );
+        let unread = report.is_ok_and(|r| {
+            r.held
+                .iter()
+                .any(|(_, why)| matches!(why, Held::ContactUnreadable))
+        });
+        stop_record_unread += usize::from(unread);
+        if failing.is_none() || unread {
+            assert!(mock.calls().is_empty(), "{failing:?}");
+        }
+    }
+    assert!(stop_record_unread > 0);
+}
+
+#[test]
+fn a_stop_covers_every_alias_of_that_number_and_its_receipt_holds_no_number() {
+    let vault = vault_with_secrets();
+    let mut ledger = checked_ledger();
+    let store = granted_store(&mut ledger);
+    let mut c = WhatsAppCloudConnector::new(
+        adapter(),
+        config("http://127.0.0.1:9"),
+        &vault,
+        ScriptedHttp::new(vec![]),
+        &[("K01", NUMBER_K01), ("K02", NUMBER_K01)],
+    )
+    .unwrap();
+    c.sync_consent(&store, "whatsapp.send_reminder");
+    let before = ledger.store().stored.len();
+    let stop = webhook_body("6281200000001", "wamid.IN-9", "STOP");
+    c.receive_webhook(
+        &stop,
+        &signature(&stop),
+        "whatsapp-inbound",
+        GATE_KEY,
+        &mut ReceiptBook {
+            ledger: &mut ledger,
+            scanner: &scanner(),
+            now: Some(NOW),
+        },
+    )
+    .unwrap();
+    for alias in ["K01", "K02"] {
+        assert_eq!(may_contact(&ledger, alias, NOW + 5), Ok(false), "{alias}");
+        assert_eq!(
+            c.send_in_scope(&msg(alias, TEXT)),
+            Err(SendFailure::NotDelivered("opted_out".into()))
+        );
+    }
+    let written: Vec<String> = ledger.store().stored[before..]
+        .iter()
+        .map(|e| e.line().unwrap())
+        .collect();
+    assert_eq!(written.len(), 2);
+    for line in &written {
+        assert!(line.contains("contact_stopped"));
+        for secret in ["6281200000001", NUMBER_K01, "STOP"] {
+            assert!(!line.contains(secret), "{line}");
+            assert!(!line.contains(&sha256_hex(secret.as_bytes())), "{line}");
+        }
+    }
 }

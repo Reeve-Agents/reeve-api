@@ -41,8 +41,10 @@
 //! work; nothing here holds one.
 
 use crate::chat_adapter::{AdapterError, ChatAdapter, WHATSAPP_CHANNEL};
+use crate::contact_stop::{word_in, Word};
 use crate::dispatch::{Connector, Outgoing, SendFailure, SCOPE_MISMATCH, SCOPE_REQUIRED};
 use crate::inbound_gate::{hmac_sha256_hex, sign, InboundEvent};
+use crate::memory_facts::ReceiptBook;
 use crate::workflow_scope::ScopeProof;
 use reeve_connectors::consent_store::{CredentialRef, FakePermissionStore};
 use reeve_connectors::credential_boundary::ConnectorCredentials;
@@ -52,7 +54,7 @@ use reeve_connectors::whatsapp_wire::{
     digits_only, messages_url, parse_send_reply, parse_webhook, template_payload, SendReply,
     TemplateMessage,
 };
-use reeve_receipts::sha256_hex;
+use reeve_receipts::{sha256_hex, Store};
 use std::collections::BTreeMap;
 use std::fmt;
 
@@ -60,8 +62,6 @@ use std::fmt;
 pub const KIND_MESSAGE: &str = "message";
 /// Event kind for an opt-out word.
 pub const KIND_OPT_OUT: &str = "opt_out";
-/// Words that opt a customer out (compared in lowercase, whole message only).
-const OPT_OUT_WORDS: [&str; 3] = ["stop", "berhenti", "unsubscribe"];
 
 /// Settings that are not secret. The token and the app secret are only [`CredentialRef`]s.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -97,6 +97,8 @@ pub enum WebhookError {
     VaultUnavailable,
     /// The body is not a WhatsApp webhook.
     Malformed,
+    /// A STOP or START could not be written down. The provider has to deliver it again.
+    NotRecorded,
 }
 
 impl WebhookError {
@@ -105,6 +107,7 @@ impl WebhookError {
             WebhookError::BadSignature => "webhook_bad_signature",
             WebhookError::VaultUnavailable => "vault_unavailable",
             WebhookError::Malformed => "webhook_malformed",
+            WebhookError::NotRecorded => "opt_out_not_recorded",
         }
     }
 }
@@ -260,12 +263,16 @@ impl<'v, V: SecretVault, T: HttpTransport> WhatsAppCloudConnector<'v, V, T> {
     /// be the exact bytes received. `gate_source` and `gate_key` are the source name and signing
     /// key registered with the [`crate::inbound_gate::InboundGate`]; the connector signs each
     /// event only after the provider's own signature was checked.
-    pub fn receive_webhook(
+    /// A STOP or START is written to the ledger here, before anything else happens with the
+    /// delivery. If that fails the answer is [`WebhookError::NotRecorded`]: answer the provider
+    /// with an error, so that it delivers the same webhook again.
+    pub fn receive_webhook<S: Store>(
         &mut self,
         raw_body: &str,
         signature_header: &str,
         gate_source: &str,
         gate_key: &[u8],
+        book: &mut ReceiptBook<'_, S>,
     ) -> Result<WebhookBatch, WebhookError> {
         let claimed = signature_header
             .strip_prefix("sha256=")
@@ -283,19 +290,31 @@ impl<'v, V: SecretVault, T: HttpTransport> WhatsAppCloudConnector<'v, V, T> {
         let (texts, skipped) = parse_webhook(raw_body).map_err(|_| WebhookError::Malformed)?;
         let mut events = Vec::new();
         let mut unknown_senders = 0;
+        let mut not_recorded = false;
         for t in texts {
             let from_digits = digits_only(&t.from).unwrap_or_default();
-            let alias = self.numbers.iter().find_map(|(alias, number)| {
-                (digits_only(number).as_deref() == Ok(from_digits.as_str())).then(|| alias.clone())
-            });
-            let Some(alias) = alias else {
+            // One person can be on file under more than one alias.
+            let aliases: Vec<String> = self
+                .numbers
+                .iter()
+                .filter(|(_, number)| digits_only(number).as_deref() == Ok(from_digits.as_str()))
+                .map(|(alias, _)| alias.clone())
+                .collect();
+            if aliases.is_empty() {
                 unknown_senders += 1;
                 continue;
-            };
-            let is_opt_out = OPT_OUT_WORDS.contains(&t.text.trim().to_lowercase().as_str());
-            if is_opt_out {
-                self.adapter.mark_opted_out(&alias);
             }
+            let word = word_in(&t.text);
+            if let Some(word) = word {
+                if self
+                    .adapter
+                    .take_word(book, &aliases, word, t.timestamp)
+                    .is_err()
+                {
+                    not_recorded = true;
+                }
+            }
+            let is_opt_out = word == Some(Word::Stop);
             let mut event = InboundEvent {
                 source: gate_source.to_string(),
                 event_id: format!("wa-{}", &sha256_hex(t.message_id.as_bytes())[..24]),
@@ -311,6 +330,10 @@ impl<'v, V: SecretVault, T: HttpTransport> WhatsAppCloudConnector<'v, V, T> {
             };
             event.signature = sign(gate_key, &event);
             events.push(event);
+        }
+        // Only after every message was looked at, so a second STOP in the delivery holds too.
+        if not_recorded {
+            return Err(WebhookError::NotRecorded);
         }
         Ok(WebhookBatch {
             events,
