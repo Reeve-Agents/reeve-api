@@ -44,7 +44,6 @@ pub fn run_web(port: u16, scopes_path: Option<PathBuf>, lang: Lang) -> std::io::
 }
 
 /// Start the Tauri 2 desktop or mobile shell with `book_at_start` scope restoration.
-#[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run(scopes_path: Option<PathBuf>) {
     let app_start = start_from_file(scopes_path.as_deref());
     tauri::Builder::default()
@@ -53,12 +52,21 @@ pub fn run(scopes_path: Option<PathBuf>) {
         })
         .invoke_handler(tauri::generate_handler![get_daily_view])
         .setup(|app| {
-            WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
-                .title("Reeve")
-                .inner_size(480.0, 760.0)
-                .build()?;
+            let window =
+                WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()));
+            // A phone has one full-screen window: title and size are desktop settings.
+            #[cfg(desktop)]
+            let window = window.title("Reeve").inner_size(480.0, 760.0);
+            window.build()?;
             Ok(())
         })
         .run(tauri::generate_context!())
         .expect("error while running Reeve Tauri application");
+}
+
+/// The phone entry point. There is no command line, so no saved scopes file is read.
+#[cfg(mobile)]
+#[tauri::mobile_entry_point]
+fn mobile() {
+    run(None);
 }
