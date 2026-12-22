@@ -10,6 +10,7 @@ All notable changes to reeve-api. Format: [Keep a Changelog](https://keepachange
 ## [Unreleased]
 
 ### Added
+- Daily caps in Ask Reeve (`T-DC-940`, `F-DC-05`, `BR-015`, `BR-023`): `reeve_control::ask_reeve` now counts model-worded answers per WIB day and per scope (200 in the owner chat, 50 on the public page, receipts on rail `ask_day`) on top of the monthly cap. The next call is refused before it is reserved or made, the fixed answer and its records are still shown with a plain EN/ID note, and an unreadable count or missing clock means no model call. Fixed answers, no-evidence answers and refused actions do not count. Mock only.
 - Calendar connector boundary (`T-CN-944`, `F-CN-03`, `SEQ-CN-03`, `BR-011`, `BR-031`): new `reeve_control::calendar_boundary`, a mock calendar behind consent that reads free and busy times only, creates an event only inside owner-set hours and treats event titles as data. Mock only, no real calendar.
 - Stock reservation rules (`T-DP-942`, `F-DP-05`, `SEQ-DP-05`, `BR-020`, `KEP-21`): new `reeve_control::stock_rules` reserves once per order, returns stock once on cancel, holds a short order with "wait, split or refund?" and counts each sale or delivery once. Mock only, no sends.
 - Business memory facts (`T-AG-940`, `F-AG-06`, `SEQ-AG-06`, `BR-012`, `BR-025`): new `reeve_control::memory_facts` keeps one fact with source, date and confirmed mark, and holds a reply when an unconfirmed or wrong fact would drive a price or date line. Mock only, no sends.
