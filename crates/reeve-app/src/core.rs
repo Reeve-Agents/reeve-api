@@ -9,6 +9,7 @@
 
 use crate::api::{ErrorCode, From, Mode, Tongue};
 use crate::chat::MockChat;
+use crate::names::is_own_word;
 use crate::parts::{Place, When, OWNER, PAGE};
 use crate::plan::{Both, Item, Person, Plan, World};
 use crate::plan_check::SUITE;
@@ -23,15 +24,17 @@ use reeve_control::inbound_day::Day;
 use reeve_control::inbound_gate::{InboundGate, RateLimit};
 use reeve_control::limits::Level;
 use reeve_control::outbox::{class_name, IdempotencyKey, ItemStatus, KeyParts, OutboxError};
-use reeve_control::outbox_gate::{Answer, Submit, Submitted};
+use reeve_control::outbox_gate::{Answer, DeskError, Submit, Submitted};
 use reeve_control::run_start::{self, RunStarter, Tick, WorkflowRecord, WorkflowState};
 use reeve_control::saved_work::{bring_back, SavedWork};
 use reeve_control::schedule::wib_day;
 use reeve_control::send_record::{send_trail, SendState};
 use reeve_control::unknown_answer::UnknownDesk;
 use reeve_control::workflow_scope::{book_at_start, RunPlan, ScopeBook};
-use reeve_receipts::{append_checked, Body, Ledger, LifecycleBody, LifecycleEvent, PiiScanner};
-use reeve_verify::Gate;
+use reeve_receipts::{
+    append_checked, Body, GuardError, Ledger, LifecycleBody, LifecycleEvent, PiiScanner,
+};
+use reeve_verify::{Gate, GateError};
 use reeve_workflow::triggers::Trigger;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -277,8 +280,10 @@ impl Core {
     pub(crate) fn know_names(&mut self) {
         let names = self.state.people.iter().chain(&self.state.gone);
         let names = names.map(|p| p.name.as_str());
-        self.scanner =
-            PiiScanner::new(names.chain(self.state.lists.names.iter().map(String::as_str)));
+        let names = names.chain(self.state.lists.names.iter().map(String::as_str));
+        // One that looks like a word of the receipts would stop every receipt. It is refused when
+        // it is added; a list from before that rule may still have one.
+        self.scanner = PiiScanner::new(names.filter(|name| !is_own_word(name)));
     }
 
     /// Something could not be written: forget the step and wait.
@@ -664,7 +669,12 @@ impl Core {
         gate.rules = plan.rules();
         match gate.check(ledger, &self.scanner, &at, run_id, &item.text) {
             Ok(()) if !self.names_somebody(plan, &item.text) => return Ok(true),
-            Ok(()) | Err(reeve_verify::GateError::Failed(_)) => {}
+            // Held for the owner: the same text was refused before, by a program that ended there.
+            Ok(()) | Err(GateError::Failed(_) | GateError::HeldForOwner) => {}
+            Err(GateError::Guard(GuardError::RawPii(_))) => {
+                self.name_in_the_way(&item.to, now);
+                return Ok(false);
+            }
             Err(_) => return Err(No::stopped()),
         }
         self.tell_once(
@@ -682,6 +692,20 @@ impl Core {
             },
         );
         Ok(false)
+    }
+
+    /// A receipt about this person was refused because it would hold a name. Only their message
+    /// stops, and the owner hears whose it is.
+    fn name_in_the_way(&mut self, alias: &str, now: u64) {
+        let name = self.names(alias);
+        self.tell_once(
+            now,
+            format!("name:{alias}"),
+            Both {
+                en: format!("The message to {} stopped: a name on your lists looks like a word in Reeve's own records. Please write that name out in full. The others go on.", name.en),
+                id: format!("Pesan ke {} berhenti: ada nama di daftar Anda yang mirip kata di catatan Reeve. Mohon tulis nama itu lengkap. Yang lain tetap jalan.", name.id),
+            },
+        );
     }
 
     /// A public text with the name of somebody on a list in it.
@@ -747,6 +771,10 @@ impl Core {
             ) {
                 Ok(Submitted::Asked(key) | Submitted::AlreadyAsked(key)) => return Ok(Some(key)),
                 Err(OutboxError::Declined) => return Ok(None),
+                Err(OutboxError::Receipt(GuardError::RawPii(_))) => {
+                    self.name_in_the_way(&submit.parts.tenant_alias, now);
+                    return Ok(None);
+                }
                 Err(_) => return Err(No::stopped()),
                 Ok(Submitted::Countdown(queued)) => queued.key().clone(),
             };
@@ -789,7 +817,9 @@ impl Core {
         let mut runs: BTreeMap<String, (usize, String)> = BTreeMap::new();
         for key in keys {
             let (run, to) = self.run_of(key);
-            self.answer_card(key, now, Answer::DontSend)?;
+            if !self.answer_card(key, now, Answer::DontSend)? {
+                continue;
+            }
             let run = runs.entry(run).or_insert((0, to));
             run.0 += 1;
         }
@@ -816,25 +846,32 @@ impl Core {
             .unwrap_or_default()
     }
 
+    /// Carries out the answer to one card. False: its receipt was refused because of a name, so
+    /// nothing was done and the card stays.
     pub(crate) fn answer_card(
         &mut self,
         key: &IdempotencyKey,
         now: u64,
         answer: Answer,
-    ) -> Result<(), No> {
+    ) -> Result<bool, No> {
+        let (_, to) = self.run_of(key);
         let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
-        self.day
-            .approvals
-            .answer(
-                &mut self.day.outbox,
-                ledger,
-                &self.scanner,
-                Some(now),
-                key,
-                answer,
-            )
-            .map(|_| ())
-            .map_err(|_| No::stopped())
+        let answered = self.day.approvals.answer(
+            &mut self.day.outbox,
+            ledger,
+            &self.scanner,
+            Some(now),
+            key,
+            answer,
+        );
+        match answered {
+            Ok(_) => Ok(true),
+            Err(DeskError::Outbox(OutboxError::Receipt(GuardError::RawPii(_)))) => {
+                self.name_in_the_way(&to, now);
+                Ok(false)
+            }
+            Err(_) => Err(No::stopped()),
+        }
     }
 
     /// Takes back everything that waits for these people or this automation: open cards and
@@ -945,8 +982,14 @@ impl Core {
             let _ = self.unsure.raise(&self.day.outbox, ledger, &card.key);
         }
         for (key, why) in &report.held {
-            if matches!(why, Held::Receipt(_)) {
-                return Err(No::stopped());
+            match why {
+                Held::Receipt(GuardError::RawPii(_)) => {
+                    let alias = self.alias_of(key);
+                    self.name_in_the_way(&alias, now);
+                    continue;
+                }
+                Held::Receipt(_) => return Err(No::stopped()),
+                _ => {}
             }
             let name = self.names(&self.alias_of(key));
             let reason = both(|t| why.owner_message(lang(t)).to_string());
@@ -1124,7 +1167,104 @@ mod tests {
         core.change(|c, now| c.change_person("K01", &off, now))
             .unwrap();
         assert_eq!(named(&core), 1);
+        // A name from before the rule that looks like a code is not searched for: every receipt
+        // about that person would be refused.
+        core.state.gone[0].name = "K01".into();
+        core.know_names();
+        assert!(core.scanner.scan_str("K01").is_empty());
         drop(core);
         let _ = std::fs::remove_dir_all(&folder);
+    }
+    /// The words of the receipts are checked by `tests/names.rs`. This is for the one it misses:
+    /// a receipt that is refused stops the message it is about and nothing else.
+    #[test]
+    fn a_refused_receipt_stops_one_message_and_says_whose_it_is() {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        // Which step meets the name: the card, the yes, or the sending. Only the last has the
+        // code of the person in it, so the first two are met by both of them.
+        for (step, word) in ["asked", "staged", "K02"].into_iter().enumerate() {
+            let folder =
+                std::env::temp_dir().join(format!("reeve-name-{}-{step}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&folder);
+            static NOW: AtomicU64 = AtomicU64::new(0);
+            NOW.store(1_800_842_400, Ordering::SeqCst);
+            let options = Options {
+                practice: false,
+                clock: Box::new(|| Some(NOW.load(Ordering::SeqCst))),
+                proposer: Box::new(crate::tell::Rules),
+                rounds: 2,
+            };
+            let mut core = Core::open(&folder, options).unwrap();
+            let setup = crate::api::Setup {
+                business_name: "Kost Contoh".into(),
+                language: Tongue::En,
+                owner_code: "482915".into(),
+            };
+            core.change(|c, _| c.set_up(&setup)).unwrap();
+            for name in ["Sari Contoh", "Budi Contoh"] {
+                let new = crate::api::AddPerson {
+                    name: name.into(),
+                    due_day: 28,
+                    amount: 5,
+                };
+                core.change(|c, now| c.add_person(&new, now)).unwrap();
+            }
+            let words = crate::api::Tell {
+                words: "remind my tenants three days before the rent is due".into(),
+                pasted: None,
+            };
+            core.change(|c, _| c.tell_reeve(&words)).unwrap();
+            let yes = crate::api::TellAnswer {
+                this_is_it: true,
+                ..Default::default()
+            };
+            core.change(|c, now| c.answer_telling("tell-1", &yes, now))
+                .unwrap();
+            let answer = |core: &mut Core, answer: &str| {
+                let id = core.decisions(Tongue::En).open[0].id.clone();
+                let said = crate::api::Decide {
+                    answer: answer.into(),
+                    text: None,
+                    leave_out: Vec::new(),
+                    owner_code: Some("482915".into()),
+                };
+                core.change(|c, now| c.decide(&id, &said, now))
+            };
+            // Approved at nine, so today's run is over; one second before it would be due.
+            answer(&mut core, "approve").unwrap();
+            core.state.automations[0].looked_until -= DAY;
+            core.saved = core.state.clone();
+            let odd = |core: &mut Core| core.scanner = PiiScanner::new([word]);
+            if step == 0 {
+                odd(&mut core);
+            }
+            core.tick();
+            if step == 1 {
+                odd(&mut core);
+            }
+            if step > 0 {
+                let said = answer(&mut core, "send");
+                assert_eq!(said.is_ok(), step == 2, "step {step}: {said:?}");
+            }
+            if step == 2 {
+                odd(&mut core);
+            }
+            NOW.fetch_add(601, Ordering::SeqCst);
+            core.tick();
+            assert_eq!(core.mode(), Mode::Running, "step {step}");
+            let got: Vec<&str> = core.chat.said().iter().map(|s| s.alias.as_str()).collect();
+            let told = core.home(Tongue::En).attention;
+            if step == 2 {
+                assert_eq!(got, ["K01"]);
+                assert_eq!(told.len(), 1, "{told:?}");
+            } else {
+                assert_eq!(got, [""; 0]);
+                assert_eq!(told.len(), 2, "step {step}: {told:?}");
+            }
+            let budi = "The message to Budi Contoh stopped";
+            assert!(told.iter().any(|l| l.text.starts_with(budi)), "{told:?}");
+            drop(core);
+            let _ = std::fs::remove_dir_all(&folder);
+        }
     }
 }
