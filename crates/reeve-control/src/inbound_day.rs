@@ -2,7 +2,8 @@
 //! message, from the door to the owner's desk, in the order the design pack draws it.
 //!
 //! ```text
-//! signed event -> inbound gate -> router -> one route receipt
+//! signed event -> inbound gate -> STOP or START? -> one contact receipt, no reply (F-CN-02)
+//!                             '-> router -> one route receipt
 //!                                   |-> a known answer, may go by itself  -> checked, held 10 minutes
 //!                                   |-> a known answer, owner must say yes -> checked, owner card
 //!                                   '-> anything else                      -> owner question + holding line
@@ -15,10 +16,12 @@
 //! Library only: no network, no clock of its own (time comes in as Unix seconds), no model calls.
 //! The sources, customers and answers in the tests are invented.
 
+use crate::contact_stop;
 use crate::inbound_gate::{
     Accepted, GateError, HoldReason, InboundEvent, InboundGate, Verdict, WORKSPACE,
 };
 use crate::limits::{ActionClass, Level};
+use crate::memory_facts::ReceiptBook;
 use crate::outbox::{IdempotencyKey, KeyParts, Outbox, OutboxError, Queued};
 use crate::outbox_gate::{AskDesk, Submit, Submitted};
 use crate::owner_question::{Card, QuestionDesk, QuestionError};
@@ -64,12 +67,17 @@ pub enum Handled {
     OwnerCard(IdempotencyKey),
     /// No known answer. The owner is asked; the customer gets the holding line.
     OwnerAsked { holding: String, card: Card },
+    /// The whole message was STOP or START. It is written down and nobody is asked. `open` says
+    /// whether this customer may be written to now.
+    ContactWord { open: bool },
 }
 
 /// Why an event could not be handled. Nothing was sent in any of these cases.
 #[derive(Debug)]
 pub enum DayError {
     Gate(GateError),
+    /// The customer's STOP or START could not be written down.
+    ContactWord,
     Route(RouteError),
     /// The Validator or the ledger did not clear the draft.
     Check(CheckError),
@@ -82,6 +90,7 @@ impl fmt::Display for DayError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             DayError::Gate(e) => write!(f, "gate: {e}"),
+            DayError::ContactWord => write!(f, "contact word: not written down"),
             DayError::Route(e) => write!(f, "route: {e}"),
             DayError::Check(e) => write!(f, "check: {}", e.owner_message()),
             DayError::Stage(e) => write!(f, "stage: {e}"),
@@ -103,6 +112,8 @@ pub struct Day {
     pub questions: QuestionDesk,
     /// Which event each staged or asked message came from.
     pub(crate) origins: BTreeMap<String, String>,
+    /// Which customer a sender is, by source and sender ([`Day::know_sender`]).
+    known: BTreeMap<(String, String), String>,
 }
 
 /// The plain text of a quoted event (the gate prefixes each line with `> `).
@@ -120,6 +131,27 @@ impl Day {
             gate,
             ..Day::default()
         }
+    }
+
+    /// The sender of this source is a customer the business has on file: replies and contact words
+    /// go under that customer's own alias, the one its automations use. Without this, a STOP in
+    /// the chat and a reminder would be about two different people. Not kept in
+    /// [`crate::saved_work`]: say it again after a restart.
+    pub fn know_sender(&mut self, source: &str, sender: &str, alias: &str) {
+        self.known
+            .insert((source.to_string(), sender.to_string()), alias.to_string());
+    }
+
+    /// One customer, one alias: the sender is part of it, so two customers on one channel never
+    /// share a reply, a daily limit or a card.
+    fn alias_of(&self, source: &str, sender: &str) -> String {
+        self.known
+            .get(&(source.to_string(), sender.to_string()))
+            .cloned()
+            .unwrap_or_else(|| {
+                let hash = sha256_hex(format!("{source}\n{sender}").as_bytes());
+                format!("c-{}", &hash[..12])
+            })
     }
 
     /// The event a staged message came from, if this day made it.
@@ -173,6 +205,17 @@ impl Day {
         a: &Accepted,
     ) -> Result<Handled, DayError> {
         let at = now.unwrap_or_default();
+        let alias = self.alias_of(a.source(), a.sender());
+        if let Some(word) = contact_stop::word_in(&plain(a)) {
+            let mut book = ReceiptBook {
+                ledger,
+                scanner,
+                now,
+            };
+            return contact_stop::record(&mut book, &alias, word, a.at())
+                .map(|open| Handled::ContactWord { open })
+                .map_err(|_| DayError::ContactWord);
+        }
         let entries = ledger
             .store()
             .entries()
@@ -221,12 +264,7 @@ impl Day {
                 let parts = KeyParts {
                     workflow_id: shop.workflow_id.to_string(),
                     version_hash: shop.version_hash.to_string(),
-                    // One customer, one key: the sender is part of it, so two customers on one channel
-                    // never share a reply, a daily limit or a card.
-                    tenant_alias: format!(
-                        "c-{}",
-                        &sha256_hex(format!("{}\n{}", a.source(), a.sender()).as_bytes())[..12]
-                    ),
+                    tenant_alias: alias,
                     action_class: ActionClass::OutboundMessage,
                     due_slot: wib_timestamp(at as i64)[..10].to_string(),
                 };

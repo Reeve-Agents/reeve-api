@@ -7,6 +7,7 @@
 
 mod common;
 use reeve_control::autonomy::{record_run, RunOutcome, MESSAGE_CLEAN_RUNS};
+use reeve_control::contact_stop::may_contact;
 use reeve_control::dispatch::{
     audit_calls, dispatch_due_in_scope, DispatchReport, Held, MockConnector,
 };
@@ -21,7 +22,7 @@ use reeve_control::outbox_gate::{Answer, Answered, DeskError};
 use reeve_control::reply_routing::{BusinessMemory, Fact, ReplyPolicy, Topic};
 use reeve_control::role::Role;
 use reeve_control::workflow_scope::ScopeBook;
-use reeve_receipts::{verify, Ledger, MemoryStore, PiiScanner, Store};
+use reeve_receipts::{verify, Entry, Ledger, MemoryStore, PiiScanner, Store, StoreError};
 use reeve_verify::ledger_bridge::{append_audit, append_decision, AuditResult, DecisionRecord};
 use reeve_verify::validator::Facts;
 use reeve_verify::{Lang, OwnerDecision};
@@ -597,4 +598,112 @@ fn after_a_restart_the_same_customer_gets_the_same_key_so_a_resend_is_still_one(
         panic!("staged");
     };
     assert_ne!(k_before, k_other);
+}
+
+// --- one customer, one code (T-CN-952) ---
+
+#[test]
+fn a_known_customer_is_answered_under_their_own_code() {
+    let mut l = ledger_with_runs(MESSAGE_CLEAN_RUNS as usize);
+    let mut d = day();
+    d.know_sender("shop-a", "cust-1", "K01");
+    for (who, id) in [("cust-1", "m-1"), ("cust-2", "m-2")] {
+        let e = message_by(who, id, "Is there parking for a motorbike?");
+        handle(&mut d, &mut l, NOW, &e).unwrap();
+    }
+    let to: Vec<&str> = d
+        .outbox
+        .items()
+        .iter()
+        .map(|i| i.parts.tenant_alias.as_str())
+        .collect();
+    assert_eq!(to[0], "K01");
+    assert!(to[1].starts_with("c-"), "{to:?}");
+}
+
+#[test]
+fn stop_holds_what_is_waiting_and_only_start_opens_for_later_messages() {
+    let mut l = ledger_with_runs(MESSAGE_CLEAN_RUNS as usize);
+    let mut d = day();
+    d.know_sender("shop-a", "cust-1", "K01");
+    let mut c = MockConnector::new();
+    let say = |d: &mut Day, l: &mut TestLedger, id: &str, at: u64, words: &str| {
+        let e = event_by("cust-1", "shop-a", KEY, id, at, "message", words);
+        handle(d, l, at, &e).unwrap()
+    };
+    let parking = "Is there parking for a motorbike?";
+    say(&mut d, &mut l, "m-1", NOW, parking);
+    let word = say(&mut d, &mut l, "m-2", NOW + 60, "  STOP. ");
+    assert_eq!(word, Handled::ContactWord { open: false });
+    assert!(d.questions.open_ids().is_empty(), "nobody is asked");
+    // The one that was waiting is held, now and after START.
+    let report = sweep(&mut d, &mut l, NOW + 700, &mut c);
+    assert!(matches!(report.held[..], [(_, Held::ContactStopped)]));
+    // Somebody else is not touched by it.
+    assert!(may_contact(&l, "K02", NOW + 700).unwrap());
+    // The same word delivered twice, and a word inside a sentence, are not a START.
+    assert_eq!(
+        say(&mut d, &mut l, "m-2", NOW + 60, "  STOP. "),
+        Handled::Duplicate
+    );
+    say(&mut d, &mut l, "m-3", NOW + 800, "Can we start on Monday?");
+    assert!(!may_contact(&l, "K01", NOW + 900).unwrap());
+    let word = say(&mut d, &mut l, "m-4", NOW + 1_000, "mulai");
+    assert_eq!(word, Handled::ContactWord { open: true });
+    sweep(&mut d, &mut l, NOW + 2_000, &mut c);
+    assert!(c.calls().is_empty(), "written before the stop");
+    let tomorrow = NOW + 86_400;
+    say(&mut d, &mut l, "m-5", tomorrow, parking);
+    sweep(&mut d, &mut l, tomorrow + 700, &mut c);
+    assert_eq!(c.calls().len(), 1);
+    clean_chain(&l);
+}
+
+/// A disk that is full after some writes.
+struct Fills {
+    inner: MemoryStore,
+    left: usize,
+}
+
+impl Store for Fills {
+    fn entries(&self) -> Result<Vec<Entry>, StoreError> {
+        self.inner.entries()
+    }
+    fn write(&mut self, entry: &Entry) -> Result<(), StoreError> {
+        if self.left == 0 {
+            return Err(StoreError::Io("full (test)".into()));
+        }
+        self.left -= 1;
+        self.inner.write(entry)
+    }
+}
+
+#[test]
+fn a_stop_that_was_not_written_down_can_be_delivered_again() {
+    // The receipt of the gate fits, the one of the stop does not.
+    let mut l = Ledger::open(Fills {
+        inner: MemoryStore::default(),
+        left: 1,
+    })
+    .unwrap();
+    let mut d = day();
+    d.know_sender("shop-a", "cust-1", "K01");
+    let stop = message_by("cust-1", "m-1", "berhenti");
+    let (memory, facts) = (memory(), facts());
+    let shop = Shop {
+        workflow_id: WF,
+        version_hash: VERSION,
+        memory: &memory,
+        policy: ReplyPolicy::DEFAULT,
+        facts: &facts,
+        lang: Lang::English,
+        suggestions: ["Halo.", "Maaf."],
+    };
+    let failed = d.handle(&mut l, &scanner(), Some(NOW), &shop, &stop);
+    assert!(matches!(failed, Err(DayError::ContactWord)));
+    l.store_mut().left = 10;
+    l.resume().unwrap();
+    let done = d.handle(&mut l, &scanner(), Some(NOW + 1), &shop, &stop);
+    assert_eq!(done.unwrap(), Handled::ContactWord { open: false });
+    assert!(!may_contact(&l, "K01", NOW + 5).unwrap());
 }
