@@ -554,6 +554,8 @@ pub enum CallProblem {
     ChangedOnTheWay { key: String },
     /// A due item that was never sent and was not held.
     NeverSent { key: String },
+    /// A call for a message the sweep said it held.
+    CalledWhileHeld { key: String },
 }
 
 /// Compare the calls with the items that were due. `expected` is taken before the sweep. Items in
@@ -599,6 +601,11 @@ pub fn audit_calls(
             problems.push(CallProblem::SentMoreThanOnce {
                 key: item.key.0.clone(),
                 calls: n,
+            });
+        }
+        if n > 0 && held.contains(&item.key) {
+            problems.push(CallProblem::CalledWhileHeld {
+                key: item.key.0.clone(),
             });
         }
         if n == 0 && !held.contains(&item.key) {

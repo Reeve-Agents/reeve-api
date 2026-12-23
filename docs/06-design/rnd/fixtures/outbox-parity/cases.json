@@ -721,7 +721,7 @@
           "at_s": 700,
           "expect": {
             "verdict": "refused:too_late",
-            "message_id": "Sudah terkirim, tidak bisa dibatalkan.",
+            "message_id": "Pesan ini belum terkirim, dan sudah tidak bisa dibatalkan.",
             "statuses": {
               "K01": "failed"
             }
