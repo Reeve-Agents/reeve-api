@@ -8,6 +8,8 @@ import { today } from "./today.js";
 import { tell } from "./tell.js";
 import { people } from "./people.js";
 import { chat } from "./chat.js";
+import { lists } from "./lists.js";
+import { page } from "./page.js";
 import { receipts } from "./receipts.js";
 
 // The key comes behind the "#" of the address the program prints. It is kept for this tab and taken
@@ -27,10 +29,12 @@ takeKey();
  */
 const SCREENS = {
   today: { read: ["/home", "/tell"], view: ([home, telling], c) => today(home, telling.current, c) },
-  tell: { read: ["/tell", "/people"], hidden: true, view: ([telling, list], c) => tell(telling.current, list.people, c) },
+  tell: { read: ["/tell", "/people", "/lists"], hidden: true, view: ([telling, list, numbers], c) => tell(telling.current, list.people, c, numbers.lists) },
   decisions: { read: ["/decisions"], view: ([data], c) => inbox(data, c, c.w, c) },
   chat: { read: ["/chat"], view: ([data], c) => chat(data, c) },
   people: { read: ["/people"], view: ([data], c) => people(data, c) },
+  lists: { read: ["/lists"], view: ([data], c) => lists(data, c) },
+  page: { read: ["/page"], view: ([data], c) => page(data, c) },
   receipts: { read: ["/receipts"], view: ([data], c) => receipts(data, c) },
 };
 
@@ -89,6 +93,7 @@ const kept = (name) => root.querySelector(`[data-keep="${CSS.escape(name)}"]`);
 /** What the screens can ask for. Every change is one call after the owner pressed a button. */
 const actions = {
   value: (name) => kept(name)?.value,
+  checked: (name) => kept(name)?.checked === true,
   go(name) {
     location.hash = name;
   },

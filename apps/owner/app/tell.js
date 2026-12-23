@@ -2,6 +2,7 @@
 // yes. Nothing here approves anything: the approval is a card in the decision inbox.
 import { h } from "./ui.js";
 import { addPerson } from "./people.js";
+import { numberList } from "./lists.js";
 
 const button = (c, keep, label, act, kind = "btn") =>
   h("button", { type: "button", class: kind, "data-keep": keep, disabled: c.locked, onclick: act }, label);
@@ -30,13 +31,21 @@ export function box(c, heading = "h1") {
 }
 
 function question(c, t, answer) {
+  const own = () => {
+    const text = (c.value("tell-own") || "").trim();
+    return text ? answer({ text }) : c.refuse("tell", "needText");
+  };
   return h("div", { class: "card" },
     h("h1", { tabindex: "-1" }, t.question.question),
     refusal(c),
     h("div", { class: "answers" }, t.question.options.map((o) =>
       h("button", { type: "button", class: o.recommended ? "btn btn-main" : "btn", "data-keep": `tell-${o.answer}`, disabled: c.locked, onclick: () => answer({ answer: o.answer }) },
         h("span", {}, o.label),
-        o.recommended && h("small", { class: "tag" }, c.w.recommended)))));
+        o.recommended && h("small", { class: "tag" }, c.w.recommended)))),
+    t.question.can_write && h("div", { class: "field" },
+      h("label", { for: "tell-own" }, c.w.ownWords),
+      h("textarea", { id: "tell-own", rows: 3, "data-keep": "tell-own" }),
+      button(c, "tell-own-send", c.w.useMine, own)));
 }
 
 function needsPeople(c, t, people, answer) {
@@ -51,6 +60,50 @@ function needsPeople(c, t, people, answer) {
   ];
 }
 
+/** A list Reeve needs something on before it can go on. */
+function needsList(c, t, lists, answer) {
+  const wanted = lists.find((one) => one.id === t.list);
+  return [
+    h("h1", { tabindex: "-1" }, c.w.needsList),
+    h("p", {}, t.message),
+    wanted && numberList(wanted, c),
+    refusal(c),
+    wanted?.rows.length > 0 && button(c, "tell-go-on", c.w.goOn, () => answer({ go_on: true }), "btn btn-main"),
+  ];
+}
+
+const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+
+/** The fields that change when it runs: only what belongs to this kind of schedule. */
+function when(c, p) {
+  const { w } = c;
+  const number = (id, label, value, min, max) => [
+    h("label", { for: id }, label),
+    h("input", { id, type: "number", min, max, value, "data-keep": id }),
+  ];
+  const { kind, days, weekdays, month_day } = p.schedule;
+  if (kind === "before_due") return number("change-days", w.daysBefore, days, 0, 31);
+  if (kind === "after_due") return number("change-after", w.daysAfter, days, 1, 27);
+  if (kind === "each_month") return number("change-month-day", w.monthDay, month_day, 1, 31);
+  if (kind !== "each_week") return [];
+  return h("fieldset", { class: "days" },
+    h("legend", {}, w.daysOfWeek),
+    DAYS.map((day) =>
+      h("label", { class: "tick" },
+        h("input", { type: "checkbox", checked: weekdays.includes(day), "data-keep": `change-${day}` }),
+        w.weekday[day])));
+}
+
+/** What to send for a change of a proposal of this kind. */
+export function changeBody(schedule, form) {
+  const change = { time: form.value("change-time"), message: form.value("change-message") };
+  if (schedule.kind === "before_due") change.days_before = Number(form.value("change-days"));
+  if (schedule.kind === "after_due") change.days_after = Number(form.value("change-after"));
+  if (schedule.kind === "each_month") change.month_day = Number(form.value("change-month-day"));
+  if (schedule.kind === "each_week") change.weekdays = DAYS.filter((day) => form.checked(`change-${day}`));
+  return { change };
+}
+
 const list = (label, rows) =>
   rows.length > 0 && [h("h2", { class: "label" }, label), h("ul", {}, rows.map((row) => h("li", {}, row)))];
 
@@ -58,17 +111,18 @@ function proposal(c, t, answer) {
   const { w } = c;
   const p = t.proposal;
   // A refused change is explained at its own button, not above the whole proposal.
-  const change = () =>
-    answer({ change: { days_before: Number(c.value("change-days")), time: c.value("change-time"), message: c.value("change-message") } }, "change");
+  const change = () => answer(changeBody(p.schedule, c), "change");
   return h("div", { class: "card" },
     h("h1", { tabindex: "-1" }, p.name),
     h("p", {}, p.goal),
     list(w.doesAlone, p.does_alone),
     list(w.asksFirst, p.asks_first),
     list(w.neverDoes, p.never_does),
-    h("h2", { class: "label" }, w.looksLike),
-    h("p", { class: "bubble" }, p.message_example),
-    h("p", {}, h("b", {}, `${w.people}: `), p.people.map((person) => person.name).join(", ")),
+    h("p", {}, h("b", {}, `${w.when}: `), p.schedule.text),
+    h("p", {}, h("b", {}, `${w.where}: `), w.place[p.place]),
+    h("h2", { class: "label" }, p.draft ? w.draftLooks : w.looksLike),
+    h("p", { class: "bubble kept-lines" }, p.message_example),
+    p.people.length > 0 && h("p", {}, h("b", {}, `${w.people}: `), p.people.map((person) => person.name).join(", ")),
     p.first_run && h("p", {}, h("b", {}, `${w.firstRun} `), p.first_run.text),
     h("p", {}, h("b", {}, `${w.cost}: `), p.cost),
     p.notes.map((note) => h("p", { class: "quiet" }, note)),
@@ -79,11 +133,10 @@ function proposal(c, t, answer) {
       h("details", { "data-keep": "change" },
         h("summary", {}, w.changeIt),
         h("div", { class: "field" },
-          h("label", { for: "change-days" }, w.daysBefore),
-          h("input", { id: "change-days", type: "number", min: 0, max: 31, value: p.days_before, "data-keep": "change-days" }),
+          when(c, p),
           h("label", { for: "change-time" }, w.time),
           h("input", { id: "change-time", type: "time", value: p.time, "data-keep": "change-time" }),
-          h("label", { for: "change-message" }, w.message),
+          h("label", { for: "change-message" }, w.message(p.fields)),
           h("textarea", { id: "change-message", rows: 5, "data-keep": "change-message" }, p.message),
           c.problem?.id === "change" && h("p", { class: "problem", role: "alert" }, c.problem.text),
           button(c, "tell-change", w.useThis, change))),
@@ -91,7 +144,7 @@ function proposal(c, t, answer) {
 }
 
 /** `current` is what `GET /tell` says the owner was busy with, or null. */
-export function tell(current, people, c) {
+export function tell(current, people, c, lists = []) {
   const t = current;
   if (!t || t.step === "dropped") return h("section", { class: "stack" }, box(c));
   const answer = (body, part = "tell") => c.send(part, `/tell/${encodeURIComponent(t.id)}`, body);
@@ -101,6 +154,7 @@ export function tell(current, people, c) {
   if (t.step === "not_possible") return h("section", { class: "stack" }, own, h("p", { class: "card" }, t.message), box(c));
   if (t.step === "question") step = question(c, t, answer);
   else if (t.step === "needs_people") step = needsPeople(c, t, people, answer);
+  else if (t.step === "needs_list") step = needsList(c, t, lists, answer);
   else if (t.step === "proposal") step = proposal(c, t, answer);
   else step = [
     h("p", { class: "card" }, t.message),
