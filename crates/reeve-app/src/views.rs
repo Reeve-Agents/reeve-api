@@ -1,28 +1,17 @@
 //! What the screens read (T-PL-956). Nothing here changes anything.
 
 use crate::api::{
-    Automation as Row, AutomationState, Chat, Home, Leaving, Line as LineView, People, PersonRow,
-    Receipt, Receipts, Status, TellNow, Thread, Tongue,
+    Automation as Row, AutomationState, Chat, Home, Leaving, Line as LineView, Page, People,
+    PersonRow, Post, Receipt, Receipts, Status, TellNow, Thread, Tongue,
 };
 use crate::core::Core;
-use crate::plan::Plan;
+use crate::say;
 use crate::state::Line;
-use crate::words::{day, lang, moment, pick};
+use crate::words::{day, lang, moment, pick, start_of};
 use reeve_control::cost_card::rupiah;
 use reeve_control::outbox::ItemStatus;
 use reeve_receipts::{verify, Entry};
 use std::collections::BTreeSet;
-
-/// "Three days before the rent is due, at 08:00: writes a reminder for everyone who has not paid".
-pub(crate) fn what_it_does(plan: &Plan, t: Tongue) -> String {
-    let when = plan.parts.when.schedule(plan.parts.minute, t).text;
-    let what = pick(
-        t,
-        "writes a reminder for everyone who has not paid",
-        "menulis pengingat untuk semua yang belum bayar",
-    );
-    format!("{when}: {what}")
-}
 
 impl Core {
     pub fn status(&self, t: Option<Tongue>) -> Status {
@@ -77,23 +66,9 @@ impl Core {
                     }
                 }
                 .into(),
-                does: vec![
-                    what_it_does(&plan, t),
-                    pick(
-                        t,
-                        "Asks you before each run",
-                        "Bertanya kepada Anda sebelum setiap pengiriman",
-                    )
-                    .into(),
-                    pick(
-                        t,
-                        "Shows you every answer",
-                        "Menunjukkan setiap balasan kepada Anda",
-                    )
-                    .into(),
-                ],
+                does: say::does(&plan, t),
                 next_run: on
-                    .then(|| self.next_run(&plan, now))
+                    .then(|| self.next_shown(&plan, now))
                     .flatten()
                     .map(|at| moment(at, t)),
                 people: plan
@@ -104,7 +79,7 @@ impl Core {
                     .collect(),
                 not_included: everyone
                     .iter()
-                    .filter(|p| on && !plan.people().contains(**p))
+                    .filter(|p| on && !plan.people().is_empty() && !plan.people().contains(**p))
                     .map(|p| p.to_string())
                     .collect(),
                 place: plan.parts.place,
@@ -125,7 +100,7 @@ impl Core {
             .filter(|i| i.status == ItemStatus::Staged && i.due_at > now)
             .map(|i| Leaving {
                 id: i.key.as_str().into(),
-                to: self.who(&i.parts.tenant_alias),
+                to: self.who(&i.parts.tenant_alias, t),
                 text: i.text.clone(),
                 leaves: moment(i.due_at, t),
             })
@@ -159,8 +134,8 @@ impl Core {
             amount_text: rupiah(p.amount, lang(t)),
             next_due: day(Core::due_at(p.due_day, now), t),
             paid: p.paid.contains(&Core::next_due(p.due_day, now).to_string()),
-            last_due: None,
-            last_paid: false,
+            last_due: Core::last_due(p, now).map(|d| day(start_of(d), t)),
+            last_paid: Core::last_due(p, now).is_some_and(|d| p.paid.contains(&d.to_string())),
             stopped: self.has_stopped(&p.alias, now),
         };
         People {
@@ -174,7 +149,7 @@ impl Core {
         let gone = self.state.gone.iter();
         let gone = gone.filter(|p| self.chat.said().iter().any(|s| s.alias == p.alias));
         let threads = self.state.people.iter().chain(gone).map(|p| Thread {
-            person: self.who(&p.alias),
+            person: self.who(&p.alias, t),
             stopped: self.has_stopped(&p.alias, now),
             messages: self
                 .chat
@@ -193,6 +168,24 @@ impl Core {
             )
             .into(),
             threads: threads.collect(),
+        }
+    }
+
+    /// The practice page (T-CN-953), newest first.
+    pub fn page_view(&self, t: Tongue) -> Page {
+        let post = |s: &crate::chat::Said| Post {
+            text: s.text.clone(),
+            when: moment(s.at, t),
+        };
+        Page {
+            revision: self.state.revision,
+            notice: pick(
+                t,
+                "This is a practice page. Nobody else can see it.",
+                "Ini halaman latihan. Tidak ada orang lain yang bisa melihatnya.",
+            )
+            .into(),
+            posts: self.page.said().iter().rev().map(post).collect(),
         }
     }
 
@@ -337,6 +330,23 @@ fn in_words(e: &Entry, t: Tongue) -> String {
                 "A message was shown to you first",
                 "Satu pesan ditunjukkan dulu ke Anda",
             ),
+            "note_shown" => (
+                "Reeve put a note for you in your inbox",
+                "Reeve menaruh catatan untuk Anda di kotak masuk",
+            ),
+            "note_shown_again" => (
+                "A note for you was shown again",
+                "Catatan untuk Anda ditunjukkan lagi",
+            ),
+            "note_tomorrow" => (
+                "You want to see a note again tomorrow",
+                "Anda mau melihat satu catatan lagi besok",
+            ),
+            "note_done" => (
+                "You are done with a note",
+                "Anda selesai dengan satu catatan",
+            ),
+            "note_closed" => ("A note was closed", "Satu catatan ditutup"),
             "message_declined" => ("You said no to a message", "Anda menolak satu pesan"),
             "question_asked" => ("A question went to you", "Satu pertanyaan dikirim ke Anda"),
             "question_declined_24h" => (

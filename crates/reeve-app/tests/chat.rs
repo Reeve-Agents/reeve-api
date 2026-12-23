@@ -117,3 +117,34 @@ fn only_the_owner_can_read_the_chat() {
     let mode = fs::metadata(f.file()).unwrap().permissions().mode();
     assert_eq!(mode & 0o777, 0o600);
 }
+
+/// T-CN-953: the page and the chat never get each other's texts, and neither gets the owner's.
+#[test]
+fn the_chat_and_the_page_take_only_their_own() {
+    let folder = std::env::temp_dir().join(format!("reeve-page-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let mut chat = MockChat::open(&folder).unwrap();
+    let mut page = MockChat::open_page(&folder).unwrap();
+    assert_eq!((chat.channel(), page.channel()), ("mock", "mock-page"));
+    let send = |to: &mut MockChat, alias: &str| {
+        let msg = Outgoing {
+            idempotency_key: "k1",
+            tenant_alias: alias,
+            action_class: "outbound_message",
+            text: "x",
+        };
+        (to.takes(alias), to.send(&msg).is_ok())
+    };
+    assert_eq!(send(&mut chat, "page"), (false, false));
+    assert_eq!(send(&mut chat, "owner"), (false, false));
+    assert_eq!(send(&mut page, "K01"), (false, false));
+    assert_eq!(send(&mut page, "owner"), (false, false));
+    assert_eq!((chat.said().len(), page.said().len()), (0, 0));
+    assert_eq!(send(&mut page, "page"), (true, true));
+    assert_eq!(send(&mut chat, "K01"), (true, true));
+    // Once more is the same text, also after a restart.
+    let mut page = MockChat::open_page(&folder).unwrap();
+    assert_eq!(send(&mut page, "page"), (true, true));
+    assert_eq!((chat.said().len(), page.said().len()), (1, 1));
+    std::fs::remove_dir_all(&folder).unwrap();
+}
