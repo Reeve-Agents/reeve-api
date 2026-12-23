@@ -401,6 +401,7 @@ impl Core {
         if self.paused() {
             return Ok(());
         }
+        self.settle_replaced(now)?;
         self.start_runs(now)?;
         // The cards are on the disk before anything leaves.
         self.save()?;
@@ -610,6 +611,18 @@ impl Core {
                 Both {
                     en: format!("{name} gets no reminder: they wrote STOP."),
                     id: format!("{name} tidak menerima pengingat: mereka menulis STOP."),
+                },
+            );
+            return Ok(());
+        }
+        // Nobody gets two reminders of one kind on one day, from two versions or two automations.
+        if self.reminded_today(plan, &r.alias, now) {
+            self.tell_once(
+                now,
+                format!("twice:{run_id}:{}", r.alias),
+                Both {
+                    en: format!("{name} already has today's reminder from another one, so there is no second."),
+                    id: format!("{name} sudah menerima pengingat hari ini dari yang lain, jadi tidak ada yang kedua."),
                 },
             );
             return Ok(());

@@ -47,6 +47,10 @@ pub struct Automation {
     pub approved: Option<Version>,
     pub waiting: Option<Waiting>,
     pub stopped: bool,
+    /// Stopped for a newer one that took its place: the owner's "no" for this version is still to
+    /// be written (`Core::settle_replaced`). The state is the truth until then; the receipt follows.
+    #[serde(default)]
+    pub owes_decline: bool,
     /// Every moment up to here was looked at: started, empty or told as missed.
     pub looked_until: u64,
 }
@@ -84,6 +88,13 @@ pub struct Waiting {
     pub asked_at: u64,
     /// The words it came from.
     pub telling: Option<String>,
+    /// Ids of automations that this version takes the place of. The yes stops them, in the same
+    /// step. The own id in the list means: the version before this one is replaced.
+    #[serde(default)]
+    pub replaces: Vec<String>,
+    /// Ids of automations of the same kind that keep running next to this one.
+    #[serde(default)]
+    pub beside: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -96,6 +107,9 @@ pub struct Telling {
     /// The people list is the one the owner means: it was there, or they said "go on".
     pub listed: bool,
     pub change: Change,
+    /// What the owner answered to "should this take the place of the one you have?".
+    #[serde(default)]
+    pub replace: Option<crate::replace::Replace>,
 }
 
 /// Something that happened, for the owner.

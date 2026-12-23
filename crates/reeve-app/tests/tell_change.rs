@@ -177,10 +177,13 @@ fn another_version_of_an_approved_automation_runs_only_after_its_own_yes() {
         "/tell",
         json!({"words": "remind my tenants five days before the rent is due", "pasted": null}),
     );
+    // The same kind for the same people: one plain question first (T-WF-953).
+    assert_eq!(told["step"], "question");
+    let path = format!("/tell/{}", told["id"].as_str().unwrap());
+    let told = p.post(&path, json!({"answer": "keep_both"}));
     assert_eq!(told["step"], "proposal");
     let notes = told["proposal"]["notes"].to_string();
-    assert!(notes.contains("already have an automation"), "{notes}");
-    let path = format!("/tell/{}", told["id"].as_str().unwrap());
+    assert!(notes.contains("It runs next to"), "{notes}");
     p.post(&path, json!({"change": {"message": "Dear {name}, your rent {amount} falls on {due_date}. (Made with AI assistance)"}}));
     p.post(&path, json!({"this_is_it": true}));
     let card = p.only("approve_automation");
