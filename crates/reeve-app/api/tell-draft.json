@@ -1,0 +1,105 @@
+{
+  "method": "POST",
+  "path": "/api/v1/tell",
+  "request": {
+    "words": "siapin draft gaji tiap tanggal 25",
+    "pasted": null
+  },
+  "status": 200,
+  "en": {
+    "revision": 7,
+    "id": "tell-3",
+    "words": "prepare the pay draft every 25th",
+    "step": "proposal",
+    "message": "This is what I understood. Nothing runs until you approve it.",
+    "question": null,
+    "proposal": {
+      "name": "Pay draft",
+      "goal": "Prepare the pay of your team for you every month on the 25th.",
+      "does_alone": [
+        "Reads your pay list and adds it up",
+        "Puts the draft in your decision inbox"
+      ],
+      "asks_first": [],
+      "never_does": [
+        "Pays anyone or moves money",
+        "Shows the draft to anyone but you"
+      ],
+      "days_before": 0,
+      "time": "08:00",
+      "message": "Pay draft, {date}\n{rows}\nTotal: {total}\n(Made with AI assistance)",
+      "message_example": "Pay draft, 25 February 2027\nRina Umpama: Rp2,500,000\nDoni Umpama: Rp2,200,000\nTotal: Rp4,700,000\n(Made with AI assistance)",
+      "people": [],
+      "first_run": {
+        "at": 1803517200,
+        "text": "Thursday 25 February, 08:00"
+      },
+      "cost": "Rp0",
+      "notes": [],
+      "schedule": {
+        "kind": "each_month",
+        "days": null,
+        "weekdays": [],
+        "month_day": 25,
+        "text": "Every month on the 25th at 08:00"
+      },
+      "place": "inbox",
+      "draft": true,
+      "fields": [
+        "{rows}",
+        "{total}",
+        "{date}"
+      ]
+    },
+    "decision": null,
+    "list": null
+  },
+  "id": {
+    "revision": 7,
+    "id": "tell-3",
+    "words": "siapin draft gaji tiap tanggal 25",
+    "step": "proposal",
+    "message": "Ini yang saya pahami. Tidak ada yang berjalan sampai Anda menyetujuinya.",
+    "question": null,
+    "proposal": {
+      "name": "Draf gaji",
+      "goal": "Menyiapkan draf gaji tim Anda setiap tanggal 25.",
+      "does_alone": [
+        "Membaca daftar gaji Anda dan menjumlahkannya",
+        "Menaruh drafnya di kotak keputusan Anda"
+      ],
+      "asks_first": [],
+      "never_does": [
+        "Membayar siapa pun atau memindahkan uang",
+        "Menunjukkan drafnya ke orang selain Anda"
+      ],
+      "days_before": 0,
+      "time": "08:00",
+      "message": "Draf gaji, {date}\n{rows}\nTotal: {total}\n(Dibuat dengan bantuan AI)",
+      "message_example": "Draf gaji, 25 Februari 2027\nRina Umpama: Rp2.500.000\nDoni Umpama: Rp2.200.000\nTotal: Rp4.700.000\n(Dibuat dengan bantuan AI)",
+      "people": [],
+      "first_run": {
+        "at": 1803517200,
+        "text": "Kamis 25 Februari, 08:00"
+      },
+      "cost": "Rp0",
+      "notes": [],
+      "schedule": {
+        "kind": "each_month",
+        "days": null,
+        "weekdays": [],
+        "month_day": 25,
+        "text": "Setiap tanggal 25 pukul 08:00"
+      },
+      "place": "inbox",
+      "draft": true,
+      "fields": [
+        "{rows}",
+        "{total}",
+        "{date}"
+      ]
+    },
+    "decision": null,
+    "list": null
+  }
+}

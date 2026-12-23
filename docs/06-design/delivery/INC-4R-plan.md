@@ -131,6 +131,51 @@ A refusal is always `{"error": {"code", "message", "next_step"}}` with a matchin
 
 **Undo this choice:** the crate can be deleted without touching the others; the changes in `reeve-control` only add saving and reading back.
 
+## Wave 2: more than one kind of automation
+
+Decided as KEP-29. The first version runs one kind of plan: a reminder before a due day. Wave 2 splits a plan into four parts, so that "post the cake promo every Monday", "prepare the pay draft every 25th" and "tell me when the flour is almost gone" run through the same program. The types are in `crates/reeve-app/src/parts.rs`, and `Parts::fits` is the one place that says which four belong together.
+
+| Part | Choices |
+|---|---|
+| **When** | Before or after the due day of each person; each week on some days; each month on one day; when a number in a list is at its limit |
+| **For whom** | People on the people list; the owner only; a public page |
+| **What** | A text with fields; a prepared draft with one line for each row and a total |
+| **Where** | The practice chat; the owner's decision inbox; the practice page |
+
+What fits together:
+
+| When | Customers (chat) | Owner (inbox) | Page |
+|---|---|---|---|
+| Before or after a due day | Text | Text: who is due, and the total | Never: a page may not say who owes something |
+| Each week or month | Not yet: it may be advertising, and that needs consent (BP-2.1.2) | Text, or a draft | Text |
+| A number at its limit | Never | Text | Never |
+
+**Money is never moved.** There is no part that could say it. A pay draft is a text for the owner, who pays by themselves.
+
+**The same for all:** the plan checker with planted mistakes, the frozen version, the owner code, the scope, the clock with "a missed day is told, not sent late", the receipts. A text that leaves the business (chat or page) also has the card with the exact text and the ten minutes.
+
+**Different for the owner's inbox:** nothing leaves, so there is nothing to approve twice or take back. The card itself is where the text arrives (`for_you`), with "done" and "tomorrow". Without an answer it comes again the next day, three times at most.
+
+**Lists with numbers.** Two lists are there from the start, empty: `stock` (how many, unit, limit) and `pay` (the pay of each person who works here). The owner writes the numbers; Reeve counts nothing by itself yet. Whole numbers only: half a kilo is 500 g. Low stock is told once for each shortage, and again only after the number was above the limit.
+
+**Paid after the due day.** "Paid" was always about the next due date. A reminder three days after the due day needs the one before it too, so a person has `last_due` and `last_paid`: the date that just passed, for 28 days, and only when they were on the list then.
+
+**Late, for the owner only.** A missed text to a customer or the page is told, not sent late. A notice or a draft for the owner does come late, once, for the last day that was missed: nobody else is waiting for it.
+
+**Undo these choices:** the refused pairs are three lines in `Parts::fits`; an owner's text can get the ten minutes by sending it through the outbox like the others.
+
+New routes and examples, all with the rules above:
+
+| Route | What it is for | Example |
+|---|---|---|
+| `POST /tell`, `POST /tell/{id}` | The new kinds: a question that can be answered in own words (`can_write`, `text`), a list that has to be filled in (`needs_list`), and proposals with `schedule`, `place`, `draft` and `fields` | `tell-post-question.json`, `tell-post.json`, `tell-draft.json`, `tell-stock.json` |
+| `GET /lists` | Both lists with their rows | `lists.json` |
+| `POST /lists/{list}`, `POST /lists/{list}/{row}` | Add a row; change it or take it off | `lists-add.json`, `lists-change.json` |
+| `GET /page` | The practice page | `page.json` |
+| `GET /home`, `GET /decisions` | One of each kind is in the example now | `home.json`, `decisions.json` |
+
+**Between the words and the core** (T-WF-956, T-WF-957): "Tell Reeve" ends in one `Parts` value. It picks from the owner's own words only, asks for what is missing one thing at a time, and never fills in a price, a number or a limit the owner did not write.
+
 ## Who builds what
 
 | Worker | Work | Starts from |

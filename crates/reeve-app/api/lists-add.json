@@ -1,0 +1,21 @@
+{
+  "method": "POST",
+  "path": "/api/v1/lists/stock",
+  "request": {
+    "name": "Tepung",
+    "number": 8,
+    "unit": "kg",
+    "limit": 10
+  },
+  "status": 200,
+  "en": {
+    "revision": 8,
+    "message": "Tepung is on the list. It is already at its limit.",
+    "row": "stock-1"
+  },
+  "id": {
+    "revision": 8,
+    "message": "Tepung masuk daftar. Jumlahnya sudah di bawah batas.",
+    "row": "stock-1"
+  }
+}

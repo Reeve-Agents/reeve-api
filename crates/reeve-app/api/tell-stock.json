@@ -1,0 +1,31 @@
+{
+  "method": "POST",
+  "path": "/api/v1/tell",
+  "request": {
+    "words": "kasih tau aku kalau stok tepung mau habis",
+    "pasted": null
+  },
+  "status": 200,
+  "en": {
+    "revision": 7,
+    "id": "tell-4",
+    "words": "tell me when the flour is almost gone",
+    "step": "needs_list",
+    "message": "How much flour do you have, and at which number is it too little? Add it to your stock list.",
+    "question": null,
+    "proposal": null,
+    "decision": null,
+    "list": "stock"
+  },
+  "id": {
+    "revision": 7,
+    "id": "tell-4",
+    "words": "kasih tau aku kalau stok tepung mau habis",
+    "step": "needs_list",
+    "message": "Berapa stok tepung sekarang, dan di angka berapa stoknya dianggap hampir habis? Tambahkan ke daftar stok Anda.",
+    "question": null,
+    "proposal": null,
+    "decision": null,
+    "list": "stock"
+  }
+}

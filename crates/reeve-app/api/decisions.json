@@ -6,7 +6,7 @@
   "en": {
     "revision": 7,
     "title": "Your decisions",
-    "summary": "3 things wait for you.",
+    "summary": "5 things wait for you.",
     "open": [
       {
         "about": [
@@ -168,6 +168,88 @@
         },
         "if_silent": "Nothing is sent.",
         "undo": "You have ten minutes to take it back."
+      },
+      {
+        "about": [],
+        "customer": null,
+        "needs_code": false,
+        "can_write": false,
+        "cost": "Rp0",
+        "messages": [
+          {
+            "to": {
+              "alias": "owner",
+              "name": "You"
+            },
+            "text": "Running out on 29 January 2027:\nFlour: 8 kg (limit 10 kg)\n(Made with AI assistance)"
+          }
+        ],
+        "id": "note-stock-notice-2027-01-29",
+        "kind": "for_you",
+        "question": "Stock notice: is this taken care of?",
+        "reason": "A number in your stock list is at its limit.",
+        "impact": "Nothing leaves. You hear about this again only after it was above the limit.",
+        "risk": "The number is the one you wrote. Reeve does not count your stock.",
+        "explain": "Reeve looks at your stock list once a day and compares each number with its limit.",
+        "options": [
+          {
+            "answer": "done",
+            "label": "Taken care of",
+            "recommended": true
+          },
+          {
+            "answer": "tomorrow",
+            "label": "Tell me again tomorrow",
+            "recommended": false
+          }
+        ],
+        "deadline": {
+          "at": 1801270800,
+          "text": "Saturday 30 January, 08:00"
+        },
+        "if_silent": "You are told again tomorrow, three times at most.",
+        "undo": "There is nothing to take back."
+      },
+      {
+        "about": [],
+        "customer": null,
+        "needs_code": false,
+        "can_write": false,
+        "cost": "Rp0",
+        "messages": [
+          {
+            "to": {
+              "alias": "page",
+              "name": "Your page"
+            },
+            "text": "Fresh from the oven this Friday: cinnamon rolls. (Made with AI assistance)"
+          }
+        ],
+        "id": "run-friday-post-2027-01-29",
+        "kind": "send_messages",
+        "question": "Put this post on your page?",
+        "reason": "It is Friday, the day you chose.",
+        "impact": "Exactly this text goes on your page ten minutes after your yes.",
+        "risk": "Everyone who opens the page can read it.",
+        "explain": "The text is the one you approved. Reeve only fills in the date.",
+        "options": [
+          {
+            "answer": "send",
+            "label": "Post it",
+            "recommended": true
+          },
+          {
+            "answer": "dont_send",
+            "label": "Not today",
+            "recommended": false
+          }
+        ],
+        "deadline": {
+          "at": 1801274400,
+          "text": "Saturday 30 January, 09:00"
+        },
+        "if_silent": "Nothing is posted.",
+        "undo": "You have ten minutes to take it back."
       }
     ],
     "closed": [
@@ -187,7 +269,7 @@
   "id": {
     "revision": 7,
     "title": "Keputusan Anda",
-    "summary": "3 hal menunggu Anda.",
+    "summary": "5 hal menunggu Anda.",
     "open": [
       {
         "about": [
@@ -348,6 +430,88 @@
           "text": "Sabtu 30 Januari, 09:00"
         },
         "if_silent": "Tidak ada yang dikirim.",
+        "undo": "Anda punya sepuluh menit untuk membatalkannya."
+      },
+      {
+        "about": [],
+        "customer": null,
+        "needs_code": false,
+        "can_write": false,
+        "cost": "Rp0",
+        "messages": [
+          {
+            "to": {
+              "alias": "owner",
+              "name": "Anda"
+            },
+            "text": "Hampir habis pada 29 Januari 2027:\nTepung: 8 kg (batas 10 kg)\n(Dibuat dengan bantuan AI)"
+          }
+        ],
+        "id": "note-stock-notice-2027-01-29",
+        "kind": "for_you",
+        "question": "Kabar stok: sudah diurus?",
+        "reason": "Satu angka di daftar stok Anda sudah di batasnya.",
+        "impact": "Tidak ada yang terkirim. Anda baru diberi tahu lagi setelah jumlahnya sempat di atas batas.",
+        "risk": "Angkanya yang Anda tulis. Reeve tidak menghitung stok Anda.",
+        "explain": "Reeve melihat daftar stok Anda sekali sehari dan membandingkan tiap angka dengan batasnya.",
+        "options": [
+          {
+            "answer": "done",
+            "label": "Sudah diurus",
+            "recommended": true
+          },
+          {
+            "answer": "tomorrow",
+            "label": "Ingatkan lagi besok",
+            "recommended": false
+          }
+        ],
+        "deadline": {
+          "at": 1801270800,
+          "text": "Sabtu 30 Januari, 08:00"
+        },
+        "if_silent": "Anda diingatkan lagi besok, paling banyak tiga kali.",
+        "undo": "Tidak ada yang perlu dibatalkan."
+      },
+      {
+        "about": [],
+        "customer": null,
+        "needs_code": false,
+        "can_write": false,
+        "cost": "Rp0",
+        "messages": [
+          {
+            "to": {
+              "alias": "page",
+              "name": "Halaman Anda"
+            },
+            "text": "Hangat dari oven Jumat ini: roti kayu manis. (Dibuat dengan bantuan AI)"
+          }
+        ],
+        "id": "run-friday-post-2027-01-29",
+        "kind": "send_messages",
+        "question": "Pasang unggahan ini di halaman Anda?",
+        "reason": "Hari ini Jumat, hari yang Anda pilih.",
+        "impact": "Persis teks ini tampil di halaman Anda sepuluh menit setelah Anda setuju.",
+        "risk": "Semua orang yang membuka halaman bisa membacanya.",
+        "explain": "Teksnya yang Anda setujui. Reeve hanya mengisi tanggalnya.",
+        "options": [
+          {
+            "answer": "send",
+            "label": "Pasang",
+            "recommended": true
+          },
+          {
+            "answer": "dont_send",
+            "label": "Jangan hari ini",
+            "recommended": false
+          }
+        ],
+        "deadline": {
+          "at": 1801274400,
+          "text": "Sabtu 30 Januari, 09:00"
+        },
+        "if_silent": "Tidak ada yang dipasang.",
         "undo": "Anda punya sepuluh menit untuk membatalkannya."
       }
     ],

@@ -13,7 +13,8 @@
       "message": "Who are your tenants? Add their names, the day the rent is due and the amount.",
       "question": null,
       "proposal": null,
-      "decision": null
+      "decision": null,
+      "list": null
     }
   },
   "id": {
@@ -26,7 +27,8 @@
       "message": "Siapa penyewa Anda? Tambahkan nama, tanggal jatuh tempo, dan jumlahnya.",
       "question": null,
       "proposal": null,
-      "decision": null
+      "decision": null,
+      "list": null
     }
   }
 }
