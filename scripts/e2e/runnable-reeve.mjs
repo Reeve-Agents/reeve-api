@@ -58,8 +58,8 @@ const fail = (why) => {
 // ---- the program ---------------------------------------------------------------------------
 
 /** Starts `reeve` on a folder. Resolves when it has printed its address. */
-function startProgram(folder, port, { practice = true } = {}) {
-  const argv = ["--workspace", folder, ...(practice ? ["--practice"] : []), "--port", String(port)];
+function startProgram(folder, port, { practice = true, examples = false } = {}) {
+  const argv = examples ? ["--examples", "--port", String(port)] : ["--workspace", folder, ...(practice ? ["--practice"] : []), "--port", String(port)];
   const proc = spawn(BIN, argv, { stdio: ["ignore", "pipe", "pipe"] });
   let said = "";
   const program = { proc, said: () => said, url: null, exited: null };
@@ -162,8 +162,8 @@ class Page {
     return fail(`waited ${ms / 1000} s for the words "${words}"; the page says: ${seen.replace(/\s+/g, " ").slice(0, 600)}`);
   }
 
-  /** A real mouse press in the middle of the element. */
-  async click(keep) {
+  /** Where the middle of the element is, after it was scrolled into view. */
+  async spot(keep) {
     await this.waitKept(keep);
     const spot = await this.eval(`(() => {
       const e = document.querySelector('[data-keep="${keep}"]');
@@ -172,9 +172,19 @@ class Page {
       return { x: r.x + r.width / 2, y: r.y + r.height / 2, off: !!e.disabled };
     })()`);
     if (spot.off) fail(`${keep} is switched off`);
+    return spot;
+  }
+
+  /** A real mouse press at a place. */
+  async press({ x, y }) {
     for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) {
-      await this.send("Input.dispatchMouseEvent", { type, x: spot.x, y: spot.y, button: "left", clickCount: 1 });
+      await this.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
     }
+  }
+
+  /** A real mouse press in the middle of the element. */
+  async click(keep) {
+    await this.press(await this.spot(keep));
   }
 
   /** Puts the cursor in the field, empties it and types. */
@@ -248,7 +258,7 @@ async function step(name, run) {
 
 const PHRASE = {
   en: "remind my tenants three days before the rent is due",
-  id: "ingatkan penghuni kos 3 hari sebelum jatuh tempo sewa",
+  id: "ingetin penghuni kos 3 hari sebelum bayar sewa ya",
 };
 const CODE = "246810";
 const PEOPLE = [
@@ -285,7 +295,7 @@ class World {
   }
 
   async start() {
-    const program = await startProgram(this.folder, this.port);
+    const program = await startProgram(this.folder, this.port, { examples: this.name === "examples" });
     this.programs.push(program);
     return program;
   }
@@ -735,7 +745,9 @@ async function twoWindows(world) {
     await world.nav("decisions");
     await other.goto(`${world.program.url.split("#")[0]}#decisions`);
     await other.waitKept(`answer-${ask.id}-send`);
-    await Promise.all([page.click(`answer-${ask.id}-send`), other.click(`answer-${ask.id}-send`)]);
+    // Both windows find the button first, and then both press it at the same moment.
+    const spots = await Promise.all([page.spot(`answer-${ask.id}-send`), other.spot(`answer-${ask.id}-send`)]);
+    await Promise.all([page.press(spots[0]), other.press(spots[1])]);
     await page.until(closed(ask.id), "the card to close in the first window");
     await other.until(closed(ask.id), "the card to close in the second window");
     const home = (await page.api("/home")).data;
@@ -780,7 +792,35 @@ async function crashWithCards(world) {
   });
 }
 
-const SCENARIOS = { main: mainPath, "crash-with-cards": crashWithCards, "leave-one-out": leaveOne, "paid-and-take-back": paidAndTakeBack, pause: pauseAndResume, "no-answer": noAnswer, "two-windows": twoWindows };
+/** The screens with the frozen example data (`reeve --examples`): each shows what its example file says. */
+async function examples(world) {
+  const { page, lang } = world;
+  const file = (name) => JSON.parse(fs.readFileSync(path.join(ROOT, `crates/reeve-app/api/${name}.json`), "utf8"))[lang];
+  await step("the example screens open on the example day, in the wanted language", async () => {
+    await page.waitKept("nav-today");
+    if ((await page.eval("document.documentElement.lang")) !== lang) await page.click("language");
+    await page.until(`document.documentElement.lang === "${lang}"`, "the language");
+    await page.waitText(file("home").title);
+  });
+  const screens = {
+    decisions: () => file("decisions").open[0].question,
+    chat: () => file("chat").threads[0].person.name,
+    people: () => file("people").people[0].name,
+    receipts: () => file("receipts").receipts[0].text,
+  };
+  for (const [name, expected] of Object.entries(screens)) {
+    await step(`the ${name} screen shows what its example file says`, async () => {
+      await world.nav(name);
+      await page.waitText(expected());
+    });
+  }
+  await step("the example program has the practice clock", async () => {
+    const status = await world.status();
+    if (!status.practice_clock) fail("the example program has no practice clock");
+  });
+}
+
+const SCENARIOS = { examples, main: mainPath, "crash-with-cards": crashWithCards, "leave-one-out": leaveOne, "paid-and-take-back": paidAndTakeBack, pause: pauseAndResume, "no-answer": noAnswer, "two-windows": twoWindows };
 
 async function run() {
   if (!fs.existsSync(BIN)) {
@@ -811,6 +851,10 @@ async function run() {
           console.log(`        picture: ${file}`);
           console.log(`        page: ${(await world.page.text()).replace(/\s+/g, " ").slice(0, 700)}`);
         } catch (_no_page) {}
+        try {
+          const d = (await world.page.api("/decisions")).data;
+          console.log(`        decisions: open ${JSON.stringify(d.open.map((x) => x.id))}, closed ${JSON.stringify(d.closed.map((x) => `${x.question} => ${x.answer}`))}`);
+        } catch (_no_answer) {}
         console.log(`        program: ${world.program?.said().trim().split("\n").slice(-3).join(" | ")}`);
       } finally {
         await world.close();
