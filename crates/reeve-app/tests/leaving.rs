@@ -309,3 +309,26 @@ fn go_on_lets_a_held_message_leave_when_it_is_still_true() {
     p.tick();
     assert_eq!(got(&p, "K01"), 1);
 }
+
+/// A pause held the message of the version before this one: it was approved with other words around
+/// it, so it does not leave. (Whether the new one asks for the same date is up to the replacing.)
+#[test]
+fn a_held_message_of_an_older_version_does_not_leave() {
+    let p = Program::new(false);
+    p.approved(&[("Sari Contoh", 1, 5)]);
+    p.wait(FRIDAY - p.now());
+    p.decide(&p.only("send_messages"), json!({"answer": "send"}));
+    pause(&p, true);
+    p.wait(2 * HOUR);
+    p.add("Budi Contoh", 20, 5);
+    let id = p.get("/home")["automations"][0]["id"].clone();
+    let path = format!("/automations/{}", id.as_str().unwrap());
+    p.post(&path, json!({"action": "include_everyone"}));
+    let card = p.only("approve_automation");
+    p.decide(&card, json!({"answer": "approve", "owner_code": CODE}));
+    pause(&p, false);
+    p.tick();
+    assert_eq!(got(&p, "K01"), 0);
+    let told = lines(&p);
+    assert!(told.contains("stopped or changed"), "{told}");
+}
