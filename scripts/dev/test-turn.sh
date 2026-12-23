@@ -13,8 +13,9 @@ esac
 [ -x /usr/bin/lockf ] || exec "$@"
 export REEVE_NO_TURN=1
 # -k keeps the lock file, so two waiting programs can never hold two different files.
-# After 10 minutes of waiting the test runs anyway: a stuck program must not stop the others.
-/usr/bin/lockf -k -s -t 600 "$turn" /usr/bin/nice -n 10 "$@"
+# After 2 minutes of waiting the test runs anyway: a stuck program must not stop the others. The
+# longest test program takes about 30 seconds.
+/usr/bin/lockf -k -s -t 120 "$turn" /usr/bin/nice -n 10 "$@"
 code=$?
 [ "$code" -eq 75 ] && exec /usr/bin/nice -n 10 "$@"
 exit "$code"
