@@ -1,0 +1,20 @@
+{
+  "method": "POST",
+  "path": "/api/v1/people",
+  "request": {
+    "name": "Rina Umpama",
+    "due_day": 1,
+    "amount": 1400000
+  },
+  "status": 200,
+  "en": {
+    "revision": 8,
+    "message": "Rina Umpama is on the list. They are not in an approved automation yet.",
+    "alias": "K03"
+  },
+  "id": {
+    "revision": 8,
+    "message": "Rina Umpama masuk daftar. Belum masuk otomatisasi yang disetujui.",
+    "alias": "K03"
+  }
+}

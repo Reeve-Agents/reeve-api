@@ -1,0 +1,32 @@
+{
+  "method": "GET",
+  "path": "/api/v1/tell",
+  "request": null,
+  "status": 200,
+  "en": {
+    "revision": 7,
+    "current": {
+      "revision": 7,
+      "id": "tell-1",
+      "words": "remind my tenants three days before the rent is due",
+      "step": "needs_people",
+      "message": "Who are your tenants? Add their names, the day the rent is due and the amount.",
+      "question": null,
+      "proposal": null,
+      "decision": null
+    }
+  },
+  "id": {
+    "revision": 7,
+    "current": {
+      "revision": 7,
+      "id": "tell-1",
+      "words": "ingatkan penyewa saya tiga hari sebelum sewa jatuh tempo",
+      "step": "needs_people",
+      "message": "Siapa penyewa Anda? Tambahkan nama, tanggal jatuh tempo, dan jumlahnya.",
+      "question": null,
+      "proposal": null,
+      "decision": null
+    }
+  }
+}

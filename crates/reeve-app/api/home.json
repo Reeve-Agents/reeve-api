@@ -1,0 +1,148 @@
+{
+  "method": "GET",
+  "path": "/api/v1/home",
+  "request": null,
+  "status": 200,
+  "en": {
+    "revision": 7,
+    "title": "Your day",
+    "summary": "3 things wait for your decision.",
+    "automations": [
+      {
+        "id": "rent-reminders",
+        "name": "Rent reminders",
+        "state": "on",
+        "state_text": "On",
+        "does": [
+          "Three days before the rent is due, at 08:00: writes a reminder for everyone who has not paid",
+          "Asks you before each run",
+          "Shows you every answer"
+        ],
+        "next_run": {
+          "at": 1803603600,
+          "text": "Friday 26 February, 08:00"
+        },
+        "people": [
+          "K01",
+          "K02"
+        ],
+        "not_included": [
+          "K03"
+        ]
+      }
+    ],
+    "attention": [
+      {
+        "when": {
+          "at": 1801098000,
+          "text": "Thursday 28 January, 08:00"
+        },
+        "text": "The reminders of Thursday 28 January were not sent: Reeve was not running that day.",
+        "receipt": null
+      }
+    ],
+    "activity": [
+      {
+        "when": {
+          "at": 1801185120,
+          "text": "Friday 29 January, 08:12"
+        },
+        "text": "Sent to Sari Contoh",
+        "receipt": 31
+      },
+      {
+        "when": {
+          "at": 1801184400,
+          "text": "Friday 29 January, 08:00"
+        },
+        "text": "Rent reminders started",
+        "receipt": 24
+      }
+    ],
+    "leaving_soon": [
+      {
+        "id": "idem_0f3a",
+        "to": {
+          "alias": "K02",
+          "name": "Budi Contoh"
+        },
+        "text": "Hello Budi Contoh, your rent of Rp1,250,000 is due on Monday 1 February. Please reply here if you have a question. (Made with AI assistance)",
+        "leaves": {
+          "at": 1801188700,
+          "text": "Friday 29 January, 09:11"
+        }
+      }
+    ]
+  },
+  "id": {
+    "revision": 7,
+    "title": "Hari Anda",
+    "summary": "3 hal menunggu keputusan Anda.",
+    "automations": [
+      {
+        "id": "rent-reminders",
+        "name": "Pengingat sewa",
+        "state": "on",
+        "state_text": "Aktif",
+        "does": [
+          "Tiga hari sebelum sewa jatuh tempo, pukul 08:00: menulis pengingat untuk semua yang belum bayar",
+          "Bertanya kepada Anda sebelum setiap pengiriman",
+          "Menunjukkan setiap balasan kepada Anda"
+        ],
+        "next_run": {
+          "at": 1803603600,
+          "text": "Jumat 26 Februari, 08:00"
+        },
+        "people": [
+          "K01",
+          "K02"
+        ],
+        "not_included": [
+          "K03"
+        ]
+      }
+    ],
+    "attention": [
+      {
+        "when": {
+          "at": 1801098000,
+          "text": "Kamis 28 Januari, 08:00"
+        },
+        "text": "Pengingat Kamis 28 Januari tidak terkirim: Reeve tidak berjalan hari itu.",
+        "receipt": null
+      }
+    ],
+    "activity": [
+      {
+        "when": {
+          "at": 1801185120,
+          "text": "Jumat 29 Januari, 08:12"
+        },
+        "text": "Terkirim ke Sari Contoh",
+        "receipt": 31
+      },
+      {
+        "when": {
+          "at": 1801184400,
+          "text": "Jumat 29 Januari, 08:00"
+        },
+        "text": "Pengingat sewa dimulai",
+        "receipt": 24
+      }
+    ],
+    "leaving_soon": [
+      {
+        "id": "idem_0f3a",
+        "to": {
+          "alias": "K02",
+          "name": "Budi Contoh"
+        },
+        "text": "Halo Budi Contoh, sewa Anda sebesar Rp1.250.000 jatuh tempo pada Senin 1 Februari. Silakan balas di sini jika ada pertanyaan. (Dibuat dengan bantuan AI)",
+        "leaves": {
+          "at": 1801188700,
+          "text": "Jumat 29 Januari, 09:11"
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "method": "POST",
+  "path": "/api/v1/decisions/approve-1",
+  "request": {
+    "answer": "approve",
+    "text": null,
+    "leave_out": [],
+    "owner_code": "111111"
+  },
+  "status": 403,
+  "en": {
+    "error": {
+      "code": "code_wrong",
+      "message": "That owner code is not right. Nothing was approved.",
+      "next_step": "Try again. After five wrong codes you have to wait five minutes."
+    }
+  },
+  "id": {
+    "error": {
+      "code": "code_wrong",
+      "message": "Kode pemilik itu salah. Tidak ada yang disetujui.",
+      "next_step": "Coba lagi. Setelah lima kode salah, Anda harus menunggu lima menit."
+    }
+  }
+}

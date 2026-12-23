@@ -1,0 +1,94 @@
+{
+  "method": "GET",
+  "path": "/api/v1/people",
+  "request": null,
+  "status": 200,
+  "en": {
+    "revision": 7,
+    "people": [
+      {
+        "alias": "K01",
+        "name": "Sari Contoh",
+        "due_day": 1,
+        "amount": 1500000,
+        "amount_text": "Rp1,500,000",
+        "next_due": {
+          "at": 1801414800,
+          "text": "Monday 1 February"
+        },
+        "paid": false,
+        "stopped": false
+      },
+      {
+        "alias": "K02",
+        "name": "Budi Contoh",
+        "due_day": 1,
+        "amount": 1250000,
+        "amount_text": "Rp1,250,000",
+        "next_due": {
+          "at": 1801414800,
+          "text": "Monday 1 February"
+        },
+        "paid": true,
+        "stopped": false
+      },
+      {
+        "alias": "K03",
+        "name": "Rina Umpama",
+        "due_day": 1,
+        "amount": 1400000,
+        "amount_text": "Rp1,400,000",
+        "next_due": {
+          "at": 1801414800,
+          "text": "Monday 1 February"
+        },
+        "paid": false,
+        "stopped": true
+      }
+    ]
+  },
+  "id": {
+    "revision": 7,
+    "people": [
+      {
+        "alias": "K01",
+        "name": "Sari Contoh",
+        "due_day": 1,
+        "amount": 1500000,
+        "amount_text": "Rp1.500.000",
+        "next_due": {
+          "at": 1801414800,
+          "text": "Senin 1 Februari"
+        },
+        "paid": false,
+        "stopped": false
+      },
+      {
+        "alias": "K02",
+        "name": "Budi Contoh",
+        "due_day": 1,
+        "amount": 1250000,
+        "amount_text": "Rp1.250.000",
+        "next_due": {
+          "at": 1801414800,
+          "text": "Senin 1 Februari"
+        },
+        "paid": true,
+        "stopped": false
+      },
+      {
+        "alias": "K03",
+        "name": "Rina Umpama",
+        "due_day": 1,
+        "amount": 1400000,
+        "amount_text": "Rp1.400.000",
+        "next_due": {
+          "at": 1801414800,
+          "text": "Senin 1 Februari"
+        },
+        "paid": false,
+        "stopped": true
+      }
+    ]
+  }
+}
