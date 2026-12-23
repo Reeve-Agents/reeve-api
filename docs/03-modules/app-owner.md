@@ -37,7 +37,7 @@ No secrets and no environment settings. `REEVE_TIMING=1` prints the moment a pag
 
 ## Known failures
 - The app is built for this Mac only: not signed for other computers.
-- The Android package compiles, but a release build of it blocks the program's local address; not tried on a phone.
+- The Android package has not been tried on a phone. A release build may read `127.0.0.1` without https and nothing else (`src-tauri/android/release`, added by `build.rs`). To check a built package: `aapt2 dump xmltree --file AndroidManifest.xml <apk>` names `networkSecurityConfig`.
 - Excluded from the root Cargo workspace (`Cargo.toml`) so Linux CI runs without `webkit2gtk` system packages.
 
 ## Status
