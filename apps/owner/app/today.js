@@ -14,7 +14,7 @@ const lines = (rows) =>
 const leaving = (c, l) =>
   h("li", { class: "card" },
     h("p", { class: "label" }, `${c.w.leavesAt} ${l.leaves.text} · ${l.to.name}`),
-    h("p", { class: "bubble" }, l.text),
+    h("p", { class: "bubble kept-lines" }, l.text),
     refusal(c, `undo-${l.id}`),
     button(c, `undo-${l.id}`, c.w.takeBack, () => c.send(`undo-${l.id}`, `/undo/${encodeURIComponent(l.id)}`, {})));
 
@@ -57,14 +57,16 @@ function pause(c) {
 export function today(data, telling, c) {
   const { w, status } = c;
   const open = status.open_decisions;
+  // What was dropped or cannot be done is over: the owner may say something else.
+  const busy = telling && !["dropped", "not_possible"].includes(telling.step);
   return h("section", { class: "stack" },
     h("h1", { tabindex: "-1" }, data.title),
     h("p", { class: "quiet" }, data.summary),
     open > 0 && h("a", { class: "btn btn-main", href: "#decisions", "data-keep": "to-decisions" }, `${w.answerNow} (${open})`),
-    telling && !["dropped", "not_possible"].includes(telling.step) &&
+    busy &&
       h("a", { class: "btn", href: "#tell", "data-keep": "to-tell" }, `${w.goOnWith} ${telling.words}`),
     // With nothing running yet, the one box is what the day is about.
-    data.automations.length === 0 && !telling && box(c, "h2"),
+    data.automations.length === 0 && !busy && box(c, "h2"),
     data.leaving_soon.length > 0 && h("section", { class: "stack" },
       h("h2", { class: "label" }, w.aboutToLeave),
       h("ul", { class: "plain" }, data.leaving_soon.map((l) => leaving(c, l)))),
@@ -73,7 +75,7 @@ export function today(data, telling, c) {
       h("h2", { class: "label" }, w.running),
       data.automations.length === 0 && h("p", {}, w.nothingRuns),
       data.automations.map((a) => automation(c, a)),
-      data.automations.length > 0 && !telling && h("a", { class: "btn", href: "#tell", "data-keep": "tell-new" }, w.tellMore)),
+      data.automations.length > 0 && !busy && h("a", { class: "btn", href: "#tell", "data-keep": "tell-new" }, w.tellMore)),
     data.activity.length > 0 && h("section", { class: "stack" }, h("h2", { class: "label" }, w.happened), lines(data.activity)),
     pause(c));
 }

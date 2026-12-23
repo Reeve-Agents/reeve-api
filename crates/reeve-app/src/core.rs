@@ -9,6 +9,7 @@
 
 use crate::api::{ErrorCode, From, Mode, Tongue};
 use crate::chat::MockChat;
+use crate::parts::{Place, When, OWNER, PAGE};
 use crate::plan::{Both, Item, Person, Plan, World};
 use crate::plan_check::SUITE;
 use crate::state::{Automation, Closed, Line, No, State};
@@ -16,7 +17,7 @@ use crate::tell::Proposer;
 use crate::words::{both, lang, moment, pick, start_of};
 use crate::workspace::{Broken, Found, Notice, OpenError, Receipts, Workspace};
 use reeve_api::requests::wib_timestamp;
-use reeve_control::dispatch::{dispatch_due_in_scope, Held, Outcome};
+use reeve_control::dispatch::{dispatch_due_in_scope, DispatchReport, Held, Outcome};
 use reeve_control::global_pause::{pause_state, PauseState};
 use reeve_control::inbound_day::Day;
 use reeve_control::inbound_gate::{InboundGate, RateLimit};
@@ -68,6 +69,8 @@ pub struct Core {
     pub(crate) unsure: UnknownDesk,
     pub(crate) starter: RunStarter,
     pub(crate) chat: MockChat,
+    /// The practice page.
+    pub(crate) page: MockChat,
     pub(crate) scanner: PiiScanner,
     pub(crate) proposer: Box<dyn Proposer + Send>,
     pub(crate) rounds: u32,
@@ -116,6 +119,7 @@ impl Core {
             notices,
         } = Workspace::open::<State>(folder)?;
         let chat = MockChat::open(folder).map_err(OpenError::Folder)?;
+        let page = MockChat::open_page(folder).map_err(OpenError::Folder)?;
         let (ledger, broken) = match ledger {
             Ok(ledger) => (Some(ledger), None),
             Err(why) => (None, Some(why_broken(why))),
@@ -152,6 +156,7 @@ impl Core {
             unsure: UnknownDesk::new(),
             starter: RunStarter::new(),
             chat,
+            page,
             scanner: PiiScanner::new(Vec::<String>::new()),
             proposer: options.proposer,
             rounds: options.rounds,
@@ -271,7 +276,9 @@ impl Core {
 
     pub(crate) fn know_names(&mut self) {
         let names = self.state.people.iter().chain(&self.state.gone);
-        self.scanner = PiiScanner::new(names.map(|p| p.name.as_str()));
+        let names = names.map(|p| p.name.as_str());
+        self.scanner =
+            PiiScanner::new(names.chain(self.state.lists.names.iter().map(String::as_str)));
     }
 
     /// Something could not be written: forget the step and wait.
@@ -371,6 +378,15 @@ impl Core {
         self.state.closed.drain(..over);
     }
 
+    /// Who gets something, inside a sentence.
+    pub(crate) fn names(&self, alias: &str) -> Both {
+        match alias {
+            PAGE => Both::new("your page", "halaman Anda"),
+            OWNER => Both::new("you", "Anda"),
+            _ => both(|_| self.name_of(alias)),
+        }
+    }
+
     pub(crate) fn name_of(&self, alias: &str) -> String {
         let all = self.state.people.iter().chain(&self.state.gone);
         all.into_iter()
@@ -401,7 +417,9 @@ impl Core {
         if self.paused() {
             return Ok(());
         }
+        self.settle_replaced(now)?;
         self.start_runs(now)?;
+        self.bring_again(now)?;
         // The cards are on the disk before anything leaves.
         self.save()?;
         self.send(now)
@@ -409,13 +427,13 @@ impl Core {
 
     /// The moments an automation was to run at, after `from` and up to `until`, with what each
     /// would send today's list.
-    fn moments(&self, plan: &Plan, from: u64, until: u64) -> Vec<(u64, Vec<Item>)> {
-        let told = BTreeSet::new();
+    pub(crate) fn moments(&self, plan: &Plan, from: u64, until: u64) -> Vec<(u64, Vec<Item>)> {
+        let nothing = BTreeSet::new();
         let world = World {
             people: &self.state.people,
-            stock: &[],
-            pay: &[],
-            told: &told,
+            stock: &self.state.lists.stock,
+            pay: &self.state.lists.pay,
+            told: self.automation(&plan.id).map_or(&nothing, |a| &a.told),
         };
         let mut out = Vec::new();
         let mut day = start_of(wib_day(from).0);
@@ -436,6 +454,16 @@ impl Core {
     pub fn next_run(&self, plan: &Plan, after: u64) -> Option<u64> {
         let until = after + LOOK_AHEAD_DAYS * DAY;
         self.moments(plan, after, until).first().map(|(at, _)| *at)
+    }
+
+    /// The next moment for the day and the proposal. What is low has no day of its own, so this is
+    /// when Reeve looks next.
+    pub fn next_shown(&self, plan: &Plan, after: u64) -> Option<u64> {
+        if !matches!(plan.parts.when, When::Low { .. }) {
+            return self.next_run(plan, after);
+        }
+        let today = start_of(wib_day(after).0) + u64::from(plan.parts.minute) * 60;
+        Some(if today > after { today } else { today + DAY })
     }
 
     fn start_runs(&mut self, now: u64) -> Result<(), No> {
@@ -467,8 +495,11 @@ impl Core {
             let time = today + u64::from(plan.parts.minute) * 60;
             let last = if time <= now { time } else { time - DAY };
             let moved = last > from || from != looked_until;
+            let last_moment = moments.last().map(|(at, _)| *at);
             for (at, items) in moments {
-                if at < today {
+                // Nobody else waits for what is for the owner, so the last one still comes.
+                let late = plan.parts.place == Place::Inbox && Some(at) == last_moment;
+                if at < today && !late {
                     self.missed(&plan, at, now)?;
                 } else {
                     self.start(&plan, &version, at, now, items)?;
@@ -482,6 +513,10 @@ impl Core {
     }
 
     fn missed(&mut self, plan: &Plan, at: u64, now: u64) -> Result<(), No> {
+        // What is low is looked at again today, so no day of it is missed.
+        if matches!(plan.parts.when, When::Low { .. }) {
+            return Ok(());
+        }
         let body = Body::Lifecycle(LifecycleBody {
             at: wib_timestamp(now as i64),
             run_id: format!("tick-{}-{at}", plan.id),
@@ -594,9 +629,65 @@ impl Core {
             );
         }
         for item in items {
-            self.ask_to_send(plan, version, &run_id, now, item)?;
+            if !self.passes(plan, &run_id, now, &item)? {
+                continue;
+            }
+            if plan.parts.place == Place::Inbox {
+                self.bring(plan, &run_id, now, item)?;
+            } else {
+                self.ask_to_send(plan, version, &run_id, now, item)?;
+            }
         }
         Ok(())
+    }
+
+    /// The checks every text passes before anyone sees it, with a receipt. A text that does not
+    /// pass, or that is for somebody who wrote STOP, is told and dropped.
+    fn passes(&mut self, plan: &Plan, run_id: &str, now: u64, item: &Item) -> Result<bool, No> {
+        let name = self.names(&item.to);
+        // Words that only may mean stop: the card opens, and the sending gate holds the message
+        // until the owner has said what they meant.
+        if self.has_stopped(&item.to, now) {
+            self.tell_once(
+                now,
+                format!("stopped:{run_id}:{}", item.to),
+                Both {
+                    en: format!("{} gets no reminder: they wrote STOP.", name.en),
+                    id: format!("{} tidak menerima pengingat: mereka menulis STOP.", name.id),
+                },
+            );
+            return Ok(false);
+        }
+        let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
+        let facts = plan.facts(&item.amounts);
+        let at = wib_timestamp(now as i64);
+        let mut gate = Gate::new(&facts);
+        gate.rules = plan.rules();
+        match gate.check(ledger, &self.scanner, &at, run_id, &item.text) {
+            Ok(()) if !self.names_somebody(plan, &item.text) => return Ok(true),
+            Ok(()) | Err(reeve_verify::GateError::Failed(_)) => {}
+            Err(_) => return Err(No::stopped()),
+        }
+        self.tell_once(
+            now,
+            format!("refused:{run_id}:{}", item.to),
+            Both {
+                en: format!(
+                    "The text for {} did not pass the check, so it is not used.",
+                    name.en
+                ),
+                id: format!(
+                    "Teks untuk {} tidak lolos pemeriksaan, jadi tidak dipakai.",
+                    name.id
+                ),
+            },
+        );
+        Ok(false)
+    }
+
+    /// A public text with the name of somebody on a list in it.
+    pub(crate) fn names_somebody(&self, plan: &Plan, text: &str) -> bool {
+        plan.parts.place == Place::Page && !self.scanner.scan_str(text).is_empty()
     }
 
     fn ask_to_send(
@@ -607,39 +698,15 @@ impl Core {
         now: u64,
         item: Item,
     ) -> Result<(), No> {
-        let name = self.name_of(&item.to);
-        // Words that only may mean stop: the card opens, and the sending gate holds the message
-        // until the owner has said what they meant.
-        if self.has_stopped(&item.to, now) {
+        // Nobody gets two reminders of one kind on one day, from two versions or two automations.
+        if plan.people().contains(&item.to) && self.reminded_today(plan, &item.to, now) {
+            let name = self.names(&item.to);
             self.tell_once(
                 now,
-                format!("stopped:{run_id}:{}", item.to),
+                format!("twice:{run_id}:{}", item.to),
                 Both {
-                    en: format!("{name} gets no reminder: they wrote STOP."),
-                    id: format!("{name} tidak menerima pengingat: mereka menulis STOP."),
-                },
-            );
-            return Ok(());
-        }
-        let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
-        let facts = plan.facts(&item.amounts);
-        let at = wib_timestamp(now as i64);
-        let mut gate = Gate::new(&facts);
-        gate.rules = plan.rules();
-        if let Err(why) = gate.check(ledger, &self.scanner, &at, run_id, &item.text) {
-            if !matches!(why, reeve_verify::GateError::Failed(_)) {
-                return Err(No::stopped());
-            }
-            self.tell_once(
-                now,
-                format!("refused:{run_id}:{}", item.to),
-                Both {
-                    en: format!(
-                        "The reminder for {name} did not pass the check, so it is not sent."
-                    ),
-                    id: format!(
-                        "Pengingat untuk {name} tidak lolos pemeriksaan, jadi tidak dikirim."
-                    ),
+                    en: format!("{} already has today's reminder from another one, so there is no second.", name.en),
+                    id: format!("{} sudah menerima pengingat hari ini dari yang lain, jadi tidak ada yang kedua.", name.id),
                 },
             );
             return Ok(());
@@ -658,7 +725,7 @@ impl Core {
             level: Level::Ask,
             unusual: false,
             lang: plan.language,
-            subject: "reminder",
+            subject: "message",
             recipient: "customer",
         };
         // One text about one thing, for good: a "no" is not asked again.
@@ -733,18 +800,19 @@ impl Core {
         now: u64,
         answer: Both,
     ) -> Result<(), No> {
-        let mut runs: BTreeMap<String, usize> = BTreeMap::new();
+        let mut runs: BTreeMap<String, (usize, String)> = BTreeMap::new();
         for key in keys {
-            let run = self.run_of(key);
+            let (run, to) = self.run_of(key);
             self.answer_card(key, now, Answer::DontSend)?;
-            *runs.entry(run).or_default() += 1;
+            let run = runs.entry(run).or_insert((0, to));
+            run.0 += 1;
         }
         let receipt = self.last_receipt();
-        for (run, count) in runs {
+        for (run, (count, to)) in runs {
             self.close(Closed {
                 id: crate::decide::run_decision(&run),
                 kind: crate::api::DecisionKind::SendMessages,
-                question: crate::decide::send_question(count),
+                question: crate::say::run_question(&to, count),
                 answer: answer.clone(),
                 at: now,
                 receipt,
@@ -753,11 +821,12 @@ impl Core {
         Ok(())
     }
 
-    pub(crate) fn run_of(&self, key: &IdempotencyKey) -> String {
+    /// The run a card belongs to, and who it is for.
+    fn run_of(&self, key: &IdempotencyKey) -> (String, String) {
         let all = self.day.approvals.pending();
         all.iter()
             .find(|p| &p.key == key)
-            .map(|p| p.run_id.clone())
+            .map(|p| (p.run_id.clone(), p.parts.tenant_alias.clone()))
             .unwrap_or_default()
     }
 
@@ -783,11 +852,12 @@ impl Core {
     }
 
     /// Takes back everything that waits for these people or this automation: open cards and
-    /// messages in their ten minutes. Returns how many.
+    /// messages in their ten minutes. Returns how many. `mine` also gets what a message is about,
+    /// such as `due-2027-02-01`.
     pub(crate) fn take_back(
         &mut self,
         now: u64,
-        about: impl Fn(&KeyParts) -> bool,
+        mine: impl Fn(&KeyParts, &str) -> bool,
         why: Both,
     ) -> Result<usize, No> {
         let cards: Vec<IdempotencyKey> = self
@@ -795,7 +865,7 @@ impl Core {
             .approvals
             .pending()
             .iter()
-            .filter(|p| about(&p.parts))
+            .filter(|p| mine(&p.parts, p.order_ref.as_deref().unwrap_or("")))
             .map(|p| p.key.clone())
             .collect();
         self.close_runs(&cards, now, why)?;
@@ -804,7 +874,8 @@ impl Core {
             .outbox
             .items()
             .iter()
-            .filter(|i| i.status == ItemStatus::Staged && now < i.due_at && about(&i.parts))
+            .filter(|i| i.status == ItemStatus::Staged && now < i.due_at)
+            .filter(|i| mine(&i.parts, i.order_ref.as_deref().unwrap_or("")))
             .map(|i| i.key.clone())
             .collect();
         let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
@@ -828,28 +899,40 @@ impl Core {
         if outbox.due(now).is_empty() && !again {
             return Ok(());
         }
-        self.chat.now = now;
-        let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
-        let report = dispatch_due_in_scope(
-            &mut self.day.outbox,
-            ledger,
-            &self.scanner,
-            Some(now),
-            SUITE,
-            &mut self.chat,
-            &mut self.book,
-        )
-        .map_err(|_| No::stopped())?;
+        let mut reports = Vec::new();
+        // Each takes its own: the chat never gets a post, the page never a message.
+        for connector in [&mut self.chat, &mut self.page] {
+            connector.now = now;
+            let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
+            let report = dispatch_due_in_scope(
+                &mut self.day.outbox,
+                ledger,
+                &self.scanner,
+                Some(now),
+                SUITE,
+                connector,
+                &mut self.book,
+            )
+            .map_err(|_| No::stopped())?;
+            reports.push(report);
+        }
+        for report in reports {
+            self.after_sending(report, now)?;
+        }
+        Ok(())
+    }
+
+    fn after_sending(&mut self, report: DispatchReport, now: u64) -> Result<(), No> {
         for sent in &report.dispatched {
             let alias = self.alias_of(&sent.key);
-            let name = self.name_of(&alias);
+            let name = self.names(&alias);
             match &sent.outcome {
                 Outcome::Accepted => {
                     self.tell(
                         now,
                         Both {
-                            en: format!("Sent to {name}"),
-                            id: format!("Terkirim ke {name}"),
+                            en: format!("Sent to {}", name.en),
+                            id: format!("Terkirim ke {}", name.id),
                         },
                     );
                     self.point_at_receipt(&sent.key);
@@ -859,9 +942,13 @@ impl Core {
                     format!("not-delivered:{}", sent.key.as_str()),
                     Both {
                         en: format!(
-                            "The message to {name} could not be delivered. Reeve tries again."
+                            "The message to {} could not be delivered. Reeve tries again.",
+                            name.en
                         ),
-                        id: format!("Pesan ke {name} belum bisa dikirim. Reeve mencoba lagi."),
+                        id: format!(
+                            "Pesan ke {} belum bisa dikirim. Reeve mencoba lagi.",
+                            name.id
+                        ),
                     },
                 ),
                 Outcome::Unknown => {}
@@ -875,14 +962,14 @@ impl Core {
             if matches!(why, Held::Receipt(_)) {
                 return Err(No::stopped());
             }
-            let name = self.name_of(&self.alias_of(key));
+            let name = self.names(&self.alias_of(key));
             let reason = both(|t| why.owner_message(lang(t)).to_string());
             self.tell_once(
                 now,
                 format!("held:{}", key.as_str()),
                 Both {
-                    en: format!("The message to {name} was not sent. {}", reason.en),
-                    id: format!("Pesan ke {name} tidak dikirim. {}", reason.id),
+                    en: format!("The message to {} was not sent. {}", name.en, reason.en),
+                    id: format!("Pesan ke {} tidak dikirim. {}", name.id, reason.id),
                 },
             );
         }
@@ -940,6 +1027,7 @@ impl Core {
             .chain(cards)
             .chain(versions)
             .chain(self.question_deadlines())
+            .chain(self.note_moments())
             .filter(|at| *at > now)
             .min()
     }

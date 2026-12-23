@@ -32,7 +32,7 @@ export function chat(data, c) {
       h("ol", { class: "plain" }, thread.messages.map((m) =>
         h("li", { class: m.from === "business" ? "said-by-us" : "said-by-them" },
           h("small", {}, `${m.from === "business" ? w.you : name} · ${m.when.text}`),
-          h("p", { class: "bubble" }, m.text)))),
+          h("p", { class: "bubble kept-lines" }, m.text)))),
       h("div", { class: "field" },
         h("label", { for: `say-${alias}` }, `${w.writeAs} ${name}`),
         h("textarea", { id: `say-${alias}`, rows: 2, "data-keep": `say-${alias}` }),

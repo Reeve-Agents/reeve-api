@@ -7,8 +7,10 @@ mod common;
 use reeve_control::dispatch::{
     audit_calls, Behavior, CallProblem, DispatchReport, MockConnector, RecordedCall,
 };
+use reeve_control::erasure::Holder;
+use reeve_control::erasure_holders::Messages;
 use reeve_control::limits::{ActionClass, Level};
-use reeve_control::outbox::{KeyParts, Origin, Outbox, OutboxItem, StageRequest};
+use reeve_control::outbox::{ItemStatus, KeyParts, Origin, Outbox, OutboxItem, StageRequest};
 use reeve_control::outbox_gate::{
     approve_card, check_approve_card, check_window_payload, window_payload, Answer, AskDesk,
     Submit, Submitted, WindowPayload,
@@ -290,4 +292,59 @@ fn a_send_with_no_answer_is_never_tried_again() {
     assert_eq!(back.already_unknown.len(), 1);
     sweep(&mut back.outbox, &mut l, NOW + 200_000, &mut c);
     assert_eq!(c.calls().len(), 1);
+}
+
+/// Erasing a customer ends a refused message before it is tried again, and leaves the record of a
+/// message that did go out as it is.
+#[test]
+fn an_erasure_ends_a_refused_message_and_does_not_unsay_a_sent_one() {
+    for (answer, want) in [
+        (Behavior::NotDelivered("busy".into()), ItemStatus::Undone),
+        (Behavior::Accept, ItemStatus::Sent),
+    ] {
+        let mut l = ledger();
+        let (mut ob, _) = staged(&mut l, Level::Do);
+        let mut c = MockConnector::new().then(answer);
+        sweep(&mut ob, &mut l, NOW + 600, &mut c);
+        let mut ask = AskDesk::new();
+        let mut part = Messages {
+            outbox: &mut ob,
+            ask: &mut ask,
+        };
+        Holder::<MemoryStore>::erase(&mut part, "t-01", &mut l, &scanner(), NOW + 700)
+            .expect("erased");
+        sweep(&mut ob, &mut l, NOW + 800, &mut c);
+        assert_eq!(c.calls().len(), 1);
+        assert_eq!(ob.items()[0].status, want);
+        assert!(ob.items()[0].text.is_empty());
+    }
+}
+
+/// The cancel is written down, so a restart does not bring the refused message back. A copy of
+/// the program that did not see the send does not call a sent message cancelled.
+#[test]
+fn what_an_erasure_ends_stays_ended_and_another_copys_send_is_not_cancelled() {
+    let erase = |ob: &mut Outbox, l: &mut TestLedger| {
+        let mut ask = AskDesk::new();
+        let mut part = Messages {
+            outbox: ob,
+            ask: &mut ask,
+        };
+        Holder::<MemoryStore>::erase(&mut part, "t-01", l, &scanner(), NOW + 700).expect("erased");
+    };
+
+    let mut l = ledger();
+    let (mut ob, before) = staged(&mut l, Level::Do);
+    let mut c = MockConnector::new().then(Behavior::NotDelivered("busy".into()));
+    sweep(&mut ob, &mut l, NOW + 600, &mut c);
+    erase(&mut ob, &mut l);
+    let back = recover(vec![before], &mut l, &scanner(), Some(NOW + 800)).expect("clock");
+    assert_eq!(back.outbox.items()[0].status, ItemStatus::Undone);
+
+    let mut l = ledger();
+    let (mut first, item) = staged(&mut l, Level::Do);
+    let mut second = recover(vec![item], &mut l, &scanner(), Some(NOW + 1)).expect("clock");
+    sweep(&mut first, &mut l, NOW + 600, &mut MockConnector::new());
+    erase(&mut second.outbox, &mut l);
+    assert_ne!(second.outbox.items()[0].status, ItemStatus::Undone);
 }

@@ -101,6 +101,9 @@ input[type="text"], input[type="number"], input[type="time"] { width: 100%; min-
 
 .row-of { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .row-of button[aria-pressed="true"] { color: var(--on-accent); background: var(--label); }
+.kept-lines { white-space: pre-wrap; }
+.days { display: grid; gap: 0.25rem; margin: 0; padding: 0; border: 0; }
+h3 { margin: 0; font-size: 1.125rem; font-weight: 800; }
 .said-by-us, .said-by-them { display: grid; gap: 0.25rem; }
 .said-by-us { padding-left: 1.5rem; }
 .said-by-them { padding-right: 1.5rem; }

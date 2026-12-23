@@ -2,16 +2,17 @@
 //! tell Reeve, stop and pause.
 
 use crate::api::{
-    AddPerson, AutomationAction, Change, ChangePerson, ErrorCode, Proposal, Setup, Tell,
-    TellAnswer, TellStep, Telling as TellingView, Tongue,
+    AddPerson, AutomationAction, Change, ChangePerson, ErrorCode, Proposal, ScheduleKind, Setup,
+    Tell, TellAnswer, TellStep, Telling as TellingView, Tongue,
 };
 use crate::core::Core;
 use crate::owner_code::{ChoiceError, OwnerCode};
-use crate::parts::{What, When, Whom};
+use crate::parts::{ListId, Parts, Place, Side, What, When, Whom, PAGE};
 use crate::plan::{Both, Person, Plan, PlanError, FORMAT};
 use crate::plan_check::{version, NoVersion, SUITE};
+use crate::say;
 use crate::state::{Automation, No, Settings, Telling, Version, Waiting};
-use crate::tell::{days_phrase, read, Draft, Kind, Missing, Reading};
+use crate::tell::{days_phrase, read, Draft, Kind, Missing, Note, Reading, KINDS};
 use crate::words::{both, lang, minutes, moment, pick, start_of};
 use reeve_api::requests::wib_timestamp;
 use reeve_control::contact_stop::may_contact;
@@ -23,16 +24,20 @@ use reeve_receipts::PiiScanner;
 use reeve_verify::ledger_bridge::{append_audit, AuditResult};
 use std::collections::BTreeSet;
 
-const MAX_NAME: usize = 60;
+pub(crate) const MAX_NAME: usize = 60;
 const MAX_WORDS: usize = 2_000;
 const MAX_PEOPLE: usize = 500;
+const NO_QUESTION: [&str; 2] = [
+    "There is no open question.",
+    "Tidak ada pertanyaan terbuka.",
+];
 /// A hundred billion rupiah. More is a typing mistake.
-const MAX_AMOUNT: u64 = 100_000_000_000;
+pub(crate) const MAX_AMOUNT: u64 = 100_000_000_000;
 /// Words Reeve's own receipts use. A person who is only called one of these would make Reeve
 /// refuse its own receipts, because no name may ever stand in one.
 const OWN_WORDS: &str = "mock chat message messages outbound owner app code no yes answer question asked first second own closed declined hours paused missed scheduler schedule started auditor pass fail plan check tick run reply due inbound accepted queued held validator control global pause approved automation workflow scope resend order contact stopped reopened reminders reminder rent invoice membership delivered unknown sent undo unusual price customer replies";
 
-fn plain_line(text: &str, max: usize) -> Option<String> {
+pub(crate) fn plain_line(text: &str, max: usize) -> Option<String> {
     let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
     let fine = !text.is_empty()
         && text.chars().count() <= max
@@ -82,7 +87,7 @@ impl Core {
 
     // ---- people (T-PL-954) ----
 
-    fn check_name(&self, name: &str) -> Result<String, No> {
+    pub(crate) fn check_name(&self, name: &str) -> Result<String, No> {
         let name = plain_line(name, MAX_NAME).ok_or_else(|| {
             No::not_accepted([
                 "A name has 1 to 60 letters.",
@@ -179,6 +184,19 @@ impl Core {
         }
     }
 
+    /// The due date before that, when it is at most 28 days ago and they were on the list then.
+    pub(crate) fn last_due(person: &Person, now: u64) -> Option<Date> {
+        let next = Core::next_due(person.due_day, now);
+        let (year, month) = match next.month {
+            1 => (next.year - 1, 12),
+            m => (next.year, m - 1),
+        };
+        let last = due_date(year, month, person.due_day);
+        let recent = start_of(wib_day(now).0) <= start_of(last) + 28 * 86_400;
+        let there = person.since.as_ref().is_none_or(|s| *s <= last.to_string());
+        (recent && there).then_some(last)
+    }
+
     pub fn change_person(
         &mut self,
         alias: &str,
@@ -192,17 +210,10 @@ impl Core {
             .position(|p| p.alias == alias)
             .ok_or_else(No::not_here)?;
         let mut person = self.state.people[n].clone();
-        // Comes with reminders after the due day (T-PL-959).
-        if new.last_paid.is_some() {
-            return Err(No::not_accepted([
-                "This cannot be changed here.",
-                "Ini tidak bisa diubah di sini.",
-            ]));
-        }
         if new.remove {
             self.take_back(
                 now,
-                |p| p.tenant_alias == alias,
+                |p, _| p.tenant_alias == alias,
                 Both::new("Taken off the list", "Dihapus dari daftar"),
             )?;
             self.state.people.remove(n);
@@ -235,23 +246,41 @@ impl Core {
             ]));
         }
         let mut message = Both::new("Changed.", "Diubah.");
-        if let Some(paid) = new.paid {
-            let due = Core::next_due(person.due_day, now).to_string();
-            if paid {
-                person.paid.insert(due);
-                self.take_back(
-                    now,
-                    |p| p.tenant_alias == alias && p.workflow_id != "customer-replies",
-                    Both::new("Marked as paid", "Ditandai lunas"),
-                )?;
-                message = Both::new(
-                    "Marked as paid. No reminder for this date.",
-                    "Ditandai lunas. Tidak ada pengingat untuk tanggal ini.",
-                );
-            } else {
+        let next = Core::next_due(person.due_day, now);
+        let last = Core::last_due(&person, now);
+        if new.last_paid.is_some() && last.is_none() {
+            return Err(No::changed([
+                "There is no due date in the last 28 days to mark.",
+                "Tidak ada jatuh tempo dalam 28 hari terakhir untuk ditandai.",
+            ]));
+        }
+        for (paid, due) in [(new.last_paid, last), (new.paid, Some(next))] {
+            let (Some(paid), Some(due)) = (paid, due) else {
+                continue;
+            };
+            let due = due.to_string();
+            if !paid {
                 person.paid.remove(&due);
                 message = Both::new("Marked as not paid.", "Ditandai belum lunas.");
+                continue;
             }
+            // Reminders about this date only. An answer to them, or a reminder about another
+            // date, still goes.
+            let about = format!("due-{due}");
+            self.take_back(
+                now,
+                |p, what| {
+                    let rest = what.strip_prefix(about.as_str());
+                    p.tenant_alias == alias
+                        && rest.is_some_and(|r| r.is_empty() || r.starts_with('-'))
+                },
+                Both::new("Marked as paid", "Ditandai lunas"),
+            )?;
+            person.paid.insert(due);
+            message = Both::new(
+                "Marked as paid. No reminder for this date.",
+                "Ditandai lunas. Tidak ada pengingat untuk tanggal ini.",
+            );
         }
         self.state.people[n] = person;
         self.know_names();
@@ -311,20 +340,28 @@ impl Core {
             reading,
             listed: !self.state.people.is_empty(),
             change: Change::default(),
+            replace: None,
         });
         Ok(())
     }
 
     /// What the words came to, for everyone on the list. `None` while something is missing.
     fn first_plan(&self, telling: &Telling) -> Option<Plan> {
-        if !telling.listed || self.state.people.is_empty() {
+        let everyone = || self.state.people.iter().map(|p| p.alias.clone()).collect();
+        let (id, parts) = match &telling.reading {
+            Reading::Draft(draft) => draft.parts(self.language(), everyone())?,
+            Reading::Parts { parts, .. } => {
+                let mut parts = parts.clone();
+                if let Whom::People { people } = &mut parts.whom {
+                    *people = everyone();
+                }
+                (parts.slug().to_string(), parts)
+            }
+            Reading::Cannot(_) => return None,
+        };
+        if self.lacks(&parts, telling.listed).is_some() {
             return None;
         }
-        let Reading::Draft(draft) = &telling.reading else {
-            return None;
-        };
-        let everyone = self.state.people.iter().map(|p| p.alias.clone()).collect();
-        let (id, parts) = draft.parts(self.language(), everyone)?;
         Some(Plan {
             format: FORMAT,
             id,
@@ -333,22 +370,65 @@ impl Core {
         })
     }
 
-    /// The plan as it stands: what came of the words, with the owner's changes.
-    fn plan_of_telling(&self, telling: &Telling) -> Result<Option<Plan>, No> {
-        let Some(mut plan) = self.first_plan(telling) else {
-            return Ok(None);
+    /// The list that has to be filled in before these parts can do anything. `Some(None)` is the
+    /// people list.
+    fn lacks(&self, parts: &Parts, listed: bool) -> Option<Option<ListId>> {
+        let nobody = self.state.people.is_empty() || !listed;
+        if let When::Due { .. } = parts.when {
+            return nobody.then_some(None);
+        }
+        let rows = match (&parts.when, &parts.what) {
+            (When::Low { rows }, _) | (_, What::Draft { rows, .. }) => rows,
+            _ => return None,
         };
-        let change = &telling.change;
-        if let (Some(new), When::Due { days, .. }) = (change.days_before, &mut plan.parts.when) {
-            *days = new;
+        // A row without a limit can never be low.
+        let low = matches!(parts.when, When::Low { .. });
+        let mut of = self.rows(rows.list).iter();
+        let there = of.any(|r| rows.has(&r.id) && (!low || r.limit.is_some()));
+        (!there).then_some(Some(rows.list))
+    }
+
+    /// The owner's changes, each only where the plan has such a thing.
+    fn apply(&self, plan: &mut Plan, change: &Change) -> Result<(), No> {
+        let not_here = || {
+            No::not_accepted([
+                "This automation has no such thing to change.",
+                "Otomatisasi ini tidak punya bagian itu untuk diubah.",
+            ])
+        };
+        for (new, wanted) in [
+            (change.days_before, Side::Before),
+            (change.days_after, Side::After),
+        ] {
+            let Some(new) = new else { continue };
+            match &mut plan.parts.when {
+                When::Due { days, side, .. } if *side == wanted => *days = new,
+                _ => return Err(not_here()),
+            }
+        }
+        if let Some(new) = &change.weekdays {
+            let When::Weekly { on } = &mut plan.parts.when else {
+                return Err(not_here());
+            };
+            *on = new.iter().copied().collect();
+        }
+        if let Some(new) = change.month_day {
+            let When::Monthly { on } = &mut plan.parts.when else {
+                return Err(not_here());
+            };
+            *on = new;
         }
         if let Some(time) = &change.time {
             plan.parts.minute = minutes(time).ok_or_else(|| {
                 No::not_accepted(["Write the time as 08:00.", "Tulis jamnya seperti 08:00."])
             })?;
         }
-        if let (Some(new), What::Text { message }) = (&change.message, &mut plan.parts.what) {
-            *message = new.trim().to_string();
+        if let Some(new) = &change.message {
+            match &mut plan.parts.what {
+                What::Text { message } | What::Draft { message, .. } => {
+                    *message = new.trim().to_string();
+                }
+            }
         }
         if let Some(chosen) = &change.people {
             if chosen.iter().any(|a| self.person(a).is_none()) {
@@ -357,25 +437,33 @@ impl Core {
                     "Ada orang di daftar ini yang sudah tidak ada di daftar orang Anda.",
                 ]));
             }
-            if let Whom::People { people } = &mut plan.parts.whom {
-                *people = chosen.iter().cloned().collect();
-            }
+            let Whom::People { people } = &mut plan.parts.whom else {
+                return Err(not_here());
+            };
+            *people = chosen.iter().cloned().collect();
         }
-        // One id for one automation. A second one of the same kind stands beside the first.
-        let base = plan.id.clone();
-        let mut n = 2;
-        while self
-            .automation(&plan.id)
-            .is_some_and(|a| a.approved.is_some() || !self.is_from(a, &telling.id))
-        {
-            plan.id = format!("{base}-{n}");
-            n += 1;
-        }
+        Ok(())
+    }
+
+    /// The plan as it stands: what came of the words, with the owner's changes.
+    pub(crate) fn plan_of_telling(&self, telling: &Telling) -> Result<Option<Plan>, No> {
+        let Some(mut plan) = self.first_plan(telling) else {
+            return Ok(None);
+        };
+        self.apply(&mut plan, &telling.change)?;
+        // One id for one automation: a new version of the one it replaces, or a free one beside it.
+        plan.id = self.id_for(&plan, telling);
         plan.check().map_err(not_a_plan)?;
+        if self.names_somebody(&plan, plan.message()) {
+            return Err(No::not_accepted([
+                "The post has the name of somebody on your lists in it. Everyone can read the page, so please write it without the name.",
+                "Unggahannya memuat nama orang dari daftar Anda. Semua orang bisa membaca halaman itu, jadi mohon tulis tanpa nama.",
+            ]));
+        }
         Ok(Some(plan))
     }
 
-    fn is_from(&self, a: &Automation, telling: &str) -> bool {
+    pub(crate) fn is_from(&self, a: &Automation, telling: &str) -> bool {
         let waiting = a.waiting.as_ref().and_then(|w| w.telling.as_deref());
         waiting == Some(telling)
     }
@@ -406,11 +494,8 @@ impl Core {
                 "Kirim satu jawaban saja.",
             ]));
         }
-        // Wave 2 (T-WF-956): refused until something can come of it.
-        let later = said.change.as_ref().is_some_and(|c| {
-            c.days_after.is_some() || c.weekdays.is_some() || c.month_day.is_some()
-        });
-        if said.text.is_some() || later {
+        // Own words for a question come with T-WF-957.
+        if said.text.is_some() {
             return Err(No::not_accepted([
                 "This cannot be changed here.",
                 "Ini tidak bisa diubah di sini.",
@@ -432,22 +517,49 @@ impl Core {
         }
         let mut next = telling.clone();
         if let Some(answer) = &said.answer {
-            let Reading::Draft(draft) = &mut next.reading else {
-                return Err(No::changed([
-                    "There is no open question.",
-                    "Tidak ada pertanyaan terbuka.",
-                ]));
-            };
-            fill_in(draft, answer)?;
+            match &mut next.reading {
+                Reading::Draft(draft) if draft.question(Tongue::En).is_some() => {
+                    fill_in(draft, answer)?;
+                }
+                // Not a question about a missing part: the one about the automation it doubles.
+                Reading::Draft(_) | Reading::Parts { .. } => {
+                    next.replace = Some(self.answer_replace(&telling, answer)?);
+                }
+                Reading::Cannot(_) => return Err(No::changed(NO_QUESTION)),
+            }
         }
         if said.go_on {
-            if self.state.people.is_empty() {
-                return Err(No::not_accepted([
-                    "Add at least one person first.",
-                    "Tambahkan minimal satu orang dulu.",
-                ]));
-            }
             next.listed = true;
+            let parts = match &next.reading {
+                Reading::Draft(_) => None,
+                Reading::Parts { parts, .. } => Some(parts),
+                Reading::Cannot(_) => return Err(No::changed(NO_QUESTION)),
+            };
+            let lacks = match parts {
+                Some(parts) => self.lacks(parts, true),
+                None => self.state.people.is_empty().then_some(None),
+            };
+            match lacks {
+                None => {}
+                Some(None) => {
+                    return Err(No::not_accepted([
+                        "Add at least one person first.",
+                        "Tambahkan minimal satu orang dulu.",
+                    ]))
+                }
+                Some(Some(ListId::Stock)) => {
+                    return Err(No::not_accepted([
+                        "Add it to your stock list first, with the number at which there is too little.",
+                        "Tambahkan dulu ke daftar stok, dengan angka saat jumlahnya sudah terlalu sedikit.",
+                    ]))
+                }
+                Some(Some(ListId::Pay)) => {
+                    return Err(No::not_accepted([
+                        "Add at least one person to your pay list first.",
+                        "Tambahkan minimal satu orang ke daftar gaji dulu.",
+                    ]))
+                }
+            }
         }
         if let Some(change) = &said.change {
             if self.first_plan(&telling).is_none() {
@@ -459,18 +571,34 @@ impl Core {
             let c = change.clone();
             next.change = Change {
                 days_before: c.days_before.or(next.change.days_before),
+                days_after: c.days_after.or(next.change.days_after),
+                weekdays: c.weekdays.or(next.change.weekdays),
+                month_day: c.month_day.or(next.change.month_day),
                 time: c.time.or(next.change.time),
                 message: c.message.or(next.change.message),
                 people: c.people.or(next.change.people),
-                ..Change::default()
             };
-            self.plan_of_telling(&next)?;
+            let before = self.rival_ids(&telling)?;
+            let plan = self.plan_of_telling(&next)?;
+            // Another list may double other automations: then the owner is asked again.
+            if plan.is_some() && before != self.rival_ids(&next)? {
+                next.replace = None;
+            }
         }
         if said.this_is_it {
             let plan = self
                 .plan_of_telling(&next)?
                 .ok_or_else(|| No::changed(["There is no proposal yet.", "Belum ada usulan."]))?;
+            let rivals = self.rivals(&plan, &next.id);
+            if !rivals.is_empty() && next.replace.is_none() {
+                return Err(No::changed([
+                    "Please answer the question about the one you already have first.",
+                    "Mohon jawab dulu pertanyaan tentang yang sudah Anda punya.",
+                ]));
+            }
+            self.prepare_replacement(&next, &rivals, now)?;
             self.ask_for_approval(&plan, Some(next.id.clone()), now)?;
+            self.mark_replacement(&plan, &next, &rivals);
         }
         self.state.telling = Some(next);
         Ok(())
@@ -521,6 +649,8 @@ impl Core {
             caught: checked.caught,
             asked_at: now,
             telling,
+            replaces: Vec::new(),
+            beside: Vec::new(),
         };
         match self.state.automations.iter_mut().find(|a| a.id == plan.id) {
             Some(a) => a.waiting = Some(waiting),
@@ -529,7 +659,9 @@ impl Core {
                 approved: None,
                 waiting: Some(waiting),
                 stopped: false,
+                owes_decline: false,
                 looked_until: now,
+                told: BTreeSet::new(),
             }),
         }
         Ok(())
@@ -553,14 +685,15 @@ impl Core {
             decision: None,
             list: None,
         };
-        let draft = match &telling.reading {
-            Reading::Draft(draft) => draft,
+        let (question, notes) = match &telling.reading {
+            Reading::Draft(draft) => (draft.question(t), &draft.notes),
+            Reading::Parts { notes, .. } => (None, notes),
             Reading::Cannot(why) => {
                 view.message = why.message(t);
                 return Some(view);
             }
         };
-        if let Some(question) = draft.question(t) {
+        if let Some(question) = question {
             view.step = TellStep::Question;
             view.message = pick(t, "One question first.", "Satu pertanyaan dulu.").into();
             view.question = Some(question);
@@ -571,6 +704,26 @@ impl Core {
             None => self.plan_of_telling(telling).ok().flatten(),
         };
         let Some(plan) = plan else {
+            if let Reading::Parts { parts, .. } = &telling.reading {
+                if let Some(Some(list)) = self.lacks(parts, telling.listed) {
+                    view.step = TellStep::NeedsList;
+                    view.list = Some(list);
+                    view.message = match list {
+                        ListId::Stock => pick(
+                            t,
+                            "How many are there now, and at which number is it too little? Add it to your stock list.",
+                            "Berapa jumlahnya sekarang, dan di angka berapa dianggap terlalu sedikit? Tambahkan ke daftar stok Anda.",
+                        ),
+                        ListId::Pay => pick(
+                            t,
+                            "Who works for you, and what do they get each month? Add them to your pay list.",
+                            "Siapa yang bekerja untuk Anda, dan berapa gajinya sebulan? Tambahkan ke daftar gaji Anda.",
+                        ),
+                    }
+                    .into();
+                    return Some(view);
+                }
+            }
             view.step = TellStep::NeedsPeople;
             view.message = if !telling.listed || self.state.people.is_empty() {
                 pick(
@@ -588,7 +741,16 @@ impl Core {
             .into();
             return Some(view);
         };
-        view.proposal = Some(self.proposal(&plan, draft, t));
+        if waiting.is_none() && telling.replace.is_none() {
+            let rivals = self.rivals(&plan, &telling.id);
+            if !rivals.is_empty() {
+                view.step = TellStep::Question;
+                view.message = pick(t, "One question first.", "Satu pertanyaan dulu.").into();
+                view.question = Some(Core::replace_question(&rivals, t));
+                return Some(view);
+            }
+        }
+        view.proposal = Some(self.proposal(&plan, notes, t));
         match waiting.and_then(|a| a.waiting.as_ref().map(|w| crate::decide::approve_id(a, w))) {
             Some(card) => {
                 view.step = TellStep::WaitingForYes;
@@ -613,74 +775,67 @@ impl Core {
         Some(view)
     }
 
-    fn proposal(&self, plan: &Plan, draft: &Draft, t: Tongue) -> Proposal {
-        let now = self.now().unwrap_or_default();
-        let list = |all: &[(&str, &str)]| -> Vec<String> {
-            all.iter().map(|(en, id)| pick(t, en, id).into()).collect()
-        };
-        let first = plan.people().iter().find_map(|a| self.person(a));
-        let mut notes: Vec<String> = draft.notes.iter().map(|n| n.text(t)).collect();
-        let info = draft.kind.map(Kind::info);
-        let schedule = plan.parts.when.schedule(plan.parts.minute, t);
-        let same = self.state.automations.iter().find(|a| {
-            let other = a.runs().and_then(Version::plan);
-            a.id != plan.id && other.is_some_and(|other| other.parts.name == plan.parts.name)
+    /// The goal in one line. A kind from the table has words of its own.
+    fn goal(&self, plan: &Plan, t: Tongue) -> String {
+        let kind = KINDS.iter().find(|i| match &plan.parts.when {
+            When::Due { thing, side, .. } => {
+                *side == Side::Before && plan.parts.place == Place::Chat && *thing == i.kind.thing()
+            }
+            _ => false,
         });
-        if same.is_some() {
-            notes.push(
-                pick(
-                    t,
-                    "You already have an automation with this name. This one would run beside it.",
-                    "Anda sudah punya otomatisasi dengan nama ini. Yang ini akan berjalan di sampingnya.",
-                )
-                .into(),
-            );
+        match (kind, &plan.parts.when) {
+            (Some(info), When::Due { days, .. }) => {
+                info.goal.get(t).replace("{when}", &days_phrase(*days, t))
+            }
+            _ => format!("{}.", say::what_it_does(plan, t)),
         }
+    }
+
+    fn proposal(&self, plan: &Plan, notes: &[Note], t: Tongue) -> Proposal {
+        let now = self.now().unwrap_or_default();
+        let first = plan.people().iter().find_map(|a| self.person(a));
+        let mut notes: Vec<String> = notes.iter().map(|n| n.text(t)).collect();
+        let schedule = plan.parts.when.schedule(plan.parts.minute, t);
+        notes.extend(self.rival_notes(plan, t));
         Proposal {
             name: plan.parts.name.get(lang(t)).into(),
-            goal: info.map_or(String::new(), |i| {
-                let when = days_phrase(schedule.days.unwrap_or(0), t);
-                i.goal.get(t).replace("{when}", &when)
-            }),
-            does_alone: list(&[
-                info.map_or(("", ""), |i| (i.looks.en, i.looks.id)),
-                (
-                    "Writes the reminder from your text",
-                    "Menulis pengingat dari teks Anda",
-                ),
-            ]),
-            asks_first: list(&[
-                (
-                    "Sends the reminders of that day",
-                    "Mengirim pengingat hari itu",
-                ),
-                ("Answers a customer", "Menjawab pelanggan"),
-            ]),
-            never_does: list(&[
-                ("Moves money", "Memindahkan uang"),
-                (
-                    "Writes to someone who is not on the list",
-                    "Menulis kepada orang di luar daftar",
-                ),
-            ]),
-            days_before: schedule.days.unwrap_or(0),
+            goal: self.goal(plan, t),
+            does_alone: say::does_alone(plan, t),
+            asks_first: say::asks_first(plan, t),
+            never_does: say::never_does(plan, t),
+            days_before: match schedule.kind {
+                ScheduleKind::BeforeDue => schedule.days.unwrap_or(0),
+                _ => 0,
+            },
             time: format!(
                 "{:02}:{:02}",
                 plan.parts.minute / 60,
                 plan.parts.minute % 60
             ),
             message: plan.message().to_string(),
-            message_example: first.map_or_else(
-                || plan.message().to_string(),
-                |p| plan.text_for(p, Core::next_due(p.due_day, now)),
-            ),
-            people: plan.people().iter().map(|a| self.who(a)).collect(),
-            first_run: self.next_run(plan, now).map(|at| moment(at, t)),
+            message_example: match first {
+                Some(p) => {
+                    let due = match &plan.parts.when {
+                        When::Due { side, .. } if *side == Side::After => Core::last_due(p, now),
+                        _ => None,
+                    };
+                    plan.text_for(p, due.unwrap_or(Core::next_due(p.due_day, now)))
+                }
+                // The first text it would really make, or else the words as they are.
+                None => {
+                    let until = now + 62 * 86_400;
+                    let first = self.moments(plan, now, until).into_iter().next();
+                    let text = first.and_then(|(_, items)| items.into_iter().next());
+                    text.map_or_else(|| plan.message().to_string(), |i| i.text)
+                }
+            },
+            people: plan.people().iter().map(|a| self.who(a, t)).collect(),
+            first_run: self.next_shown(plan, now).map(|at| moment(at, t)),
             cost: "Rp0".into(),
             notes,
             schedule,
             place: plan.parts.place,
-            draft: false,
+            draft: matches!(plan.parts.what, What::Draft { .. }),
             fields: plan.parts.places().iter().map(|p| p.to_string()).collect(),
         }
     }
@@ -708,11 +863,9 @@ impl Core {
         };
         match action {
             AutomationAction::Stop => {
-                let back = self.take_back(
-                    now,
-                    |p| p.workflow_id == id,
-                    Both::new("The automation was stopped", "Otomatisasi dihentikan"),
-                )?;
+                let why = Both::new("The automation was stopped", "Otomatisasi dihentikan");
+                let back = self.take_back(now, |p, _| p.workflow_id == id, why.clone())?
+                    + self.drop_notes(id, &why, now)?;
                 // The word on the version holds at the sending gate too, also after a restart.
                 self.decline_without_code(&version.hash, now)?;
                 self.state.automations[n].stopped = true;
@@ -730,8 +883,8 @@ impl Core {
                         "Dihentikan. Tidak ada lagi yang dikirim.",
                     ),
                     n => Both {
-                        en: format!("Stopped. Nothing more is sent; {n} waiting messages were taken back."),
-                        id: format!("Dihentikan. Tidak ada lagi yang dikirim; {n} pesan yang menunggu dibatalkan."),
+                        en: format!("Stopped. Nothing more is sent; {n} waiting texts were taken back."),
+                        id: format!("Dihentikan. Tidak ada lagi yang dikirim; {n} teks yang menunggu dibatalkan."),
                     },
                 })
             }
@@ -739,7 +892,7 @@ impl Core {
                 let mut plan = version.plan().ok_or_else(No::not_here)?;
                 let everyone: BTreeSet<String> =
                     self.state.people.iter().map(|p| p.alias.clone()).collect();
-                if everyone == *plan.people() {
+                if plan.people().is_empty() || everyone == *plan.people() {
                     return Err(No::changed([
                         "Everyone on your list is already included.",
                         "Semua orang di daftar Anda sudah termasuk.",
@@ -810,14 +963,21 @@ impl Core {
                 reeve_control::limits::Level::Ask,
             )
             .map_err(|_| No::stopped())?;
-        let name = self.name_of(&alias);
+        let name = self.names(&alias);
         self.tell(
             now,
             Both {
-                en: format!("You took back the message to {name}"),
-                id: format!("Anda membatalkan pesan ke {name}"),
+                en: format!("You took back the message to {}", name.en),
+                id: format!("Anda membatalkan pesan ke {}", name.id),
             },
         );
+        if alias == PAGE {
+            return Ok(Both::new(
+                "Taken back. Nothing is posted.",
+                "Dibatalkan. Tidak ada yang dipasang.",
+            ));
+        }
+        let name = name.en;
         Ok(Both {
             en: format!("Taken back. {name} gets nothing."),
             id: format!("Dibatalkan. {name} tidak menerima apa pun."),

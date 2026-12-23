@@ -353,6 +353,17 @@ impl Whom {
 }
 
 impl Parts {
+    /// What the id of such an automation starts with.
+    pub fn slug(&self) -> &'static str {
+        match (&self.when, &self.what, self.place) {
+            (_, _, Place::Chat) => "reminders",
+            (_, _, Place::Page) => "post",
+            (_, What::Draft { .. }, _) => "draft",
+            (When::Low { .. }, _, _) => "stock-notice",
+            _ => "notice",
+        }
+    }
+
     /// Whether the four belong together. Says nothing about the words of the text.
     pub fn fits(&self) -> Result<(), Misfit> {
         match &self.when {

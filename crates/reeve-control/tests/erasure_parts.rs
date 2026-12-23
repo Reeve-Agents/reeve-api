@@ -14,7 +14,7 @@ use reeve_control::inbound_gate::{sign, InboundEvent, InboundGate, RateLimit};
 use reeve_control::limits::{ActionClass, Level};
 use reeve_control::memory_facts::ReceiptBook;
 use reeve_control::order_record::{OrderBook, OrderInput, OrderLineInput, OrderSource};
-use reeve_control::outbox::{KeyParts, Outbox};
+use reeve_control::outbox::{KeyParts, Origin, Outbox, StageRequest};
 use reeve_control::outbox_gate::{Answer, AskDesk, Submit};
 use reeve_control::role::Role;
 use reeve_control::stock_rules::StockBook;
@@ -303,4 +303,49 @@ fn a_booking_to_come_makes_it_wait_and_the_form_forgets_the_contact() {
         !left.contains("Sari") && !left.contains("99990000"),
         "{left}"
     );
+}
+
+/// A pause, or a sender that is down, keeps a message past its ten minutes. It never left, so the
+/// owner's yes cancels it like any waiting one.
+#[test]
+fn a_message_held_past_its_time_is_cancelled_by_the_erasure_and_never_sent() {
+    let (mut ledger, sc) = (ledger(), scanner());
+    let (mut outbox, mut ask) = (Outbox::new(), AskDesk::new());
+    let text = format!("Order 9 is ready. {AI_LABEL_EN}");
+    Gate::new(&Facts {
+        max_length: 400,
+        ..Facts::default()
+    })
+    .check(
+        &mut ledger,
+        &sc,
+        "2027-01-15T15:00:00+07:00",
+        "run-9",
+        &text,
+    )
+    .unwrap();
+    let request = StageRequest {
+        run_id: "run-9",
+        parts: KeyParts {
+            workflow_id: "order-ready".into(),
+            version_hash: VERSION.into(),
+            tenant_alias: "cust-01".into(),
+            action_class: ActionClass::OutboundMessage,
+            due_slot: "2027-01-15".into(),
+        },
+        text: &text,
+        supplied_key: None,
+        origin: Origin::Auto(Level::Do),
+    };
+    outbox
+        .stage(&mut ledger, &sc, Some(NOW - 90_000), &request)
+        .unwrap();
+    let mut part = Messages {
+        outbox: &mut outbox,
+        ask: &mut ask,
+    };
+    erase(&mut part, &mut ledger, "cust-01");
+    assert!(!Holder::<MemoryStore>::holds(&part, "cust-01"));
+    assert!(outbox.due(NOW).is_empty());
+    assert!(outbox.items()[0].text.is_empty());
 }

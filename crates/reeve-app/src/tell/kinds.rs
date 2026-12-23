@@ -52,6 +52,8 @@ pub struct Info {
     pub goal: Pair,
     /// The button of the question "What should I remind them about?".
     pub label: Pair,
+    /// One of them, as in "You already have a rent reminder".
+    pub one: Pair,
     /// The first thing it does alone.
     pub looks: Pair,
     /// How many days before the due day it reminds when the owner says nothing.
@@ -71,6 +73,7 @@ pub const KINDS: [Info; 4] = [
             "Mengingatkan penyewa yang belum bayar, {when} sewa jatuh tempo.",
         ),
         label: pair("The rent", "Sewa"),
+        one: pair("a rent reminder", "pengingat sewa"),
         looks: pair("Looks who has not paid", "Melihat siapa yang belum bayar"),
         days: 3,
         message: pair(
@@ -88,6 +91,7 @@ pub const KINDS: [Info; 4] = [
             "Mengingatkan pelanggan yang belum bayar, {when} tagihan jatuh tempo.",
         ),
         label: pair("An open invoice", "Tagihan yang belum dibayar"),
+        one: pair("an invoice reminder", "pengingat tagihan"),
         looks: pair("Looks who has not paid", "Melihat siapa yang belum bayar"),
         days: 3,
         message: pair(
@@ -105,6 +109,7 @@ pub const KINDS: [Info; 4] = [
             "Mengingatkan anggota yang belum memperpanjang, {when} paketnya berakhir.",
         ),
         label: pair("A plan that is ending", "Paket yang segera berakhir"),
+        one: pair("a renewal reminder", "pengingat perpanjangan"),
         looks: pair("Looks who has not renewed", "Melihat siapa yang belum memperpanjang"),
         days: 7,
         message: pair(
@@ -122,6 +127,7 @@ pub const KINDS: [Info; 4] = [
             "Mengingatkan pelanggan yang belum konfirmasi, {when} janji temu.",
         ),
         label: pair("An appointment", "Janji temu"),
+        one: pair("an appointment reminder", "pengingat janji temu"),
         looks: pair("Looks who has not confirmed", "Melihat siapa yang belum konfirmasi"),
         days: 1,
         message: pair(

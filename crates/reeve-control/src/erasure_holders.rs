@@ -4,13 +4,13 @@ use crate::booking_slot::BookingBook;
 use crate::customer_record::CustomerBook;
 use crate::erasure::{Holder, NotErased};
 use crate::form_booking::FormBooking;
-use crate::limits::Level;
 use crate::order_record::OrderBook;
 use crate::outbox::{ItemStatus, Outbox};
 use crate::outbox_gate::{Answer, AskDesk};
 use crate::owner_email::OwnerEmailConnector;
 use crate::request_card::RequestCards;
 use crate::stock_rules::{OrderState, StockBook};
+use crate::stop_question::StopDesk;
 use crate::whatsapp_cloud::WhatsAppCloudConnector;
 use reeve_connectors::http_wire::HttpTransport;
 use reeve_connectors::smtp_wire::SmtpTransport;
@@ -196,12 +196,15 @@ impl<S: Store> Holder<S> for Messages<'_> {
             .outbox
             .items()
             .iter()
-            .filter(|i| i.parts.tenant_alias == alias && i.status == ItemStatus::Staged)
+            .filter(|i| {
+                i.parts.tenant_alias == alias
+                    && matches!(i.status, ItemStatus::Staged | ItemStatus::Failed)
+            })
             .map(|i| i.key.clone())
             .collect();
         for key in waiting {
             self.outbox
-                .undo(ledger, scanner, Some(now), &key, Level::Do)
+                .withdraw(ledger, scanner, now, &key)
                 .map_err(|_| NotErased)?;
         }
         self.outbox.remove_texts(alias);
@@ -244,6 +247,35 @@ impl<S: Store> Holder<S> for Requests<'_> {
     }
     fn holds(&self, alias: &str) -> bool {
         self.0.holds_customer(alias)
+    }
+}
+
+/// Their words on the "did they ask us to stop?" question. The STOP receipts, which hold no
+/// words, stay.
+pub struct StopWords<'a>(pub &'a mut StopDesk);
+
+impl<S: Store> Holder<S> for StopWords<'_> {
+    fn code(&self) -> &'static str {
+        "stop_words"
+    }
+    fn removes(&self, lang: Lang) -> &'static str {
+        match lang {
+            Lang::English => "their words about stopping",
+            Lang::Indonesian => "kata-kata mereka soal berhenti",
+        }
+    }
+    fn erase(
+        &mut self,
+        alias: &str,
+        _: &mut Ledger<S>,
+        _: &PiiScanner,
+        _: u64,
+    ) -> Result<(), NotErased> {
+        self.0.forget(alias);
+        Ok(())
+    }
+    fn holds(&self, alias: &str) -> bool {
+        self.0.holds(alias)
     }
 }
 

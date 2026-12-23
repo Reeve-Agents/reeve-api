@@ -2,12 +2,13 @@
 
 use crate::api::{Change, DecisionKind, ErrorCode, Tongue};
 use crate::owner_code::OwnerCode;
-use crate::plan::{Both, Person, Plan};
+use crate::plan::{Both, Person, Plan, Row};
 use crate::plan_check::plan_of;
 use crate::tell::Reading;
 use reeve_control::saved_work::SavedWork;
 use reeve_verify::freeze::Frozen;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -23,13 +24,49 @@ pub struct State {
     pub people: Vec<Person>,
     /// Taken off the list. Their codes are never given again and their names stay out of receipts.
     pub gone: Vec<Person>,
+    #[serde(default)]
+    pub lists: NumberLists,
     pub automations: Vec<Automation>,
+    /// What waits in the inbox for the owner to read.
+    #[serde(default)]
+    pub notes: Vec<Note>,
     pub telling: Option<Telling>,
     pub tellings: u32,
     pub lines: Vec<Line>,
     pub closed: Vec<Closed>,
     pub scopes: Option<String>,
     pub work: SavedWork,
+}
+
+/// The lists with a number for each row (T-PL-958).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NumberLists {
+    pub stock: Vec<Row>,
+    pub pay: Vec<Row>,
+    /// How many ids were given in each, so that none is given twice.
+    pub stock_ids: u32,
+    pub pay_ids: u32,
+    /// Names that are or were on the pay list. They stay out of the receipts.
+    pub names: BTreeSet<String>,
+}
+
+/// One text for the owner (T-PL-960).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Note {
+    pub id: String,
+    pub automation: String,
+    pub name: Both,
+    pub draft: bool,
+    pub text: String,
+    /// The shortages it tells about. When all of them are over it is not needed any more.
+    pub shortages: BTreeSet<String>,
+    /// Since when it is in the inbox, or when it comes back.
+    pub at: u64,
+    pub open: bool,
+    /// How many days in a row nobody answered it.
+    pub unanswered: u8,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -47,8 +84,15 @@ pub struct Automation {
     pub approved: Option<Version>,
     pub waiting: Option<Waiting>,
     pub stopped: bool,
+    /// Stopped for a newer one that took its place: the owner's "no" for this version is still to
+    /// be written (`Core::settle_replaced`). The state is the truth until then; the receipt follows.
+    #[serde(default)]
+    pub owes_decline: bool,
     /// Every moment up to here was looked at: started, empty or told as missed.
     pub looked_until: u64,
+    /// The shortages it has told.
+    #[serde(default)]
+    pub told: BTreeSet<String>,
 }
 
 impl Automation {
@@ -84,6 +128,13 @@ pub struct Waiting {
     pub asked_at: u64,
     /// The words it came from.
     pub telling: Option<String>,
+    /// Ids of automations that this version takes the place of. The yes stops them, in the same
+    /// step. The own id in the list means: the version before this one is replaced.
+    #[serde(default)]
+    pub replaces: Vec<String>,
+    /// Ids of automations of the same kind that keep running next to this one.
+    #[serde(default)]
+    pub beside: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -96,6 +147,9 @@ pub struct Telling {
     /// The people list is the one the owner means: it was there, or they said "go on".
     pub listed: bool,
     pub change: Change,
+    /// What the owner answered to "should this take the place of the one you have?".
+    #[serde(default)]
+    pub replace: Option<crate::replace::Replace>,
 }
 
 /// Something that happened, for the owner.
