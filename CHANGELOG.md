@@ -10,6 +10,9 @@ All notable changes to reeve-api. Format: [Keep a Changelog](https://keepachange
 ## [Unreleased]
 
 ### Added
+- Reeve opens as a Mac app: double-click, choose practice or business, and the real program runs inside it (`T-PL-961`). See `docs/runbooks/try-reeve.md`.
+- More kinds of automation run on a practice workspace: posts on certain days, drafts for the owner, low-stock notices and reminders after the due day, with their screens, lists and practice page (`KEP-29`, `T-WF-954`, `T-WF-955`, `T-PL-958` to `T-PL-960`, `T-CN-953`, `T-UX-955` to `T-UX-957`). "Tell Reeve" does not understand words for them yet.
+- The whole path of Runnable Reeve is checked in a real browser window in both languages (`T-VF-950`), and the permission rules of INC-4 with planted defects (`T-VF-942`).
 - **Runnable Reeve**: one program an owner starts empty. They say in plain words what they want, approve it, and it runs on the clock into a practice chat, also after a restart (`T-PL-954` to `T-PL-957`, `T-CN-951`, `T-CN-952`). Practice only: nothing real is sent.
 - The owner tells Reeve what they want in English or Indonesian. A reminder about a due day (rent, invoice, renewal, appointment) becomes a draft; anything else gets a plain "Reeve cannot do this yet" (`T-WF-951`).
 - An automation is approved as a whole: its schedule, text and people are one checked version (`T-WF-950`). The first version asks for an owner code and says that it is not a passkey (`T-PL-952`).
@@ -20,7 +23,17 @@ All notable changes to reeve-api. Format: [Keep a Changelog](https://keepachange
 - Plan, backlog and fixed data shapes for Runnable Reeve, one program an owner starts empty and really uses (`INC-4R`, `KEP-28`).
 - Change or cancel a booking (`T-CN-946`, `F-CN-15`, `F-CT-05`, `SEQ-CN-15`, `BR-020`, `KEP-21`): new `reeve_control::booking_change` frees or moves a slot, keeps the old time when the new one is taken, takes back a reminder that has not left and asks "Refund this deposit?" for any paid deposit. The free cancel time is set by the owner with no default. No money moves here. Mock only.
 
+### Removed
+- The old made-up day of the owner app and its page (`T-PL-961`).
+
 ### Fixed
+- A new wish of the same kind asks "replace or keep both" first, and nobody gets two reminders of one kind on one day (`T-WF-953`).
+- A message that waited when a customer said STOP is marked as not sent, with the reason, on the owner's day, in the list and in the daily digest (`F-CN-02`).
+- "Tell Reeve" reads "ingetin" and "ingatin", and says plainly what it cannot do yet (`T-WF-951`). Waiting messages say that they will be sent (`T-CN-952`).
+- A customer who asks two different things on one day gets an answer to both (`T-DP-956`).
+- A booking form that waits out a burst is booked, a name is never given to someone else after a restart, and a quote is not sent when it ends during the undo time (`T-CN-950`, `T-DP-947`).
+- Erasing a customer no longer reaches someone the owner has split off again, and a held message to them is cancelled (`T-DP-945`).
+- A person called like a code or a word of the receipts can no longer stop Reeve (`T-PL-954`).
 - A customer who writes something like "stop please" gets nothing more until the owner says what they meant, in the Rust core and in the Telegram bot (`F-CN-02`, `KEP-26`).
 - A STOP in the chat holds every message to that customer, also reminders that already wait (`T-CN-952`).
 - The decision inbox asks for an own answer in two steps, keeps the details behind "Explain first" and keeps the reader's place after a press (`T-UX-942`, `T-UX-950`, `T-UX-951`).
