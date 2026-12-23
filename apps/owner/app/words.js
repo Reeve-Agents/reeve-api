@@ -2,7 +2,7 @@
 export const WORDS = {
   en: {
     switchTo: "Bahasa ID",
-    practice: "Practice. Nothing really goes out.",
+    practice: "Practice: nothing goes out.",
     nothing: "Nothing waits for you.",
     kind: {
       approve_automation: "A new automation",
@@ -35,6 +35,7 @@ export const WORDS = {
     nobody: "Nobody is ticked. Tick a person, or choose not to send.",
     offline: "Reeve is not answering. Nothing was approved or sent.",
     screens: "Screens",
+    more: "More",
     screen: { today: "Today", decisions: "Decisions", chat: "Chat", people: "People", lists: "Lists", page: "Page", receipts: "Receipts" },
     noMessages: "No messages yet. They appear here when Reeve sends one.",
     needMessage: "Write a message first.",
@@ -86,7 +87,7 @@ export const WORDS = {
     save: "Save",
     remove: "Take off the list",
     nobodyYet: "Nobody is on the list yet.",
-    skip: { next_event: "Skip to the next event", day: "Skip a day" },
+    skip: { next_event: "Next event", day: "+1 day" },
     welcome: "Welcome to Reeve",
     startsEmpty: "Reeve starts empty. Nothing runs until you say so.",
     businessName: "Name of your business",
@@ -171,7 +172,7 @@ export const WORDS = {
   },
   id: {
     switchTo: "English",
-    practice: "Latihan. Tidak ada yang benar-benar terkirim.",
+    practice: "Latihan: tidak ada yang terkirim.",
     nothing: "Tidak ada yang menunggu Anda.",
     kind: {
       approve_automation: "Otomatisasi baru",
@@ -204,6 +205,7 @@ export const WORDS = {
     nobody: "Tidak ada yang dicentang. Centang satu orang, atau pilih jangan kirim.",
     offline: "Reeve tidak menjawab. Tidak ada yang disetujui atau dikirim.",
     screens: "Layar",
+    more: "Lainnya",
     screen: { today: "Hari ini", decisions: "Keputusan", chat: "Obrolan", people: "Orang", lists: "Daftar", page: "Halaman", receipts: "Bukti" },
     noMessages: "Belum ada pesan. Pesan muncul di sini saat Reeve mengirimnya.",
     needMessage: "Tulis pesannya dulu.",
@@ -255,7 +257,7 @@ export const WORDS = {
     save: "Simpan",
     remove: "Hapus dari daftar",
     nobodyYet: "Belum ada orang di daftar.",
-    skip: { next_event: "Lompat ke kejadian berikutnya", day: "Lompat satu hari" },
+    skip: { next_event: "Berikutnya", day: "+1 hari" },
     welcome: "Selamat datang di Reeve",
     startsEmpty: "Reeve mulai dalam keadaan kosong. Tidak ada yang berjalan sebelum Anda setuju.",
     businessName: "Nama usaha Anda",

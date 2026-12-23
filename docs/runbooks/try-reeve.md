@@ -22,8 +22,8 @@ After the build, double-click `Reeve.app` in Finder. It needs no terminal, addre
 4. Add two people: a name (`Tenant A`, `Tenant B`), the day of the month their rent is due (pick a day more than three days from today) and the amount. Press **That is everyone, go on**.
 5. Read the example message. Press **Yes, this is what I mean**, then **Open the approval**.
 6. Type the owner code and press **Approve**.
-7. Press **Skip to the next event** at the top. The clock jumps to the reminder time and a message waits for your yes.
-8. Press **Send**. You have ten minutes to take it back; **Skip to the next event** jumps over them.
+7. Press **Next event** at the top. The clock jumps to the reminder time and a message waits for your yes.
+8. Press **Send**. You have ten minutes to take it back; **Next event** jumps over them.
 9. Open **Chat**, write something as the customer and press **Send as the customer**.
 10. Open **Decisions**, choose an answer. Skip once more and read it in **Chat**.
 11. Open **Receipts** to see every step. Close the window: everything is there the next time.

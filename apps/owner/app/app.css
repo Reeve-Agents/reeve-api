@@ -46,7 +46,7 @@ header > div { display: grid; flex: 1 1 12rem; min-width: 0; }
 .card { padding: 1.25rem; background: var(--fill); border-radius: 14px; }
 .quiet { color: var(--label-2); font-size: 0.9375rem; }
 .practice { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; color: var(--accent); font-size: 0.875rem; }
-.practice p { flex: 1 1 100%; }
+.practice p { flex: 1 1 9rem; min-width: 0; line-height: 1.35; }
 .problem { padding: 0.75rem 1rem; color: #ffd9d9; background: #3a1418; border-radius: 12px; }
 .said:not(:empty) { margin-bottom: 1rem; padding: 0.875rem 1rem; color: var(--on-accent); background: var(--accent); border-radius: 14px; font-weight: 700; }
 
@@ -88,9 +88,11 @@ button:disabled { color: #9aa6b8; background: var(--fill-2); cursor: not-allowed
 .row { display: grid; gap: 0.25rem; padding: 0.875rem 1rem; text-align: left; background: var(--fill); border-radius: 14px; }
 .row small { font-weight: 400; color: var(--label-2); }
 
-nav { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-nav a { display: flex; align-items: center; gap: 0.5rem; min-height: 48px; padding: 0 1rem; color: var(--label); background: var(--neutral); border-radius: 999px; font-weight: 700; text-decoration: none; }
-nav a[aria-current] { color: var(--on-accent); background: var(--label); }
+nav { display: flex; flex-wrap: wrap; gap: 0.375rem; }
+nav a, nav .more { position: relative; display: flex; justify-content: center; align-items: center; gap: 0.375rem; min-height: 48px; padding: 0 0.625rem; color: var(--label); background: var(--neutral); border-radius: 999px; font-weight: 700; text-decoration: none; }
+nav a { flex: 1 0 auto; }
+nav a[aria-current], nav .more.here { color: var(--on-accent); background: var(--label); }
+nav .more { display: none; }
 .count { min-width: 1.5rem; padding: 0 0.375rem; color: var(--on-accent); background: var(--accent); border-radius: 999px; text-align: center; font-size: 0.875rem; }
 a.btn { color: var(--on-accent); text-decoration: none; font-weight: 700; }
 .small { padding: 0 1rem; border-radius: 999px; font-size: 0.875rem; }
@@ -119,3 +121,30 @@ details > p, details > ul { padding-bottom: 0.5rem; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 #question:focus, h1:focus { outline: none; }
 .said.unseen:not(:empty) { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* Before the buttons of a decision: label and text share a line. */
+.brief { display: grid; gap: 0.5rem; margin: 0; }
+.brief dt, .brief dd { display: inline; margin: 0; }
+.brief dt { font-size: 0.875rem; color: var(--label-2); }
+.many { max-height: 17rem; overflow-y: auto; }
+/* At most two answers in a row; one where the text is large or the screen very narrow. */
+.decision .answers { grid-template-columns: repeat(auto-fit, minmax(max(8rem, 40%), 1fr)); }
+.answers > .field, .answers > .wide, .answers > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+
+/* A phone, or a narrow window: what the owner has to decide is on the first screen. */
+@media (max-width: 40em) {
+  body { padding: 0.75rem 1rem; }
+  .page, main, .stack { gap: 0.75rem; }
+  h1 { font-size: 1.375rem; }
+  h2 { font-size: 1.25rem; }
+  nav { gap: 0.25rem; }
+  nav a, nav .more { flex: 1 0 auto; padding: 0 0.3125rem; font-size: 0.875rem; }
+  /* The number sits on the corner, so five buttons fit in one row in both languages. */
+  nav .count { position: absolute; top: -0.375rem; right: -0.125rem; min-width: 1.25rem; font-size: 0.75rem; }
+  nav .more { display: flex; }
+  nav .extra { display: none; }
+  nav.open .extra { display: flex; }
+  .decision { gap: 0.625rem; padding: 1rem; }
+  .decision .bubble { padding: 0.5rem 0.75rem; font-size: 1rem; line-height: 1.4; }
+  .decision .tick { min-height: 44px; }
+}

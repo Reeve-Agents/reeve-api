@@ -26,6 +26,13 @@ export function decide(decision, answer, form) {
 }
 
 const facts = (rows) => h("dl", { class: "facts" }, rows.map(([label, text]) => [h("dt", {}, label), h("dd", {}, text)]));
+/** Label and text on one line where they fit: what is read before the buttons stays short. */
+const brief = (rows) => h("dl", { class: "brief" }, rows.map((f) => h("div", {}, h("dt", {}, `${f.label}:`), " ", h("dd", {}, f.text))));
+
+// Which facts of a card wait under "Explain first", by their place in the list. An approval's come
+// from version_card_of in crates/reeve-app/src/decide.rs: what it does, for whom, the text, how it
+// was checked, then what it takes the place of. More trust: what changes, what stays, taking back.
+const FOLDED = { approve_automation: (i) => i === 3, more_trust: (i) => i > 0 };
 
 function customer(c, w) {
   const line = (b) => h("li", {}, h("b", {}, b.from === "business" ? w.you : c.person.name), " ", b.text);
@@ -45,8 +52,9 @@ const compare = (d) =>
 const toPage = (m) => m.to.alias === "page";
 const toCustomer = (m) => !toPage(m) && m.to.alias !== "owner";
 
+// Many messages scroll in their own box, so the buttons under them stay close.
 const messages = (d, w) =>
-  h("ul", { class: "plain" }, d.messages.map((m) =>
+  h("ul", d.messages.length > 2 ? { class: "plain many", tabindex: "0", "aria-label": w.kind.send_messages, "data-keep": `all-${d.id}` } : { class: "plain" }, d.messages.map((m) =>
     h("li", {},
       toCustomer(m) && h("label", { class: "tick" },
         h("input", { type: "checkbox", checked: true, "data-keep": `send-${d.id}-${m.to.alias}`, "data-leave": m.to.alias }),
@@ -58,7 +66,8 @@ function answers(d, view, w, actions) {
   const button = (option, said, act = () => actions.answer(d, option.answer), earlier = false) =>
     h("button", {
       type: "button",
-      class: option.recommended ? "btn btn-main" : "btn",
+      // Short answers stand two in a row. One that shows the words it sends takes a row of its own.
+      class: `${option.recommended ? "btn btn-main" : "btn"}${said ? " wide" : ""}`,
       "data-keep": `answer-${d.id}-${option.answer}`,
       disabled: view.locked,
       onclick: act,
@@ -86,25 +95,28 @@ function card(d, view, w, actions) {
   // That everyone can read a post is said above its text.
   const post = d.messages.length > 0 && d.messages.every(toPage);
   const inSight = RISK_IN_SIGHT.includes(d.kind);
-  return h("article", { class: "card", "aria-labelledby": "question", "data-decision": d.id },
+  const folded = d.about.filter((_, i) => FOLDED[d.kind]?.(i));
+  const front = d.about.filter((f) => !folded.includes(f));
+  // Question, what and when, text and buttons together. Everything else comes after them.
+  return h("article", { class: "card decision", "aria-labelledby": "question", "data-decision": d.id },
     h("p", { class: "label" }, `${(post ? w.postKind : w.kind[d.kind]) || ""} · ${w.answerBy} ${d.deadline.text}`),
     h("h2", { id: "question", tabindex: "-1" }, d.question),
     d.customer && customer(d.customer, w),
-    d.about.length > 0 && facts(d.about.map((f) => [f.label, f.text])),
+    front.length > 0 && brief(front),
     d.messages.length > 0 && (d.kind === "look_at_answer" ? compare(d) : messages(d, w)),
-    h("p", {}, d.reason),
     d.needs_code && h("div", { class: "field" },
       h("label", { for: `code-${d.id}` }, w.code),
-      h("input", { id: `code-${d.id}`, type: "password", inputmode: "numeric", autocomplete: "off", "data-keep": `code-${d.id}`, "aria-describedby": "not-passkey" }),
-      h("p", { id: "not-passkey", class: "quiet" }, w.notPasskey),
-      d.kind === "more_trust" && h("p", { class: "quiet" }, w.codeOnlyForYes)),
+      h("input", { id: `code-${d.id}`, type: "password", inputmode: "numeric", autocomplete: "off", "data-keep": `code-${d.id}`, "aria-describedby": "not-passkey" })),
     view.problem?.id === d.id && h("p", { class: "problem", role: "alert" }, view.problem.text),
     inSight && h("p", { class: "problem" }, h("b", {}, `${w.risk}: `), d.risk),
     answers(d, view, w, actions),
+    d.needs_code && h("p", { id: "not-passkey", class: "quiet" }, w.notPasskey, d.kind === "more_trust" && ` ${w.codeOnlyForYes}`),
     d.kind === "more_trust" && h("p", {}, w.noCostsNothing),
+    h("p", {}, d.reason),
     h("p", {}, h("b", {}, `${w.silent} `), d.if_silent),
     h("details", { "data-keep": `explain-${d.id}` },
       h("summary", {}, w.explain),
+      folded.length > 0 && facts(folded.map((f) => [f.label, f.text])),
       facts([[w.happens, `${d.impact} ${d.undo}`], !inSight && [w.risk, d.risk], [w.cost, d.cost]].filter(Boolean)),
       h("p", {}, d.explain)));
 }
