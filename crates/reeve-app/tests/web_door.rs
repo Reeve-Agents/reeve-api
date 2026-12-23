@@ -213,7 +213,7 @@ fn only_the_files_of_the_screens_are_there_and_they_run_nothing_from_elsewhere()
         let (status, head, body) = h.call(&format!("GET {path}"), "", "");
         assert_eq!(status, 200, "{path}");
         assert!(head.contains(kind) && head.contains("script-src 'self'"));
-        assert!(head.contains("frame-ancestors 'none'"));
+        assert!(head.contains("frame-ancestors 'none'") && !head.contains("unsafe"));
         assert!(!body.contains(&h.key), "the key is in {path}");
     }
     for path in [
@@ -253,4 +253,12 @@ fn every_start_has_another_key() {
     let (a, b) = (Home::new(), Home::new());
     assert_eq!(a.key.len(), 64);
     assert_ne!(a.key, b.key);
+}
+
+#[test]
+fn many_calls_after_each_other_do_not_use_up_the_places() {
+    let h = Home::new();
+    for n in 0..200 {
+        assert_eq!(h.call("GET /", "", "").0, 200, "call {n}");
+    }
 }

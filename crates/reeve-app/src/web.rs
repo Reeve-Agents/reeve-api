@@ -397,3 +397,12 @@ pub fn not_here(lang: Tongue) -> Reply {
         ["Go back to your day.", "Kembali ke hari Anda."],
     )
 }
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn no_other_computer_can_reach_the_door() {
+        let door = super::Door::open(0).unwrap();
+        assert!(door.listener.local_addr().unwrap().ip().is_loopback());
+    }
+}
