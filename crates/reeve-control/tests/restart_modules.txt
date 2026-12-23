@@ -14,6 +14,7 @@ booking_change: covered booking_take.rs bookings_go_the_same_with_a_restart_at_a
 booking_reminder: covered booking_take.rs bookings_go_the_same_with_a_restart_at_any_point
 booking_take: covered booking_take.rs bookings_go_the_same_with_a_restart_at_any_point
 quote_send: covered quote_send.rs a_quote_goes_the_same_with_a_restart_at_any_point
+quote_followup: covered quote_followup.rs quote_follow_ups_go_the_same_with_a_restart_at_any_point
 approval_settlement: covered approval_audit.rs late_double_and_stale_answers_go_the_same_with_a_restart_at_any_point
 
 # Older tests, each written for one fault.

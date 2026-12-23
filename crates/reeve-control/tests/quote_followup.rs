@@ -1,12 +1,14 @@
 //! T-DP-948: quote follow-up flow, once-only batch prompt, won/lost reasons, and BR-031 dispatch.
 //! Includes Auditor checks: attempt follow-up on a won quote and an expired quote.
 
+mod common;
+use common::restart::{check_restarts, RestartWorld};
 use reeve_connectors::{
     ActionKind, ConsentAction, ConsentRequest, CredentialRef, FakePermissionStore,
 };
 use reeve_control::chat_adapter::{ChatAdapter, WHATSAPP_CHANNEL};
 use reeve_control::connector_consent::grant_consent;
-use reeve_control::dispatch::dispatch_due_in_scope;
+use reeve_control::dispatch::{dispatch_due_in_scope, MockConnector};
 use reeve_control::global_pause::PasskeyRecord;
 use reeve_control::limits::Level;
 use reeve_control::outbox::{Outbox, UNDO_WINDOW_SECS};
@@ -14,6 +16,7 @@ use reeve_control::quote_followup::{
     FollowUpExclusion, QuoteError, QuoteFollowUpBook, QuoteState, DEFAULT_NUDGE_AFTER_SECS,
 };
 use reeve_control::role::Role;
+use reeve_control::send_record::recover;
 use reeve_control::workflow_scope::{ApprovedScope, ScopeBook, ScopeLimits};
 use reeve_receipts::{verify, Ledger, MemoryStore, PiiScanner, Store};
 use reeve_verify::ledger_bridge::{append_audit, AuditResult};
@@ -151,6 +154,7 @@ fn t_dp_948_auditor_skips_won_and_expired_quotes_asks_once_and_dispatches_in_sco
         true,
         "Customer paid deposit",
         Some(NOW - 30),
+        &mut Outbox::new(),
         &mut ledger,
         &sc,
     )
@@ -281,6 +285,7 @@ fn t_dp_948_auditor_skips_won_and_expired_quotes_asks_once_and_dispatches_in_sco
         false,
         "Bought from closer shop",
         Some(NOW + 100),
+        &mut Outbox::new(),
         &mut ledger,
         &sc,
     )
@@ -313,12 +318,15 @@ fn t_dp_948_auditor_quote_won_after_asking_is_not_staged_and_staff_cannot_approv
         .unwrap();
     book.add_sent_quote(OWNER, "Q-11", "K11", 120_000, sent_at, NOW + 86_400)
         .unwrap();
+    // This one ends while its message would still wait out the undo time.
+    book.add_sent_quote(OWNER, "Q-12", "K12", 130_000, sent_at, NOW + 500)
+        .unwrap();
     let prompt = book
         .plan_follow_ups(OWNER, Some(NOW), &mut ledger, &sc)
         .unwrap()
         .prompt
         .unwrap();
-    assert_eq!(prompt.quote_ids.len(), 2);
+    assert_eq!(prompt.quote_ids.len(), 3);
 
     // Q-10 is won while the question waits for the owner.
     book.mark_outcome(
@@ -328,6 +336,7 @@ fn t_dp_948_auditor_quote_won_after_asking_is_not_staged_and_staff_cannot_approv
         true,
         "Paid by transfer",
         Some(NOW + 1),
+        &mut Outbox::new(),
         &mut ledger,
         &sc,
     )
@@ -385,7 +394,7 @@ fn t_dp_948_auditor_quote_won_after_asking_is_not_staged_and_staff_cannot_approv
     assert_eq!(
         staged,
         vec!["Q-11".to_string()],
-        "the won quote is never staged"
+        "the won and the ended quote are never staged"
     );
     // The question cannot be answered twice, and a closed quote cannot be closed again.
     assert!(matches!(
@@ -413,6 +422,7 @@ fn t_dp_948_auditor_quote_won_after_asking_is_not_staged_and_staff_cannot_approv
             false,
             "Changed my mind",
             Some(NOW + 5),
+            &mut Outbox::new(),
             &mut ledger,
             &sc,
         )
@@ -527,4 +537,313 @@ fn t_dp_948_skip_waits_then_asks_again_and_nudge_limit_stops_it() {
     let entries = ledger.store().entries().unwrap();
     verify(&entries).unwrap();
     assert!(sc.scan_entries(&entries).is_empty());
+}
+
+// ---- audit (Worker 7) ----
+
+const DAY: u64 = 86_400;
+
+#[derive(Debug)]
+enum Step {
+    /// Day number, then: ask about the quotes that are due.
+    Ask(u64),
+    /// The question is asked again if it was lost, and the owner says yes or no.
+    Yes(u64),
+    No(u64),
+    Sweep(u64),
+    Won(&'static str, u64),
+    Stop(&'static str, u64),
+}
+
+/// Saved: the ledger, the queued messages and the owner's own list of quotes.
+struct Quotes {
+    version: String,
+    ledger: Ledger<MemoryStore>,
+    outbox: Outbox,
+    book: QuoteFollowUpBook,
+}
+
+/// K01 has two quotes, K02 and K03 one each.
+fn four_quotes() -> QuoteFollowUpBook {
+    let mut book = QuoteFollowUpBook::new(OWNER).unwrap();
+    for (id, who) in [
+        ("Q-1", "K01"),
+        ("Q-2", "K01"),
+        ("Q-3", "K02"),
+        ("Q-4", "K03"),
+    ] {
+        book.add_sent_quote(OWNER, id, who, 250_000, NOW, NOW + 60 * DAY)
+            .unwrap();
+    }
+    book
+}
+
+impl Quotes {
+    fn ask(&mut self, day: u64) -> Vec<String> {
+        let now = Some(NOW + day * DAY);
+        let plan = self
+            .book
+            .plan_follow_ups(OWNER, now, &mut self.ledger, &scanner())
+            .unwrap();
+        plan.prompt.map_or(vec![], |p| p.quote_ids)
+    }
+
+    /// The open question about the due quotes. A question lost in a restart is asked again.
+    fn batch(&mut self, day: u64) -> Option<String> {
+        self.ask(day);
+        (1..20)
+            .map(|n| format!("fq-{n:04}"))
+            .rev()
+            .find(|id| self.is_open(id, day))
+    }
+
+    fn is_open(&mut self, id: &str, day: u64) -> bool {
+        // Staff may not answer, so this only tells an open question from a closed one.
+        let mut copy = self.book.clone();
+        let mut l = Ledger::open(MemoryStore::default()).unwrap();
+        copy.decline_batch(
+            OWNER,
+            Role::Owner,
+            id,
+            Some(NOW + day * DAY),
+            &mut l,
+            &scanner(),
+        )
+        .is_ok()
+    }
+}
+
+impl RestartWorld for Quotes {
+    type Step = Step;
+
+    fn new() -> Self {
+        let (version, ledger, _) = setup_scope_and_ledger();
+        Quotes {
+            version,
+            ledger,
+            outbox: Outbox::new(),
+            book: four_quotes(),
+        }
+    }
+
+    fn restarted(mut self) -> Self {
+        let items = self.outbox.items().to_vec();
+        let back = recover(items, &mut self.ledger, &scanner(), Some(NOW)).unwrap();
+        assert!(back.held.is_empty() && back.cards.is_empty(), "{back:?}");
+        Quotes {
+            outbox: back.outbox,
+            book: four_quotes(),
+            ..self
+        }
+    }
+
+    fn step(&mut self, step: &Step) -> Vec<String> {
+        let sc = scanner();
+        match *step {
+            Step::Ask(day) => self.ask(day),
+            Step::Yes(day) => {
+                let Some(id) = self.batch(day) else {
+                    return vec!["nothing to answer".into()];
+                };
+                let facts = gate_facts();
+                self.book
+                    .approve_and_stage(
+                        OWNER,
+                        Role::Owner,
+                        &id,
+                        "wf-quote-followup",
+                        &self.version,
+                        "2027-01",
+                        Some(NOW + day * DAY),
+                        &Gate::new(&facts),
+                        &mut self.outbox,
+                        &mut self.ledger,
+                        &sc,
+                    )
+                    .unwrap()
+            }
+            Step::No(day) => {
+                let Some(id) = self.batch(day) else {
+                    return vec!["nothing to answer".into()];
+                };
+                let now = Some(NOW + day * DAY);
+                self.book
+                    .decline_batch(OWNER, Role::Owner, &id, now, &mut self.ledger, &sc)
+                    .unwrap();
+                vec!["skipped".into()]
+            }
+            Step::Sweep(day) => {
+                let mut mock = MockConnector::new();
+                common::sweep_in_covering_scope(
+                    &mut self.outbox,
+                    &mut self.ledger,
+                    &sc,
+                    Some(NOW + day * DAY + 700),
+                    SUITE,
+                    &mut mock,
+                )
+                .unwrap();
+                mock.calls()
+                    .iter()
+                    .map(|c| format!("{} gets: {}", c.tenant_alias, c.text))
+                    .collect()
+            }
+            Step::Won(id, day) => {
+                let now = Some(NOW + day * DAY);
+                let done = self.book.mark_outcome(
+                    OWNER,
+                    Role::Owner,
+                    id,
+                    true,
+                    "paid",
+                    now,
+                    &mut self.outbox,
+                    &mut self.ledger,
+                    &sc,
+                );
+                vec![done.map_or_else(|e| e.owner_message(Lang::English), |_| "won".into())]
+            }
+            Step::Stop(id, day) => {
+                let now = Some(NOW + day * DAY);
+                self.book
+                    .set_opted_out(OWNER, id, now, &mut self.outbox, &mut self.ledger, &sc)
+                    .unwrap();
+                vec![]
+            }
+        }
+    }
+
+    fn open(&self) -> Vec<String> {
+        vec![]
+    }
+}
+
+#[test]
+fn quote_follow_ups_go_the_same_with_a_restart_at_any_point() {
+    let steps = [
+        Step::Ask(1),
+        Step::Yes(4),
+        Step::Sweep(4),
+        Step::Sweep(5),
+        Step::Ask(5),
+        Step::Won("Q-3", 6),
+        Step::Stop("Q-4", 6),
+        Step::No(9),
+        Step::Ask(10),
+        Step::Yes(14),
+        Step::Sweep(14),
+        Step::Yes(20),
+        Step::Sweep(20),
+    ];
+    check_restarts::<Quotes>(&steps, &[]);
+    let mut w = Quotes::new();
+    let seen: Vec<Vec<String>> = steps.iter().map(|s| w.step(s)).collect();
+    // Every quote that is followed up is one message, also two quotes of one customer.
+    assert_eq!(seen[1].len(), 4, "{seen:#?}");
+    assert_eq!(seen[2].len(), 4, "{seen:#?}");
+    for id in ["Q-1", "Q-2", "Q-3", "Q-4"] {
+        assert_eq!(seen[2].iter().filter(|t| t.contains(id)).count(), 1, "{id}");
+    }
+    // The won quote and the customer who stopped hear nothing more; the limit is two.
+    assert_eq!(seen[10].len(), 2, "{seen:#?}");
+    assert!(seen[3].is_empty() && seen[12].is_empty(), "{seen:#?}");
+}
+
+/// Asks about the due quotes and says yes at once. Nothing has left yet.
+fn asked_and_approved() -> Quotes {
+    let mut w = Quotes::new();
+    w.step(&Step::Ask(4));
+    assert_eq!(w.step(&Step::Yes(4)).len(), 4);
+    w
+}
+
+#[test]
+fn a_quote_that_closes_before_the_follow_up_leaves_takes_it_back() {
+    let mut w = asked_and_approved();
+    w.step(&Step::Won("Q-3", 4));
+    let sent = w.step(&Step::Sweep(4));
+    assert_eq!(sent.len(), 3, "{sent:#?}");
+    assert!(!sent.iter().any(|t| t.starts_with("K02")), "{sent:#?}");
+}
+
+#[test]
+fn an_opt_out_holds_for_every_quote_of_that_customer() {
+    let mut w = asked_and_approved();
+    // K01 has two quotes and answers on one of them.
+    w.step(&Step::Stop("Q-1", 4));
+    let sent = w.step(&Step::Sweep(4));
+    assert!(!sent.iter().any(|t| t.starts_with("K01")), "{sent:#?}");
+    assert_eq!(sent.len(), 2);
+    // A quote made later is theirs too, also after a restart.
+    let mut w = w.restarted();
+    w.book
+        .add_sent_quote(OWNER, "Q-9", "K01", 90_000, NOW, NOW + 60 * DAY)
+        .unwrap();
+    assert!(!w.ask(20).contains(&"Q-9".to_string()));
+}
+
+/// Refuses one write: the one after `fail_after` more have been stored.
+#[derive(Debug, Default)]
+struct OneBadWrite {
+    inner: MemoryStore,
+    fail_after: Option<u32>,
+}
+
+impl Store for OneBadWrite {
+    fn entries(&self) -> Result<Vec<reeve_receipts::Entry>, reeve_receipts::StoreError> {
+        self.inner.entries()
+    }
+    fn write(&mut self, e: &reeve_receipts::Entry) -> Result<(), reeve_receipts::StoreError> {
+        if self.fail_after == Some(0) {
+            self.fail_after = None;
+            return Err(reeve_receipts::StoreError::Io("refused (test)".into()));
+        }
+        self.fail_after = self.fail_after.map(|left| left - 1);
+        self.inner.write(e)
+    }
+}
+
+#[test]
+fn a_yes_that_was_cut_off_is_finished_by_saying_it_again_and_nobody_is_nudged_twice() {
+    let (sc, facts) = (scanner(), gate_facts());
+    let mut failures = 0;
+    for write in 0..14 {
+        let mut l = Ledger::open(OneBadWrite::default()).unwrap();
+        let mut o = Outbox::new();
+        let mut book = four_quotes();
+        let now = NOW + 4 * DAY;
+        let plan = book.plan_follow_ups(OWNER, Some(now), &mut l, &sc).unwrap();
+        let id = plan.prompt.unwrap().batch_id;
+        let mut yes = |l: &mut Ledger<OneBadWrite>, at: u64| {
+            book.approve_and_stage(
+                OWNER,
+                Role::Owner,
+                &id,
+                "wf-quote-followup",
+                &"1".repeat(64),
+                "2027-01",
+                Some(at),
+                &Gate::new(&facts),
+                &mut o,
+                l,
+                &sc,
+            )
+        };
+        l.store_mut().fail_after = Some(write);
+        if yes(&mut l, now + 1).is_err() {
+            failures += 1;
+            l.store_mut().fail_after = None;
+            l.resume().unwrap();
+            assert_eq!(yes(&mut l, now + 2).unwrap().len(), 4, "write {write}");
+        }
+        assert_eq!(o.items().len(), 4, "write {write}");
+        for q in ["Q-1", "Q-2", "Q-3", "Q-4"] {
+            assert_eq!(
+                book.get(OWNER, q).unwrap().nudges_sent,
+                1,
+                "{q}, write {write}"
+            );
+        }
+    }
+    assert!(failures >= 12, "{failures}");
 }
