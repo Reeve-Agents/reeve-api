@@ -108,7 +108,7 @@ impl RestartWorld for Desk {
         let saved = self.saved();
         // Later than every step so far does not matter: only a cut off send would use it.
         let back = self.back(saved, NOW);
-        assert_eq!(back.left_out, []);
+        assert!(back.left_out.is_empty(), "{:?}", back.left_out);
         self.unsure = back.unsure.len();
         self.day = back.day;
         self
@@ -296,7 +296,11 @@ fn a_step_that_was_not_saved_is_neither_lost_nor_done_twice() {
         let before = d.saved();
         d.step(&turns[cut]);
         let back = d.back(before, NOW + 800);
-        assert_eq!(back.left_out, [], "cut at {cut}");
+        assert!(
+            back.left_out.is_empty(),
+            "cut at {cut}: {:?}",
+            back.left_out
+        );
         d.day = back.day;
         d.step(&Yes(900));
         d.step(&Sweep(20_000));
