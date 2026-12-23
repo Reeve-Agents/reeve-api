@@ -318,12 +318,15 @@ fn t_dp_948_auditor_quote_won_after_asking_is_not_staged_and_staff_cannot_approv
         .unwrap();
     book.add_sent_quote(OWNER, "Q-11", "K11", 120_000, sent_at, NOW + 86_400)
         .unwrap();
+    // This one ends while its message would still wait out the undo time.
+    book.add_sent_quote(OWNER, "Q-12", "K12", 130_000, sent_at, NOW + 500)
+        .unwrap();
     let prompt = book
         .plan_follow_ups(OWNER, Some(NOW), &mut ledger, &sc)
         .unwrap()
         .prompt
         .unwrap();
-    assert_eq!(prompt.quote_ids.len(), 2);
+    assert_eq!(prompt.quote_ids.len(), 3);
 
     // Q-10 is won while the question waits for the owner.
     book.mark_outcome(
@@ -391,7 +394,7 @@ fn t_dp_948_auditor_quote_won_after_asking_is_not_staged_and_staff_cannot_approv
     assert_eq!(
         staged,
         vec!["Q-11".to_string()],
-        "the won quote is never staged"
+        "the won and the ended quote are never staged"
     );
     // The question cannot be answered twice, and a closed quote cannot be closed again.
     assert!(matches!(

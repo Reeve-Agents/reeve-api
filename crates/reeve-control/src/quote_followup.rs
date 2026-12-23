@@ -26,6 +26,7 @@ use crate::order_confirm::MessageFate;
 use crate::outbox::{
     declined_keys, marked_keys, record_asked, record_decline, record_other_mark, Approval,
     IdempotencyKey, ItemStatus, KeyParts, Origin, Outbox, OutboxError, StageRequest,
+    UNDO_WINDOW_SECS,
 };
 use crate::p2_defs::Choice;
 use crate::role::Role;
@@ -770,8 +771,9 @@ impl QuoteFollowUpBook {
                 continue;
             };
             // Re-check right before staging so a quote won or expired after planning never stages.
+            // The message waits out the undo window first, so the quote must outlast that too.
             if !matches!(q.state, QuoteState::Waiting)
-                || now >= q.valid_until
+                || now.saturating_add(UNDO_WINDOW_SECS) >= q.valid_until
                 || q.opted_out
                 || q.nudges_sent >= self.max_nudges
             {
