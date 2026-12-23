@@ -176,6 +176,7 @@ fn every_outcome_is_plain_words_in_both_languages() {
                         texts.extend(p.does_alone.into_iter().map(|n| (t, n)));
                     }
                 }
+                Reading::Parts { .. } => panic!("the rules make drafts only"),
                 Reading::Cannot(why) => texts.push((t, why.message(t))),
             }
         }

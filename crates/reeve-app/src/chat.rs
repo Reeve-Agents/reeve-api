@@ -1,11 +1,14 @@
 //! The mock chat (T-CN-951): what the business and its customers wrote to each other, in a file
-//! the app shows. Nothing here reaches a real phone.
+//! the app shows. The practice page (T-CN-953) is the same with one reader and a file of its own.
+//! Nothing here reaches a real phone or a real website.
 //!
 //! It stands for the outside world, so it has a file of its own (`mock-chat.jsonl`) that is
 //! written at the moment of sending, before the receipt that says "sent". A program that ends
 //! between the two finds the message here and its own receipt open, as it would with a real chat.
 
 use crate::api::From;
+use crate::parts::{OWNER, PAGE};
+use crate::plan::PAGE_CHANNEL;
 use reeve_control::dispatch::{Connector, Outgoing, SendFailure, MOCK_CHANNEL};
 use serde::{Deserialize, Serialize};
 use std::fs::{self, OpenOptions};
@@ -13,6 +16,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 pub const FILE: &str = "mock-chat.jsonl";
+pub const PAGE_FILE: &str = "mock-page.jsonl";
 
 /// One message, by one side.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -30,6 +34,7 @@ pub struct Said {
 #[derive(Debug)]
 pub struct MockChat {
     path: PathBuf,
+    channel: &'static str,
     said: Vec<Said>,
     /// The length of the file when it holds exactly `said`.
     length: u64,
@@ -41,7 +46,15 @@ impl MockChat {
     /// Reads the chat back. A line that was cut off was never confirmed to anyone and is dropped.
     /// A line in the middle that cannot be read is an error: something changed the file.
     pub fn open(folder: &Path) -> io::Result<MockChat> {
-        let path = folder.join(FILE);
+        MockChat::read(folder.join(FILE), MOCK_CHANNEL)
+    }
+
+    /// The practice page.
+    pub fn open_page(folder: &Path) -> io::Result<MockChat> {
+        MockChat::read(folder.join(PAGE_FILE), PAGE_CHANNEL)
+    }
+
+    fn read(path: PathBuf, channel: &'static str) -> io::Result<MockChat> {
         let bytes = match fs::read(&path) {
             Ok(bytes) => bytes,
             Err(e) if e.kind() == io::ErrorKind::NotFound => Vec::new(),
@@ -55,6 +68,7 @@ impl MockChat {
             .collect::<Result<_, _>>()?;
         Ok(MockChat {
             path,
+            channel,
             said,
             length: whole as u64,
             now: 0,
@@ -91,10 +105,23 @@ impl MockChat {
 
 impl Connector for MockChat {
     fn channel(&self) -> &str {
-        MOCK_CHANNEL
+        self.channel
+    }
+
+    /// A post goes to the page only, everything else to the chat only. What is for the owner goes
+    /// nowhere.
+    fn takes(&self, alias: &str) -> bool {
+        match alias {
+            OWNER => false,
+            PAGE => self.channel == PAGE_CHANNEL,
+            _ => self.channel == MOCK_CHANNEL,
+        }
     }
 
     fn send(&mut self, msg: &Outgoing<'_>) -> Result<(), SendFailure> {
+        if !self.takes(msg.tenant_alias) {
+            return Err(SendFailure::NotDelivered("another_connector".into()));
+        }
         // The same key is the same message, as at a real provider: it is shown once.
         if self.has(From::Business, msg.idempotency_key) {
             return Ok(());

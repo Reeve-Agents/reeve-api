@@ -1,0 +1,732 @@
+//! T-PL-958 to T-PL-960, T-CN-953: a post each Monday, a pay draft, a stock notice and reminders
+//! after the due day, on the running program. The words are read by a stand-in, so this tests what
+//! happens once the parts are known.
+
+mod common;
+
+use common::{Program, CODE, MONDAY};
+use reeve_app::parts::{ListId, Parts, Rows, Side, Weekday, What, When, Whom};
+use reeve_app::plan::Both;
+use reeve_app::tell::{Note, Reading};
+use serde_json::{json, Value};
+
+const DAY: u64 = 86_400;
+
+fn reads(words: &str) -> Reading {
+    let label = "(Made with AI assistance)";
+    let text = |message: &str| What::Text {
+        message: format!("{message} {label}"),
+    };
+    let rows = |list, only: &[&str]| Rows {
+        list,
+        only: only.iter().map(|s| s.to_string()).collect(),
+    };
+    let due = |days, side| When::Due {
+        thing: Both::new("the rent", "sewa"),
+        days,
+        side,
+    };
+    let people = || Whom::People { people: [].into() };
+    let (when, whom, what) = match words {
+        "post" => (
+            When::Weekly {
+                on: [Weekday::Mon].into(),
+            },
+            Whom::Page,
+            text("Cake promo, {date}."),
+        ),
+        "books" => (
+            When::Weekly {
+                on: [Weekday::Mon].into(),
+            },
+            Whom::Owner,
+            text("Close the books, {date}."),
+        ),
+        "pay" => (
+            When::Monthly { on: 25 },
+            Whom::Owner,
+            What::Draft {
+                message: format!("Pay draft {{date}}\n{{rows}}\nTotal: {{total}}\n{label}"),
+                rows: rows(ListId::Pay, &[]),
+            },
+        ),
+        "stock" => (
+            When::Low {
+                rows: rows(ListId::Stock, &[]),
+            },
+            Whom::Owner,
+            text("Running out:\n{rows}\n"),
+        ),
+        "flour" => (
+            When::Low {
+                rows: rows(ListId::Stock, &["stock-1"]),
+            },
+            Whom::Owner,
+            text("Running out:\n{rows}\n"),
+        ),
+        "late" => (
+            due(3, Side::After),
+            people(),
+            text("Hello {name}, {amount} was due on {due_date}."),
+        ),
+        "before" => (
+            due(3, Side::Before),
+            people(),
+            text("Hello {name}, {amount} is due on {due_date}."),
+        ),
+        "who" => (
+            due(3, Side::After),
+            Whom::Owner,
+            text("Not paid since {due_date}:\n{rows}\nTotal {total}."),
+        ),
+        // Parts that do not belong together.
+        "debts on the page" => (
+            due(3, Side::After),
+            Whom::Page,
+            text("{name} owes {amount}."),
+        ),
+        other => panic!("{other}"),
+    };
+    Reading::Parts {
+        parts: Parts {
+            name: Both::new("My wish", "Permintaan saya"),
+            when,
+            minute: 8 * 60,
+            place: whom.place(),
+            whom,
+            what,
+        },
+        notes: vec![Note::WishNotGranted],
+    }
+}
+
+fn program() -> Program {
+    let p = Program::with(false, Some(reads));
+    p.set_up();
+    p
+}
+
+fn tell(p: &Program, words: &str) -> Value {
+    p.post("/tell", json!({"words": words, "pasted": null}))
+}
+
+/// Says yes to what was just told.
+fn approve(p: &Program, told: &Value) -> Value {
+    assert_eq!(told["step"], "proposal", "{told:#}");
+    let path = format!("/tell/{}", told["id"].as_str().unwrap());
+    let told = p.post(&path, json!({"this_is_it": true}));
+    let open = p.open();
+    let card = open.iter().find(|c| c["id"] == told["decision"]).unwrap();
+    p.decide(card, json!({"answer": "approve", "owner_code": CODE}));
+    card.clone()
+}
+
+/// Waits until 08:00 on the day that is this many days after Monday 25 January.
+fn until(p: &Program, days: u64) {
+    p.wait(MONDAY + days * DAY - 3_600 - p.now());
+}
+
+fn text_of(card: &Value) -> &str {
+    card["messages"][0]["text"].as_str().unwrap()
+}
+
+fn page(p: &Program) -> Vec<Value> {
+    p.get("/page")["posts"].as_array().unwrap().clone()
+}
+
+fn attention(p: &Program) -> Vec<String> {
+    let home = p.get("/home");
+    let lines = home["attention"].as_array().unwrap().iter();
+    lines
+        .map(|l| l["text"].as_str().unwrap().to_string())
+        .collect()
+}
+
+#[test]
+fn a_post_goes_on_the_page_once_after_a_yes_and_ten_minutes() {
+    let mut p = program();
+    let told = tell(&p, "post");
+    let proposal = &told["proposal"];
+    assert_eq!(proposal["place"], "page");
+    assert_eq!(proposal["schedule"]["text"], "Every Monday at 08:00");
+    assert_eq!(proposal["schedule"]["weekdays"], json!(["mon"]));
+    assert_eq!(proposal["first_run"]["text"], "Monday 1 February, 08:00");
+    assert_eq!(
+        proposal["message_example"],
+        "Cake promo, 1 February 2027. (Made with AI assistance)"
+    );
+    let card = approve(&p, &told);
+    assert_eq!(card["about"][1]["text"], "Everyone who opens your page");
+    until(&p, 7);
+    let card = p.only("send_messages");
+    assert_eq!(card["question"], "Put this post on your page?");
+    assert_eq!(card["messages"][0]["to"]["alias"], "page");
+    let said = p.decide(&card, json!({"answer": "send"}));
+    assert!(said["message"].as_str().unwrap().contains("08:10"));
+    assert_eq!(page(&p), [Value::Null; 0]);
+    p.wait(300);
+    p.restart();
+    p.wait(301);
+    let posts = page(&p);
+    assert_eq!(posts.len(), 1);
+    assert_eq!(
+        posts[0]["text"],
+        "Cake promo, 1 February 2027. (Made with AI assistance)"
+    );
+    p.restart();
+    p.wait(DAY);
+    assert_eq!(page(&p).len(), 1);
+    // The chat has nothing of it, and the next week asks again.
+    assert_eq!(p.get("/chat")["threads"], json!([]));
+    until(&p, 14);
+    let card = p.only("send_messages");
+    p.decide(&card, json!({"answer": "dont_send"}));
+    p.wait(DAY);
+    assert_eq!(page(&p).len(), 1);
+}
+
+#[test]
+fn a_post_can_be_taken_back_and_no_answer_posts_nothing() {
+    let p = program();
+    approve(&p, &tell(&p, "post"));
+    until(&p, 7);
+    p.decide(&p.only("send_messages"), json!({"answer": "send"}));
+    let leaving = p.get("/home")["leaving_soon"][0].clone();
+    assert_eq!(leaving["to"]["name"], "Your page");
+    let undone = p.post(
+        &format!("/undo/{}", leaving["id"].as_str().unwrap()),
+        json!({}),
+    );
+    assert_eq!(undone["message"], "Taken back. Nothing is posted.");
+    until(&p, 14);
+    p.only("send_messages");
+    p.wait(DAY + 60);
+    assert!(p.open().is_empty());
+    assert_eq!(page(&p), [Value::Null; 0]);
+    let closed = p.get("/decisions")["closed"][0].clone();
+    assert_eq!(closed["question"], "Put this post on your page?");
+}
+
+#[test]
+fn a_pay_draft_needs_a_list_adds_it_up_and_stays_with_the_owner() {
+    let mut p = program();
+    let told = tell(&p, "pay");
+    assert_eq!(
+        (&told["step"], &told["list"]),
+        (&json!("needs_list"), &json!("pay"))
+    );
+    let path = format!("/tell/{}", told["id"].as_str().unwrap());
+    assert_eq!(p.refused(&path, json!({"go_on": true})).0, 422);
+    for (name, number) in [("Rina Umpama", 2_500_000), ("Doni Umpama", 2_200_000)] {
+        p.post("/lists/pay", json!({"name": name, "number": number}));
+    }
+    let list = p.get("/lists")["lists"][1].clone();
+    assert_eq!(list["total_text"], "Rp4,700,000");
+    let told = p.post(&path, json!({"go_on": true}));
+    assert_eq!(told["proposal"]["draft"], true);
+    assert_eq!(told["proposal"]["asks_first"], json!([]));
+    approve(&p, &told);
+    until(&p, 31);
+    let card = p.only("for_you");
+    assert_eq!(
+        text_of(&card),
+        "Pay draft 25 February 2027\nRina Umpama: Rp2,500,000\nDoni Umpama: Rp2,200,000\nTotal: Rp4,700,000\n(Made with AI assistance)"
+    );
+    assert_eq!(card["messages"][0]["to"]["alias"], "owner");
+    p.restart();
+    assert_eq!(p.only("for_you"), card);
+    // Nothing of it can be sent: that is not one of the answers.
+    let id = format!("/decisions/{}", card["id"].as_str().unwrap());
+    assert_eq!(p.refused(&id, json!({"answer": "send"})).0, 422);
+    p.decide(&card, json!({"answer": "done"}));
+    assert_eq!(p.refused(&id, json!({"answer": "done"})).0, 409);
+    assert!(p.open().is_empty());
+    p.wait(3 * DAY);
+    assert!(p.open().is_empty());
+    assert_eq!(page(&p), [Value::Null; 0]);
+    assert!(p.get("/home")["leaving_soon"]
+        .as_array()
+        .unwrap()
+        .is_empty());
+    // No name and no amount is in a receipt.
+    let receipts = std::fs::read_to_string(p.folder.join("receipts.jsonl")).unwrap();
+    for word in ["Rina", "Umpama", "2500000", "2.500.000", "2,500,000"] {
+        assert!(!receipts.contains(word), "{word}");
+    }
+}
+
+#[test]
+fn a_shortage_is_told_once_until_there_was_enough() {
+    let p = program();
+    let told = tell(&p, "flour");
+    assert_eq!(told["list"], "stock");
+    let path = format!("/tell/{}", told["id"].as_str().unwrap());
+    // Without a limit it can never be too little.
+    let flour = json!({"name": "Flour", "number": 40, "unit": "kg"});
+    let row = p.post("/lists/stock", flour)["row"].clone();
+    assert_eq!(row, "stock-1");
+    assert_eq!(p.refused(&path, json!({"go_on": true})).0, 422);
+    let set = |number: u64| {
+        p.post(
+            "/lists/stock/stock-1",
+            json!({"number": number, "limit": 10}),
+        )
+    };
+    set(40);
+    let sugar = json!({"name": "Sugar", "number": 1, "unit": "kg", "limit": 5});
+    p.post("/lists/stock", sugar);
+    let told = p.post(&path, json!({"go_on": true}));
+    assert_eq!(
+        told["proposal"]["first_run"]["text"],
+        "Tuesday 26 January, 08:00"
+    );
+    approve(&p, &told);
+    until(&p, 2);
+    // Sugar is low, and nobody asked about it.
+    assert!(p.open().is_empty());
+    let said = set(8);
+    assert_eq!(said["message"], "Changed. It is at its limit.");
+    assert!(p.open().is_empty(), "looked at once a day");
+    until(&p, 3);
+    let card = p.only("for_you");
+    assert_eq!(
+        text_of(&card),
+        "Running out:\nFlour: 8 kg (limit 10 kg)\n (Made with AI assistance)"
+    );
+    p.decide(&card, json!({"answer": "done"}));
+    set(6);
+    until(&p, 6);
+    assert!(p.open().is_empty(), "the same shortage");
+    set(30);
+    set(9);
+    until(&p, 7);
+    let card = p.only("for_you");
+    assert!(text_of(&card).contains("Flour: 9 kg"));
+    // Bought: the card is not true any more and goes by itself.
+    set(30);
+    assert!(p.open().is_empty());
+    let closed = p.get("/decisions")["closed"][0].clone();
+    assert_eq!(closed["answer"], "There is enough again");
+    p.wait(3 * DAY);
+    assert!(p.open().is_empty());
+}
+
+#[test]
+fn tomorrow_means_tomorrow_and_nobody_is_asked_forever() {
+    let mut p = program();
+    let low = json!({"name": "Flour", "number": 8, "unit": "kg", "limit": 10});
+    p.post("/lists/stock", low);
+    approve(&p, &tell(&p, "stock"));
+    until(&p, 1);
+    let card = p.only("for_you");
+    p.wait(3_600);
+    let said = p.decide(&card, json!({"answer": "tomorrow"}));
+    assert_eq!(
+        said["message"],
+        "You see this again on Wednesday 27 January, 09:00."
+    );
+    assert!(p.open().is_empty());
+    p.restart();
+    p.wait(DAY - 60);
+    assert!(p.open().is_empty());
+    p.wait(60);
+    // Now nobody answers: it is there for three days, and then it is over and said once.
+    for day in 0..3 {
+        assert_eq!(p.open().len(), 1, "day {day}");
+        p.wait(DAY);
+    }
+    assert!(p.open().is_empty());
+    let told = attention(&p);
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(told[0].contains("no answer for three days"));
+    p.wait(4 * DAY);
+    assert!(p.open().is_empty());
+}
+
+#[test]
+fn a_day_without_reeve_is_told_for_the_page_and_made_up_for_the_owner() {
+    let mut p = program();
+    p.post("/lists/pay", json!({"name": "Rina Umpama", "number": 5}));
+    approve(&p, &tell(&p, "post"));
+    approve(&p, &tell(&p, "pay"));
+    until(&p, 6);
+    p.off();
+    // Three Mondays and the 25th pass; it is Friday 26 February now.
+    p.clock
+        .store(MONDAY + 32 * DAY, std::sync::atomic::Ordering::SeqCst);
+    p.restart();
+    p.tick();
+    let card = p.only("for_you");
+    assert!(text_of(&card).starts_with("Pay draft 25 February 2027"));
+    assert_eq!(attention(&p).len(), 4, "{:?}", attention(&p));
+    p.wait(DAY);
+    assert_eq!(p.open().len(), 1);
+}
+
+#[test]
+fn only_the_last_missed_text_for_the_owner_still_comes() {
+    let mut p = program();
+    let flour = json!({"name": "Flour", "number": 40, "unit": "kg", "limit": 10});
+    p.post("/lists/stock", flour);
+    approve(&p, &tell(&p, "books"));
+    approve(&p, &tell(&p, "stock"));
+    p.wait(DAY);
+    p.post("/lists/stock/stock-1", json!({"number": 8}));
+    p.off();
+    // Friday 19 February: the 1st, 8th and 15th have passed.
+    p.clock
+        .store(MONDAY + 25 * DAY, std::sync::atomic::Ordering::SeqCst);
+    p.restart();
+    p.tick();
+    let open = p.open();
+    assert_eq!(open.len(), 2, "{open:#?}");
+    assert!(open.iter().any(|c| text_of(c).contains("15 February 2027")));
+    assert!(open.iter().any(|c| text_of(c).contains("Flour: 8 kg")));
+    // What is low was looked at today, so nothing of it was missed.
+    let told = attention(&p);
+    assert_eq!(told.len(), 2, "{told:?}");
+}
+
+#[test]
+fn the_practice_clock_stops_where_a_note_comes_back() {
+    let p = Program::with(true, Some(reads));
+    p.set_up();
+    let low = json!({"name": "Flour", "number": 8, "unit": "kg", "limit": 10});
+    p.post("/lists/stock", low);
+    approve(&p, &tell(&p, "stock"));
+    let skip = || p.post("/practice/skip", json!({"to": "next_event"}));
+    skip();
+    p.decide(&p.only("for_you"), json!({"answer": "tomorrow"}));
+    let said = skip();
+    assert_eq!(said["message"], "It is now Wednesday 27 January, 08:00.");
+    p.only("for_you");
+}
+
+#[test]
+fn after_the_due_day_a_late_payer_is_reminded_and_who_paid_is_not() {
+    let p = program();
+    // The rent is due on the 28th, a Thursday.
+    for (name, amount) in [("Sari Contoh", 1_500_000), ("Budi Contoh", 900_000)] {
+        p.add(name, 28, amount);
+    }
+    let told = tell(&p, "late");
+    assert_eq!(told["proposal"]["schedule"]["kind"], "after_due");
+    assert_eq!(told["proposal"]["days_before"], 0);
+    approve(&p, &told);
+    approve(&p, &tell(&p, "who"));
+    assert_eq!(p.get("/people")["people"][0]["last_due"], Value::Null);
+    until(&p, 5);
+    let rows = p.get("/people")["people"].clone();
+    assert_eq!(rows[0]["last_due"]["text"], "Thursday 28 January");
+    assert_eq!(rows[0]["last_paid"], false);
+    p.post("/people/K02", json!({"last_paid": true}));
+    assert_eq!(p.get("/people")["people"][1]["last_paid"], true);
+    // The date ahead is still to be paid.
+    assert_eq!(p.get("/people")["people"][1]["paid"], false);
+    until(&p, 6);
+    let open = p.open();
+    assert_eq!(open.len(), 2, "{open:#?}");
+    let of = |kind: &str| open.iter().find(|c| c["kind"] == kind).unwrap();
+    let card = of("send_messages");
+    assert_eq!(card["messages"].as_array().unwrap().len(), 1);
+    assert!(text_of(card).starts_with("Hello Sari Contoh, Rp1,500,000 was due on 28 January 2027."));
+    assert!(text_of(of("for_you")).contains("Sari Contoh: Rp1,500,000\nTotal Rp1,500,000."));
+    // They pay now: the reminder is taken back.
+    p.post("/people/K01", json!({"last_paid": true}));
+    assert!(p.open().iter().all(|c| c["kind"] == "for_you"));
+    // For 28 days, and then it is not asked about any more.
+    until(&p, 31);
+    assert_eq!(p.get("/people")["people"][0]["last_paid"], true);
+    until(&p, 32);
+    assert_eq!(p.get("/people")["people"][0]["last_due"], Value::Null);
+    assert_eq!(p.refused("/people/K01", json!({"last_paid": false})).0, 409);
+}
+
+#[test]
+fn marking_one_date_paid_leaves_other_messages_alone() {
+    let mut p = program();
+    // Due on the 29th: three days before is Tuesday, and the answer is on its way.
+    p.add("Sari Contoh", 29, 1_500_000);
+    approve(&p, &tell(&p, "before"));
+    until(&p, 1);
+    p.decide(&p.only("send_messages"), json!({"answer": "send"}));
+    p.wait(601);
+    p.says("K01", "I just paid, please check");
+    let card = p.only("customer_asks");
+    p.decide(&card, json!({"answer": "first"}));
+    p.post("/people/K01", json!({"paid": true}));
+    p.wait(601);
+    let thread = p.thread("K01");
+    assert_eq!(thread.len(), 3, "the answer still goes: {thread:#?}");
+}
+
+#[test]
+fn a_change_fits_the_kind_and_gives_another_version() {
+    let p = program();
+    let told = tell(&p, "post");
+    let path = format!("/tell/{}", told["id"].as_str().unwrap());
+    for wrong in [
+        json!({"days_before": 2}),
+        json!({"days_after": 2}),
+        json!({"month_day": 3}),
+        json!({"people": []}),
+        json!({"weekdays": []}),
+        json!({"message": "Cake for Rp25.000. (Made with AI assistance)"}),
+        json!({"message": "{name} owes us. (Made with AI assistance)"}),
+    ] {
+        let (status, why) = p.refused(&path, json!({"change": wrong}));
+        assert_eq!(status, 422, "{why}");
+    }
+    let told = p.post(
+        &path,
+        json!({"change": {"weekdays": ["wed", "fri"], "time": "10:30"}}),
+    );
+    assert_eq!(
+        told["proposal"]["schedule"]["text"],
+        "Every Wednesday and Friday at 10:30"
+    );
+    assert_eq!(
+        told["proposal"]["first_run"]["text"],
+        "Wednesday 27 January, 10:30"
+    );
+}
+
+#[test]
+fn parts_that_do_not_fit_never_become_a_proposal() {
+    let p = program();
+    p.add("Sari Contoh", 1, 5);
+    let told = tell(&p, "debts on the page");
+    assert_eq!(told["proposal"], Value::Null, "{told:#}");
+    let path = format!("/tell/{}", told["id"].as_str().unwrap());
+    assert_eq!(p.refused(&path, json!({"this_is_it": true})).0, 422);
+    assert!(p.open().is_empty());
+}
+
+#[test]
+fn rows_are_checked_and_an_id_is_never_given_twice() {
+    let p = program();
+    let add = |list: &str, row: Value| p.call_post(&format!("/lists/{list}"), row);
+    for (list, row) in [
+        ("stock", json!({"name": " ", "number": 1})),
+        (
+            "stock",
+            json!({"name": "Flour", "number": 1, "unit": "a very long unit"}),
+        ),
+        // "8 juta" is an amount of money.
+        (
+            "stock",
+            json!({"name": "Flour", "number": 8, "unit": "juta", "limit": 9}),
+        ),
+        ("stock", json!({"name": "Flour Rp5000", "number": 8})),
+        (
+            "stock",
+            json!({"name": "Flour", "number": 100_000_000_001u64}),
+        ),
+        ("pay", json!({"name": "Rina Umpama", "number": 0})),
+        (
+            "pay",
+            json!({"name": "Rina Umpama", "number": 5, "limit": 3}),
+        ),
+        // A word of Reeve's own receipts.
+        ("pay", json!({"name": "owner", "number": 5})),
+    ] {
+        assert_eq!(add(list, row.clone()).0, 422, "{row}");
+    }
+    assert_eq!(add("debts", json!({"name": "x", "number": 1})).0, 404);
+    assert_eq!(add("stock", json!({"name": "x", "number": "8"})).0, 400);
+    // The same name twice is two rows.
+    for id in ["stock-1", "stock-2"] {
+        let row = json!({"name": "Flour", "number": 8, "limit": 0});
+        assert_eq!(add("stock", row).1["row"], id);
+    }
+    p.post("/lists/stock/stock-2", json!({"remove": true}));
+    let row = json!({"name": "Flour", "number": 8});
+    assert_eq!(add("stock", row).1["row"], "stock-3");
+    assert_eq!(
+        p.call_post("/lists/stock/stock-2", json!({"number": 1})).0,
+        404
+    );
+}
+
+#[test]
+fn stopping_an_automation_takes_its_card_away() {
+    let p = program();
+    let low = json!({"name": "Flour", "number": 8, "unit": "kg", "limit": 10});
+    p.post("/lists/stock", low);
+    approve(&p, &tell(&p, "stock"));
+    until(&p, 1);
+    p.only("for_you");
+    let id = p.get("/home")["automations"][0]["id"].clone();
+    let path = format!("/automations/{}", id.as_str().unwrap());
+    // It has no list of people to include anyone in.
+    assert_eq!(
+        p.refused(&path, json!({"action": "include_everyone"})).0,
+        409
+    );
+    p.post(&path, json!({"action": "stop"}));
+    assert!(p.open().is_empty());
+    p.wait(3 * DAY);
+    assert!(p.open().is_empty());
+}
+
+#[test]
+fn taking_away_the_last_row_says_what_goes_blind() {
+    let p = program();
+    let low = json!({"name": "Flour", "number": 8, "unit": "kg", "limit": 10});
+    p.post("/lists/stock", low);
+    approve(&p, &tell(&p, "flour"));
+    until(&p, 1);
+    p.only("for_you");
+    let said = p.post("/lists/stock/stock-1", json!({"remove": true}));
+    assert_eq!(
+        said["message"],
+        "Flour is off the list. My wish has nothing left to look at."
+    );
+    assert!(p.open().is_empty(), "the notice goes with the row");
+}
+
+#[test]
+fn a_post_never_names_somebody_on_a_list() {
+    let p = program();
+    p.add("Sari Contoh", 1, 5);
+    let told = tell(&p, "post");
+    let path = format!("/tell/{}", told["id"].as_str().unwrap());
+    let label = "(Made with AI assistance)";
+    let named = json!({"change": {"message": format!("Sari Contoh still owes us. {label}")}});
+    assert_eq!(p.refused(&path, named).0, 422);
+    let unknown = json!({"change": {"message": format!("Rina Umpama bakes today. {label}")}});
+    let told = p.post(&path, unknown);
+    approve(&p, &told);
+    // The name comes on a list only after the approval.
+    p.post("/lists/pay", json!({"name": "Rina Umpama", "number": 5}));
+    until(&p, 7);
+    assert!(p.open().is_empty());
+    assert!(attention(&p)[0].contains("did not pass the check"));
+}
+
+const FILES: [&str; 3] = ["state.json", "receipts.jsonl", "mock-page.jsonl"];
+
+fn files(p: &Program) -> [Vec<u8>; 3] {
+    FILES.map(|f| std::fs::read(p.folder.join(f)).unwrap_or_default())
+}
+
+/// The program, started on these files at this time.
+fn put(mut p: Program, state: &[u8], receipts: &[u8], posts: &[u8], now: u64) -> Program {
+    p.off();
+    let _ = std::fs::remove_file(p.folder.join("state.previous.json"));
+    for (name, bytes) in FILES.iter().zip([state, receipts, posts]) {
+        std::fs::write(p.folder.join(name), bytes).unwrap();
+    }
+    p.clock.store(now, std::sync::atomic::Ordering::SeqCst);
+    p.restart();
+    p
+}
+
+/// What an owner does who wants the post and has seen the notice. False when nothing is left.
+fn go_on(p: &Program) -> bool {
+    if let Some(card) = p.open().first() {
+        let answer = match card["kind"].as_str().unwrap() {
+            "send_messages" => "send",
+            "for_you" => "done",
+            // The owner looks at the page, as the card says.
+            "not_sure_it_arrived" if page(p).is_empty() => "send_again",
+            "not_sure_it_arrived" => "it_was_sent",
+            other => panic!("{other}"),
+        };
+        p.decide(card, json!({"answer": answer}));
+        return true;
+    }
+    let leaving = p.get("/home")["leaving_soon"] != json!([]);
+    if leaving {
+        p.wait(600);
+    }
+    leaving
+}
+
+/// T-CN-953, T-PL-960: the program ends between any two receipts of the run, of the answers and of
+/// the post. The post is on the page once and the notice is answered once.
+#[test]
+fn a_crash_neither_repeats_nor_loses_a_post_or_a_notice() {
+    let p = program();
+    let low = json!({"name": "Flour", "number": 8, "unit": "kg", "limit": 10});
+    p.post("/lists/stock", low);
+    approve(&p, &tell(&p, "post"));
+    // Six days later, so that both come on Monday.
+    p.wait(6 * DAY);
+    approve(&p, &tell(&p, "stock"));
+    let mut places = Vec::new();
+    let mut first = true;
+    loop {
+        let before = files(&p);
+        let more = if first {
+            until(&p, 7);
+            true
+        } else {
+            go_on(&p)
+        };
+        first = false;
+        let after = files(&p);
+        if !more {
+            break;
+        }
+        let old = before[1].len();
+        let ends = after[1].iter().enumerate().skip(old);
+        let ends = ends.filter(|(_, b)| **b == b'\n').map(|(i, _)| i + 1);
+        for end in std::iter::once(old).chain(ends) {
+            let new = String::from_utf8_lossy(&after[1][old..end]).into_owned();
+            let mut pages = vec![before[2].clone()];
+            if new.contains("\"send_started\"") && before[2] != after[2] {
+                pages.push(after[2].clone());
+            }
+            if new.contains("\"message_sent\"") {
+                pages.remove(0);
+            }
+            for page in pages {
+                places.push((after[1][..end].to_vec(), before[0].clone(), page, p.now()));
+            }
+        }
+    }
+    let check = |p: &Program, place: &str| {
+        assert_eq!(page(p).len(), 1, "{place}");
+        let closed = p.get("/decisions")["closed"].clone();
+        let closed = closed.as_array().unwrap().iter();
+        let notes = closed.filter(|c| c["kind"] == "for_you").count();
+        assert_eq!(notes, 1, "{place}");
+        let receipts = p.get("/receipts");
+        assert_eq!(receipts["adds_up"], true, "{place}");
+        let runs = receipts["receipts"].as_array().unwrap().iter();
+        let runs = runs.filter(|r| r["text"] == "A run started").count();
+        assert_eq!(runs, 2, "{place}");
+        let shown = receipts["receipts"].as_array().unwrap().iter();
+        let shown = shown.filter(|r| r["text"] == "Reeve put a note for you in your inbox");
+        assert_eq!(shown.count(), 1, "{place}");
+    };
+    check(&p, "no crash");
+    assert!(places.len() > 12, "{}", places.len());
+    // A state from long ago: everything in it was answered since, and nothing is asked again.
+    let [_, receipts, posts] = files(&p);
+    let old = Program::with(false, Some(reads));
+    let mut old = put(old, &places[0].1, &receipts, &posts, p.now());
+    old.tick();
+    assert!(old.open().is_empty(), "{:#?}", old.open());
+    assert_eq!(page(&old).len(), 1);
+    old.off();
+    for (n, (receipts, state, posts, now)) in places.into_iter().enumerate() {
+        let p = put(
+            Program::with(false, Some(reads)),
+            &state,
+            &receipts,
+            &posts,
+            now,
+        );
+        let place = format!("place {n}");
+        assert_ne!(p.get("/status")["mode"], "stopped", "{place}");
+        p.tick();
+        for _ in 0..20 {
+            if !go_on(&p) {
+                break;
+            }
+        }
+        check(&p, &place);
+    }
+}

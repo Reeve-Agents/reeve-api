@@ -55,6 +55,9 @@ pub trait Proposer {
 pub enum Reading {
     /// A draft. It may still miss the kind or the day: see [`Draft::missing`].
     Draft(Draft),
+    /// Everything is known: one of each part (T-WF-954). The people are filled in by the core with
+    /// everyone on the list.
+    Parts { parts: Parts, notes: Vec<Note> },
     /// Reeve cannot do this, and says so.
     Cannot(Cannot),
 }
