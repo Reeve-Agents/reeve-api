@@ -63,6 +63,7 @@ const OWN: &[&str] = &[
     "mock",
     "money",
     "named",
+    "next",
     "no",
     "not",
     "note",
@@ -126,7 +127,6 @@ const OWN: &[&str] = &[
     "unusual",
     "validator",
     "version",
-    "waited",
     "workflow",
     "yes",
 ];

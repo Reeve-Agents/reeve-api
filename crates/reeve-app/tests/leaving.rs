@@ -24,11 +24,12 @@ enum Hold {
     Crash(u64),
 }
 
-const HOLDS: [Hold; 8] = [
+const HOLDS: [Hold; 9] = [
     Hold::TenMinutes,
     Hold::Pause(2 * HOUR),
     Hold::Off(2 * HOUR),
     Hold::Crash(2 * HOUR),
+    Hold::Pause(20 * HOUR),
     Hold::Pause(30 * HOUR),
     Hold::Off(30 * HOUR),
     Hold::Pause(7 * DAY),
@@ -160,7 +161,7 @@ fn check(hold: Hold, what: &str, reason: &str) {
     let Some(p) = held(hold, what) else { return };
     // The first of February is over: the text says "is due on 1 February".
     let past = hold.long() > 3 * DAY;
-    let late = !past && hold.long() > DAY;
+    let late = !past && hold.long() >= 16 * HOUR;
     let everyone_off = what == "automation stopped";
     let after = |p: &Program| {
         p.tick();
@@ -199,7 +200,7 @@ fn check(hold: Hold, what: &str, reason: &str) {
             assert!(card["about"][0]["text"]
                 .as_str()
                 .unwrap()
-                .contains("longer than a day"));
+                .contains("could not leave on its day"));
             p.decide(card, json!({"answer": "send"}));
             after(&p);
         }
@@ -255,6 +256,44 @@ fn whatever_held_it_only_what_is_still_true_leaves() {
             });
         }
     });
+}
+
+/// A yes holds until the end of the day on which the message was to leave, in Jakarta.
+#[test]
+fn a_yes_ends_with_the_day_the_message_was_to_leave_on() {
+    let midnight = FRIDAY + 16 * HOUR;
+    let p = held(Hold::Pause(midnight - 1 - FRIDAY), "nothing").unwrap();
+    assert_eq!(
+        (got(&p, "K01"), got(&p, "K02")),
+        (1, 1),
+        "one second before"
+    );
+    let p = held(Hold::Pause(midnight - FRIDAY), "nothing").unwrap();
+    assert_eq!((got(&p, "K01"), got(&p, "K02")), (0, 0), "at midnight");
+    let card = p.only("send_messages");
+    assert_eq!(card["messages"].as_array().unwrap().len(), 2);
+    // Held once more: the second yes is for the second day, and the third for the third.
+    p.decide(&card, json!({"answer": "send"}));
+    pause(&p, true);
+    p.wait(DAY);
+    pause(&p, false);
+    p.tick();
+    let card = p.only("send_messages");
+    p.decide(&card, json!({"answer": "send"}));
+    p.wait(601);
+    assert_eq!((got(&p, "K01"), got(&p, "K02")), (1, 1));
+}
+
+/// The day counts on which it was to leave, not the day of the yes.
+#[test]
+fn a_yes_just_before_midnight_leaves_just_after_it() {
+    let p = Program::new(false);
+    p.approved(&[("Sari Contoh", 1, 5)]);
+    p.wait(FRIDAY + 16 * HOUR - 300 - p.now());
+    p.decide(&p.only("send_messages"), json!({"answer": "send"}));
+    p.wait(601);
+    assert_eq!(got(&p, "K01"), 1);
+    assert!(p.open().is_empty());
 }
 
 /// KEP-26 stays as it is: words that may mean stop hold the message, and "no, go on" lets it leave.

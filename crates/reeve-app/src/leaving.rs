@@ -4,7 +4,8 @@
 //! before it leaves.
 //!
 //! What is no longer true ends as "not sent", with its reason on the day and in the receipts.
-//! What is still true but waited longer than a day is asked again: that yes was for another day.
+//! What is still true but could not leave on its day is asked again: the owner's own words may say
+//! "today", and that is wrong the next day even when every date and amount still fits.
 
 use crate::core::Core;
 use crate::parts::{Side, When, PAGE};
@@ -17,9 +18,7 @@ use reeve_control::schedule::wib_day;
 use reeve_control::send_record::{send_trail, SendState};
 use std::collections::BTreeSet;
 
-/// A yes holds for a day after the ten minutes.
-const YES_HOLDS_SECS: u64 = 24 * 3_600;
-/// In what a message is about, when it is asked again because it waited too long.
+/// In what a message is about, when it is asked again because its day is over.
 pub(crate) const LATE: &str = "-late-";
 
 /// Why a message is not sent any more.
@@ -107,9 +106,9 @@ pub(crate) fn in_words(code: &str) -> Option<(&'static str, &'static str)> {
             "A post was not sent: it names somebody on your lists",
             "Satu unggahan tidak dikirim: teksnya menyebut orang di daftar Anda",
         ),
-        "waited" => (
-            "A message waited longer than a day, so Reeve asks you again",
-            "Satu pesan menunggu lebih dari sehari, jadi Reeve bertanya lagi",
+        "next_day" => (
+            "A message could not leave on its day, so Reeve asks you again",
+            "Satu pesan tidak sempat terkirim pada harinya, jadi Reeve bertanya lagi",
         ),
         _ => return None,
     })
@@ -117,7 +116,7 @@ pub(crate) fn in_words(code: &str) -> Option<(&'static str, &'static str)> {
 
 impl Core {
     /// Looks at every message that would leave now. Afterwards only what is still true, and was
-    /// approved not longer than a day ago, is left to send.
+    /// to leave today, is left to send.
     pub(crate) fn look_before_leaving(&mut self, now: u64) -> Result<(), No> {
         let ready: Vec<OutboxItem> = self
             .day
@@ -153,8 +152,8 @@ impl Core {
                         id: format!("Pesan ke {} tidak dikirim: {id}.", name.id),
                     },
                 );
-            } else if now > item.due_at + YES_HOLDS_SECS {
-                self.ask_again(&item, LATE, "waited", now)?;
+            } else if wib_day(now).0.to_string() > wib_day(item.due_at).0.to_string() {
+                self.ask_again(&item, LATE, "next_day", now)?;
             }
         }
         Ok(())

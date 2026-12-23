@@ -1383,8 +1383,8 @@ impl Core {
             label: self.who(&c.parts.tenant_alias, t).name,
             text: pick(
                 t,
-                "This waited longer than a day after your yes, so Reeve asks you again.",
-                "Ini menunggu lebih dari sehari setelah Anda setuju, jadi Reeve bertanya lagi.",
+                "This could not leave on its day, so Reeve asks you again.",
+                "Ini tidak sempat terkirim pada harinya, jadi Reeve bertanya lagi.",
             )
             .into(),
         });
