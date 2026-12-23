@@ -4,6 +4,7 @@ mod common;
 
 use common::{Program, CODE};
 use serde_json::{json, Value};
+use std::sync::OnceLock;
 
 const NAMES: [&str; 5] = [
     "Sari Contoh",
@@ -375,4 +376,467 @@ fn the_day_and_the_approval_say_who_and_what_does_not_run() {
         "{about}"
     );
     assert!(about.contains("Sari Contoh, "), "{about}");
+}
+
+// ---- the offer, and running by itself (T-WF-959, T-WF-960) ----
+
+fn offer(p: &Program) -> Option<Value> {
+    p.open().into_iter().find(|c| c["kind"] == "more_trust")
+}
+
+const FILES: [&str; 3] = ["state.json", "receipts.jsonl", "mock-chat.jsonl"];
+type Files = [Vec<u8>; 3];
+
+fn files(p: &Program) -> Files {
+    FILES.map(|f| std::fs::read(p.folder.join(f)).unwrap_or_default())
+}
+
+/// The program, started on these files at this time.
+fn put(files: &Files, now: u64) -> Program {
+    let mut p = Program::new(true);
+    p.off();
+    let _ = std::fs::remove_file(p.folder.join("state.previous.json"));
+    for (name, bytes) in FILES.iter().zip(files) {
+        std::fs::write(p.folder.join(name), bytes).unwrap();
+    }
+    p.clock.store(now, std::sync::atomic::Ordering::SeqCst);
+    p.restart();
+    p
+}
+
+/// 19 clean runs, one before the offer. Made once, and started again for each test.
+fn almost() -> Program {
+    static MADE: OnceLock<(Files, u64)> = OnceLock::new();
+    let (made, now) = MADE.get_or_init(|| {
+        let p = program();
+        for n in 1..20 {
+            clean_run(&p);
+            assert_eq!(offer(&p), None, "after {n}");
+        }
+        assert_eq!(clean(&p), 19);
+        (files(&p), p.now())
+    });
+    put(made, *now)
+}
+
+/// Five people with one due day, 20 clean runs of five messages, and the owner's yes.
+fn five_at_once() -> Program {
+    static MADE: OnceLock<(Files, u64)> = OnceLock::new();
+    let (made, now) = MADE.get_or_init(|| {
+        let p = Program::new(true);
+        let people: Vec<(&str, u8, u64)> = NAMES.iter().map(|n| (*n, 1, 5)).collect();
+        p.approved(&people);
+        for _ in 0..20 {
+            clean_run(&p);
+        }
+        yes(&p);
+        (files(&p), p.now())
+    });
+    put(made, *now)
+}
+
+fn yes(p: &Program) {
+    let card = offer(p).unwrap();
+    p.decide(&card, json!({"answer": "approve", "owner_code": CODE}));
+}
+
+fn level(p: &Program) -> String {
+    trusts(p)[0]["level"].as_str().unwrap().into()
+}
+
+/// 20 clean runs and the owner's yes.
+fn trusted() -> Program {
+    let p = almost();
+    clean_run(&p);
+    yes(&p);
+    assert_eq!(level(&p), "by_itself");
+    p
+}
+
+/// Goes on until a run started, and gives what is on its way.
+fn next_run(p: &Program) -> Vec<Value> {
+    for _ in 0..40 {
+        let leaving = p.get("/home")["leaving_soon"].as_array().unwrap().clone();
+        let asks = p.open().iter().any(|c| c["kind"] == "send_messages");
+        if !leaving.is_empty() || asks {
+            return leaving;
+        }
+        skip(p);
+    }
+    panic!("no run");
+}
+
+fn sent_alone(p: &Program) -> usize {
+    p.get("/home")["by_itself"].as_array().unwrap().len()
+}
+
+fn messages(p: &Program) -> usize {
+    (1..=9)
+        .map(|n| {
+            p.thread(&format!("K0{n}"))
+                .iter()
+                .filter(|(f, _)| f == "business")
+                .count()
+        })
+        .sum()
+}
+
+fn ask_again(p: &Program) -> (u16, Value) {
+    let id = p.get("/home")["automations"][0]["id"].clone();
+    let path = format!("/automations/{}", id.as_str().unwrap());
+    p.call_post(&path, json!({"action": "ask_again"}))
+}
+
+#[test]
+fn nineteen_is_not_enough_twenty_is_offered_and_only_the_code_says_yes() {
+    let mut p = almost();
+    clean_run(&p);
+    let card = offer(&p).unwrap();
+    assert_eq!(card["needs_code"], true);
+    assert_eq!(card["about"].as_array().unwrap().len(), 3);
+    assert_eq!(trusts(&p)[0]["text"], "20 of 20 clean runs");
+    let path = format!("/decisions/{}", card["id"].as_str().unwrap());
+    for body in [
+        json!({"answer": "approve"}),
+        json!({"answer": "approve", "owner_code": "000000"}),
+        json!({"answer": "always"}),
+    ] {
+        p.refused(&path, body);
+        assert_eq!(level(&p), "asks");
+    }
+    assert!(ask_again(&p).0 != 200, "it asks already");
+    p.restart();
+    assert!(offer(&p).is_some(), "still open after a restart");
+    yes(&p);
+    p.restart();
+    assert_eq!(level(&p), "by_itself");
+    assert_eq!(offer(&p), None);
+    // A second answer to the same card.
+    p.refused(&path, json!({"answer": "approve", "owner_code": CODE}));
+}
+
+#[test]
+fn after_the_yes_the_usual_ones_go_by_themselves_with_ten_minutes_and_a_receipt() {
+    let mut p = trusted();
+    let before = messages(&p);
+    let leaving = next_run(&p);
+    assert_eq!(leaving.len(), 1);
+    assert_eq!(leaving[0]["by_itself"], true);
+    assert!(p.open().is_empty(), "nobody is asked");
+    assert_eq!(messages(&p), before, "ten minutes first");
+    p.clock.fetch_add(599, std::sync::atomic::Ordering::SeqCst);
+    p.tick();
+    assert_eq!(messages(&p), before);
+    p.clock.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    p.tick();
+    assert_eq!(messages(&p), before + 1);
+    let home = p.get("/home");
+    let line = home["by_itself"][0]["text"].as_str().unwrap();
+    assert!(
+        line.starts_with("Sent to ") && line.ends_with(": Rent reminders"),
+        "{line}"
+    );
+    p.restart();
+    p.tick();
+    assert_eq!((messages(&p), sent_alone(&p)), (before + 1, 1));
+    let receipts = p.get("/receipts").to_string();
+    assert!(receipts.contains("A usual message waits ten minutes and then leaves by itself"));
+    assert!(receipts.contains("You let an automation send the usual ones by itself"));
+    assert!(!receipts.contains("ask_if"));
+    // The list is about today only.
+    p.post("/practice/skip", json!({"to": "day"}));
+    let home = p.get("/home");
+    let today = &home["by_itself"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|l| l["text"] == line)
+        .count();
+    assert_eq!(*today, 0);
+}
+
+/// Everything that is not like before is a question, and the usual ones do not wait for it.
+#[test]
+fn the_unusual_asks_and_says_why() {
+    std::thread::scope(|s| {
+        for (what, why) in [
+            ("amount", "not the one of last time"),
+            ("question", "still waits for you"),
+            ("may mean stop", "still waits for you"),
+            ("more", "More messages than"),
+        ] {
+            s.spawn(move || {
+                let mut p = trusted();
+                match what {
+                    "amount" => {
+                        for n in 1..=5 {
+                            p.post(&format!("/people/K0{n}"), json!({"amount": 7}));
+                        }
+                    }
+                    "more" => {
+                        for n in 1..=5 {
+                            p.post(&format!("/people/K0{n}"), json!({"due_day": 20}));
+                        }
+                    }
+                    words => {
+                        // The next one to get a message.
+                        skip(&p);
+                        let to = next_run(&p)[0]["to"]["alias"].as_str().unwrap()[2..]
+                            .parse::<u8>()
+                            .unwrap();
+                        skip(&p);
+                        let to = format!("K0{}", to % 5 + 1);
+                        let text = if words == "question" {
+                            "is parking included?"
+                        } else {
+                            "tolong jangan kirim pesan lagi ya"
+                        };
+                        p.says(&to, text);
+                    }
+                }
+                let before = messages(&p);
+                let mut card = None;
+                for _ in 0..12 {
+                    let open = p.open();
+                    card = open.into_iter().find(|c| c["kind"] == "send_messages");
+                    if card.is_some() || !next_run(&p).is_empty() {
+                        break;
+                    }
+                }
+                let card =
+                    card.or_else(|| p.open().into_iter().find(|c| c["kind"] == "send_messages"));
+                let card = card.unwrap_or_else(|| panic!("{what}: {:#}", p.get("/home")));
+                assert!(card["about"].to_string().contains(why), "{what}: {card:#}");
+                assert_eq!(messages(&p), before, "{what}");
+                assert_eq!(level(&p), "by_itself", "a question is no setback");
+            });
+        }
+    });
+}
+
+/// One run with a usual and an unusual message in it.
+#[test]
+fn the_usual_ones_of_a_run_do_not_wait_for_the_unusual_one() {
+    let p = five_at_once();
+    p.post("/people/K02", json!({"amount": 7}));
+    let leaving = next_run(&p);
+    assert_eq!(leaving.len(), 4);
+    let card = p.only("send_messages");
+    assert_eq!(card["messages"].as_array().unwrap().len(), 1);
+    assert_eq!(card["messages"][0]["to"]["alias"], "K02");
+    p.decide(&card, json!({"answer": "send"}));
+    let before = messages(&p);
+    skip(&p);
+    assert_eq!(messages(&p), before + 5);
+    // The new amount is the usual one from now on.
+    assert_eq!(next_run(&p).len(), 5);
+    assert!(p.open().is_empty());
+}
+
+/// An undo, a no, a STOP, a complaint and the press on the day: asking again, at once, and what was on
+/// its way becomes a question.
+#[test]
+fn anything_wrong_brings_the_asking_back() {
+    std::thread::scope(|s| {
+        for what in ["undo", "ask again", "complaint", "STOP", "no"] {
+            s.spawn(move || {
+                let mut p = five_at_once();
+                if what == "no" {
+                    p.post("/people/K01", json!({"amount": 7}));
+                }
+                let leaving = next_run(&p);
+                let before = messages(&p);
+                match what {
+                    "undo" => {
+                        let mine = leaving.iter().find(|l| l["to"]["alias"] == "K01").unwrap();
+                        p.post(
+                            &format!("/undo/{}", mine["id"].as_str().unwrap()),
+                            json!({}),
+                        );
+                    }
+                    "ask again" => assert_eq!(ask_again(&p).0, 200),
+                    "complaint" => _ = p.says("K01", "I am disappointed with this"),
+                    "STOP" => _ = p.says("K01", "STOP"),
+                    "no" => _ = p.decide(&p.only("send_messages"), json!({"answer": "dont_send"})),
+                    other => panic!("{other}"),
+                }
+                p.tick();
+                assert_eq!(level(&p), "asks", "{what}");
+                assert_eq!(clean(&p), 0, "{what}");
+                let home = p.get("/home");
+                assert_eq!(home["leaving_soon"], json!([]), "{what}");
+                p.restart();
+                p.clock
+                    .fetch_add(3_600, std::sync::atomic::Ordering::SeqCst);
+                p.tick();
+                assert_eq!(messages(&p), before, "{what}: left without a question");
+                let open = p.open();
+                let card = open.iter().find(|c| c["kind"] == "send_messages").unwrap();
+                let to = card["messages"].as_array().unwrap().iter();
+                let to: Vec<&str> = to.map(|m| m["to"]["alias"].as_str().unwrap()).collect();
+                let all = matches!(what, "ask again" | "complaint");
+                assert_eq!(to.contains(&"K01"), all, "{what}");
+                assert_eq!(to.len(), 4 + usize::from(all), "{what}");
+                p.decide(card, json!({"answer": "send"}));
+                p.clock.fetch_add(601, std::sync::atomic::Ordering::SeqCst);
+                p.tick();
+                assert_eq!(messages(&p), before + to.len(), "{what}");
+                // The month after it asks from the start.
+                assert_eq!(next_run(&p).len(), 0, "{what}");
+            });
+        }
+    });
+}
+
+#[test]
+fn no_and_silence_keep_asking_and_the_offer_comes_after_twenty_more() {
+    for silent in [false, true] {
+        let p = almost();
+        clean_run(&p);
+        let card = offer(&p).unwrap();
+        if silent {
+            // Runs go on meanwhile; a week without an answer is a no.
+            for _ in 0..7 {
+                p.post("/practice/skip", json!({"to": "day"}));
+            }
+            p.tick();
+        } else {
+            p.decide(&card, json!({"answer": "keep_asking"}));
+        }
+        assert_eq!(offer(&p), None);
+        assert_eq!(level(&p), "asks");
+        let start = clean(&p);
+        assert_eq!(start, 0);
+        for _ in 0..19 {
+            clean_run(&p);
+            assert_eq!(offer(&p), None);
+        }
+        clean_run(&p);
+        assert!(offer(&p).is_some());
+    }
+}
+
+/// A complaint or a change while the offer is open takes it away.
+#[test]
+fn the_offer_goes_when_its_reason_goes() {
+    for change in [false, true] {
+        let mut p = almost();
+        clean_run(&p);
+        let card = offer(&p).unwrap();
+        if change {
+            p.add("Wati Misal", 9, 5);
+            let id = p.get("/home")["automations"][0]["id"].clone();
+            let path = format!("/automations/{}", id.as_str().unwrap());
+            p.post(&path, json!({"action": "include_everyone"}));
+            let open = p.open();
+            let wait = open
+                .iter()
+                .find(|c| c["kind"] == "approve_automation")
+                .unwrap();
+            say_yes(&p, wait["id"].as_str().unwrap());
+        } else {
+            p.says("K01", "this is a scam");
+        }
+        assert_eq!(offer(&p), None);
+        let path = format!("/decisions/{}", card["id"].as_str().unwrap());
+        p.refused(&path, json!({"answer": "approve", "owner_code": CODE}));
+        assert_eq!((level(&p).as_str(), clean(&p)), ("asks", 0));
+    }
+}
+
+/// A change of a trusted automation asks again from zero, also when it is only one more person.
+#[test]
+fn a_changed_version_of_a_trusted_automation_asks() {
+    let p = trusted();
+    p.add("Wati Misal", 9, 5);
+    let id = p.get("/home")["automations"][0]["id"].clone();
+    let path = format!("/automations/{}", id.as_str().unwrap());
+    p.post(&path, json!({"action": "include_everyone"}));
+    let open = p.open();
+    say_yes(&p, open[0]["id"].as_str().unwrap());
+    assert_eq!((level(&p).as_str(), clean(&p)), ("asks", 0));
+    assert!(next_run(&p).is_empty());
+}
+
+/// The program ends after every receipt of the yes, of a run by itself, of an undo and of the press,
+/// with the state from before. Nothing is sent twice, and no crash gives more freedom than the owner
+/// gave.
+#[test]
+fn a_crash_after_any_receipt_never_gives_more_freedom() {
+    let p = almost();
+    clean_run(&p);
+    let mut places = Vec::new();
+    let mut step = |p: &Program, what: &'static str, act: &dyn Fn(&Program)| {
+        let before = files(p);
+        act(p);
+        let after = files(p);
+        for end in before[1].len()..after[1].len() {
+            if after[1][end] == b'\n' {
+                let new = String::from_utf8_lossy(&after[1][before[1].len()..=end]).into_owned();
+                let chat = if new.contains("\"message_sent\"") {
+                    &after[2]
+                } else {
+                    &before[2]
+                };
+                places.push((
+                    what,
+                    before[0].clone(),
+                    after[1][..=end].to_vec(),
+                    chat.clone(),
+                    p.now(),
+                ));
+            }
+        }
+    };
+    step(&p, "yes", &|p| yes(p));
+    step(&p, "run", &|p| _ = next_run(p));
+    step(&p, "send", &|p| skip(p));
+    step(&p, "run", &|p| _ = next_run(p));
+    step(&p, "undo", &|p| {
+        let id = p.get("/home")["leaving_soon"][0]["id"].clone();
+        p.post(&format!("/undo/{}", id.as_str().unwrap()), json!({}));
+    });
+    assert!(places.len() >= 10, "{}", places.len());
+    std::thread::scope(|s| {
+        for (what, state, receipts, chat, now) in places {
+            s.spawn(move || {
+                let mut q = put(&[state, receipts.clone(), chat], now);
+                q.restart();
+                assert_ne!(q.get("/status")["mode"], "stopped", "{what}");
+                let text = String::from_utf8_lossy(&receipts).into_owned();
+                match what {
+                    // The state still asks; the owner is asked once more.
+                    "yes" => {
+                        q.tick();
+                        assert_eq!(level(&q), "asks");
+                        yes(&q);
+                        assert_eq!(level(&q), "by_itself");
+                    }
+                    "undo" => {
+                        q.tick();
+                        assert!(text.contains("\"undo\""));
+                        assert_eq!(level(&q), "asks");
+                    }
+                    _ => {}
+                }
+                for _ in 0..4 {
+                    q.tick();
+                    for card in q.open() {
+                        if card["kind"] == "not_sure_it_arrived" {
+                            q.decide(&card, json!({"answer": "it_was_sent"}));
+                        }
+                    }
+                    q.clock.fetch_add(601, std::sync::atomic::Ordering::SeqCst);
+                }
+                // One message for each person and each due date.
+                for n in 1..=5 {
+                    let mut all = q.thread(&format!("K0{n}"));
+                    let count = all.len();
+                    all.dedup();
+                    assert_eq!(all.len(), count, "{what}: twice");
+                }
+                assert_eq!(q.get("/receipts")["adds_up"], true);
+            });
+        }
+    });
 }

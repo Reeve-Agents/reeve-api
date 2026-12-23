@@ -6,9 +6,9 @@
 //! Each test name starts with `br_001` so the business-rule check can tie it to BR-001.
 
 use reeve_control::autonomy::{
-    after_setback, class_code, clean_runs, promote, promotion_card, record_run, standing,
-    standing_line, AutonomyError, Policy, Recorded, RunOutcome, Standing, Thresholds,
-    MESSAGE_CLEAN_RUNS, MONEY_CLEAN_RUNS,
+    after_setback, class_code, clean_runs, keep_asking, level_now, promote, promotion_card,
+    record_run, standing, standing_line, AutonomyError, Policy, Recorded, RunOutcome, Standing,
+    Thresholds, MESSAGE_CLEAN_RUNS, MONEY_CLEAN_RUNS,
 };
 use reeve_control::clarify::explain_label;
 use reeve_control::global_pause::PasskeyRecord;
@@ -843,4 +843,84 @@ fn br_001_the_promotion_card_follows_the_decision_shape() {
     let t = promotion_card("Late fees", MONEY, 50, Lang::English);
     let rec = t.choices.iter().find(|c| c.recommended).unwrap();
     assert_eq!(rec.label, "Keep asking me");
+}
+
+/// KEP-30: the level is read from the receipts, never told by the caller.
+#[test]
+fn br_001_the_level_follows_from_the_receipts_alone() {
+    let class = ActionClass::OutboundMessage;
+    let (v, other) = (ver(1), ver(2));
+    let mut l = ready_ledger(&v);
+    decide(&mut l, &other, OwnerDecision::Approved);
+    let level = |l: &TestLedger, v: &str| level_now(&l.store().entries().unwrap(), v, class);
+    clean_runs_of(&mut l, &v, 0, 20, class);
+    assert_eq!(level(&l, &v), Level::Ask, "clean runs alone raise nothing");
+    let now = Some(NOW + 100);
+    let policy = Policy::default();
+    let up = |l: &mut TestLedger, from| {
+        promote(
+            l,
+            &scanner(),
+            now,
+            Role::Owner,
+            Some(PASSKEY),
+            SUITE,
+            &v,
+            class,
+            from,
+            &policy,
+        )
+    };
+    up(&mut l, Level::Ask).unwrap();
+    assert_eq!(level(&l, &v), Level::AskIfUnusual);
+    assert_eq!(
+        level(&l, &other),
+        Level::Ask,
+        "another version earned nothing"
+    );
+    let money = level_now(&l.store().entries().unwrap(), &v, ActionClass::MoneyChange);
+    assert_eq!(money, Level::Ask, "another class earned nothing");
+    // One down for each setback, and never below asking.
+    run(&mut l, &v, 200, class, RunOutcome::Complaint);
+    assert_eq!(level(&l, &v), Level::Ask);
+    run(&mut l, &v, 201, class, RunOutcome::Undo);
+    assert_eq!(level(&l, &v), Level::Ask);
+    // A new yes to the version starts from asking; a no to it too.
+    clean_runs_of(&mut l, &v, 300, 320, class);
+    up(&mut l, Level::Ask).unwrap();
+    assert_eq!(level(&l, &v), Level::AskIfUnusual);
+    decide(&mut l, &v, OwnerDecision::Declined);
+    assert_eq!(level(&l, &v), Level::Ask);
+    decide(&mut l, &v, OwnerDecision::Approved);
+    assert_eq!(level(&l, &v), Level::Ask);
+}
+
+/// KEP-30: "keep asking" raises nothing, and the next offer needs twenty more.
+#[test]
+fn br_001_keep_asking_starts_the_count_again_and_raises_nothing() {
+    let class = ActionClass::OutboundMessage;
+    let v = ver(1);
+    let mut l = ready_ledger(&v);
+    clean_runs_of(&mut l, &v, 0, 20, class);
+    keep_asking(&mut l, &scanner(), Some(NOW), "owner", &v, class).unwrap();
+    let entries = l.store().entries().unwrap();
+    assert_eq!(level_now(&entries, &v, class), Level::Ask);
+    assert_eq!(clean_runs(&entries, &v, class), 0);
+    verify(&entries).unwrap();
+    clean_runs_of(&mut l, &v, 20, 39, class);
+    let policy = Policy::default();
+    let at = |l: &TestLedger| stand(l, &v, class, Level::Ask, &policy);
+    assert_eq!(at(&l), Standing::NotYet { have: 19, need: 20 });
+    clean_runs_of(&mut l, &v, 39, 40, class);
+    assert!(matches!(at(&l), Standing::Ready { .. }));
+    // Without a clock, a name for who said it, or a version nothing is written.
+    let before = l.store().entries().unwrap().len();
+    for (now, by, version) in [
+        (None, "owner", v.as_str()),
+        (Some(NOW), " ", v.as_str()),
+        (Some(NOW), "owner", "x"),
+    ] {
+        assert!(keep_asking(&mut l, &scanner(), now, by, version, class).is_err());
+    }
+    assert_eq!(l.store().entries().unwrap().len(), before);
 }
