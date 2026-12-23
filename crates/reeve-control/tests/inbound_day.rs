@@ -12,6 +12,8 @@ use reeve_control::contact_stop::may_contact;
 use reeve_control::dispatch::{
     audit_calls, dispatch_due_in_scope, DispatchReport, Held, MockConnector,
 };
+use reeve_control::erasure::Holder;
+use reeve_control::erasure_holders::StopWords;
 use reeve_control::global_pause::PasskeyRecord;
 use reeve_control::inbound_day::{Day, DayError, Handled, Shop};
 use reeve_control::inbound_gate::{
@@ -737,6 +739,13 @@ fn unclear_words_reach_the_owner_twice_as_a_question_and_as_a_hold() {
     )
     .unwrap();
     assert_eq!(back.day.stops.open(&l).unwrap(), open);
+    // An erasure takes the words off the desk and out of what is saved.
+    let mut l2 = ledger_with_runs(0);
+    let mut part = StopWords(&mut d.stops);
+    assert!(Holder::<MemoryStore>::holds(&part, "K01"));
+    Holder::<MemoryStore>::erase(&mut part, "K01", &mut l2, &scanner(), NOW).unwrap();
+    assert!(!Holder::<MemoryStore>::holds(&part, "K01"));
+    assert!(d.stops.open(&l).unwrap()[0].words.is_none());
     // No receipt holds what they wrote.
     let entries = l.store().entries().unwrap();
     assert!(entries
