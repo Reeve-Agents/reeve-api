@@ -10,12 +10,21 @@ const SCRIPT = HTML.slice(HTML.indexOf("<script>") + "<script>".length, HTML.las
 
 const HOSTILE = `"><img src=x onerror="window.__pwned=1"><script>window.__pwned=1</script>' onfocus='x`;
 const TAGS = new Set(["div", "header", "span", "button", "main", "p", "section", "h1", "h2", "ul", "li", "b", "a"]);
-const ATTRIBUTES = new Set(["class", "id", "type", "role", "href", "disabled", "aria-label", "data-lang", "data-action", "data-index", "data-version"]);
+const ATTRIBUTES = new Set(["class", "id", "type", "role", "href", "disabled", "aria-label", "data-lang", "data-action", "data-index", "data-version", "data-proof", "data-back"]);
 
-async function render(invoke: () => Promise<unknown>): Promise<string> {
+async function render(invoke: () => Promise<unknown>, openProof = false): Promise<string> {
   const root = { innerHTML: "" };
   const button = { addEventListener: () => {} };
-  Object.assign(root, { querySelectorAll: () => [] });
+  const taps: (() => void)[] = [];
+  Object.assign(root, {
+    querySelectorAll: (selector: string) =>
+      selector === "[data-proof]"
+        ? [...root.innerHTML.matchAll(/data-proof="([^"]*)"/g)].map(([, link]) => ({
+            getAttribute: () => link,
+            addEventListener: (_type: string, run: () => void) => void taps.push(run),
+          }))
+        : [],
+  });
   const context = vm.createContext({
     window: { __TAURI__: { core: { invoke } } },
     document: {
@@ -27,6 +36,10 @@ async function render(invoke: () => Promise<unknown>): Promise<string> {
   });
   vm.runInContext(SCRIPT, context);
   await new Promise((resolve) => setImmediate(resolve));
+  if (openProof) {
+    expect(taps.length).toBeGreaterThan(0);
+    taps[0]!();
+  }
   return root.innerHTML;
 }
 
@@ -67,6 +80,10 @@ const payload = (state: object) => ({
   view: { lang: "english", message: HOSTILE, next_step: HOSTILE, ...state },
 });
 
+const facts = (link: string) => [
+  { receipt_link: link, what: HOSTILE, short_when: HOSTILE, when: HOSTILE, checked: HOSTILE },
+];
+
 const LINKS = [HOSTILE, "javascript:window.__pwned=1", "JAVASCRIPT:alert(1)", "data:text/html,x", "//other.example", "/receipts/../x"];
 
 describe("owner page: text from outside is shown, never run (T-UX-906)", () => {
@@ -86,12 +103,21 @@ describe("owner page: text from outside is shown, never run (T-UX-906)", () => {
     }
   });
 
-  it("keeps a real proof link", async () => {
-    const html = await render(async () =>
-      payload({ state: "ready", can_approve: true, data: view("/receipts/0a1b2c") })
-    );
+  it("shows a proof control for a receipt it has facts for, and only its own markup inside", async () => {
+    const link = "/receipts/0a1b2c";
+    const load = async () => ({
+      ...payload({ state: "ready", can_approve: true, data: view(link) }),
+      proofs: facts(link),
+    });
+    const html = await render(load);
     expectOnlyOwnMarkup(html);
-    expect(html.match(/href="\/receipts\/0a1b2c"/g)).toHaveLength(2);
+    expect(html.match(/data-proof="\/receipts\/0a1b2c"/g)).toHaveLength(2);
+    const opened = await render(load, true);
+    expectOnlyOwnMarkup(opened);
+    expect(opened).toContain("data-back");
+    expect(opened).toContain("&lt;script&gt;");
+    // Anything but a plain true is "not checked".
+    expect(opened).toContain("Not checked.");
   });
 
   it("does not put an error's own text into the page", async () => {

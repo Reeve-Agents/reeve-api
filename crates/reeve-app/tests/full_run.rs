@@ -108,9 +108,7 @@ fn from_empty_to_an_answered_customer() {
     assert_eq!(receipts["adds_up"], true);
     // Every receipt has words of its own: no code of the program shows through.
     for r in receipts["receipts"].as_array().unwrap() {
-        if r["text"].as_str().unwrap().contains('_') {
-            odd.push(r.clone());
-        }
+        assert!(!r["text"].as_str().unwrap().contains('_'), "{r}");
     }
 }
 
