@@ -7,6 +7,8 @@ import { setup, setupBody } from "./setup.js";
 import { today } from "./today.js";
 import { tell } from "./tell.js";
 import { people } from "./people.js";
+import { chat } from "./chat.js";
+import { receipts } from "./receipts.js";
 
 // The key comes behind the "#" of the address the program prints. It is kept for this tab and taken
 // out of the address, so it is not in the history and not in a shared link. It can also arrive in
@@ -27,7 +29,9 @@ const SCREENS = {
   today: { read: ["/home", "/tell"], view: ([home, telling], c) => today(home, telling.current, c) },
   tell: { read: ["/tell", "/people"], hidden: true, view: ([telling, list], c) => tell(telling.current, list.people, c) },
   decisions: { read: ["/decisions"], view: ([data], c) => inbox(data, c, c.w, c) },
+  chat: { read: ["/chat"], view: ([data], c) => chat(data, c) },
   people: { read: ["/people"], view: ([data], c) => people(data, c) },
+  receipts: { read: ["/receipts"], view: ([data], c) => receipts(data, c) },
 };
 
 const root = document.getElementById("app");
