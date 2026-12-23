@@ -158,11 +158,6 @@ impl World {
     }
 
     /// The entries that waited out a burst.
-    fn release(&mut self) -> Vec<Result<FormOutcome, FormError>> {
-        self.at_the_desk(|form, desks, gate, offered, run| form.release(desks, gate, offered, run))
-            .unwrap()
-    }
-
     fn at_the_desk<T>(
         &mut self,
         act: impl FnOnce(
@@ -478,41 +473,30 @@ fn a_form_cut_off_at_any_step_is_finished_after_a_restart_also_behind_another_cu
     }
 }
 
+/// Nothing waits in memory for a form: the sender is told to deliver it again, and then it is
+/// booked. A waiting line would be lost with a restart, after the sender was told it arrived.
 #[test]
-fn a_form_that_waited_out_a_burst_is_booked_and_is_not_lost() {
+fn a_form_above_the_limit_is_turned_away_and_booked_when_delivered_again() {
     let mut w = World::new();
     w.gate = InboundGate::new();
     w.gate
-        .register("mock-form", KEY, &[KIND, "note"], RateLimit::new(1, 60))
+        .register("mock-form", KEY, &[KIND], RateLimit::new(1, 60))
         .unwrap();
     assert!(booked(&w.submit(&plain("f-1"))));
-    let mut note = plain("n-1");
-    note.kind = "note".into();
-    note.signature = sign(KEY, &note);
-    let unreadable = event("f-3", "{}".into());
-    for waits in [&other_person("f-2"), &note, &unreadable] {
-        assert!(matches!(w.submit(waits), Ok(FormOutcome::Queued)));
+    let second = other_person("f-2");
+    for _ in 0..2 {
+        assert!(matches!(w.submit(&second), Ok(FormOutcome::Dropped)));
     }
-    assert!(w.release().is_empty(), "not its turn yet");
+    assert_eq!(w.gate.counts().queued_now, 0);
+    assert!(
+        !w.gate.notice(Lang::English).is_empty(),
+        "the owner is told"
+    );
 
-    // A step that fails leaves it waiting in line.
     w.now = NOW + 61;
-    w.ledger.store_mut().fail_after = Some(2);
-    assert!(matches!(w.release().as_slice(), [Err(_)]));
-    w.reopen();
-    let done = w.release();
-    assert!(matches!(done.as_slice(), [one] if booked(one)), "{done:?}");
+    assert!(booked(&w.submit(&second)));
     assert_eq!((w.customers(), w.ask.pending().len()), (2, 2));
-
-    // Something for another automation stays in line for it, and does not hold up the rest.
-    for turn in 2..5 {
-        w.now = NOW + 61 * turn;
-        for left in w.release() {
-            assert!(matches!(left, Err(FormError::Unreadable)), "{left:?}");
-        }
-    }
-    assert_eq!(w.gate.counts().queued_now, 1);
-    assert_eq!((w.customers(), w.ask.pending().len()), (2, 2));
+    assert!(matches!(w.submit(&second), Ok(FormOutcome::Repeated)));
 }
 
 #[test]

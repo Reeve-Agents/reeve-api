@@ -14,7 +14,6 @@ use crate::booking_reminder::Consent;
 use crate::booking_slot::{marks, Hold, Slot, TimeZone};
 use crate::booking_take::{Desks, Request, Run, TakeError, Taken};
 use crate::customer_record::{normalize_email, normalize_phone, MergeSuggestion};
-use crate::inbound_day::plain;
 use crate::inbound_gate::{Accepted, HoldReason, InboundEvent, InboundGate, Verdict};
 use crate::lead_capture::{LeadChannel, LeadFlowError, LeadIngestOutcome, LeadWorkflow};
 use reeve_api::requests::wib_timestamp;
@@ -63,8 +62,8 @@ pub enum FormOutcome {
     /// This entry was already handled. Nothing changed.
     Repeated,
     HeldAtGate(HoldReason),
-    /// Waiting for the source's rate limit. [`FormBooking::release`] takes it later.
-    Queued,
+    /// Turned away: too many arrived at once. Nothing was kept; the same entry delivered again
+    /// later is taken.
     Dropped,
 }
 
@@ -207,14 +206,14 @@ impl FormBooking {
         run: &Run<'_>,
     ) -> Result<FormOutcome, FormError> {
         let accepted = match gate
-            .admit(desks.ledger, desks.scanner, desks.now, event)
+            .admit_now(desks.ledger, desks.scanner, desks.now, event)
             .map_err(|_| FormError::Record)?
         {
             Verdict::Accepted(accepted) => accepted,
             Verdict::Duplicate => return Ok(FormOutcome::Repeated),
             Verdict::Held(reason) => return Ok(FormOutcome::HeldAtGate(reason)),
-            Verdict::Queued { .. } => return Ok(FormOutcome::Queued),
-            Verdict::Dropped => return Ok(FormOutcome::Dropped),
+            // Never queued here, see `admit_now`.
+            Verdict::Queued { .. } | Verdict::Dropped => return Ok(FormOutcome::Dropped),
         };
         let outcome = self.handle(desks, &accepted, &event.body, offered, run);
         if outcome.is_err() {
@@ -223,38 +222,6 @@ impl FormBooking {
             gate.forget(&accepted);
         }
         outcome
-    }
-
-    /// Takes the entries that waited out a burst, oldest first. Call it with every sweep: the
-    /// sender was told they arrived, so nobody delivers them again. An entry whose step failed
-    /// goes back in line; one that cannot be read does not.
-    pub fn release<S: Store>(
-        &mut self,
-        desks: &mut Desks<'_, S>,
-        gate: &mut InboundGate,
-        offered: &[Slot],
-        run: &Run<'_>,
-    ) -> Result<Vec<Result<FormOutcome, FormError>>, FormError> {
-        let released = gate
-            .release_kind(desks.ledger, desks.scanner, desks.now, Some(KIND))
-            .map_err(|_| FormError::Record)?;
-        let mut done = Vec::with_capacity(released.len());
-        let mut again = Vec::new();
-        for accepted in released {
-            let body = plain(&accepted);
-            let outcome = self.handle(desks, &accepted, &body, offered, run);
-            if !matches!(
-                outcome,
-                Ok(_) | Err(FormError::Unreadable | FormError::Zone)
-            ) {
-                again.push((accepted, body));
-            }
-            done.push(outcome);
-        }
-        for (accepted, body) in again.into_iter().rev() {
-            gate.put_back(&accepted, body);
-        }
-        Ok(done)
     }
 
     fn handle<S: Store>(

@@ -5,6 +5,7 @@
 mod common;
 
 use common::{Program, CODE, MONDAY};
+use reeve_app::names::is_own_word;
 use reeve_app::parts::{ListId, Parts, Rows, Side, Weekday, What, When, Whom};
 use reeve_app::plan::Both;
 use reeve_app::tell::{Note, Reading};
@@ -248,11 +249,14 @@ fn a_pay_draft_needs_a_list_adds_it_up_and_stays_with_the_owner() {
         .as_array()
         .unwrap()
         .is_empty());
-    // No name and no amount is in a receipt.
+    // No name and no amount is in a receipt, and no word that somebody could be called.
     let receipts = std::fs::read_to_string(p.folder.join("receipts.jsonl")).unwrap();
     for word in ["Rina", "Umpama", "2500000", "2.500.000", "2,500,000"] {
         assert!(!receipts.contains(word), "{word}");
     }
+    let words = p.words_in_receipts();
+    let unknown: Vec<&String> = words.iter().filter(|w| !is_own_word(w)).collect();
+    assert!(unknown.is_empty(), "add to names.rs: {unknown:?}");
 }
 
 #[test]
@@ -729,4 +733,92 @@ fn a_crash_neither_repeats_nor_loses_a_post_or_a_notice() {
         }
         check(&p, &place);
     }
+}
+
+/// The question about the automation this one would double, or nothing.
+fn doubled(p: &Program, words: &str) -> Option<(String, Value)> {
+    let told = tell(p, words);
+    let question = told["question"]["question"].as_str()?.to_string();
+    Some((question, told))
+}
+
+fn answer(p: &Program, told: &Value, answer: &str) -> Value {
+    let path = format!("/tell/{}", told["id"].as_str().unwrap());
+    p.post(&path, json!({"answer": answer}))
+}
+
+#[test]
+fn the_same_wish_twice_is_asked_about_for_every_kind() {
+    let p = program();
+    let flour = json!({"name": "Flour", "number": 40, "unit": "kg", "limit": 10});
+    p.post("/lists/stock", flour);
+    p.post("/lists/pay", json!({"name": "Rina Umpama", "number": 5}));
+    p.add("Sari Contoh", 1, 5);
+    for words in ["post", "books", "pay", "stock", "who", "late"] {
+        approve(&p, &tell(&p, words));
+        let (question, told) = doubled(&p, words).unwrap_or_else(|| panic!("{words}"));
+        assert!(
+            question.starts_with("You already have My wish at 08:00."),
+            "{question}"
+        );
+        assert_eq!(
+            question.ends_with("both come."),
+            words != "late",
+            "{question}"
+        );
+        let told = answer(&p, &told, "replace");
+        approve(&p, &told);
+    }
+    // One of each, not two.
+    let automations = p.get("/home")["automations"].as_array().unwrap().len();
+    assert_eq!(automations, 6);
+    // Every row and one row of the same list are the same thing. A before and an after are not,
+    // and neither are a text and a draft.
+    assert!(doubled(&p, "flour").is_some());
+    assert_eq!(doubled(&p, "before"), None);
+}
+
+#[test]
+fn keeping_both_posts_says_that_both_come_and_both_do() {
+    let p = program();
+    approve(&p, &tell(&p, "post"));
+    let (_, told) = doubled(&p, "post").unwrap();
+    let told = answer(&p, &told, "keep_both");
+    let notes = told["proposal"]["notes"].to_string();
+    assert!(notes.contains("Both come."), "{notes}");
+    let card = approve(&p, &told);
+    assert!(card["about"].to_string().contains("Both come."), "{card:#}");
+    until(&p, 7);
+    assert_eq!(p.open().len(), 2);
+}
+
+#[test]
+fn a_reminder_about_another_date_is_not_a_second_one() {
+    let mut p = program();
+    // Due on the 28th. On the 25th, "late" with 25 days is about January, "before" about February.
+    p.add("Sari Contoh", 28, 1_500_000);
+    let told = tell(&p, "late");
+    let path = format!("/tell/{}", told["id"].as_str().unwrap());
+    let told = p.post(&path, json!({"change": {"days_after": 28}}));
+    approve(&p, &told);
+    approve(&p, &tell(&p, "before"));
+    until(&p, 31);
+    let open = p.open();
+    let texts: Vec<&str> = open.iter().map(text_of).collect();
+    assert_eq!(texts.len(), 2, "{texts:?}");
+    assert!(texts
+        .iter()
+        .any(|t| t.contains("was due on 28 January 2027")));
+    assert!(texts
+        .iter()
+        .any(|t| t.contains("is due on 28 February 2027")));
+    // An answer to them today is no reminder either.
+    for card in &open {
+        p.decide(card, json!({"answer": "send"}));
+    }
+    p.wait(601);
+    p.says("K01", "Can I pay later?");
+    p.decide(&p.only("customer_asks"), json!({"answer": "first"}));
+    p.wait(601);
+    assert_eq!(p.thread("K01").len(), 4);
 }

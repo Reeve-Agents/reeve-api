@@ -7,7 +7,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 struct Folder(PathBuf);
 
@@ -127,7 +127,18 @@ fn started_and_stopped_over_and_over_it_finds_everything_again() {
 fn a_second_start_on_the_same_folder_says_so_and_the_first_goes_on() {
     let f = Folder::new("twice");
     let first = Running::start(&f.0);
-    let second = reeve(&f.0).output().unwrap();
+    // Two copies at once would both go on for good, so this does not wait for good.
+    let mut second = reeve(&f.0).spawn().unwrap();
+    let end = Instant::now() + Duration::from_secs(20);
+    while second.try_wait().unwrap().is_none() {
+        if Instant::now() > end {
+            let _ = second.kill();
+            first.kill();
+            panic!("a second copy runs on the same folder");
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let second = second.wait_with_output().unwrap();
     assert!(!second.status.success());
     assert!(second.stdout.is_empty());
     assert_eq!(
@@ -152,7 +163,8 @@ fn killed_in_the_middle_of_its_work_it_does_not_stop() {
         let writer = std::thread::spawn(move || {
             let mut answered = 0;
             for n in 0.. {
-                let person = format!(r#"{{"name":"K{round}-{n}","due_day":5,"amount":100000}}"#);
+                let person =
+                    format!(r#"{{"name":"Orang {round}-{n}","due_day":5,"amount":100000}}"#);
                 match call(port, &key, "POST", "/people", &person) {
                     Some((200, _)) => answered += 1,
                     _ => break,

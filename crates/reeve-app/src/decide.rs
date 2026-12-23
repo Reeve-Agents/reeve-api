@@ -40,6 +40,10 @@ pub const RULEBOOK: &str = "automation";
 const NO_CODE: &str = "owner-app-no-code";
 const NOBODY: &str = "no-answer-in-24-hours";
 const FREE: &str = "Rp0";
+const NAME_IN_THE_WAY: [&str; 2] = [
+    "This stopped because of a name on your lists. Your day says whose message it is.",
+    "Ini berhenti karena ada nama di daftar Anda. Halaman hari Anda menyebut pesan siapa.",
+];
 
 pub fn run_decision(run_id: &str) -> String {
     format!("run-{}", &sha256_hex(run_id.as_bytes())[..16])
@@ -748,17 +752,21 @@ impl Core {
         let (yes, no): (Vec<_>, Vec<_>) = cards
             .into_iter()
             .partition(|(_, to)| send && !said.leave_out.contains(to));
+        let mut going = 0;
         for (key, _) in &yes {
-            self.answer_card(key, now, Answer::SendIt)?;
+            going += usize::from(self.answer_card(key, now, Answer::SendIt)?);
         }
         for (key, _) in &no {
             self.answer_card(key, now, Answer::DontSend)?;
         }
         let words = say::run(on_page);
-        let (sent, all) = (yes.len(), yes.len() + no.len());
-        let answer = match (sent, no.len()) {
-            (0, _) => from_pair(words.no),
-            (_, 0) => from_pair(words.yes),
+        let (sent, all) = (going, yes.len() + no.len());
+        if sent == 0 && !yes.is_empty() {
+            return Err(No::not_accepted(NAME_IN_THE_WAY));
+        }
+        let answer = match sent {
+            0 => from_pair(words.no),
+            n if n == all => from_pair(words.yes),
             _ => Both {
                 en: format!("Send {sent} of {all}"),
                 id: format!("Kirim {sent} dari {all}"),
@@ -939,6 +947,7 @@ impl Core {
                 wrote: q.words.clone().unwrap_or_default(),
                 before: Vec::new(),
                 suggestions: Vec::new(),
+                from_before: false,
             }),
             reason: card.reason,
             impact: card.impact,
@@ -1074,7 +1083,9 @@ impl Core {
             ));
         };
         // The owner chose this exact text for this customer: that is the yes.
-        self.answer_card(&key, now, Answer::SendIt)?;
+        if !self.answer_card(&key, now, Answer::SendIt)? {
+            return Err(No::not_accepted(NAME_IN_THE_WAY));
+        }
         let at = clock(now + UNDO_WINDOW_SECS);
         Ok(Both {
             en: format!("Your answer will go out at {at}. You can take it back until then."),
@@ -1247,7 +1258,7 @@ impl Core {
 
     fn version_card(&self, a: &Automation, w: &Waiting, t: Tongue) -> Option<Decision> {
         let mut card = self.version_card_of(a, w, t)?;
-        card.about.extend(self.replace_lines(a, w, t));
+        card.about.extend(self.replace_lines(w, t));
         Some(card)
     }
 
@@ -1396,6 +1407,7 @@ impl Core {
                     Some(_) => Vec::new(),
                     None => texts.to_vec(),
                 },
+                from_before: false,
             }),
             reason: match &blocked {
                 Some(why) => why.get(lang(t)).into(),

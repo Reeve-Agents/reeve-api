@@ -258,6 +258,9 @@ pub struct OutboxItem {
     /// Set for a message about one order. The key is then built by
     /// [`IdempotencyKey::derive_for_order`].
     pub order_ref: Option<String>,
+    /// When the part that wrote it last found it still right. Only a quote needs this, see
+    /// [`crate::quote_send::QuoteDesk::check_due`]. Not saved: after a restart it is looked at again.
+    pub checked_at: Option<u64>,
 }
 
 impl OutboxItem {
@@ -584,6 +587,7 @@ impl Outbox {
             origin: req.origin.clone(),
             resend_of: None,
             order_ref: order_ref.map(str::to_string),
+            checked_at: None,
         });
         Ok(Queued::New(key))
     }
@@ -626,8 +630,16 @@ impl Outbox {
             origin: Origin::OwnerApproved(Approval::new()),
             resend_of: Some(unsure.key.clone()),
             order_ref: unsure.order_ref.clone(),
+            checked_at: None,
         });
         Ok(Queued::New(key))
+    }
+
+    /// The message was looked at again at `now` and is still right.
+    pub(crate) fn mark_checked(&mut self, key: &IdempotencyKey, now: u64) {
+        if let Some(item) = self.items.iter_mut().find(|i| i.key == *key) {
+            item.checked_at = Some(now);
+        }
     }
 
     /// Undo one staged message inside its window (T-CT-852, BR-002, BR-003).

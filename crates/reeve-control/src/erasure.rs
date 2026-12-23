@@ -9,6 +9,10 @@
 //! **The fact that makes it safe:** where a request stands is read from the ledger, so a restart
 //! loses neither the yes nor what is still left, and silence is never a yes.
 //!
+//! A yes covers the records that were one customer when it was given (KEP-23). A record merged in
+//! later is not erased on it: the owner is asked again, by its code, and what was covered goes on
+//! as far as it can be told apart.
+//!
 //! Receipts carry the customer's pseudonym code, a counted reference and action codes. Never a
 //! name, phone or email, not even hashed.
 //!
@@ -37,6 +41,10 @@ const ADVISER: &str = "erase_adviser";
 const PART: &str = "erase_part:";
 /// Another code the same customer is filed under. Noted before anything is erased.
 const ALSO: &str = "erase_also";
+/// A code the yes was given for.
+const COVERED: &str = "erase_covered";
+/// A code a new question was asked for, because it was merged in after a yes.
+const NAMED: &str = "erase_named";
 const DONE: &str = "erase_done";
 /// With no answer for this long, the owner is asked again. Nothing is erased meanwhile.
 pub const ASK_AGAIN_SECS: u64 = 24 * 60 * 60;
@@ -84,6 +92,8 @@ pub enum Status {
     WaitingForOpenBusiness,
     /// Approved, and these parts still hold data. Not done.
     Unfinished(Vec<&'static str>),
+    /// Another record was merged in after the yes. It waits for the answer to this new question.
+    MergedSince(String),
     Done,
 }
 
@@ -109,6 +119,10 @@ impl Status {
             Status::Unfinished(_) => (
                 "Not done yet: some data is still there. Reeve will try again.",
                 "Belum selesai: masih ada data yang tersisa. Reeve akan mencoba lagi.",
+            ),
+            Status::MergedSince(_) => (
+                "Not done yet: another record was merged into this customer after your yes. Please answer the new question about it.",
+                "Belum selesai: ada data lain yang digabung ke pelanggan ini setelah Anda setuju. Mohon jawab pertanyaan baru tentangnya.",
             ),
             Status::Done => (
                 "Erased. Order and payment records stay without the name.",
@@ -221,8 +235,7 @@ fn find<S: Store>(ledger: &Ledger<S>, reference: &str) -> Result<(String, String
         .into_iter()
         .filter(|m| {
             m.reference == reference
-                && m.action != ASKED_AGAIN
-                && m.action != ALSO
+                && ![ASKED_AGAIN, ALSO, COVERED, NAMED].contains(&m.action.as_str())
                 && !m.action.starts_with(PART)
         })
         .map(|m| (m.alias, m.action))
@@ -313,9 +326,62 @@ pub fn request<S: Store>(
             return Ok(m.reference.clone());
         }
     }
-    let count = all.iter().filter(|m| m.action == REQUESTED).count();
-    let reference = format!("erase-{}", count + 1);
+    let reference = next_reference(&all);
     write(ledger, scanner, now, &reference, alias, REQUESTED)?;
+    Ok(reference)
+}
+
+fn next_reference(all: &[Mark]) -> String {
+    let count = all.iter().filter(|m| m.action == REQUESTED).count();
+    format!("erase-{}", count + 1)
+}
+
+/// The codes noted under one request with this action.
+fn noted(all: &[Mark], reference: &str, action: &str) -> BTreeSet<String> {
+    all.iter()
+        .filter(|m| m.reference == reference && m.action == action)
+        .map(|m| m.alias.clone())
+        .collect()
+}
+
+/// The question about records merged in after a yes. An open one takes the new codes; codes that
+/// were asked about are not asked about again, whatever the answer was.
+fn ask_about<S: Store>(
+    ledger: &mut Ledger<S>,
+    scanner: &PiiScanner,
+    now: u64,
+    after: &str,
+    alias: &str,
+    added: &BTreeSet<String>,
+) -> Result<String, ErasureError> {
+    let all = marks(ledger)?;
+    let asked: Vec<&str> = all
+        .iter()
+        .filter(|m| m.action == REQUESTED && m.alias == alias && m.reference != after)
+        .map(|m| m.reference.as_str())
+        .filter(|r| !noted(&all, r, NAMED).is_empty())
+        .collect();
+    let named: BTreeSet<String> = asked.iter().flat_map(|r| noted(&all, r, NAMED)).collect();
+    let new: Vec<&String> = added.difference(&named).collect();
+    let open = asked
+        .iter()
+        .rev()
+        .find(|r| find(ledger, r).is_ok_and(|(_, state)| state == REQUESTED || state == ADVISER));
+    let reference = match (open, asked.last()) {
+        (Some(open), _) => (*open).to_string(),
+        (None, Some(last)) if new.is_empty() => (*last).to_string(),
+        _ => {
+            let reference = next_reference(&all);
+            write(ledger, scanner, now, &reference, alias, REQUESTED)?;
+            for code in added {
+                write(ledger, scanner, now, &reference, code, NAMED)?;
+            }
+            return Ok(reference);
+        }
+    };
+    for code in new {
+        write(ledger, scanner, now, &reference, code, NAMED)?;
+    }
     Ok(reference)
 }
 
@@ -332,9 +398,9 @@ pub fn due_again<S: Store>(
     let mut due = Vec::new();
     for m in all.iter().filter(|m| m.action == REQUESTED) {
         let history = all.iter().filter(|o| o.reference == m.reference);
-        let waiting = history
-            .clone()
-            .all(|o| [REQUESTED, ASKED_AGAIN, ALSO, ADVISER].contains(&o.action.as_str()));
+        let waiting = history.clone().all(|o| {
+            [REQUESTED, ASKED_AGAIN, ALSO, COVERED, NAMED, ADVISER].contains(&o.action.as_str())
+        });
         // Receipt times all have the WIB shape, so they compare as text.
         if waiting && history.map(|o| &o.at).max().is_some_and(|at| *at <= cutoff) {
             write(ledger, scanner, now, &m.reference, &m.alias, ASKED_AGAIN)?;
@@ -366,6 +432,25 @@ pub fn card<S: Store>(
         format!("Untuk {alias}, yang dihapus: {goes}. Catatan pesanan, pembayaran dan pembukuan tetap disimpan, karena hukum pajak dan pembukuan bisa mewajibkannya sampai 10 tahun (masih perlu dicek). Nama, telepon dan email dihapus dari catatan itu.")
     };
     let codes = codes(ledger, reference, &alias, parts)?;
+    let list = |codes: &BTreeSet<String>| codes.iter().cloned().collect::<Vec<_>>().join(", ");
+    let added = noted(&marks(ledger)?, reference, NAMED);
+    let mut others = codes.clone();
+    others.remove(&alias);
+    if !added.is_empty() {
+        let added = list(&added);
+        impact.push_str(&if en {
+            format!(" Merged into {alias} after your yes: {added}. Erasing now removes them too.")
+        } else {
+            format!(" Digabung ke {alias} setelah Anda setuju: {added}. Menghapus sekarang juga menghapus mereka.")
+        });
+    } else if !others.is_empty() {
+        let others = list(&others);
+        impact.push_str(&if en {
+            format!(" This also covers {others}, filed as the same customer.")
+        } else {
+            format!(" Ini juga mencakup {others}, yang tercatat sebagai pelanggan yang sama.")
+        });
+    }
     if parts
         .iter()
         .any(|p| codes.iter().any(|c| p.open_business(c, now)))
@@ -425,7 +510,8 @@ pub fn card<S: Store>(
     })
 }
 
-/// The owner's answer. Only the owner may give it. A yes is final.
+/// The owner's answer. Only the owner may give it. A yes is final, and covers the records that
+/// `parts` know as this customer at this moment.
 pub fn answer<S: Store>(
     ledger: &mut Ledger<S>,
     scanner: &PiiScanner,
@@ -433,6 +519,7 @@ pub fn answer<S: Store>(
     reference: &str,
     answer: Answer,
     role: Role,
+    parts: &[&mut dyn Holder<S>],
 ) -> Result<(), ErasureError> {
     if role != Role::Owner {
         return Err(ErasureError::NotOwner);
@@ -448,6 +535,12 @@ pub fn answer<S: Store>(
         REQUESTED | ADVISER => {}
         done if done == action => return Ok(()),
         _ => return Err(ErasureError::NotWaiting),
+    }
+    if action == APPROVED {
+        // First, so that an approved request always says what it was approved for.
+        for code in codes(ledger, reference, &alias, parts)? {
+            write(ledger, scanner, now, reference, &code, COVERED)?;
+        }
     }
     write(ledger, scanner, now, reference, &alias, action)
 }
@@ -472,7 +565,11 @@ pub fn run<S: Store>(
         DONE => return Ok(Status::Done),
         _ => return Err(ErasureError::Record),
     }
-    let codes = codes(ledger, reference, &alias, parts)?;
+    let linked = codes(ledger, reference, &alias, parts)?;
+    let mut covered = noted(&marks(ledger)?, reference, COVERED);
+    covered.insert(alias.clone());
+    let (codes, added): (BTreeSet<String>, BTreeSet<String>) =
+        linked.into_iter().partition(|c| covered.contains(c));
     if parts
         .iter()
         .any(|p| codes.iter().any(|c| p.open_business(c, now)))
@@ -496,13 +593,27 @@ pub fn run<S: Store>(
             continue;
         }
         let mut erased = true;
+        let mut waits = false;
         for code in &codes {
-            erased &= part.erase(code, ledger, scanner, now).is_ok();
+            // A part that keeps this code together with one added later cannot erase the one
+            // without the other: it waits for the answer about that one.
+            if part.also(code).iter().any(|a| added.contains(a)) {
+                waits = true;
+            } else {
+                erased &= part.erase(code, ledger, scanner, now).is_ok();
+            }
+        }
+        if waits {
+            continue;
         }
         erased &= !codes.iter().any(|c| part.holds(c));
         if !erased || write(ledger, scanner, now, reference, &alias, &done).is_err() {
             left.push(part.code());
         }
+    }
+    if !added.is_empty() {
+        let next = ask_about(ledger, scanner, now, reference, &alias, &added)?;
+        return Ok(Status::MergedSince(next));
     }
     if !left.is_empty() {
         return Ok(Status::Unfinished(left));

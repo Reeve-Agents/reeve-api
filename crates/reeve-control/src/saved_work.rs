@@ -226,6 +226,7 @@ impl SavedMessage {
             },
             resend_of: self.resend_of.clone().map(IdempotencyKey),
             order_ref: self.order_ref.clone(),
+            checked_at: None,
         })
     }
 }

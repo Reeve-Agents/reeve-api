@@ -6,6 +6,7 @@ use crate::api::{
     Tell, TellAnswer, TellStep, Telling as TellingView, Tongue,
 };
 use crate::core::Core;
+use crate::names::is_own_word;
 use crate::owner_code::{ChoiceError, OwnerCode};
 use crate::parts::{ListId, Parts, Place, Side, What, When, Whom, PAGE};
 use crate::plan::{Both, Person, Plan, PlanError, FORMAT};
@@ -33,10 +34,6 @@ const NO_QUESTION: [&str; 2] = [
 ];
 /// A hundred billion rupiah. More is a typing mistake.
 pub(crate) const MAX_AMOUNT: u64 = 100_000_000_000;
-/// Words Reeve's own receipts use. A person who is only called one of these would make Reeve
-/// refuse its own receipts, because no name may ever stand in one.
-const OWN_WORDS: &str = "mock chat message messages outbound owner app code no yes answer question asked first second own closed declined hours paused missed scheduler schedule started auditor pass fail plan check tick run reply due inbound accepted queued held validator control global pause approved automation workflow scope resend order contact stopped reopened reminders reminder rent invoice membership delivered unknown sent undo unusual price customer replies";
-
 pub(crate) fn plain_line(text: &str, max: usize) -> Option<String> {
     let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
     let fine = !text.is_empty()
@@ -96,13 +93,11 @@ impl Core {
         })?;
         let scanner = PiiScanner::new([name.as_str()]);
         let known = self.ledger.as_ref().map_or(&[][..], |l| l.store().known());
-        if name.chars().count() < 2
-            || !scanner.scan_str(OWN_WORDS).is_empty()
-            || !scanner.scan_entries(known).is_empty()
+        if name.chars().count() < 2 || is_own_word(&name) || !scanner.scan_entries(known).is_empty()
         {
             return Err(No::not_accepted([
-                "Reeve uses this word in its own records. Please write the full name.",
-                "Kata ini dipakai Reeve di catatannya sendiri. Mohon tulis nama lengkapnya.",
+                "Reeve uses this word or code in its own records. Please write the full name, or put a word before it.",
+                "Kata atau kode ini dipakai Reeve di catatannya sendiri. Mohon tulis nama lengkapnya, atau tambahkan satu kata di depannya.",
             ]));
         }
         Ok(name)
@@ -896,6 +891,11 @@ impl Core {
                     },
                 })
             }
+            // Nothing runs by itself before the next slice of KEP-30.
+            AutomationAction::AskAgain => Err(No::changed([
+                "This automation already asks you each time.",
+                "Otomatisasi ini memang selalu bertanya dulu.",
+            ])),
             AutomationAction::IncludeEveryone => {
                 let mut plan = version.plan().ok_or_else(No::not_here)?;
                 let everyone: BTreeSet<String> =

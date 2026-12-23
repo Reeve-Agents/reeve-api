@@ -59,6 +59,19 @@ async function open(language: string, answer: (command: string) => Promise<unkno
   return { page, calls };
 }
 
+describe("the Android release build", () => {
+  it("allows plain http for the program on the phone itself and nowhere else", () => {
+    const release = path.resolve(START, "../src-tauri/android/release");
+    const rules = fs.readFileSync(path.join(release, "res/xml/network_security_config.xml"), "utf8");
+    expect(rules).toContain('<base-config cleartextTrafficPermitted="false" />');
+    expect([...rules.matchAll(/<domain [^>]*>([^<]*)<\/domain>/g)].map((m) => m[1])).toEqual(["127.0.0.1"]);
+    expect(rules.match(/cleartextTrafficPermitted="true"/g)).toHaveLength(1);
+    const manifest = fs.readFileSync(path.join(release, "AndroidManifest.xml"), "utf8");
+    expect(manifest).toContain('android:networkSecurityConfig="@xml/network_security_config"');
+    expect(manifest).not.toContain("usesCleartextTraffic");
+  });
+});
+
 describe("the first start of the app", () => {
   it("asks one thing, recommends practice and says that nothing real is sent", async () => {
     const { page, calls } = await open("en-US", async () => null);

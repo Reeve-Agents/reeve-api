@@ -539,6 +539,7 @@ fn item(class: ActionClass, origin: Origin) -> OutboxItem {
         origin,
         resend_of: None,
         order_ref: None,
+        checked_at: None,
     }
 }
 

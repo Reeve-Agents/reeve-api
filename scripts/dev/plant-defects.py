@@ -15,6 +15,8 @@ ROOT = os.getcwd()
 RUN = {
     "control": "cargo test -p reeve-control --locked --test all",
     "verify": "cargo test -p reeve-verify --locked",
+    # The program is built with the defect, then the whole path is walked in a browser window.
+    "e2e": "cargo build -p reeve-app --bin reeve --locked && node scripts/e2e/runnable-reeve.mjs --lang en",
 }
 SPECS = os.path.join(ROOT, "docs/06-design/delivery/INC-4-planted-defects.jsonl")
 
@@ -38,8 +40,11 @@ def main(prefixes):
             for l in (r.stdout + r.stderr).splitlines()
             if l.strip().startswith("test ") and l.strip().endswith("FAILED")
         ]
-        # The builder crate has one test that fails on a few machines; it is not in these groups.
-        if r.returncode == 0:
+        if s["run"] == "e2e":
+            # The script ends with 1 when a step fails; a build that fails ends with another code.
+            walked = "scenario(s) failed" in r.stdout
+            verdict = "SURVIVED" if r.returncode == 0 else "CAUGHT" if walked else "BUILD-ERROR"
+        elif r.returncode == 0:
             verdict = "SURVIVED"
         elif failed:
             verdict = "CAUGHT"
@@ -50,6 +55,9 @@ def main(prefixes):
             gaps += 1
         mark = "" if expected == (verdict == "CAUGHT") else "  <-- GAP" if expected else "  (equivalent, as noted)"
         print(f"{verdict:11} {s['id']:10} {s['what']}{mark}", flush=True)
+    if any(s["run"] == "e2e" for s in specs):
+        # The program that is left in target/ must be the real one again.
+        subprocess.run(RUN["e2e"].split(" && ")[0], shell=True, capture_output=True)
     print(f"{len(specs)} planted, {gaps} gaps")
     return 1 if gaps else 0
 

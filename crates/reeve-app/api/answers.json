@@ -1,0 +1,178 @@
+{
+  "method": "GET",
+  "path": "/api/v1/answers",
+  "request": null,
+  "status": 200,
+  "en": {
+    "revision": 7,
+    "classes": [
+      {
+        "id": "hours",
+        "name": "Opening hours",
+        "trust": {
+          "level": "by_itself",
+          "clean": 3,
+          "needed": 20,
+          "text": "Runs by itself, unusual ones still ask",
+          "can_step_back": true
+        },
+        "answers": [
+          {
+            "id": "answer-1",
+            "question": "What time do you open?",
+            "answer": "We are open from 08:00 to 17:00.",
+            "state": "look_again",
+            "state_text": "Waits for your look",
+            "given": 21
+          }
+        ]
+      },
+      {
+        "id": "place",
+        "name": "Address",
+        "trust": {
+          "level": "asks",
+          "clean": 6,
+          "needed": 20,
+          "text": "6 of 20 clean runs",
+          "can_step_back": false
+        },
+        "answers": [
+          {
+            "id": "answer-2",
+            "question": "Where are you?",
+            "answer": "We are at Jalan Contoh 5, next to the market.",
+            "state": "in_use",
+            "state_text": "In use",
+            "given": 6
+          }
+        ]
+      },
+      {
+        "id": "price",
+        "name": "Prices",
+        "trust": {
+          "level": "always_asks",
+          "clean": 0,
+          "needed": 20,
+          "text": "Always asks",
+          "can_step_back": false
+        },
+        "answers": [
+          {
+            "id": "answer-3",
+            "question": "How much is a room?",
+            "answer": "A room is Rp1,500,000 a month.",
+            "state": "in_use",
+            "state_text": "In use",
+            "given": 2
+          }
+        ]
+      }
+    ],
+    "facts": [
+      {
+        "id": "fact-1",
+        "name": "Opening hours",
+        "value": "09:00 to 17:00",
+        "used_in": [
+          "answer-1"
+        ]
+      },
+      {
+        "id": "fact-2",
+        "name": "Address",
+        "value": "Jalan Contoh 5",
+        "used_in": [
+          "answer-2"
+        ]
+      }
+    ]
+  },
+  "id": {
+    "revision": 7,
+    "classes": [
+      {
+        "id": "hours",
+        "name": "Jam buka",
+        "trust": {
+          "level": "by_itself",
+          "clean": 3,
+          "needed": 20,
+          "text": "Jalan sendiri, yang tidak biasa tetap bertanya",
+          "can_step_back": true
+        },
+        "answers": [
+          {
+            "id": "answer-1",
+            "question": "Buka jam berapa?",
+            "answer": "Kami buka dari 08:00 sampai 17:00.",
+            "state": "look_again",
+            "state_text": "Menunggu Anda lihat",
+            "given": 21
+          }
+        ]
+      },
+      {
+        "id": "place",
+        "name": "Alamat",
+        "trust": {
+          "level": "asks",
+          "clean": 6,
+          "needed": 20,
+          "text": "6 dari 20 kali jalan bersih",
+          "can_step_back": false
+        },
+        "answers": [
+          {
+            "id": "answer-2",
+            "question": "Lokasinya di mana?",
+            "answer": "Kami di Jalan Contoh 5, sebelah pasar.",
+            "state": "in_use",
+            "state_text": "Dipakai",
+            "given": 6
+          }
+        ]
+      },
+      {
+        "id": "price",
+        "name": "Harga",
+        "trust": {
+          "level": "always_asks",
+          "clean": 0,
+          "needed": 20,
+          "text": "Selalu bertanya",
+          "can_step_back": false
+        },
+        "answers": [
+          {
+            "id": "answer-3",
+            "question": "Harga kamar berapa?",
+            "answer": "Sewa kamar Rp1.500.000 sebulan.",
+            "state": "in_use",
+            "state_text": "Dipakai",
+            "given": 2
+          }
+        ]
+      }
+    ],
+    "facts": [
+      {
+        "id": "fact-1",
+        "name": "Jam buka",
+        "value": "09:00 sampai 17:00",
+        "used_in": [
+          "answer-1"
+        ]
+      },
+      {
+        "id": "fact-2",
+        "name": "Alamat",
+        "value": "Jalan Contoh 5",
+        "used_in": [
+          "answer-2"
+        ]
+      }
+    ]
+  }
+}

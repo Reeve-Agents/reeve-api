@@ -8,6 +8,7 @@ use reeve_app::screens::Screens;
 use reeve_app::tell::{Proposer, Reading, Request, Rules};
 use reeve_app::web::{Call, Method, Rooms};
 use serde_json::{json, Value};
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -120,6 +121,16 @@ impl Program {
         (status, body["error"]["message"].as_str().unwrap().into())
     }
 
+    /// Every word in the receipts, without keys and hashes.
+    pub fn words_in_receipts(&self) -> BTreeSet<String> {
+        let mut words = BTreeSet::new();
+        let text = std::fs::read_to_string(self.folder.join("receipts.jsonl")).unwrap();
+        for line in text.lines() {
+            collect(&serde_json::from_str(line).unwrap(), &mut words);
+        }
+        words
+    }
+
     pub fn tick(&self) {
         self.house.as_ref().unwrap().tick();
     }
@@ -214,5 +225,21 @@ impl Drop for Program {
     fn drop(&mut self) {
         self.house = None;
         let _ = std::fs::remove_dir_all(&self.folder);
+    }
+}
+
+fn collect(value: &Value, words: &mut BTreeSet<String>) {
+    match value {
+        Value::String(text) => {
+            let hex = |w: &str| w.len() >= 12 && w.bytes().all(|b| b.is_ascii_hexdigit());
+            let all = text.split(|c: char| !c.is_alphanumeric());
+            words.extend(
+                all.filter(|w| !w.is_empty() && !hex(w))
+                    .map(str::to_lowercase),
+            );
+        }
+        Value::Array(all) => all.iter().for_each(|v| collect(v, words)),
+        Value::Object(all) => all.values().for_each(|v| collect(v, words)),
+        _ => {}
     }
 }

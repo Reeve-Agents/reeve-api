@@ -1,0 +1,17 @@
+{
+  "method": "POST",
+  "path": "/api/v1/facts",
+  "request": {
+    "name": "Jam buka",
+    "value": "08:00 sampai 17:00"
+  },
+  "status": 200,
+  "en": {
+    "revision": 8,
+    "message": "Noted."
+  },
+  "id": {
+    "revision": 8,
+    "message": "Dicatat."
+  }
+}
