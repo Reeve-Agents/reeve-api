@@ -115,21 +115,24 @@ function proposal(c, t, answer) {
   return h("div", { class: "card" },
     h("h1", { tabindex: "-1" }, p.name),
     h("p", {}, p.goal),
-    list(w.doesAlone, p.does_alone),
-    list(w.asksFirst, p.asks_first),
-    list(w.neverDoes, p.never_does),
-    h("p", {}, h("b", {}, `${w.when}: `), p.schedule.text),
-    h("p", {}, h("b", {}, `${w.where}: `), w.place[p.place]),
-    h("h2", { class: "label" }, p.draft ? w.draftLooks : w.looksLike),
+    // What is being said yes to comes first: the text, when, for whom. The long lists come after.
+    h("h2", { class: "label" }, p.draft ? w.draftLooks : p.place === "page" ? w.postLooks : w.looksLike),
     h("p", { class: "bubble kept-lines" }, p.message_example),
+    h("p", {}, h("b", {}, `${w.when}: `), p.schedule.text),
     p.people.length > 0 && h("p", {}, h("b", {}, `${w.people}: `), p.people.map((person) => person.name).join(", ")),
     p.first_run && h("p", {}, h("b", {}, `${w.firstRun} `), p.first_run.text),
-    h("p", {}, h("b", {}, `${w.cost}: `), p.cost),
     p.notes.map((note) => h("p", { class: "quiet" }, note)),
     refusal(c),
     t.step === "proposal" && [
       h("p", {}, t.message),
       button(c, "tell-yes", w.thatIsIt, () => answer({ this_is_it: true }), "btn btn-main"),
+    ],
+    h("p", {}, h("b", {}, `${w.where}: `), w.place[p.place]),
+    h("p", {}, h("b", {}, `${w.cost}: `), p.cost),
+    list(w.doesAlone, p.does_alone),
+    list(w.asksFirst, p.asks_first),
+    list(w.neverDoes, p.never_does),
+    t.step === "proposal" &&
       h("details", { "data-keep": "change" },
         h("summary", {}, w.changeIt),
         h("div", { class: "field" },
@@ -139,8 +142,7 @@ function proposal(c, t, answer) {
           h("label", { for: "change-message" }, w.message(p.fields)),
           h("textarea", { id: "change-message", rows: 5, "data-keep": "change-message" }, p.message),
           c.problem?.id === "change" && h("p", { class: "problem", role: "alert" }, c.problem.text),
-          button(c, "tell-change", w.useThis, change))),
-    ]);
+          button(c, "tell-change", w.useThis, change))));
 }
 
 /** `current` is what `GET /tell` says the owner was busy with, or null. */

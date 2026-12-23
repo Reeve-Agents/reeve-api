@@ -33,7 +33,7 @@ function answer(c, one) {
     h("p", { class: "label" }, w.youAnswer),
     h("p", { class: "bubble kept-lines" }, one.answer),
     // Said in words: a colour alone would not reach everyone.
-    h("p", { class: one.state === "look_again" ? "problem" : "quiet" }, `${one.state_text} · ${w.given(one.given)}`),
+    h("p", { class: one.state === "look_again" ? "attend" : "quiet" }, `${one.state_text} · ${w.given(one.given)}`),
     refusal(c, id),
     h("details", { "data-keep": `change-${one.id}` },
       h("summary", {}, w.changeAnswer),

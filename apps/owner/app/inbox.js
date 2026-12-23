@@ -26,8 +26,17 @@ export function decide(decision, answer, form) {
 }
 
 const facts = (rows) => h("dl", { class: "facts" }, rows.map(([label, text]) => [h("dt", {}, label), h("dd", {}, text)]));
+// A text that is filled in later has places like {name}. The owner reads words there, not braces.
+const filled = (text, w) =>
+  text.split(/\{(\w+)\}/).map((part, i) => (i % 2 === 0 ? part : w.slot[part] ? h("span", { class: "slot" }, w.slot[part]) : `{${part}}`));
+
 /** Label and text on one line where they fit: what is read before the buttons stays short. */
-const brief = (rows) => h("dl", { class: "brief" }, rows.map((f) => h("div", {}, h("dt", {}, `${f.label}:`), " ", h("dd", {}, f.text))));
+const brief = (rows, w) =>
+  h("dl", { class: "brief" }, rows.map((f) => h("div", {}, h("dt", {}, `${f.label}:`), " ", h("dd", { class: "kept-lines" }, filled(f.text, w)))));
+
+// A card of messages says something about itself only when it comes a second time (why_again in
+// crates/reeve-app/src/decide.rs): the message could not leave on its day.
+const again = (d) => d.kind === "send_messages" && d.about.length > 0;
 
 // Which facts of a card wait under "Explain first", by their place in the list. An approval's come
 // from version_card_of in crates/reeve-app/src/decide.rs: what it does, for whom, the text, how it
@@ -99,10 +108,10 @@ function card(d, view, w, actions) {
   const front = d.about.filter((f) => !folded.includes(f));
   // Question, what and when, text and buttons together. Everything else comes after them.
   return h("article", { class: "card decision", "aria-labelledby": "question", "data-decision": d.id },
-    h("p", { class: "label" }, `${(post ? w.postKind : w.kind[d.kind]) || ""} · ${w.answerBy} ${d.deadline.text}`),
+    h("p", { class: "label" }, `${(again(d) ? w.askedAgain : post ? w.postKind : w.kind[d.kind]) || ""} · ${w.answerBy} ${d.deadline.text}`),
     h("h2", { id: "question", tabindex: "-1" }, d.question),
     d.customer && customer(d.customer, w),
-    front.length > 0 && brief(front),
+    front.length > 0 && (again(d) ? h("div", { class: "attend" }, brief(front, w)) : brief(front, w)),
     d.messages.length > 0 && (d.kind === "look_at_answer" ? compare(d) : messages(d, w)),
     d.needs_code && h("div", { class: "field" },
       h("label", { for: `code-${d.id}` }, w.code),
@@ -113,6 +122,8 @@ function card(d, view, w, actions) {
     d.needs_code && h("p", { id: "not-passkey", class: "quiet" }, w.notPasskey, d.kind === "more_trust" && ` ${w.codeOnlyForYes}`),
     d.kind === "more_trust" && h("p", {}, w.noCostsNothing),
     h("p", {}, d.reason),
+    // Before a yes: that it can be stopped again, in sight and not only under "Explain first".
+    d.kind === "approve_automation" && h("p", {}, d.undo),
     h("p", {}, h("b", {}, `${w.silent} `), d.if_silent),
     h("details", { "data-keep": `explain-${d.id}` },
       h("summary", {}, w.explain),
@@ -135,7 +146,7 @@ export function inbox(data, view, w, actions) {
       others.map((d) =>
         h("button", { type: "button", class: "row", "data-keep": `pick-${d.id}`, onclick: () => actions.choose(d.id) },
           h("span", {}, d.question),
-          h("small", {}, `${w.answerBy} ${d.deadline.text}`)))),
+          h("small", {}, `${again(d) ? `${w.askedAgain} · ` : ""}${w.answerBy} ${d.deadline.text}`)))),
     data.closed.length > 0 && h("details", { "data-keep": "answered" },
       h("summary", {}, w.answered),
       h("ul", { class: "plain" }, data.closed.map((c) => h("li", {}, `${c.when.text}: ${c.question} ${c.answer}`)))));

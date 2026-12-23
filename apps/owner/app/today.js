@@ -8,13 +8,16 @@ const button = (c, keep, label, act, main) =>
 
 const refusal = (c, id) => c.problem?.id === id && h("p", { class: "problem", role: "alert" }, c.problem.text);
 
-const lines = (rows) =>
-  h("ul", { class: "plain" }, rows.map((line) => h("li", { class: "line" }, h("small", {}, line.when.text), h("span", {}, line.text))));
+const lines = (rows, look = "line") =>
+  h("ul", { class: "plain" }, rows.map((line) => h("li", { class: look }, h("small", {}, line.when.text), h("span", {}, line.text))));
+
+/** A pause can hold a message past its ten minutes: its time is then not a promise any more. */
+const held = (c, l) => c.status.mode === "paused" && l.leaves.at <= c.status.now.at;
 
 /** A message in its ten minutes: the one thing that cannot wait. */
 const leaving = (c, l) =>
   h("li", { class: "card" },
-    h("p", { class: "label" }, `${c.w.leavesAt} ${l.leaves.text} · ${l.to.name}`),
+    h("p", { class: "label" }, `${held(c, l) ? c.w.heldByPause : `${c.w.leavesAt} ${l.leaves.text}`} · ${l.to.name}`),
     h("p", { class: "bubble kept-lines" }, l.text),
     l.by_itself && h("p", { class: "quiet" }, c.w.notAsked),
     refusal(c, `undo-${l.id}`),
@@ -80,6 +83,8 @@ export function today(data, telling, c) {
   return h("section", { class: "stack" },
     h("h1", { tabindex: "-1" }, data.title),
     h("p", { class: "quiet" }, data.summary),
+    // Paused is said first, with the way back on. Otherwise the button to pause waits at the end.
+    status.mode === "paused" && pause(c),
     open > 0 && h("a", { class: "btn btn-main", href: "#decisions", "data-keep": "to-decisions" }, `${w.answerNow} (${open})`),
     busy &&
       h("a", { class: "btn", href: "#tell", "data-keep": "to-tell" }, `${w.goOnWith} ${telling.words}`),
@@ -88,8 +93,9 @@ export function today(data, telling, c) {
     data.leaving_soon.length > 0 && h("section", { class: "stack" },
       h("h2", { class: "label" }, w.aboutToLeave),
       h("ul", { class: "plain" }, data.leaving_soon.map((l) => leaving(c, l)))),
+    // What did not happen comes before what did. It is marked, but not as a mistake of the owner.
+    data.attention.length > 0 && h("section", { class: "stack" }, h("h2", { class: "label" }, w.attention), lines(data.attention, "line attend")),
     byItself(c, data),
-    data.attention.length > 0 && h("section", { class: "stack" }, h("h2", { class: "label" }, w.attention), lines(data.attention)),
     h("section", { class: "stack" },
       h("h2", { class: "label" }, w.running),
       data.automations.length === 0 && h("p", {}, w.nothingRuns),
@@ -97,5 +103,5 @@ export function today(data, telling, c) {
       data.automations.length > 0 && !busy && h("a", { class: "btn", href: "#tell", "data-keep": "tell-new" }, w.tellMore)),
     data.activity.length > 0 && h("section", { class: "stack" }, h("h2", { class: "label" }, w.happened), lines(data.activity)),
     h("a", { class: "btn", href: "#answers", "data-keep": "to-answers" }, w.answersTitle),
-    pause(c));
+    status.mode !== "paused" && pause(c));
 }
