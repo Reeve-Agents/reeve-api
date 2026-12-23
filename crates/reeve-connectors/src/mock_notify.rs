@@ -178,10 +178,20 @@ pub fn notice(issued: &Issued, to_alias: &str, locale: Locale) -> Result<Notice,
     if to_alias.is_empty() {
         return Err(LinkError::Incomplete);
     }
-    let (n, unit_en, unit_id) = if issued.ttl_secs >= 3_600 {
-        (issued.ttl_secs / 3_600, "hours", "jam")
+    // The time is said in the largest whole unit and never longer than it is: 3600 seconds read
+    // "1 hour", 5400 read "90 minutes", 61 read "1 minute", 30 read "30 seconds".
+    let (n, unit_en, unit_id) = if issued.ttl_secs >= 3_600 && issued.ttl_secs.is_multiple_of(3_600)
+    {
+        (issued.ttl_secs / 3_600, "hour", "jam")
+    } else if issued.ttl_secs >= 60 {
+        (issued.ttl_secs / 60, "minute", "menit")
     } else {
-        (issued.ttl_secs.div_ceil(60), "minutes", "menit")
+        (issued.ttl_secs, "second", "detik")
+    };
+    let unit_en = if n == 1 {
+        unit_en.to_string()
+    } else {
+        format!("{unit_en}s")
     };
     let text = match locale {
         Locale::En => format!(
