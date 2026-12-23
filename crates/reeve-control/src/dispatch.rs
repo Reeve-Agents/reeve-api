@@ -30,7 +30,7 @@
 
 use crate::connector_consent::{check_connector_call, ConnectorBlock};
 use crate::connector_health::{check_ledger_health, HealthBlock};
-use crate::contact_stop::{may_contact, unsure_since};
+use crate::contact_stop::{end_message, may_contact, stopped_after, unsure_since};
 use crate::global_pause::{check_call_start, PauseBlock};
 use crate::limits::Level;
 use crate::outbox::{
@@ -386,6 +386,15 @@ fn sweep<S: Store, C: Connector>(
                 let why = if unsure {
                     Held::ContactUnsure
                 } else {
+                    // A message that was waiting when they said it never leaves, so it stops
+                    // waiting and the owner can read why. When that cannot be written down it
+                    // stays held, and the next sweep tries again.
+                    let waiting = people
+                        .iter()
+                        .any(|a| matches!(stopped_after(ledger, a, item.staged_at), Ok(true)));
+                    if waiting && end_message(ledger, scanner, now, &item).is_ok() {
+                        outbox.mark(&item.key, ItemStatus::Undone);
+                    }
                     Held::ContactStopped
                 };
                 report.held.push((item.key.clone(), why));
