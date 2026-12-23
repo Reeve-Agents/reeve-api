@@ -1,0 +1,102 @@
+// The decision inbox (T-UX-942): what waits for the owner, one question in front at a time.
+import { h } from "./ui.js";
+
+// Someone else is waiting, or something may have gone wrong: those come first.
+const FIRST = ["customer_asks", "not_sure_it_arrived"];
+const rank = (d) => (FIRST.includes(d.kind) ? 0 : 1);
+
+export const ordered = (open) => [...open].sort((a, b) => rank(a) - rank(b) || a.deadline.at - b.deadline.at);
+
+/** What to send for an answer, or which of the screen's words says what is still missing. */
+export function decide(decision, answer, form) {
+  const text = answer === "own_words" ? (form.text || "").trim() : null;
+  if (answer === "own_words" && !text) return { missing: "needText" };
+  const code = answer === "approve" && decision.needs_code ? (form.code || "").trim() : null;
+  if (code === "") return { missing: "needCode" };
+  const leaveOut = answer === "send" ? form.leaveOut || [] : [];
+  if (answer === "send" && decision.messages.length && leaveOut.length >= decision.messages.length) {
+    return { missing: "nobody" };
+  }
+  return { body: { answer, text, leave_out: leaveOut, owner_code: code } };
+}
+
+const facts = (rows) => h("dl", { class: "facts" }, rows.map(([label, text]) => [h("dt", {}, label), h("dd", {}, text)]));
+
+function customer(c, w) {
+  const line = (b) => h("li", {}, h("b", {}, b.from === "business" ? w.you : c.person.name), " ", b.text);
+  return [
+    h("div", { class: "bubble" }, h("span", { class: "label" }, `${c.person.name} ${w.wrote}`), h("p", {}, c.wrote)),
+    c.before.length > 0 &&
+      h("details", { "data-keep": "earlier" }, h("summary", {}, w.earlier), h("ul", { class: "plain" }, c.before.map(line))),
+  ];
+}
+
+const messages = (d, w) =>
+  h("ul", { class: "plain" }, d.messages.map((m) =>
+    h("li", {},
+      h("label", { class: "tick" },
+        h("input", { type: "checkbox", checked: true, "data-keep": `send-${d.id}-${m.to.alias}`, "data-leave": m.to.alias }),
+        `${w.sendTo} ${m.to.name}`),
+      h("p", { class: "bubble" }, m.text))));
+
+function answers(d, view, w, actions) {
+  const button = (option, said) =>
+    h("button", {
+      type: "button",
+      class: option.recommended ? "btn btn-main" : "btn",
+      "data-keep": `answer-${d.id}-${option.answer}`,
+      disabled: view.locked,
+      onclick: () => actions.answer(d, option.answer),
+    },
+      h("span", {}, option.label),
+      option.recommended && h("small", { class: "tag" }, w.recommended),
+      said && h("small", { class: "said-text" }, said));
+  const suggested = (option) => d.customer?.suggestions[["first", "second"].indexOf(option.answer)];
+  return h("div", { class: "answers" }, d.options.map((option) => {
+    if (option.answer !== "own_words") return button(option, suggested(option));
+    if (!d.can_write) return null;
+    return h("div", { class: "field" },
+      h("label", { for: `text-${d.id}` }, w.yourAnswer),
+      h("textarea", { id: `text-${d.id}`, rows: 3, "data-keep": `text-${d.id}` }),
+      button(option));
+  }));
+}
+
+function card(d, view, w, actions) {
+  return h("article", { class: "card", "aria-labelledby": "question", "data-decision": d.id },
+    h("p", { class: "label" }, `${w.kind[d.kind] || ""} · ${w.answerBy} ${d.deadline.text}`),
+    h("h2", { id: "question", tabindex: "-1" }, d.question),
+    d.customer && customer(d.customer, w),
+    d.about.length > 0 && facts(d.about.map((f) => [f.label, f.text])),
+    d.messages.length > 0 && messages(d, w),
+    h("p", {}, d.reason),
+    d.needs_code && h("div", { class: "field" },
+      h("label", { for: `code-${d.id}` }, w.code),
+      h("input", { id: `code-${d.id}`, type: "password", inputmode: "numeric", autocomplete: "off", "data-keep": `code-${d.id}`, "aria-describedby": "not-passkey" }),
+      h("p", { id: "not-passkey", class: "quiet" }, w.notPasskey)),
+    view.problem?.id === d.id && h("p", { class: "problem", role: "alert" }, view.problem.text),
+    answers(d, view, w, actions),
+    h("p", {}, h("b", {}, `${w.silent} `), d.if_silent),
+    facts([[w.happens, `${d.impact} ${d.undo}`], [w.risk, d.risk], [w.cost, d.cost]]),
+    h("details", { "data-keep": `explain-${d.id}` }, h("summary", {}, w.explain), h("p", {}, d.explain)));
+}
+
+/** `view`: which decision is chosen, what went wrong with an answer, and whether answering is off. */
+export function inbox(data, view, w, actions) {
+  const open = ordered(data.open);
+  const shown = open.find((d) => d.id === view.chosen) || open[0];
+  const others = open.filter((d) => d !== shown);
+  return h("section", { class: "stack" },
+    h("h1", {}, data.title),
+    h("p", { class: "quiet" }, shown ? data.summary : w.nothing),
+    shown && card(shown, view, w, actions),
+    others.length > 0 && h("section", { class: "stack" },
+      h("h2", { class: "label" }, w.also),
+      others.map((d) =>
+        h("button", { type: "button", class: "row", "data-keep": `pick-${d.id}`, onclick: () => actions.choose(d.id) },
+          h("span", {}, d.question),
+          h("small", {}, `${w.answerBy} ${d.deadline.text}`)))),
+    data.closed.length > 0 && h("details", { "data-keep": "answered" },
+      h("summary", {}, w.answered),
+      h("ul", { class: "plain" }, data.closed.map((c) => h("li", {}, `${c.when.text}: ${c.question} ${c.answer}`)))));
+}
