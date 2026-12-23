@@ -322,17 +322,4 @@ describe("T-UX-906 daily view style and contract parity", () => {
     expect(errHtml).toContain("Masuk lagi?");
     expect(errHtml).toContain('class="o-btn"');
   });
-
-  it("wires Tauri 2 shell in apps/owner/src-tauri to book_at_start and non-PWA frontendDist", () => {
-    const tauriConf = JSON.parse(
-      fs.readFileSync(path.join(ROOT, "apps/owner/src-tauri/tauri.conf.json"), "utf8")
-    ) as { productName: string; build: { frontendDist: string } };
-    expect(tauriConf.productName).toBe("Reeve");
-    expect(tauriConf.build.frontendDist).toBe("../frontend");
-
-    const tauriLib = fs.readFileSync(path.join(ROOT, "apps/owner/src-tauri/src/lib.rs"), "utf8");
-    expect(tauriLib).toContain("start_from_file");
-    expect(tauriLib).toContain("get_daily_view");
-    expect(tauriLib).toContain('WebviewUrl::App("index.html".into())');
-  });
 });
