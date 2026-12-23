@@ -72,6 +72,15 @@ impl Cannot {
                 let nothing = pick(t, "Nothing was set up.", "Belum ada yang disiapkan.");
                 format!("{first} {nothing} {}", instead(t))
             }
+            Cannot::AfterDue => format!(
+                "{} {}",
+                pick(
+                    t,
+                    "Reeve cannot remind people after the due day yet. Nothing was set up.",
+                    "Reeve belum bisa mengingatkan orang setelah hari jatuh tempo. Belum ada yang disiapkan."
+                ),
+                instead(t)
+            ),
             Cannot::MovesMoney => format!(
                 "{} {}",
                 pick(
