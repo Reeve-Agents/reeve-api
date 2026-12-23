@@ -7,8 +7,8 @@ use crate::api::{
 };
 use crate::core::Core;
 use crate::owner_code::{ChoiceError, OwnerCode};
-use crate::parts::{Place, Side, When};
-use crate::plan::{Both, Person, Plan, PlanError, FORMAT, PLACES};
+use crate::parts::{What, When, Whom};
+use crate::plan::{Both, Person, Plan, PlanError, FORMAT};
 use crate::plan_check::{version, NoVersion, SUITE};
 use crate::state::{Automation, No, Settings, Telling, Version, Waiting};
 use crate::tell::{days_phrase, read, Draft, Kind, Missing, Reading};
@@ -124,7 +124,7 @@ impl Core {
     }
 
     /// Adds a person. Two people can have the same name; the code tells them apart.
-    pub fn add_person(&mut self, new: &AddPerson) -> Result<(Both, String), No> {
+    pub fn add_person(&mut self, new: &AddPerson, now: u64) -> Result<(Both, String), No> {
         self.must_be_set_up()?;
         let name = self.check_name(&new.name)?;
         let due_day = Core::check_due(new.due_day)?;
@@ -144,6 +144,7 @@ impl Core {
             due_day,
             amount,
             paid: BTreeSet::new(),
+            since: Some(wib_day(now).0.to_string()),
         });
         self.know_names();
         self.day
@@ -316,24 +317,19 @@ impl Core {
 
     /// What the words came to, for everyone on the list. `None` while something is missing.
     fn first_plan(&self, telling: &Telling) -> Option<Plan> {
-        let Reading::Draft(draft) = &telling.reading else {
-            return None;
-        };
-        let (kind, days_before) = (draft.kind?, draft.days_before?);
         if !telling.listed || self.state.people.is_empty() {
             return None;
         }
-        let info = kind.info();
+        let Reading::Draft(draft) = &telling.reading else {
+            return None;
+        };
+        let everyone = self.state.people.iter().map(|p| p.alias.clone()).collect();
+        let (id, parts) = draft.parts(self.language(), everyone)?;
         Some(Plan {
             format: FORMAT,
-            id: format!("{}-reminders", info.answer),
-            name: both(|t| info.name.get(t).to_string()),
-            thing: kind.thing(),
-            days_before,
-            minute: u16::from(draft.time.hour) * 60 + u16::from(draft.time.minute),
+            id,
             language: lang(self.language()),
-            message: info.message.get(self.language()).to_string(),
-            people: self.state.people.iter().map(|p| p.alias.clone()).collect(),
+            parts,
         })
     }
 
@@ -343,25 +339,27 @@ impl Core {
             return Ok(None);
         };
         let change = &telling.change;
-        if let Some(days) = change.days_before {
-            plan.days_before = days;
+        if let (Some(new), When::Due { days, .. }) = (change.days_before, &mut plan.parts.when) {
+            *days = new;
         }
         if let Some(time) = &change.time {
-            plan.minute = minutes(time).ok_or_else(|| {
+            plan.parts.minute = minutes(time).ok_or_else(|| {
                 No::not_accepted(["Write the time as 08:00.", "Tulis jamnya seperti 08:00."])
             })?;
         }
-        if let Some(message) = &change.message {
-            plan.message = message.trim().to_string();
+        if let (Some(new), What::Text { message }) = (&change.message, &mut plan.parts.what) {
+            *message = new.trim().to_string();
         }
-        if let Some(people) = &change.people {
-            if people.iter().any(|a| self.person(a).is_none()) {
+        if let Some(chosen) = &change.people {
+            if chosen.iter().any(|a| self.person(a).is_none()) {
                 return Err(No::changed([
                     "Somebody in this list is not on your people list any more.",
                     "Ada orang di daftar ini yang sudah tidak ada di daftar orang Anda.",
                 ]));
             }
-            plan.people = people.iter().cloned().collect();
+            if let Whom::People { people } = &mut plan.parts.whom {
+                *people = chosen.iter().cloned().collect();
+            }
         }
         // One id for one automation. A second one of the same kind stands beside the first.
         let base = plan.id.clone();
@@ -620,12 +618,13 @@ impl Core {
         let list = |all: &[(&str, &str)]| -> Vec<String> {
             all.iter().map(|(en, id)| pick(t, en, id).into()).collect()
         };
-        let first = plan.people.iter().find_map(|a| self.person(a));
+        let first = plan.people().iter().find_map(|a| self.person(a));
         let mut notes: Vec<String> = draft.notes.iter().map(|n| n.text(t)).collect();
         let info = draft.kind.map(Kind::info);
+        let schedule = plan.parts.when.schedule(plan.parts.minute, t);
         let same = self.state.automations.iter().find(|a| {
             let other = a.runs().and_then(Version::plan);
-            a.id != plan.id && other.is_some_and(|other| other.name == plan.name)
+            a.id != plan.id && other.is_some_and(|other| other.parts.name == plan.parts.name)
         });
         if same.is_some() {
             notes.push(
@@ -638,9 +637,9 @@ impl Core {
             );
         }
         Proposal {
-            name: plan.name.get(lang(t)).into(),
+            name: plan.parts.name.get(lang(t)).into(),
             goal: info.map_or(String::new(), |i| {
-                let when = days_phrase(plan.days_before, t);
+                let when = days_phrase(schedule.days.unwrap_or(0), t);
                 i.goal.get(t).replace("{when}", &when)
             }),
             does_alone: list(&[
@@ -664,26 +663,25 @@ impl Core {
                     "Menulis kepada orang di luar daftar",
                 ),
             ]),
-            days_before: plan.days_before,
-            time: format!("{:02}:{:02}", plan.minute / 60, plan.minute % 60),
-            message: plan.message.clone(),
+            days_before: schedule.days.unwrap_or(0),
+            time: format!(
+                "{:02}:{:02}",
+                plan.parts.minute / 60,
+                plan.parts.minute % 60
+            ),
+            message: plan.message().to_string(),
             message_example: first.map_or_else(
-                || plan.message.clone(),
+                || plan.message().to_string(),
                 |p| plan.text_for(p, Core::next_due(p.due_day, now)),
             ),
-            people: plan.people.iter().map(|a| self.who(a)).collect(),
+            people: plan.people().iter().map(|a| self.who(a)).collect(),
             first_run: self.next_run(plan, now).map(|at| moment(at, t)),
             cost: "Rp0".into(),
             notes,
-            schedule: When::Due {
-                thing: plan.thing.clone(),
-                days: plan.days_before,
-                side: Side::Before,
-            }
-            .schedule(plan.minute, t),
-            place: Place::Chat,
+            schedule,
+            place: plan.parts.place,
             draft: false,
-            fields: PLACES.map(String::from).to_vec(),
+            fields: plan.parts.places().iter().map(|p| p.to_string()).collect(),
         }
     }
 
@@ -718,7 +716,7 @@ impl Core {
                 // The word on the version holds at the sending gate too, also after a restart.
                 self.decline_without_code(&version.hash, now)?;
                 self.state.automations[n].stopped = true;
-                let name = version.plan().map(|p| p.name);
+                let name = version.plan().map(|p| p.parts.name);
                 self.tell(
                     now,
                     both(|t| {
@@ -741,13 +739,15 @@ impl Core {
                 let mut plan = version.plan().ok_or_else(No::not_here)?;
                 let everyone: BTreeSet<String> =
                     self.state.people.iter().map(|p| p.alias.clone()).collect();
-                if everyone == plan.people {
+                if everyone == *plan.people() {
                     return Err(No::changed([
                         "Everyone on your list is already included.",
                         "Semua orang di daftar Anda sudah termasuk.",
                     ]));
                 }
-                plan.people = everyone;
+                if let Whom::People { people } = &mut plan.parts.whom {
+                    *people = everyone;
+                }
                 self.ask_for_approval(&plan, None, now)?;
                 Ok(Both::new(
                     "The changed automation waits for your approval in the decision inbox. The old one runs until then.",

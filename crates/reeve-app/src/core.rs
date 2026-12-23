@@ -9,18 +9,18 @@
 
 use crate::api::{ErrorCode, From, Mode, Tongue};
 use crate::chat::MockChat;
-use crate::plan::{Both, Person, Plan, Reminder};
+use crate::plan::{Both, Item, Person, Plan, World};
 use crate::plan_check::SUITE;
 use crate::state::{Automation, Closed, Line, No, State};
 use crate::tell::Proposer;
 use crate::words::{both, lang, moment, pick, start_of};
 use crate::workspace::{Broken, Found, Notice, OpenError, Receipts, Workspace};
 use reeve_api::requests::wib_timestamp;
-use reeve_control::dispatch::{dispatch_due_in_scope, Held, Outcome, MOCK_CHANNEL};
+use reeve_control::dispatch::{dispatch_due_in_scope, Held, Outcome};
 use reeve_control::global_pause::{pause_state, PauseState};
 use reeve_control::inbound_day::Day;
 use reeve_control::inbound_gate::{InboundGate, RateLimit};
-use reeve_control::limits::{ActionClass, Level};
+use reeve_control::limits::Level;
 use reeve_control::outbox::{class_name, IdempotencyKey, ItemStatus, KeyParts, OutboxError};
 use reeve_control::outbox_gate::{Answer, Submit, Submitted};
 use reeve_control::run_start::{self, RunStarter, Tick, WorkflowRecord, WorkflowState};
@@ -32,7 +32,7 @@ use reeve_control::workflow_scope::{book_at_start, RunPlan, ScopeBook};
 use reeve_receipts::{append_checked, Body, Ledger, LifecycleBody, LifecycleEvent, PiiScanner};
 use reeve_verify::Gate;
 use reeve_workflow::triggers::Trigger;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 pub const CHAT_SOURCE: &str = "mock-chat";
@@ -409,15 +409,22 @@ impl Core {
 
     /// The moments an automation was to run at, after `from` and up to `until`, with what each
     /// would send today's list.
-    fn moments(&self, plan: &Plan, from: u64, until: u64) -> Vec<(u64, Vec<Reminder>)> {
+    fn moments(&self, plan: &Plan, from: u64, until: u64) -> Vec<(u64, Vec<Item>)> {
+        let told = BTreeSet::new();
+        let world = World {
+            people: &self.state.people,
+            stock: &[],
+            pay: &[],
+            told: &told,
+        };
         let mut out = Vec::new();
         let mut day = start_of(wib_day(from).0);
         while day <= until {
-            let at = day + u64::from(plan.minute) * 60;
+            let at = day + u64::from(plan.parts.minute) * 60;
             if at > from && at <= until {
-                let reminders = plan.run_on(wib_day(at).0, &self.state.people);
-                if !reminders.is_empty() {
-                    out.push((at, reminders));
+                let items = plan.run_on(wib_day(at).0, &world);
+                if !items.is_empty() {
+                    out.push((at, items));
                 }
             }
             day += DAY;
@@ -457,14 +464,14 @@ impl Core {
             let moments = self.moments(&plan, from, now);
             // Moved when the time of day has passed, also when nobody was due: each day is looked
             // at once, and the disk is not written to each second.
-            let time = today + u64::from(plan.minute) * 60;
+            let time = today + u64::from(plan.parts.minute) * 60;
             let last = if time <= now { time } else { time - DAY };
             let moved = last > from || from != looked_until;
-            for (at, reminders) in moments {
+            for (at, items) in moments {
                 if at < today {
                     self.missed(&plan, at, now)?;
                 } else {
-                    self.start(&plan, &version, at, now, reminders)?;
+                    self.start(&plan, &version, at, now, items)?;
                 }
             }
             if moved {
@@ -491,7 +498,7 @@ impl Core {
             both(|t| {
                 format!(
                     "{} {}",
-                    plan.name.get(lang(t)),
+                    plan.parts.name.get(lang(t)),
                     pick(
                         t,
                         "of {at} were not sent: Reeve was off or paused then.",
@@ -512,7 +519,7 @@ impl Core {
         version: &crate::state::Version,
         at: u64,
         now: u64,
-        reminders: Vec<Reminder>,
+        items: Vec<Item>,
     ) -> Result<(), No> {
         let run_id = format!("tick-{}-{at}", plan.id);
         let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
@@ -521,7 +528,7 @@ impl Core {
             is("event", "schedule_started") && is("run_id", &run_id)
         });
         if !started {
-            let class = class_name(ActionClass::OutboundMessage).to_string();
+            let class = class_name(plan.class()).to_string();
             let tick = self
                 .starter
                 .tick_in_scope(
@@ -532,7 +539,7 @@ impl Core {
                         state: WorkflowState::Active,
                         trigger: Trigger::Schedule {
                             interval_minutes: 24 * 60,
-                            minute_wib: plan.minute,
+                            minute_wib: plan.parts.minute,
                         },
                         approved_hash: version.hash.clone(),
                         stored_version: version.stored.clone(),
@@ -541,7 +548,7 @@ impl Core {
                         workflow_id: plan.id.clone(),
                         at: Some(at),
                     },
-                    &plan.name.en,
+                    &plan.parts.name.en,
                     SUITE,
                     (
                         &mut self.book,
@@ -549,9 +556,9 @@ impl Core {
                             workflow_id: plan.id.clone(),
                             version_hash: version.hash.clone(),
                             steps: vec![class],
-                            channels: vec![MOCK_CHANNEL.to_string()],
-                            recipients: reminders.iter().map(|r| r.alias.clone()).collect(),
-                            messages: reminders.len() as u32,
+                            channels: vec![plan.channel().to_string()],
+                            recipients: items.iter().map(|i| i.to.clone()).collect(),
+                            messages: items.len() as u32,
                             amount: 0,
                             level: Level::Ask,
                         },
@@ -559,7 +566,7 @@ impl Core {
                 )
                 .map_err(|_| No::stopped())?;
             if let run_start::Outcome::Skipped(why) = tick.result.outcome {
-                let name = plan.name.clone();
+                let name = plan.parts.name.clone();
                 self.tell_once(
                     now,
                     format!("skipped:{run_id}"),
@@ -581,13 +588,13 @@ impl Core {
             self.tell(
                 at,
                 Both {
-                    en: format!("{} started", plan.name.en),
-                    id: format!("{} dimulai", plan.name.id),
+                    en: format!("{} started", plan.parts.name.en),
+                    id: format!("{} dimulai", plan.parts.name.id),
                 },
             );
         }
-        for r in reminders {
-            self.ask_to_send(plan, version, &run_id, now, r)?;
+        for item in items {
+            self.ask_to_send(plan, version, &run_id, now, item)?;
         }
         Ok(())
     }
@@ -598,15 +605,15 @@ impl Core {
         version: &crate::state::Version,
         run_id: &str,
         now: u64,
-        r: Reminder,
+        item: Item,
     ) -> Result<(), No> {
-        let name = self.name_of(&r.alias);
+        let name = self.name_of(&item.to);
         // Words that only may mean stop: the card opens, and the sending gate holds the message
         // until the owner has said what they meant.
-        if self.has_stopped(&r.alias, now) {
+        if self.has_stopped(&item.to, now) {
             self.tell_once(
                 now,
-                format!("stopped:{run_id}:{}", r.alias),
+                format!("stopped:{run_id}:{}", item.to),
                 Both {
                     en: format!("{name} gets no reminder: they wrote STOP."),
                     id: format!("{name} tidak menerima pengingat: mereka menulis STOP."),
@@ -615,15 +622,17 @@ impl Core {
             return Ok(());
         }
         let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
-        let facts = plan.facts(&[r.amount]);
+        let facts = plan.facts(&item.amounts);
         let at = wib_timestamp(now as i64);
-        if let Err(why) = Gate::new(&facts).check(ledger, &self.scanner, &at, run_id, &r.text) {
+        let mut gate = Gate::new(&facts);
+        gate.rules = plan.rules();
+        if let Err(why) = gate.check(ledger, &self.scanner, &at, run_id, &item.text) {
             if !matches!(why, reeve_verify::GateError::Failed(_)) {
                 return Err(No::stopped());
             }
             self.tell_once(
                 now,
-                format!("refused:{run_id}:{}", r.alias),
+                format!("refused:{run_id}:{}", item.to),
                 Both {
                     en: format!(
                         "The reminder for {name} did not pass the check, so it is not sent."
@@ -640,11 +649,11 @@ impl Core {
             parts: KeyParts {
                 workflow_id: plan.id.clone(),
                 version_hash: version.hash.clone(),
-                tenant_alias: r.alias.clone(),
-                action_class: ActionClass::OutboundMessage,
+                tenant_alias: item.to.clone(),
+                action_class: plan.class(),
                 due_slot: wib_day(now).0.to_string(),
             },
-            text: &r.text,
+            text: &item.text,
             supplied_key: None,
             level: Level::Ask,
             unusual: false,
@@ -652,8 +661,8 @@ impl Core {
             subject: "reminder",
             recipient: "customer",
         };
-        // One reminder for one due date, for good: a "no" is not asked again.
-        self.submit_once(now, &submit, &format!("due-{}", r.due))
+        // One text about one thing, for good: a "no" is not asked again.
+        self.submit_once(now, &submit, &item.about.join(","))
             .map(|_| ())
     }
 
@@ -1030,7 +1039,7 @@ mod tests {
             due_day: 1,
             amount: 5,
         };
-        core.change(|c, _| c.add_person(&new)).unwrap();
+        core.change(|c, now| c.add_person(&new, now)).unwrap();
         let named = |core: &Core| core.scanner.scan_str("paid by sari contoh").len();
         assert_eq!(named(&core), 1);
         // Also when they are off the list.
