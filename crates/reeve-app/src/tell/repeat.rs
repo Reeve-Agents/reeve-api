@@ -197,11 +197,6 @@ enum When2 {
 
 pub(super) fn read(request: &Request, tokens: &[String], lower: &str) -> Option<Reading> {
     let mut reading = read_words(request, tokens, lower)?;
-    if let Reading::Parts { notes, .. } = &mut reading {
-        if wishes(tokens, lower) > 1 {
-            notes.push(Note::SecondWish);
-        }
-    }
     // Pasted text is information only, and the owner is told so.
     if let (Reading::Parts { notes, .. }, Some(removed)) = (&mut reading, request.pasted_removed) {
         notes.push(Note::PastedInfoOnly { removed });
@@ -242,7 +237,7 @@ fn read_words(request: &Request, tokens: &[String], lower: &str) -> Option<Readi
     if has_any(tokens, PAY) && has_any(tokens, DRAFT) && !people {
         return Some(match again {
             None => Reading::Cannot(Cannot::NoWhen),
-            Some(again) => pay_draft(request, lower, again),
+            Some(again) => pay_draft(request, tokens, lower, again),
         });
     }
     let sends = has_any(tokens, SEND) || (has_any(tokens, TELL) && !to_me);
@@ -255,17 +250,148 @@ fn read_words(request: &Request, tokens: &[String], lower: &str) -> Option<Readi
     }
 }
 
-/// How many different wishes the words hold: a post, a pay draft, a number at its limit, a
-/// reminder about a due day. Only the first is set up, and the owner is told.
-pub(super) fn wishes(tokens: &[String], lower: &str) -> usize {
-    let due = days_before(tokens, lower).is_some() || after_due(tokens, lower);
-    let kinds = [
-        has_any(tokens, POST),
-        has_any(tokens, PAY) && has_any(tokens, DRAFT),
-        is_low(tokens, lower),
-        due,
-    ];
-    kinds.iter().filter(|k| **k).count()
+/// What one part of the words asks for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Intent {
+    Low,
+    Post,
+    Draft,
+    Notice,
+    /// A reminder to people about a due day, or the same text to them again and again.
+    People,
+}
+
+/// One wish: its own words, and what it asks for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Wish {
+    text: String,
+    intent: Intent,
+    /// It names its own day or date.
+    recurs: bool,
+}
+
+const JOINERS: &[&str] = &[
+    "and", "then", "also", "plus", "dan", "terus", "lalu", "sekalian", "serta", "kemudian", "&",
+];
+
+fn is_to_me(tokens: &[String]) -> bool {
+    tokens
+        .windows(2)
+        .any(|w| TELL.contains(&w[0].as_str()) && ME.contains(&w[1].as_str()))
+        || tokens
+            .windows(3)
+            .any(|w| w[0] == "let" && w[1] == "me" && w[2] == "know")
+}
+
+fn intent(text: &str) -> Option<Intent> {
+    let tokens = tokens_of(text);
+    let lower = text.to_lowercase();
+    let people = has_any(&tokens, PEOPLE);
+    if is_low(&tokens, &lower) && !people {
+        Some(Intent::Low)
+    } else if has_any(&tokens, POST) {
+        Some(Intent::Post)
+    } else if has_any(&tokens, PAY) && has_any(&tokens, DRAFT) {
+        Some(Intent::Draft)
+    } else if is_to_me(&tokens) && recurrence(&tokens).is_some() {
+        // A notice is a wish only with its own day or date: "tell me when flour" is half of one.
+        Some(Intent::Notice)
+    } else if (has_any(&tokens, TELL) || has_any(&tokens, SEND))
+        && (people
+            || has_any(&tokens, DUE_THING)
+            || days_before(&tokens, &lower).is_some()
+            || after_due(&tokens, &lower))
+    {
+        Some(Intent::People)
+    } else {
+        None
+    }
+}
+
+/// The parts of the words that are each a wish: each has its own verb. A part with no verb of its
+/// own ("and Thursday", "dan stok") belongs to the wish before it. Two parts about a number at its
+/// limit are one wish about two things.
+fn split(words: &str) -> Vec<Wish> {
+    let mut parts: Vec<String> = Vec::new();
+    let mut now: Vec<&str> = Vec::new();
+    let close = |now: &mut Vec<&str>, parts: &mut Vec<String>| {
+        if !now.is_empty() {
+            parts.push(now.join(" "));
+            now.clear();
+        }
+    };
+    for word in words.split_whitespace() {
+        let bare = word.trim_matches(|c: char| !c.is_alphanumeric() && c != '&');
+        if JOINERS.contains(&bare.to_lowercase().as_str()) {
+            close(&mut now, &mut parts);
+            continue;
+        }
+        now.push(word);
+        if word.ends_with([',', ';', '.', '!', '?']) {
+            close(&mut now, &mut parts);
+        }
+    }
+    close(&mut now, &mut parts);
+    let mut wishes: Vec<Wish> = Vec::new();
+    let mut before = String::new();
+    for part in parts {
+        match (intent(&part), wishes.last_mut()) {
+            (Some(Intent::Low), Some(last)) if last.intent == Intent::Low => {
+                last.text = format!("{} {part}", last.text);
+            }
+            (Some(found), _) => {
+                let text = format!("{before} {part}").trim().to_string();
+                before.clear();
+                wishes.push(Wish {
+                    text,
+                    intent: found,
+                    recurs: false,
+                });
+            }
+            (None, Some(last)) => last.text = format!("{} {part}", last.text),
+            (None, None) => before = format!("{before} {part}"),
+        }
+    }
+    for w in &mut wishes {
+        w.recurs = recurrence(&tokens_of(&w.text)).is_some();
+    }
+    wishes
+}
+
+/// What the words hold: one wish, or several.
+pub(super) enum Several {
+    One,
+    /// Only the first is set up, from its own words; `left` is what was left out.
+    First {
+        text: String,
+        left: String,
+    },
+    /// The first says nothing of its own about when, and a later one does: which one is meant
+    /// cannot be told safely. Nothing is set up.
+    Ask,
+}
+
+pub(super) fn several(words: &str) -> Several {
+    let all = split(words);
+    let [first, rest @ ..] = all.as_slice() else {
+        return Several::One;
+    };
+    if rest.is_empty() {
+        return Several::One;
+    }
+    let repeats = matches!(first.intent, Intent::Post | Intent::Draft | Intent::Notice);
+    if repeats && !first.recurs && rest.iter().any(|w| w.recurs) {
+        return Several::Ask;
+    }
+    let left: Vec<&str> = rest.iter().map(|w| w.text.as_str()).collect();
+    let mut left = left.join(" ");
+    if left.chars().count() > 120 {
+        left = left.chars().take(120).collect::<String>() + "...";
+    }
+    Several::First {
+        text: first.text.clone(),
+        left,
+    }
 }
 
 /// A number at its limit: "running low", "almost out", "menipis". A due reminder never has these.
@@ -399,25 +525,50 @@ fn label(lang: Lang) -> &'static str {
     }
 }
 
-/// The owner's own words about the subject, without the verbs and the words about when. No word
-/// with a digit: Reeve never makes up a number. At most six words.
+/// The owner's own words about the subject: from the first word that matters to the last, with
+/// what is between them left as it is ("count the cash", "cek kas dan stok"). The verbs, the day,
+/// the time and the words that speak to "me" are not part of it. No word with a digit: Reeve never
+/// makes up a number.
 fn subject(words: &str) -> String {
-    let mut out: Vec<String> = Vec::new();
-    for w in words.split(|c: char| !c.is_alphanumeric()) {
-        let low = w.to_lowercase();
-        let skip = w.is_empty()
-            || STOP.contains(&low.as_str())
-            || weekday(&low).is_some()
-            || weekday(low.trim_end_matches('s')).is_some()
-            || TELL.contains(&low.as_str())
-            || ME.contains(&low.as_str())
-            || w.chars().any(|c| c.is_ascii_digit())
-            || number(&low).is_some();
-        if !skip && out.len() < 6 {
-            out.push(low);
-        }
-    }
-    let text = out.join(" ");
+    let list: Vec<(String, String)> = words
+        .split_whitespace()
+        .map(|w| {
+            let bare = w.trim_matches(|c: char| !c.is_alphanumeric());
+            (bare.to_string(), bare.to_lowercase())
+        })
+        .filter(|(bare, _)| !bare.is_empty())
+        .collect();
+    let weekday_word =
+        |low: &str| weekday(low).is_some() || weekday(low.trim_end_matches('s')).is_some();
+    let gone = |low: &str| {
+        weekday_word(low)
+            || TELL.contains(&low)
+            || ME.contains(&low)
+            || POST.contains(&low)
+            || low.chars().any(|c| c.is_ascii_digit())
+            || number(low).is_some()
+            || matches!(
+                low,
+                "every" | "each" | "tiap" | "setiap" | "weekly" | "daily"
+            )
+    };
+    let edge = |low: &str| gone(low) || STOP.contains(&low);
+    let (Some(first), Some(last)) = (
+        list.iter().position(|(_, low)| !edge(low)),
+        list.iter().rposition(|(_, low)| !edge(low)),
+    ) else {
+        return String::new();
+    };
+    let mut out: Vec<String> = list[first..=last]
+        .iter()
+        .filter(|(_, low)| !gone(low))
+        .map(|(bare, _)| bare.to_lowercase())
+        .collect();
+    out.truncate(12);
+    out.join(" ")
+}
+
+fn capital(text: &str) -> String {
     let mut letters = text.chars();
     match letters.next() {
         Some(first) => format!("{}{}", first.to_uppercase(), letters.as_str()),
@@ -425,23 +576,69 @@ fn subject(words: &str) -> String {
     }
 }
 
-/// The words the text is made from: all of them, or, when they hold two wishes, the first part.
-fn clause(words: &str, tokens: &[String], lower: &str) -> String {
-    if wishes(tokens, lower) < 2 {
-        return words.to_string();
+/// The language the owner wrote in, when it shows; otherwise the one of the business.
+fn words_lang(tokens: &[String], app: Lang) -> Lang {
+    const ID: &[&str] = &[
+        "tiap",
+        "setiap",
+        "aku",
+        "saya",
+        "kasih",
+        "tau",
+        "tolong",
+        "yang",
+        "dan",
+        "ke",
+        "di",
+        "untuk",
+        "buat",
+        "kalau",
+        "posting",
+        "ingatkan",
+        "jumat",
+        "senin",
+        "selasa",
+        "rabu",
+        "kamis",
+        "sabtu",
+        "minggu",
+        "kue",
+        "gaji",
+        "stok",
+        "tanggal",
+        "jam",
+        "pagi",
+        "sore",
+        "mau",
+        "habis",
+        "siapin",
+        "siapkan",
+        "unggah",
+        "pelanggan",
+        "penyewa",
+        "sewa",
+        "terus",
+        "lalu",
+        "sekalian",
+        "ya",
+        "dong",
+        "cek",
+        "kas",
+        "halaman",
+        "kabari",
+        "beritahu",
+    ];
+    const EN: &[&str] = &[
+        "every", "each", "the", "my", "me", "and", "to", "tell", "remind", "post", "our", "on",
+        "when", "is", "of", "for", "please", "let", "know", "monday", "friday", "page", "promo",
+        "count", "cash", "check", "prepare", "salary", "draft",
+    ];
+    let score = |list: &[&str]| tokens.iter().filter(|t| list.contains(&t.as_str())).count();
+    match score(ID).cmp(&score(EN)) {
+        std::cmp::Ordering::Greater => Lang::Indonesian,
+        std::cmp::Ordering::Less => Lang::English,
+        std::cmp::Ordering::Equal => app,
     }
-    let mut out: Vec<&str> = Vec::new();
-    for w in words.split_whitespace() {
-        let low = w.to_lowercase();
-        if matches!(
-            low.trim_matches(|c: char| !c.is_alphanumeric()),
-            "and" | "then" | "also" | "dan" | "lalu" | "terus" | "serta" | "kemudian"
-        ) {
-            break;
-        }
-        out.push(w);
-    }
-    out.join(" ")
 }
 
 fn pick(lang: Lang, en: &str, id: &str) -> String {
@@ -458,18 +655,20 @@ fn both_of(en: &str, id: &str) -> Both {
 
 fn page_post(request: &Request, tokens: &[String], lower: &str, again: When2) -> Reading {
     let lang = request.lang();
+    let said = words_lang(tokens, lang);
     let mut notes = vec![Note::TextFromWords];
     let minute = minute(lower, &mut notes);
-    let topic = subject(&clause(request.words(), tokens, lower));
+    let topic = subject(request.words());
     let message = match topic.is_empty() {
         true => pick(
-            lang,
+            said,
             "There is something new at our shop. Come and see us!",
             "Ada yang baru di toko kami. Mampir dan lihat sendiri!",
         ),
         false => format!(
-            "{topic}. {}",
-            pick(lang, "Come and see us!", "Mampir dan lihat sendiri!")
+            "{}. {}",
+            capital(&topic),
+            pick(said, "Come and see us!", "Mampir dan lihat sendiri!")
         ),
     };
     Reading::Parts {
@@ -479,7 +678,7 @@ fn page_post(request: &Request, tokens: &[String], lower: &str, again: When2) ->
             minute,
             whom: Whom::Page,
             what: What::Text {
-                message: format!("{message} {}", label(lang)),
+                message: format!("{message} {}", label(said)),
             },
             place: Place::Page,
         },
@@ -489,16 +688,17 @@ fn page_post(request: &Request, tokens: &[String], lower: &str, again: When2) ->
 
 fn owner_notice(request: &Request, tokens: &[String], lower: &str, again: When2) -> Reading {
     let lang = request.lang();
+    let said = words_lang(tokens, lang);
     let mut notes = vec![Note::TextFromWords];
     let minute = minute(lower, &mut notes);
-    let topic = subject(&clause(request.words(), tokens, lower));
+    let topic = subject(request.words());
     let message = match topic.is_empty() {
         true => pick(
-            lang,
+            said,
             "Your reminder from Reeve.",
             "Pengingat Anda dari Reeve.",
         ),
-        false => format!("{} {topic}.", pick(lang, "Reminder:", "Pengingat:")),
+        false => format!("{} {topic}.", pick(said, "Reminder:", "Pengingat:")),
     };
     Reading::Parts {
         parts: Parts {
@@ -507,7 +707,7 @@ fn owner_notice(request: &Request, tokens: &[String], lower: &str, again: When2)
             minute,
             whom: Whom::Owner,
             what: What::Text {
-                message: format!("{message} {}", label(lang)),
+                message: format!("{message} {}", label(said)),
             },
             place: Place::Inbox,
         },
@@ -515,8 +715,8 @@ fn owner_notice(request: &Request, tokens: &[String], lower: &str, again: When2)
     }
 }
 
-fn pay_draft(request: &Request, lower: &str, again: When2) -> Reading {
-    let lang = request.lang();
+fn pay_draft(request: &Request, tokens: &[String], lower: &str, again: When2) -> Reading {
+    let lang = words_lang(tokens, request.lang());
     let mut notes = Vec::new();
     let minute = minute(lower, &mut notes);
     let message = match lang {
@@ -549,7 +749,7 @@ fn pay_draft(request: &Request, lower: &str, again: When2) -> Reading {
 }
 
 fn low(request: &Request, tokens: &[String], lower: &str) -> Reading {
-    let lang = request.lang();
+    let lang = words_lang(tokens, request.lang());
     let mut notes = Vec::new();
     let minute = minute(lower, &mut notes);
     let joined = format!(" {} ", tokens.join(" "));

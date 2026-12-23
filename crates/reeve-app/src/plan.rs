@@ -342,16 +342,20 @@ impl Plan {
         if rest.contains(['{', '}']) {
             return Err(PlanError::Place);
         }
-        let label = match self.language {
-            Lang::English => AI_LABEL_EN,
-            Lang::Indonesian => AI_LABEL,
+        // The line may be in either language: an owner who writes in Indonesian to a business set
+        // up in English gets a text in Indonesian, and the check of sending takes either one too.
+        let labelled = |text: &str| {
+            let lower = text.to_lowercase();
+            [AI_LABEL_EN, AI_LABEL]
+                .iter()
+                .any(|label| lower.contains(&label.to_lowercase()))
         };
         // A text for the owner that has no line of what it is about would say nothing.
         let empty = places.contains(&"{rows}") && !self.message().contains("{rows}");
         if rest.trim().is_empty()
             || empty
             || self.message().encode_utf16().count() > MAX_TEXT
-            || !rest.to_lowercase().contains(&label.to_lowercase())
+            || !labelled(&rest)
         {
             return Err(PlanError::Text);
         }
