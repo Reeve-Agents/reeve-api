@@ -662,7 +662,7 @@ impl CustomerBook {
     }
 
     /// This customer and every record ever merged with it (T-DP-945).
-    fn merged_with(&self, alias: &str) -> BTreeSet<String> {
+    pub(crate) fn merged_with(&self, alias: &str) -> BTreeSet<String> {
         let mut all = BTreeSet::from([alias.to_string()]);
         loop {
             let before = all.len();

@@ -19,6 +19,9 @@ impl<S: Store> Holder<S> for Customers<'_> {
     fn code(&self) -> &'static str {
         "customers"
     }
+    fn also(&self, alias: &str) -> Vec<String> {
+        self.0.merged_with(alias).into_iter().collect()
+    }
     fn removes(&self, lang: Lang) -> &'static str {
         match lang {
             Lang::English => "name, phone, email and notes",
@@ -46,6 +49,9 @@ pub struct Forms<'a>(pub &'a mut FormBooking);
 impl<S: Store> Holder<S> for Forms<'_> {
     fn code(&self) -> &'static str {
         "booking_form"
+    }
+    fn also(&self, alias: &str) -> Vec<String> {
+        self.0.merged_with(alias).into_iter().collect()
     }
     fn removes(&self, lang: Lang) -> &'static str {
         match lang {

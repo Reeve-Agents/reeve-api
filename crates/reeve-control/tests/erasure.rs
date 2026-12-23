@@ -3,6 +3,8 @@
 
 mod common;
 
+use std::collections::BTreeSet;
+
 use common::restart::{check_restarts, Accepted, RestartWorld};
 use reeve_control::booking_reminder::Consent;
 use reeve_control::customer_record::{CustomerBook, LeadInput, MergeDecision, RecordSource};
@@ -30,6 +32,8 @@ const NOTE: &str = "Likes rye bread";
 #[derive(Default)]
 struct Part {
     has: bool,
+    /// Codes it keeps data under.
+    filed: BTreeSet<String>,
     open: bool,
     fails: bool,
     erased: u32,
@@ -47,7 +51,7 @@ impl Holder<MemoryStore> for Part {
     }
     fn erase(
         &mut self,
-        _: &str,
+        alias: &str,
         _: &mut Ledger<MemoryStore>,
         _: &PiiScanner,
         _: u64,
@@ -57,10 +61,11 @@ impl Holder<MemoryStore> for Part {
         }
         self.erased += 1;
         self.has = false;
+        self.filed.remove(alias);
         Ok(())
     }
-    fn holds(&self, _: &str) -> bool {
-        self.has
+    fn holds(&self, alias: &str) -> bool {
+        self.has || self.filed.contains(alias)
     }
 }
 
@@ -123,8 +128,15 @@ impl World {
     }
 
     fn ask_to_erase(&mut self) -> String {
+        self.ask_to_erase_of("K01")
+    }
+
+    fn ask_to_erase_of(&mut self, alias: &str) -> String {
+        let mut customers = Customers(&mut self.customers);
+        let parts: &[&mut dyn Holder<MemoryStore>] = &[&mut customers];
         request(
-            "K01",
+            alias,
+            parts,
             &mut self.consent,
             &mut self.ledger,
             &self.scanner,
@@ -279,7 +291,7 @@ fn an_open_order_makes_it_wait_and_then_both_merged_records_go() {
     assert_eq!(w.run(&reference), Status::Done);
     assert!(w.nothing_of_them_left(), "{}", w.everything());
     assert_eq!(w.run(&reference), Status::Done);
-    assert_eq!(w.part.erased, 1);
+    assert_eq!(w.part.erased, 2, "once under each merged code");
     assert!(!w.promotion());
 }
 
@@ -301,10 +313,85 @@ fn a_request_under_the_merged_away_record_erases_the_kept_one_too() {
         )
         .unwrap();
     // K02 was merged into K01, and their old form link still says K02.
-    let reference = request("K02", &mut w.consent, &mut w.ledger, &w.scanner, Some(NOW)).unwrap();
+    let reference = w.ask_to_erase_of("K02");
     w.say(&reference, Answer::Erase).unwrap();
     assert_eq!(w.run(&reference), Status::Done);
     assert!(w.nothing_of_them_left(), "{}", w.everything());
+}
+
+#[test]
+fn what_is_filed_under_a_merged_record_goes_too_also_on_a_later_try() {
+    for (asked, other) in [("K01", "K02"), ("K02", "K01")] {
+        let mut w = World::new();
+        let question = w.customers.pending_merges(OWNER).unwrap()[0]
+            .suggestion_id
+            .clone();
+        w.customers
+            .resolve_merge(
+                OWNER,
+                Role::Owner,
+                &question,
+                MergeDecision::Merge,
+                Some(NOW),
+                &mut w.ledger,
+                &w.scanner,
+            )
+            .unwrap();
+        w.part.filed = BTreeSet::from([other.to_string()]);
+        let yes = ConsentRecord {
+            state: Consent::Given,
+            source: "form".into(),
+            recorded_at: NOW - 100,
+            expires_at: None,
+        };
+        w.consent
+            .record(other, yes, Some(NOW), &mut w.ledger, &w.scanner)
+            .unwrap();
+
+        let reference = w.ask_to_erase_of(asked);
+        assert!(
+            w.consent
+                .promotion_allowed(other, Some(NOW), &mut w.ledger, &w.scanner)
+                .is_err(),
+            "no promotion under either code"
+        );
+        w.say(&reference, Answer::Erase).unwrap();
+        w.part.fails = true;
+        assert_eq!(w.run(&reference), Status::Unfinished(vec!["other"]));
+        // The customer records are gone by now, and with them the note of who was merged.
+        assert!(w.customers.is_empty());
+        w.part.fails = false;
+        assert_eq!(w.run(&reference), Status::Done);
+        assert!(w.part.filed.is_empty(), "still filed under {other}");
+    }
+}
+
+#[test]
+fn records_merged_after_the_request_are_still_known_on_a_later_try() {
+    let mut w = World::new();
+    let reference = w.ask_to_erase();
+    let question = w.customers.pending_merges(OWNER).unwrap()[0]
+        .suggestion_id
+        .clone();
+    w.customers
+        .resolve_merge(
+            OWNER,
+            Role::Owner,
+            &question,
+            MergeDecision::Merge,
+            Some(NOW),
+            &mut w.ledger,
+            &w.scanner,
+        )
+        .unwrap();
+    w.say(&reference, Answer::Erase).unwrap();
+    w.part.filed = BTreeSet::from(["K02".to_string()]);
+    w.part.fails = true;
+    assert_eq!(w.run(&reference), Status::Unfinished(vec!["other"]));
+    assert!(w.customers.is_empty());
+    w.part.fails = false;
+    assert_eq!(w.run(&reference), Status::Done);
+    assert!(w.part.filed.is_empty(), "still filed under K02");
 }
 
 #[test]

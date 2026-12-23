@@ -144,6 +144,10 @@ impl FormBooking {
     }
 
     /// Removes this customer's record and contact (T-DP-945).
+    pub(crate) fn merged_with(&self, alias: &str) -> std::collections::BTreeSet<String> {
+        self.leads.customers().merged_with(alias)
+    }
+
     pub(crate) fn erase_customer(&mut self, alias: &str) {
         self.asked.retain(|_, (_, who)| who != alias);
         self.leads.customers_mut().erase_customer(alias);

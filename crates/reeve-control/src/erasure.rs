@@ -25,6 +25,7 @@ use reeve_receipts::{
     append_checked, sha256_hex, verify, Body, DecisionBody, Ledger, PiiScanner, Store,
 };
 use reeve_verify::Lang;
+use std::collections::BTreeSet;
 
 const AGENT: &str = "erasure";
 const REQUESTED: &str = "erase_requested";
@@ -33,6 +34,8 @@ const APPROVED: &str = "erase_approved";
 const KEPT: &str = "erase_kept";
 const ADVISER: &str = "erase_adviser";
 const PART: &str = "erase_part:";
+/// Another code the same customer is filed under. Noted before anything is erased.
+const ALSO: &str = "erase_also";
 const DONE: &str = "erase_done";
 /// With no answer for this long, the owner is asked again. Nothing is erased meanwhile.
 pub const ASK_AGAIN_SECS: u64 = 24 * 60 * 60;
@@ -45,6 +48,10 @@ pub struct NotErased;
 pub trait Holder<S: Store> {
     /// A fixed short code for the receipts.
     fn code(&self) -> &'static str;
+    /// Other codes this customer is filed under, from records merged with this one.
+    fn also(&self, _alias: &str) -> Vec<String> {
+        Vec::new()
+    }
     /// What this part removes, in the owner's words.
     fn removes(&self, lang: Lang) -> &'static str;
     /// An order or booking that is not finished or cancelled.
@@ -212,45 +219,106 @@ fn find<S: Store>(ledger: &Ledger<S>, reference: &str) -> Result<(String, String
     marks(ledger)?
         .into_iter()
         .filter(|m| {
-            m.reference == reference && m.action != ASKED_AGAIN && !m.action.starts_with(PART)
+            m.reference == reference
+                && m.action != ASKED_AGAIN
+                && m.action != ALSO
+                && !m.action.starts_with(PART)
         })
         .map(|m| (m.alias, m.action))
         .next_back()
         .ok_or(ErasureError::NotWaiting)
 }
 
+/// Every code this customer is filed under: the one asked about, those noted for this request,
+/// and those the parts know of.
+fn codes<S: Store>(
+    ledger: &Ledger<S>,
+    reference: &str,
+    alias: &str,
+    parts: &[&mut dyn Holder<S>],
+) -> Result<BTreeSet<String>, ErasureError> {
+    let mut all = BTreeSet::from([alias.to_string()]);
+    all.extend(
+        marks(ledger)?
+            .into_iter()
+            .filter(|m| m.reference == reference && m.action == ALSO)
+            .map(|m| m.alias),
+    );
+    loop {
+        let more: Vec<String> = parts
+            .iter()
+            .flat_map(|p| all.iter().flat_map(|a| p.also(a)))
+            .filter(|a| !all.contains(a))
+            .collect();
+        if more.is_empty() {
+            return Ok(all);
+        }
+        all.extend(more);
+    }
+}
+
+/// Writes down the codes not noted yet, so they are still known once the records that linked them
+/// are gone, also after a restart.
+fn note_codes<S: Store>(
+    ledger: &mut Ledger<S>,
+    scanner: &PiiScanner,
+    now: u64,
+    reference: &str,
+    alias: &str,
+    codes: &BTreeSet<String>,
+) -> Result<(), ErasureError> {
+    let noted: BTreeSet<String> = marks(ledger)?
+        .into_iter()
+        .filter(|m| m.reference == reference && m.action == ALSO)
+        .map(|m| m.alias)
+        .collect();
+    for code in codes.iter().filter(|c| *c != alias && !noted.contains(*c)) {
+        write(ledger, scanner, now, reference, code, ALSO)?;
+    }
+    Ok(())
+}
+
 /// A request arrives. Promotions to this customer stop now, before the owner answers. A second
 /// request while one is open returns the open one.
 pub fn request<S: Store>(
     alias: &str,
+    parts: &[&mut dyn Holder<S>],
     consent: &mut ConsentBook,
     ledger: &mut Ledger<S>,
     scanner: &PiiScanner,
     now: Option<u64>,
 ) -> Result<String, ErasureError> {
     let now = now.ok_or(ErasureError::Clock)?;
-    let no = ConsentRecord {
-        state: Consent::Withdrawn,
-        source: "erasure request".into(),
-        recorded_at: now,
-        expires_at: None,
-    };
-    // A failed or older record still leaves the customer blocked, which is what is wanted here.
-    let _ = consent.record(alias, no, Some(now), ledger, scanner);
+    for code in codes(ledger, "", alias, parts)? {
+        let no = ConsentRecord {
+            state: Consent::Withdrawn,
+            source: "erasure request".into(),
+            recorded_at: now,
+            expires_at: None,
+        };
+        // A failed or older record still leaves the customer blocked, which is what is wanted.
+        let _ = consent.record(&code, no, Some(now), ledger, scanner);
+    }
     let all = marks(ledger)?;
     let open = all
         .iter()
-        .filter(|m| m.alias == alias && m.action == REQUESTED)
+        .filter(|m| m.alias == alias && (m.action == REQUESTED || m.action == ALSO))
         .find(|m| {
             !all.iter()
                 .any(|d| d.reference == m.reference && d.action == DONE)
         });
-    if let Some(open) = open {
-        return Ok(open.reference.clone());
+    let (reference, asked_under) = match open {
+        Some(open) => (open.reference.clone(), None),
+        None => {
+            let count = all.iter().filter(|m| m.action == REQUESTED).count();
+            (format!("erase-{}", count + 1), Some(alias))
+        }
+    };
+    if let Some(alias) = asked_under {
+        write(ledger, scanner, now, &reference, alias, REQUESTED)?;
+        let codes = codes(ledger, &reference, alias, parts)?;
+        note_codes(ledger, scanner, now, &reference, alias, &codes)?;
     }
-    let count = all.iter().filter(|m| m.action == REQUESTED).count();
-    let reference = format!("erase-{}", count + 1);
-    write(ledger, scanner, now, &reference, alias, REQUESTED)?;
     Ok(reference)
 }
 
@@ -268,7 +336,7 @@ pub fn due_again<S: Store>(
         let history = all.iter().filter(|o| o.reference == m.reference);
         let waiting = history
             .clone()
-            .all(|o| o.action == REQUESTED || o.action == ASKED_AGAIN);
+            .all(|o| [REQUESTED, ASKED_AGAIN, ALSO].contains(&o.action.as_str()));
         // Receipt times all have the WIB shape, so they compare as text.
         if waiting && history.map(|o| &o.at).max().is_some_and(|at| *at <= cutoff) {
             write(ledger, scanner, now, &m.reference, &m.alias, ASKED_AGAIN)?;
@@ -299,7 +367,11 @@ pub fn card<S: Store>(
     } else {
         format!("Untuk {alias}, yang dihapus: {goes}. Catatan pesanan, pembayaran dan pembukuan tetap disimpan, karena hukum pajak dan pembukuan bisa mewajibkannya sampai 10 tahun (masih perlu dicek). Nama, telepon dan email dihapus dari catatan itu.")
     };
-    if parts.iter().any(|p| p.open_business(&alias, now)) {
+    let codes = codes(ledger, reference, &alias, parts)?;
+    if parts
+        .iter()
+        .any(|p| codes.iter().any(|c| p.open_business(c, now)))
+    {
         impact.push_str(if en {
             " They have an open order or booking: erasing waits until it is finished or cancelled."
         } else {
@@ -400,7 +472,13 @@ pub fn run<S: Store>(
         APPROVED | DONE => {}
         _ => return Err(ErasureError::Record),
     }
-    if parts.iter().any(|p| p.open_business(&alias, now)) {
+    let codes = codes(ledger, reference, &alias, parts)?;
+    // Noted before anything is erased: the records that link them are about to go.
+    note_codes(ledger, scanner, now, reference, &alias, &codes)?;
+    if parts
+        .iter()
+        .any(|p| codes.iter().any(|c| p.open_business(c, now)))
+    {
         return Ok(Status::WaitingForOpenBusiness);
     }
     let mut left = Vec::new();
@@ -412,10 +490,14 @@ pub fn run<S: Store>(
     for part in parts.iter_mut() {
         let done = format!("{PART}{}", part.code());
         // A part is looked at again if it holds something, whatever was noted before.
-        if marked.contains(&done) && !part.holds(&alias) {
+        if marked.contains(&done) && !codes.iter().any(|c| part.holds(c)) {
             continue;
         }
-        let erased = part.erase(&alias, ledger, scanner, now).is_ok() && !part.holds(&alias);
+        let mut erased = true;
+        for code in &codes {
+            erased &= part.erase(code, ledger, scanner, now).is_ok();
+        }
+        erased &= !codes.iter().any(|c| part.holds(c));
         if !erased || write(ledger, scanner, now, reference, &alias, &done).is_err() {
             left.push(part.code());
         }
