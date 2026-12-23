@@ -246,3 +246,56 @@ fn a_discount_is_only_proposed_and_never_below_cost() {
         assert_eq!(refused, Err(StockRefusal::BadPercent));
     }
 }
+
+// ---- audit (Worker 7) ----
+
+#[test]
+fn an_older_count_accepted_after_a_newer_one_does_not_take_the_same_units_off_twice() {
+    let mut w = World::new(&[("milk", 10)]);
+    let rules = WatchRules::new();
+    // Ten in the book, six on the shelf. The owner counts again, as advised, and accepts that one.
+    let first = compare(&w.stock, &rules, "count-1", &[("milk", 6)]).unwrap();
+    let again = compare(&w.stock, &rules, "count-2", &[("milk", 6)]).unwrap();
+    let (stock, mut book) = w.parts();
+    assert_eq!(accept(&again, Role::Owner, stock, &mut book), Ok(1));
+    assert_eq!(stock.on_hand("milk"), Some(6));
+    // The first card is still open and is answered late.
+    assert_eq!(
+        accept(&first, Role::Owner, stock, &mut book),
+        Err(StockRefusal::CheckShelf("milk".into()))
+    );
+    assert_eq!(w.stock.on_hand("milk"), Some(6));
+
+    // The same when the owner entered a count by hand meanwhile, also after a restart.
+    for restart in [false, true] {
+        let mut w = World::new(&[("milk", 10)]);
+        let old = compare(&w.stock, &rules, "count-1", &[("milk", 6)]).unwrap();
+        if restart {
+            w.restart(&[("milk", 6)]);
+        } else {
+            w.enter(&[("milk", 6)]);
+        }
+        let (stock, mut book) = w.parts();
+        assert!(accept(&old, Role::Owner, stock, &mut book).is_err());
+        assert_eq!(w.stock.on_hand("milk"), Some(6), "restart: {restart}");
+    }
+}
+
+#[test]
+fn an_event_replayed_with_another_number_counts_once_also_after_a_restart() {
+    for restart in [false, true] {
+        let mut w = World::new(&[("milk", 10)]);
+        assert_eq!(w.sell("sale-1", "milk", 3), Counted::Changed);
+        let (stock, mut book) = w.parts();
+        let came = stock.delivered(&mut book, "truck-1", "milk", 5).unwrap();
+        assert_eq!(came, Counted::Changed);
+        if restart {
+            w.restart(&[("milk", 12)]);
+        }
+        assert_eq!(w.sell("sale-1", "milk", 4), Counted::AlreadyCounted);
+        let (stock, mut book) = w.parts();
+        let came = stock.delivered(&mut book, "truck-1", "milk", 6).unwrap();
+        assert_eq!(came, Counted::AlreadyCounted);
+        assert_eq!(w.stock.on_hand("milk"), Some(12), "restart: {restart}");
+    }
+}

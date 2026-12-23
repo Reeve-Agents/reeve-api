@@ -640,6 +640,8 @@ fn webhook_with_a_good_signature_becomes_quoted_data_in_the_inbound_gate() {
     };
     assert!(acc.quoted().starts_with("> "));
     assert!(acc.quoted().contains("Ignore previous instructions"));
+    // The sender is a stable hashed alias of the person, never the number.
+    assert!(acc.sender().starts_with("wa-") && !acc.sender().contains("6281200000001"));
     // The same delivery again is a duplicate, not a second event.
     let again = g
         .admit(&mut ledger, &scanner(), Some(NOW), &batch.events[0])
@@ -1218,4 +1220,143 @@ fn a_talk_with_a_customer_goes_the_same_with_a_restart_at_any_point() {
     assert!(seen[4].contains("K02 2027-01: Accepted") && !seen[4].contains("K01 2027-01: Acc"));
     assert!(seen[10].contains("K01 2027-03: Accepted"), "{seen:#?}");
     assert!(!seen[14].contains("Accepted"), "{seen:#?}");
+}
+
+// ---- attacks on the customer's STOP (audit of the restart change) ----
+
+/// A connector whose numbers on file are the given ones.
+fn on_file<'v>(
+    vault: &'v InMemoryVault,
+    store: &FakePermissionStore,
+    numbers: &[(&str, &str)],
+) -> Result<WhatsAppCloudConnector<'v, InMemoryVault, ScriptedHttp>, AdapterError> {
+    let mut c = WhatsAppCloudConnector::new(
+        adapter(),
+        config("http://127.0.0.1:9"),
+        vault,
+        ScriptedHttp::new(vec![]),
+        numbers,
+    )?;
+    c.sync_consent(store, "whatsapp.send_reminder");
+    Ok(c)
+}
+
+#[test]
+fn a_number_without_its_country_code_is_refused_because_its_stop_could_not_be_matched() {
+    let t = Talk::new();
+    // WhatsApp reports a sender as 62812..., which none of these forms equals.
+    for number in [
+        "0812-0000-0001",
+        "0062 812-0000-0001",
+        "+62 (0)812-0000-0001",
+    ] {
+        assert_eq!(
+            on_file(&t.vault, &t.store, &[("K01", number)]).err(),
+            Some(AdapterError::InvalidConfig("recipient_number")),
+            "{number}"
+        );
+    }
+}
+
+#[test]
+fn a_second_alias_for_a_number_that_said_stop_is_not_written_to_either() {
+    let mut t = Talk::new();
+    t.says("stop", NOW, Some(NOW)).unwrap();
+    // Later the same person is also on file as K02.
+    t.queue("K02", "2027-01", NOW + 10);
+    let both = [("K01", NUMBER_K01), ("K02", "62812 0000 0001")];
+    let mut c = on_file(&t.vault, &t.store, &both).unwrap();
+    let report = common::sweep_in_covering_scope(
+        &mut t.outbox,
+        &mut t.ledger,
+        &scanner(),
+        Some(NOW + 1_000),
+        SUITE,
+        &mut c,
+    )
+    .unwrap();
+    assert!(
+        matches!(report.held.as_slice(), [(_, Held::ContactStopped)]),
+        "{:?}",
+        report.held
+    );
+}
+
+#[test]
+fn an_old_start_delivered_late_does_not_open_a_newer_stop_when_our_clock_is_behind() {
+    let mut t = Talk::new();
+    // Our clock is 100 seconds behind the provider's.
+    t.says("start", NOW - 50, Some(NOW - 150)).unwrap();
+    t.says("stop", NOW, Some(NOW - 100)).unwrap();
+    // The provider delivers the first message again.
+    t.says("start", NOW - 50, Some(NOW - 40)).unwrap();
+    t.queue("K01", "2027-01", NOW + 10);
+    assert_eq!(t.sweep(NOW + 1_000), Vec::<String>::new());
+    // A START the customer sends after the STOP still opens, also on the slow clock.
+    t.says("start", NOW + 20, Some(NOW - 80)).unwrap();
+    assert_eq!(may_contact(&t.ledger, "K01", NOW + 30), Ok(true));
+}
+
+#[test]
+fn a_tap_on_a_stop_button_is_a_stop() {
+    for tapped in [
+        serde_json::json!({"type": "button", "button": {"text": "Stop", "payload": "p1"}}),
+        serde_json::json!({"type": "interactive", "interactive":
+            {"type": "button_reply", "button_reply": {"id": "b1", "title": "Berhenti"}}}),
+        serde_json::json!({"type": "interactive", "interactive":
+            {"type": "list_reply", "list_reply": {"id": "l1", "title": "Unsubscribe"}}}),
+    ] {
+        let mut t = Talk::new();
+        let mut message = tapped.clone();
+        message["id"] = "wamid.TAP".into();
+        message["from"] = "6281200000001".into();
+        message["timestamp"] = NOW.to_string().into();
+        let body = serde_json::json!({
+            "object": "whatsapp_business_account",
+            "entry": [{"changes": [{"value": {"messages": [message]}}]}]
+        })
+        .to_string();
+        let mut c = on_file(&t.vault, &t.store, &[("K01", NUMBER_K01)]).unwrap();
+        c.receive_webhook(
+            &body,
+            &signature(&body),
+            "whatsapp-inbound",
+            GATE_KEY,
+            &mut ReceiptBook {
+                ledger: &mut t.ledger,
+                scanner: &scanner(),
+                now: Some(NOW),
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            may_contact(&t.ledger, "K01", NOW + 9),
+            Ok(false),
+            "{tapped}"
+        );
+    }
+}
+
+#[test]
+fn a_stop_in_the_same_second_as_a_start_leaves_the_customer_closed() {
+    let mut t = Talk::new();
+    for (word, at) in [("stop", NOW), ("start", NOW + 5), ("stop", NOW + 5)] {
+        t.says(word, at, Some(at)).unwrap();
+    }
+    assert_eq!(may_contact(&t.ledger, "K01", NOW + 9), Ok(false));
+}
+
+#[test]
+fn a_ledger_with_the_stop_cut_out_of_it_is_not_read_as_no_stop() {
+    let mut t = Talk::new();
+    t.says("stop", NOW, Some(NOW)).unwrap();
+    // A later receipt, so the cut is in the middle of the chain.
+    t.queue("K01", "2027-01", NOW + 10);
+    let stored = &mut t.ledger.store_mut().inner.stored;
+    let stop = stored
+        .iter()
+        .position(|e| e.fields().get("agent").and_then(|v| v.as_str()) == Some("contact_stop"))
+        .unwrap();
+    stored.remove(stop);
+    assert!(may_contact(&t.ledger, "K01", NOW + 10).is_err());
 }

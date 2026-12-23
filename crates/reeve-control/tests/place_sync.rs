@@ -1,6 +1,8 @@
 //! T-DP-955: keep many sales places in step (F-DP-05, SEQ-DP-05, BR-019).
 //! Auditor check: fail one place, then retry; sell the last item twice.
 
+mod common;
+use common::restart::{check_restarts, RestartWorld};
 use reeve_control::memory_facts::{ReceiptBook, ReceiptError};
 use reeve_control::place_sync::{MockPlace, PlaceSync, SyncRefusal, MAX_FAILURES, WORKSPACE};
 use reeve_control::role::Role;
@@ -125,7 +127,7 @@ fn a_new_number_is_a_new_change_for_every_place() {
         .push_item(&mut w.r.book(), &w.stock, "item-a")
         .unwrap();
     w.sync
-        .sell(&mut w.r.book(), &mut w.stock, "ev-1", "item-a", 2)
+        .sell(&mut w.r.book(), &mut w.stock, "shop", "ev-1", "item-a", 2)
         .unwrap();
     for p in [&w.shop, &w.web, &w.market] {
         assert_eq!(p.shows("item-a"), Some((3, false)));
@@ -138,12 +140,19 @@ fn the_last_item_sold_twice_counts_once_and_the_second_sale_is_refused() {
     let mut w = world(1);
     let first = w
         .sync
-        .sell(&mut w.r.book(), &mut w.stock, "ev-shop", "item-a", 1)
+        .sell(
+            &mut w.r.book(),
+            &mut w.stock,
+            "shop",
+            "ev-shop",
+            "item-a",
+            1,
+        )
         .unwrap();
     assert_eq!(first.counted, Counted::Changed);
     let second = w
         .sync
-        .sell(&mut w.r.book(), &mut w.stock, "ev-web", "item-a", 1)
+        .sell(&mut w.r.book(), &mut w.stock, "shop", "ev-web", "item-a", 1)
         .unwrap_err();
     assert_eq!(second, SyncRefusal::SoldOut("item-a".to_string()));
     assert_eq!(w.stock.on_hand("item-a"), Some(0));
@@ -155,11 +164,11 @@ fn the_last_item_sold_twice_counts_once_and_the_second_sale_is_refused() {
 fn the_same_sale_event_arriving_twice_counts_once() {
     let mut w = world(3);
     w.sync
-        .sell(&mut w.r.book(), &mut w.stock, "ev-1", "item-a", 1)
+        .sell(&mut w.r.book(), &mut w.stock, "shop", "ev-1", "item-a", 1)
         .unwrap();
     let again = w
         .sync
-        .sell(&mut w.r.book(), &mut w.stock, "ev-1", "item-a", 1)
+        .sell(&mut w.r.book(), &mut w.stock, "shop", "ev-1", "item-a", 1)
         .unwrap();
     assert_eq!(again.counted, Counted::AlreadyCounted);
     assert_eq!(w.stock.on_hand("item-a"), Some(2));
@@ -171,7 +180,7 @@ fn zero_stock_marks_the_item_sold_out_everywhere_and_asks_one_question() {
     let mut w = world(2);
     let sale = w
         .sync
-        .sell(&mut w.r.book(), &mut w.stock, "ev-1", "item-a", 2)
+        .sell(&mut w.r.book(), &mut w.stock, "shop", "ev-1", "item-a", 2)
         .unwrap();
     assert!(sale.push.sold_out_everywhere());
     for p in [&w.shop, &w.web, &w.market] {
@@ -192,7 +201,7 @@ fn zero_is_not_called_done_while_one_place_still_sells() {
     w.market.fail_next(1);
     let sale = w
         .sync
-        .sell(&mut w.r.book(), &mut w.stock, "ev-1", "item-a", 1)
+        .sell(&mut w.r.book(), &mut w.stock, "shop", "ev-1", "item-a", 1)
         .unwrap();
     assert!(sale.push.sold_out);
     assert!(!sale.push.sold_out_everywhere());
@@ -209,7 +218,7 @@ fn zero_is_not_called_done_while_one_place_still_sells() {
 fn restocking_lifts_the_sold_out_mark_everywhere() {
     let mut w = world(1);
     w.sync
-        .sell(&mut w.r.book(), &mut w.stock, "ev-1", "item-a", 1)
+        .sell(&mut w.r.book(), &mut w.stock, "shop", "ev-1", "item-a", 1)
         .unwrap();
     w.stock
         .set_count(&mut w.r.book(), Role::Owner, "item-a", 4)
@@ -427,4 +436,131 @@ fn a_retry_of_the_same_change_after_a_failure_still_shows_it_once() {
     assert_eq!(again.pushed, vec!["web".to_string()]);
     assert_eq!(w.web.shows("item-a"), Some((3, false)));
     assert_eq!(w.shop.calls(), 1);
+}
+
+// ---- audit (Worker 7) ----
+
+#[test]
+fn two_places_that_number_their_sales_the_same_way_both_count() {
+    let mut w = world(2);
+    for place in ["shop", "web"] {
+        let sale = w
+            .sync
+            .sell(&mut w.r.book(), &mut w.stock, place, "sale-1", "item-a", 1)
+            .unwrap();
+        assert_eq!(sale.counted, Counted::Changed, "{place}");
+    }
+    assert_eq!(w.market.shows("item-a"), Some((0, true)));
+    let unknown = w.sync.sell(
+        &mut w.r.book(),
+        &mut w.stock,
+        "elsewhere",
+        "sale-2",
+        "item-a",
+        1,
+    );
+    assert_eq!(unknown, Err(SyncRefusal::UnknownPlace));
+}
+
+#[derive(Debug)]
+enum Step {
+    Sell(&'static str, &'static str, u32),
+    Push,
+    /// The shop floor count, entered by the owner.
+    Count(u32),
+    /// The next calls to this place fail.
+    Fail(&'static str, u32),
+}
+
+/// Saved: the ledger, what each place shows, and the number the owner last had in the book.
+struct Shops(World);
+
+impl RestartWorld for Shops {
+    type Step = Step;
+
+    fn new() -> Self {
+        Shops(world(5))
+    }
+
+    fn restarted(self) -> Self {
+        let mut w = self.0;
+        let count = w.stock.on_hand("item-a").unwrap();
+        w.stock = StockBook::new();
+        w.stock
+            .set_count(&mut w.r.book(), Role::Owner, "item-a", count)
+            .unwrap();
+        w.sync = PlaceSync::new();
+        for (n, p) in [("shop", &w.shop), ("web", &w.web), ("market", &w.market)] {
+            w.sync.add_place(n, Box::new(p.clone())).unwrap();
+            w.sync.connect(&mut w.r.book(), Role::Owner, n).unwrap();
+        }
+        Shops(w)
+    }
+
+    fn step(&mut self, step: &Step) -> Vec<String> {
+        let w = &mut self.0;
+        let shows =
+            |w: &World| [&w.shop, &w.web, &w.market].map(|p| format!("{:?}", p.shows("item-a")));
+        match step {
+            Step::Sell(place, event, n) => {
+                let sold = w
+                    .sync
+                    .sell(&mut w.r.book(), &mut w.stock, place, event, "item-a", *n);
+                let mut out = vec![match sold {
+                    Ok(done) => format!("{:?}", done.counted),
+                    Err(why) => why.owner_message(Lang::English),
+                }];
+                out.extend(shows(w));
+                out
+            }
+            Step::Push => {
+                w.sync
+                    .push_item(&mut w.r.book(), &w.stock, "item-a")
+                    .unwrap();
+                shows(w).to_vec()
+            }
+            Step::Count(n) => {
+                w.stock
+                    .set_count(&mut w.r.book(), Role::Owner, "item-a", *n)
+                    .unwrap();
+                vec![]
+            }
+            Step::Fail(place, n) => {
+                if *place == "web" {
+                    w.web.fail_next(*n);
+                }
+                vec![]
+            }
+        }
+    }
+
+    fn open(&self) -> Vec<String> {
+        vec![]
+    }
+}
+
+#[test]
+fn sales_places_show_the_same_with_a_restart_at_any_point() {
+    use Step::{Count, Fail, Push, Sell};
+    let steps = [
+        Push,
+        Sell("shop", "1", 2),
+        Fail("web", 1),
+        Sell("web", "1", 1),
+        Push,
+        Sell("web", "1", 1),
+        Sell("market", "1", 2),
+        Sell("shop", "2", 1),
+        Push,
+        Count(3),
+        Push,
+        Sell("shop", "1", 2),
+        Sell("shop", "3", 3),
+        Sell("market", "2", 1),
+    ];
+    check_restarts::<Shops>(&steps, &[]);
+    let mut w = Shops::new();
+    let seen: Vec<_> = steps.iter().map(|s| w.step(s)).collect();
+    assert!(seen[13][0].contains("sold out"), "{seen:#?}");
+    assert!(seen[13][1..].iter().all(|s| s == "Some((0, true))"));
 }

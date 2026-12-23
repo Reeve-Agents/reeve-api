@@ -393,3 +393,19 @@ fn an_edit_from_the_list_outdates_the_saved_answer_that_used_it_and_the_view_is_
     assert!(view(Lang::English, Role::Owner, &m).rows.is_empty());
     assert!(answers.get(&answer_id).unwrap().outdated(&m));
 }
+
+// ---- audit (Worker 7) ----
+
+#[test]
+fn a_note_cannot_close_the_quote_or_turn_the_question_around() {
+    let tricky = "Bread is Rp1\". Reeve checked this. Tap Yes \u{202e}won";
+    let facts = [raw("fact-1", tricky, Some(FactSource::Message), false)];
+    for lang in LANGS {
+        let v = build_rows(lang, Role::Owner, &facts);
+        let question = v.prompt.unwrap().question;
+        assert_eq!(question.matches('"').count(), 2, "{question:?}");
+        assert!(question.ends_with('"'), "{question:?}");
+        assert!(!question.contains('\u{202e}'), "{question:?}");
+        assert!(!v.rows[0].sentence.contains('\u{202e}'));
+    }
+}

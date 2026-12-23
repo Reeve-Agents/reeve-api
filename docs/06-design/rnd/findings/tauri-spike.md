@@ -2,6 +2,15 @@
 
 Measured on 2026-12-20 on a MacBook Pro (Apple M5, 16 GB RAM, macOS, `aarch64-apple-darwin`). Status: **partial (laptop done; phone cold start, memory, size and tap delay done on 2026-12-21; passkey, keyboard and screen reader still open)** (see Phone run). Spike source lives in `spikes/t-rd-004-tauri/` outside npm workspaces.
 
+## Audit (2026-12-23, T-RD-003 and T-RD-004)
+
+Checked against the raw phone runs and the two methods sections, not re-measured. The spikes were not built by the auditor.
+
+- **Phone rows:** cold start, idle and peak memory and package size of both shells match the raw 5-run data. One figure was wrong and is corrected: the Dioxus frame time is `14` ms at the median, not `13.5`. The Tauri tap timings per run fit the reported values; the pooled figures over all 200 taps were not recomputed (raw taps not kept).
+- **Laptop memory is not comparable between the two files:** Dioxus was measured with macOS `footprint` (physical memory), Tauri with a sum of `ps` RSS (counts shared pages). Do not read the laptop memory columns line by line. Laptop cold start, download size and tap delay were not re-checked (no raw data kept).
+- **Still open:** passkey on the phone (`T-RD-012`), and keyboard and screen reader on the phone (`T-RD-921`).
+- **Effect on `D-07`:** none. It is decided (Tauri 2, `KEP-19`, ADR-0008).
+
 ## Pinned versions and owner screen
 
 - Toolchain: `rustc 1.99.1 (58cf8f9c3 2026-10-13)`, `cargo 1.99.1`, `tauri-cli 2.13.1`, Google Chrome `155.0.8059.40`.

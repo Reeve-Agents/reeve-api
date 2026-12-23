@@ -217,3 +217,36 @@ fn an_unconfirmed_order_and_an_unsaved_tick_change_nothing() {
     w.done(&order, Role::Staff).unwrap();
     assert!(w.ids().is_empty());
 }
+
+// ---- audit (Worker 7) ----
+
+#[test]
+fn a_repeated_order_and_a_limit_crossed_at_a_restart_give_one_line_each() {
+    let mut w = World::new(Some(1));
+    let a = w.order("a", Some("x"));
+    let b = w.order("b", Some("x"));
+    assert_eq!(warning(w.add(&a, None)), None);
+    assert!(warning(w.add(&b, None)).is_some());
+    // After a restart the list is loaded again and the owner is asked once more, not twice.
+    w.list = PrepareList::new();
+    let mut asked = 0;
+    for order in [&a, &b, &a, &b] {
+        if let Ok(Added::New { warning: Some(_) }) = w.add(order, None) {
+            asked += 1;
+        }
+    }
+    assert_eq!((asked, w.ids().len()), (1, 2));
+}
+
+#[test]
+fn a_time_that_is_exactly_now_is_not_late_and_one_second_ago_is() {
+    let mut w = World::new(None);
+    let now = w.order("a", Some("x"));
+    let before = w.order("b", Some("x"));
+    w.add(&now, Some(NOW)).unwrap();
+    w.add(&before, Some(NOW - 1)).unwrap();
+    let lines = w.list.lines(Some(NOW)).unwrap();
+    let late: Vec<_> = lines.iter().map(|l| l.late).collect();
+    assert_eq!(late, [true, false]);
+    assert_eq!(lines[0].mark(Lang::Indonesian), Some("Terlambat"));
+}

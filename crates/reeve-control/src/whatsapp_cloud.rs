@@ -164,7 +164,12 @@ impl<'v, V: SecretVault, T: HttpTransport> WhatsAppCloudConnector<'v, V, T> {
         }
         let mut book = BTreeMap::new();
         for (alias, number) in numbers {
-            if alias.trim().is_empty() || digits_only(number).is_err() {
+            // A sender arrives as country code plus number. A number kept in another form
+            // ("0812...", "0062...", "+62 (0)812...") would be written to, but its STOP would
+            // never match.
+            let full =
+                digits_only(number).is_ok_and(|d| !d.starts_with('0') && !d.starts_with("6208"));
+            if alias.trim().is_empty() || !full {
                 return Err(AdapterError::InvalidConfig("recipient_number"));
             }
             book.insert((*alias).to_string(), (*number).to_string());
@@ -324,6 +329,8 @@ impl<'v, V: SecretVault, T: HttpTransport> WhatsAppCloudConnector<'v, V, T> {
                     KIND_MESSAGE
                 }
                 .to_string(),
+                // The same person, whichever alias they are on file under; never the number.
+                sender: format!("wa-{}", &sha256_hex(from_digits.as_bytes())[..16]),
                 at: t.timestamp,
                 body: t.text,
                 signature: String::new(),
@@ -369,6 +376,18 @@ impl<V: SecretVault, T: HttpTransport> Connector for WhatsAppCloudConnector<'_, 
             provider_message_id: None,
         });
         Err(SendFailure::NotDelivered(SCOPE_REQUIRED.to_string()))
+    }
+
+    fn same_person(&self, alias: &str) -> Vec<String> {
+        let digits = |number: &String| digits_only(number).ok();
+        let Some(mine) = self.numbers.get(alias).and_then(digits) else {
+            return Vec::new();
+        };
+        self.numbers
+            .iter()
+            .filter(|(other, number)| *other != alias && digits(number).as_ref() == Some(&mine))
+            .map(|(other, _)| other.clone())
+            .collect()
     }
 
     /// The only way out. The proof must cover this very message (channel, key, recipient, step).

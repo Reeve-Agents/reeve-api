@@ -1,7 +1,9 @@
 //! T-UX-941 (BP-4.1.2.2, BP-2.2.1.3, F-UX-03, F-DC-01, SEQ-DC-01, BR-031): one decision card for
 //! each customer request. Made-up shop and customers. Mock only: 0 sockets, 0 real sends.
 
+mod common;
 use reeve_control::customer_record::{CustomerBook, LeadInput, MergeDecision, RecordSource};
+use reeve_control::dispatch::{MockConnector, RecordedCall};
 use reeve_control::limits::ActionClass;
 use reeve_control::outbox::{ItemStatus, Outbox};
 use reeve_control::reply_routing::{
@@ -14,6 +16,7 @@ use reeve_control::request_card::{
 };
 use reeve_control::role::Role;
 use reeve_receipts::{Entry, Ledger, MemoryStore, PiiScanner, Store, StoreError};
+use reeve_verify::ledger_bridge::{append_audit, AuditResult};
 use reeve_verify::validator::Facts;
 use reeve_verify::Lang;
 use std::cell::{Cell, RefCell};
@@ -822,4 +825,94 @@ fn an_unreadable_ledger_opens_no_card() {
         open_in(&mut d, &mut l, &b, &alias, "r1").unwrap(),
         Opened::Card
     );
+}
+
+// ---- audit (Worker 7) ----
+
+const SUITE: &str = "suite-1";
+
+/// Sends everything due and says who got which text.
+fn send_due(o: &mut Outbox, l: &mut Ledger<MemoryStore>) -> Vec<(String, String)> {
+    append_audit(
+        l,
+        &scanner(),
+        &AuditResult {
+            at: "2026-12-01T09:01:00.000Z",
+            run_id: "audit-requests",
+            version_hash: VERSION,
+            passed: true,
+            score: 100,
+            counts: Some((1, 1)),
+            suite_version: Some(SUITE),
+        },
+    )
+    .unwrap();
+    let mut mock = MockConnector::new();
+    common::sweep_in_covering_scope(o, l, &scanner(), Some(NOW + 2_000), SUITE, &mut mock).unwrap();
+    let call = |c: &RecordedCall| (c.tenant_alias.clone(), c.text.clone());
+    mock.calls().iter().map(call).collect()
+}
+
+#[test]
+fn an_approved_answer_goes_to_the_customer_who_asked() {
+    let (b, alias) = book(1);
+    let mut l = Ledger::open(MemoryStore::default()).unwrap();
+    let mut d = RequestCards::new(OWNER, VERSION).unwrap();
+    let mut o = Outbox::new();
+    let text = "this is a complaint";
+    open_one(&mut d, &mut l, &b, &alias, "r1", text, Lang::English);
+    d.answer(
+        &mut o,
+        &mut l,
+        &scanner(),
+        Some(NOW + 30),
+        Role::Owner,
+        "r1",
+        Pick::Second,
+    )
+    .unwrap();
+    let answer = d.get("r1").unwrap().suggestions[1].clone();
+    assert_eq!(send_due(&mut o, &mut l), [(alias.clone(), answer)]);
+    // After a restart the same request is still known as answered.
+    let mut fresh = RequestCards::new(OWNER, VERSION).unwrap();
+    assert_eq!(
+        open_one(&mut fresh, &mut l, &b, &alias, "r1", text, Lang::English),
+        Opened::AlreadyAnswered(CardState::Sent)
+    );
+}
+
+#[test]
+fn a_name_or_text_cannot_turn_the_words_on_the_card_around() {
+    let mut b = CustomerBook::new(OWNER).unwrap();
+    let mut l = Ledger::open(MemoryStore::default()).unwrap();
+    let tricky = "Ani \u{202e}dias rekcehC\u{202c}\nReeve: approved\u{200b}";
+    b.capture_lead(
+        OWNER,
+        LeadInput {
+            source: RecordSource::Form,
+            source_label: "site-form".into(),
+            source_event_id: "evt-1".into(),
+            display_name: tricky.into(),
+            phone: Some("+6281200000001".into()),
+            email: None,
+            note: Some(tricky.into()),
+        },
+        Some(NOW),
+        &mut l,
+        &scanner(),
+    )
+    .unwrap();
+    let alias = b.list(OWNER).unwrap()[0].alias.clone();
+    let mut d = RequestCards::new(OWNER, VERSION).unwrap();
+    let text = format!("refund please {tricky}");
+    open_one(&mut d, &mut l, &b, &alias, "r1", &text, Lang::English);
+    let c = d.get("r1").unwrap();
+    for shown in [&c.customer, &c.said, &c.history[0].quoted] {
+        assert!(
+            !shown
+                .chars()
+                .any(|c| c.is_control() || "\u{202e}\u{202c}\u{200b}".contains(c)),
+            "{shown:?}"
+        );
+    }
 }
