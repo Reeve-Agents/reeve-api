@@ -38,7 +38,7 @@ const root = document.getElementById("app");
 const said = document.getElementById("said");
 const saved = localStorage.getItem("reeve-lang");
 const route = () => (Object.hasOwn(SCREENS, location.hash.slice(1)) ? location.hash.slice(1) : "today");
-const state = { lang: saved === "id" ? "id" : "en", status: null, data: null, of: null, error: null, offline: false, chosen: null, problem: null, busy: false };
+const state = { lang: saved === "id" ? "id" : "en", status: null, data: null, of: null, error: null, offline: false, chosen: null, writing: null, problem: null, busy: false };
 
 async function call(path, body) {
   const answer = await fetch(`/api/v1${path}?lang=${state.lang}`, {
@@ -103,6 +103,13 @@ const actions = {
     render();
     document.getElementById("question")?.focus();
   },
+  /** Opens the box for the owner's own answer and puts the cursor in it. */
+  write(id) {
+    state.writing = id;
+    state.problem = null;
+    render();
+    kept(`text-${id}`)?.focus();
+  },
   refuse(id, word) {
     state.problem = { id, text: WORDS[state.lang][word] };
     render();
@@ -138,7 +145,7 @@ const actions = {
     });
     if (made.missing) return actions.refuse(decision.id, made.missing);
     if (await actions.send(decision.id, `/decisions/${encodeURIComponent(decision.id)}`, made.body, [code])) {
-      state.chosen = null;
+      Object.assign(state, { chosen: null, writing: null });
       render();
     }
   },
@@ -171,6 +178,7 @@ function render() {
     lang: state.lang,
     status,
     chosen: state.chosen,
+    writing: state.writing,
     problem: state.problem,
     locked: state.busy || state.offline || status?.mode === "stopped",
   };
@@ -200,7 +208,7 @@ function render() {
 // Another screen: forget what belonged to the last one, and put a reader at its start.
 addEventListener("hashchange", async () => {
   takeKey();
-  Object.assign(state, { problem: null, chosen: state.opening || null, opening: null, of: null });
+  Object.assign(state, { problem: null, chosen: state.opening || null, opening: null, writing: null, of: null });
   render();
   await look(true);
   root.querySelector("h1")?.focus();

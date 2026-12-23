@@ -5,6 +5,10 @@ import { h } from "./ui.js";
 const FIRST = ["customer_asks", "not_sure_it_arrived"];
 const rank = (d) => (FIRST.includes(d.kind) ? 0 : 1);
 
+// Where the risk is something that cannot be taken back, or money moving, it is not folded away.
+// Sending a message again can deliver it twice. Nothing in Reeve moves money yet.
+const RISK_IN_SIGHT = ["not_sure_it_arrived"];
+
 export const ordered = (open) => [...open].sort((a, b) => rank(a) - rank(b) || a.deadline.at - b.deadline.at);
 
 /** What to send for an answer, or which of the screen's words says what is still missing. */
@@ -40,13 +44,13 @@ const messages = (d, w) =>
       h("p", { class: "bubble" }, m.text))));
 
 function answers(d, view, w, actions) {
-  const button = (option, said) =>
+  const button = (option, said, act = () => actions.answer(d, option.answer)) =>
     h("button", {
       type: "button",
       class: option.recommended ? "btn btn-main" : "btn",
       "data-keep": `answer-${d.id}-${option.answer}`,
       disabled: view.locked,
-      onclick: () => actions.answer(d, option.answer),
+      onclick: act,
     },
       h("span", {}, option.label),
       option.recommended && h("small", { class: "tag" }, w.recommended),
@@ -55,14 +59,17 @@ function answers(d, view, w, actions) {
   return h("div", { class: "answers" }, d.options.map((option) => {
     if (option.answer !== "own_words") return button(option, suggested(option));
     if (!d.can_write) return null;
+    // Two steps: first the box is asked for, then what is in it is sent.
+    if (view.writing !== d.id) return button(option, null, () => actions.write(d.id));
     return h("div", { class: "field" },
       h("label", { for: `text-${d.id}` }, w.yourAnswer),
       h("textarea", { id: `text-${d.id}`, rows: 3, "data-keep": `text-${d.id}` }),
-      button(option));
+      h("button", { type: "button", class: "btn", "data-keep": `mine-${d.id}`, disabled: view.locked, onclick: () => actions.answer(d, "own_words") }, w.sendMine));
   }));
 }
 
 function card(d, view, w, actions) {
+  const inSight = RISK_IN_SIGHT.includes(d.kind);
   return h("article", { class: "card", "aria-labelledby": "question", "data-decision": d.id },
     h("p", { class: "label" }, `${w.kind[d.kind] || ""} · ${w.answerBy} ${d.deadline.text}`),
     h("h2", { id: "question", tabindex: "-1" }, d.question),
@@ -75,10 +82,13 @@ function card(d, view, w, actions) {
       h("input", { id: `code-${d.id}`, type: "password", inputmode: "numeric", autocomplete: "off", "data-keep": `code-${d.id}`, "aria-describedby": "not-passkey" }),
       h("p", { id: "not-passkey", class: "quiet" }, w.notPasskey)),
     view.problem?.id === d.id && h("p", { class: "problem", role: "alert" }, view.problem.text),
+    inSight && h("p", { class: "problem" }, h("b", {}, `${w.risk}: `), d.risk),
     answers(d, view, w, actions),
     h("p", {}, h("b", {}, `${w.silent} `), d.if_silent),
-    facts([[w.happens, `${d.impact} ${d.undo}`], [w.risk, d.risk], [w.cost, d.cost]]),
-    h("details", { "data-keep": `explain-${d.id}` }, h("summary", {}, w.explain), h("p", {}, d.explain)));
+    h("details", { "data-keep": `explain-${d.id}` },
+      h("summary", {}, w.explain),
+      facts([[w.happens, `${d.impact} ${d.undo}`], !inSight && [w.risk, d.risk], [w.cost, d.cost]].filter(Boolean)),
+      h("p", {}, d.explain)));
 }
 
 /** `view`: which decision is chosen, what went wrong with an answer, and whether answering is off. */
