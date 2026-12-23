@@ -40,6 +40,7 @@ const DUE: u64 = NOW + UNDO_WINDOW_SECS;
 const WS: &str = "ws-01";
 const STOCK: &str = "stock-sheet";
 const PRICES: &str = "price-sheet";
+const NAMES: &str = "price-sheet-names";
 const FACTS: &str = "facts-sheet";
 const NOTE: &str = "menu-note";
 const CONNECTOR: &str = "sheets";
@@ -147,6 +148,28 @@ fn price_rows() -> Vec<Vec<String>> {
     ]
 }
 
+/// A price sheet with one name plus a name for each language.
+fn name_rows() -> Vec<Vec<String>> {
+    vec![
+        row(&[
+            "Sourdough loaf",
+            "Sourdough loaf",
+            "Roti asam",
+            "45000",
+            "each",
+        ]),
+        row(&["Cake", "", "Kue", "90000", "each"]),
+        row(&["Muffin", "", "", "12000", "each"]),
+        // Its English name is another item's name.
+        row(&["Bun", "Muffin", "", "5000", "each"]),
+        // Its name is another item's Indonesian name.
+        row(&["Kue", "", "", "7000", "each"]),
+        // A planted instruction in a name column.
+        row(&["Tart", "", PLANTED, "8000", "each"]),
+        row(&["Pie", "Pie", "Pai", "20000", "each"]),
+    ]
+}
+
 /// A facts sheet: two good rows and four that must be left out.
 fn fact_rows() -> Vec<Vec<String>> {
     vec![
@@ -179,6 +202,11 @@ fn workbook() -> MockWorkbook {
     w.add_sheet(STOCK, &["Item", "Price", "Qty"], stock_rows(600));
     w.add_sheet(PRICES, &["Item", "Price", "Unit", "Words"], price_rows());
     w.add_sheet(
+        NAMES,
+        &["Item", "English", "Indonesian", "Price", "Unit"],
+        name_rows(),
+    );
+    w.add_sheet(
         FACTS,
         &["Topic", "Words", "Answer", "Not words"],
         fact_rows(),
@@ -209,6 +237,17 @@ fn connector<'v>(
             ("price", "Price", ColumnKind::Number),
             ("unit", "Unit", ColumnKind::Text),
             ("keywords", "Words", ColumnKind::Text),
+        ],
+    )
+    .unwrap();
+    c.confirm_mapping(
+        NAMES,
+        &[
+            ("name", "Item", ColumnKind::Text),
+            ("name_en", "English", ColumnKind::Text),
+            ("name_id", "Indonesian", ColumnKind::Text),
+            ("price", "Price", ColumnKind::Number),
+            ("unit", "Unit", ColumnKind::Text),
         ],
     )
     .unwrap();
@@ -336,6 +375,82 @@ fn ask_facts(memory: &reeve_control::reply_routing::BusinessMemory, text: &str) 
 }
 
 // ---- read prices and facts ----
+
+#[test]
+fn a_price_sheet_may_name_an_item_in_each_language_and_one_item_stays_one_item() {
+    let v = vault();
+    let mut ledger = plain_ledger();
+    let store = granted(&mut ledger);
+    let mut c = connector(&v, &store);
+
+    let import = import_prices(&c.read_sheet(NAMES, 1, 10_000).unwrap());
+    // Rows 1, 2, 3 and 7 are items. Row 4 (its English name is the muffin) and row 5 (its name is
+    // the cake's Indonesian name) are the same items again. Row 6 holds a planted instruction.
+    assert_eq!(import.found(), 4);
+    let reasons: Vec<(usize, LeftOutReason)> =
+        import.left_out.iter().map(|l| (l.row, l.reason)).collect();
+    assert_eq!(
+        reasons,
+        vec![
+            (4, LeftOutReason::Duplicate),
+            (5, LeftOutReason::Duplicate),
+            (6, LeftOutReason::SuspectText),
+        ]
+    );
+    for text in [import.owner_text_en(), import.owner_text_id()] {
+        assert!(!text.contains("CANARY") && !text.contains("Ignore previous"));
+    }
+    let list = import.into_list();
+
+    // The item is found under its name in either language and answered in the asker's language.
+    for (question, shows) in [
+        ("How much is the sourdough loaf?", "Sourdough loaf"),
+        ("How much is the roti asam?", "Sourdough loaf"),
+        ("Berapa harga roti asam?", "Roti asam"),
+        ("Berapa harga kue?", "Kue"),
+        ("How much is the cake?", "Cake"),
+        ("How much is the pie?", "Pie"),
+    ] {
+        match ask_prices(&list, question) {
+            Route::Draft {
+                answer, release, ..
+            } => {
+                assert!(answer.contains(shows), "{question}: {answer}");
+                assert_eq!(release, Release::OwnerApproves);
+            }
+            other => panic!("{question}: expected a draft, got {other:?}"),
+        }
+    }
+    // A name without a language name falls back to the one name in both languages.
+    match ask_prices(&list, "Berapa harga muffin?") {
+        Route::Draft { answer, .. } => assert!(answer.contains("Muffin"), "{answer}"),
+        other => panic!("expected a draft, got {other:?}"),
+    }
+    // A left-out row is never answered, never guessed (the bun, the muffin's twin, and the tart).
+    for left_out in ["How much is the bun?", "How much is the tart?"] {
+        assert!(
+            matches!(
+                ask_prices(&list, left_out),
+                Route::ToOwner {
+                    reason: OwnerReason::NoMatch,
+                    ..
+                }
+            ),
+            "{left_out}"
+        );
+    }
+}
+
+#[test]
+fn a_sheet_without_language_columns_still_reads_as_before() {
+    let v = vault();
+    let mut ledger = plain_ledger();
+    let store = granted(&mut ledger);
+    let mut c = connector(&v, &store);
+    // The old price sheet has no `name_en` or `name_id`: the one name is used in both languages.
+    let import = import_prices(&c.read_sheet(PRICES, 1, 10_000).unwrap());
+    assert_eq!(import.found(), 2);
+}
 
 #[test]
 fn prices_are_read_into_a_preview_and_answer_a_question_only_after_the_owner_says_yes() {

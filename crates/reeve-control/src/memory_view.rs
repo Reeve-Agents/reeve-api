@@ -24,7 +24,7 @@
 use crate::memory_facts::{FactSource, MemoryFact, MemoryFacts, MAX_SENTENCE_CHARS};
 use crate::p2_defs::Choice;
 use crate::role::Role;
-use reeve_verify::Lang;
+use reeve_verify::{sanitize, Lang};
 use serde::{Deserialize, Serialize};
 
 /// How many notes one screen shows.
@@ -143,13 +143,7 @@ fn pick<'a>(lang: Lang, en: &'a str, id: &'a str) -> &'a str {
 
 /// One line, no control characters, no longer than a note can be.
 fn one_line(text: &str) -> String {
-    let flat: String = text
-        .chars()
-        .map(|c| if c.is_control() { ' ' } else { c })
-        .collect();
-    flat.split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
+    sanitize::one_line(text)
         .chars()
         .take(MAX_SENTENCE_CHARS)
         .collect()
@@ -206,9 +200,11 @@ fn row(lang: Lang, may_change: bool, f: &RawFact) -> MemoryRow {
 }
 
 fn prompt(lang: Lang, first: &MemoryRow) -> MemoryPrompt {
+    // The quote marks are Reeve's: a mark inside the note must not look like the end of it.
+    let note = first.sentence.replace(['"', '\u{201c}', '\u{201d}'], "'");
     let question = match lang {
-        Lang::English => format!("Is this right? \"{}\"", first.sentence),
-        Lang::Indonesian => format!("Apakah ini benar? \"{}\"", first.sentence),
+        Lang::English => format!("Is this right? \"{note}\""),
+        Lang::Indonesian => format!("Apakah ini benar? \"{note}\""),
     };
     // Leaving it alone changes nothing, so it is the recommended answer.
     let labels = [

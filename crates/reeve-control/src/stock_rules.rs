@@ -182,6 +182,8 @@ pub struct StockBook {
     orders: BTreeMap<String, StockOrder>,
     /// What was counted: the kind of event, its id, and the item or order it changed.
     events: BTreeSet<(&'static str, String, String)>,
+    /// Where in the record an item was last counted or corrected. See [`StockBook::counted_at`].
+    counted: BTreeMap<String, i64>,
 }
 
 fn event_key(code: &'static str, event_id: &str, about: &str) -> (&'static str, String, String) {
@@ -196,6 +198,12 @@ impl StockBook {
     /// Physical count, or `None` when nobody entered one.
     pub fn on_hand(&self, item: &str) -> Option<u32> {
         self.on_hand.get(item).copied()
+    }
+
+    /// Which count of this item the book stands on. A comparison with an older one is out of date.
+    /// It is a place in the record, so it is never the same again after a restart.
+    pub(crate) fn counted_at(&self, item: &str) -> Option<i64> {
+        self.counted.get(item).copied()
     }
 
     /// Count minus what reserved orders hold.
@@ -231,12 +239,13 @@ impl StockBook {
         if !by.may_decide() {
             return Err(StockRefusal::NotAllowed);
         }
-        book.write(
+        let at = book.write_at(
             WORKSPACE,
             "stock_counted",
             &json!({"item": item, "count": count}),
         )?;
         self.on_hand.insert(item.to_string(), count);
+        self.counted.insert(item.to_string(), at);
         Ok(())
     }
 
@@ -371,7 +380,8 @@ impl StockBook {
         quantity: u32,
     ) -> Result<Counted, StockRefusal> {
         let key = event_key("stock_delivered", event_id, item);
-        let about = json!({"event": event_id, "item": item, "quantity": quantity});
+        // The number is not part of it: a repeat with another number is still a repeat.
+        let about = json!({"event": event_id, "item": item});
         // After a restart the ledger remembers an event this book no longer does.
         if self.events.contains(&key) || book.written(WORKSPACE, "stock_delivered", &about)? {
             return Ok(Counted::AlreadyCounted);
@@ -397,7 +407,8 @@ impl StockBook {
         quantity: u32,
     ) -> Result<Counted, StockRefusal> {
         let key = event_key("stock_sold", event_id, item);
-        let about = json!({"event": event_id, "item": item, "quantity": quantity});
+        // The number is not part of it: a repeat with another number is still a repeat.
+        let about = json!({"event": event_id, "item": item});
         // After a restart the ledger remembers an event this book no longer does.
         if self.events.contains(&key) || book.written(WORKSPACE, "stock_sold", &about)? {
             return Ok(Counted::AlreadyCounted);
@@ -416,13 +427,15 @@ impl StockBook {
 
     /// Puts right one item from a physical count the owner accepted. `by_units` is what the count
     /// found above or below the book at the time, so sales made since then stay counted. Once per
-    /// count and item, also after a restart.
+    /// count and item, also after a restart. Refused when the item was counted again since
+    /// `compared_at`: the newer count already holds this difference.
     pub(crate) fn correct<S: Store>(
         &mut self,
         book: &mut ReceiptBook<'_, S>,
         count_id: &str,
         item: &str,
         by_units: i64,
+        compared_at: Option<i64>,
     ) -> Result<Counted, StockRefusal> {
         let about = json!({"count": count_id, "item": item});
         if book.written(WORKSPACE, "stock_corrected", &about)? {
@@ -431,10 +444,14 @@ impl StockBook {
         let now = self
             .on_hand(item)
             .ok_or_else(|| StockRefusal::UnknownItem(item.to_string()))?;
+        if self.counted_at(item) != compared_at {
+            return Err(StockRefusal::CheckShelf(item.to_string()));
+        }
         let right = u32::try_from(i64::from(now).saturating_add(by_units))
             .map_err(|_| StockRefusal::CheckShelf(item.to_string()))?;
-        book.write(WORKSPACE, "stock_corrected", &about)?;
+        let at = book.write_at(WORKSPACE, "stock_corrected", &about)?;
         self.on_hand.insert(item.to_string(), right);
+        self.counted.insert(item.to_string(), at);
         Ok(Counted::Changed)
     }
 

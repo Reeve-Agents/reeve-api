@@ -221,7 +221,12 @@ impl Day {
                 let parts = KeyParts {
                     workflow_id: shop.workflow_id.to_string(),
                     version_hash: shop.version_hash.to_string(),
-                    tenant_alias: format!("c-{}", &sha256_hex(a.source().as_bytes())[..12]),
+                    // One customer, one key: the sender is part of it, so two customers on one channel
+                    // never share a reply, a daily limit or a card.
+                    tenant_alias: format!(
+                        "c-{}",
+                        &sha256_hex(format!("{}\n{}", a.source(), a.sender()).as_bytes())[..12]
+                    ),
                     action_class: ActionClass::OutboundMessage,
                     due_slot: wib_timestamp(at as i64)[..10].to_string(),
                 };

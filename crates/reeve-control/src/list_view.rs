@@ -16,7 +16,8 @@
 //!   asked the one question and gets the button to answer.
 //! - An empty list is a normal state with its own plain line, not an error.
 //! - Newest first, then by name, so the order never depends on the input order.
-//! - At most [`MAX_SHOWN`] lines are shown, with a count of the rest.
+//! - At most [`MAX_SHOWN`] lines are shown, with a count of the rest. A line that waits for the
+//!   owner is never the one left out while a line that does not wait is shown.
 //! - One question at most, when a request waits for the owner: 3 options, one recommended.
 //!
 //! Example (English): `1 request waiting for your answer. 1 order.`
@@ -27,6 +28,7 @@ use crate::daily_view::INTERNAL;
 use crate::p2_defs::{Choice, JARGON};
 use crate::role::Role;
 use crate::shared_list::{EntryKind, ListEntry, ListStatus};
+use reeve_verify::sanitize::one_line;
 use reeve_verify::Lang;
 use reeve_workflow::copy::contains_jargon;
 use serde::{Deserialize, Serialize};
@@ -140,11 +142,7 @@ fn pick<'a>(lang: Lang, en: &'a str, id: &'a str) -> &'a str {
 /// Customer text as one safe line: whitespace and control characters become single spaces, and a
 /// text longer than `max` characters is cut (at a character boundary) and ends in "...".
 fn tidy(text: &str, max: usize) -> String {
-    let one: String = text
-        .split(|c: char| c.is_whitespace() || c.is_control())
-        .filter(|w| !w.is_empty())
-        .collect::<Vec<_>>()
-        .join(" ");
+    let one = one_line(text);
     if one.chars().count() <= max {
         return one;
     }
@@ -274,6 +272,13 @@ pub fn build(
     let orders = rows.iter().filter(|r| r.kind == RowKind::Order).count();
     let requests = rows.len() - orders;
     let more = rows.len().saturating_sub(MAX_SHOWN);
+    // The owner is asked about every waiting line, so those keep their place on a full page.
+    let mut others = MAX_SHOWN.saturating_sub(waiting);
+    rows.retain(|r| {
+        let keep = r.waiting || others > 0;
+        others = others.saturating_sub(usize::from(!r.waiting));
+        keep
+    });
     rows.truncate(MAX_SHOWN);
     Ok(ListView {
         lang,

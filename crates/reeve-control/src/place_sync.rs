@@ -480,17 +480,24 @@ impl PlaceSync {
         Ok(report)
     }
 
-    /// A sale from one place, counted once per event. The new number goes to every place. When
-    /// the last unit is already sold, the sale is refused and not counted.
+    /// A sale from one place, counted once per event of that place: two places may number their
+    /// sales the same way. The new number goes to every place. When the last unit is already sold,
+    /// the sale is refused and not counted.
+    #[allow(clippy::too_many_arguments)]
     pub fn sell<S: Store>(
         &mut self,
         book: &mut ReceiptBook<'_, S>,
         stock: &mut StockBook,
+        place: &str,
         event_id: &str,
         item: &str,
         quantity: u32,
     ) -> Result<SaleReport, SyncRefusal> {
-        let counted = match stock.sold(book, event_id, item, quantity) {
+        if !self.places.contains_key(place) {
+            return Err(SyncRefusal::UnknownPlace);
+        }
+        let event_id = format!("{place}\n{event_id}");
+        let counted = match stock.sold(book, &event_id, item, quantity) {
             Ok(c) => c,
             Err(StockRefusal::CheckShelf(i)) => return Err(SyncRefusal::SoldOut(i)),
             Err(e) => return Err(e.into()),

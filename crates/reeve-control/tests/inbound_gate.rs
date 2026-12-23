@@ -38,6 +38,7 @@ fn gate(limit: RateLimit) -> InboundGate {
 
 fn event(id: &str, at: u64, body: &str) -> InboundEvent {
     let mut e = InboundEvent {
+        sender: "cust-1".into(),
         source: "shop-a".into(),
         event_id: id.into(),
         kind: "order".into(),

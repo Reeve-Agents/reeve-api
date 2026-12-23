@@ -29,10 +29,11 @@ use crate::calendar_boundary::{
 };
 use crate::limits::{ActionClass, Level};
 use crate::memory_facts::ReceiptBook;
+use crate::message_stop::stop_queued;
 use crate::order_confirm::MessageFate;
 use crate::outbox::{
-    asked_in_ledger, record_decline, staged_in_ledger, IdempotencyKey, ItemStatus, KeyParts,
-    Outbox, OutboxError, Queued,
+    asked_in_ledger, record_decline, staged_in_ledger, IdempotencyKey, KeyParts, Outbox,
+    OutboxError, Queued,
 };
 use crate::outbox_gate::{Answer, AskDesk, Submit, Submitted};
 use crate::send_record::{send_trail, SendState};
@@ -511,6 +512,21 @@ impl<S: Store> Desks<'_, S> {
     }
 }
 
+/// The customer a queued confirmation is for, found by its request id. After a restart the book is
+/// empty while the queue is not.
+pub(crate) fn queued_for(outbox: &Outbox, request_id: &str) -> Option<String> {
+    let reference = reference(request_id);
+    outbox
+        .items()
+        .iter()
+        .find(|i| {
+            i.parts.workflow_id == WORKFLOW
+                && IdempotencyKey::derive_for_order(&i.parts, &reference)
+                    .is_ok_and(|key| key == i.key)
+        })
+        .map(|i| i.parts.tenant_alias.clone())
+}
+
 /// Takes back a booking's confirmation that has not left, for a change or a cancel (T-CN-946).
 /// A waiting card is closed, and the request cannot queue its confirmation again.
 pub fn stop_confirmation<S: Store>(
@@ -533,44 +549,15 @@ pub fn stop_confirmation<S: Store>(
             Err(_) => MessageFate::MayBeOut,
         };
     }
-    // The owner may have asked to send an unsure one again: that one must not leave either.
-    let mut sends = vec![key.clone()];
-    let mut again = Vec::new();
-    for item in outbox.items() {
-        if item.resend_of.as_ref().is_some_and(|k| sends.contains(k)) {
-            sends.push(item.key.clone());
-            if item.status == ItemStatus::Staged {
-                again.push(item.key.clone());
-            }
-        }
-    }
-    for resend in &again {
-        // One that cannot be taken back leaves the first send unsure, which is reported below.
-        if outbox
-            .undo(ledger, scanner, now, resend, Level::Do)
-            .is_err()
-        {
-            return MessageFate::MayBeOut;
-        }
-    }
-    match outbox.get(&key).map(|i| i.status) {
-        Some(ItemStatus::Undone) => MessageFate::NoneWaiting,
-        Some(ItemStatus::Staged) => match outbox.undo(ledger, scanner, now, &key, Level::Do) {
-            Ok(_) => MessageFate::Stopped,
+    // Asked before a restart and never queued: the card is gone, so write the no down.
+    if matches!(staged_in_ledger(ledger, &key), Ok(false))
+        && outbox.get(&key).is_none()
+        && matches!(asked_in_ledger(ledger, &key), Ok(true))
+    {
+        return match record_decline(ledger, scanner, now, &key) {
+            Ok(()) => MessageFate::Stopped,
             Err(_) => MessageFate::MayBeOut,
-        },
-        Some(_) => MessageFate::MayBeOut,
-        // Not in this outbox: staged once, asked once before a restart, or never.
-        None => match (
-            staged_in_ledger(ledger, &key),
-            asked_in_ledger(ledger, &key),
-        ) {
-            (Ok(false), Ok(false)) => MessageFate::NoneWaiting,
-            (Ok(false), Ok(true)) => match record_decline(ledger, scanner, now, &key) {
-                Ok(()) => MessageFate::Stopped,
-                Err(_) => MessageFate::MayBeOut,
-            },
-            _ => MessageFate::MayBeOut,
-        },
+        };
     }
+    stop_queued(outbox, ledger, scanner, now, &key)
 }

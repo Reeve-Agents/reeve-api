@@ -70,7 +70,9 @@ impl Slot {
         Some(format!("{} {}", &stamp[..19], self.timezone.label()))
     }
     fn valid(&self) -> bool {
-        !self.owner.trim().is_empty()
+        // "room " and "room" must not be two rooms.
+        !self.owner.is_empty()
+            && self.owner.trim() == self.owner
             && self.length_minutes > 0
             && self.end().is_some()
             && self.display().is_some()
@@ -177,6 +179,10 @@ pub(crate) struct Mark {
 }
 
 impl Mark {
+    pub(crate) fn is_move(&self) -> bool {
+        [MOVED, MOVED_LATE].contains(&self.action.as_str())
+    }
+
     pub(crate) fn is_cancel(&self) -> bool {
         [CANCELLED_IN_TIME, CANCELLED_LATE, CANCELLED_NO_RULE].contains(&self.action.as_str())
     }
