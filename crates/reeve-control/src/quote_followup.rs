@@ -21,9 +21,11 @@
 //! Library only: no network, no clock of its own, no model calls, synthetic data only.
 
 use crate::limits::ActionClass;
+use crate::message_stop::stop_queued;
+use crate::order_confirm::MessageFate;
 use crate::outbox::{
     declined_keys, marked_keys, record_asked, record_decline, record_other_mark, Approval,
-    IdempotencyKey, KeyParts, Origin, Outbox, OutboxError, StageRequest,
+    IdempotencyKey, ItemStatus, KeyParts, Origin, Outbox, OutboxError, StageRequest,
 };
 use crate::p2_defs::Choice;
 use crate::role::Role;
@@ -283,6 +285,13 @@ fn mark_key(q: &QuoteRecord, nudge: u32, at: u64) -> Result<IdempotencyKey, Quot
     .map_err(|_| QuoteError::Unreadable)
 }
 
+/// Names one follow-up message. Two quotes of one customer, or two nudges on one day, are two
+/// messages; the same nudge twice is one.
+fn nudge_ref(q: &QuoteRecord, nudge: u32) -> String {
+    let quote = sha256_hex(q.quote_id.as_bytes());
+    format!("quote-{}-nudge-{nudge}", &quote[..32])
+}
+
 /// What the ledger says about the follow-ups, read in one pass.
 struct Marks {
     declined: BTreeSet<String>,
@@ -418,6 +427,7 @@ impl QuoteFollowUpBook {
                 state: QuoteState::Waiting,
             },
         );
+        self.share_opt_outs();
         Ok(())
     }
 
@@ -428,23 +438,71 @@ impl QuoteFollowUpBook {
         owner: &str,
         quote_id: &str,
         now: Option<u64>,
+        outbox: &mut Outbox,
         ledger: &mut Ledger<S>,
         scanner: &PiiScanner,
-    ) -> Result<(), QuoteError> {
+    ) -> Result<MessageFate, QuoteError> {
         self.check_owner(owner)?;
         let now = now.ok_or(QuoteError::ClockUnavailable)?;
-        let q = self
+        let alias = self
             .quotes
             .get(quote_id)
             .ok_or_else(|| QuoteError::NotFound(quote_id.to_string()))?
+            .customer_alias
             .clone();
-        let key = mark_key(&q, 0, q.sent_at)?;
-        record_other_mark(ledger, scanner, Some(now), &key, OPT_OUT_ACTION)
-            .map_err(QuoteError::Stage)?;
-        if let Some(slot) = self.quotes.get_mut(quote_id) {
-            slot.opted_out = true;
+        let theirs: Vec<QuoteRecord> = self
+            .quotes
+            .values()
+            .filter(|q| q.customer_alias == alias)
+            .cloned()
+            .collect();
+        for q in &theirs {
+            let key = mark_key(q, 0, q.sent_at)?;
+            record_other_mark(ledger, scanner, Some(now), &key, OPT_OUT_ACTION)
+                .map_err(QuoteError::Stage)?;
+            if let Some(slot) = self.quotes.get_mut(&q.quote_id) {
+                slot.opted_out = true;
+            }
         }
-        Ok(())
+        Ok(self.take_back(outbox, ledger, scanner, now, &theirs))
+    }
+
+    /// Stops the follow-ups on these quotes that are queued and have not left.
+    fn take_back<S: Store>(
+        &self,
+        outbox: &mut Outbox,
+        ledger: &mut Ledger<S>,
+        scanner: &PiiScanner,
+        now: u64,
+        quotes: &[QuoteRecord],
+    ) -> MessageFate {
+        let refs: Vec<String> = quotes
+            .iter()
+            .flat_map(|q| (1..=self.max_nudges).map(|n| nudge_ref(q, n)))
+            .collect();
+        let waiting: Vec<IdempotencyKey> = outbox
+            .items()
+            .iter()
+            .filter(|i| i.status == ItemStatus::Staged)
+            .filter(|i| {
+                refs.iter().any(|r| {
+                    IdempotencyKey::derive_for_order(&i.parts, r).is_ok_and(|k| k == i.key)
+                })
+            })
+            .map(|i| i.key.clone())
+            .collect();
+        let mut fate = MessageFate::NoneWaiting;
+        for key in &waiting {
+            match stop_queued(outbox, ledger, scanner, Some(now), key) {
+                MessageFate::NoneWaiting => {}
+                MessageFate::Stopped if fate != MessageFate::MayBeOut => {
+                    fate = MessageFate::Stopped;
+                }
+                MessageFate::Stopped => {}
+                MessageFate::MayBeOut => fate = MessageFate::MayBeOut,
+            }
+        }
+        fate
     }
 
     /// Read back from the ledger what happened to these quotes before a restart: nudges that were
@@ -509,7 +567,21 @@ impl QuoteFollowUpBook {
                 }
             }
         }
+        self.share_opt_outs();
         Ok(())
+    }
+
+    /// An opt-out is the customer's, so it holds for each of their quotes.
+    fn share_opt_outs(&mut self) {
+        let out: BTreeSet<String> = self
+            .quotes
+            .values()
+            .filter(|q| q.opted_out)
+            .map(|q| q.customer_alias.clone())
+            .collect();
+        for q in self.quotes.values_mut() {
+            q.opted_out |= out.contains(&q.customer_alias);
+        }
     }
 
     /// Check whether a single quote is eligible for follow-up right now (`BP-2.2.3.1`).
@@ -705,6 +777,11 @@ impl QuoteFollowUpBook {
             {
                 continue;
             }
+            // An earlier try at this same yes was cut off after this quote.
+            if q.last_nudged_at.is_some_and(|at| at >= batch.created_at) {
+                staged.push(quote_id.clone());
+                continue;
+            }
 
             let text = format!(
                 "Halo {}, menindaklanjuti penawaran {} Anda. Kabari jika ada pertanyaan. Dibuat dengan bantuan AI.",
@@ -714,7 +791,7 @@ impl QuoteFollowUpBook {
             gate.check(ledger, scanner, &at, &run_id, &text)
                 .map_err(QuoteError::Gate)?;
             outbox
-                .stage(
+                .stage_for_order(
                     ledger,
                     scanner,
                     Some(now),
@@ -731,6 +808,7 @@ impl QuoteFollowUpBook {
                         supplied_key: None,
                         origin: Origin::OwnerApproved(Approval::new()),
                     },
+                    &nudge_ref(&q, q.nudges_sent + 1),
                 )
                 .map_err(QuoteError::Stage)?;
             // Written down before the count moves, so a restart still knows this nudge was sent.
@@ -837,9 +915,10 @@ impl QuoteFollowUpBook {
         won: bool,
         reason: &str,
         now: Option<u64>,
+        outbox: &mut Outbox,
         ledger: &mut Ledger<S>,
         scanner: &PiiScanner,
-    ) -> Result<(), QuoteError> {
+    ) -> Result<MessageFate, QuoteError> {
         self.check_owner(owner)?;
         if !role.may_decide() {
             return Err(QuoteError::WrongRole);
@@ -864,6 +943,7 @@ impl QuoteFollowUpBook {
             return Err(QuoteError::AlreadyClosed(quote_id.to_string()));
         }
         let alias = q.customer_alias.clone();
+        let closed = q.clone();
 
         let trace_hash = sha256_hex(
             canonical_json(&json!({
@@ -903,6 +983,6 @@ impl QuoteFollowUpBook {
                 closed_at: now,
             }
         };
-        Ok(())
+        Ok(self.take_back(outbox, ledger, scanner, now, &[closed]))
     }
 }

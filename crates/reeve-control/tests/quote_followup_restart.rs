@@ -157,8 +157,15 @@ fn a_nudge_that_was_sent_counts_after_a_restart() {
 fn a_customer_who_opted_out_is_not_nudged_after_a_restart() {
     let mut l = ledger();
     let mut b = book();
-    b.set_opted_out(OWNER, "Q-1", Some(NOW), &mut l, &scanner())
-        .unwrap();
+    b.set_opted_out(
+        OWNER,
+        "Q-1",
+        Some(NOW),
+        &mut Outbox::new(),
+        &mut l,
+        &scanner(),
+    )
+    .unwrap();
 
     let mut restarted = book();
     let plan = plan!(restarted, l, NOW + 5).unwrap();
@@ -176,7 +183,14 @@ fn an_opt_out_after_the_question_was_asked_stops_the_nudge_at_staging() {
     // The customer opts out through another path (a second book on the same ledger).
     let mut other = book();
     other
-        .set_opted_out(OWNER, "Q-1", Some(NOW + 2), &mut l, &scanner())
+        .set_opted_out(
+            OWNER,
+            "Q-1",
+            Some(NOW + 2),
+            &mut Outbox::new(),
+            &mut l,
+            &scanner(),
+        )
         .unwrap();
     let staged = approve!(b, l, o, &p.batch_id, NOW + 3, "2027-01-01").unwrap();
     assert!(staged.is_empty());
@@ -195,6 +209,7 @@ fn a_quote_that_was_won_or_lost_stays_closed_after_a_restart() {
             won,
             "plain reason",
             Some(NOW - 5),
+            &mut Outbox::new(),
             &mut l,
             &scanner(),
         )
@@ -291,7 +306,14 @@ fn a_mark_that_cannot_be_written_is_not_pretended() {
     refuse.borrow_mut().push("quote_opted_out".into());
     let mut b = book();
     assert!(b
-        .set_opted_out(OWNER, "Q-1", Some(NOW), &mut l, &scanner())
+        .set_opted_out(
+            OWNER,
+            "Q-1",
+            Some(NOW),
+            &mut Outbox::new(),
+            &mut l,
+            &scanner()
+        )
         .is_err());
     assert!(!b.get(OWNER, "Q-1").unwrap().opted_out);
     refuse.borrow_mut().clear();
