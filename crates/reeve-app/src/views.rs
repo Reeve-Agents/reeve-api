@@ -1,0 +1,370 @@
+//! What the screens read (T-PL-956). Nothing here changes anything.
+
+use crate::api::{
+    Automation as Row, AutomationState, Chat, Home, Leaving, Line as LineView, People, PersonRow,
+    Receipt, Receipts, Status, TellNow, Thread, Tongue,
+};
+use crate::core::Core;
+use crate::plan::Plan;
+use crate::state::Line;
+use crate::words::{day, lang, moment, pick};
+use reeve_control::cost_card::rupiah;
+use reeve_control::outbox::ItemStatus;
+use reeve_control::schedule::MAX_DAYS_BEFORE_DUE;
+use reeve_receipts::{verify, Entry};
+use std::collections::BTreeSet;
+
+/// "Three days before the rent is due, at 08:00: writes a reminder for everyone who has not paid".
+pub(crate) fn what_it_does(plan: &Plan, t: Tongue) -> String {
+    debug_assert!(plan.days_before <= MAX_DAYS_BEFORE_DUE);
+    let thing = plan.thing.get(lang(t));
+    let time = format!("{:02}:{:02}", plan.minute / 60, plan.minute % 60);
+    let when = match (plan.days_before, t) {
+        (0, Tongue::En) => format!("On the day {thing} is due"),
+        (0, Tongue::Id) => format!("Pada hari {thing} jatuh tempo"),
+        (1, Tongue::En) => format!("One day before {thing} is due"),
+        (n, Tongue::En) => format!("{n} days before {thing} is due"),
+        (n, Tongue::Id) => format!("{n} hari sebelum {thing} jatuh tempo"),
+    };
+    match t {
+        Tongue::En => {
+            format!("{when}, at {time}: writes a reminder for everyone who has not paid")
+        }
+        Tongue::Id => {
+            format!("{when}, pukul {time}: menulis pengingat untuk semua yang belum bayar")
+        }
+    }
+}
+
+impl Core {
+    pub fn status(&self, t: Option<Tongue>) -> Status {
+        let language = self.language();
+        let t = t.unwrap_or(language);
+        let mut notices: Vec<String> = self.notices.iter().map(|n| n.get(lang(t)).into()).collect();
+        if let Some(why) = &self.broken {
+            notices.insert(0, why.get(lang(t)).into());
+        } else if self.mode() == crate::api::Mode::Stopped {
+            let no = crate::state::No::stopped();
+            notices.insert(
+                0,
+                format!("{} {}", no.message.get(lang(t)), no.next.get(lang(t))),
+            );
+        }
+        Status {
+            revision: self.state.revision,
+            mode: self.mode(),
+            notices,
+            business_name: self.state.setup.as_ref().map(|s| s.business_name.clone()),
+            language,
+            now: moment(self.now().unwrap_or_default(), t),
+            practice_clock: self.state.practice.is_some(),
+            open_decisions: self.open_decisions() as u32,
+        }
+    }
+
+    pub fn home(&self, t: Tongue) -> Home {
+        let now = self.now().unwrap_or_default();
+        let everyone: BTreeSet<&String> = self.state.people.iter().map(|p| &p.alias).collect();
+        let automations = self.state.automations.iter().filter_map(|a| {
+            let version = a
+                .approved
+                .as_ref()
+                .or(a.waiting.as_ref().map(|w| &w.version))?;
+            let plan = version.plan()?;
+            let state = match (&a.approved, a.stopped) {
+                (Some(_), true) => AutomationState::Stopped,
+                (Some(_), false) => AutomationState::On,
+                (None, _) => AutomationState::WaitingForYes,
+            };
+            let on = state == AutomationState::On;
+            Some(Row {
+                id: a.id.clone(),
+                name: plan.name.get(lang(t)).into(),
+                state,
+                state_text: match state {
+                    AutomationState::On => pick(t, "On", "Aktif"),
+                    AutomationState::Stopped => pick(t, "Stopped", "Dihentikan"),
+                    AutomationState::WaitingForYes => {
+                        pick(t, "Waits for your approval", "Menunggu persetujuan Anda")
+                    }
+                }
+                .into(),
+                does: vec![
+                    what_it_does(&plan, t),
+                    pick(
+                        t,
+                        "Asks you before each run",
+                        "Bertanya kepada Anda sebelum setiap pengiriman",
+                    )
+                    .into(),
+                    pick(
+                        t,
+                        "Shows you every answer",
+                        "Menunjukkan setiap balasan kepada Anda",
+                    )
+                    .into(),
+                ],
+                next_run: on
+                    .then(|| self.next_run(&plan, now))
+                    .flatten()
+                    .map(|at| moment(at, t)),
+                people: plan
+                    .people
+                    .iter()
+                    .filter(|p| everyone.contains(p))
+                    .cloned()
+                    .collect(),
+                not_included: everyone
+                    .iter()
+                    .filter(|p| on && !plan.people.contains(**p))
+                    .map(|p| p.to_string())
+                    .collect(),
+            })
+        });
+        let lines = |attention: bool| -> Vec<LineView> {
+            let all = self.state.lines.iter().rev();
+            all.filter(|l| l.attention == attention)
+                .take(20)
+                .map(|l| line(l, t))
+                .collect()
+        };
+        let mut leaving: Vec<Leaving> = self
+            .day
+            .outbox
+            .items()
+            .iter()
+            .filter(|i| i.status == ItemStatus::Staged && i.due_at > now)
+            .map(|i| Leaving {
+                id: i.key.as_str().into(),
+                to: self.who(&i.parts.tenant_alias),
+                text: i.text.clone(),
+                leaves: moment(i.due_at, t),
+            })
+            .collect();
+        leaving.sort_by_key(|l| l.leaves.at);
+        Home {
+            revision: self.state.revision,
+            title: pick(t, "Your day", "Hari Anda").into(),
+            summary: crate::decide::waiting_words(self.open_decisions(), t),
+            automations: automations.collect(),
+            attention: lines(true),
+            activity: lines(false),
+            leaving_soon: leaving,
+        }
+    }
+
+    pub fn tell_now(&self, t: Tongue) -> TellNow {
+        TellNow {
+            revision: self.state.revision,
+            current: self.telling_view(t),
+        }
+    }
+
+    pub fn people(&self, t: Tongue) -> People {
+        let now = self.now().unwrap_or_default();
+        let row = |p: &crate::plan::Person| PersonRow {
+            alias: p.alias.clone(),
+            name: p.name.clone(),
+            due_day: p.due_day,
+            amount: p.amount,
+            amount_text: rupiah(p.amount, lang(t)),
+            next_due: day(Core::due_at(p.due_day, now), t),
+            paid: p.paid.contains(&Core::next_due(p.due_day, now).to_string()),
+            stopped: self.has_stopped(&p.alias, now),
+        };
+        People {
+            revision: self.state.revision,
+            people: self.state.people.iter().map(row).collect(),
+        }
+    }
+
+    pub fn chat_view(&self, t: Tongue) -> Chat {
+        let now = self.now().unwrap_or_default();
+        let gone = self.state.gone.iter();
+        let gone = gone.filter(|p| self.chat.said().iter().any(|s| s.alias == p.alias));
+        let threads = self.state.people.iter().chain(gone).map(|p| Thread {
+            person: self.who(&p.alias),
+            stopped: self.has_stopped(&p.alias, now),
+            messages: self
+                .chat
+                .said()
+                .iter()
+                .filter(|s| s.alias == p.alias)
+                .map(|s| Core::bubble(s, t))
+                .collect(),
+        });
+        Chat {
+            revision: self.state.revision,
+            notice: pick(
+                t,
+                "This is a practice chat. Nothing really goes out.",
+                "Ini obrolan latihan. Tidak ada yang benar-benar terkirim.",
+            )
+            .into(),
+            threads: threads.collect(),
+        }
+    }
+
+    pub fn receipts(&self, t: Tongue) -> Receipts {
+        let entries = match &self.ledger {
+            Some(ledger) => ledger.store().known().to_vec(),
+            // Stopped: show what can still be read, without trusting it.
+            None => reeve_receipts::read_entries(&self.workspace.folder().join("receipts.jsonl"))
+                .unwrap_or_default(),
+        };
+        let adds_up = self.broken.is_none() && verify(&entries).is_ok();
+        Receipts {
+            revision: self.state.revision,
+            adds_up,
+            message: if adds_up {
+                pick(
+                    t,
+                    "Every receipt fits the one before it. This shows that nothing in between was changed. It cannot show that the last ones were not cut off.",
+                    "Setiap catatan cocok dengan catatan sebelumnya. Ini menunjukkan tidak ada yang diubah di tengahnya. Ini tidak bisa menunjukkan bahwa catatan terakhir tidak dipotong.",
+                )
+            } else {
+                pick(
+                    t,
+                    "The receipts do not add up. Something was changed, damaged or removed. Reeve sends nothing.",
+                    "Catatannya tidak cocok. Ada yang diubah, rusak, atau dihapus. Reeve tidak mengirim apa pun.",
+                )
+            }
+            .into(),
+            receipts: entries
+                .iter()
+                .enumerate()
+                .rev()
+                .take(200)
+                .map(|(n, e)| receipt(n as u64, e, t))
+                .collect(),
+        }
+    }
+}
+
+fn line(l: &Line, t: Tongue) -> LineView {
+    LineView {
+        when: moment(l.at, t),
+        text: l.text.get(lang(t)).into(),
+        receipt: l.receipt,
+    }
+}
+
+/// `2027-01-29T08:00:00+07:00` as Unix seconds.
+fn seconds(at: &str) -> Option<u64> {
+    let part = |from: usize, to: usize| at.get(from..to)?.parse::<u32>().ok();
+    let date = reeve_control::schedule::Date {
+        year: at.get(0..4)?.parse().ok()?,
+        month: part(5, 7)?,
+        day: part(8, 10)?,
+    };
+    let time = part(11, 13)? * 3_600 + part(14, 16)? * 60 + part(17, 19)?;
+    Some(crate::words::start_of(date) + u64::from(time))
+}
+
+fn receipt(number: u64, e: &Entry, t: Tongue) -> Receipt {
+    let f = e.fields();
+    let text = |k: &str| f.get(k).and_then(|v| v.as_str()).unwrap_or("");
+    Receipt {
+        number,
+        when: moment(seconds(text("at")).unwrap_or_default(), t),
+        text: in_words(e, t),
+        fingerprint: e.entry_hash().unwrap_or("").chars().take(12).collect(),
+    }
+}
+
+/// One receipt in plain words. A kind nobody named here is shown by its own code, never hidden.
+fn in_words(e: &Entry, t: Tongue) -> String {
+    let f = e.fields();
+    let text = |k: &str| f.get(k).and_then(|v| v.as_str()).unwrap_or("");
+    let number = |k: &str| f.get(k).and_then(serde_json::Value::as_i64).unwrap_or(0);
+    let what = match text("kind") {
+        "receipt" => {
+            return pick(
+                t,
+                "The checker planted {p} mistakes in an automation and found {c}",
+                "Pemeriksa menanam {p} kesalahan di otomatisasi dan menemukan {c}",
+            )
+            .replace("{p}", &number("planted").to_string())
+            .replace("{c}", &number("caught").to_string())
+        }
+        "approval" => match (text("rulebook_id"), text("outcome")) {
+            ("global_pause", _) => ("You switched Reeve on again", "Anda menyalakan Reeve lagi"),
+            (crate::decide::RULEBOOK, "declined") => (
+                "An automation was not approved, or stopped",
+                "Satu otomatisasi tidak disetujui, atau dihentikan",
+            ),
+            (crate::decide::RULEBOOK, _) => (
+                "You approved an automation",
+                "Anda menyetujui satu otomatisasi",
+            ),
+            (_, "") => (
+                "Who and what your approval covers was written down",
+                "Cakupan persetujuan Anda dicatat",
+            ),
+            _ => ("You said no", "Anda menolak"),
+        },
+        "lifecycle" => match (text("event"), text("reason")) {
+            ("schedule_started", _) => ("A run started", "Satu pengiriman dimulai"),
+            ("schedule_skipped", "missed") => ("A run was missed", "Satu pengiriman terlewat"),
+            ("schedule_skipped", _) => ("A run was not started", "Satu pengiriman tidak dimulai"),
+            ("validator_passed", _) => ("A text passed the check", "Satu teks lolos pemeriksaan"),
+            ("validator_failed", _) => (
+                "A text did not pass the check",
+                "Satu teks tidak lolos pemeriksaan",
+            ),
+            ("outbox_staged", _) => (
+                "You said yes: a message waits ten minutes",
+                "Anda setuju: satu pesan menunggu sepuluh menit",
+            ),
+            ("outbox_undone", _) => ("A message was taken back", "Satu pesan dibatalkan"),
+            (event, _) => (event, event),
+        },
+        "operation" => match (text("event"), text("ref")) {
+            ("blocked", "global_pause") => ("You paused everything", "Anda menjeda semuanya"),
+            ("blocked", _) => ("Something was held back", "Sesuatu ditahan"),
+            ("send_started", _) => ("Sending started", "Pengiriman dimulai"),
+            ("message_sent", _) => ("A message was sent", "Satu pesan terkirim"),
+            ("message_sent_by_owner", _) => (
+                "You said a message arrived",
+                "Anda menyatakan satu pesan sampai",
+            ),
+            (event, _) => (event, event),
+        },
+        "decision" => match text("action") {
+            "contact_stopped" => ("A customer wrote STOP", "Pelanggan menulis STOP"),
+            "contact_reopened" => ("A customer wrote START", "Pelanggan menulis START"),
+            "accepted" => ("A customer's message came in", "Pesan pelanggan masuk"),
+            "message_asked" => (
+                "A message was shown to you first",
+                "Satu pesan ditunjukkan dulu ke Anda",
+            ),
+            "message_declined" => ("You said no to a message", "Anda menolak satu pesan"),
+            "question_asked" => ("A question went to you", "Satu pertanyaan dikirim ke Anda"),
+            "question_declined_24h" => (
+                "A question had no answer for 24 hours",
+                "Satu pertanyaan tidak dijawab 24 jam",
+            ),
+            "question_closed_no_answer" => (
+                "You closed a question without an answer",
+                "Anda menutup satu pertanyaan tanpa jawaban",
+            ),
+            a if a.starts_with("reply_owner") => (
+                "Reeve has no answer of its own, so you decide",
+                "Reeve tidak punya jawaban sendiri, jadi Anda yang menentukan",
+            ),
+            a if a.starts_with("question_answered") => {
+                ("You answered a question", "Anda menjawab satu pertanyaan")
+            }
+            action => (action, action),
+        },
+        kind => (kind, kind),
+    };
+    let what = pick(t, what.0, what.1);
+    let who = [text("tenant"), text("conversation_id")]
+        .into_iter()
+        .find(|a| a.starts_with('K') && a.len() <= 6);
+    match who {
+        Some(alias) => format!("{what} ({alias})"),
+        None => what.to_string(),
+    }
+}

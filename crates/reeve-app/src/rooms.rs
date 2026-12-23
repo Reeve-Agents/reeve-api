@@ -1,0 +1,196 @@
+//! Every route of the plan, on a real workspace (T-PL-956). It reads the call, asks [`Core`], and
+//! answers in the shapes of [`crate::api`].
+
+use crate::api::{
+    AddPerson, ChangeAutomation, ChangePerson, Decide, Done, ErrorCode, Pause, PersonDone, Problem,
+    Refusal, Say, Setup, Skip, Tell, TellAnswer, Tongue,
+};
+use crate::core::Core;
+use crate::plan::Both;
+use crate::screens::Screens;
+use crate::state::No;
+use crate::web::{status_of, Call, Method, Reply, Rooms};
+use crate::words::lang;
+use serde::de::DeserializeOwned;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+pub struct House {
+    core: Arc<Mutex<Core>>,
+    screens: Screens,
+}
+
+/// The core stays usable after a panic in one call: the disk has the last whole state.
+fn enter(core: &Mutex<Core>) -> MutexGuard<'_, Core> {
+    core.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl House {
+    pub fn new(core: Core, screens: Screens) -> House {
+        House {
+            core: Arc::new(Mutex::new(core)),
+            screens,
+        }
+    }
+
+    /// One look at the clock.
+    pub fn tick(&self) {
+        enter(&self.core).tick();
+    }
+
+    /// Looks at the clock about once a second, until the program ends.
+    pub fn start_clock(&self) {
+        let core = self.core.clone();
+        std::thread::spawn(move || loop {
+            enter(&core).tick();
+            std::thread::sleep(Duration::from_secs(1));
+        });
+    }
+}
+
+fn read<T: DeserializeOwned>(call: &Call) -> Result<T, No> {
+    serde_json::from_slice(&call.body).map_err(|_| {
+        No::new(
+            ErrorCode::BadRequest,
+            [
+                "Reeve could not read this call.",
+                "Reeve tidak bisa membaca permintaan ini.",
+            ],
+            ["Reload the page.", "Muat ulang halaman."],
+        )
+    })
+}
+
+fn refuse(no: &No, t: Tongue) -> Reply {
+    Reply::json(
+        status_of(no.code),
+        &Refusal {
+            error: Problem {
+                code: no.code,
+                message: no.message.get(lang(t)).into(),
+                next_step: no.next.get(lang(t)).into(),
+            },
+        },
+    )
+}
+
+fn done(core: &Core, message: &Both, t: Tongue) -> Reply {
+    Reply::json(
+        200,
+        &Done {
+            revision: core.status(None).revision,
+            message: message.get(lang(t)).into(),
+        },
+    )
+}
+
+fn answer(core: &mut Core, call: &Call) -> Result<Reply, No> {
+    let t = call.lang;
+    let mut parts = call.path.trim_matches('/').splitn(2, '/');
+    let (room, id) = (parts.next().unwrap_or(""), parts.next());
+    let ok = |core: &mut Core, step: Result<Both, No>| step.map(|m| done(core, &m, t));
+    match (call.method, room, id) {
+        (Method::Get, "status", None) => return Ok(Reply::json(200, &core.status(Some(t)))),
+        (Method::Get, "chat", None) => return Ok(Reply::json(200, &core.chat_view(t))),
+        (Method::Get, "receipts", None) => return Ok(Reply::json(200, &core.receipts(t))),
+        (Method::Get, "people", None) => return Ok(Reply::json(200, &core.people(t))),
+        (Method::Get, "home", None) => return Ok(Reply::json(200, &core.home(t))),
+        (Method::Get, "tell", None) => return Ok(Reply::json(200, &core.tell_now(t))),
+        (Method::Get, "decisions", None) => return Ok(Reply::json(200, &core.decisions(t))),
+        (Method::Post, "setup", None) => {
+            let setup: Setup = read(call)?;
+            let step = core.change(|c, _| c.set_up(&setup));
+            return ok(core, step);
+        }
+        _ => {}
+    }
+    match (call.method, room, id) {
+        (Method::Post, "tell", None) => {
+            let said: Tell = read(call)?;
+            core.change(|c, _| c.tell_reeve(&said))?;
+            core.telling_view(t)
+                .map(|v| Reply::json(200, &v))
+                .ok_or_else(No::not_here)
+        }
+        (Method::Post, "tell", Some(id)) => {
+            let said: TellAnswer = read(call)?;
+            // What was dropped is still shown once, as dropped.
+            let before = core.telling_view(t);
+            core.change(|c, now| c.answer_telling(id, &said, now))?;
+            let revision = core.status(None).revision;
+            let view = core.telling_view(t).or_else(|| {
+                before.map(|mut v| {
+                    v.revision = revision;
+                    v.step = crate::api::TellStep::Dropped;
+                    v.message = Both::new("Dropped.", "Dibatalkan.").get(lang(t)).into();
+                    (v.question, v.proposal, v.decision) = (None, None, None);
+                    v
+                })
+            });
+            view.map(|v| Reply::json(200, &v)).ok_or_else(No::not_here)
+        }
+        (Method::Post, "people", id) => {
+            let (message, alias) = match id {
+                None => {
+                    let new: AddPerson = read(call)?;
+                    core.change(|c, _| c.add_person(&new))?
+                }
+                Some(alias) => {
+                    let new: ChangePerson = read(call)?;
+                    core.change(|c, now| c.change_person(alias, &new, now))?
+                }
+            };
+            Ok(Reply::json(
+                200,
+                &PersonDone {
+                    revision: core.status(None).revision,
+                    message: message.get(lang(t)).into(),
+                    alias,
+                },
+            ))
+        }
+        (Method::Post, "decisions", Some(id)) => {
+            let said: Decide = read(call)?;
+            let step = core.change(|c, now| c.decide(id, &said, now));
+            ok(core, step)
+        }
+        (Method::Post, "automations", Some(id)) => {
+            let change: ChangeAutomation = read(call)?;
+            let step = core.change(|c, now| c.change_automation(id, change.action, now));
+            ok(core, step)
+        }
+        (Method::Post, "chat", Some(alias)) => {
+            let say: Say = read(call)?;
+            let step =
+                core.change(|c, now| c.customer_says(alias, &say.text, &say.message_id, now));
+            ok(core, step)
+        }
+        (Method::Post, "undo", Some(id)) => {
+            let step = core.change(|c, now| c.undo(id, now));
+            ok(core, step)
+        }
+        (Method::Post, "pause", None) => {
+            let pause: Pause = read(call)?;
+            let step =
+                core.change(|c, now| c.set_pause(pause.on, pause.owner_code.as_deref(), now));
+            ok(core, step)
+        }
+        (Method::Post, "practice", Some("skip")) => {
+            let skip: Skip = read(call)?;
+            let step = core.skip(skip.to);
+            ok(core, step)
+        }
+        _ => Err(No::not_here()),
+    }
+}
+
+impl Rooms for House {
+    fn answer(&self, call: &Call) -> Reply {
+        let mut core = enter(&self.core);
+        answer(&mut core, call).unwrap_or_else(|no| refuse(&no, call.lang))
+    }
+
+    fn screen(&self, path: &str) -> Option<Reply> {
+        self.screens.get(path)
+    }
+}
