@@ -302,25 +302,20 @@ pub fn request<S: Store>(
         let _ = consent.record(&code, no, Some(now), ledger, scanner);
     }
     let all = marks(ledger)?;
-    let open = all
-        .iter()
-        .filter(|m| m.alias == alias && (m.action == REQUESTED || m.action == ALSO))
-        .find(|m| {
-            !all.iter()
+    let open = |m: &&Mark| {
+        m.action == REQUESTED
+            && !all
+                .iter()
                 .any(|d| d.reference == m.reference && (d.action == DONE || d.action == KEPT))
-        });
-    let (reference, asked_under) = match open {
-        Some(open) => (open.reference.clone(), None),
-        None => {
-            let count = all.iter().filter(|m| m.action == REQUESTED).count();
-            (format!("erase-{}", count + 1), Some(alias))
-        }
     };
-    if let Some(alias) = asked_under {
-        write(ledger, scanner, now, &reference, alias, REQUESTED)?;
-        let codes = codes(ledger, &reference, alias, parts)?;
-        note_codes(ledger, scanner, now, &reference, alias, &codes)?;
+    for m in all.iter().filter(open) {
+        if codes(ledger, &m.reference, &m.alias, parts)?.contains(alias) {
+            return Ok(m.reference.clone());
+        }
     }
+    let count = all.iter().filter(|m| m.action == REQUESTED).count();
+    let reference = format!("erase-{}", count + 1);
+    write(ledger, scanner, now, &reference, alias, REQUESTED)?;
     Ok(reference)
 }
 
@@ -478,14 +473,15 @@ pub fn run<S: Store>(
         _ => return Err(ErasureError::Record),
     }
     let codes = codes(ledger, reference, &alias, parts)?;
-    // Noted before anything is erased: the records that link them are about to go.
-    note_codes(ledger, scanner, now, reference, &alias, &codes)?;
     if parts
         .iter()
         .any(|p| codes.iter().any(|c| p.open_business(c, now)))
     {
         return Ok(Status::WaitingForOpenBusiness);
     }
+    // Noted before anything is erased: the records that link them are about to go. Not earlier,
+    // so a merge the owner takes back while the request waits is not erased with it.
+    note_codes(ledger, scanner, now, reference, &alias, &codes)?;
     let mut left = Vec::new();
     let marked: Vec<String> = marks(ledger)?
         .into_iter()

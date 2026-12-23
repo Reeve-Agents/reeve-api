@@ -622,3 +622,86 @@ fn a_part_that_was_erased_and_got_new_data_before_the_request_ended_is_erased_ag
     assert!(!refill.has, "the new data is gone too");
     assert_eq!(refill.erased, 2);
 }
+
+// ---- independent audit (Worker 6) ----
+
+/// The two records were merged by mistake. The owner takes the merge back before answering: a yes
+/// for one of them must not erase the other, and the other can still ask for itself.
+#[test]
+fn a_yes_for_one_customer_does_not_erase_one_the_owner_has_split_off_again() {
+    let mut w = World::new();
+    let question = w.customers.pending_merges(OWNER).unwrap()[0]
+        .suggestion_id
+        .clone();
+    w.customers
+        .resolve_merge(
+            OWNER,
+            Role::Owner,
+            &question,
+            MergeDecision::Merge,
+            Some(NOW),
+            &mut w.ledger,
+            &w.scanner,
+        )
+        .unwrap();
+    let reference = w.ask_to_erase();
+    assert_eq!(w.ask_to_erase_of("K02"), reference, "one person still");
+    w.customers
+        .undo_merge(
+            OWNER,
+            Role::Owner,
+            &question,
+            Some(NOW),
+            &mut w.ledger,
+            &w.scanner,
+        )
+        .unwrap();
+    assert_ne!(w.ask_to_erase_of("K02"), reference, "their own request");
+    w.say(&reference, Answer::Erase).unwrap();
+    assert_eq!(w.run(&reference), Status::Done);
+    let left: Vec<_> = w
+        .customers
+        .list(OWNER)
+        .unwrap()
+        .iter()
+        .map(|r| r.alias.clone())
+        .collect();
+    assert_eq!(left, ["K02"]);
+}
+
+/// The same while the yes waits for an open order: the owner notices the wrong merge meanwhile.
+#[test]
+fn a_merge_taken_back_while_the_yes_waits_is_not_erased_with_it() {
+    let mut w = World::new();
+    let question = w.customers.pending_merges(OWNER).unwrap()[0]
+        .suggestion_id
+        .clone();
+    w.customers
+        .resolve_merge(
+            OWNER,
+            Role::Owner,
+            &question,
+            MergeDecision::Merge,
+            Some(NOW),
+            &mut w.ledger,
+            &w.scanner,
+        )
+        .unwrap();
+    let reference = w.ask_to_erase();
+    w.say(&reference, Answer::Erase).unwrap();
+    w.part.open = true;
+    assert_eq!(w.run(&reference), Status::WaitingForOpenBusiness);
+    w.customers
+        .undo_merge(
+            OWNER,
+            Role::Owner,
+            &question,
+            Some(NOW),
+            &mut w.ledger,
+            &w.scanner,
+        )
+        .unwrap();
+    w.part.open = false;
+    assert_eq!(w.run(&reference), Status::Done);
+    assert_eq!(w.customers.list(OWNER).unwrap()[0].alias, "K02");
+}
