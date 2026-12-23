@@ -64,6 +64,7 @@ struct World {
     ask: AskDesk,
     ledger: Ledger<FlakyStore>,
     scanner: PiiScanner,
+    now: u64,
 }
 
 fn settings() -> FormSettings {
@@ -146,10 +147,32 @@ impl World {
             ask: AskDesk::new(),
             ledger,
             scanner,
+            now: NOW,
         }
     }
 
     fn submit(&mut self, event: &InboundEvent) -> Result<FormOutcome, FormError> {
+        self.at_the_desk(|form, desks, gate, offered, run| {
+            form.submit(desks, gate, event, offered, run)
+        })
+    }
+
+    /// The entries that waited out a burst.
+    fn release(&mut self) -> Vec<Result<FormOutcome, FormError>> {
+        self.at_the_desk(|form, desks, gate, offered, run| form.release(desks, gate, offered, run))
+            .unwrap()
+    }
+
+    fn at_the_desk<T>(
+        &mut self,
+        act: impl FnOnce(
+            &mut FormBooking,
+            &mut Desks<'_, FlakyStore>,
+            &mut InboundGate,
+            &[Slot],
+            &Run<'_>,
+        ) -> T,
+    ) -> T {
         let mut desks = Desks {
             bookings: &self.bookings,
             calendar: &mut self.calendar,
@@ -160,7 +183,7 @@ impl World {
             ask: &mut self.ask,
             ledger: &mut self.ledger,
             scanner: &self.scanner,
-            now: Some(NOW),
+            now: Some(self.now),
         };
         let offered = [TEN, TEN + HOUR].map(|start| Slot {
             owner: "room".into(),
@@ -173,8 +196,7 @@ impl World {
             version_hash: VERSION,
             level: Level::Do,
         };
-        self.form
-            .submit(&mut desks, &mut self.gate, event, &offered, &run)
+        act(&mut self.form, &mut desks, &mut self.gate, &offered, &run)
     }
 
     /// The request id of the one booking in the book.
@@ -406,4 +428,140 @@ fn a_redelivered_form_goes_the_same_with_a_restart_at_any_point() {
         ],
         &[],
     );
+}
+
+// ---- independent audit (T-CN-950) ----
+
+const OTHER_PHONE: &str = "081233334444";
+
+fn other_person(id: &str) -> InboundEvent {
+    event(
+        id,
+        body(
+            OTHER_PHONE,
+            TEN + HOUR,
+            json!({"display_name": "Rina Umpama"}),
+        ),
+    )
+}
+
+fn alias(result: Result<FormOutcome, FormError>) -> String {
+    match result {
+        Ok(FormOutcome::Booked { alias, .. }) => alias,
+        other => panic!("expected a booking, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_new_customer_never_gets_the_name_of_one_from_before_a_restart() {
+    let mut w = World::new();
+    let before = alias(w.submit(&plain("f-1")));
+    w.restart();
+    // A STOP, a no and an erased record are kept under the name, so it must not be given again.
+    assert_ne!(alias(w.submit(&other_person("f-2"))), before);
+}
+
+#[test]
+fn a_form_cut_off_at_any_step_is_finished_after_a_restart_also_behind_another_customer() {
+    for write in 0..12 {
+        let mut w = World::new();
+        w.ledger.store_mut().fail_after = Some(write);
+        let cut = w.submit(&plain("f-1")).is_err();
+        w.restart();
+        let other = alias(w.submit(&other_person("f-2")));
+        let again = w.submit(&plain("f-1"));
+        if cut {
+            assert_ne!(alias(again), other, "write {write}");
+        } else {
+            assert!(matches!(again, Ok(FormOutcome::Repeated)), "write {write}");
+        }
+    }
+}
+
+#[test]
+fn a_form_that_waited_out_a_burst_is_booked_and_is_not_lost() {
+    let mut w = World::new();
+    w.gate = InboundGate::new();
+    w.gate
+        .register("mock-form", KEY, &[KIND, "note"], RateLimit::new(1, 60))
+        .unwrap();
+    assert!(booked(&w.submit(&plain("f-1"))));
+    let mut note = plain("n-1");
+    note.kind = "note".into();
+    note.signature = sign(KEY, &note);
+    let unreadable = event("f-3", "{}".into());
+    for waits in [&other_person("f-2"), &note, &unreadable] {
+        assert!(matches!(w.submit(waits), Ok(FormOutcome::Queued)));
+    }
+    assert!(w.release().is_empty(), "not its turn yet");
+
+    // A step that fails leaves it waiting in line.
+    w.now = NOW + 61;
+    w.ledger.store_mut().fail_after = Some(2);
+    assert!(matches!(w.release().as_slice(), [Err(_)]));
+    w.reopen();
+    let done = w.release();
+    assert!(matches!(done.as_slice(), [one] if booked(one)), "{done:?}");
+    assert_eq!((w.customers(), w.ask.pending().len()), (2, 2));
+
+    // Something for another automation stays in line for it, and does not hold up the rest.
+    for turn in 2..5 {
+        w.now = NOW + 61 * turn;
+        for left in w.release() {
+            assert!(matches!(left, Err(FormError::Unreadable)), "{left:?}");
+        }
+    }
+    assert_eq!(w.gate.counts().queued_now, 1);
+    assert_eq!((w.customers(), w.ask.pending().len()), (2, 2));
+}
+
+#[test]
+fn a_time_the_customer_moved_away_from_can_be_asked_again() {
+    let mut w = World::new();
+    assert!(booked(&w.submit(&plain("f-1"))));
+    let id = w.first_id();
+    let to = Slot {
+        owner: "room".into(),
+        start_utc: TEN + 3 * HOUR,
+        length_minutes: 60,
+        timezone: TimeZone::Wib,
+    };
+    Changes {
+        book: &w.bookings,
+        rule: &w.rule,
+        outbox: &mut w.outbox,
+        ask: &mut w.ask,
+        ledger: &mut w.ledger,
+        scanner: &w.scanner,
+        now: Some(NOW as i64),
+    }
+    .move_to(&id, to, &[])
+    .unwrap();
+    let again = w.submit(&plain("f-2"));
+    assert!(booked(&again), "{again:?}");
+    assert!(matches!(w.submit(&plain("f-3")), Ok(FormOutcome::Repeated)));
+}
+
+#[test]
+fn a_time_out_of_range_or_in_the_past_books_nothing() {
+    for start in [i64::MIN, -1, NOW as i64 - HOUR, i64::MAX - 1, i64::MAX] {
+        let mut w = World::new();
+        let result = w.submit(&event("f-1", body(PHONE, start, json!({}))));
+        assert!(!booked(&result), "{start}: {result:?}");
+        assert!(w.ask.pending().is_empty() && w.outbox.items().is_empty());
+    }
+}
+
+#[test]
+fn the_same_phone_written_another_way_is_the_same_person_asking_again() {
+    let mut w = World::new();
+    assert!(booked(&w.submit(&plain("f-1"))));
+    for (n, phone) in ["+62 812-1111-2222", "62 81211112222", "0812 1111 2222"]
+        .iter()
+        .enumerate()
+    {
+        let again = w.submit(&event(&format!("f-1{n}"), body(phone, TEN, json!({}))));
+        assert!(matches!(again, Ok(FormOutcome::Repeated)), "{phone}");
+    }
+    assert_eq!((w.customers(), w.ask.pending().len()), (1, 1));
 }

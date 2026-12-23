@@ -500,3 +500,56 @@ fn a_failed_record_write_at_any_step_leaves_one_send_of_the_current_quote() {
         assert!(failures >= 5, "{failures}");
     }
 }
+
+// ---- independent audit (T-DP-947) ----
+
+#[test]
+fn a_quote_that_would_arrive_after_its_last_day_is_never_offered_or_sent() {
+    // The message waits ten minutes, so it must still be good when that is over.
+    let mut w = World::new();
+    let mut short = draft(3);
+    short.valid_until = NOW + 600;
+    assert_eq!(
+        w.prepare(&short).unwrap(),
+        Prepared::Held(QuoteHold::Expired)
+    );
+    short.valid_until = NOW + 700;
+    let card = w.card(&short);
+    w.now = NOW + 200;
+    assert!(matches!(
+        w.approve(&card.version),
+        Err(QuoteSendError::Held(QuoteHold::Expired))
+    ));
+    assert!(w.sweep().is_empty());
+}
+
+#[test]
+fn two_quotes_for_one_customer_both_go_and_an_edit_stops_only_its_own() {
+    let mut w = World::new();
+    let mut other = draft(5);
+    other.quote_id = "q-70".into();
+    let (a, b) = (w.card(&draft(3)), w.card(&other));
+    w.approve(&a.version).unwrap();
+    w.approve(&b.version).unwrap();
+    let new = w.card(&draft(4));
+    w.approve(&new.version).unwrap();
+    let mut sent = w.sweep();
+    sent.sort();
+    let mut want = [new.text, b.text];
+    want.sort();
+    assert_eq!(sent, want);
+}
+
+#[test]
+fn a_discount_limit_that_drops_after_the_card_is_seen_at_the_yes() {
+    let mut w = World::new();
+    let mut cut = draft(3);
+    cut.discount = 4_000;
+    let card = w.card(&cut);
+    w.limit = Some(3_999);
+    assert!(matches!(
+        w.approve(&card.version),
+        Err(QuoteSendError::Held(QuoteHold::LimitExceeded))
+    ));
+    assert!(w.sweep().is_empty());
+}

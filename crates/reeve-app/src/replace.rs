@@ -20,6 +20,7 @@
 
 use crate::api::{Choice, Fact, Question, Tongue};
 use crate::core::Core;
+use crate::parts::When;
 use crate::plan::{Both, Plan};
 use crate::state::{Automation, No, Telling, Version};
 use crate::tell::Kind;
@@ -58,17 +59,30 @@ pub fn kind_of(id: &str) -> &str {
 /// What a plan says that matters here.
 struct Gist {
     minute: u16,
-    days: u8,
+    /// The kind of timing: before a due day and after it are two things, not one.
+    shape: String,
+    /// The timing as a whole: the same days, the same side.
+    when: When,
     people: BTreeSet<String>,
     name: Both,
 }
 
+fn shape(when: &When) -> String {
+    match when {
+        When::Due { side, .. } => format!("due-{side:?}"),
+        When::Weekly { .. } => "weekly".into(),
+        When::Monthly { .. } => "monthly".into(),
+        When::Low { .. } => "low".into(),
+    }
+}
+
 fn gist(plan: &Plan) -> Gist {
     Gist {
-        minute: plan.minute,
-        days: plan.days_before,
-        people: plan.people.clone(),
-        name: plan.name.clone(),
+        minute: plan.parts.minute,
+        shape: shape(&plan.parts.when),
+        when: plan.parts.when.clone(),
+        people: plan.people().clone(),
+        name: plan.parts.name.clone(),
     }
 }
 
@@ -81,7 +95,6 @@ fn hhmm(minute: u16) -> String {
 pub struct Rival {
     pub id: String,
     pub minute: u16,
-    pub days: u8,
     /// It has no yes yet.
     pub waiting: bool,
     /// It would remind some of the same people on the same day.
@@ -107,15 +120,14 @@ impl Core {
                 },
             };
             let other = gist(&other);
-            if mine.people.is_disjoint(&other.people) {
+            if mine.shape != other.shape || mine.people.is_disjoint(&other.people) {
                 continue;
             }
             out.push(Rival {
                 id: a.id.clone(),
                 minute: other.minute,
-                days: other.days,
                 waiting,
-                same_day: other.days == mine.days,
+                same_day: other.when == mine.when,
                 name: other.name,
             });
         }

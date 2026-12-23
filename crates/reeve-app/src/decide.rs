@@ -692,8 +692,8 @@ impl Core {
         self.tell(
             now,
             Both {
-                en: format!("You approved {}", plan.name.en),
-                id: format!("Anda menyetujui {}", plan.name.id),
+                en: format!("You approved {}", plan.parts.name.en),
+                id: format!("Anda menyetujui {}", plan.parts.name.id),
             },
         );
         Ok(both(|t| match first {
@@ -1241,7 +1241,7 @@ impl Core {
             label: pick(t, en, id).into(),
             text,
         };
-        let names: Vec<String> = plan.people.iter().map(|p| self.name_of(p)).collect();
+        let names: Vec<String> = plan.people().iter().map(|p| self.name_of(p)).collect();
         let first = self.next_run(&plan, now);
         Some(Decision {
             id: approve_id(a, w),
@@ -1250,7 +1250,7 @@ impl Core {
             about: vec![
                 fact("What it does", "Yang dilakukan", crate::views::what_it_does(&plan, t)),
                 fact("People", "Orang", names.join(", ")),
-                fact("Text", "Teks", plan.message.clone()),
+                fact("Text", "Teks", plan.message().to_string()),
                 fact(
                     "Checked",
                     "Diperiksa",

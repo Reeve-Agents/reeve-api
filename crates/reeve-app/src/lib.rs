@@ -17,6 +17,7 @@ pub mod plan_check;
 pub mod replace;
 pub mod rooms;
 pub mod screens;
+pub mod start;
 pub mod state;
 pub mod tell;
 pub mod views;

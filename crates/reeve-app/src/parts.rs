@@ -83,6 +83,12 @@ pub struct Rows {
     pub only: BTreeSet<String>,
 }
 
+impl Rows {
+    pub fn has(&self, id: &str) -> bool {
+        self.only.is_empty() || self.only.contains(id)
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Side {

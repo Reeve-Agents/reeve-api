@@ -633,3 +633,53 @@ fn t_dp_940_auditor_import_cannot_be_saved_twice_or_with_edited_rows() {
     ));
     assert_eq!(book.len(), 5);
 }
+
+// ---- independent audit: one name is one person, also after a restart ----
+
+#[test]
+fn a_name_given_by_an_import_or_a_form_is_never_given_again_after_a_restart() {
+    let mut ledger = Ledger::open(MemoryStore::default()).unwrap();
+    let sc = scanner();
+    let lead = |n: u32| LeadInput {
+        source: RecordSource::Form,
+        source_label: "web-form-1".into(),
+        source_event_id: format!("evt-{n}"),
+        display_name: "Sari Contoh".into(),
+        phone: Some(format!("0812345678{n:02}")),
+        email: None,
+        note: None,
+    };
+    let mut names = Vec::new();
+    for round in 0..3 {
+        // The book is memory only; the ledger stays.
+        let mut book = CustomerBook::new(OWNER).unwrap();
+        let made = book
+            .capture_lead(OWNER, lead(round), Some(NOW), &mut ledger, &sc)
+            .unwrap();
+        assert!(matches!(made, CaptureOutcome::Created { .. }));
+        let rows: Vec<ImportRow> = (0..3)
+            .map(|n| ImportRow {
+                row_number: n,
+                display_name: "Budi Contoh".into(),
+                phone: Some(format!("08129999{round}{n:03}")),
+                email: None,
+                note: None,
+                source_label: "contacts.csv".into(),
+            })
+            .collect();
+        let preview = book.preview_import(OWNER, &rows).unwrap();
+        book.confirm_import(
+            OWNER,
+            Role::Owner,
+            &preview,
+            &preview.preview_id,
+            Some(NOW),
+            &mut ledger,
+            &sc,
+        )
+        .unwrap();
+        names.extend(book.list(OWNER).unwrap().iter().map(|r| r.alias.clone()));
+    }
+    let given: std::collections::BTreeSet<_> = names.iter().collect();
+    assert_eq!((names.len(), given.len()), (12, 12), "{names:?}");
+}

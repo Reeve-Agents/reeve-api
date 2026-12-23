@@ -38,6 +38,12 @@ impl House {
         enter(&self.core).tick();
     }
 
+    /// For the moment before the program ends: waits until the step in hand is on the disk, and
+    /// lets no other one start. There is no way back.
+    pub fn rest(&self) {
+        std::mem::forget(enter(&self.core));
+    }
+
     /// Looks at the clock about once a second, until the program ends.
     pub fn start_clock(&self) {
         let core = self.core.clone();
@@ -133,7 +139,7 @@ fn answer(core: &mut Core, call: &Call) -> Result<Reply, No> {
             let (message, alias) = match id {
                 None => {
                     let new: AddPerson = read(call)?;
-                    core.change(|c, _| c.add_person(&new))?
+                    core.change(|c, now| c.add_person(&new, now))?
                 }
                 Some(alias) => {
                     let new: ChangePerson = read(call)?;
