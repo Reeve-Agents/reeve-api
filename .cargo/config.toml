@@ -1,0 +1,3 @@
+# Macs only (GitHub runs Linux): test programs take turns, so five worktrees do not heat one laptop.
+[target.aarch64-apple-darwin]
+runner = "scripts/dev/test-turn.sh"
