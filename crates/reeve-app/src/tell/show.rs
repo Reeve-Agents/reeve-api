@@ -6,6 +6,7 @@
 use super::kinds::Kind;
 use super::read::{Cannot, Draft, Hm, Later, Missing, Note};
 use crate::api::{Choice, Person, PersonRow, Proposal, Question, Tongue, When};
+use crate::parts::{self, Place, Side};
 use reeve_control::intake::IntakeError;
 use reeve_control::schedule::{due_date, reminder_date, wib_day, Date, MAX_DAYS_BEFORE_DUE};
 use reeve_verify::Lang;
@@ -72,6 +73,15 @@ impl Cannot {
                 let nothing = pick(t, "Nothing was set up.", "Belum ada yang disiapkan.");
                 format!("{first} {nothing} {}", instead(t))
             }
+            Cannot::AfterDue => format!(
+                "{} {}",
+                pick(
+                    t,
+                    "Reeve cannot remind people after the due day yet. Nothing was set up.",
+                    "Reeve belum bisa mengingatkan orang setelah hari jatuh tempo. Belum ada yang disiapkan."
+                ),
+                instead(t)
+            ),
             Cannot::MovesMoney => format!(
                 "{} {}",
                 pick(
@@ -202,6 +212,7 @@ impl Draft {
                             recommended: i == 0,
                         })
                         .collect(),
+                    can_write: false,
                 })
             }
             Missing::Days => {
@@ -225,6 +236,7 @@ impl Draft {
                             recommended: *days == usual,
                         })
                         .collect(),
+                    can_write: false,
                 })
             }
         }
@@ -295,6 +307,17 @@ impl Draft {
             }),
             cost: "Rp0".to_string(),
             notes: self.notes.iter().map(|n| n.text(t)).collect(),
+            schedule: parts::When::Due {
+                thing: self.kind?.thing(),
+                days,
+                side: Side::Before,
+            }
+            .schedule((self.time.secs() / 60) as u16, t),
+            place: Place::Chat,
+            draft: false,
+            fields: ["{name}", "{amount}", "{due_date}"]
+                .map(String::from)
+                .to_vec(),
         })
     }
 }

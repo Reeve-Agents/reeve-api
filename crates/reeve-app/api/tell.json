@@ -47,9 +47,24 @@
         "text": "Friday 29 January, 08:00"
       },
       "cost": "Rp0",
-      "notes": []
+      "notes": [],
+      "schedule": {
+        "kind": "before_due",
+        "days": 3,
+        "weekdays": [],
+        "month_day": null,
+        "text": "Three days before the rent is due, at 08:00"
+      },
+      "place": "chat",
+      "draft": false,
+      "fields": [
+        "{name}",
+        "{amount}",
+        "{due_date}"
+      ]
     },
-    "decision": null
+    "decision": null,
+    "list": null
   },
   "id": {
     "revision": 7,
@@ -92,8 +107,23 @@
         "text": "Jumat 29 Januari, 08:00"
       },
       "cost": "Rp0",
-      "notes": []
+      "notes": [],
+      "schedule": {
+        "kind": "before_due",
+        "days": 3,
+        "weekdays": [],
+        "month_day": null,
+        "text": "Tiga hari sebelum sewa jatuh tempo, pukul 08:00"
+      },
+      "place": "chat",
+      "draft": false,
+      "fields": [
+        "{name}",
+        "{amount}",
+        "{due_date}"
+      ]
     },
-    "decision": null
+    "decision": null,
+    "list": null
   }
 }

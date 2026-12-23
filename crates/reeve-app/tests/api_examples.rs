@@ -44,9 +44,17 @@ fn every_example_has_the_shape_of_its_route() {
     both::<Tell, Telling>(seen, "tell");
     both::<Tell, Telling>(seen, "tell-question");
     both::<TellAnswer, Telling>(seen, "tell-answer");
+    both::<Tell, Telling>(seen, "tell-post-question");
+    both::<TellAnswer, Telling>(seen, "tell-post");
+    both::<Tell, Telling>(seen, "tell-draft");
+    both::<Tell, Telling>(seen, "tell-stock");
     answer::<People>(seen, "people");
     both::<AddPerson, PersonDone>(seen, "people-add");
     both::<ChangePerson, PersonDone>(seen, "people-change");
+    answer::<Lists>(seen, "lists");
+    both::<AddRow, RowDone>(seen, "lists-add");
+    both::<ChangeRow, RowDone>(seen, "lists-change");
+    answer::<Page>(seen, "page");
     answer::<Decisions>(seen, "decisions");
     both::<Decide, Done>(seen, "decision-answer");
     both::<Decide, Done>(seen, "decision-approve");

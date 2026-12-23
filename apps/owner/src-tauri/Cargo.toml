@@ -3,7 +3,7 @@ name = "reeve-owner-tauri"
 version = "0.1.0"
 edition = "2021"
 publish = false
-description = "Reeve Owner Tauri 2 shell for D-07 Option B (T-UX-906)."
+description = "Reeve as an app: the program of reeve-app inside a Tauri 2 window (T-PL-961, T-UX-906)."
 
 [lib]
 name = "reeve_owner_tauri_lib"
@@ -13,8 +13,13 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "=2.8.1", features = [] }
 
 [dependencies]
-reeve-control = { path = "../../../crates/reeve-control" }
-reeve-verify = { path = "../../../crates/reeve-verify" }
+reeve-app = { path = "../../../crates/reeve-app" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tauri = { version = "=2.13.1", features = [] }
+
+# A small app that starts fast. Checks and unwinding stay as they are.
+[profile.release]
+strip = true
+lto = true
+codegen-units = 1

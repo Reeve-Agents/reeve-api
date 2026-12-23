@@ -25,10 +25,12 @@
           "label": "An open invoice",
           "recommended": false
         }
-      ]
+      ],
+      "can_write": false
     },
     "proposal": null,
-    "decision": null
+    "decision": null,
+    "list": null
   },
   "id": {
     "revision": 7,
@@ -49,9 +51,11 @@
           "label": "Tagihan yang belum dibayar",
           "recommended": false
         }
-      ]
+      ],
+      "can_write": false
     },
     "proposal": null,
-    "decision": null
+    "decision": null,
+    "list": null
   }
 }

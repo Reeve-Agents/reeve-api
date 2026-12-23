@@ -62,11 +62,11 @@ describe("decision inbox (T-UX-942)", () => {
 
   it("puts a waiting customer first, then the soonest deadline, and lists the rest under it", () => {
     const data = decisions.en;
-    expect(ordered(data.open).map((d: { kind: string }) => d.kind)).toEqual(["customer_asks", "approve_automation", "send_messages"]);
+    expect(ordered(data.open).map((d: { kind: string }) => d.kind)).toEqual(["customer_asks", "approve_automation", "send_messages", "for_you", "send_messages"]);
     const screen = inbox(data, view, WORDS.en, actions);
     expect(cardOf(screen).attrs["data-decision"]).toBe("ask-9f2c1a7be0d34455");
     const rows = buttonsOf(screen).filter((b) => b.attrs.class === "row").map(text);
-    expect(rows).toHaveLength(2);
+    expect(rows).toHaveLength(4);
     expect(rows[0]).toContain("Approve this automation?");
     expect(text(screen)).toContain(data.closed[0].question);
     expect(text(inbox({ ...data, open: [] }, view, WORDS.en, actions))).toContain("Nothing waits for you.");

@@ -46,7 +46,7 @@ const MOCK_COST: &str = "Rp0";
 pub enum SendState {
     /// Staged, or not seen yet. No send has started.
     NotStarted,
-    /// The owner undid it.
+    /// The owner undid it, or the customer said STOP before it left.
     Undone,
     /// A send started and no outcome was stored (the program may have stopped mid-send).
     InFlight,

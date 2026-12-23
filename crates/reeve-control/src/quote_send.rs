@@ -273,6 +273,13 @@ fn price<S: Store>(
     rules: &Rules<'_>,
     content: &str,
 ) -> Result<QuoteResult, QuoteSendError> {
+    // The message waits out the undo window first, so the quote must still be good after that.
+    if desks
+        .now
+        .is_some_and(|now| now.saturating_add(UNDO_WINDOW_SECS) >= draft.valid_until)
+    {
+        return Ok(QuoteResult::Held(QuoteHold::Expired));
+    }
     let allowed = marks(desks.ledger, &quote_ref(&draft.quote_id), DISCOUNT_MARK)?
         .iter()
         .any(|(_, approved)| approved == content);

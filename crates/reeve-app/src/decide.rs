@@ -98,38 +98,68 @@ fn needs_no_answer(text: &str) -> bool {
     !words.is_empty() && !text.contains('?') && words.iter().all(|w| SMALL.contains(&w.as_str()))
 }
 
-/// The two answers offered beside the owner's own words, in the customers' language.
-fn suggestions(text: &str, language: Tongue) -> [String; 2] {
+/// One answer offered beside the owner's own words.
+struct Offer {
+    /// The words on the button, for the owner.
+    button: (&'static str, &'static str),
+    /// What the customer gets.
+    text: (&'static str, &'static str),
+}
+
+const LATER: [Offer; 2] = [
+    Offer {
+        button: ("I will look at it", "Saya cek dulu"),
+        text: (
+            "Thank you for your message. We look at it and come back to you today.",
+            "Terima kasih atas pesannya. Kami lihat dulu dan kabari lagi hari ini.",
+        ),
+    },
+    Offer {
+        button: ("Not possible", "Tidak bisa"),
+        text: ("Sorry, that is not possible.", "Maaf, itu belum bisa."),
+    },
+];
+
+const PAID: [Offer; 2] = [
+    Offer {
+        button: ("I will check the payment", "Saya cek pembayarannya"),
+        text: (
+            "Thank you. We check your payment and confirm it here.",
+            "Terima kasih. Kami cek pembayarannya dan konfirmasi di sini.",
+        ),
+    },
+    Offer {
+        button: ("Ask for the proof", "Minta buktinya"),
+        text: (
+            "Thank you. We cannot see the payment yet. Can you send the proof here?",
+            "Terima kasih. Pembayarannya belum terlihat. Bisa kirim buktinya di sini?",
+        ),
+    },
+];
+
+/// The two answers that fit what the customer wrote.
+fn offers(text: &str) -> &'static [Offer; 2] {
     let lower = text.to_lowercase();
     let says = |words: &[&str]| words.iter().any(|w| lower.contains(w));
-    let (first, second) = if says(&[
+    let paid = says(&[
         "sudah bayar",
         "sudah transfer",
         "udah bayar",
         "udah transfer",
         "paid",
         "transferred",
-    ]) {
-        (
-            (
-                "Thank you. We check your payment and confirm it here.",
-                "Terima kasih. Kami cek pembayarannya dan konfirmasi di sini.",
-            ),
-            (
-                "Thank you. We cannot see the payment yet. Can you send the proof here?",
-                "Terima kasih. Pembayarannya belum terlihat. Bisa kirim buktinya di sini?",
-            ),
-        )
+    ]);
+    if paid && !says(&["unpaid", "not paid", "n't paid", "n\u{2019}t paid"]) {
+        &PAID
     } else {
-        (
-            (
-                "Thank you for your message. We look at it and come back to you today.",
-                "Terima kasih atas pesannya. Kami lihat dulu dan kabari lagi hari ini.",
-            ),
-            ("Sorry, that is not possible.", "Maaf, itu belum bisa."),
-        )
-    };
-    [first, second].map(|(en, id)| with_label(pick(language, en, id), language))
+        &LATER
+    }
+}
+
+/// The two answers in the customers' language.
+fn suggestions(text: &str, language: Tongue) -> [String; 2] {
+    let [first, second] = offers(text);
+    [first, second].map(|o| with_label(pick(language, o.text.0, o.text.1), language))
 }
 
 fn with_label(text: &str, language: Tongue) -> String {
@@ -563,8 +593,8 @@ impl Core {
         self.tell(
             now,
             Both {
-                en: format!("You approved {}", plan.name.en),
-                id: format!("Anda menyetujui {}", plan.name.id),
+                en: format!("You approved {}", plan.parts.name.en),
+                id: format!("Anda menyetujui {}", plan.parts.name.id),
             },
         );
         Ok(both(|t| match first {
@@ -645,11 +675,13 @@ impl Core {
         let at = clock(now + UNDO_WINDOW_SECS);
         Ok(Both {
             en: match sent {
-                1 => format!("1 message goes out at {at}. You can take it back until then."),
-                n => format!("{n} messages go out at {at}. You can take them back until then."),
+                1 => format!("1 message will go out at {at}. You can take it back until then."),
+                n => {
+                    format!("{n} messages will go out at {at}. You can take them back until then.")
+                }
             },
             id: format!(
-                "{sent} pesan terkirim pukul {at}. Anda bisa membatalkannya sampai saat itu."
+                "{sent} pesan akan terkirim pukul {at}. Anda bisa membatalkannya sampai saat itu."
             ),
         })
     }
@@ -921,9 +953,9 @@ impl Core {
         self.answer_card(&key, now, Answer::SendIt)?;
         let at = clock(now + UNDO_WINDOW_SECS);
         Ok(Both {
-            en: format!("Your answer goes out at {at}. You can take it back until then."),
+            en: format!("Your answer will go out at {at}. You can take it back until then."),
             id: format!(
-                "Jawaban Anda terkirim pukul {at}. Anda bisa membatalkannya sampai saat itu."
+                "Jawaban Anda akan terkirim pukul {at}. Anda bisa membatalkannya sampai saat itu."
             ),
         })
     }
@@ -958,8 +990,8 @@ impl Core {
                 UnknownAnswer::SendItAgain,
                 Both::new("Send it again", "Kirim lagi"),
                 Both::new(
-                    "It goes out again in ten minutes. You can take it back until then.",
-                    "Dikirim lagi dalam sepuluh menit. Anda bisa membatalkannya sampai saat itu.",
+                    "It will go out again in ten minutes. You can take it back until then.",
+                    "Akan dikirim lagi dalam sepuluh menit. Anda bisa membatalkannya sampai saat itu.",
                 ),
             ),
             _ => {
@@ -1081,7 +1113,7 @@ impl Core {
             label: pick(t, en, id).into(),
             text,
         };
-        let names: Vec<String> = plan.people.iter().map(|p| self.name_of(p)).collect();
+        let names: Vec<String> = plan.people().iter().map(|p| self.name_of(p)).collect();
         let first = self.next_run(&plan, now);
         Some(Decision {
             id: approve_id(a, w),
@@ -1090,7 +1122,7 @@ impl Core {
             about: vec![
                 fact("What it does", "Yang dilakukan", crate::views::what_it_does(&plan, t)),
                 fact("People", "Orang", names.join(", ")),
-                fact("Text", "Teks", plan.message.clone()),
+                fact("Text", "Teks", plan.message().to_string()),
                 fact(
                     "Checked",
                     "Diperiksa",
@@ -1192,17 +1224,18 @@ impl Core {
 
     fn customer_card(&self, id: &str, t: Tongue) -> Option<Decision> {
         let asked = self.asked_in(id)?;
-        let (offers, deadline) = self.day.questions.offer_of(id)?;
+        let (texts, deadline) = self.day.questions.offer_of(id)?;
         let name = self.name_of(&asked.alias);
         let blocked = self.cannot_write(&asked.alias, self.now().unwrap_or_default());
         let options = if blocked.is_some() {
             choices(t, &[("no_reply", "Close it", "Tutup")])
         } else {
+            let [first, second] = offers(&asked.text).each_ref().map(|o| o.button);
             choices(
                 t,
                 &[
-                    ("first", "Send the first answer", "Kirim jawaban pertama"),
-                    ("second", "Send the second answer", "Kirim jawaban kedua"),
+                    ("first", first.0, first.1),
+                    ("second", second.0, second.1),
                     ("own_words", "Write my own answer", "Tulis jawaban sendiri"),
                     ("no_reply", "No answer needed", "Tidak perlu dijawab"),
                 ],
@@ -1221,7 +1254,7 @@ impl Core {
                 before: before.into_iter().map(|s| Core::bubble(s, t)).collect(),
                 suggestions: match blocked {
                     Some(_) => Vec::new(),
-                    None => offers.to_vec(),
+                    None => texts.to_vec(),
                 },
             }),
             reason: match &blocked {
@@ -1235,8 +1268,8 @@ impl Core {
             },
             impact: pick(
                 t,
-                "Your answer goes out ten minutes after you send it.",
-                "Jawaban Anda terkirim sepuluh menit setelah Anda memilih.",
+                "Your answer will go out ten minutes after you choose it.",
+                "Jawaban Anda akan terkirim sepuluh menit setelah Anda memilih.",
             )
             .into(),
             risk: pick(t, "No answer leaves the customer waiting.", "Tanpa jawaban, pelanggan terus menunggu.").into(),

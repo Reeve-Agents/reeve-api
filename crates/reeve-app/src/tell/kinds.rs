@@ -5,6 +5,7 @@
 //! that reads the owner's words and the code that draws the proposal only ask this table.
 
 use crate::api::Tongue;
+use crate::plan::Both;
 use reeve_builder::goal_draft::Shape;
 use serde::{Deserialize, Serialize};
 
@@ -131,6 +132,16 @@ pub const KINDS: [Info; 4] = [
 ];
 
 impl Kind {
+    /// What is due.
+    pub fn thing(self) -> Both {
+        match self {
+            Kind::Rent => Both::new("the rent", "sewa"),
+            Kind::Invoice => Both::new("the invoice", "tagihan"),
+            Kind::Renewal => Both::new("the renewal", "perpanjangan"),
+            Kind::Appointment => Both::new("the appointment", "janji temu"),
+        }
+    }
+
     pub fn info(self) -> &'static Info {
         KINDS
             .iter()

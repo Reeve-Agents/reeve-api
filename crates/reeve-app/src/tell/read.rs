@@ -6,12 +6,16 @@
 //! time or the text, whatever it says. Nothing here sends, saves or approves anything.
 
 use super::kinds::{Kind, KINDS};
+use crate::api::Tongue;
+use crate::parts::{Parts, Place, Side, What, When, Whom};
+use crate::words::both;
 use reeve_builder::goal_draft::{self, Drafted, Shape, Unclear};
 use reeve_control::intake::{self, Intake, IntakeError, Message, Source};
 use reeve_control::limits::initial_limits;
 use reeve_control::schedule::{MAX_DAYS_BEFORE_DUE, QUIET_UNTIL_SECS};
 use reeve_verify::Lang;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 
 /// What a proposer is given: the owner's own words, cleaned, and how many sentences of pasted text
 /// were removed for trying to give an order (the text itself is not passed on).
@@ -113,6 +117,27 @@ pub enum Missing {
 }
 
 impl Draft {
+    /// The id of the automation and its four parts, once nothing is missing. For the rules there
+    /// is one kind so far: a reminder before a due day.
+    pub fn parts(&self, t: Tongue, people: BTreeSet<String>) -> Option<(String, Parts)> {
+        let info = self.kind?.info();
+        let parts = Parts {
+            name: both(|t| info.name.get(t).to_string()),
+            when: When::Due {
+                thing: info.kind.thing(),
+                days: self.days_before?,
+                side: Side::Before,
+            },
+            minute: u16::from(self.time.hour) * 60 + u16::from(self.time.minute),
+            whom: Whom::People { people },
+            what: What::Text {
+                message: info.message.get(t).to_string(),
+            },
+            place: Place::Chat,
+        };
+        Some((format!("{}-reminders", info.answer), parts))
+    }
+
     /// The next thing to ask, if any. The kind comes first.
     pub fn missing(&self) -> Option<Missing> {
         if self.kind.is_none() {
@@ -140,6 +165,8 @@ pub enum Cannot {
     Later(Later),
     /// Reeve never moves money.
     MovesMoney,
+    /// A reminder after the due day. Not yet: only reminders before it.
+    AfterDue,
 }
 
 /// The kinds of work Reeve knows about and cannot run yet.
@@ -173,6 +200,9 @@ impl Proposer for Rules {
         // Reeve never moves money. "Remind them to pay" is fine: it is the customer who pays.
         if !remind && has_any(&tokens, &MONEY) {
             return Reading::Cannot(Cannot::MovesMoney);
+        }
+        if after_due(&tokens, &lower) {
+            return Reading::Cannot(Cannot::AfterDue);
         }
         let mut part_later = None;
         let (kind, options) = match goal_draft::draft("tell", &request.owner, None) {
@@ -249,7 +279,7 @@ pub fn read(proposer: &dyn Proposer, words: &str, pasted: Option<&str>, lang: La
 
 // ---- reading the words ----
 
-const REMIND: [&str; 17] = [
+const REMIND: [&str; 20] = [
     "remind",
     "reminder",
     "reminders",
@@ -267,6 +297,10 @@ const REMIND: [&str; 17] = [
     "tagihkan",
     "ingatkanlah",
     "followup",
+    // What an owner types in a chat: "ingetin penghuni ... sebelum bayar sewa ya".
+    "ingetin",
+    "ingetkan",
+    "ingatin",
 ];
 
 const MONEY: [&str; 17] = [
@@ -332,6 +366,36 @@ fn number(token: &str) -> Option<u32> {
         ("a", 1),
     ];
     WORDS.iter().find(|(w, _)| *w == token).map(|(_, n)| *n)
+}
+
+/// The owner wants a reminder after the due day: "2 days after", "setelah jatuh tempo", or a word
+/// like "overdue" or "telat" when the words give no days before.
+fn after_due(tokens: &[String], lower: &str) -> bool {
+    const AFTER: [&str; 4] = ["after", "setelah", "sesudah", "past"];
+    const LATE: [&str; 9] = [
+        "overdue",
+        "late",
+        "telat",
+        "terlambat",
+        "menunggak",
+        "tunggakan",
+        "lewat",
+        "tertunggak",
+        "kelewat",
+    ];
+    let counted = tokens.windows(2).enumerate().any(|(i, w)| {
+        AFTER.contains(&w[1].as_str())
+            && (matches!(w[0].as_str(), "seminggu" | "sehari")
+                || (matches!(
+                    w[0].as_str(),
+                    "day" | "days" | "hari" | "week" | "weeks" | "minggu"
+                ) && i
+                    .checked_sub(1)
+                    .is_some_and(|j| number(&tokens[j]).is_some())))
+    });
+    counted
+        || lower.contains("past due")
+        || (days_before(tokens, lower).is_none() && has_any(tokens, &LATE))
 }
 
 /// How many days before the due day the owner asked for. `None` when the words do not say.
