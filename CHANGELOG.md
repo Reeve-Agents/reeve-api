@@ -10,8 +10,11 @@ All notable changes to reeve-api. Format: [Keep a Changelog](https://keepachange
 ## [Unreleased]
 
 ### Added
+- "Tell Reeve" reads four more kinds of wish in English and Indonesian: a reminder after the due day, a post on the page on certain days, a pay draft or a notice for the owner, and "tell me when stock runs low" (`T-WF-956`, `T-WF-957`). Two repeating wishes in one sentence are still read as one; that is being repaired.
+- Screens for a Reeve that earns more freedom: how often it asks, the offer to ask less with a clear way back, and saved answers and facts (`KEP-30`, `T-UX-958`, `T-UX-959`). The rules are frozen; the program does not fill these screens yet.
+- A lead, an order, a booking form, a question and a sale that arrive again and again stay one record and at most one message, checked with planted defects (`T-VF-941`).
 - Reeve opens as a Mac app: double-click, choose practice or business, and the real program runs inside it (`T-PL-961`). See `docs/runbooks/try-reeve.md`.
-- More kinds of automation run on a practice workspace: posts on certain days, drafts for the owner, low-stock notices and reminders after the due day, with their screens, lists and practice page (`KEP-29`, `T-WF-954`, `T-WF-955`, `T-PL-958` to `T-PL-960`, `T-CN-953`, `T-UX-955` to `T-UX-957`). "Tell Reeve" does not understand words for them yet.
+- More kinds of automation run on a practice workspace: posts on certain days, drafts for the owner, low-stock notices and reminders after the due day, with their screens, lists and practice page (`KEP-29`, `T-WF-954`, `T-WF-955`, `T-PL-958` to `T-PL-960`, `T-CN-953`, `T-UX-955` to `T-UX-957`).
 - The whole path of Runnable Reeve is checked in a real browser window in both languages (`T-VF-950`), and the permission rules of INC-4 with planted defects (`T-VF-942`).
 - **Runnable Reeve**: one program an owner starts empty. They say in plain words what they want, approve it, and it runs on the clock into a practice chat, also after a restart (`T-PL-954` to `T-PL-957`, `T-CN-951`, `T-CN-952`). Practice only: nothing real is sent.
 - The owner tells Reeve what they want in English or Indonesian. A reminder about a due day (rent, invoice, renewal, appointment) becomes a draft; anything else gets a plain "Reeve cannot do this yet" (`T-WF-951`).
@@ -27,6 +30,10 @@ All notable changes to reeve-api. Format: [Keep a Changelog](https://keepachange
 - The old made-up day of the owner app and its page (`T-PL-961`).
 
 ### Fixed
+- A customer merged in after the owner's yes to erase is no longer erased with them; the owner is asked about that one (`T-DP-945`).
+- A quote that waited is checked again before it goes, and a burst of booking forms is turned away to be sent again instead of kept in memory (`T-DP-947`, `T-CN-950`).
+- "Replace or keep both" is asked for posts, drafts and notices too, and a reminder about another due date is no longer held back (`T-WF-953`).
+- A release build for Android can show the program's screens; only the phone's own address is allowed without https (`T-PL-961`). Not yet tried on a phone.
 - A new wish of the same kind asks "replace or keep both" first, and nobody gets two reminders of one kind on one day (`T-WF-953`).
 - A message that waited when a customer said STOP is marked as not sent, with the reason, on the owner's day, in the list and in the daily digest (`F-CN-02`).
 - "Tell Reeve" reads "ingetin" and "ingatin", and says plainly what it cannot do yet (`T-WF-951`). Waiting messages say that they will be sent (`T-CN-952`).
