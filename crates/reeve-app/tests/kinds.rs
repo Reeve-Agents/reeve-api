@@ -640,6 +640,24 @@ fn paused(p: &Program, on: bool) {
     p.post("/pause", json!({"on": on, "owner_code": CODE}));
 }
 
+/// T-WF-958: a public post asks for good, a text for the owner has nothing to ask, and a reminder
+/// counts.
+#[test]
+fn only_what_goes_to_customers_can_earn_trust() {
+    for (words, level) in [
+        ("post", json!("always_asks")),
+        ("books", Value::Null),
+        ("before", json!("asks")),
+    ] {
+        let p = program();
+        p.add("Sari Contoh", 1, 5);
+        approve(&p, &tell(&p, words));
+        let trust = p.get("/home")["automations"][0]["trust"].clone();
+        assert_eq!(trust.get("level").cloned().unwrap_or_default(), level);
+        assert_ne!(trust["can_step_back"], true);
+    }
+}
+
 /// T-PL-955: the reminder after the due day, held by a pause, and paid meanwhile.
 #[test]
 fn a_held_late_reminder_is_not_sent_to_somebody_who_paid() {

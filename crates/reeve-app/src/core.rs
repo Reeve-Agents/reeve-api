@@ -83,6 +83,8 @@ pub struct Core {
     /// A write failed. Nothing happens until one works.
     trouble: bool,
     pub(crate) notices: Vec<Both>,
+    /// How many receipts there were when the runs were last counted.
+    pub(crate) settled_at: usize,
 }
 
 fn random<const N: usize>() -> Result<[u8; N], OpenError> {
@@ -167,6 +169,7 @@ impl Core {
             broken,
             trouble: false,
             notices,
+            settled_at: 0,
         };
         // The receipts need a state beside them from the first one on.
         if first && core.ledger.is_some() {
@@ -264,6 +267,7 @@ impl Core {
         }
         self.book = book_at_start(self.state.scopes.as_deref()).book;
         self.starter = RunStarter::new();
+        self.settled_at = 0;
         for (key, _) in back.left_out {
             self.tell_once(
                 now.unwrap_or_default(),
@@ -290,6 +294,7 @@ impl Core {
     fn fall_back(&mut self) {
         self.trouble = true;
         self.state = self.saved.clone();
+        self.settled_at = 0;
     }
 
     /// Tries to write again. True when all is well.
@@ -427,7 +432,8 @@ impl Core {
         self.bring_again(now)?;
         // The cards are on the disk before anything leaves.
         self.save()?;
-        self.send(now)
+        self.send(now)?;
+        self.settle_runs(now)
     }
 
     /// The moments an automation was to run at, after `from` and up to `until`, with what each
@@ -640,7 +646,10 @@ impl Core {
             if plan.parts.place == Place::Inbox {
                 self.bring(plan, &run_id, now, item)?;
             } else {
-                self.ask_to_send(plan, version, &run_id, now, item)?;
+                let to = (item.to.clone(), item.amounts.clone());
+                if self.ask_to_send(plan, version, &run_id, now, item)? {
+                    self.note_message(&plan.id, &run_id, to, now);
+                }
             }
         }
         Ok(())
@@ -714,6 +723,7 @@ impl Core {
         plan.parts.place == Place::Page && !self.scanner.scan_str(text).is_empty()
     }
 
+    /// False: this person already has today's reminder, so there is no message in this run.
     fn ask_to_send(
         &mut self,
         plan: &Plan,
@@ -721,7 +731,7 @@ impl Core {
         run_id: &str,
         now: u64,
         item: Item,
-    ) -> Result<(), No> {
+    ) -> Result<bool, No> {
         // Nobody gets two reminders of one kind on one day, from two versions or two automations.
         if plan.people().contains(&item.to)
             && self.reminded_today(plan, &item.to, &item.about.join(","), now)
@@ -735,7 +745,7 @@ impl Core {
                     id: format!("{} sudah menerima pengingat hari ini dari yang lain, jadi tidak ada yang kedua.", name.id),
                 },
             );
-            return Ok(());
+            return Ok(false);
         }
         let submit = Submit {
             run_id,
@@ -756,7 +766,7 @@ impl Core {
         };
         // One text about one thing, for good: a "no" is not asked again.
         self.submit_once(now, &submit, &item.about.join(","))
-            .map(|_| ())
+            .map(|_| true)
     }
 
     /// Opens the card for one message, once for each `about`. `None`: it was answered or sent
@@ -854,7 +864,7 @@ impl Core {
     }
 
     /// The run a card belongs to, and who it is for.
-    fn run_of(&self, key: &IdempotencyKey) -> (String, String) {
+    pub(crate) fn run_of(&self, key: &IdempotencyKey) -> (String, String) {
         let all = self.day.approvals.pending();
         all.iter()
             .find(|p| &p.key == key)
