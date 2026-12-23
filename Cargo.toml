@@ -3,3 +3,27 @@
 resolver = "2"
 members = ["crates/reeve-api", "crates/reeve-builder", "crates/reeve-connectors", "crates/reeve-control", "crates/reeve-packs", "crates/reeve-receipts", "crates/reeve-verify", "crates/reeve-workflow"]
 exclude = ["spikes", "apps/owner/src-tauri"]
+
+# Local and CI tests: the receipt chain is hashed and checked again on almost every step, which took
+# minutes at full CPU without optimisation. Our own code keeps the normal dev settings (overflow and
+# debug checks stay on everywhere). Numbers: docs/runbooks/worker-checks.md.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 3
+debug = false
+
+[profile.dev.package.reeve-receipts]
+opt-level = 3
+
+# The sandbox engine is large and only its own tests use it: optimising it costs more than it saves.
+[profile.dev.package]
+cranelift-codegen = { opt-level = 0 }
+regalloc2 = { opt-level = 0 }
+wasmparser = { opt-level = 0 }
+wasmtime = { opt-level = 0 }
+wasmtime-environ = { opt-level = 0 }
+wasmtime-internal-cranelift = { opt-level = 0 }
+wasmtime-wasi = { opt-level = 0 }
+winch-codegen = { opt-level = 0 }
