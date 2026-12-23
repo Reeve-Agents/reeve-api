@@ -116,8 +116,7 @@ fn a_message_with_an_open_card_is_not_sent_by_a_later_check() {
         let (mut desk, mut ob) = (AskDesk::new(), Outbox::new());
         let class = ActionClass::OutboundMessage;
         let first = submit(class, Level::AskIfUnusual, true);
-        let Ok(Submitted::Asked(key)) =
-            desk.submit(&mut ob, &mut l, &scanner(), Some(NOW), &first)
+        let Ok(Submitted::Asked(key)) = desk.submit(&mut ob, &mut l, &scanner(), Some(NOW), &first)
         else {
             panic!("expected a question");
         };
@@ -133,8 +132,15 @@ fn a_message_with_an_open_card_is_not_sent_by_a_later_check() {
         sweep(&mut ob, &mut l, NOW + 5_000, &mut c);
         assert!(c.calls().is_empty(), "{level:?}: sent with the card open");
 
-        desk.answer(&mut ob, &mut l, &scanner(), Some(NOW + 6_000), &key, Answer::DontSend)
-            .expect("the card was still open");
+        desk.answer(
+            &mut ob,
+            &mut l,
+            &scanner(),
+            Some(NOW + 6_000),
+            &key,
+            Answer::DontSend,
+        )
+        .expect("the card was still open");
         sweep(&mut ob, &mut l, NOW + 20_000, &mut c);
         assert!(c.calls().is_empty(), "{level:?}: sent after Don't send");
     }
@@ -203,7 +209,15 @@ fn a_call_for_a_held_message_is_reported() {
 fn the_window_closes_for_the_card_and_for_undo_at_the_same_second() {
     let mut l = ledger();
     let (mut ob, item) = staged(&mut l, Level::Do);
-    let card = |at| window_payload(&item, Some(at), Lang::English, "the rent reminder", "Room K01");
+    let card = |at| {
+        window_payload(
+            &item,
+            Some(at),
+            Lang::English,
+            "the rent reminder",
+            "Room K01",
+        )
+    };
     let last = card(NOW + 599).expect("still shown at 09:59");
     assert_eq!((last.remaining_secs, last.remaining_minutes), (1, 1));
     assert!(card(NOW + 600).is_none(), "closed at 10:00");
@@ -239,7 +253,9 @@ fn a_refused_message_is_not_called_sent() {
         .expect_err("the window is closed");
     let en = no.owner_message(Lang::English);
     assert!(en.contains("did not go out"), "{en}");
-    assert!(!no.owner_message(Lang::Indonesian).starts_with("Sudah terkirim"));
+    assert!(!no
+        .owner_message(Lang::Indonesian)
+        .starts_with("Sudah terkirim"));
 }
 
 /// Two copies of the program over one ledger: the one that did not send still shows the message
