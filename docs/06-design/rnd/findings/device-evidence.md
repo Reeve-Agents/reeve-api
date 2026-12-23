@@ -78,8 +78,8 @@ One phone only: Infinix GT 30, Android 16. Every phone number here comes from th
 | Names in the accessibility tree | pass, with a note | Every button and link has a name in both languages; all proof links are just "Proof" / "Bukti", so they cannot be told apart. This is not a TalkBack test |
 | Font size 2.0 (top two screens) | fail | Header overflows: business name cut to "Mawar B...", language button text clipped, top line pushed under the status bar, second line lies over the content. Buttons wrap but stay usable |
 | Rotation to landscape | pass | Layout holds |
-| Back and open again | pass | Back on the first screen closes the app; opening again was a cold start (193 ms, one run) |
-| Memory after opening again | not run | The phone was in use |
+| Back and open again | pass | Back on the first screen closes the app; opening again is a cold start, 212 ms (168-374, 5 runs) |
+| Memory after opening again | pass | 151.2 MiB PSS (149.8-158.6) against 151.3 MiB at the first open just before, 5 runs: no growth |
 | Offline start | not run | The app was started once without a network, but the screen content was not read, so nothing is claimed |
 | Soft keyboard, drafts, Switch Access | not run | No text field; Switch Access needs hands |
 | Display size, contrast, 3D (`T-RD-017`) | not run | |
