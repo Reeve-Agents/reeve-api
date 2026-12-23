@@ -646,9 +646,9 @@ impl Core {
             if plan.parts.place == Place::Inbox {
                 self.bring(plan, &run_id, now, item)?;
             } else {
-                let to = item.to.clone();
+                let to = (item.to.clone(), item.amounts.clone());
                 if self.ask_to_send(plan, version, &run_id, now, item)? {
-                    self.note_message(&plan.id, &run_id, &to, now);
+                    self.note_message(&plan.id, &run_id, to, now);
                 }
             }
         }

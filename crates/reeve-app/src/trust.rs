@@ -82,7 +82,13 @@ impl Core {
     // ---- one run ----
 
     /// Remembers one message of a run, so that the run can be counted when all of it is over.
-    pub(crate) fn note_message(&mut self, automation: &str, run_id: &str, to: &str, now: u64) {
+    pub(crate) fn note_message(
+        &mut self,
+        automation: &str,
+        run_id: &str,
+        (to, amounts): (String, Vec<u64>),
+        now: u64,
+    ) {
         let all = &mut self.state.automations;
         let Some(a) = all.iter_mut().find(|a| a.id == automation) else {
             return;
@@ -95,7 +101,7 @@ impl Core {
             });
         }
         if let Some(run) = a.trust.runs.iter_mut().find(|r| r.id == run_id) {
-            run.to.insert(to.to_string());
+            run.to.insert(to, amounts);
         }
     }
 
