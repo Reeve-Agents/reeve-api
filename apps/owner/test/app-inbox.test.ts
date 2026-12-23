@@ -159,6 +159,20 @@ describe("decision inbox (T-UX-942)", () => {
     expect(front.indexOf("Old reminders 08:00.")).toBeLessThan(front.indexOf("Not yet"));
   });
 
+  it("shows the limits of running by itself before the buttons, and the history under 'Explain first'", () => {
+    for (const lang of ["en", "id"]) {
+      const offer = decisions[lang].open.find((d: { kind: string }) => d.kind === "more_trust");
+      const card = cardOf(inbox(decisions[lang], { ...view, chosen: offer.id }, WORDS[lang], actions));
+      const shown = text(card);
+      expect(offer.about).toHaveLength(3);
+      for (const part of offer.about) expect(shown.indexOf(part.text)).toBeLessThan(shown.indexOf(offer.options[0].label));
+      for (const part of offer.about) expect(shown.indexOf(part.text)).toBeGreaterThan(-1);
+      const folds = all(card).filter((n) => n.tag === "details").map(text).join();
+      expect(folds).toContain(offer.reason);
+      for (const part of offer.about) expect(folds).not.toContain(part.text);
+    }
+  });
+
   it("says at a glance that a card comes a second time, and why (EN and ID)", () => {
     for (const [lang, asked] of [["en", "Asked again"], ["id", "Ditanyakan lagi"]] as const) {
       const send = decisions[lang].open.find((d: { kind: string }) => d.kind === "send_messages");
