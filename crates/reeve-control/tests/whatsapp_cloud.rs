@@ -1051,6 +1051,26 @@ fn a_no_does_not_cover_words_the_owner_has_not_seen() {
 }
 
 #[test]
+fn a_message_held_for_an_answer_says_so_and_stays_waiting() {
+    let mut t = Talk::new();
+    t.queue("K01", "2027-01", NOW);
+    t.says("stop please", NOW + 60, Some(NOW + 60)).unwrap();
+    let mut mock = MockConnector::new();
+    let report = common::sweep_in_covering_scope(
+        &mut t.outbox,
+        &mut t.ledger,
+        &scanner(),
+        Some(NOW + 1_000),
+        SUITE,
+        &mut mock,
+    )
+    .unwrap();
+    assert!(matches!(report.held[0].1, Held::ContactUnsure));
+    assert_eq!(t.outbox.items()[0].status, ItemStatus::Staged);
+    assert!(stopped_messages(&t.ledger).unwrap().is_empty());
+}
+
+#[test]
 fn unclear_words_that_cannot_be_written_are_asked_for_again() {
     let mut t = Talk::new();
     t.queue("K01", "2027-01", NOW);
