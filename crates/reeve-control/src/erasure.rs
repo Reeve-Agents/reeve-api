@@ -1,4 +1,4 @@
-//! T-DP-945, part 1: a customer asks for their data to be deleted (BP-8.3.3; F-DP-10, BR-016,
+//! T-DP-945: a customer asks for their data to be deleted (BP-8.3.3; F-DP-10, BR-016,
 //! BR-029, KEP-23).
 //!
 //! Promotions stop when the request arrives. The owner is always asked "Erase this customer's
@@ -12,8 +12,9 @@
 //! Receipts carry the customer's pseudonym code, a counted reference and action codes. Never a
 //! name, phone or email, not even hashed.
 //!
-//! Wired so far: the customer records, order addresses and notes, the booking form, and waiting
-//! messages (see [`crate::erasure_holders`]). Other parts that keep customer text are listed in
+//! Wired so far: the customer records, order addresses and notes, the booking form, waiting
+//! messages, request cards, and the numbers and addresses messages go to (see
+//! [`crate::erasure_holders`]). Other parts that keep customer text are listed in
 //! the T-DP-945 slice note. The legal check (T-RD-048) is still open: not for real customers.
 
 use crate::booking_reminder::Consent;
@@ -279,7 +280,8 @@ fn note_codes<S: Store>(
 }
 
 /// A request arrives. Promotions to this customer stop now, before the owner answers. A second
-/// request while one is open returns the open one.
+/// request while one is open returns the open one. After a no, or once one is done, a request is
+/// a new question.
 pub fn request<S: Store>(
     alias: &str,
     parts: &[&mut dyn Holder<S>],
@@ -305,7 +307,7 @@ pub fn request<S: Store>(
         .filter(|m| m.alias == alias && (m.action == REQUESTED || m.action == ALSO))
         .find(|m| {
             !all.iter()
-                .any(|d| d.reference == m.reference && d.action == DONE)
+                .any(|d| d.reference == m.reference && (d.action == DONE || d.action == KEPT))
         });
     let (reference, asked_under) = match open {
         Some(open) => (open.reference.clone(), None),
@@ -322,7 +324,8 @@ pub fn request<S: Store>(
     Ok(reference)
 }
 
-/// Requests with no answer for a day, noted as asked again. Nothing is erased.
+/// Requests with no answer for a day, also those left with an adviser, noted as asked again.
+/// Nothing is erased.
 pub fn due_again<S: Store>(
     ledger: &mut Ledger<S>,
     scanner: &PiiScanner,
@@ -336,7 +339,7 @@ pub fn due_again<S: Store>(
         let history = all.iter().filter(|o| o.reference == m.reference);
         let waiting = history
             .clone()
-            .all(|o| [REQUESTED, ASKED_AGAIN, ALSO].contains(&o.action.as_str()));
+            .all(|o| [REQUESTED, ASKED_AGAIN, ALSO, ADVISER].contains(&o.action.as_str()));
         // Receipt times all have the WIB shape, so they compare as text.
         if waiting && history.map(|o| &o.at).max().is_some_and(|at| *at <= cutoff) {
             write(ledger, scanner, now, &m.reference, &m.alias, ASKED_AGAIN)?;
@@ -455,7 +458,8 @@ pub fn answer<S: Store>(
 }
 
 /// Erases what an approved request still has to. Call it again after a restart, a finished order
-/// or a failed part; before the yes it changes nothing.
+/// or a failed part; before the yes it changes nothing. Once done it erases no more: data that
+/// came later needs a new request and a new yes (KEP-23).
 pub fn run<S: Store>(
     ledger: &mut Ledger<S>,
     scanner: &PiiScanner,
@@ -469,7 +473,8 @@ pub fn run<S: Store>(
         REQUESTED => return Ok(Status::Asking),
         KEPT => return Ok(Status::Kept),
         ADVISER => return Ok(Status::WithAdviser),
-        APPROVED | DONE => {}
+        APPROVED => {}
+        DONE => return Ok(Status::Done),
         _ => return Err(ErasureError::Record),
     }
     let codes = codes(ledger, reference, &alias, parts)?;
@@ -489,7 +494,8 @@ pub fn run<S: Store>(
         .collect();
     for part in parts.iter_mut() {
         let done = format!("{PART}{}", part.code());
-        // A part is looked at again if it holds something, whatever was noted before.
+        // Until the request is done, a part is looked at again if it holds something, whatever
+        // was noted before.
         if marked.contains(&done) && !codes.iter().any(|c| part.holds(c)) {
             continue;
         }
@@ -505,8 +511,6 @@ pub fn run<S: Store>(
     if !left.is_empty() {
         return Ok(Status::Unfinished(left));
     }
-    if state != DONE {
-        write(ledger, scanner, now, reference, &alias, DONE)?;
-    }
+    write(ledger, scanner, now, reference, &alias, DONE)?;
     Ok(Status::Done)
 }

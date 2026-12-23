@@ -407,10 +407,6 @@ fn a_failed_part_is_not_done_and_only_it_is_tried_again() {
     w.part.fails = false;
     assert_eq!(w.run(&reference), Status::Done);
     assert_eq!(w.part.erased, 1);
-    // A part that has their data again, say reloaded from a saved copy, is erased again.
-    w.part.has = true;
-    assert_eq!(w.run(&reference), Status::Done);
-    assert_eq!(w.part.erased, 2);
 }
 
 /// What the owner does, for the shared restart check.
@@ -466,4 +462,52 @@ fn a_request_and_its_yes_go_the_same_with_a_restart_at_any_point() {
         ],
         &accepted,
     );
+}
+
+#[test]
+fn a_new_request_after_a_no_asks_the_owner_again() {
+    let mut w = World::new();
+    let first = w.ask_to_erase();
+    w.say(&first, Answer::KeepAndExplain).unwrap();
+    w.now = NOW + 60 * ASK_AGAIN_SECS;
+    let second = w.ask_to_erase();
+    assert_ne!(second, first, "a new request after a no is a new question");
+    assert_eq!(w.run(&second), Status::Asking);
+    assert_eq!(w.run(&first), Status::Kept);
+}
+
+#[test]
+fn a_request_left_with_an_adviser_is_asked_again_after_a_day() {
+    let mut w = World::new();
+    let first = w.ask_to_erase();
+    w.say(&first, Answer::AskAdviser).unwrap();
+    let day = |w: &mut World| due_again(&mut w.ledger, &w.scanner, Some(w.now)).unwrap();
+    w.now = NOW + ASK_AGAIN_SECS - 1;
+    assert!(day(&mut w).is_empty());
+    w.now = NOW + ASK_AGAIN_SECS;
+    assert_eq!(day(&mut w), std::slice::from_ref(&first));
+    assert!(day(&mut w).is_empty());
+    assert_eq!(w.run(&first), Status::WithAdviser);
+    assert_eq!(w.part.erased, 0, "nothing is erased meanwhile");
+}
+
+#[test]
+fn an_old_yes_does_not_erase_data_that_came_after_it_was_done() {
+    let mut w = World::new();
+    let first = w.ask_to_erase();
+    w.say(&first, Answer::Erase).unwrap();
+    assert_eq!(w.run(&first), Status::Done);
+    // The customer comes back a year later and new data is kept under the same code.
+    w.now = NOW + 365 * ASK_AGAIN_SECS;
+    w.part.filed.insert("K01".into());
+    let before = w.part.erased;
+    assert_eq!(w.run(&first), Status::Done);
+    assert_eq!(w.part.erased, before, "that needs a new yes");
+    assert!(w.part.filed.contains("K01"));
+
+    let second = w.ask_to_erase();
+    assert_ne!(second, first);
+    w.say(&second, Answer::Erase).unwrap();
+    assert_eq!(w.run(&second), Status::Done);
+    assert!(w.part.filed.is_empty());
 }

@@ -4,6 +4,8 @@
 mod common;
 use reeve_control::customer_record::{CustomerBook, LeadInput, MergeDecision, RecordSource};
 use reeve_control::dispatch::{MockConnector, RecordedCall};
+use reeve_control::erasure::Holder;
+use reeve_control::erasure_holders::Requests;
 use reeve_control::limits::ActionClass;
 use reeve_control::outbox::{ItemStatus, Outbox};
 use reeve_control::reply_routing::{
@@ -915,4 +917,64 @@ fn a_name_or_text_cannot_turn_the_words_on_the_card_around() {
             "{shown:?}"
         );
     }
+}
+
+#[test]
+fn an_erasure_removes_their_cards_and_nobody_elses() {
+    let (mut b, alias) = book(2);
+    let mut l = Ledger::open(MemoryStore::default()).unwrap();
+    let other = b
+        .capture_lead(
+            OWNER,
+            LeadInput {
+                source: RecordSource::Form,
+                source_label: "site-form".into(),
+                source_event_id: "evt-other".into(),
+                display_name: "Budi Contoh".into(),
+                phone: Some("+6281200000002".into()),
+                email: None,
+                note: None,
+            },
+            Some(NOW - 100),
+            &mut l,
+            &scanner(),
+        )
+        .map(|_| b.list(OWNER).unwrap()[1].alias.clone())
+        .unwrap();
+    let mut d = RequestCards::new(OWNER, VERSION).unwrap();
+    let t = "I want my money back, this is a refund request";
+    open_one(&mut d, &mut l, &b, &alias, "r1", t, Lang::English);
+    open_one(&mut d, &mut l, &b, &other, "r2", t, Lang::English);
+    assert!(format!("{:?}", d.cards()).contains("note number 1"));
+
+    let mut part = Requests(&mut d);
+    assert!(Holder::<MemoryStore>::holds(&part, &alias));
+    part.erase(&alias, &mut l, &scanner(), NOW).unwrap();
+    assert!(!Holder::<MemoryStore>::holds(&part, &alias));
+    let left = format!("{:?}", d.cards());
+    assert!(
+        !left.contains("Ani Contoh") && !left.contains("note number"),
+        "{left}"
+    );
+    assert_eq!(d.cards().len(), 1);
+    assert_eq!(d.cards()[0].customer_alias, other);
+}
+
+#[test]
+fn an_erasure_drops_a_reply_still_waiting_on_their_card() {
+    let (b, alias) = book(1);
+    let (mut l, refuse, _) = switch_ledger();
+    let mut d = RequestCards::new(OWNER, VERSION).unwrap();
+    let mut o = Outbox::new();
+    open_in(&mut d, &mut l, &b, &alias, "r1").unwrap();
+    // The owner picks an answer and staging fails: its text waits on the ask desk.
+    refuse.borrow_mut().push("outbox_staged".into());
+    assert!(pick_in(&mut d, &mut o, &mut l, NOW + 5, "r1", Pick::First).is_err());
+    refuse.borrow_mut().clear();
+    l.resume().unwrap();
+
+    let mut part = Requests(&mut d);
+    part.erase(&alias, &mut l, &scanner(), NOW + 10).unwrap();
+    assert!(!Holder::<SwitchStore>::holds(&part, &alias));
+    assert!(d.cards().is_empty());
 }

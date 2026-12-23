@@ -20,6 +20,7 @@ use reeve_control::contact_stop::may_contact;
 use reeve_control::dispatch::{
     dispatch_due_in_scope, Held, MockConnector, Outcome, Outgoing, SendFailure,
 };
+use reeve_control::erasure::Holder;
 use reeve_control::global_pause::PasskeyRecord;
 use reeve_control::inbound_gate::{hmac_sha256_hex, InboundGate, RateLimit, Verdict};
 use reeve_control::limits::{ActionClass, Level};
@@ -1359,4 +1360,21 @@ fn a_ledger_with_the_stop_cut_out_of_it_is_not_read_as_no_stop() {
         .unwrap();
     stored.remove(stop);
     assert!(may_contact(&t.ledger, "K01", NOW + 10).is_err());
+}
+
+#[test]
+fn an_erasure_forgets_their_number_and_keeps_the_others() {
+    let vault = vault_with_secrets();
+    let mut ledger = checked_ledger();
+    let store = granted_store(&mut ledger);
+    let mut c = ready(&vault, "http://127.0.0.1:9", LoopbackHttp, &store);
+    let mut part = reeve_control::erasure_holders::WhatsApp(&mut c);
+    assert!(Holder::<MemoryStore>::holds(&part, "K01"));
+    part.erase("K01", &mut ledger, &scanner(), NOW).unwrap();
+    assert!(!Holder::<MemoryStore>::holds(&part, "K01"));
+    assert!(Holder::<MemoryStore>::holds(&part, "K02"));
+    assert!(
+        c.send_in_scope(&msg("K01", TEXT)).is_err(),
+        "nothing can be sent to them from here"
+    );
 }

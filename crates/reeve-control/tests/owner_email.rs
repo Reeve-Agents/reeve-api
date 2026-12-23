@@ -17,6 +17,7 @@ use reeve_control::chat_adapter::{AdapterError, ChatAdapter, EmailTransport};
 use reeve_control::connector_consent::{block_suspect, grant_consent, revoke_consent};
 use reeve_control::contact_stop::may_contact;
 use reeve_control::dispatch::{Connector, Outcome, Outgoing, SendFailure};
+use reeve_control::erasure::Holder;
 use reeve_control::global_pause::PasskeyRecord;
 use reeve_control::inbound_gate::{InboundGate, RateLimit, Verdict};
 use reeve_control::limits::{ActionClass, Level};
@@ -981,4 +982,21 @@ fn two_aliases_with_one_address_are_one_person_to_the_dispatch() {
     .unwrap();
     assert_eq!(c.same_person("K01"), ["K02"]);
     assert!(c.same_person("K09").is_empty());
+}
+
+#[test]
+fn an_erasure_forgets_their_address_and_keeps_the_others() {
+    let vault = vault_with_password();
+    let mut ledger = checked_ledger();
+    let store = granted_store(&mut ledger);
+    let mut c = ready(&vault, "smtp://127.0.0.1:9", LoopbackSmtp, &store);
+    let mut part = reeve_control::erasure_holders::Email(&mut c);
+    assert!(Holder::<MemoryStore>::holds(&part, "K01"));
+    part.erase("K01", &mut ledger, &scanner(), NOW).unwrap();
+    assert!(!Holder::<MemoryStore>::holds(&part, "K01"));
+    assert!(Holder::<MemoryStore>::holds(&part, "K02"));
+    assert!(
+        c.send_in_scope(&msg("K01", TEXT)).is_err(),
+        "nothing can be sent to them from here"
+    );
 }
