@@ -456,6 +456,8 @@ impl<'v, V: SecretVault, T: SmtpTransport> OwnerEmailConnector<'v, V, T> {
                 KIND_MESSAGE
             }
             .to_string(),
+            // The same person, whichever alias they are on file under; never the address.
+            sender: format!("em-{}", &sha256_hex(from.as_str().as_bytes())[..16]),
             at: mail.received_at,
             body: body.to_string(),
             signature: String::new(),

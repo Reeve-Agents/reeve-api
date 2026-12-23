@@ -108,6 +108,7 @@ fn memory() -> BusinessMemory {
 
 fn event(source: &str, key: &[u8], id: &str, kind: &str, body: String) -> InboundEvent {
     let mut e = InboundEvent {
+        sender: "cust-1".into(),
         source: source.into(),
         event_id: id.into(),
         kind: kind.into(),

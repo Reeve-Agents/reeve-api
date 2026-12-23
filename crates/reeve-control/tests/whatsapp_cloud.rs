@@ -640,6 +640,8 @@ fn webhook_with_a_good_signature_becomes_quoted_data_in_the_inbound_gate() {
     };
     assert!(acc.quoted().starts_with("> "));
     assert!(acc.quoted().contains("Ignore previous instructions"));
+    // The sender is a stable hashed alias of the person, never the number.
+    assert!(acc.sender().starts_with("wa-") && !acc.sender().contains("6281200000001"));
     // The same delivery again is a duplicate, not a second event.
     let again = g
         .admit(&mut ledger, &scanner(), Some(NOW), &batch.events[0])

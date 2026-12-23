@@ -41,6 +41,7 @@ use reeve_receipts::{
     append_checked, canonical_json, sha256_hex, Body, DecisionBody, GuardError, Ledger, PiiScanner,
     Store,
 };
+use reeve_verify::sanitize::one_line;
 use reeve_verify::validator::Facts;
 use reeve_verify::{Gate, GateError, Lang};
 use serde_json::json;
@@ -150,6 +151,8 @@ pub struct Request<'a> {
 pub struct RequestCard {
     pub request_id: String,
     pub lang: Lang,
+    /// Who asked, and so who the answer goes to. A STOP is kept under the same alias.
+    pub customer_alias: String,
     /// The customer's name as the owner knows them. Never goes into receipts.
     pub customer: String,
     /// The customer's words, quoted and cut short.
@@ -306,11 +309,7 @@ pub fn needs_card(route: &Route) -> bool {
 }
 
 fn clean(text: &str, max: usize) -> String {
-    let flat: String = text
-        .chars()
-        .map(|c| if c.is_control() { ' ' } else { c })
-        .collect();
-    let flat = flat.split_whitespace().collect::<Vec<_>>().join(" ");
+    let flat = one_line(text);
     if flat.chars().count() <= max {
         flat
     } else {
@@ -582,9 +581,12 @@ impl RequestCards {
         // Cards live in memory only. The ledger remembers what the owner already decided, so a
         // request that comes in again after a restart does not ask the owner a second time. If the
         // ledger cannot be read, nothing is opened.
-        if let Some(state) =
-            closed_in_ledger(ledger, &self.owner, &self.version_hash, req.request_id)?
-        {
+        if let Some(state) = closed_in_ledger(
+            ledger,
+            req.customer_alias,
+            &self.version_hash,
+            req.request_id,
+        )? {
             return Ok(Opened::AlreadyAnswered(state));
         }
         let record = book
@@ -618,7 +620,8 @@ impl RequestCards {
         let card = RequestCard {
             request_id: req.request_id.to_string(),
             lang: req.lang,
-            customer: record.display_name.clone(),
+            customer_alias: req.customer_alias.to_string(),
+            customer: clean(&record.display_name, MAX_SHOWN),
             said: clean(req.text, MAX_SHOWN),
             history,
             suggestions,
@@ -706,7 +709,7 @@ impl RequestCards {
             )),
             Pick::DontSend => {
                 note(ledger, scanner, at, request_id, "request_card_not_sent")?;
-                self.drop_waiting_item(outbox, ledger, scanner, at, request_id);
+                self.drop_waiting_item(outbox, ledger, scanner, at, i);
                 self.cards[i].state = CardState::NotSent;
                 Ok(Picked::NotSent)
             }
@@ -715,7 +718,8 @@ impl RequestCards {
                 let text = self.cards[i].suggestions[n].clone();
                 let lang = self.cards[i].lang;
                 let run_id = run_id_for(request_id);
-                let parts = parts_for(&self.owner, &self.version_hash, request_id);
+                let alias = self.cards[i].customer_alias.clone();
+                let parts = parts_for(&alias, &self.version_hash, request_id);
                 let recipient = pick(lang, "the customer", "pelanggan");
                 let subject = pick(lang, "your reply", "balasan Anda");
                 let submit = Submit {
@@ -731,7 +735,7 @@ impl RequestCards {
                 };
                 // An earlier pick that did not get through must not leave its text behind: the
                 // card the desk holds is always for the answer picked now.
-                self.drop_waiting_item(outbox, ledger, scanner, at, request_id);
+                self.drop_waiting_item(outbox, ledger, scanner, at, i);
                 let key = match self
                     .ask
                     .submit(outbox, ledger, scanner, Some(at), &submit)
@@ -775,9 +779,10 @@ impl RequestCards {
         ledger: &mut Ledger<S>,
         scanner: &PiiScanner,
         now: u64,
-        request_id: &str,
+        card: usize,
     ) {
-        let parts = parts_for(&self.owner, &self.version_hash, request_id);
+        let card = &self.cards[card];
+        let parts = parts_for(&card.customer_alias, &self.version_hash, &card.request_id);
         if let Ok(key) = IdempotencyKey::derive(&parts) {
             if self.ask.is_open(&key) {
                 let _ = self
@@ -792,11 +797,11 @@ impl RequestCards {
 /// the message was already staged. `Err` when the ledger cannot be read.
 fn closed_in_ledger<S: Store>(
     ledger: &Ledger<S>,
-    owner: &str,
+    customer_alias: &str,
     version_hash: &str,
     request_id: &str,
 ) -> Result<Option<CardState>, CardError> {
-    let key = IdempotencyKey::derive(&parts_for(owner, version_hash, request_id))
+    let key = IdempotencyKey::derive(&parts_for(customer_alias, version_hash, request_id))
         .map_err(|_| CardError::BadInput("request id"))?;
     if staged_in_ledger(ledger, &key).map_err(CardError::Outbox)? {
         return Ok(Some(CardState::Sent));
@@ -833,11 +838,12 @@ fn run_id_for(request_id: &str) -> String {
     format!("card-{request_id}")
 }
 
-fn parts_for(owner: &str, version_hash: &str, request_id: &str) -> KeyParts {
+/// The message goes to the customer in these parts, and their STOP holds it.
+fn parts_for(customer_alias: &str, version_hash: &str, request_id: &str) -> KeyParts {
     KeyParts {
         workflow_id: format!("request-{request_id}"),
         version_hash: version_hash.to_string(),
-        tenant_alias: owner.trim().to_string(),
+        tenant_alias: customer_alias.trim().to_string(),
         action_class: ActionClass::OutboundMessage,
         due_slot: "2000-01".to_string(),
     }

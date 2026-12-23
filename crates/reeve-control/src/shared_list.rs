@@ -43,6 +43,7 @@ use reeve_receipts::{
     append_checked, canonical_json, sha256_hex, Body, Ledger, OperationBody, OperationEvent,
     PiiScanner, Store,
 };
+use reeve_verify::sanitize::one_line;
 use reeve_verify::Lang;
 use serde_json::json;
 use std::collections::BTreeMap;
@@ -321,11 +322,7 @@ const COLUMNS: [&str; 8] = [
 ];
 
 fn short(text: &str) -> String {
-    let flat: String = text
-        .chars()
-        .map(|c| if c.is_control() { ' ' } else { c })
-        .collect();
-    let flat = flat.split_whitespace().collect::<Vec<_>>().join(" ");
+    let flat = one_line(text);
     if flat.chars().count() <= MAX_SUMMARY_CHARS {
         flat
     } else {
