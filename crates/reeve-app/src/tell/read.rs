@@ -6,12 +6,16 @@
 //! time or the text, whatever it says. Nothing here sends, saves or approves anything.
 
 use super::kinds::{Kind, KINDS};
+use crate::api::Tongue;
+use crate::parts::{Parts, Place, Side, What, When, Whom};
+use crate::words::both;
 use reeve_builder::goal_draft::{self, Drafted, Shape, Unclear};
 use reeve_control::intake::{self, Intake, IntakeError, Message, Source};
 use reeve_control::limits::initial_limits;
 use reeve_control::schedule::{MAX_DAYS_BEFORE_DUE, QUIET_UNTIL_SECS};
 use reeve_verify::Lang;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 
 /// What a proposer is given: the owner's own words, cleaned, and how many sentences of pasted text
 /// were removed for trying to give an order (the text itself is not passed on).
@@ -113,6 +117,27 @@ pub enum Missing {
 }
 
 impl Draft {
+    /// The id of the automation and its four parts, once nothing is missing. For the rules there
+    /// is one kind so far: a reminder before a due day.
+    pub fn parts(&self, t: Tongue, people: BTreeSet<String>) -> Option<(String, Parts)> {
+        let info = self.kind?.info();
+        let parts = Parts {
+            name: both(|t| info.name.get(t).to_string()),
+            when: When::Due {
+                thing: info.kind.thing(),
+                days: self.days_before?,
+                side: Side::Before,
+            },
+            minute: u16::from(self.time.hour) * 60 + u16::from(self.time.minute),
+            whom: Whom::People { people },
+            what: What::Text {
+                message: info.message.get(t).to_string(),
+            },
+            place: Place::Chat,
+        };
+        Some((format!("{}-reminders", info.answer), parts))
+    }
+
     /// The next thing to ask, if any. The kind comes first.
     pub fn missing(&self) -> Option<Missing> {
         if self.kind.is_none() {
