@@ -1,5 +1,6 @@
 // The day (T-UX-950): what is about to leave, what runs, what went wrong and what happened.
 import { h } from "./ui.js";
+import { box } from "./tell.js";
 
 const button = (c, keep, label, act, main) =>
   h("button", { type: "button", class: main ? "btn btn-main" : "btn", "data-keep": keep, disabled: c.locked, onclick: act }, label);
@@ -53,13 +54,17 @@ function pause(c) {
   ];
 }
 
-export function today(data, c) {
+export function today(data, telling, c) {
   const { w, status } = c;
   const open = status.open_decisions;
   return h("section", { class: "stack" },
     h("h1", { tabindex: "-1" }, data.title),
     h("p", { class: "quiet" }, data.summary),
     open > 0 && h("a", { class: "btn btn-main", href: "#decisions", "data-keep": "to-decisions" }, `${w.answerNow} (${open})`),
+    telling && !["dropped", "not_possible"].includes(telling.step) &&
+      h("a", { class: "btn", href: "#tell", "data-keep": "to-tell" }, `${w.goOnWith} ${telling.words}`),
+    // With nothing running yet, the one box is what the day is about.
+    data.automations.length === 0 && !telling && box(c, "h2"),
     data.leaving_soon.length > 0 && h("section", { class: "stack" },
       h("h2", { class: "label" }, w.aboutToLeave),
       h("ul", { class: "plain" }, data.leaving_soon.map((l) => leaving(c, l)))),
@@ -67,7 +72,8 @@ export function today(data, c) {
     h("section", { class: "stack" },
       h("h2", { class: "label" }, w.running),
       data.automations.length === 0 && h("p", {}, w.nothingRuns),
-      data.automations.map((a) => automation(c, a))),
+      data.automations.map((a) => automation(c, a)),
+      data.automations.length > 0 && !telling && h("a", { class: "btn", href: "#tell", "data-keep": "tell-new" }, w.tellMore)),
     data.activity.length > 0 && h("section", { class: "stack" }, h("h2", { class: "label" }, w.happened), lines(data.activity)),
     pause(c));
 }

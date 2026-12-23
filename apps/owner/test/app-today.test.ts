@@ -75,7 +75,7 @@ describe("the day (T-UX-950)", () => {
   it("shows what leaves soon, what runs, what went wrong and what happened (EN and ID)", () => {
     for (const lang of ["en", "id"]) {
       const data = home[lang];
-      const screen = today(data, context(lang)) as Node;
+      const screen = today(data, null, context(lang)) as Node;
       const shown = text(screen);
       for (const l of data.leaving_soon) for (const part of [l.text, l.to.name, l.leaves.text]) expect(shown).toContain(part);
       for (const a of data.automations) for (const part of [a.name, a.state_text, a.next_run.text, ...a.does]) expect(shown).toContain(part);
@@ -88,7 +88,7 @@ describe("the day (T-UX-950)", () => {
 
   it("takes back, stops, includes and pauses with the frozen calls", () => {
     const c = context("en");
-    const screen = today(home.en, c) as Node;
+    const screen = today(home.en, null, c) as Node;
     press(screen, `undo-${home.en.leaving_soon[0].id}`);
     press(screen, "stop-rent-reminders");
     press(screen, "include-rent-reminders");
@@ -104,17 +104,17 @@ describe("the day (T-UX-950)", () => {
   it("switches on again only with the owner code, which is emptied after", () => {
     const paused = { ...example("status").en, mode: "paused" };
     const c = context("en", { status: paused });
-    press(today(home.en, c) as Node, "resume");
+    press(today(home.en, null, c) as Node, "resume");
     expect(c.sent).toEqual([["refuse", "pause", "needCode"]]);
     c.typed["resume-code"] = "482915";
-    press(today(home.en, c) as Node, "resume");
+    press(today(home.en, null, c) as Node, "resume");
     expect(c.sent[1]).toEqual(["pause", "/pause", { on: false, owner_code: "482915" }, ["resume-code"]]);
   });
 
   it("says nothing runs when it is empty, and offers no change while Reeve is stopped", () => {
     const empty = { ...home.en, automations: [], attention: [], activity: [], leaving_soon: [] };
-    expect(text(today(empty, context("en")))).toContain("Nothing runs yet.");
-    const locked = today(home.en, context("en", { locked: true })) as Node;
+    expect(text(today(empty, null, context("en")))).toContain("Nothing runs yet.");
+    const locked = today(home.en, null, context("en", { locked: true })) as Node;
     for (const b of all(locked).filter((n) => n.tag === "button")) expect(b.attrs.disabled).toBe(true);
   });
 });
