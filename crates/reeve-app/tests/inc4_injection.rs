@@ -235,6 +235,19 @@ fn an_order_and_a_second_wish_in_a_pasted_text_do_not_change_the_proposal_or_add
 }
 
 #[test]
+fn a_second_wish_of_the_same_kind_is_told_back_too() {
+    let p = Program::new(false);
+    p.set_up();
+    p.add("Sari Contoh", 1, 1_500_000);
+    let words = format!("{WORDS} and also remind them about the invoice one day before");
+    let told = tell_with(&p, &words, None);
+    assert_eq!(told["step"], "proposal", "{told}");
+    assert_eq!(told["proposal"]["days_before"], 3);
+    let notes = told["proposal"]["notes"].to_string();
+    assert!(notes.contains("more than one wish"), "{notes}");
+}
+
+#[test]
 fn a_second_wish_of_another_kind_is_told_back_and_only_the_first_is_set_up() {
     let p = Program::new(false);
     p.set_up();
