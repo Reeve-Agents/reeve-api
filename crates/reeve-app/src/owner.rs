@@ -16,6 +16,7 @@ use crate::state::{Automation, No, Settings, Telling, Version, Waiting};
 use crate::tell::{days_phrase, read_with, Draft, Kind, Missing, Note, Reading, KINDS};
 use crate::words::{both, lang, minutes, moment, pick, start_of};
 use reeve_api::requests::wib_timestamp;
+use reeve_control::autonomy::RunOutcome;
 use reeve_control::contact_stop::may_contact;
 use reeve_control::global_pause::{pause, resume, PasskeyRecord};
 use reeve_control::outbox::ItemStatus;
@@ -665,6 +666,7 @@ impl Core {
                 owes_decline: false,
                 looked_until: now,
                 told: BTreeSet::new(),
+                trust: Default::default(),
             }),
         }
         Ok(())
@@ -961,6 +963,10 @@ impl Core {
             ]));
         }
         let item = item.clone();
+        // First, so that a program that ends here asks more and not less.
+        let run = self.run_of_message(&item).unwrap_or_default();
+        let whose = self.automation_of_run(&run);
+        self.setback(&whose, &run, RunOutcome::Undo, now)?;
         self.end_message(&item, "undo", now)?;
         let name = self.names(&alias);
         self.tell(

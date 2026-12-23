@@ -8,7 +8,7 @@ use crate::tell::Reading;
 use reeve_control::saved_work::SavedWork;
 use reeve_verify::freeze::Frozen;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -93,6 +93,28 @@ pub struct Automation {
     /// The shortages it has told.
     #[serde(default)]
     pub told: BTreeSet<String>,
+    #[serde(default)]
+    pub trust: Trusted,
+}
+
+/// What helps to count the clean runs of the approved version (T-WF-958). The count itself is in
+/// the receipts.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Trusted {
+    pub runs: Vec<OpenRun>,
+}
+
+/// A run with messages that are not all over yet.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct OpenRun {
+    pub id: String,
+    pub at: u64,
+    /// Who gets a message, with the amounts in it.
+    pub to: BTreeMap<String, Vec<u64>>,
+    /// Something went wrong meanwhile, so it does not count.
+    pub spoiled: bool,
 }
 
 impl Automation {
