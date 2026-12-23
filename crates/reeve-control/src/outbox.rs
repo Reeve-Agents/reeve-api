@@ -682,14 +682,16 @@ impl Outbox {
         })
     }
 
-    /// Ends a message that never left, also after its undo window, for a customer being erased
-    /// (T-DP-945): one that a pause held, or that the sender refused and would try again.
-    pub(crate) fn withdraw<S: Store>(
+    /// Ends a message that never left, also after its undo window: one that a pause held, one
+    /// that could not leave on its day, or one the sender refused and would try again. `reason`
+    /// is a fixed code for the receipt. A send the receipts know of is never touched.
+    pub fn withdraw<S: Store>(
         &mut self,
         ledger: &mut Ledger<S>,
         scanner: &PiiScanner,
         now: u64,
         key: &IdempotencyKey,
+        reason: &str,
     ) -> Result<(), UndoRefused> {
         let item = self
             .items
@@ -715,7 +717,7 @@ impl Outbox {
             run_id,
             event: LifecycleEvent::OutboxUndone,
             operation_id: Some(key.0.clone()),
-            reason: Some("erasure".into()),
+            reason: Some(reason.into()),
             receipt_hash: Some(item.text_hash.clone()),
         });
         append_checked(ledger, scanner, &body).map_err(UndoRefused::Receipt)?;

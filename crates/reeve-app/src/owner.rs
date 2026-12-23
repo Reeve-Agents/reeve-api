@@ -17,7 +17,6 @@ use crate::words::{both, lang, minutes, moment, pick, start_of};
 use reeve_api::requests::wib_timestamp;
 use reeve_control::contact_stop::may_contact;
 use reeve_control::global_pause::{pause, resume, PasskeyRecord};
-use reeve_control::outbox::ItemStatus;
 use reeve_control::role::Role;
 use reeve_control::schedule::{due_date, wib_day, Date};
 use reeve_receipts::PiiScanner;
@@ -239,7 +238,7 @@ impl Core {
         let old = &self.state.people[n];
         let in_the_text =
             (&person.name, person.due_day, person.amount) != (&old.name, old.due_day, old.amount);
-        if in_the_text && self.waits_for(alias, now) {
+        if in_the_text && self.waits_for(alias) {
             return Err(No::changed([
                 "A message to this person is waiting, with the old name, day or amount in it. Answer it or take it back first.",
                 "Satu pesan untuk orang ini masih menunggu, dengan nama, tanggal, atau jumlah yang lama. Jawab atau batalkan dulu.",
@@ -287,11 +286,11 @@ impl Core {
         Ok((message, alias.to_string()))
     }
 
-    fn waits_for(&self, alias: &str, now: u64) -> bool {
+    fn waits_for(&self, alias: &str) -> bool {
         let cards = self.day.approvals.pending().iter().map(|p| &p.parts);
         let leaving = self.day.outbox.items().iter();
         let leaving = leaving
-            .filter(|i| i.status == ItemStatus::Staged && now < i.due_at)
+            .filter(|i| crate::core::not_left(i.status))
             .map(|i| &i.parts);
         cards.chain(leaving).any(|p| p.tenant_alias == alias)
     }
@@ -933,24 +932,15 @@ impl Core {
             .find(|i| i.key.as_str() == id)
             .ok_or_else(No::not_here)?;
         let alias = item.parts.tenant_alias.clone();
-        if item.status != ItemStatus::Staged || now >= item.due_at {
+        // Also after the ten minutes, when a pause holds it: it has not left.
+        if !crate::core::not_left(item.status) {
             return Err(No::changed([
                 "Too late: this message has left or was already taken back.",
                 "Terlambat: pesan ini sudah terkirim atau sudah dibatalkan.",
             ]));
         }
         let key = item.key.clone();
-        let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
-        self.day
-            .outbox
-            .undo(
-                ledger,
-                &self.scanner,
-                Some(now),
-                &key,
-                reeve_control::limits::Level::Ask,
-            )
-            .map_err(|_| No::stopped())?;
+        self.withdraw(&key, now, "undo")?;
         let name = self.names(&alias);
         self.tell(
             now,

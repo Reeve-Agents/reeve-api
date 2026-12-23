@@ -855,28 +855,72 @@ impl Core {
             .map(|p| p.key.clone())
             .collect();
         self.close_runs(&cards, now, why)?;
+        // Also one a pause holds past its ten minutes: it has not left.
         let waiting: Vec<IdempotencyKey> = self
             .day
             .outbox
             .items()
             .iter()
-            .filter(|i| i.status == ItemStatus::Staged && now < i.due_at)
+            .filter(|i| not_left(i.status))
             .filter(|i| mine(&i.parts, i.order_ref.as_deref().unwrap_or("")))
             .map(|i| i.key.clone())
             .collect();
-        let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
         for key in &waiting {
-            self.day
-                .outbox
-                .undo(ledger, &self.scanner, Some(now), key, Level::Ask)
-                .map_err(|_| No::stopped())?;
+            self.withdraw(key, now, "taken_back")?;
         }
         Ok(cards.len() + waiting.len())
+    }
+
+    pub(crate) fn withdraw(
+        &mut self,
+        key: &IdempotencyKey,
+        now: u64,
+        reason: &str,
+    ) -> Result<(), No> {
+        let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
+        self.day
+            .outbox
+            .withdraw(ledger, &self.scanner, now, key, reason)
+            .map_err(|_| No::stopped())
+    }
+
+    /// A message leaves on the day its ten minutes end, or not at all: like a run that was
+    /// missed, it is told and not sent late.
+    fn end_late(&mut self, now: u64) -> Result<(), No> {
+        let today = start_of(wib_day(now).0);
+        let late: Vec<IdempotencyKey> = self
+            .day
+            .outbox
+            .items()
+            .iter()
+            .filter(|i| not_left(i.status) && i.due_at < today)
+            .map(|i| i.key.clone())
+            .collect();
+        for key in late {
+            let name = self.names(&self.alias_of(&key));
+            self.withdraw(&key, now, "missed")?;
+            self.tell_once(
+                now,
+                format!("late:{}", key.as_str()),
+                Both {
+                    en: format!(
+                        "The message to {} was not sent: it could not leave on its day.",
+                        name.en
+                    ),
+                    id: format!(
+                        "Pesan ke {} tidak dikirim: tidak bisa terkirim pada harinya.",
+                        name.id
+                    ),
+                },
+            );
+        }
+        Ok(())
     }
 
     // ---- sending ----
 
     fn send(&mut self, now: u64) -> Result<(), No> {
+        self.end_late(now)?;
         let outbox = &self.day.outbox;
         let again = outbox
             .items()
@@ -1081,6 +1125,11 @@ impl Core {
             .unwrap_or(thread.len());
         thread[at.saturating_sub(5)..at].to_vec()
     }
+}
+
+/// Waiting, or refused and to be tried again.
+pub(crate) fn not_left(status: ItemStatus) -> bool {
+    matches!(status, ItemStatus::Staged | ItemStatus::Failed)
 }
 
 #[cfg(test)]
