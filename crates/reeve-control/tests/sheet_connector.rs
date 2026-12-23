@@ -539,6 +539,32 @@ fn a_direct_send_or_a_proof_for_another_message_writes_nothing() {
 }
 
 #[test]
+fn a_proof_for_a_step_that_is_not_a_sheet_write_step_writes_nothing() {
+    // T-VF-944: a message of another step class must not reach the sheet, even with a proof that
+    // covers it and an approved write whose text it repeats.
+    let v = vault();
+    let mut ledger = plain_ledger();
+    let store = granted(&mut ledger, true);
+    let mut c = connector(&v, &store, workbook(stock_rows(25)));
+    confirm(&mut c);
+    let held = c.propose_write(SHEET, &price_edits(25, "13000")).unwrap();
+    c.approve_write(&held.write_id).unwrap();
+    let text = held.outbox_text();
+    let other_step = Outgoing {
+        idempotency_key: "idem_a",
+        tenant_alias: SHEET,
+        action_class: "outbound_message",
+        text: &text,
+    };
+    let proof = common::proof_for(&other_step, SHEET_CHANNEL);
+    assert_eq!(
+        c.send_scoped(&other_step, &proof),
+        Err(SendFailure::NotDelivered("write_not_approved".into()))
+    );
+    assert_eq!(c.provider().writes(), 0);
+}
+
+#[test]
 fn with_no_covering_scope_the_sweep_sends_nothing() {
     let v = vault();
     let mut ledger = plain_ledger();

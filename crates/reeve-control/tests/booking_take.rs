@@ -230,6 +230,20 @@ fn asked_or_waiting(result: Result<Taken, TakeError>) -> bool {
 }
 
 #[test]
+fn a_time_that_has_passed_is_refused_as_passed_even_when_it_is_outside_the_hours() {
+    // T-VF-944: 07:00 today is both past and before the approved hours; the owner is told it has
+    // passed, and nothing is booked.
+    let mut w = world();
+    let early = NOW as i64 - 8 * HOUR;
+    let result = w.take(&request("req-past", "cust-a", early));
+    assert!(
+        matches!(result, Err(TakeError::Held(Hold::Past))),
+        "{result:?}"
+    );
+    assert!(w.bookings.get("req-past").unwrap().is_none());
+}
+
+#[test]
 fn two_customers_book_one_slot_at_once_and_only_one_is_confirmed() {
     for _ in 0..50 {
         let bookings: Arc<BookingBook> = Arc::default();

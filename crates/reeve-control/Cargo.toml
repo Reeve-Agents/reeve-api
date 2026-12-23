@@ -58,6 +58,7 @@ test = [
     { name = "inc3_retry_crash_suite", test = false },
     { name = "inc3_scope_audit", test = false },
     { name = "inc3_whatsapp_independent", test = false },
+    { name = "inc4_planted_defects", test = false },
     { name = "intake", test = false },
     { name = "keep_simple", test = false },
     { name = "lead_capture", test = false },
