@@ -1,0 +1,572 @@
+//! The shapes between the core and the screens (T-PL-956). Frozen for INC-4R: a field may be added,
+//! none is renamed or removed.
+//!
+//! - Every text is plain words in one language, the one asked for with `?lang=en` or `?lang=id`.
+//! - Every text is **data**. A screen writes it as text, never as markup: names and messages come
+//!   from outside.
+//! - A field that has nothing to say is `null` or an empty list. It is never left out.
+//! - Times are Unix seconds, with a ready text beside them. Amounts are whole rupiah.
+//! - `alias` (`K01`) is the code of a person. It stays the same for good.
+//!
+//! One example per route is in `crates/reeve-app/api`. `tests/api_examples.rs` reads each into the
+//! type here.
+
+use serde::{Deserialize, Serialize};
+
+/// The language of one answer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Tongue {
+    En,
+    Id,
+}
+
+/// A moment, with the words for it ("Tuesday 08:00").
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct When {
+    pub at: u64,
+    pub text: String,
+}
+
+/// Every refusal has this shape, with a matching HTTP status.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Refusal {
+    pub error: Problem,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Problem {
+    pub code: ErrorCode,
+    pub message: String,
+    pub next_step: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ErrorCode {
+    /// 401: no key or a wrong one, or a call from another website.
+    NotYours,
+    /// 400: the call cannot be read.
+    BadRequest,
+    /// 404: no such thing here.
+    NotFound,
+    /// 409: `POST /setup` has to come first.
+    SetupFirst,
+    /// 409: already done, already answered or no longer open. Read the page again.
+    Changed,
+    /// 403: the owner code is missing or wrong.
+    CodeWrong,
+    /// 429: too many wrong codes. Wait.
+    CodeLocked,
+    /// 422: the words, name, amount or text cannot be used. The message says why.
+    NotAccepted,
+    /// 503: Reeve has stopped because it cannot trust or write its own records.
+    Stopped,
+}
+
+/// What every changing call answers besides its own result: read the page again when `revision`
+/// is not the one you have.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Done {
+    pub revision: u64,
+    /// One line for the owner about what happened now.
+    pub message: String,
+}
+
+// ---- GET /status ----
+
+/// Small, and polled every two seconds.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Status {
+    /// Goes up with every change. The same number means nothing changed.
+    pub revision: u64,
+    pub mode: Mode,
+    /// Said on every screen while it is not empty: why Reeve stopped, what a restart may have lost.
+    pub notices: Vec<String>,
+    pub business_name: Option<String>,
+    pub language: Tongue,
+    pub now: When,
+    /// The clock can skip ahead, and every screen says that this is practice.
+    pub practice_clock: bool,
+    pub open_decisions: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Mode {
+    /// Nothing is set up. Show the first start.
+    Setup,
+    Running,
+    /// The owner paused everything.
+    Paused,
+    /// Reeve cannot trust or write its records. It can be read, nothing can be changed.
+    Stopped,
+}
+
+// ---- POST /setup ----
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Setup {
+    pub business_name: String,
+    pub language: Tongue,
+    /// Six digits or more. It is not a passkey, and the screen says so.
+    pub owner_code: String,
+}
+
+// ---- GET /home ----
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Home {
+    pub revision: u64,
+    pub title: String,
+    pub summary: String,
+    pub automations: Vec<Automation>,
+    /// What went wrong or was missed.
+    pub attention: Vec<Line>,
+    /// What happened, newest first, at most 20.
+    pub activity: Vec<Line>,
+    /// Messages in their ten minutes, soonest first.
+    pub leaving_soon: Vec<Leaving>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Line {
+    pub when: When,
+    pub text: String,
+    /// The number of the receipt behind it, for `GET /receipts`.
+    pub receipt: Option<u64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Automation {
+    pub id: String,
+    pub name: String,
+    pub state: AutomationState,
+    pub state_text: String,
+    /// What it does, one line each.
+    pub does: Vec<String>,
+    pub next_run: Option<When>,
+    /// Aliases on the approved list.
+    pub people: Vec<String>,
+    /// Aliases the owner added later. They get nothing until the changed version is approved.
+    pub not_included: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AutomationState {
+    WaitingForYes,
+    On,
+    /// Stopped by the owner. Starting again is a new approval.
+    Stopped,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Leaving {
+    /// For `POST /undo/{id}`.
+    pub id: String,
+    pub to: Person,
+    pub text: String,
+    pub leaves: When,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Person {
+    pub alias: String,
+    pub name: String,
+}
+
+// ---- GET /tell, POST /tell and POST /tell/{id} ----
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Tell {
+    /// The owner's own words.
+    pub words: String,
+    /// Text the owner pasted. It is information only and can never pick what Reeve does.
+    pub pasted: Option<String>,
+}
+
+/// Exactly one part is set.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct TellAnswer {
+    /// The `answer` of one of [`Question::options`].
+    pub answer: Option<String>,
+    /// Another day, time or text for the proposal.
+    pub change: Option<Change>,
+    /// "Yes, this is what I mean." The version is checked and the approval card opens in the
+    /// decision inbox. This approves nothing.
+    pub this_is_it: bool,
+    /// The people list was filled in: look again.
+    pub go_on: bool,
+    pub drop: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Change {
+    pub days_before: Option<u8>,
+    /// `HH:MM`, not before 08:00.
+    pub time: Option<String>,
+    pub message: Option<String>,
+    /// The whole list of aliases it should reach.
+    pub people: Option<Vec<String>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Telling {
+    pub revision: u64,
+    pub id: String,
+    pub words: String,
+    pub step: TellStep,
+    /// What Reeve says at this step.
+    pub message: String,
+    /// Set at `question`.
+    pub question: Option<Question>,
+    /// Set at `proposal` and `waiting_for_yes`.
+    pub proposal: Option<Proposal>,
+    /// Set at `waiting_for_yes`: the card in the decision inbox.
+    pub decision: Option<String>,
+}
+
+/// `GET /tell`: what the owner was busy with, also after a restart.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TellNow {
+    pub revision: u64,
+    /// `null` when there is nothing open: show the empty box.
+    pub current: Option<Telling>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TellStep {
+    Question,
+    /// It needs people, with a due day. Show the people form, then `go_on`.
+    NeedsPeople,
+    Proposal,
+    /// Checked. The approval card is in the inbox.
+    WaitingForYes,
+    /// Reeve cannot do this yet, and says so.
+    NotPossible,
+    Dropped,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Question {
+    pub question: String,
+    pub options: Vec<Choice>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Choice {
+    /// What to send back. Never shown.
+    pub answer: String,
+    pub label: String,
+    /// Exactly one in each list.
+    pub recommended: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Proposal {
+    pub name: String,
+    pub goal: String,
+    pub does_alone: Vec<String>,
+    pub asks_first: Vec<String>,
+    pub never_does: Vec<String>,
+    pub days_before: u8,
+    pub time: String,
+    /// The text with `{name}`, `{amount}` and `{due_date}` in it.
+    pub message: String,
+    /// The same text as the first person would get it.
+    pub message_example: String,
+    pub people: Vec<Person>,
+    pub first_run: Option<When>,
+    pub cost: String,
+    /// For example that a wish to never be asked cannot be granted yet.
+    pub notes: Vec<String>,
+}
+
+// ---- GET /people, POST /people, POST /people/{alias} ----
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct People {
+    pub revision: u64,
+    pub people: Vec<PersonRow>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PersonRow {
+    pub alias: String,
+    pub name: String,
+    pub due_day: u8,
+    pub amount: u64,
+    pub amount_text: String,
+    pub next_due: When,
+    pub paid: bool,
+    /// The customer wrote STOP. Reeve sends them nothing until they write START.
+    pub stopped: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AddPerson {
+    pub name: String,
+    /// 1 to 31. A month that is shorter uses its last day.
+    pub due_day: u8,
+    /// Whole rupiah.
+    pub amount: u64,
+}
+
+/// What is `null` stays as it is.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct ChangePerson {
+    pub name: Option<String>,
+    pub due_day: Option<u8>,
+    pub amount: Option<u64>,
+    /// About the due date in [`PersonRow::next_due`].
+    pub paid: Option<bool>,
+    pub remove: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PersonDone {
+    pub revision: u64,
+    pub message: String,
+    pub alias: String,
+}
+
+// ---- GET /decisions and POST /decisions/{id} ----
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Decisions {
+    pub revision: u64,
+    pub title: String,
+    pub summary: String,
+    /// Oldest deadline first.
+    pub open: Vec<Decision>,
+    /// Newest first, at most 20.
+    pub closed: Vec<Closed>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Decision {
+    pub id: String,
+    pub kind: DecisionKind,
+    pub question: String,
+    /// What it is about, one line each: the summary of a version, the proof of its check.
+    pub about: Vec<Fact>,
+    /// The exact texts that leave after a yes. Empty for other kinds.
+    pub messages: Vec<Draft>,
+    /// Set when a customer wrote something.
+    pub customer: Option<Customer>,
+    pub reason: String,
+    pub impact: String,
+    pub risk: String,
+    pub cost: String,
+    /// Shown when the owner picks "Explain first". Nothing is sent to the core for that.
+    pub explain: String,
+    pub options: Vec<Choice>,
+    /// The owner code is needed for the answer `approve`.
+    pub needs_code: bool,
+    /// The answer `own_words` is possible, with `text`.
+    pub can_write: bool,
+    pub deadline: When,
+    /// What happens when nobody answers.
+    pub if_silent: String,
+    pub undo: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DecisionKind {
+    /// Answers: `approve`, `not_yet`.
+    ApproveAutomation,
+    /// Answers: `send`, `dont_send`. `leave_out` can name people.
+    SendMessages,
+    /// Answers: `first`, `second`, `own_words`, `no_reply`.
+    CustomerAsks,
+    /// It is not sure that a message arrived. Answers: `hold`, `it_was_sent`, `send_again`.
+    NotSureItArrived,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Fact {
+    pub label: String,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Draft {
+    pub to: Person,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Customer {
+    pub person: Person,
+    pub wrote: String,
+    /// The messages before it, oldest first, at most five.
+    pub before: Vec<Bubble>,
+    /// The two answers behind `first` and `second`.
+    pub suggestions: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Closed {
+    pub id: String,
+    pub kind: DecisionKind,
+    pub question: String,
+    pub answer: String,
+    pub when: When,
+    pub receipt: Option<u64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Decide {
+    pub answer: String,
+    /// The words for `own_words`.
+    #[serde(default)]
+    pub text: Option<String>,
+    /// Aliases that should not get their message in this run.
+    #[serde(default)]
+    pub leave_out: Vec<String>,
+    /// Never kept in the page.
+    #[serde(default)]
+    pub owner_code: Option<String>,
+}
+
+// ---- POST /automations/{id} ----
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ChangeAutomation {
+    pub action: AutomationAction,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AutomationAction {
+    /// At once, without a code.
+    Stop,
+    /// Opens an approval card for a version with everyone on the people list.
+    IncludeEveryone,
+}
+
+// ---- GET /chat and POST /chat/{alias} ----
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Chat {
+    pub revision: u64,
+    /// "This is a practice chat. Nothing really goes out."
+    pub notice: String,
+    pub threads: Vec<Thread>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Thread {
+    pub person: Person,
+    pub stopped: bool,
+    pub messages: Vec<Bubble>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Bubble {
+    pub from: From,
+    pub text: String,
+    pub when: When,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum From {
+    Business,
+    Customer,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Say {
+    pub text: String,
+    /// Made by the page for each message, so a double click is one message.
+    pub message_id: String,
+}
+
+// ---- GET /receipts ----
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Receipts {
+    pub revision: u64,
+    pub adds_up: bool,
+    /// What `adds_up` means in plain words, also what it does not prove.
+    pub message: String,
+    /// Newest first, at most 200.
+    pub receipts: Vec<Receipt>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Receipt {
+    pub number: u64,
+    pub when: When,
+    pub text: String,
+    /// The first twelve letters of its fingerprint.
+    pub fingerprint: String,
+}
+
+// ---- POST /pause and POST /practice/skip ----
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Pause {
+    pub on: bool,
+    /// Needed to switch Reeve on again, not to pause it.
+    #[serde(default)]
+    pub owner_code: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Skip {
+    pub to: SkipTo,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SkipTo {
+    /// The next moment something is planned: a run, a message that leaves, a deadline.
+    NextEvent,
+    Hour,
+    Day,
+}

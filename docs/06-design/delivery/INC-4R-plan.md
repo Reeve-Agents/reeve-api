@@ -1,0 +1,149 @@
+# INC-4R plan: Runnable Reeve
+
+INC-4R is a slice between INC-4 and INC-5. It adds no new business area. It joins the parts that INC-1 to INC-4 built into one program a business owner can use.
+
+**Goal.** One program on one computer. The owner starts it empty, writes what they want in plain words, sees a proposed automation, approves it, and it really runs: on the clock, inside the approved scope (BR-031), to a mock chat that is visible in the app. The customer answers there, what matters lands in the decision inbox, the owner decides, every step leaves a receipt, and after a restart everything is still there.
+
+Tasks and checks: [INC-4R backlog](INC-4R-backlog.md). Example data for every route: [`crates/reeve-app/api`](../../../crates/reeve-app/api).
+
+## Not in this slice
+
+Real messages, real payments, sign-ups, an AI key, a phone, a real passkey, two owners on one computer. Every customer is invented and every chat is the mock chat.
+
+## The path, and what carries each step
+
+```mermaid
+flowchart LR
+  A[Start empty] --> B[Tell Reeve]
+  B --> C[Proposal]
+  C --> D[Checked by the plan checker]
+  D --> E[Owner approves with the owner code]
+  E --> F[Clock starts a run]
+  F --> G[Card: send these messages?]
+  G --> H[10 minute undo]
+  H --> I[Mock chat]
+  I --> J[Customer answers]
+  J --> K[Decision inbox]
+  K --> H
+```
+
+| Step | Parts that exist | What is missing between them |
+|---|---|---|
+| Words to a goal | `intake`, `goal_draft`, `goal_question`, `limits` | A typed plan that can run. Today the proposal ends as text (T-WF-951) |
+| Who it is for | `customer_record` (names, phones, merge) | A due day, an amount and "paid". A small people list in the app (T-PL-954) |
+| A version nobody can change | `bundle`, `freeze`, `attachments` | The schedule and the text are not in the version today, found by the audit of T-WF-811. The whole plan goes into the frozen version (T-WF-950) |
+| Checked before approval | `ledger_bridge::append_audit`, `version_audit` | `audit_version` tests a stand-in recipe, not the code that will run. The plan checker plants faults in the plan and runs the real planner (T-WF-950) |
+| Approval | `approval_hold`, `ScopeBook::approve` | A way to know the owner is there without a passkey (T-PL-952) |
+| Clock | `run_start::tick_in_scope`, `schedule` (dates, 08:00) | A loop, and a memory of runs already started. `Registry` holds one due day per automation and its lease is in memory, so the loop reads the ledger (T-PL-955) |
+| Messages | `validator`, `outbox_gate`, `outbox`, `dispatch_due_in_scope` | Waiting messages and cards are lost in a restart. They need to be saved (T-PL-951) |
+| Mock chat | `Connector`, `inbound_gate`, `contact_stop` | A chat that keeps both sides and is shown in the app (T-CN-951, T-CN-952) |
+| Customer answers | `inbound_day`, `owner_question` | Replies are filed under a code made from the sender, not under the customer (T-CN-952) |
+| Screens | the look of the owner app, `web_contract` rules | Everything shows a made-up day today (T-UX-950 to T-UX-954) |
+
+New code goes in one new crate, `crates/reeve-app` (library and the program `reeve`). It holds the folder, the clock, the web door and the wiring. A rule that decides something stays in, or is added to, the crate that owns it. The synthetic day in `app_start.rs` is removed when the real home screen is in.
+
+## The workspace folder
+
+Default `~/Reeve`, or `reeve --workspace <folder>`. Plain files, owner-only rights (0700 and 0600).
+
+| File | What is in it | Written |
+|---|---|---|
+| `receipts.jsonl` | The receipt chain. The truth about what was approved, started, sent, stopped | Appended and synced, before the thing happens |
+| `state.json` | Everything else: settings, people, plans and versions, scopes, waiting messages and cards, open questions. Holds a checksum and the last receipt it knows | Whole file: written beside, synced, then swapped in |
+| `state.previous.json` | The state before the last write | By the swap |
+| `mock-chat.jsonl` | Both sides of the mock chat. It stands for the outside world, so it has its own file | Appended and synced |
+| `reeve.lock` | Held by the running copy | Released by the system when the program ends, also after a crash |
+
+Names, amounts and message texts are in `state.json` and `mock-chat.jsonl` only. The receipts hold codes (K01), hashes and ids.
+
+**At start** Reeve reads the receipts first, checks the chain, then reads the state and lets the receipts win: a message the receipts call sent or taken back is never due again, and a send that was cut off becomes a "not sure it arrived" card (`send_record::recover`).
+
+**When something is broken** nothing runs and the owner is told in plain words. Reeve never repairs by guessing.
+
+| What is wrong | What Reeve does |
+|---|---|
+| No folder yet | First start: empty |
+| The last receipt line is half written | That receipt was never confirmed, so nothing followed from it. The half line is set aside, Reeve goes on and says so |
+| The chain does not add up, or receipts the state knows are missing | **Stopped.** The screens can be read, nothing can be changed or sent |
+| `state.json` unreadable | The previous state is used, the receipts correct it, and the owner is told what may be missing |
+| Both states unreadable, or the receipts exist without a state | **Stopped**, as above |
+| The disk refuses a write | The step does not happen. Reeve pauses until a write works again |
+| A second copy is started on the same folder | It says that Reeve is already open and ends |
+
+## The owner's yes on this computer
+
+The rule stays: no approval, no run. A real passkey needs a web address or an app signature that this first version does not have, so it uses an **owner code**: six digits or more, chosen at the first start. The app says: "This version asks for your owner code. It is not a passkey: anyone who knows the code can approve."
+
+- Asked for: approving an automation or a changed one, and switching Reeve on again after a pause. Not for a card about one run, and never for stopping something.
+- Only a slow salted hash is saved. Five wrong tries close the door for five minutes, also after a restart.
+- The approval receipt says `owner-code-<id>`, so a later passkey can be told apart from it. No screen and no text calls it a passkey.
+- The owner code is asked by the server for each approval. It is not kept in the page.
+
+**Undo this choice:** replace `owner_code.rs` behind the one function that returns the credential id.
+
+## When it asks
+
+BR-001 and D-16: the owner approves each of the first 20 runs of a new kind of message. So a run does not send by itself. It makes **one card with every exact text**, the owner can leave out a person, and after the yes the messages wait ten minutes and go. No answer in 24 hours: nothing is sent.
+
+A person added later is not in the approved list, so they get nothing until the owner approves the changed automation (BR-031). The app offers that.
+
+If the computer was off on the day of a run, Reeve does not send late by itself. It says which run was missed.
+
+## Practice clock
+
+Nobody waits three days to try it. A workspace made with `reeve --practice` has its own clock that can skip ahead, never back, and every screen says so. Another workspace has no such button and the route answers 404.
+
+## The web door
+
+The program serves its own screens and data on `127.0.0.1` only, on a free port unless one is given. It prints one line: `REEVE_READY http://127.0.0.1:<port>/#key=<key>`.
+
+- **The key** is random for each start. It sits behind the `#`, so it is never sent in an address and never in a log. The page keeps it for its own tab and sends it as the header `X-Reeve-Key` with every call. There is no cookie, so another website has nothing to ride on.
+- **Refused before anything is read:** a missing or wrong key, a `Host` that is not this address (stops a foreign name that points here), an `Origin` from elsewhere, a changing call that is not JSON, a body over 64 KB. There are no CORS headers.
+- **Screens** come with a content policy that allows only the program's own files, no inline script and no framing.
+
+What it does not stop: another program that runs as the same user on this computer can read the files and the key.
+
+## Routes
+
+All under `/api/v1`, all with the key, texts in the language of `?lang=en` or `?lang=id`. The types are in `crates/reeve-app/src/api.rs`; a test reads every example file into them, so types and examples cannot drift apart.
+
+| Route | What it is for | Example |
+|---|---|---|
+| `GET /status` | Small and polled: revision, clock, stopped or paused, how many decisions wait | `status.json` |
+| `POST /setup` | First start: business name, language, owner code | `setup.json` |
+| `GET /home` | The day: summary, automations, attention, activity | `home.json` |
+| `GET /tell` | What the owner was busy with, also after a restart | `tell-now.json` |
+| `POST /tell` | "Tell Reeve what you want" | `tell.json`, `tell-question.json` |
+| `POST /tell/{id}` | Answer its question, change the proposal, or say "yes, this is what I mean" | `tell-answer.json` |
+| `GET /people`, `POST /people` | The people an automation is about, add one | `people.json`, `people-add.json` |
+| `POST /people/{alias}` | Change, mark as paid, take off the list | `people-change.json` |
+| `GET /decisions` | The decision inbox: open and answered | `decisions.json` |
+| `POST /decisions/{id}` | The owner's answer | `decision-answer.json`, `decision-approve.json` |
+| `POST /automations/{id}` | Stop it, or include new people | `automation-change.json` |
+| `GET /chat` | Both sides of the mock chat | `chat.json` |
+| `POST /chat/{alias}` | The customer writes (practice: you play the customer) | `chat-say.json` |
+| `POST /undo/{id}` | Take back a message in its ten minutes | `undo.json` |
+| `GET /receipts` | Every receipt in plain words, and if the chain adds up | `receipts.json` |
+| `POST /pause` | Pause or resume everything | `pause.json` |
+| `POST /practice/skip` | Move the practice clock | `practice-skip.json` |
+
+A refusal is always `{"error": {"code", "message", "next_step"}}` with a matching HTTP status (`error.json`). A changing call answers with its own result and the new `revision`; the screens then read again. Fields may be added later; none is renamed or removed in this slice.
+
+**Undo this choice:** the crate can be deleted without touching the others; the changes in `reeve-control` only add saving and reading back.
+
+## Who builds what
+
+| Worker | Work | Starts from |
+|---|---|---|
+| 7 | Folder, clock, runs, owner code, web door, routes, mock chat, plan type and its checker | this plan |
+| 1 | "Tell Reeve" up to the approval card: `tell.rs`, from words to a plan, questions, missing people | `plan.rs`, `tell.json`, `tell-answer.json` |
+| 3 | The screens in `apps/owner/app` (`index.html`, `app.js`, `app.css`), first the decision inbox (T-UX-942) | the example files; `reeve --examples` serves them |
+| 2 | The whole path in a real browser window, from empty to after a restart | the path above |
+| 6 | Audits the core, with crashes and attacks on the web door | each merged PR |
+
+Order: this plan; types, examples and `reeve --examples`; folder and lock; owner code and door; plan and checker; clock and runs; mock chat; then the first full run.
+
+## Later, behind the same interface
+
+- **A real model** for the proposal: `tell::Proposer` is the only door. The rules version is the first one behind it. A model version has to go through the spend limit first (BR-023), and what it proposes is still only a plan that the checker and the owner have to pass.
+- **The Tauri window** opens the same address, so there is one set of screens.

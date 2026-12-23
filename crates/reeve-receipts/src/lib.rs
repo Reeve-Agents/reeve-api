@@ -20,8 +20,8 @@ pub use body::{
 };
 pub use canonical::{canonical_json, sha256_hex, CanonicalError};
 pub use ledger::{
-    read_entries, verify, Break, Entry, FileStore, Ledger, LedgerError, MemoryStore, Store,
-    StoreError, PAUSED_MESSAGE,
+    read_entries, verify, verify_counted, verify_full, Break, Entry, FileStore, Ledger,
+    LedgerError, MemoryStore, Store, StoreError, PAUSED_MESSAGE,
 };
 pub use privacy::{append_checked, write_ahead_checked, Finding, GuardError, PiiKind, PiiScanner};
 pub use scenario::{

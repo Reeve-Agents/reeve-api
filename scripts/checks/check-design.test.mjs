@@ -44,6 +44,7 @@ function baseFiles() {
         "### D-01 (T-RD-001): Which device?",
         "- A: phone and laptop",
         "- See INC-1a backlog for details.",
+        "- See INC-4R backlog for details.",
       ].join("\n"),
     },
   ];

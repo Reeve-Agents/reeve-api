@@ -11,14 +11,14 @@ use crate::cost_card::CostInput;
 use crate::daily_view::{
     self, check_view, DailyInput, DailyView, Money, Owned, Problem, ProblemKind,
 };
-use crate::history::{Counts, Noun, Nouns, RunKind, RunRecord};
+use crate::history::{describe, when_known, Counts, Noun, Nouns, RunKind, RunRecord};
 use crate::p2_card::{build as build_card, P2Input};
 use crate::version_summary::summarize;
 use crate::web_contract::{check_contract, from_daily_result, WebView};
 use crate::workflow_scope::{book_at_start, RestoreError, ScopeBook};
 use reeve_receipts::{Ledger, MemoryStore, PiiScanner};
 use reeve_verify::{append_audit, AuditResult, Lang};
-use reeve_workflow::copy::Bill;
+use reeve_workflow::copy::{Bill, Locale};
 use reeve_workflow::predicates::Predicate;
 use reeve_workflow::recipe::TriggerBlock;
 use reeve_workflow::triggers::Trigger;
@@ -91,6 +91,59 @@ pub struct DailyShellPayload {
     pub scopes_restored: usize,
     pub scope_warning: Option<String>,
     pub view: WebView<DailyView>,
+    /// What this app knows about the receipts the view links to. A receipt that is not here gets
+    /// no "Proof" control on the screen.
+    #[serde(default)]
+    pub proofs: Vec<ProofFacts>,
+}
+
+/// The facts of one receipt, shown when the owner taps "Proof" (T-UX-906).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProofFacts {
+    pub receipt_link: String,
+    /// What happened, in the words of the line.
+    pub what: String,
+    /// Such as `Monday 08:00`, to name the control.
+    pub short_when: String,
+    /// Such as `Monday 21 Dec 2026, 08:00 WIB`.
+    pub when: String,
+    /// True only when this app has checked the receipt itself.
+    pub checked: bool,
+}
+
+const MONTHS_EN: [&str; 12] = [
+    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+];
+const MONTHS_ID: [&str; 12] = [
+    "Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des",
+];
+
+/// The facts of one run. `None` when its time is not a Jakarta time, so no date is made up. The
+/// synthetic receipts are in no ledger, so none of them counts as checked.
+fn proof_facts(run: &RunRecord, nouns: &Nouns, lang: Lang) -> Option<ProofFacts> {
+    let (locale, months) = match lang {
+        Lang::English => (Locale::En, &MONTHS_EN),
+        Lang::Indonesian => (Locale::Id, &MONTHS_ID),
+    };
+    let short_when = when_known(&run.at, locale).filter(|_| run.at.ends_with("+07:00"))?;
+    let (day_name, time) = short_when.split_once(' ')?;
+    let mut date = run.at.split_once('T')?.0.split('-');
+    let (year, month, day) = (date.next()?, date.next()?, date.next()?);
+    let month = months.get(month.parse::<usize>().ok()?.checked_sub(1)?)?;
+    let day: u32 = day.parse().ok()?;
+    let line = describe(run, nouns, locale);
+    // The line starts with its own time, which the panel shows on its own row.
+    let what = line
+        .text
+        .strip_prefix(&format!("{short_when}: "))
+        .unwrap_or(&line.text);
+    Some(ProofFacts {
+        receipt_link: line.receipt_link,
+        what: what.to_string(),
+        when: format!("{day_name} {day} {month} {year}, {time} WIB"),
+        short_when,
+        checked: false,
+    })
 }
 
 /// Synthetic day modes for side-by-side verification against `reeve-web` Today tab.
@@ -273,7 +326,17 @@ pub fn build_synthetic_daily_payload(
         check_contract(&view)
     );
 
+    // Only for a view that shows its lines: a refused view carries no facts either.
+    let proofs = match view {
+        WebView::Ready(_) => activity
+            .iter()
+            .filter_map(|a| proof_facts(&a.item, &nouns, lang))
+            .collect(),
+        _ => Vec::new(),
+    };
+
     DailyShellPayload {
+        proofs,
         business_name: business_name.into(),
         domain: domain.into(),
         scopes_restored: start.scopes_restored,

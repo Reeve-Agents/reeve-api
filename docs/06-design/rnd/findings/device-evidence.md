@@ -19,6 +19,8 @@ Status: partial. The checks that need no hands were run on 2026-12-23 ([Phone ru
 
 Run only on a synthetic test build (`reeve-web` owner screens in Tauri 2) using invented business data and a synthetic account. Never store `adb` serial numbers, account names or screenshots containing personal notifications.
 
+**Phone rule (2026-12-23), for every run.** Before any test that can touch the network (offline start, airplane mode, losing the signal), find out whether the computer running the test is online through that phone (hotspot or USB tethering). Never change airplane mode, Wi-Fi, mobile data or hotspot on the phone, and never reboot it, unless Hans says yes to that one step. `Offline start` stays `not run` until then. Why: on 2026-12-23 an offline check switched on airplane mode, which turned off the hotspot the computer was online through, for about two hours.
+
 1. **Preparation (no identifiers stored):**
    - Confirm only synthetic data is loaded and test both English and Indonesian (`F-UX-07`).
    - Record only generic model/OS version (`Infinix GT 30`, Android version, Android System WebView version from Developer options), date, pass/fail, and plain failure notes. Never log `adb` serials or device IDs.
@@ -80,10 +82,34 @@ One phone only: Infinix GT 30, Android 16. Every phone number here comes from th
 | Rotation to landscape | pass | Layout holds |
 | Back and open again | pass | Back on the first screen closes the app; opening again is a cold start, 212 ms (168-374, 5 runs) |
 | Memory after opening again | pass | 151.2 MiB PSS (149.8-158.6) against 151.3 MiB at the first open just before, 5 runs: no growth |
-| Offline start | not run | The app was started once without a network, but the screen content was not read, so nothing is claimed |
+| Offline start | not run | The app was started once without a network, but the screen content was not read, so nothing is claimed. Stays `not run` under the phone rule above |
 | Soft keyboard, drafts, Switch Access | not run | No text field; Switch Access needs hands |
 | Display size, contrast, 3D (`T-RD-017`) | not run | |
 | TalkBack, passkey (`T-RD-012`) | not run | Need the owner. The owner app's approve button is a preview and starts no passkey |
+
+### Fixes after the phone run (2026-12-23, code only)
+
+The table above stays as measured on the phone. The five failures are changed in `apps/owner` and checked on the computer only.
+
+| Fault on the phone | Change | Phone |
+|---|---|---|
+| Header overflows at font size 2.0 | The bar grows with its text, the business name wraps, the language button moves to its own line when there is no room | fixed in code, not yet repeated on the phone |
+| Language button 44 dp, proof links 16 dp | Both are at least 48 dp high and wide | fixed in code, not yet repeated on the phone |
+| "Proof" only reloads the screen | It opens what happened, when and whether it was checked, with a way back, in EN and ID. Each control has its own name, such as "Proof for Monday 08:00". The receipts here are example data, so all say "Not checked" | fixed in code, not yet repeated on the phone |
+| Language returns to English | The chosen language is kept on the device | fixed in code, not yet repeated on the phone |
+| Long text without spaces leaves the cards | It breaks inside the card | fixed in code, not yet repeated on the phone |
+
+**Checked on the computer (2026-12-24):** the app served on `127.0.0.1` in a browser frame 408 px wide (the phone's width in dp), at normal text and with every font size doubled to stand in for the phone's 2.0 setting, in English and Indonesian. Nothing passed the right edge, no word was split except a 90-letter test word, the header did not cover the content, the language button and proof controls were at least 48 px high and wide, browser back closed the proof panel, and the language was kept after reopening. With doubled text the pinned header takes 217 of 900 px in English. Not checked, because only the phone has them: the status bar space, Android's own text scaling and its back button.
+
+**Steps to repeat on the phone** (only when Hans connects it and says to start):
+
+1. Build the release app from `main`, sign it with the throwaway test key and install it over the old one (`adb install -r`).
+2. Note the font size (`adb shell settings get system font_scale`), set it to `2.0`, open Reeve. Pass: business name and language button are whole, nothing sits under the status bar or on top of "Your day". Scroll to the end: every card is reachable.
+3. Set the font size back to the noted value.
+4. Read the accessibility tree. Pass: the language button and each proof control are at least 48 dp high and wide, and the proof controls have different names.
+5. Tap the first "Proof". Pass: the three rows show inside the app. Tap "Back". Open it again and use the phone's back button. Pass: the day shows again and the app stays open.
+6. Tap "Bahasa ID", then "Bukti", then "Kembali". Pass: still Indonesian. Close the app from recent apps and open it again. Pass: still Indonesian. Tap "English" to leave it as it was.
+7. Long text: make a temporary, uncommitted build whose business name, summary, question and attention texts hold one long word without spaces. Pass: nothing passes the right edge. Remove the change, then install the normal build again.
 
 **For Hans, by hand** (about five minutes):
 

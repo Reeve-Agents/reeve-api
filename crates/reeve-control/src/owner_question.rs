@@ -34,6 +34,7 @@ use reeve_receipts::{
 };
 use reeve_verify::validator::{passes, Facts, AI_LABEL, AI_LABEL_EN};
 use reeve_verify::Lang;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 /// The agent name on receipts.
@@ -93,8 +94,10 @@ pub enum Choice {
 }
 
 /// The offer to save an answer.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Offer {
+    /// Not saved: the words are always asked for again, see [`remember_prompt`].
+    #[serde(skip)]
     pub prompt: &'static str,
     /// The words a future question must contain.
     pub keywords: Vec<String>,
@@ -175,16 +178,18 @@ impl std::fmt::Display for QuestionError {
 
 impl std::error::Error for QuestionError {}
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum State {
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum State {
     Open,
     Answered { offer: Option<Offer> },
     Settled,
     Declined,
 }
 
-#[derive(Debug)]
-struct Pending {
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Pending {
     id: String,
     message_id: String,
     question: String,
@@ -194,7 +199,7 @@ struct Pending {
     state: State,
 }
 
-/// The unusual questions waiting for a person, in memory only.
+/// The unusual questions waiting for a person. In memory; [`crate::saved_work`] writes them down.
 #[derive(Debug, Default)]
 pub struct QuestionDesk {
     items: Vec<Pending>,
@@ -277,6 +282,15 @@ fn note<S: Store>(
 }
 
 impl QuestionDesk {
+    /// For writing down and reading back ([`crate::saved_work`]).
+    pub(crate) fn items(&self) -> &[Pending] {
+        &self.items
+    }
+
+    pub(crate) fn from_items(items: Vec<Pending>) -> QuestionDesk {
+        QuestionDesk { items }
+    }
+
     pub fn new() -> QuestionDesk {
         QuestionDesk::default()
     }

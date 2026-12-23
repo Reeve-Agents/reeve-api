@@ -12,7 +12,7 @@ const VALID = /^(F-[A-Z]{2}-\d{2}|BP-\d{1,2}(\.\d{1,2}){0,3}|DFD-(0|1|2\.\d{1,2}
 const LOOKS = /(?<![\w-])(?:F|SEQ|T)-[A-Za-z]+-\w+|(?<![\w-])BP-[\d.]*\d|(?<![\w-])DFD-[\d.]*\d|(?<![\w-])RQ-\w+|(?<![\w-])D-\d+\w*|(?<![\w-])INC-\w+/g;
 const STRICT_REF = /^(RQ-\d{3}|INC-\d+|D-\d{2})$/;
 const DECISION_HEADING = /^\s*#{2,6}\s+(D-\d{2})\b/;
-const SLICE_LABEL = /^INC-1[ab]$/;
+const SLICE_LABEL = /^INC-(1[ab]|4R)$/;
 
 const area = (id) => (/^(F|SEQ|T)-([A-Z]{2})-/.exec(id) || [])[2];
 const cells = (line) => line.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());

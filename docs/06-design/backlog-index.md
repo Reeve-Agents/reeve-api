@@ -20,6 +20,7 @@ Every element in this pack (feature, process, diagram) has at least one task. Ta
 | [platform/platform-backlog.md](platform/platform-backlog.md) | Rust foundation and apps | Worker 3 |
 | [delivery/INC-1a-backlog.md](delivery/INC-1a-backlog.md) | INC-1 level 3 and 4 tasks: request, build and approve, run and check | Worker 2 |
 | [delivery/INC-1b-backlog.md](delivery/INC-1b-backlog.md) | INC-1 level 3 and 4 tasks: scheduled start, send and receipt | Worker 2 |
+| [delivery/INC-4R-backlog.md](delivery/INC-4R-backlog.md) | INC-4R, Runnable Reeve: one program an owner can use | Worker 7 |
 | [rnd/rnd-backlog.md](rnd/rnd-backlog.md) | Spikes, prototypes, desk research and decisions for the [R&D register](rnd/README.md) | Worker 2 |
 
 A file appears here when it exists; owners add a link when they create it.

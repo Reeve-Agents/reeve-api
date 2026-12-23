@@ -1,0 +1,9 @@
+/* The look of the owner app follows docs/06-design/ux/daily-view-style.md (T-UX-950). */
+body {
+  margin: 0 auto;
+  max-width: 560px;
+  padding: 16px;
+  background: #000b16;
+  color: #f6f7ed;
+  font-family: "Inter Tight", system-ui, sans-serif;
+}

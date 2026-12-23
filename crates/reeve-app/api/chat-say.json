@@ -1,0 +1,17 @@
+{
+  "method": "POST",
+  "path": "/api/v1/chat/K01",
+  "request": {
+    "text": "Can I pay on the 5th?",
+    "message_id": "m-1"
+  },
+  "status": 200,
+  "en": {
+    "revision": 8,
+    "message": "Received. It waits in your decision inbox."
+  },
+  "id": {
+    "revision": 8,
+    "message": "Diterima. Menunggu di kotak keputusan Anda."
+  }
+}

@@ -109,24 +109,136 @@ impl fmt::Display for Break {
 /// Recompute the chain. `Ok` if intact, else the first entry that does not match.
 /// Same rule as TypeScript `Ledger.verify()`: `prev` must equal the previous `entry_hash`, and
 /// `entry_hash` must equal the hash of the entry without it. A cut-off tail is not detectable here.
+///
+/// The answer is always the one [`verify_full`] gives. Work already done is kept (see [`verify_counted`]):
+/// the entries are compared by content with the chain this thread checked last, and only the entries
+/// after the first difference are hashed again. An entry that was changed, removed, swapped or inserted
+/// anywhere differs by content, so it is hashed again and found at the same place with the same words.
 pub fn verify(entries: &[Entry]) -> Result<(), Break> {
+    verify_counted(entries).0
+}
+
+/// [`verify`] and the number of entries that were hashed for it (the rest matched what was checked before).
+pub fn verify_counted(entries: &[Entry]) -> (Result<(), Break>, usize) {
+    CHECKED.with(|cell| {
+        let mut chains = cell.borrow_mut();
+        let mut best: Option<(usize, usize)> = None;
+        for (i, chain) in chains.iter().enumerate() {
+            let same = chain
+                .iter()
+                .zip(entries)
+                .take_while(|(a, b)| same_entry(a, b))
+                .count();
+            if same > 0 && best.is_none_or(|(_, most)| same > most) {
+                best = Some((i, same));
+            }
+        }
+        let (mut chain, start) = match best {
+            Some((i, same)) => (chains.remove(i), same),
+            None => (Vec::new(), 0),
+        };
+        // Everything before `start` is equal to entries that passed this check, so it passes again.
+        chain.truncate(start);
+        let mut prev = chain
+            .last()
+            .and_then(Entry::entry_hash)
+            .unwrap_or(GENESIS)
+            .to_string();
+        let mut hashed = 0;
+        let mut result = Ok(());
+        for (index, entry) in entries.iter().enumerate().skip(start) {
+            hashed += 1;
+            match check_entry(index, entry, &prev) {
+                Ok(hash) => prev = hash,
+                Err(broken) => {
+                    result = Err(broken);
+                    break;
+                }
+            }
+            if chain.len() < MAX_KEPT {
+                chain.push(entry.clone());
+            }
+        }
+        if !chain.is_empty() {
+            chains.insert(0, chain);
+            chains.truncate(MAX_CHAINS);
+        }
+        (result, hashed)
+    })
+}
+
+/// The plain check: every entry is hashed again, nothing is remembered. [`verify`] must always give
+/// the same answer; this is the one to compare it with.
+pub fn verify_full(entries: &[Entry]) -> Result<(), Break> {
     let mut prev = GENESIS.to_string();
     for (index, entry) in entries.iter().enumerate() {
-        let broken = |reason: &str| Break {
-            index,
-            seq: entry.seq(),
-            reason: reason.to_string(),
-        };
-        if entry.prev() != Some(prev.as_str()) {
-            return Err(broken("prev does not match the previous entry"));
-        }
-        match entry.computed_hash() {
-            Ok(hash) if entry.entry_hash() == Some(hash.as_str()) => prev = hash,
-            Ok(_) => return Err(broken("entry_hash does not match the content")),
-            Err(e) => return Err(broken(&e.to_string())),
-        }
+        prev = check_entry(index, entry, &prev)?;
     }
     Ok(())
+}
+
+/// One entry against the hash of the one before it. Returns the entry's own hash.
+fn check_entry(index: usize, entry: &Entry, prev: &str) -> Result<String, Break> {
+    let broken = |reason: &str| Break {
+        index,
+        seq: entry.seq(),
+        reason: reason.to_string(),
+    };
+    if entry.prev() != Some(prev) {
+        return Err(broken("prev does not match the previous entry"));
+    }
+    match entry.computed_hash() {
+        Ok(hash) if entry.entry_hash() == Some(hash.as_str()) => Ok(hash),
+        Ok(_) => Err(broken("entry_hash does not match the content")),
+        Err(e) => Err(broken(&e.to_string())),
+    }
+}
+
+/// How many chains a thread remembers, and how long each may be (a longer one is checked in full each time).
+const MAX_CHAINS: usize = 4;
+const MAX_KEPT: usize = 200_000;
+
+thread_local! {
+    /// Chains that passed (or the passed start of a chain that broke), newest first.
+    static CHECKED: std::cell::RefCell<Vec<Vec<Entry>>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Same content, field for field. Stricter than `==`: a number must also be the same kind, so `1` and
+/// `1.0` differ and are hashed again. Any doubt means "different".
+fn same_entry(a: &Entry, b: &Entry) -> bool {
+    a.entry_hash() == b.entry_hash() && same_map(a.fields(), b.fields())
+}
+
+fn same_map(a: &Map<String, Value>, b: &Map<String, Value>) -> bool {
+    // Both maps list their keys in the same order when they are equal; a different order only means "hash again".
+    a.len() == b.len()
+        && a.iter()
+            .zip(b.iter())
+            .all(|((k, x), (l, y))| k == l && same_value(x, y))
+}
+
+fn same_value(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Null, Value::Null) => true,
+        (Value::Bool(x), Value::Bool(y)) => x == y,
+        (Value::Number(x), Value::Number(y)) => {
+            if x.is_u64() && y.is_u64() {
+                x.as_u64() == y.as_u64()
+            } else if x.is_i64() && y.is_i64() && !x.is_u64() && !y.is_u64() {
+                x.as_i64() == y.as_i64()
+            } else if x.is_f64() && y.is_f64() {
+                x.as_f64().map(f64::to_bits) == y.as_f64().map(f64::to_bits)
+            } else {
+                false
+            }
+        }
+        (Value::String(x), Value::String(y)) => x == y,
+        (Value::Array(x), Value::Array(y)) => {
+            x.len() == y.len() && x.iter().zip(y).all(|(p, q)| same_value(p, q))
+        }
+        (Value::Object(x), Value::Object(y)) => same_map(x, y),
+        _ => false,
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

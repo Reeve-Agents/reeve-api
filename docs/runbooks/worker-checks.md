@@ -32,6 +32,20 @@ Then run the checks in [docs/README.md](../README.md#checks) and the Rust checks
 
 On the Mac every freshly built test program is scanned by the system before its first run (measured on 2026-12-23: 14 seconds the first time, 0 the second), so a full Rust run is mostly waiting. The 102 test files of `reeve-control` therefore run in one program, `tests/all.rs`. One file alone still runs with `cargo test -p reeve-control --test booking_slot`. A new file joins `all` by itself; add its `test = false` line to `crates/reeve-control/Cargo.toml`, or it runs twice. The other crates still have one program per file. So push and open the PR as soon as the tests of the parts you touched pass. The "check" on GitHub then runs at the same time as your full local run. Merge only when both are done.
 
+### Why a test run no longer heats the laptop
+
+Until 24 December 2026 a full run of the `reeve-control` tests used all ten cores for about five minutes. The cause was not the compiler: the receipt chain is hashed and checked again on almost every step, and that code ran without optimisation. `Cargo.toml` now optimises the libraries and `reeve-receipts` in the dev profile. Overflow and debug checks stay on, and no test was removed. Measured on a ten-core laptop, warm unless it says cold:
+
+| What | Before | After |
+|---|---|---|
+| All 1,291 tests of `reeve-control` | 290 s (other work was running) | 14 s |
+| The 27 slowest of them | 59 s | 9 s |
+| Whole workspace from a clean start, 2,009 tests | not measured cold | 102 s |
+
+`scripts/dev/test-turn.sh` also makes test programs wait for each other, across all worktrees of this Mac, at a lower priority. It needs nothing from you. `cargo run` is not held back. `REEVE_NO_TURN=1` switches it off.
+
+After you take this change your next build is a full one. Run one `cargo clean` first, so that the old files do not stay on the disk.
+
 ## Landing without blocking others
 
 - Leave `docs/06-design/delivery/coverage.md` and `CHANGELOG.md` out of your PR. They change in every task, so they made every open PR conflict with every other one. Write one line that starts with "Changelog:" in the PR text; the orchestrator updates both files on `main` in batches.
