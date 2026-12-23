@@ -428,7 +428,7 @@ fn a_send_that_was_cut_off_is_told_after_every_restart_and_never_sent_again() {
     // The first restart closes it as unsure, the second reads that from the receipts.
     for later in [900, 1_000] {
         let back = d.back(waiting.clone(), NOW + later);
-        assert_eq!(back.unsure, [key.clone()], "after {later} s");
+        assert_eq!(back.unsure, std::slice::from_ref(&key), "after {later} s");
         d.day = back.day;
         d.step(&Sweep(9_000));
         assert_eq!(d.sent(), Vec::<&str>::new());
