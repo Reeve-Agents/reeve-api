@@ -55,6 +55,7 @@ body:has(.owner) {
   color: var(--o-label);
   display: grid;
   grid-template-rows: auto auto 1fr;
+  overflow-wrap: anywhere;
 }
 
 .owner__bar {
@@ -62,16 +63,18 @@ body:has(.owner) {
   top: 0;
   z-index: 10;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  height: calc(var(--o-bar) + env(safe-area-inset-top, 0px));
-  padding: env(safe-area-inset-top, 0px) max(16px, env(safe-area-inset-right, 0px)) 0 max(16px, env(safe-area-inset-left, 0px));
+  gap: 8px 12px;
+  min-height: calc(var(--o-bar) + env(safe-area-inset-top, 0px));
+  padding: calc(env(safe-area-inset-top, 0px) + 4px) max(16px, env(safe-area-inset-right, 0px)) 4px max(16px, env(safe-area-inset-left, 0px));
   background: var(--o-bg);
 }
 
 .owner__title {
   display: grid;
+  flex: 1 1 200px;
   gap: 1px;
   min-width: 0;
 }
@@ -86,9 +89,6 @@ body:has(.owner) {
   font-weight: 800;
   font-size: 20px;
   letter-spacing: -0.02em;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .owner__domain {
@@ -97,7 +97,9 @@ body:has(.owner) {
 }
 
 .owner__switch {
-  min-height: 44px;
+  min-height: 48px;
+  min-width: 48px;
+  white-space: nowrap;
   font: 600 15px/1 var(--display);
   color: var(--o-label);
   background: var(--o-neutral);
@@ -187,9 +189,17 @@ body:has(.owner) {
   text-decoration: none;
 }
 
-a.o-foot:hover {
+.o-proof {
+  justify-self: start;
+  min-height: 48px;
+  min-width: 48px;
+  padding: 0 18px;
+  font: 600 13px/1.2 var(--mono);
   color: var(--o-label);
-  text-decoration: underline;
+  background: var(--o-neutral);
+  border: 0;
+  border-radius: 999px;
+  cursor: pointer;
 }
 
 .o-notice {
@@ -269,12 +279,12 @@ a.o-foot:hover {
 .o-btn {
   width: 100%;
   min-height: 52px;
-  font: 700 16px/1 var(--display);
+  font: 700 16px/1.2 var(--display);
   color: var(--o-on-accent);
   background: var(--o-accent);
   border: 0;
   border-radius: 14px;
-  padding: 0 16px;
+  padding: 6px 16px;
   cursor: pointer;
   transition: transform 150ms;
 }
@@ -300,6 +310,16 @@ a.o-foot:hover {
   background: var(--o-neutral);
 }
 
+/* A column never grows to fit a long word: the word breaks, or its button takes the whole line. */
+.owner,
+.o-stack,
+.o-card,
+.o-list,
+.o-list li,
+.o-flag {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .o-actions {
   display: flex;
   flex-wrap: wrap;
@@ -310,6 +330,8 @@ a.o-foot:hover {
 .o-actions .o-btn {
   flex: 1 1 140px;
   width: auto;
+  max-width: 100%;
+  overflow-wrap: break-word;
 }
 
 .tabbar {
@@ -335,6 +357,18 @@ a.o-foot:hover {
     const APPROVE_LABEL = { english: "Approve with passkey", indonesian: "Setujui dengan passkey" };
     const WAIT_LABEL = { english: "Not yet", indonesian: "Belum dulu" };
     const SWITCH_LABEL = { english: "Bahasa ID", indonesian: "English" };
+    const FACT_WORDS = {
+      english: {
+        name: "Proof for", what: "What happened", when: "When", checked: "Checked", back: "Back",
+        yes: "Checked. The receipt matches.",
+        no: "Not checked. This app has not verified the receipt."
+      },
+      indonesian: {
+        name: "Bukti untuk", what: "Apa yang terjadi", when: "Kapan", checked: "Diperiksa", back: "Kembali",
+        yes: "Sudah diperiksa. Tanda terimanya cocok.",
+        no: "Belum diperiksa. Aplikasi ini belum memverifikasi tanda terimanya."
+      }
+    };
 
     const esc = (raw) => String(raw)
       .replace(/&/g, "&amp;")
@@ -360,15 +394,34 @@ a.o-foot:hover {
       return lower.includes("unavailable") || lower.includes("tidak tersedia");
     };
 
-    // A proof link is data too. Only a receipt address of this app is ever linked, so a
-    // `javascript:` or outside address cannot run code or take the app somewhere else.
-    const proofLink = (href, text) => /^\/receipts\/[\w.:-]+$/.test(href || "")
-      ? `<a class="o-foot" href="${esc(href)}">${esc(text)}</a>`
-      : "";
+    // A proof control opens the facts of one receipt inside the screen. It is shown only for a
+    // receipt the app has facts for, and it is a button, so it never takes the app anywhere.
+    const proofControls = (facts, lang) => {
+      const words = FACT_WORDS[lang] || FACT_WORDS.english;
+      const used = new Map();
+      return (link) => {
+        const fact = (facts || []).find((f) => f.receipt_link === link);
+        if (!fact) return "";
+        const base = `${words.name} ${fact.short_when}`;
+        const seen = (used.get(base) || 0) + 1;
+        used.set(base, seen);
+        const name = seen > 1 ? `${base} (${seen})` : base;
+        return `<button type="button" class="o-proof" data-proof="${esc(link)}" aria-label="${esc(name)}">${esc(PROOF_LABEL[lang] || "Proof")}</button>`;
+      };
+    };
 
-    const renderReady = (view, forceDisable) => {
+    const renderFacts = (fact, lang) => {
+      const words = FACT_WORDS[lang] || FACT_WORDS.english;
+      const title = PROOF_LABEL[lang] || "Proof";
+      const rows = [[words.what, fact.what], [words.when, fact.when], [words.checked, fact.checked === true ? words.yes : words.no]]
+        .map(([label, value]) => `<li><span class="o-label">${esc(label)}</span><span>${esc(value)}</span></li>`)
+        .join("");
+      return `<div class="o-stack"><section class="o-card" aria-label="${esc(title)}"><h1 class="o-h">${esc(title)}</h1><ul class="o-list">${rows}</ul><button type="button" class="o-btn o-btn--ghost" data-back>${esc(words.back)}</button></section></div>`;
+    };
+
+    const renderReady = (view, forceDisable, facts) => {
       const [hDec, hAct, hAtt, hMon] = HEADINGS[view.lang] || HEADINGS.english;
-      const proofText = PROOF_LABEL[view.lang] || "Proof";
+      const proof = proofControls(facts, view.lang);
       const approveText = APPROVE_LABEL[view.lang] || "Approve with passkey";
       const waitText = WAIT_LABEL[view.lang] || "Not yet";
       const waiting = view.decisions.length > 0 || view.attention.length > 0;
@@ -398,14 +451,13 @@ a.o-foot:hover {
 
       if (view.attention.length > 0) {
         const rows = view.attention.map((a) => {
-          const link = proofLink(a.receipt_link, proofText);
-          return `<li class="o-flag"><span>${esc(a.text)}</span>${link}</li>`;
+          return `<li class="o-flag"><span>${esc(a.text)}</span>${proof(a.receipt_link)}</li>`;
         }).join("");
         parts.push(`<section class="o-card" aria-label="${esc(hAtt)}"><span class="o-label">${esc(hAtt)}</span><ul class="o-list">${rows}</ul></section>`);
       }
 
       if (view.activity.length > 0) {
-        const rows = view.activity.map((h) => `<li><span>${esc(h.text)}</span>${proofLink(h.receipt_link, proofText)}</li>`).join("");
+        const rows = view.activity.map((h) => `<li><span>${esc(h.text)}</span>${proof(h.receipt_link)}</li>`).join("");
         parts.push(`<section class="o-card" aria-label="${esc(hAct)}"><span class="o-label">${esc(hAct)}</span><ul class="o-list">${rows}</ul></section>`);
       }
 
@@ -415,26 +467,66 @@ a.o-foot:hover {
       return `<div class="o-stack">${parts.join("")}</div>`;
     };
 
+    // The receipt whose facts are open, and whether the phone's back button can close them.
+    let openProof = null;
+    let backPushed = false;
+    let shown = null;
+
+    const canUseBack = () => typeof history !== "undefined" && typeof addEventListener === "function";
+
+    const showFacts = (link) => {
+      openProof = link;
+      if (canUseBack() && !backPushed) {
+        history.pushState({ reeveProof: true }, "");
+        backPushed = true;
+      }
+      renderPayload(shown, "");
+    };
+
+    const closeFacts = () => {
+      openProof = null;
+      backPushed = false;
+      renderPayload(shown, "");
+    };
+
+    if (canUseBack()) {
+      addEventListener("popstate", () => {
+        if (openProof !== null) closeFacts();
+      });
+    }
+
     const renderPayload = (payload, statusMsg) => {
+      shown = payload;
       const lang = payload.view.lang;
       const warn = payload.scope_warning ? `<p class="owner__error" role="alert">${esc(payload.scope_warning)}</p>` : "";
       let mainHtml = "";
       if (payload.view.state === "ready") {
-        mainHtml = renderReady(payload.view.data, !payload.view.can_approve);
+        mainHtml = renderReady(payload.view.data, !payload.view.can_approve, payload.proofs);
       } else if (payload.view.state === "loading") {
         mainHtml = `<div class="owner__empty" role="status"><p>${esc(payload.view.message)}</p></div>`;
       } else if (payload.view.state === "offline") {
-        const cached = payload.view.cached ? renderReady(payload.view.cached, true) : "";
+        const cached = payload.view.cached ? renderReady(payload.view.cached, true, payload.proofs) : "";
         mainHtml = `<div class="o-stack"><p class="owner__error" role="alert">${esc(payload.view.message)} ${esc(payload.view.next_step)}</p>${cached}</div>`;
       } else {
         mainHtml = `<div class="o-stack"><p class="owner__error" role="alert">${esc(payload.view.message)} ${esc(payload.view.next_step)}</p></div>`;
       }
+      const fact = (payload.proofs || []).find((f) => f.receipt_link === openProof);
+      if (fact) mainHtml = renderFacts(fact, lang);
       const statusHtml = statusMsg ? `<p class="o-foot" role="status">${esc(statusMsg)}</p>` : "";
       const root = document.getElementById("app");
       root.innerHTML = `<div class="owner" data-lang="${esc(lang)}"><header class="owner__bar"><div class="owner__title"><span class="owner__brand">REEVE</span><span class="owner__biz">${esc(payload.business_name)}</span><span class="owner__domain">${esc(payload.domain)}</span></div><button type="button" class="owner__switch" id="lang-switch">${esc(SWITCH_LABEL[lang] || "Bahasa ID")}</button></header>${warn}<main class="owner__main">${mainHtml}${statusHtml}</main></div>`;
       document.documentElement.lang = lang === "indonesian" ? "id" : "en";
       document.getElementById("lang-switch").addEventListener("click", () => {
-        load(lang === "indonesian" ? "en" : "id");
+        const next = lang === "indonesian" ? "en" : "id";
+        saveLang(next);
+        load(next);
+      });
+      root.querySelectorAll("[data-proof]").forEach((btn) => {
+        btn.addEventListener("click", () => showFacts(btn.getAttribute("data-proof")));
+      });
+      root.querySelectorAll("[data-back]").forEach((btn) => {
+        // Going back through history closes the facts, so the two ways out stay in step.
+        btn.addEventListener("click", () => (backPushed ? history.back() : closeFacts()));
       });
       root.querySelectorAll("[data-action]").forEach((btn) => {
         btn.addEventListener("click", () => {
@@ -466,7 +558,24 @@ a.o-foot:hover {
       }
     }
 
-    const initialLang = new URLSearchParams(location.search).get("lang") === "id" ? "id" : "en";
+    // The chosen language is kept on the device. An address that names one wins over it.
+    const LANG_KEY = "reeve.owner.lang";
+    function savedLang() {
+      try {
+        return localStorage.getItem(LANG_KEY);
+      } catch (_err) {
+        return null;
+      }
+    }
+    function saveLang(code) {
+      try {
+        localStorage.setItem(LANG_KEY, code);
+      } catch (_err) {
+        // No storage: the choice lasts until the app is closed.
+      }
+    }
+
+    const initialLang = (new URLSearchParams(location.search).get("lang") || savedLang()) === "id" ? "id" : "en";
     load(initialLang);
   </script>
 </body>

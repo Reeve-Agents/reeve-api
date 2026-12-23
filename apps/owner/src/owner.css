@@ -48,6 +48,7 @@ body:has(.owner) {
   color: var(--o-label);
   display: grid;
   grid-template-rows: auto auto 1fr;
+  overflow-wrap: anywhere;
 }
 
 .owner__bar {
@@ -55,16 +56,18 @@ body:has(.owner) {
   top: 0;
   z-index: 10;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  height: calc(var(--o-bar) + env(safe-area-inset-top, 0px));
-  padding: env(safe-area-inset-top, 0px) max(16px, env(safe-area-inset-right, 0px)) 0 max(16px, env(safe-area-inset-left, 0px));
+  gap: 8px 12px;
+  min-height: calc(var(--o-bar) + env(safe-area-inset-top, 0px));
+  padding: calc(env(safe-area-inset-top, 0px) + 4px) max(16px, env(safe-area-inset-right, 0px)) 4px max(16px, env(safe-area-inset-left, 0px));
   background: var(--o-bg);
 }
 
 .owner__title {
   display: grid;
+  flex: 1 1 200px;
   gap: 1px;
   min-width: 0;
 }
@@ -79,9 +82,6 @@ body:has(.owner) {
   font-weight: 800;
   font-size: 20px;
   letter-spacing: -0.02em;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .owner__domain {
@@ -90,7 +90,9 @@ body:has(.owner) {
 }
 
 .owner__switch {
-  min-height: 44px;
+  min-height: 48px;
+  min-width: 48px;
+  white-space: nowrap;
   font: 600 15px/1 var(--display);
   color: var(--o-label);
   background: var(--o-neutral);
@@ -264,12 +266,12 @@ a.o-foot:hover {
 .o-btn {
   width: 100%;
   min-height: 52px;
-  font: 700 16px/1 var(--display);
+  font: 700 16px/1.2 var(--display);
   color: var(--o-on-accent);
   background: var(--o-accent);
   border: 0;
   border-radius: 14px;
-  padding: 0 16px;
+  padding: 6px 16px;
   cursor: pointer;
   transition: transform 150ms;
 }
@@ -295,6 +297,16 @@ a.o-foot:hover {
   background: var(--o-neutral);
 }
 
+/* A column never grows to fit a long word: the word breaks, or its button takes the whole line. */
+.owner,
+.o-stack,
+.o-card,
+.o-list,
+.o-list li,
+.o-flag {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .o-actions {
   display: flex;
   flex-wrap: wrap;
@@ -305,6 +317,8 @@ a.o-foot:hover {
 .o-actions .o-btn {
   flex: 1 1 140px;
   width: auto;
+  max-width: 100%;
+  overflow-wrap: break-word;
 }
 
 .tabbar {
