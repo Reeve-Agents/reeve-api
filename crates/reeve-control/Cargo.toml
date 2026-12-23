@@ -6,6 +6,7 @@ test = [
     { name = "all" },
     { name = "accessible_view", test = false },
     { name = "app_start", test = false },
+    { name = "approval_audit", test = false },
     { name = "approval_hold", test = false },
     { name = "approval_settlement", test = false },
     { name = "ask_reeve", test = false },
