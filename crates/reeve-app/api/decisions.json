@@ -6,7 +6,7 @@
   "en": {
     "revision": 7,
     "title": "Your decisions",
-    "summary": "5 things wait for you.",
+    "summary": "7 things wait for you.",
     "open": [
       {
         "about": [
@@ -128,7 +128,8 @@
           "suggestions": [
             "Thank you for your message. I will look at it and come back to you today. (Made with AI assistance)",
             "Sorry, that is not possible. (Made with AI assistance)"
-          ]
+          ],
+          "from_before": false
         },
         "needs_code": false,
         "can_write": true,
@@ -250,6 +251,119 @@
         },
         "if_silent": "Nothing is posted.",
         "undo": "You have ten minutes to take it back."
+      },
+      {
+        "messages": [],
+        "customer": null,
+        "cost": "Rp0",
+        "id": "trust-rent-reminders-20",
+        "kind": "more_trust",
+        "needs_code": true,
+        "can_write": false,
+        "question": "Rent reminders ran cleanly 20 times. May it send the usual ones without asking?",
+        "about": [
+          {
+            "label": "What changes",
+            "text": "The usual reminders go out by themselves, ten minutes after you can see them on your day."
+          },
+          {
+            "label": "What stays",
+            "text": "Only these people, this text and this time. A new person, another amount, or somebody who wrote something still asks you."
+          },
+          {
+            "label": "Taking it back",
+            "text": "One press on your day, no code. Reeve goes back to asking by itself when you take a message back or a customer complains or stops."
+          }
+        ],
+        "reason": "You said yes to all of the last 20 runs, and nobody complained.",
+        "impact": "You are asked less. Every message is still on your day and has a receipt.",
+        "risk": "If a payment is not marked, a reminder goes out that is not needed, unless you take it back in time.",
+        "explain": "Reeve counts the runs from its receipts. A changed automation, an undo, a no or a stop starts the count again.",
+        "options": [
+          {
+            "answer": "keep_asking",
+            "label": "Keep asking me",
+            "recommended": false
+          },
+          {
+            "answer": "approve",
+            "label": "Yes, the usual ones",
+            "recommended": true
+          }
+        ],
+        "deadline": {
+          "at": 1801278000,
+          "text": "Saturday 30 January, 10:00"
+        },
+        "if_silent": "It keeps asking you.",
+        "undo": "You can take it back at any time."
+      },
+      {
+        "messages": [
+          {
+            "to": {
+              "alias": "owner",
+              "name": "Old answer"
+            },
+            "text": "We are open from 08:00 to 17:00."
+          },
+          {
+            "to": {
+              "alias": "owner",
+              "name": "New answer"
+            },
+            "text": "We are open from 09:00 to 17:00."
+          }
+        ],
+        "customer": null,
+        "cost": "Rp0",
+        "id": "answer-answer-1-2",
+        "kind": "look_at_answer",
+        "needs_code": false,
+        "can_write": true,
+        "question": "Your opening hours changed. Is this answer still right?",
+        "about": [
+          {
+            "label": "Before",
+            "text": "Opening hours: 08:00 to 17:00"
+          },
+          {
+            "label": "Now",
+            "text": "Opening hours: 09:00 to 17:00"
+          }
+        ],
+        "reason": "The answer says something that you changed.",
+        "impact": "Reeve does not use the answer until you have looked at it.",
+        "risk": "A wrong answer sends a customer to a closed door.",
+        "explain": "Reeve only swaps the part that changed. The rest are your words.",
+        "options": [
+          {
+            "answer": "use_new",
+            "label": "Use the new answer",
+            "recommended": true
+          },
+          {
+            "answer": "own_words",
+            "label": "Write it myself",
+            "recommended": false
+          },
+          {
+            "answer": "later",
+            "label": "Later",
+            "recommended": false
+          },
+          {
+            "answer": "remove",
+            "label": "Remove it",
+            "recommended": false
+          }
+        ],
+        "deadline": {
+          "at": 1801281600,
+          "text": "Saturday 30 January, 11:00"
+        },
+        "if_silent": "The answer is not used.",
+        "undo": "You can change it at any time."
       }
     ],
     "closed": [
@@ -269,7 +383,7 @@
   "id": {
     "revision": 7,
     "title": "Keputusan Anda",
-    "summary": "5 hal menunggu Anda.",
+    "summary": "7 hal menunggu Anda.",
     "open": [
       {
         "about": [
@@ -391,7 +505,8 @@
           "suggestions": [
             "Terima kasih atas pesannya. Saya cek dulu dan kabari Anda hari ini. (Dibuat dengan bantuan AI)",
             "Maaf, itu tidak bisa. (Dibuat dengan bantuan AI)"
-          ]
+          ],
+          "from_before": false
         },
         "needs_code": false,
         "can_write": true,
@@ -513,6 +628,119 @@
         },
         "if_silent": "Tidak ada yang dipasang.",
         "undo": "Anda punya sepuluh menit untuk membatalkannya."
+      },
+      {
+        "messages": [],
+        "customer": null,
+        "cost": "Rp0",
+        "id": "trust-rent-reminders-20",
+        "kind": "more_trust",
+        "needs_code": true,
+        "can_write": false,
+        "question": "Pengingat sewa sudah 20 kali jalan bersih. Boleh mengirim yang biasa tanpa bertanya?",
+        "about": [
+          {
+            "label": "Yang berubah",
+            "text": "Pengingat yang biasa terkirim sendiri, sepuluh menit setelah terlihat di hari Anda."
+          },
+          {
+            "label": "Yang tetap",
+            "text": "Hanya orang, teks, dan jam ini. Orang baru, jumlah yang berbeda, atau orang yang baru menulis tetap ditanyakan."
+          },
+          {
+            "label": "Membatalkan",
+            "text": "Satu tombol di hari Anda, tanpa kode. Reeve kembali bertanya sendiri saat Anda membatalkan pesan atau pelanggan mengeluh atau berhenti."
+          }
+        ],
+        "reason": "Anda menyetujui semua dari 20 kali jalan terakhir, dan tidak ada yang mengeluh.",
+        "impact": "Anda lebih jarang ditanya. Setiap pesan tetap ada di hari Anda dan punya catatan.",
+        "risk": "Jika pembayaran belum ditandai, pengingat yang tidak perlu bisa terkirim, kecuali Anda membatalkannya tepat waktu.",
+        "explain": "Reeve menghitung dari catatannya. Otomatisasi yang diubah, pembatalan, penolakan, atau permintaan berhenti memulai hitungan dari awal.",
+        "options": [
+          {
+            "answer": "keep_asking",
+            "label": "Tetap tanya saya",
+            "recommended": false
+          },
+          {
+            "answer": "approve",
+            "label": "Ya, yang biasa",
+            "recommended": true
+          }
+        ],
+        "deadline": {
+          "at": 1801278000,
+          "text": "Sabtu 30 Januari, 10:00"
+        },
+        "if_silent": "Reeve tetap bertanya.",
+        "undo": "Anda bisa membatalkannya kapan saja."
+      },
+      {
+        "messages": [
+          {
+            "to": {
+              "alias": "owner",
+              "name": "Jawaban lama"
+            },
+            "text": "Kami buka dari 08:00 sampai 17:00."
+          },
+          {
+            "to": {
+              "alias": "owner",
+              "name": "Jawaban baru"
+            },
+            "text": "Kami buka dari 09:00 sampai 17:00."
+          }
+        ],
+        "customer": null,
+        "cost": "Rp0",
+        "id": "answer-answer-1-2",
+        "kind": "look_at_answer",
+        "needs_code": false,
+        "can_write": true,
+        "question": "Jam buka Anda berubah. Apakah jawaban ini masih benar?",
+        "about": [
+          {
+            "label": "Sebelumnya",
+            "text": "Jam buka: 08:00 sampai 17:00"
+          },
+          {
+            "label": "Sekarang",
+            "text": "Jam buka: 09:00 sampai 17:00"
+          }
+        ],
+        "reason": "Jawabannya menyebut sesuatu yang Anda ubah.",
+        "impact": "Reeve tidak memakai jawaban ini sampai Anda melihatnya.",
+        "risk": "Jawaban yang salah membuat pelanggan datang saat tutup.",
+        "explain": "Reeve hanya mengganti bagian yang berubah. Sisanya kata-kata Anda.",
+        "options": [
+          {
+            "answer": "use_new",
+            "label": "Pakai jawaban baru",
+            "recommended": true
+          },
+          {
+            "answer": "own_words",
+            "label": "Tulis sendiri",
+            "recommended": false
+          },
+          {
+            "answer": "later",
+            "label": "Nanti",
+            "recommended": false
+          },
+          {
+            "answer": "remove",
+            "label": "Hapus",
+            "recommended": false
+          }
+        ],
+        "deadline": {
+          "at": 1801281600,
+          "text": "Sabtu 30 Januari, 11:00"
+        },
+        "if_silent": "Jawaban ini tidak dipakai.",
+        "undo": "Anda bisa mengubahnya kapan saja."
       }
     ],
     "closed": [

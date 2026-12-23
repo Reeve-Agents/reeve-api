@@ -947,6 +947,7 @@ impl Core {
                 wrote: q.words.clone().unwrap_or_default(),
                 before: Vec::new(),
                 suggestions: Vec::new(),
+                from_before: false,
             }),
             reason: card.reason,
             impact: card.impact,
@@ -1406,6 +1407,7 @@ impl Core {
                     Some(_) => Vec::new(),
                     None => texts.to_vec(),
                 },
+                from_before: false,
             }),
             reason: match &blocked {
                 Some(why) => why.get(lang(t)).into(),

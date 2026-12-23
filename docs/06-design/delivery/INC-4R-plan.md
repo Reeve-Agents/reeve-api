@@ -179,6 +179,54 @@ New routes and examples, all with the rules above:
 
 **Between the words and the core** (T-WF-956, T-WF-957): "Tell Reeve" ends in one `Parts` value. It picks from the owner's own words only, asks for what is missing one thing at a time, and never fills in a price, a number or a limit the owner did not write.
 
+## Wave 3: Reeve earns trust
+
+Decided as KEP-30. The rules are BR-001, BR-002, KEP-12, KEP-21 and KEP-22, and they do not change here. This part says what they mean in the running program.
+
+**Two levels only.** Everything starts at "asks". The next and last level in this program is "by itself, when it is usual". There is nothing above it, because the unusual always asks.
+
+| Word | What it means here |
+|---|---|
+| **Clean run** | One planned run of one approved version: the owner said yes to every message in it, every message was sent, and none was changed, left out, refused or taken back. It counts once, when its last message has left |
+| **Not counted** | A run with nothing to send, a run nobody answered, a run where a message was dropped because the person paid or left the list. The count stays |
+| **Back to zero** | A no or a person left out by the owner; an undo; a STOP, a complaint, angry words or a refund question from somebody in this automation. A changed version starts at zero too |
+| **Usual** | This version has sent to this person before, with the same amount; nothing this person wrote is open; and the run is not larger than the largest clean one |
+| **Unusual** | Everything else. These messages come as a card; the usual ones in the same run do not wait for them |
+
+**The offer.** One card (`more_trust`) at 20: what changes, what stays, how to take it back. Only the owner answers it, with the owner code. "Keep asking" and silence change nothing, and the card comes back after 20 more clean runs, not earlier. Nothing in the program can set the number below 20.
+
+**By itself** still means: only the approved scope, on the day ten minutes before it leaves, a receipt for each message, and one press (`ask_again`, no code) to go back to asking. What waits in its ten minutes at that press is taken back too. Anything that sets the count to zero also ends the level, at once.
+
+**The receipts decide.** The count and the level are read from the receipts, never from the state file. If the program stops between the owner's yes and the new scope, it asks: the lower one of the two always wins.
+
+**Never by itself:** a post on the page. A text for the owner only has nothing to ask, so it has no count.
+
+**Questions from customers.** What the owner answers in own words is kept with the question, without the customer. When a later question has the same words that matter, in any order, that answer is the first button on the card (`from_before`). Trust is counted for each kind of question on its own:
+
+| Kind | May go by itself after 20 |
+|---|---|
+| Opening hours, address, facilities, what is available | Yes, when every number and time in the answer is in a fact that did not change |
+| Price, a bill, anything with an amount, a date or a promise, anything Reeve cannot place | Never |
+
+A message with two questions, an order to Reeve, a refund, a complaint or angry words is never a common question. It goes to the owner, also when the rest of it is one.
+
+**Facts.** A fact is one thing the business says about itself, such as "Opening hours: 08:00 to 17:00". When it changes, every answer that says the old value is put aside until the owner has looked (`look_at_answer`). The prices on the people list work the same way: an amount in an answer that no list knows any more puts it aside.
+
+**Where a module says something else, these rules win:** `ReplyStanding` counts all replies of a version together, here each kind counts alone; the ceiling of `ActionClass` for messages is higher than "by itself, when it is usual"; the promotion card gives 60 minutes to take it back, here it is always possible; and a manager may promote in `Role`, here only the owner with the code.
+
+**Undo these choices:** the four words of the table above are one function each in `trust.rs`.
+
+New fields and routes. The core fills them in slices; until then `trust` is `null` and the new routes answer "not here":
+
+| Route | What is new | Example |
+|---|---|---|
+| `GET /home` | `trust` on an automation: `level`, `clean`, `needed`, `text`, `can_step_back`; `by_itself`: what went out today without a question; `by_itself` on a message in its ten minutes | `home.json` |
+| `GET /decisions`, `POST /decisions/{id}` | The kinds `more_trust` (`approve` with the code, `keep_asking`) and `look_at_answer` (`use_new`, `own_words` with `text`, `later`, `remove`); `from_before` on a customer's question | `decisions.json` |
+| `POST /automations/{id}` | The action `ask_again` | shape as in `automation.json` |
+| `GET /answers` | Answers by kind of question, their trust, and the facts | `answers.json` |
+| `POST /answers/{id}`, `POST /answer-classes/{id}` | Change or remove an answer; go back to asking for one kind | `answers-change.json`, `answer-class.json` |
+| `POST /facts`, `POST /facts/{id}` | Add, change or remove a fact | `facts-add.json`, `facts-change.json` |
+
 ## Who builds what
 
 | Worker | Work | Starts from |

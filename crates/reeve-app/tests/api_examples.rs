@@ -55,6 +55,11 @@ fn every_example_has_the_shape_of_its_route() {
     both::<AddRow, RowDone>(seen, "lists-add");
     both::<ChangeRow, RowDone>(seen, "lists-change");
     answer::<Page>(seen, "page");
+    answer::<Answers>(seen, "answers");
+    both::<ChangeAnswer, Done>(seen, "answers-change");
+    both::<ChangeClass, Done>(seen, "answer-class");
+    both::<AddFact, Done>(seen, "facts-add");
+    both::<ChangeFact, Done>(seen, "facts-change");
     answer::<Decisions>(seen, "decisions");
     both::<Decide, Done>(seen, "decision-answer");
     both::<Decide, Done>(seen, "decision-approve");
