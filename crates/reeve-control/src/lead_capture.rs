@@ -103,6 +103,10 @@ impl LeadWorkflow {
         &self.customers
     }
 
+    pub(crate) fn customers_mut(&mut self) -> &mut CustomerBook {
+        &mut self.customers
+    }
+
     /// Admit a signed form or chat event through [`InboundGate`] and capture it as one customer
     /// record (`BP-2.1.1.1`, `BP-2.1.1.2`).
     #[allow(clippy::too_many_arguments)]

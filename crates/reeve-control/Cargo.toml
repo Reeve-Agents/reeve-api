@@ -35,6 +35,8 @@ test = [
     { name = "dispatch_crash_points", test = false },
     { name = "draft_editor", test = false },
     { name = "draft_release", test = false },
+    { name = "erasure", test = false },
+    { name = "erasure_parts", test = false },
     { name = "explain_first", test = false },
     { name = "files_boundary", test = false },
     { name = "first_enquiry", test = false },

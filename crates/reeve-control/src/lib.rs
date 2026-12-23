@@ -94,6 +94,8 @@ pub mod quote;
 pub mod booking_change;
 pub mod booking_slot;
 pub mod booking_take;
+pub mod erasure;
+pub mod erasure_holders;
 pub mod form_booking;
 mod message_stop;
 pub mod quote_send;
