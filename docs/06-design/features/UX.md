@@ -10,7 +10,7 @@ Owner-facing examples are synthetic. All new flows are planned; a partial or bui
 - **Data touched:** authorised summaries, activity and decision counts.
 - **Failure cases:** unavailable or stale balance is labelled unavailable, never zero.
 - **Decision message:** "Review today’s decisions?" Options: Review decisions (recommended: pending items may need attention); Not now; Explain first. Impact: the owner sees outstanding work. Risk: a stale summary can omit a recent change. Cost and time: [AWAITING DATA: measured cost in rupiah and time in minutes]. Default if unanswered by [AWAITING DECISION: deadline]: nothing is approved or sent. Undo: leave the screen without changing data.
-- **Today:** Partial: reeve-web `src/owner/OwnerApp.tsx:194` defines Today, and the D-07 Option B daily view renderer + Tauri 2 shell (`T-UX-906`) render a synthetic day in English and Indonesian (`crates/reeve-control/src/app_start.rs`, `apps/owner/`); live data wiring is planned. Sequence SEQ-UX-01. Shared list view data (T-UX-940, `crates/reeve-control/src/list_view.rs`): one list of requests and orders in plain words, English and Indonesian, with one question when a request waits; mock data and a demo, no real screen.
+- **Today:** Partial: reeve-web `src/owner/OwnerApp.tsx:194` defines Today, and the owner screens of the runnable program show the real day in English and Indonesian (`apps/owner/app/today.js`, `T-UX-950`), also inside the Mac app (`T-PL-961`); the data is the program's own on this computer and every send is to a practice chat. Sequence SEQ-UX-01. Shared list view data (T-UX-940, `crates/reeve-control/src/list_view.rs`): one list of requests and orders in plain words, English and Indonesian, with one question when a request waits; mock data and a demo, no real screen.
 
 ## F-UX-02 Plain-words recipe editor
 
@@ -40,7 +40,7 @@ Owner-facing examples are synthetic. All new flows are planned; a partial or bui
 - **Data touched:** local settings, authorised cached data and session state.
 - **Failure cases:** failed update or offline access preserves data and reports no remote action.
 - **Decision message:** "Install the available update?" Options: Install later (recommended: waiting avoids interrupting current work); Install now; Explain first. Impact: an update may require a restart. Risk: an unverified or failed update can interrupt work. Cost and time: [AWAITING DATA: measured cost in rupiah and time in minutes]. Default if unanswered by [AWAITING DECISION: deadline]: keep the current version. Undo: roll back only when a compatible signed version exists.
-- **Today:** Partial: Tauri 2 shell (`apps/owner/src-tauri`, `T-UX-906`, KEP-19) embeds the non-PWA daily view and invokes `book_at_start` at startup (`cargo check --offline` verified on macOS); `.app`/`.dmg`/Linux/Windows bundles and live data wiring remain planned. Sequence SEQ-UX-04.
+- **Today:** Partial: the Tauri 2 shell (`apps/owner/src-tauri`, `T-UX-906`, `T-PL-961`, KEP-19) runs the program inside a Mac app (`.app` built and started on one Mac); `.dmg`, Linux and Windows bundles, signing and a working phone build remain planned. Sequence SEQ-UX-04.
 
 ## F-UX-05 Mobile application
 
@@ -60,7 +60,7 @@ Owner-facing examples are synthetic. All new flows are planned; a partial or bui
 - **Data touched:** session, authorised workspace and displayed run information.
 - **Failure cases:** session expires or API fails: show business impact and do not claim an action happened.
 - **Decision message:** "Sign in again?" Options: Sign in (recommended: signing in restores access to the owner workspace); Not now; Explain first. Impact: the owner may resume reviewing work. Risk: the interrupted action may not have completed. Cost and time: [AWAITING DATA: measured cost in rupiah and time in minutes]. Default if unanswered by [AWAITING DECISION: deadline]: leave the action unchanged. Undo: close the sign-in screen.
-- **Today:** Built in TypeScript: reeve-web `src/App.tsx:795` defines App, plus the D-07 Option B non-PWA owner daily view web renderer (`apps/owner/`, `crates/reeve-control/src/bin/reeve-owner-app.rs`, `T-UX-906`). Sequence SEQ-UX-06.
+- **Today:** Built in TypeScript: reeve-web `src/App.tsx:795` defines App, plus the non-PWA owner screens served by the runnable program (`apps/owner/app/`, `crates/reeve-app/src/screens.rs`, `T-UX-950`). Sequence SEQ-UX-06.
 
 ## F-UX-07 English and Indonesian
 

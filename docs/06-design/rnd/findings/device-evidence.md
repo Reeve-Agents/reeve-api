@@ -99,6 +99,8 @@ The table above stays as measured on the phone. The five failures are changed in
 | Language returns to English | The chosen language is kept on the device | fixed in code, not yet repeated on the phone |
 | Long text without spaces leaves the cards | It breaks inside the card | fixed in code, not yet repeated on the phone |
 
+The page these five were found and fixed in was removed on 2026-12-24 (`T-PL-961`): the app now shows the program's own screens (`apps/owner/app`). The repeat on the phone has to be done on those screens; a release build for the phone does not show them yet. The steps below name parts of the old page (such as the proof links): write new steps before the next phone run.
+
 **Checked on the computer (2026-12-24):** the app served on `127.0.0.1` in a browser frame 408 px wide (the phone's width in dp), at normal text and with every font size doubled to stand in for the phone's 2.0 setting, in English and Indonesian. Nothing passed the right edge, no word was split except a 90-letter test word, the header did not cover the content, the language button and proof controls were at least 48 px high and wide, browser back closed the proof panel, and the language was kept after reopening. With doubled text the pinned header takes 217 of 900 px in English. Not checked, because only the phone has them: the status bar space, Android's own text scaling and its back button.
 
 **Steps to repeat on the phone** (only when Hans connects it and says to start):
