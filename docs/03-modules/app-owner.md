@@ -1,43 +1,48 @@
 # apps/owner
 
-Checked against code: 2026-12-21.
+Checked against code: 2026-12-24.
 
 ## Purpose
-Non-PWA owner daily view frontend and Tauri 2 desktop/mobile shell for D-07 Option B (`T-UX-906`, `KEP-19`, `KEP-12`). Renders the bilingual English and Indonesian `WebView<DailyView>` contract from `reeve_control::app_start` with the `reeve-web` owner styling documented in [daily view style](../06-design/ux/daily-view-style.md), and restores saved workflow scopes through `book_at_start` at app startup (`BR-031`).
+The owner's screens and the app around them. The screens are served by the program of `crates/reeve-app`; the Tauri 2 app (`T-PL-958`, `T-UX-906`, `KEP-19`) runs that program inside itself and shows them, so the owner double-clicks Reeve and is in. English and Indonesian.
 
 ## Business rules
-- [BR-031: Automation executes only the approved workflow](../01-business/business-rules.md)
+- [BR-031: Automation executes only the approved workflow](../01-business/business-rules.md) (held by the program, not by the app)
 
 ## Code location
-- Web UI: `apps/owner/src/owner.css`, `apps/owner/src/daily-view.ts`, `apps/owner/frontend/index.html`
-- Tauri 2 shell: `apps/owner/src-tauri/Cargo.toml`, `apps/owner/src-tauri/tauri.conf.json`, `apps/owner/src-tauri/src/lib.rs`, `apps/owner/src-tauri/src/main.rs`
-- Rust backend caller: `crates/reeve-control/src/app_start.rs`, `crates/reeve-control/src/bin/reeve-owner-app.rs`
+- Screens: `apps/owner/app/` (built into the program by `crates/reeve-app/src/screens.rs`)
+- Start page of the app: `apps/owner/start/`
+- App shell: `apps/owner/src-tauri/src/lib.rs`, `apps/owner/src-tauri/src/desk.rs`
+- Program start shared with the `reeve` command: `crates/reeve-app/src/start.rs`
 
 ## In and out
 ```mermaid
 flowchart LR
-  OWNER[Owner] --> UI[apps/owner]
-  UI -->|Tauri IPC or localhost HTTP| START[reeve_control::app_start]
-  START --> BOOK[workflow_scope::book_at_start]
-  START --> VIEW[daily_view + web_contract]
+  OWNER[Owner] --> WINDOW[App window]
+  WINDOW -->|first start only, app call| SHELL[src-tauri]
+  SHELL --> PROGRAM[reeve-app in the same process]
+  WINDOW -->|127.0.0.1 with the key| PROGRAM
+  PROGRAM --> FOLDER[Reeve or Reeve-practice folder]
 ```
 
 ## Data
-Reads an optional saved scopes file at app start via `start_from_file`; never writes secrets or installs a service worker or PWA manifest (`installable_pwa: false`).
+The program keeps everything in the chosen folder. The app keeps the first-start answer in its settings folder (`first-start.json`) and, on a Mac, a lock and a socket so only one app runs. The window keeps nothing on disk (`incognito`), the key least of all. No service worker or PWA manifest.
 
 ## Config
-No environment secrets. Accepts optional `--scopes <path>`, `--lang en|id`, and `--web <port>` CLI arguments.
+No secrets and no environment settings. `REEVE_TIMING=1` prints the moment a page has loaded, for measuring the start time.
 
 ## Tests
-- `apps/owner/test/daily-view.test.ts`
-- `crates/reeve-control/tests/app_start.rs`
+- `apps/owner/test/app-*.test.ts` (screens and start page)
+- `crates/reeve-app/tests/pl958_start.rs` (loop, second start, kill, folder that cannot be written)
+- `cargo test --offline` in `apps/owner/src-tauri` (choice, folders, second app, what the window may show). CI does not run it.
 
 ## Known failures
-- Renders a synthetic daily view only; live scheduler and persistent outbox store wiring remain separate tasks.
-- Excluded from the root Cargo workspace (`Cargo.toml`) so Linux CI runs without `webkit2gtk` system packages; macOS/Tauri compilation is verified with `cargo check --manifest-path apps/owner/src-tauri/Cargo.toml --offline`.
+- The app is built for this Mac only: not signed for other computers.
+- The Android package compiles, but a release build of it blocks the program's local address; not tried on a phone.
+- Excluded from the root Cargo workspace (`Cargo.toml`) so Linux CI runs without `webkit2gtk` system packages.
 
 ## Status
-Partial (`T-UX-906` in `AUDIT`; synthetic daily view and app-start `book_at_start` caller wired, mobile device checks open in `T-RD-921`).
+`T-PL-958` in `AUDIT`. How to try it: [try Reeve](../runbooks/try-reeve.md).
 
 ## History
-- 2026-12-21: initial D-07 Option B daily view renderer, Tauri 2 shell, and `book_at_start` app-start caller (`T-UX-906`).
+- 2026-12-21: daily view renderer and Tauri 2 shell (`T-UX-906`).
+- 2026-12-24: the app runs the real program (`T-PL-958`).
