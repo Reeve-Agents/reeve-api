@@ -136,6 +136,8 @@ pub struct Home {
     pub activity: Vec<Line>,
     /// Messages in their ten minutes, soonest first.
     pub leaving_soon: Vec<Leaving>,
+    /// What Reeve sent today without asking, newest first. Empty when it asked for everything.
+    pub by_itself: Vec<Line>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -163,6 +165,33 @@ pub struct Automation {
     pub not_included: Vec<String>,
     /// Where it goes. `people` is empty for `inbox` and `page`.
     pub place: Place,
+    /// How much it asks. `null` when there is nothing to ask: it is for the owner only, or it is
+    /// not on.
+    pub trust: Option<Trust>,
+}
+
+/// How far something is on the way to running without a question each time (KEP-30).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Trust {
+    pub level: TrustLevel,
+    /// Clean runs since the last yes, stop, undo or refusal.
+    pub clean: u32,
+    pub needed: u32,
+    /// "12 of 20 clean runs". A quiet line, not a goal to reach.
+    pub text: String,
+    /// It runs by itself and can go back to asking with `ask_again`, at once and without a code.
+    pub can_step_back: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TrustLevel {
+    Asks,
+    /// The usual ones go by themselves, with ten minutes to take back. Anything unusual asks.
+    ByItself,
+    /// This kind asks for good: a public post, a price.
+    AlwaysAsks,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -182,6 +211,8 @@ pub struct Leaving {
     pub to: Person,
     pub text: String,
     pub leaves: When,
+    /// Nobody was asked about this one.
+    pub by_itself: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -472,6 +503,13 @@ pub enum DecisionKind {
     /// Something for the owner to read: what is running out, or a draft. The text is in `messages`,
     /// to `owner`. It has arrived with this card; nothing leaves. Answers: `done`, `tomorrow`.
     ForYou,
+    /// Enough clean runs: may it run without a question each time? `about` says what changes, what
+    /// stays and how to take it back. Answers: `approve` (with the owner code), `keep_asking`.
+    MoreTrust,
+    /// Something changed that an answer of the owner says. `messages` holds the old words and, when
+    /// Reeve can write them, the new ones. Not used until the owner has looked. Answers: `use_new`
+    /// (only when it is one of the options), `own_words`, `later`, `remove`.
+    LookAtAnswer,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -497,6 +535,8 @@ pub struct Customer {
     pub before: Vec<Bubble>,
     /// The two answers behind `first` and `second`.
     pub suggestions: Vec<String>,
+    /// The first of them is what the owner answered to the same question before.
+    pub from_before: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -540,6 +580,8 @@ pub enum AutomationAction {
     Stop,
     /// Opens an approval card for a version with everyone on the people list.
     IncludeEveryone,
+    /// Asks before each run again. At once, without a code. The count starts at zero.
+    AskAgain,
 }
 
 // ---- GET /chat and POST /chat/{alias} ----
@@ -656,6 +698,97 @@ pub struct RowDone {
     pub revision: u64,
     pub message: String,
     pub row: String,
+}
+
+// ---- GET /answers, POST /answers/{id}, POST /answer-classes/{id}, POST /facts, POST /facts/{id} ----
+
+/// What the owner has answered before, and what the business says about itself.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Answers {
+    pub revision: u64,
+    /// Only classes with an answer in them.
+    pub classes: Vec<AnswerClass>,
+    pub facts: Vec<KnownFact>,
+}
+
+/// One kind of question, such as opening hours. Trust is earned for each kind on its own.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AnswerClass {
+    pub id: String,
+    /// "Opening hours".
+    pub name: String,
+    pub trust: Trust,
+    pub answers: Vec<SavedAnswer>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SavedAnswer {
+    pub id: String,
+    /// The question as a customer wrote it. Without who it was.
+    pub question: String,
+    pub answer: String,
+    pub state: AnswerState,
+    pub state_text: String,
+    /// How often the owner gave this answer.
+    pub given: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AnswerState {
+    InUse,
+    /// A fact in it changed. It is not used until the owner has looked at it.
+    LookAgain,
+}
+
+/// One thing the business says about itself: "Opening hours", "08:00 to 17:00".
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct KnownFact {
+    pub id: String,
+    pub name: String,
+    pub value: String,
+    /// The answers that say it.
+    pub used_in: Vec<String>,
+}
+
+/// Exactly one part is set.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct ChangeAnswer {
+    pub text: Option<String>,
+    pub remove: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ChangeClass {
+    pub action: ClassAction,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ClassAction {
+    /// The same as for an automation.
+    AskAgain,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AddFact {
+    pub name: String,
+    pub value: String,
+}
+
+/// Exactly one part is set.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct ChangeFact {
+    pub value: Option<String>,
+    pub remove: bool,
 }
 
 // ---- GET /page ----

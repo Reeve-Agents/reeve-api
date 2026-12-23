@@ -9,11 +9,15 @@ use reeve_control::outbox::Outbox;
 use reeve_control::p2_defs::check;
 use reeve_control::quote::{QuoteHold, QuoteLine};
 use reeve_control::quote_send::{
-    Approved, Desks, Draft, Handled, Prepared, QuoteCard, QuoteDesk, QuoteSendError, Rules, Run,
+    Approved, Desks, Draft, Handled, NotSent, Prepared, QuoteCard, QuoteDesk, QuoteSendError,
+    Rules, Run, Unsent,
 };
 use reeve_control::role::Role;
 use reeve_control::unknown_answer::{Reply, UnknownAnswer, UnknownDesk};
-use reeve_receipts::{Entry, Ledger, MemoryStore, PiiScanner, Store, StoreError};
+use reeve_receipts::{
+    append_checked, sha256_hex, Body, DecisionBody, Entry, Ledger, MemoryStore, PiiScanner, Store,
+    StoreError,
+};
 use reeve_verify::ledger_bridge::{append_audit, AuditResult};
 use reeve_verify::Lang;
 use std::collections::BTreeMap;
@@ -135,6 +139,27 @@ impl World {
         desk.approve(&mut desks, version, &rules, Role::Owner)
     }
 
+    /// The receipt a customer's STOP leaves (see `contact_stop`).
+    fn says_stop(&mut self, alias: &str) {
+        let at = reeve_api::requests::wib_timestamp(self.now as i64);
+        append_checked(
+            &mut self.ledger,
+            &self.scanner,
+            &Body::Decision(DecisionBody {
+                trace_hash: sha256_hex(at.as_bytes()),
+                at,
+                workspace: "contact_stop".into(),
+                run_id: format!("contact_stop-{alias}"),
+                agent: "contact_stop".into(),
+                conversation_id: alias.into(),
+                action: Some("contact_stopped".into()),
+                action_class: None,
+                subject: None,
+            }),
+        )
+        .unwrap();
+    }
+
     /// Everything held in memory is gone; the ledger stays.
     fn restart(&mut self) {
         let store = std::mem::take(self.ledger.store_mut());
@@ -147,7 +172,12 @@ impl World {
         self.outbox = Outbox::default();
     }
 
-    fn sweep_at(&mut self, now: u64, mock: &mut MockConnector) {
+    fn sweep_at(&mut self, now: u64, mock: &mut MockConnector) -> Vec<Unsent> {
+        let was = self.now;
+        self.now = now;
+        let (desk, mut desks, rules) = self.parts();
+        let unsent = desk.check_due(&mut desks, &rules).unwrap();
+        self.now = was;
         common::sweep_in_covering_scope(
             &mut self.outbox,
             &mut self.ledger,
@@ -157,6 +187,7 @@ impl World {
             mock,
         )
         .unwrap();
+        unsent
     }
 
     /// What leaves once the undo window has passed.
@@ -552,4 +583,96 @@ fn a_discount_limit_that_drops_after_the_card_is_seen_at_the_yes() {
         Err(QuoteSendError::Held(QuoteHold::LimitExceeded))
     ));
     assert!(w.sweep().is_empty());
+}
+
+/// The undo time is over long ago: the program was paused, or the sender was down. What the quote
+/// says is checked again before it goes.
+#[test]
+fn a_quote_that_waited_is_checked_again_before_it_goes() {
+    type Change = fn(&mut World);
+    let changes: [(NotSent, Change, u64); 4] = [
+        (
+            NotSent::PriceChanged,
+            |w| {
+                w.prices.insert("bread".into(), 18_000);
+            },
+            3_600,
+        ),
+        (NotSent::PriceChanged, |w| w.prices.clear(), 3_600),
+        (NotSent::Expired, |_| {}, 7 * DAY),
+        (NotSent::CustomerStopped, |w| w.says_stop("cust-a"), 3_600),
+    ];
+    for (why, change, later) in changes {
+        let mut w = World::new();
+        let card = w.card(&draft(3));
+        w.approve(&card.version).unwrap();
+        change(&mut w);
+        let mut mock = MockConnector::new();
+        let unsent = w.sweep_at(NOW + later, &mut mock);
+        assert!(mock.calls().is_empty(), "{why:?}");
+        assert_eq!(unsent.len(), 1, "{why:?}");
+        assert_eq!((&unsent[0].why, unsent[0].alias.as_str()), (&why, "cust-a"));
+        assert_eq!(unsent[0].version, card.version);
+        for lang in [Lang::English, Lang::Indonesian] {
+            let asked = why.card(lang, "cust-a");
+            assert_eq!(check(&asked), Vec::<String>::new(), "{why:?}");
+            assert!(asked.choices[0].recommended);
+            let new_draft = if lang == Lang::English {
+                "Make a new draft"
+            } else {
+                "Buat draf baru"
+            };
+            assert_eq!(
+                asked.choices[0].label == new_draft,
+                why != NotSent::CustomerStopped
+            );
+        }
+        // Said once, and it does not come back when things are as they were.
+        w.prices.insert("bread".into(), 15_000);
+        assert!(w.sweep_at(NOW + later + 60, &mut mock).is_empty());
+        assert!(mock.calls().is_empty(), "{why:?}");
+    }
+}
+
+#[test]
+fn a_new_draft_after_a_price_change_needs_a_new_yes_and_goes_with_the_new_price() {
+    let mut w = World::new();
+    let old = w.card(&draft(3));
+    w.approve(&old.version).unwrap();
+    w.prices.insert("bread".into(), 18_000);
+    assert!(w.sweep().is_empty());
+    // Also when the price goes back: the wording was stopped, so it needs a new yes.
+    w.prices.insert("bread".into(), 15_000);
+    let new = w.card(&draft(3));
+    assert_ne!(new.version, old.version);
+    assert!(!new.earlier_may_be_out);
+    w.approve(&new.version).unwrap();
+    w.now += 1_200;
+    assert_eq!(w.sweep(), [new.text]);
+}
+
+#[test]
+fn a_queued_quote_does_not_go_without_the_look_before_the_sweep() {
+    let mut w = World::new();
+    let card = w.card(&draft(3));
+    w.approve(&card.version).unwrap();
+    let mut mock = MockConnector::new();
+    common::sweep_in_covering_scope(
+        &mut w.outbox,
+        &mut w.ledger,
+        &w.scanner,
+        Some(NOW + 601),
+        SUITE,
+        &mut mock,
+    )
+    .unwrap();
+    assert!(mock.calls().is_empty());
+
+    // The cards are memory only. A queued quote that outlives them cannot be checked.
+    w.desk = QuoteDesk::new();
+    let unsent = w.sweep_at(NOW + 700, &mut mock);
+    assert_eq!(unsent[0].why, NotSent::CannotCheck);
+    assert!(mock.calls().is_empty());
+    let again = w.card(&draft(3));
+    assert_ne!(again.version, card.version);
 }
