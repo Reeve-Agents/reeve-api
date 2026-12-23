@@ -23,7 +23,7 @@ use crate::outbox::{IdempotencyKey, KeyParts, Outbox, OutboxError, Queued};
 use crate::outbox_gate::{AskDesk, Submit, Submitted};
 use crate::owner_question::{Card, QuestionDesk, QuestionError};
 use crate::reply_routing::{
-    record_route, route_accepted, stage_auto_reply, BusinessMemory, Release, ReplyPolicy,
+    record_route, route_accepted, stage_auto_reply_once, BusinessMemory, Release, ReplyPolicy,
     ReplyStageError, ReplyStanding, Route, RouteError,
 };
 use reeve_api::requests::wib_timestamp;
@@ -52,7 +52,7 @@ pub struct Shop<'a> {
 pub enum Handled {
     /// The gate refused it. Nothing was routed, staged or asked.
     Held(HoldReason),
-    /// Seen before. Nothing happened.
+    /// Seen before, or the owner already answered this same reply today. Nothing happened.
     Duplicate,
     /// Over the source's rate. It waits at this place in line.
     Waiting(usize),
@@ -218,6 +218,7 @@ impl Day {
                 Gate::new(shop.facts)
                     .check(ledger, scanner, &wib_timestamp(at as i64), &run_id, answer)
                     .map_err(DayError::Check)?;
+                let sent_on = wib_timestamp(a.at() as i64)[..10].to_string();
                 let parts = KeyParts {
                     workflow_id: shop.workflow_id.to_string(),
                     version_hash: shop.version_hash.to_string(),
@@ -228,54 +229,77 @@ impl Day {
                         &sha256_hex(format!("{}\n{}", a.source(), a.sender()).as_bytes())[..12]
                     ),
                     action_class: ActionClass::OutboundMessage,
-                    due_slot: wib_timestamp(at as i64)[..10].to_string(),
+                    due_slot: sent_on.clone(),
                 };
-                match release {
-                    Release::MayGoOut => {
-                        let q = stage_auto_reply(
-                            &mut self.outbox,
-                            ledger,
-                            scanner,
-                            now,
-                            shop.policy,
-                            &route,
-                            &run_id,
-                            parts,
-                            answer,
-                        )
-                        .map_err(DayError::Stage)?;
-                        self.origins
-                            .insert(q.key().as_str().to_string(), a.event_id().to_string());
-                        Ok(Handled::Staged(q.key().clone()))
-                    }
-                    Release::OwnerApproves => {
-                        let req = Submit {
-                            run_id: &run_id,
-                            parts,
-                            text: answer,
-                            supplied_key: None,
-                            level: Level::Ask,
-                            unusual: false,
-                            lang: shop.lang,
-                            subject: "the reply to a customer",
-                            recipient: "the customer",
-                        };
-                        match self
-                            .approvals
-                            .submit(&mut self.outbox, ledger, scanner, now, &req)
-                            .map_err(DayError::Desk)?
-                        {
-                            Submitted::Asked(k) | Submitted::AlreadyAsked(k) => {
-                                self.origins
-                                    .insert(k.as_str().to_string(), a.event_id().to_string());
-                                Ok(Handled::OwnerCard(k))
-                            }
-                            Submitted::Countdown(Queued::New(k)) => Ok(Handled::Staged(k)),
-                            Submitted::Countdown(Queued::Duplicate(_)) => Ok(Handled::Duplicate),
+                // One customer gets one answer once a day. Another question is another answer, so
+                // it is never taken for a repeat of the first. The day is the signed one, so the
+                // same event delivered again after midnight is still the same.
+                let reference = format!(
+                    "reply-{}",
+                    &sha256_hex(format!("{sent_on}\n{answer}").as_bytes())[..32]
+                );
+                if *release == Release::MayGoOut {
+                    match stage_auto_reply_once(
+                        &mut self.outbox,
+                        ledger,
+                        scanner,
+                        now,
+                        shop.policy,
+                        &route,
+                        &run_id,
+                        parts.clone(),
+                        answer,
+                        Some(&reference),
+                    ) {
+                        Ok(q) => {
+                            self.came_from(q.key(), a);
+                            return Ok(Handled::Staged(q.key().clone()));
                         }
+                        // The owner was asked about this very answer today and has not decided.
+                        Err(ReplyStageError::Outbox(OutboxError::NeedsApproval)) => {}
+                        Err(ReplyStageError::Outbox(OutboxError::Declined)) => {
+                            return Ok(Handled::Duplicate);
+                        }
+                        Err(e) => return Err(DayError::Stage(e)),
                     }
+                }
+                let req = Submit {
+                    run_id: &run_id,
+                    parts,
+                    text: answer,
+                    supplied_key: None,
+                    level: Level::Ask,
+                    unusual: false,
+                    lang: shop.lang,
+                    subject: "the reply to a customer",
+                    recipient: "the customer",
+                };
+                match self.approvals.submit_for_order(
+                    &mut self.outbox,
+                    ledger,
+                    scanner,
+                    now,
+                    &req,
+                    &reference,
+                ) {
+                    Ok(Submitted::Asked(k) | Submitted::AlreadyAsked(k)) => {
+                        self.came_from(&k, a);
+                        Ok(Handled::OwnerCard(k))
+                    }
+                    Ok(Submitted::Countdown(Queued::New(k))) => Ok(Handled::Staged(k)),
+                    Ok(Submitted::Countdown(Queued::Duplicate(_))) | Err(OutboxError::Declined) => {
+                        Ok(Handled::Duplicate)
+                    }
+                    Err(e) => Err(DayError::Desk(e)),
                 }
             }
         }
+    }
+
+    /// Remembers which event a message came from: the first one that asked for it.
+    fn came_from(&mut self, key: &IdempotencyKey, a: &Accepted) {
+        self.origins
+            .entry(key.as_str().to_string())
+            .or_insert_with(|| a.event_id().to_string());
     }
 }
