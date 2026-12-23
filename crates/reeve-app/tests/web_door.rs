@@ -184,6 +184,7 @@ fn a_change_must_be_json_of_a_known_size() {
     let big = format!("{{\"on\":true{}}}", " ".repeat(MAX_BODY - 11));
     assert_eq!(big.len(), MAX_BODY);
     assert_eq!(h.post("", &big).0, 200);
+    assert_eq!(h.post("", &format!("{big} ")).0, 400);
 }
 
 #[test]
