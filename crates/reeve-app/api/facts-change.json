@@ -1,0 +1,16 @@
+{
+  "method": "POST",
+  "path": "/api/v1/facts/fact-1",
+  "request": {
+    "value": "09:00 sampai 17:00"
+  },
+  "status": 200,
+  "en": {
+    "revision": 9,
+    "message": "Changed. One answer says the old hours, so please look at it."
+  },
+  "id": {
+    "revision": 9,
+    "message": "Diubah. Satu jawaban masih menyebut yang lama, mohon dilihat."
+  }
+}

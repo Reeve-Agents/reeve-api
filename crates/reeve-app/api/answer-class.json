@@ -1,0 +1,16 @@
+{
+  "method": "POST",
+  "path": "/api/v1/answer-classes/hours",
+  "request": {
+    "action": "ask_again"
+  },
+  "status": 200,
+  "en": {
+    "revision": 9,
+    "message": "Reeve asks you about these questions again."
+  },
+  "id": {
+    "revision": 9,
+    "message": "Reeve kembali bertanya kepada Anda untuk pertanyaan ini."
+  }
+}

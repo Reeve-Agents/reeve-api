@@ -883,6 +883,11 @@ impl Core {
                     },
                 })
             }
+            // Nothing runs by itself before the next slice of KEP-30.
+            AutomationAction::AskAgain => Err(No::changed([
+                "This automation already asks you each time.",
+                "Otomatisasi ini memang selalu bertanya dulu.",
+            ])),
             AutomationAction::IncludeEveryone => {
                 let mut plan = version.plan().ok_or_else(No::not_here)?;
                 let everyone: BTreeSet<String> =
