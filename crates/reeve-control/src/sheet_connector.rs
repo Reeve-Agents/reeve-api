@@ -26,10 +26,11 @@
 //!    which `dispatch_due_in_scope` calls with a [`ScopeProof`] after the scope, pause, consent and
 //!    receipt checks (BR-031). A direct [`Connector::send`] writes nothing and answers
 //!    `scope_required`. The write also checks the sheet still holds the old values; if someone
-//!    changed it in the meantime, nothing is written (`sheet_changed`). One approval allows one
-//!    applied write.
+//!    changed it in the meantime, or the row moved, nothing is written (`sheet_changed`). One
+//!    approval allows one applied write.
 //! 6. **Old values are kept.** [`SheetConnector::undo_write`] puts every cell back that still
-//!    holds the new value. A cell the owner changed again is left alone and reported.
+//!    holds the new value. A cell the owner changed again, or a row that moved, is left alone and
+//!    reported.
 //!
 //! 7. **A document is written the same way** (T-CN-948): [`SheetConnector::propose_doc_write`]
 //!    holds the whole new text next to the old one, [`SheetConnector::approve_doc_write`] is the
@@ -195,6 +196,47 @@ impl SheetError {
     }
 }
 
+/// A number as people write it in a sheet: `25000`, `25.000`, `25,000`, `25.000,00`, `25,000.00` or
+/// `2.5`. One mark before exactly three digits stands for thousands, so `25.000` is never read as
+/// 25. `None` for anything that can be read two ways or is not a plain number.
+fn number_of(text: &str) -> Option<f64> {
+    let t = text.trim();
+    let (sign, t) = t.strip_prefix('-').map_or((1.0, t), |rest| (-1.0, rest));
+    // Thousands: one to three digits without a zero in front, then groups of three.
+    let grouped = |s: &str, mark: char| {
+        let mut parts = s.split(mark);
+        let first = parts.next().unwrap_or("");
+        (1..=3).contains(&first.len()) && !first.starts_with('0') && parts.all(|p| p.len() == 3)
+    };
+    let last = t.rfind(['.', ',']);
+    let (whole, part) = match last {
+        None => (t, ""),
+        Some(at) => {
+            let mark = if t[at..].starts_with('.') { '.' } else { ',' };
+            let other = if mark == '.' { ',' } else { '.' };
+            let (before, after) = (&t[..at], &t[at + 1..]);
+            if !t.contains(other) && grouped(t, mark) {
+                (t, "")
+            } else if before.contains(mark)
+                || after.is_empty()
+                || (before.contains(other) && !grouped(before, other))
+                || (after.len() == 3 && !before.contains(other))
+            {
+                return None;
+            } else {
+                (before, after)
+            }
+        }
+    };
+    let whole = whole.replace(['.', ','], "");
+    let digits = |s: &str| s.chars().all(|c| c.is_ascii_digit());
+    if whole.is_empty() || !digits(&whole) || !digits(part) {
+        return None;
+    }
+    let n = format!("{whole}.{part}0").parse::<f64>().ok()?;
+    n.is_finite().then_some(sign * n)
+}
+
 /// One cell, as outside text: quoted, with what it tried to order. Never a command.
 #[derive(Clone, PartialEq)]
 pub struct Cell {
@@ -208,10 +250,7 @@ impl Cell {
     fn new(text: &str, kind: ColumnKind) -> Option<Cell> {
         let number = match kind {
             ColumnKind::Text => None,
-            ColumnKind::Number => match text.trim().replace(',', "").parse::<f64>() {
-                Ok(n) if n.is_finite() => Some(n),
-                _ => return None,
-            },
+            ColumnKind::Number => Some(number_of(text)?),
         };
         let tagged = tag_untrusted(text);
         Some(Cell {
@@ -597,7 +636,33 @@ enum WriteState {
 
 struct Pending {
     write: HeldWrite,
+    /// The whole rows as the owner saw them, so a row that moved is noticed.
+    rows: Rows,
     state: WriteState,
+}
+
+/// Whole rows by their 1-based number, without the empty cells at the end.
+type Rows = BTreeMap<usize, Vec<String>>;
+
+fn whole_row(cells: &[String]) -> Vec<String> {
+    let filled = cells.iter().rposition(|c| !c.is_empty());
+    cells[..filled.map_or(0, |i| i + 1)].to_vec()
+}
+
+/// The row without the cells of `changes`: what must still be the same for it to be that row.
+fn rest_of_row(
+    header: &[String],
+    cells: &[String],
+    row: usize,
+    changes: &[CellChange],
+) -> Vec<String> {
+    let mut rest = cells.to_vec();
+    for c in changes.iter().filter(|c| c.row == row) {
+        if let Some(cell) = only_column(header, &c.column).and_then(|i| rest.get_mut(i)) {
+            cell.clear();
+        }
+    }
+    whole_row(&rest)
 }
 
 struct PendingDoc {
@@ -615,7 +680,7 @@ pub struct SheetConnector<'v, V: SecretVault> {
     provider: MockWorkbook,
     maps: BTreeMap<String, Vec<MappedColumn>>,
     pending: BTreeMap<String, Pending>,
-    undo: BTreeMap<String, Vec<CellChange>>,
+    undo: BTreeMap<String, (Vec<CellChange>, Rows)>,
     doc_pending: BTreeMap<String, PendingDoc>,
     /// Applied document writes: the document, the old text and the new text.
     doc_undo: BTreeMap<String, (String, String, String)>,
@@ -839,16 +904,16 @@ impl<'v, V: SecretVault> SheetConnector<'v, V> {
             .ok_or(SheetError::NoSuchSheet)?;
         let mut seen = BTreeSet::new();
         let mut changes = Vec::new();
+        let mut rows = Rows::new();
         for e in edits {
             let col = only_column(&data.header, &e.column).ok_or(SheetError::UnknownColumn)?;
-            let old = e
+            let cells = e
                 .row
                 .checked_sub(1)
                 .and_then(|i| data.rows.get(i))
-                .ok_or(SheetError::UnknownRow)?
-                .get(col)
-                .cloned()
-                .unwrap_or_default();
+                .ok_or(SheetError::UnknownRow)?;
+            let old = cells.get(col).cloned().unwrap_or_default();
+            rows.insert(e.row, whole_row(cells));
             if !seen.insert((e.row, e.column.clone())) {
                 return Err(SheetError::DuplicateEdit);
             }
@@ -862,7 +927,7 @@ impl<'v, V: SecretVault> SheetConnector<'v, V> {
         let rows_changed = changes.iter().map(|c| c.row).collect::<BTreeSet<_>>().len();
         let overwrites = changes.iter().filter(|c| !c.old.is_empty()).count();
         let write = HeldWrite {
-            write_id: write_id_for(sheet, &changes),
+            write_id: write_id_for(sheet, &changes, &rows),
             sheet: sheet.to_string(),
             rows_changed,
             overwrites,
@@ -878,6 +943,7 @@ impl<'v, V: SecretVault> SheetConnector<'v, V> {
                 write.write_id.clone(),
                 Pending {
                     write: write.clone(),
+                    rows,
                     state: WriteState::Held,
                 },
             );
@@ -914,7 +980,7 @@ impl<'v, V: SecretVault> SheetConnector<'v, V> {
         if self.undone.contains(write_id) {
             return Err(SheetError::AlreadyUndone);
         }
-        let changes = self
+        let (changes, rows) = self
             .undo
             .get(write_id)
             .cloned()
@@ -922,8 +988,23 @@ impl<'v, V: SecretVault> SheetConnector<'v, V> {
         let sheet = self.undo_sheet(write_id).ok_or(SheetError::UnknownWrite)?;
         let report = self.with_access(|p| {
             let (mut restored, mut left_alone) = (0, 0);
+            // A row that moved, or that says something else now, is not the row of this change.
+            let same_row: BTreeMap<usize, bool> = rows
+                .iter()
+                .map(|(row, seen)| {
+                    let same = p.sheets.get(&sheet).is_some_and(|s| {
+                        let rest = |cells: &[String]| rest_of_row(&s.header, cells, *row, &changes);
+                        s.rows
+                            .get(row - 1)
+                            .is_some_and(|now| rest(now) == rest(seen))
+                    });
+                    (*row, same)
+                })
+                .collect();
             for c in &changes {
-                if p.cell(&sheet, c.row, &c.column) == Some(c.new.as_str()) {
+                if same_row.get(&c.row) == Some(&true)
+                    && p.cell(&sheet, c.row, &c.column) == Some(c.new.as_str())
+                {
                     p.set_cell(&sheet, c.row, &c.column, &c.old);
                     p.writes += 1;
                     restored += 1;
@@ -1099,7 +1180,7 @@ impl<'v, V: SecretVault> SheetConnector<'v, V> {
         if let Some((write, old, new)) = self.approved_doc_write(msg) {
             return self.apply_doc_write(write, old, new, msg.idempotency_key);
         }
-        let write = self
+        let (write, rows) = self
             .pending
             .values()
             .find(|p| {
@@ -1107,14 +1188,19 @@ impl<'v, V: SecretVault> SheetConnector<'v, V> {
                     && p.write.sheet == msg.tenant_alias
                     && p.write.outbox_text() == msg.text
             })
-            .map(|p| p.write.clone())
+            .map(|p| (p.write.clone(), p.rows.clone()))
             .ok_or(SheetError::NotApproved)?;
         let outcome = self.with_access(|p| {
             let (cols, current) = {
                 let s = p.sheets.get(&write.sheet).ok_or(SheetError::NoSuchSheet)?;
                 (s.header.clone(), s.clone())
             };
-            // The sheet must still hold what the owner saw.
+            // The sheet must still hold what the owner saw, in the rows where they saw it.
+            for (row, seen) in &rows {
+                if current.rows.get(row - 1).map(|r| whole_row(r)).as_ref() != Some(seen) {
+                    return Err(SheetError::SheetChanged);
+                }
+            }
             for c in &write.changes {
                 let i = only_column(&cols, &c.column).ok_or(SheetError::SheetChanged)?;
                 // A row that ends before this column holds an empty cell there.
@@ -1138,23 +1224,28 @@ impl<'v, V: SecretVault> SheetConnector<'v, V> {
             write.write_id.clone(),
             Pending {
                 write: write.clone(),
+                rows: rows.clone(),
                 state: WriteState::Applied,
             },
         );
         self.undone.remove(&write.write_id);
-        self.undo.insert(write.write_id.clone(), write.changes);
+        self.undo
+            .insert(write.write_id.clone(), (write.changes, rows));
         self.applied_keys.insert(msg.idempotency_key.to_string());
         Ok(())
     }
 }
 
-fn write_id_for(sheet: &str, changes: &[CellChange]) -> String {
+fn write_id_for(sheet: &str, changes: &[CellChange], rows: &Rows) -> String {
     let mut text = format!("{sheet}\u{1f}");
     for c in changes {
         text.push_str(&format!(
             "{}\u{1e}{}\u{1e}{}\u{1e}{}\u{1f}",
             c.row, c.column, c.old, c.new
         ));
+    }
+    for (row, cells) in rows {
+        text.push_str(&format!("{row}\u{1e}{}\u{1f}", cells.join("\u{1e}")));
     }
     format!("w-{}", &sha256_hex(text.as_bytes())[..16])
 }
