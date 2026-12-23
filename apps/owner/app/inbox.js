@@ -87,7 +87,7 @@ export function inbox(data, view, w, actions) {
   const shown = open.find((d) => d.id === view.chosen) || open[0];
   const others = open.filter((d) => d !== shown);
   return h("section", { class: "stack" },
-    h("h1", {}, data.title),
+    h("h1", { tabindex: "-1" }, data.title),
     h("p", { class: "quiet" }, shown ? data.summary : w.nothing),
     shown && card(shown, view, w, actions),
     others.length > 0 && h("section", { class: "stack" },

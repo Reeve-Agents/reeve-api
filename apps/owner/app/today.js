@@ -1,0 +1,79 @@
+// The day (T-UX-950): what is about to leave, what runs, what went wrong and what happened.
+import { h } from "./ui.js";
+import { box } from "./tell.js";
+
+const button = (c, keep, label, act, main) =>
+  h("button", { type: "button", class: main ? "btn btn-main" : "btn", "data-keep": keep, disabled: c.locked, onclick: act }, label);
+
+const refusal = (c, id) => c.problem?.id === id && h("p", { class: "problem", role: "alert" }, c.problem.text);
+
+const lines = (rows) =>
+  h("ul", { class: "plain" }, rows.map((line) => h("li", { class: "line" }, h("small", {}, line.when.text), h("span", {}, line.text))));
+
+/** A message in its ten minutes: the one thing that cannot wait. */
+const leaving = (c, l) =>
+  h("li", { class: "card" },
+    h("p", { class: "label" }, `${c.w.leavesAt} ${l.leaves.text} · ${l.to.name}`),
+    h("p", { class: "bubble" }, l.text),
+    refusal(c, `undo-${l.id}`),
+    button(c, `undo-${l.id}`, c.w.takeBack, () => c.send(`undo-${l.id}`, `/undo/${encodeURIComponent(l.id)}`, {})));
+
+function automation(c, a) {
+  const change = (action) => () => c.send(a.id, `/automations/${encodeURIComponent(a.id)}`, { action });
+  return h("article", { class: "card" },
+    h("p", { class: "label" }, a.state_text),
+    h("h2", {}, a.name),
+    h("ul", {}, a.does.map((line) => h("li", {}, line))),
+    a.next_run && h("p", {}, h("b", {}, `${c.w.next} `), a.next_run.text),
+    a.not_included.length > 0 && a.state === "on" && [
+      h("p", { class: "quiet" }, `${c.w.addedLater} ${a.not_included.length}`),
+      button(c, `include-${a.id}`, c.w.include, change("include_everyone")),
+    ],
+    refusal(c, a.id),
+    a.state !== "stopped" && button(c, `stop-${a.id}`, `${c.w.stop} ${a.name}`, change("stop")));
+}
+
+/** Pausing is one press. Switching on again needs the owner code. */
+function pause(c) {
+  if (c.status.mode === "paused") {
+    return h("div", { class: "card" },
+      h("h2", {}, c.w.paused),
+      h("div", { class: "field" },
+        h("label", { for: "resume-code" }, c.w.code),
+        h("input", { id: "resume-code", type: "password", inputmode: "numeric", autocomplete: "off", "data-keep": "resume-code" })),
+      refusal(c, "pause"),
+      button(c, "resume", c.w.resume, () => {
+        const code = (c.value("resume-code") || "").trim();
+        if (!code) return c.refuse("pause", "needCode");
+        return c.send("pause", "/pause", { on: false, owner_code: code }, ["resume-code"]);
+      }, true));
+  }
+  return [
+    refusal(c, "pause"),
+    button(c, "pause", c.w.pauseAll, () => c.send("pause", "/pause", { on: true, owner_code: null })),
+  ];
+}
+
+export function today(data, telling, c) {
+  const { w, status } = c;
+  const open = status.open_decisions;
+  return h("section", { class: "stack" },
+    h("h1", { tabindex: "-1" }, data.title),
+    h("p", { class: "quiet" }, data.summary),
+    open > 0 && h("a", { class: "btn btn-main", href: "#decisions", "data-keep": "to-decisions" }, `${w.answerNow} (${open})`),
+    telling && !["dropped", "not_possible"].includes(telling.step) &&
+      h("a", { class: "btn", href: "#tell", "data-keep": "to-tell" }, `${w.goOnWith} ${telling.words}`),
+    // With nothing running yet, the one box is what the day is about.
+    data.automations.length === 0 && !telling && box(c, "h2"),
+    data.leaving_soon.length > 0 && h("section", { class: "stack" },
+      h("h2", { class: "label" }, w.aboutToLeave),
+      h("ul", { class: "plain" }, data.leaving_soon.map((l) => leaving(c, l)))),
+    data.attention.length > 0 && h("section", { class: "stack" }, h("h2", { class: "label" }, w.attention), lines(data.attention)),
+    h("section", { class: "stack" },
+      h("h2", { class: "label" }, w.running),
+      data.automations.length === 0 && h("p", {}, w.nothingRuns),
+      data.automations.map((a) => automation(c, a)),
+      data.automations.length > 0 && !telling && h("a", { class: "btn", href: "#tell", "data-keep": "tell-new" }, w.tellMore)),
+    data.activity.length > 0 && h("section", { class: "stack" }, h("h2", { class: "label" }, w.happened), lines(data.activity)),
+    pause(c));
+}
