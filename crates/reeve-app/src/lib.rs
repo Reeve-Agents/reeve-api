@@ -5,3 +5,4 @@
 //! `docs/06-design/delivery/INC-4R-plan.md`.
 
 pub mod api;
+pub mod tell;

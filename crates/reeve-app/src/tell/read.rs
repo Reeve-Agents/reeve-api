@@ -1,0 +1,466 @@
+//! From the owner's words to a draft, or to a plain "not yet" (T-WF-951).
+//!
+//! [`Proposer`] is the one door. The rules in [`Rules`] are the first version behind it; a model can
+//! come later behind the same door. What goes through the door is only [`Request`]: the owner's own
+//! words, cleaned. Pasted text never reaches a proposer, so it cannot pick the kind, the day, the
+//! time or the text, whatever it says. Nothing here sends, saves or approves anything.
+
+use super::kinds::{Kind, KINDS};
+use reeve_builder::goal_draft::{self, Drafted, Shape, Unclear};
+use reeve_control::intake::{self, Intake, IntakeError, Message, Source};
+use reeve_control::limits::initial_limits;
+use reeve_control::schedule::{MAX_DAYS_BEFORE_DUE, QUIET_UNTIL_SECS};
+use reeve_verify::Lang;
+use serde::{Deserialize, Serialize};
+
+/// What a proposer is given: the owner's own words, cleaned, and how many sentences of pasted text
+/// were removed for trying to give an order (the text itself is not passed on).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Request {
+    owner: Intake,
+    pub pasted_removed: Option<usize>,
+}
+
+impl Request {
+    /// Clean the owner's words and the pasted text the owner sent with them.
+    pub fn new(words: &str, pasted: Option<&str>, lang: Lang) -> Result<Request, Cannot> {
+        let owner = intake::accept(Source::Screen, Message::Typed(words), lang)
+            .map_err(|e| Cannot::from_intake(&e))?;
+        let pasted_removed = pasted.filter(|p| !p.trim().is_empty()).map(|p| {
+            intake::accept(Source::Screen, Message::Forwarded(p), lang).map_or(0, |i| i.removed)
+        });
+        Ok(Request {
+            owner,
+            pasted_removed,
+        })
+    }
+
+    /// The owner's words.
+    pub fn words(&self) -> &str {
+        &self.owner.text
+    }
+}
+
+/// The one door between the owner's words and a draft.
+pub trait Proposer {
+    fn read(&self, request: &Request) -> Reading;
+}
+
+/// What came out.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Reading {
+    /// A draft. It may still miss the kind or the day: see [`Draft::missing`].
+    Draft(Draft),
+    /// Reeve cannot do this, and says so.
+    Cannot(Cannot),
+}
+
+/// A time of day, 08:00 or later.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Hm {
+    pub hour: u8,
+    pub minute: u8,
+}
+
+impl Hm {
+    pub const EARLIEST: Hm = Hm {
+        hour: (QUIET_UNTIL_SECS / 3600) as u8,
+        minute: 0,
+    };
+
+    pub fn text(self) -> String {
+        format!("{:02}:{:02}", self.hour, self.minute)
+    }
+
+    pub fn secs(self) -> u32 {
+        u32::from(self.hour) * 3600 + u32::from(self.minute) * 60
+    }
+}
+
+/// Something Reeve tells the owner next to the proposal.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Note {
+    /// The owner asked for less asking. Reeve still asks.
+    WishNotGranted,
+    /// The owner named a time before 08:00.
+    EarlyTimeMoved,
+    /// The owner named more days than Reeve reminds ahead.
+    DaysCapped,
+    /// Pasted text came with the words. It was read as information only.
+    PastedInfoOnly { removed: usize },
+    /// The words fit a reminder and something Reeve cannot do yet. Only the reminder was drafted.
+    PartLater(Later),
+}
+
+/// A draft in progress. It has no way to start anything.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Draft {
+    /// `None` until the owner has said or picked it.
+    pub kind: Option<Kind>,
+    /// The kinds to choose from while `kind` is `None`.
+    pub options: Vec<Kind>,
+    /// `None` until the owner has said or picked it.
+    pub days_before: Option<u8>,
+    pub time: Hm,
+    pub notes: Vec<Note>,
+}
+
+/// What Reeve still has to ask.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Missing {
+    Kind,
+    Days,
+}
+
+impl Draft {
+    /// The next thing to ask, if any. The kind comes first.
+    pub fn missing(&self) -> Option<Missing> {
+        if self.kind.is_none() {
+            Some(Missing::Kind)
+        } else if self.days_before.is_none() {
+            Some(Missing::Days)
+        } else {
+            None
+        }
+    }
+}
+
+/// Why nothing was proposed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Cannot {
+    /// Nothing is left after cleaning the words.
+    Empty,
+    /// More characters than a request may hold. Never cut.
+    TooLong { chars: usize },
+    /// A voice note. Not enabled in this version.
+    Voice,
+    /// The words fit nothing Reeve can do.
+    Unclear,
+    /// Something Reeve does not do yet.
+    Later(Later),
+    /// Reeve never moves money.
+    MovesMoney,
+}
+
+/// The kinds of work Reeve knows about and cannot run yet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Later {
+    Orders,
+    Posts,
+    Stock,
+}
+
+impl Cannot {
+    fn from_intake(e: &IntakeError) -> Cannot {
+        match e {
+            IntakeError::Empty => Cannot::Empty,
+            IntakeError::TooLong { chars } => Cannot::TooLong { chars: *chars },
+            IntakeError::VoiceNotEnabled => Cannot::Voice,
+        }
+    }
+}
+
+/// The first version behind the door: plain rules, no model, no network.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct Rules;
+
+impl Proposer for Rules {
+    fn read(&self, request: &Request) -> Reading {
+        let words = request.words();
+        let tokens = tokens_of(words);
+        let lower = words.to_lowercase();
+        let remind = has_any(&tokens, &REMIND);
+        // Reeve never moves money. "Remind them to pay" is fine: it is the customer who pays.
+        if !remind && has_any(&tokens, &MONEY) {
+            return Reading::Cannot(Cannot::MovesMoney);
+        }
+        let mut part_later = None;
+        let (kind, options) = match goal_draft::draft("tell", &request.owner, None) {
+            Drafted::Proposed(p) => match Kind::of_shape(p.shape()) {
+                Some(kind) => (Some(kind), vec![]),
+                None => return Reading::Cannot(Cannot::Later(later(p.shape()))),
+            },
+            Drafted::Ambiguous(shapes) => {
+                let kinds: Vec<Kind> = shapes.iter().filter_map(|s| Kind::of_shape(*s)).collect();
+                match kinds.as_slice() {
+                    [] => return Reading::Cannot(Cannot::Later(later(shapes[0]))),
+                    [one] => {
+                        part_later = shapes
+                            .iter()
+                            .find(|s| Kind::of_shape(**s).is_none())
+                            .map(|s| later(*s));
+                        (Some(*one), vec![])
+                    }
+                    _ => (None, kinds),
+                }
+            }
+            Drafted::Unclear(Unclear::NoMatch) if remind => {
+                (None, KINDS.iter().map(|i| i.kind).collect())
+            }
+            Drafted::Unclear(_) => return Reading::Cannot(Cannot::Unclear),
+        };
+        let mut notes: Vec<Note> = part_later.map(Note::PartLater).into_iter().collect();
+        if !initial_limits(words, &[]).unapplied_wishes.is_empty() {
+            notes.push(Note::WishNotGranted);
+        }
+        let asked = days_before(&tokens, &lower);
+        let days = asked.map(|d| {
+            if d > u32::from(MAX_DAYS_BEFORE_DUE) {
+                notes.push(Note::DaysCapped);
+            }
+            d.min(u32::from(MAX_DAYS_BEFORE_DUE)) as u8
+        });
+        let time = match time_of(&lower) {
+            Some(t) if t.secs() < Hm::EARLIEST.secs() => {
+                notes.push(Note::EarlyTimeMoved);
+                Hm::EARLIEST
+            }
+            Some(t) => t,
+            None => Hm::EARLIEST,
+        };
+        if let Some(removed) = request.pasted_removed {
+            notes.push(Note::PastedInfoOnly { removed });
+        }
+        Reading::Draft(Draft {
+            kind,
+            options,
+            days_before: days,
+            time,
+            notes,
+        })
+    }
+}
+
+fn later(shape: Shape) -> Later {
+    match shape {
+        Shape::OrderUpdate => Later::Orders,
+        Shape::SocialPosts => Later::Posts,
+        _ => Later::Stock,
+    }
+}
+
+/// Read the owner's words with any proposer. Pasted text is cleaned and counted, never passed on.
+pub fn read(proposer: &dyn Proposer, words: &str, pasted: Option<&str>, lang: Lang) -> Reading {
+    match Request::new(words, pasted, lang) {
+        Ok(request) => proposer.read(&request),
+        Err(cannot) => Reading::Cannot(cannot),
+    }
+}
+
+// ---- reading the words ----
+
+const REMIND: [&str; 17] = [
+    "remind",
+    "reminder",
+    "reminders",
+    "notify",
+    "tell",
+    "warn",
+    "chase",
+    "ingatkan",
+    "mengingatkan",
+    "pengingat",
+    "ingat",
+    "kabari",
+    "beritahu",
+    "tagih",
+    "tagihkan",
+    "ingatkanlah",
+    "followup",
+];
+
+const MONEY: [&str; 17] = [
+    "charge",
+    "charging",
+    "debit",
+    "withdraw",
+    "refund",
+    "transfer",
+    "pay",
+    "payout",
+    "deduct",
+    "potong",
+    "tarik",
+    "bayar",
+    "bayarkan",
+    "transferkan",
+    "kembalikan",
+    "autopay",
+    "wire",
+];
+
+fn tokens_of(text: &str) -> Vec<String> {
+    text.to_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
+fn has_any(tokens: &[String], list: &[&str]) -> bool {
+    tokens.iter().any(|t| list.contains(&t.as_str()))
+}
+
+fn number(token: &str) -> Option<u32> {
+    if token.len() <= 3 && token.chars().all(|c| c.is_ascii_digit()) {
+        return token.parse().ok();
+    }
+    const WORDS: [(&str, u32); 24] = [
+        ("one", 1),
+        ("two", 2),
+        ("three", 3),
+        ("four", 4),
+        ("five", 5),
+        ("six", 6),
+        ("seven", 7),
+        ("eight", 8),
+        ("nine", 9),
+        ("ten", 10),
+        ("eleven", 11),
+        ("twelve", 12),
+        ("satu", 1),
+        ("dua", 2),
+        ("tiga", 3),
+        ("empat", 4),
+        ("lima", 5),
+        ("enam", 6),
+        ("tujuh", 7),
+        ("delapan", 8),
+        ("sembilan", 9),
+        ("sepuluh", 10),
+        ("sebelas", 11),
+        ("a", 1),
+    ];
+    WORDS.iter().find(|(w, _)| *w == token).map(|(_, n)| *n)
+}
+
+/// How many days before the due day the owner asked for. `None` when the words do not say.
+fn days_before(tokens: &[String], lower: &str) -> Option<u32> {
+    const BEFORE: [&str; 5] = ["before", "prior", "ahead", "sebelum", "sebelumnya"];
+    for (i, token) in tokens.iter().enumerate() {
+        if !BEFORE.contains(&token.as_str()) || i == 0 {
+            continue;
+        }
+        let unit = tokens[i - 1].as_str();
+        let count = || i.checked_sub(2).and_then(|j| number(&tokens[j]));
+        match unit {
+            "day" | "days" | "hari" => return Some(count().unwrap_or(1)),
+            "week" | "weeks" | "minggu" => return Some(count().unwrap_or(1) * 7),
+            "seminggu" => return Some(7),
+            "sehari" => return Some(1),
+            _ => {}
+        }
+    }
+    if let Some(at) = lower.find("h-") {
+        let digits: String = lower[at + 2..]
+            .chars()
+            .take_while(char::is_ascii_digit)
+            .collect();
+        if !digits.is_empty() && (at == 0 || !lower[..at].ends_with(char::is_alphanumeric)) {
+            return digits.parse().ok();
+        }
+    }
+    const ON_THE_DAY: [&str; 5] = [
+        "on the day",
+        "on the due date",
+        "same day",
+        "hari h",
+        "pada hari jatuh tempo",
+    ];
+    ON_THE_DAY.iter().any(|p| lower.contains(p)).then_some(0)
+}
+
+/// The time of day the owner named, as it was said. 24 hour clock.
+fn time_of(lower: &str) -> Option<Hm> {
+    let chars: Vec<char> = lower.chars().collect();
+    let mut i = 0;
+    while i < chars.len() {
+        if !chars[i].is_ascii_digit() || (i > 0 && chars[i - 1].is_ascii_digit()) {
+            i += 1;
+            continue;
+        }
+        let mut j = i;
+        while j < chars.len() && chars[j].is_ascii_digit() && j - i < 2 {
+            j += 1;
+        }
+        let hour: u32 = chars[i..j].iter().collect::<String>().parse().ok()?;
+        let mut minute = 0;
+        let mut colon = false;
+        if j + 2 < chars.len()
+            && matches!(chars[j], ':' | '.')
+            && chars[j + 1].is_ascii_digit()
+            && chars[j + 2].is_ascii_digit()
+        {
+            colon = chars[j] == ':';
+            minute = chars[j + 1..j + 3]
+                .iter()
+                .collect::<String>()
+                .parse()
+                .ok()?;
+            j += 3;
+        }
+        let before: String = chars[..i].iter().collect();
+        let before = before.trim_end();
+        let marked = ["at", "jam", "pukul", "@"].iter().any(|m| {
+            before.ends_with(m)
+                && !before[..before.len() - m.len()].ends_with(char::is_alphanumeric)
+        });
+        let after: String = chars[j..].iter().take(22).collect();
+        let after = after.trim_start();
+        let part = day_part(after);
+        if colon || marked || part.is_some() {
+            return to_24(hour, minute, part);
+        }
+        i = j;
+    }
+    None
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Part {
+    Morning,
+    Noon,
+    Afternoon,
+    Evening,
+}
+
+fn day_part(after: &str) -> Option<Part> {
+    let starts =
+        |w: &str| after.starts_with(w) && !after[w.len()..].starts_with(char::is_alphabetic);
+    if starts("am") || starts("a.m") || starts("pagi") || after.starts_with("in the morning") {
+        Some(Part::Morning)
+    } else if starts("siang") {
+        Some(Part::Noon)
+    } else if starts("pm")
+        || starts("p.m")
+        || starts("sore")
+        || starts("malam")
+        || after.starts_with("in the afternoon")
+        || after.starts_with("in the evening")
+        || after.starts_with("at night")
+    {
+        Some(if starts("sore") || after.starts_with("in the afternoon") {
+            Part::Afternoon
+        } else {
+            Part::Evening
+        })
+    } else {
+        None
+    }
+}
+
+fn to_24(hour: u32, minute: u32, part: Option<Part>) -> Option<Hm> {
+    if minute > 59 || hour > 23 {
+        return None;
+    }
+    let hour = match part {
+        Some(Part::Morning) if hour == 12 => 0,
+        Some(Part::Noon) if hour <= 6 => hour + 12,
+        Some(Part::Afternoon | Part::Evening) if hour < 12 => hour + 12,
+        _ => hour,
+    };
+    Some(Hm {
+        hour: hour as u8,
+        minute: minute as u8,
+    })
+}
