@@ -140,6 +140,8 @@ pub enum Cannot {
     Later(Later),
     /// Reeve never moves money.
     MovesMoney,
+    /// A reminder after the due day. Not yet: only reminders before it.
+    AfterDue,
 }
 
 /// The kinds of work Reeve knows about and cannot run yet.
@@ -173,6 +175,9 @@ impl Proposer for Rules {
         // Reeve never moves money. "Remind them to pay" is fine: it is the customer who pays.
         if !remind && has_any(&tokens, &MONEY) {
             return Reading::Cannot(Cannot::MovesMoney);
+        }
+        if after_due(&tokens, &lower) {
+            return Reading::Cannot(Cannot::AfterDue);
         }
         let mut part_later = None;
         let (kind, options) = match goal_draft::draft("tell", &request.owner, None) {
@@ -332,6 +337,36 @@ fn number(token: &str) -> Option<u32> {
         ("a", 1),
     ];
     WORDS.iter().find(|(w, _)| *w == token).map(|(_, n)| *n)
+}
+
+/// The owner wants a reminder after the due day: "2 days after", "setelah jatuh tempo", or a word
+/// like "overdue" or "telat" when the words give no days before.
+fn after_due(tokens: &[String], lower: &str) -> bool {
+    const AFTER: [&str; 4] = ["after", "setelah", "sesudah", "past"];
+    const LATE: [&str; 9] = [
+        "overdue",
+        "late",
+        "telat",
+        "terlambat",
+        "menunggak",
+        "tunggakan",
+        "lewat",
+        "tertunggak",
+        "kelewat",
+    ];
+    let counted = tokens.windows(2).enumerate().any(|(i, w)| {
+        AFTER.contains(&w[1].as_str())
+            && (matches!(w[0].as_str(), "seminggu" | "sehari")
+                || (matches!(
+                    w[0].as_str(),
+                    "day" | "days" | "hari" | "week" | "weeks" | "minggu"
+                ) && i
+                    .checked_sub(1)
+                    .is_some_and(|j| number(&tokens[j]).is_some())))
+    });
+    counted
+        || lower.contains("past due")
+        || (days_before(tokens, lower).is_none() && has_any(tokens, &LATE))
 }
 
 /// How many days before the due day the owner asked for. `None` when the words do not say.
