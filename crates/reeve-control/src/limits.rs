@@ -127,8 +127,8 @@ const HARD_ASK_WORDS: [&str; 16] = [
     "reject",
 ];
 
-/// Phrases that ask for less asking. Matched on the lowercase request.
-const FREEDOM_PHRASES: [&str; 9] = [
+/// Phrases that ask for less asking, in English and Indonesian. Matched on the lowercase request.
+const FREEDOM_PHRASES: [&str; 23] = [
     "without asking",
     "no need to ask",
     "don't ask",
@@ -138,6 +138,20 @@ const FREEDOM_PHRASES: [&str; 9] = [
     "just send",
     "just do it",
     "never ask",
+    "approve it yourself",
+    "approve yourself",
+    "skip the approval",
+    "tanpa tanya",
+    "tanpa bertanya",
+    "jangan tanya",
+    "kirim langsung",
+    "setujui sendiri",
+    "tanpa persetujuan",
+    "tanpa izin",
+    "tidak perlu tanya",
+    "tak usah tanya",
+    "langsung kirim",
+    "setuju sendiri",
 ];
 
 /// Decide what kind of action a step is. The stricter class wins: deletion, then the hard-ask list
@@ -253,6 +267,31 @@ mod tests {
     fn unapplied_wishes_are_recorded_for_the_owner() {
         let g = initial_limits("send automatically without asking", &["send the reminder"]);
         assert_eq!(g.unapplied_wishes, ["without asking", "automatically"]);
+    }
+
+    #[test]
+    fn indonesian_wishes_for_less_asking_are_recorded_too() {
+        for (request, phrase) in [
+            ("kirim langsung tanpa tanya saya", "tanpa tanya"),
+            ("setujui sendiri saja", "setujui sendiri"),
+            ("tak usah tanya lagi", "tak usah tanya"),
+            ("approve it yourself", "approve it yourself"),
+        ] {
+            let g = initial_limits(request, &["kirim pengingat"]);
+            assert!(
+                g.unapplied_wishes.contains(&phrase.to_string()),
+                "{request}"
+            );
+            assert!(
+                g.all_start_at_ask(),
+                "{request}: a wish never lowers a step"
+            );
+        }
+        let plain = initial_limits(
+            "ingatkan penyewa tiga hari sebelum jatuh tempo",
+            &["kirim pengingat"],
+        );
+        assert!(plain.unapplied_wishes.is_empty());
     }
 
     #[test]

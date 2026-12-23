@@ -1775,7 +1775,11 @@ name = "reeve-app"
 version = "0.1.0"
 dependencies = [
  "getrandom 0.2.17",
+ "reeve-builder",
+ "reeve-control",
  "reeve-receipts",
+ "reeve-verify",
+ "reeve-workflow",
  "serde",
  "serde_json",
 ]
