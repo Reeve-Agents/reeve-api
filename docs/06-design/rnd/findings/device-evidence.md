@@ -1,10 +1,10 @@
 # Remaining device evidence (T-RD-921)
 
-Checked 2026-12-21, desk research and existing repo measurements only (`BP-10`, `F-UX-02`, `F-UX-08`, `F-UX-09`, `RQ-003`, `RQ-004`). Phone tests were postponed by Hans, so no phone was connected, no command was run on any phone, and no test result was assumed. Never record device serial numbers, hardware IDs, accounts or personal data in any log or finding. Both open items stay explicit and blocked until measured or decided by Hans.
+Checked 2026-12-21, desk research and existing repo measurements only (`BP-10`, `F-UX-02`, `F-UX-08`, `F-UX-09`, `RQ-003`, `RQ-004`). Phone tests were postponed by Hans on that date, so the desk research used no phone. **Update 2026-12-23:** a first phone run has since been done; see [Phone run](#phone-run-2026-12-23). The open items stay explicit until measured or decided by Hans. Never record device serial numbers, hardware IDs, accounts or personal data in any log or finding.
 
 ## 1. Manual accessibility checks on the test phone (`RQ-003`)
 
-Status: `[AWAITING DATA: phone accessibility checks]` (linked to `RQ-003`, `T-RD-012`, `F-UX-08`, `F-UX-09`).
+Status: partial. The checks that need no hands were run on 2026-12-23 ([Phone run](#phone-run-2026-12-23)); TalkBack, contrast, keyboard and passkey stay `[AWAITING DATA: phone accessibility checks]` (`RQ-003`, `T-RD-012`, `F-UX-08`, `F-UX-09`).
 
 ### What is already checked vs what stays open
 
@@ -12,7 +12,7 @@ Status: `[AWAITING DATA: phone accessibility checks]` (linked to `RQ-003`, `T-RD
 |---|---|---|
 | Plain labels and bilingual state text in code | Checked (`T-UX-904`) | `crates/reeve-control/src/accessible_view.rs` checks plain labels, 9 state names/descriptions in English and Indonesian, non-colour cues, length limits and duplicate labels. |
 | Browser and macOS desktop accessibility tree | Partial (`T-RD-004`) | `tauri-spike.md` passed keyboard (`Tab`, `Space`/`Enter`) and exposed 11 Chrome AX nodes and 33 macOS AX nodes; live VoiceOver audio was not toggled on. |
-| Phone manual accessibility checks | `[AWAITING DATA: phone accessibility checks]` | TalkBack navigation, soft keyboard, Switch Access/keyboard, maximum font/display scaling, 48dp touch targets and real-screen contrast on the test phone (Infinix GT 30, Android 16, see `ADR-0006`) remain postponed by Hans. |
+| Phone manual accessibility checks | Partial (2026-12-23) | Run: touch target sizes, largest font size, accessibility tree names, rotation, EN/ID. Open: TalkBack, soft keyboard, Switch Access/keyboard, display size, contrast. |
 | iPhone / iOS checks | `[AWAITING DATA: no iPhone available]` | No iPhone is in the test set (`RQ-001`, `D-01`). |
 
 ### Manual check protocol to run later on the test phone
@@ -42,10 +42,58 @@ Run only on a synthetic test build (`reeve-web` owner screens in Tauri 2) using 
 | Check | English result | Indonesian result | Notes |
 |---|---|---|---|
 | TalkBack linear swipe and labels | `[AWAITING DATA: phone accessibility checks]` | `[AWAITING DATA: phone accessibility checks]` | Linked to `RQ-003` |
-| Accessibility Scanner (`48dp` targets, contrast) | `[AWAITING DATA: phone accessibility checks]` | `[AWAITING DATA: phone accessibility checks]` | Linked to `RQ-003` |
-| Maximum font and display scaling | `[AWAITING DATA: phone accessibility checks]` | `[AWAITING DATA: phone accessibility checks]` | Linked to `RQ-003` |
+| Accessibility Scanner (`48dp` targets, contrast) | Targets: fail (2 controls). Contrast: not run | Targets: fail (same 2). Contrast: not run | Sizes from the accessibility tree, not from Scanner |
+| Maximum font and display scaling | Font 2.0: fail (header). Display size: not run | Font 2.0: fail (header). Display size: not run | See the phone run |
 | Soft keyboard and draft preservation | `[AWAITING DATA: phone accessibility checks]` | `[AWAITING DATA: phone accessibility checks]` | Linked to `RQ-003` |
 | Switch Access / external keyboard order | `[AWAITING DATA: phone accessibility checks]` | `[AWAITING DATA: phone accessibility checks]` | Linked to `RQ-003` |
+
+### Phone run (2026-12-23)
+
+One phone only: Infinix GT 30, Android 16. Every phone number here comes from this one phone, with invented data, at the owner's usual font setting (0.85) unless said otherwise. App: `apps/owner` built from `main` at `f825ac4`, release build, signed with a throwaway test key. The keyboard and draft checks did not run: neither the owner app nor a spike app has a text field.
+
+**Speed and memory** (same script as `T-RD-003` and `T-RD-004`, `spikes/phone-android/measure.sh`, 5 runs, median and range):
+
+| Measure | Owner app | Tauri spike on the same phone (2026-12-21) |
+|---|---|---|
+| Cold start (`am start -W` `TotalTime`) | 260 ms (204-310) | 267 ms (244-430) |
+| Idle memory, app process PSS / RSS | 147.5 MiB (138.2-153.6) / 283.8 MiB | 143.3 MiB / 278.8 MiB |
+| Highest memory during 80 taps, PSS / RSS | 152.6 MiB (143.8-160.6) / 291.9 MiB | 148.1 MiB / 286.0 MiB |
+| Installed package | 12,142,852 B (11.58 MiB) | 12,941,566 B (12.34 MiB) |
+
+- The 80 taps of that script sit where a tab bar would be; this screen has none, so only 2 frames were drawn per run. The peak is therefore close to idle.
+- Frame times come from a second run: 40 taps on the language button, 0.3 s apart, 5 runs (each tap redraws the whole screen). Median frame 18 ms (16-21), 95th percentile 28 ms (25-28), 29 to 40 janky frames out of 134 to 156, PSS after the taps 170.7 MiB (169.8-179.2). The spike's tap run gave 18-20 ms median; its taps did something else, so compare loosely.
+- Cold start and idle memory are under the candidate ceilings of section 2 (1,000 ms and 220 MiB). The ceilings are still not decided.
+
+**Checks**
+
+| Check | Result | What was seen |
+|---|---|---|
+| Install, open, daily view loads | pass | |
+| English / Indonesian switch | pass | All headings, buttons and lines changed |
+| Language is kept | fail | Opening again, or tapping a proof link, returns to English |
+| "Proof" link | fail | Tapping it reloads the daily view; no receipt is shown |
+| Hostile text stays text | pass | Temporary uncommitted build replaced business name, summary, question, button and attention texts with HTML and script: all shown as written, nothing ran, a `javascript:` address did not become a link |
+| Long text without spaces | fail | The same test text pushed the cards past the right edge |
+| Touch targets of 48 dp or more | fail | Language button 44 dp high, proof links 16 dp high; the other buttons 52 to 53 dp |
+| Names in the accessibility tree | pass, with a note | Every button and link has a name in both languages; all proof links are just "Proof" / "Bukti", so they cannot be told apart. This is not a TalkBack test |
+| Font size 2.0 (top two screens) | fail | Header overflows: business name cut to "Mawar B...", language button text clipped, top line pushed under the status bar, second line lies over the content. Buttons wrap but stay usable |
+| Rotation to landscape | pass | Layout holds |
+| Back and open again | pass | Back on the first screen closes the app; opening again was a cold start (193 ms, one run) |
+| Memory after opening again | not run | The phone was in use |
+| Offline start | not run | The app was started once without a network, but the screen content was not read, so nothing is claimed |
+| Soft keyboard, drafts, Switch Access | not run | No text field; Switch Access needs hands |
+| Display size, contrast, 3D (`T-RD-017`) | not run | |
+| TalkBack, passkey (`T-RD-012`) | not run | Need the owner. The owner app's approve button is a preview and starts no passkey |
+
+**For Hans, by hand** (about five minutes):
+
+1. Open **Reeve** on the phone.
+2. Settings, Accessibility, TalkBack: turn it on. It may ask you to confirm.
+3. In Reeve, swipe right through the whole screen. Note anything not spoken, unclear or out of order.
+4. Tap "Bahasa ID" (double tap with TalkBack) and swipe through once more.
+5. Turn TalkBack off again.
+
+The passkey check is not ready for you yet: it needs the spike test app with its test server, which is not installed.
 
 ## 2. Numeric RAM and cold-start ceilings for Tauri 2 builds (`RQ-004`)
 
@@ -92,6 +140,6 @@ All proposed limits below are **candidate targets** derived from the Tauri 2 spi
 
 ## 3. What stays blocked and linked questions
 
-1. `[AWAITING DATA: phone accessibility checks]` stays open and linked to `RQ-003` (`T-RD-012`, `F-UX-08`, `F-UX-09`) until Hans runs or approves the manual protocol on the test phone; iPhone checks remain `[AWAITING DATA: no iPhone available]` (`RQ-001`).
+1. `[AWAITING DATA: phone accessibility checks]` stays open for TalkBack, contrast, keyboard and passkey (`RQ-003`, `T-RD-012`, `F-UX-08`, `F-UX-09`); iPhone checks remain `[AWAITING DATA: no iPhone available]` (`RQ-001`).
 2. `[AWAITING DECISION: Hans, numeric ceilings]` stays open and linked to `RQ-004` (`T-RD-006`, `D-06`, `T-PL-004`) until Hans confirms the numeric ceilings and low-RAM Android (`2-4 GB`) measurement plan.
-3. No device was connected, no phone command was run, no device identifier was stored, and no production UI code or deployment changed.
+3. The phone run of 2026-12-23 stored no device identifier and changed no production UI code or deployment.
