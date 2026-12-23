@@ -723,7 +723,9 @@ impl Core {
         item: Item,
     ) -> Result<(), No> {
         // Nobody gets two reminders of one kind on one day, from two versions or two automations.
-        if plan.people().contains(&item.to) && self.reminded_today(plan, &item.to, now) {
+        if plan.people().contains(&item.to)
+            && self.reminded_today(plan, &item.to, &item.about.join(","), now)
+        {
             let name = self.names(&item.to);
             self.tell_once(
                 now,

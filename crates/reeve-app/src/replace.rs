@@ -20,15 +20,14 @@
 
 use crate::api::{Choice, Fact, Question, Tongue};
 use crate::core::Core;
-use crate::parts::When;
+use crate::parts::{Rows, What, When, Whom};
 use crate::plan::{Both, Plan};
-use crate::state::{Automation, No, Telling, Version};
+use crate::state::{No, Telling, Version};
 use crate::tell::Kind;
 use crate::words::{both, pick};
 use reeve_control::outbox::{ItemStatus, KeyParts};
 use reeve_control::schedule::wib_day;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
 
 /// What the owner answered to the question.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -63,8 +62,46 @@ struct Gist {
     shape: String,
     /// The timing as a whole: the same days, the same side.
     when: When,
-    people: BTreeSet<String>,
+    /// What it makes and for whom. The people are compared one by one.
+    whom: Whom,
+    what: What,
     name: Both,
+}
+
+impl Gist {
+    /// Whether the two would tell the same readers about the same thing.
+    fn doubles(&self, other: &Gist) -> bool {
+        if self.shape != other.shape {
+            return false;
+        }
+        if let (Whom::People { people: mine }, Whom::People { people: theirs }) =
+            (&self.whom, &other.whom)
+        {
+            return !mine.is_disjoint(theirs);
+        }
+        if self.whom != other.whom {
+            return false;
+        }
+        let rows = |a: &Rows, b: &Rows| {
+            a.list == b.list
+                && (a.only.is_empty() || b.only.is_empty() || !a.only.is_disjoint(&b.only))
+        };
+        if let (When::Low { rows: a }, When::Low { rows: b }) = (&self.when, &other.when) {
+            return rows(a, b);
+        }
+        let same_what = match (&self.what, &other.what) {
+            (What::Draft { rows: a, .. }, What::Draft { rows: b, .. }) => rows(a, b),
+            (What::Text { .. }, What::Text { .. }) => true,
+            _ => false,
+        };
+        // Two texts for the page or the owner are two things, unless they come on the same day.
+        let same_day = match (&self.when, &other.when) {
+            (When::Weekly { on: a }, When::Weekly { on: b }) => !a.is_disjoint(b),
+            (When::Monthly { on: a }, When::Monthly { on: b }) => a == b,
+            _ => true,
+        };
+        same_what && same_day
+    }
 }
 
 fn shape(when: &When) -> String {
@@ -81,8 +118,22 @@ fn gist(plan: &Plan) -> Gist {
         minute: plan.parts.minute,
         shape: shape(&plan.parts.when),
         when: plan.parts.when.clone(),
-        people: plan.people().clone(),
+        whom: plan.parts.whom.clone(),
+        what: plan.parts.what.clone(),
         name: plan.parts.name.clone(),
+    }
+}
+
+/// What it means to keep both.
+fn both_come(to_people: bool, t: Tongue) -> &'static str {
+    if to_people {
+        pick(
+            t,
+            "Nobody gets two reminders about the same due date on one day: when both would remind someone on the same day, only the first one sends.",
+            "Tidak ada yang menerima dua pengingat untuk jatuh tempo yang sama dalam satu hari: jika keduanya mengingatkan seseorang pada hari yang sama, hanya yang pertama mengirim.",
+        )
+    } else {
+        pick(t, "Both come.", "Keduanya datang.")
     }
 }
 
@@ -99,6 +150,8 @@ pub struct Rival {
     pub waiting: bool,
     /// It would remind some of the same people on the same day.
     pub same_day: bool,
+    /// It writes to customers. Only they are kept from getting two in one day.
+    pub to_people: bool,
     name: Both,
 }
 
@@ -120,7 +173,7 @@ impl Core {
                 },
             };
             let other = gist(&other);
-            if mine.shape != other.shape || mine.people.is_disjoint(&other.people) {
+            if !mine.doubles(&other) {
                 continue;
             }
             out.push(Rival {
@@ -128,6 +181,7 @@ impl Core {
                 minute: other.minute,
                 waiting,
                 same_day: other.when == mine.when,
+                to_people: matches!(other.whom, Whom::People { .. }),
                 name: other.name,
             });
         }
@@ -188,7 +242,13 @@ impl Core {
                 ),
             },
         };
-        if rivals.iter().any(|r| r.same_day) {
+        if !first.to_people {
+            question.push_str(pick(
+                t,
+                " If you keep both, both come.",
+                " Jika keduanya dipertahankan, keduanya datang.",
+            ));
+        } else if rivals.iter().any(|r| r.same_day) {
             question.push_str(pick(
                 t,
                 " If you keep both, they remind the same people on the same day, and only the first one sends.",
@@ -282,11 +342,7 @@ impl Core {
                 "{} {}. {}",
                 pick(t, "It runs next to:", "Ini berjalan di samping:"),
                 list(&rivals),
-                pick(
-                    t,
-                    "Nobody gets two reminders about the same due date on one day: when both would remind someone on the same day, only the first one sends.",
-                    "Tidak ada yang menerima dua pengingat untuk jatuh tempo yang sama dalam satu hari: jika keduanya mengingatkan seseorang pada hari yang sama, hanya yang pertama mengirim."
-                )
+                both_come(rivals[0].to_people, t)
             )],
             None => Vec::new(),
         }
@@ -367,12 +423,7 @@ impl Core {
     }
 
     /// The lines the approval card adds when the version replaces or sits beside another.
-    pub(crate) fn replace_lines(
-        &self,
-        a: &Automation,
-        w: &crate::state::Waiting,
-        t: Tongue,
-    ) -> Vec<Fact> {
+    pub(crate) fn replace_lines(&self, w: &crate::state::Waiting, t: Tongue) -> Vec<Fact> {
         let fact = |en: &str, id: &str, text: String| Fact {
             label: pick(t, en, id).into(),
             text,
@@ -439,22 +490,15 @@ impl Core {
             ));
         }
         if !w.beside.is_empty() {
+            let plan = w.version.plan();
+            let to_people = plan.is_none_or(|p| !p.people().is_empty());
             let names: Vec<String> = w.beside.iter().map(|id| describe(id)).collect();
             out.push(fact(
                 "Next to",
                 "Di samping",
-                format!(
-                    "{}. {}",
-                    names.join(", "),
-                    pick(
-                        t,
-                        "Nobody gets two reminders about the same due date on one day: when both would remind someone on the same day, only the first one sends.",
-                        "Tidak ada yang menerima dua pengingat untuk jatuh tempo yang sama dalam satu hari: jika keduanya mengingatkan seseorang pada hari yang sama, hanya yang pertama mengirim."
-                    )
-                ),
+                format!("{}. {}", names.join(", "), both_come(to_people, t)),
             ));
         }
-        let _ = a;
         out
     }
 
@@ -506,11 +550,14 @@ impl Core {
     }
 
     /// True when this person already got, or is being asked about, today's reminder for this kind
-    /// from another automation or another version. Nobody gets two on one day.
-    pub(crate) fn reminded_today(&self, plan: &Plan, alias: &str, now: u64) -> bool {
+    /// and this due date from another automation or another version. An answer to them, or a
+    /// reminder about another due date, is something else.
+    pub(crate) fn reminded_today(&self, plan: &Plan, alias: &str, about: &str, now: u64) -> bool {
         let today = wib_day(now).0.to_string();
-        let other = |p: &KeyParts| {
-            p.tenant_alias == alias
+        let other = |p: &KeyParts, what: &Option<String>| {
+            let rest = what.as_deref().and_then(|w| w.strip_prefix(about));
+            rest.is_some_and(|r| r.is_empty() || r.starts_with('-'))
+                && p.tenant_alias == alias
                 && p.due_slot == today
                 && kind_of(&p.workflow_id) == kind_of(&plan.id)
                 // Another version of this one is stopped by the key: one reminder for one due date.
@@ -526,7 +573,12 @@ impl Core {
             .outbox
             .items()
             .iter()
-            .any(|i| counts(i.status) && other(&i.parts))
-            || self.day.approvals.pending().iter().any(|p| other(&p.parts))
+            .any(|i| counts(i.status) && other(&i.parts, &i.order_ref))
+            || self
+                .day
+                .approvals
+                .pending()
+                .iter()
+                .any(|p| other(&p.parts, &p.order_ref))
     }
 }

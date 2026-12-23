@@ -1257,7 +1257,7 @@ impl Core {
 
     fn version_card(&self, a: &Automation, w: &Waiting, t: Tongue) -> Option<Decision> {
         let mut card = self.version_card_of(a, w, t)?;
-        card.about.extend(self.replace_lines(a, w, t));
+        card.about.extend(self.replace_lines(w, t));
         Some(card)
     }
 
