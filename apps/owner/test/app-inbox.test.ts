@@ -24,7 +24,7 @@ const all = (node: Node | string | number): Node[] =>
   typeof node === "object" ? [node, ...node.children.flatMap(all)] : [];
 const text = (node: Node | string | number): string =>
   typeof node === "object" ? node.children.map(text).join(" ") : String(node);
-const actions = { choose: () => {}, answer: () => {} };
+const actions = { choose: () => {}, answer: () => {}, write: () => {} };
 const view = { chosen: null as string | null, problem: null, locked: false };
 const cardOf = (screen: Node) => all(screen).find((n) => n.tag === "article")!;
 const buttonsOf = (node: Node) => all(node).filter((n) => n.tag === "button");
@@ -96,6 +96,55 @@ describe("decision inbox (T-UX-942)", () => {
     expect(decide(ask, "own_words", { text: "  " })).toEqual({ missing: "needText" });
     expect(decide(ask, "own_words", { text: " The 5th is fine. " }).body.text).toBe("The 5th is fine.");
     expect(decide(ask, "first", { text: "typed but not chosen" }).body.text).toBeNull();
+  });
+
+  it("opens a box for an own answer only when asked, then says it sends it (EN and ID)", () => {
+    for (const [lang, sendLabel] of [["en", "Send my answer"], ["id", "Kirim jawaban saya"]] as const) {
+      const data = decisions[lang];
+      const ask = data.open.find((d: { can_write: boolean }) => d.can_write);
+      const open = ask.options.find((o: { answer: string }) => o.answer === "own_words").label;
+      const calls: unknown[][] = [];
+      const spy = { ...actions, write: (id: string) => calls.push(["write", id]), answer: (_: unknown, a: string) => calls.push(["answer", a]) };
+      const boxes = (card: Node) => all(card).filter((n) => n.tag === "textarea");
+      const press = (card: Node, label: string) => (buttonsOf(card).find((b) => text(b) === label)!.attrs.onclick as () => void)();
+
+      const before = cardOf(inbox(data, { ...view, chosen: ask.id }, WORDS[lang], spy));
+      expect(boxes(before)).toHaveLength(0);
+      press(before, open);
+      expect(calls).toEqual([["write", ask.id]]);
+
+      const after = cardOf(inbox(data, { ...view, chosen: ask.id, writing: ask.id }, WORDS[lang], spy));
+      expect(boxes(after)).toHaveLength(1);
+      expect(buttonsOf(after).map(text)).not.toContain(open);
+      press(after, sendLabel);
+      expect(calls[1]).toEqual(["answer", "own_words"]);
+    }
+  });
+
+  it("keeps what silence does in sight and the rest behind one 'Explain first'", () => {
+    for (const lang of ["en", "id"]) {
+      for (const d of decisions[lang].open) {
+        const card = cardOf(inbox(decisions[lang], { ...view, chosen: d.id }, WORDS[lang], actions));
+        const folds = all(card).filter((n) => n.tag === "details" && text(n).includes(d.explain));
+        expect(folds).toHaveLength(1);
+        for (const part of [d.impact, d.undo, d.risk, d.cost]) expect(text(folds[0]!)).toContain(part);
+        // Outside every fold: what happens with no answer.
+        const sight = (n: Node | string | number): string =>
+          typeof n !== "object" ? String(n) : n.tag === "details" ? "" : n.children.map(sight).join(" ");
+        expect(sight(card)).toContain(d.if_silent);
+        for (const part of [d.impact, d.cost, d.explain]) expect(sight(card)).not.toContain(part);
+      }
+    }
+  });
+
+  it("keeps a risk that cannot be taken back in sight, above the buttons", () => {
+    // Sending a message again can deliver it twice.
+    const unsure = { ...decisions.en.open[1], id: "unsure-1", kind: "not_sure_it_arrived", risk: "They may get it twice.", messages: [] };
+    const card = cardOf(inbox({ ...decisions.en, open: [unsure] }, view, WORDS.en, actions));
+    const shown = text(card);
+    expect(shown.indexOf(unsure.risk)).toBeGreaterThan(-1);
+    expect(shown.indexOf(unsure.risk)).toBeLessThan(shown.indexOf(unsure.options[0].label));
+    expect(all(card).filter((n) => n.tag === "details").map(text).join()).not.toContain(unsure.risk);
   });
 
   it("cannot be answered while Reeve is stopped or not reachable", () => {
