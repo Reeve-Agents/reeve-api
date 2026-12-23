@@ -184,6 +184,7 @@ export class Outbox {
     const i = this.items().find((x) => x.id === id);
     if (!i) throw new UndoRefused("Item ini tidak ditemukan.", "missing");
     if (i.status === "undone") throw new UndoRefused("Sudah dibatalkan.", "undone");
+    if (i.status === "failed") throw new UndoRefused("Pesan ini belum terkirim, dan sudah tidak bisa dibatalkan.", "sent");
     if (i.status !== "staged" || Date.parse(i.due_at) <= ms(now)) throw new UndoRefused("Sudah terkirim, tidak bisa dibatalkan.", "sent");
     i.status = "undone"; // claim first: flush skips it and a second undo is refused
     i.undone_at = new Date(ms(now)).toISOString();

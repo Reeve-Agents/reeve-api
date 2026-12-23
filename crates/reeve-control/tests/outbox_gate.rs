@@ -1133,8 +1133,8 @@ fn the_gate_goes_the_same_with_a_restart_at_any_point() {
                 because,
             },
             Accepted {
-                normally: "saw [Reeve asks before it sends the rent reminder to Room K01 because it has not earned the right to send on its own yet. You decide each time.] open [card t-01 2027-01]",
-                after_restart: "saw [Reeve asks before it sends the rent reminder to Room K01 because it has not earned the right to send on its own yet. You decide each time.] open []",
+                normally: "saw [Reeve asks before it sends the rent reminder to Room K01 because it may not send this one on its own. You decide.] open [card t-01 2027-01]",
+                after_restart: "saw [Reeve asks before it sends the rent reminder to Room K01 because it may not send this one on its own. You decide.] open []",
                 because,
             },
         ],
