@@ -41,7 +41,7 @@
 //! work; nothing here holds one.
 
 use crate::chat_adapter::{AdapterError, ChatAdapter, WHATSAPP_CHANNEL};
-use crate::contact_stop::{word_in, Word};
+use crate::contact_stop::{may_mean_stop, word_in, Word};
 use crate::dispatch::{Connector, Outgoing, SendFailure, SCOPE_MISMATCH, SCOPE_REQUIRED};
 use crate::inbound_gate::{hmac_sha256_hex, sign, InboundEvent};
 use crate::memory_facts::ReceiptBook;
@@ -327,6 +327,15 @@ impl<'v, V: SecretVault, T: HttpTransport> WhatsAppCloudConnector<'v, V, T> {
                 {
                     not_recorded = true;
                 }
+            }
+            // Not recorded is treated like a lost STOP: the provider delivers it again.
+            if may_mean_stop(&t.text)
+                && self
+                    .adapter
+                    .take_unsure(book, &aliases, t.timestamp)
+                    .is_err()
+            {
+                not_recorded = true;
             }
             let is_opt_out = word == Some(Word::Stop);
             let mut event = InboundEvent {
