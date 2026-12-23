@@ -158,3 +158,56 @@ fn app_start_builds_valid_bilingual_non_pwa_daily_view_payloads() {
         WebView::Error(ref e) if e.kind == WebErrorKind::OtherOwner && !e.can_approve
     ));
 }
+
+/// Every "Proof" link of the view has its facts, and none claims a check the app did not make.
+#[test]
+fn every_linked_receipt_has_facts_and_a_refused_view_has_none() {
+    let start = start_from_text(None);
+    for (lang, when, what) in [
+        (
+            Lang::English,
+            "Monday 21 Dec 2026, 08:00 WIB",
+            "reminded 3 tenants",
+        ),
+        (
+            Lang::Indonesian,
+            "Senin 21 Des 2026, 08:00 WIB",
+            "mengingatkan 3 penyewa",
+        ),
+    ] {
+        let day = build_synthetic_daily_payload(&start, lang, SyntheticDayMode::BusyDay);
+        let WebView::Ready(ready) = &day.view else {
+            panic!("expected Ready, got {:?}", day.view);
+        };
+        let links: Vec<&str> = ready
+            .data
+            .activity
+            .iter()
+            .map(|a| a.receipt_link.as_str())
+            .chain(
+                ready
+                    .data
+                    .attention
+                    .iter()
+                    .filter_map(|a| a.receipt_link.as_deref()),
+            )
+            .collect();
+        assert_eq!(links.len(), 3);
+        for link in &links {
+            let fact = day.proofs.iter().find(|p| p.receipt_link == *link);
+            let fact = fact.unwrap_or_else(|| panic!("no facts for {link}"));
+            assert!(!fact.checked, "the synthetic receipts are in no ledger");
+            assert!(fact
+                .when
+                .contains(&fact.short_when[fact.short_when.len() - 5..]));
+            assert!(!fact.what.starts_with(&fact.short_when), "{}", fact.what);
+        }
+        let sent = &day.proofs[0];
+        assert_eq!(sent.when, when);
+        assert!(sent.what.starts_with(what), "{}", sent.what);
+    }
+    for mode in [SyntheticDayMode::NoOwner, SyntheticDayMode::OtherOwner] {
+        let refused = build_synthetic_daily_payload(&start, Lang::English, mode);
+        assert!(refused.proofs.is_empty());
+    }
+}

@@ -90,6 +90,8 @@ The same palette comes from studio.css: `--bg #000b16`, `--fill #001f3f`, `--fil
 | focus ring | `outline: 3px solid var(--o-accent)`, offset 2px | `owner.css:83` |
 | touch target | at least 44px (round buttons) and 52px (main button) | `owner.css:67`, `owner.css:327` |
 
+The phone app (`apps/owner`) differs from this table on purpose in three places (phone run of 2026-12-23): round buttons and proof controls are at least 48px (Android's 48 dp), the bar is at least 60px and grows with large text, and a long business name wraps instead of being cut with an ellipsis. A proof control is a button that opens the facts of one receipt, not a link.
+
 Rules that run through every class: no outlined boxes, groups are filled, rows are split by inset hairlines, the accent is the only bright colour, and a disabled button is a solid grey fill, never see-through (`owner.css:1` to `owner.css:2`, `owner.css:341`).
 
 ## Field by field
