@@ -1,5 +1,5 @@
 //! Auditor attacks on the running program (T-VF-951, and the audit of #347): a message the owner
-//! said yes to that could not leave when it should have. Every name is invented and the clock is
+//! said yes to that a pause holds past its ten minutes. Every name is invented and the clock is
 //! moved by the test.
 
 mod common;
@@ -24,19 +24,6 @@ fn texts_from_us(p: &Program, alias: &str) -> usize {
         .iter()
         .filter(|(from, _)| from == "business")
         .count()
-}
-
-#[test]
-fn a_yes_that_could_not_leave_that_day_is_told_and_never_sent_late() {
-    let mut p = said_yes();
-    p.off();
-    p.clock
-        .store(p.now() + 5 * DAY, std::sync::atomic::Ordering::SeqCst);
-    p.restart();
-    p.tick();
-    assert_eq!(texts_from_us(&p, "K01"), 0);
-    let day = p.get("/home").to_string();
-    assert!(day.contains("was not sent"), "{day}");
 }
 
 #[test]

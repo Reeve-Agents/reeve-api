@@ -901,3 +901,76 @@ fn a_take_back_that_fails_halfway_does_not_queue_a_second_reminder() {
     assert!(matches!(queued, Queued::Duplicate(_)), "{queued:?}");
     assert_eq!(outbox.items().len(), 1);
 }
+
+// ---- held too long (T-PL-955): a pause, or a program that was off ----
+
+/// 2026-11-19 00:00 in WIB: the day of the booking.
+const BOOKING_DAY: u64 = 1_795_021_200;
+
+fn sweep_at(outbox: &mut Outbox, l: &mut TestLedger, mock: &mut MockConnector, at: u64) -> usize {
+    common::sweep_in_covering_scope(outbox, l, &scanner(), Some(at), SUITE, mock)
+        .expect("the sweep runs")
+        .dispatched
+        .len()
+}
+
+#[test]
+fn a_reminder_held_until_the_day_of_the_booking_is_not_sent() {
+    let desk = desk_with_both();
+    let mut l = ledger();
+    approve(&desk, &mut l, Lang::English);
+    let mut outbox = Outbox::new();
+    remind_one(&desk, &mut outbox, &mut l, &due_booking("K01")).unwrap();
+
+    // Nothing ran until the afternoon of the booking: the appointment may be going on, or over.
+    let mut mock = MockConnector::new();
+    let afternoon = BOOKING_DAY + 14 * 3_600;
+    assert_eq!(sweep_at(&mut outbox, &mut l, &mut mock, afternoon), 0);
+    assert_eq!(outbox.items()[0].status, ItemStatus::Undone);
+    assert!(ledger_text(&l).contains("date_passed"));
+    assert_eq!(sweep_at(&mut outbox, &mut l, &mut mock, afternoon + 60), 0);
+}
+
+#[test]
+fn a_reminder_held_until_late_on_the_day_before_still_goes() {
+    let desk = desk_with_both();
+    let mut l = ledger();
+    approve(&desk, &mut l, Lang::English);
+    let mut outbox = Outbox::new();
+    remind_one(&desk, &mut outbox, &mut l, &due_booking("K01")).unwrap();
+
+    let mut mock = MockConnector::new();
+    assert_eq!(
+        sweep_at(&mut outbox, &mut l, &mut mock, BOOKING_DAY - 60),
+        1
+    );
+}
+
+#[test]
+fn a_new_time_offer_held_past_its_days_is_not_sent() {
+    let mut l = ledger();
+    let mut outbox = Outbox::new();
+    let miss = booking(
+        "K01",
+        "2026-11-16",
+        BookingStatus::NoShow,
+        Consent::Given,
+        Lang::English,
+    );
+    offer_new_time(
+        &mut outbox,
+        &mut l,
+        &scanner(),
+        Some(NOW),
+        RUN,
+        VER_NEW_TIME,
+        &miss,
+    )
+    .unwrap();
+
+    // Three days after the 16th is the 19th. On the 20th the offer is over.
+    let mut mock = MockConnector::new();
+    let too_late = BOOKING_DAY + 86_400 + 3_600;
+    assert_eq!(sweep_at(&mut outbox, &mut l, &mut mock, too_late), 0);
+    assert_eq!(outbox.items()[0].status, ItemStatus::Undone);
+}

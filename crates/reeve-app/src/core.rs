@@ -924,6 +924,7 @@ impl Core {
         Ok(cards.len() + waiting.len())
     }
 
+    /// Ends one message that has not left, with a short reason in its receipt.
     pub(crate) fn withdraw(
         &mut self,
         key: &IdempotencyKey,
@@ -935,39 +936,6 @@ impl Core {
             .outbox
             .withdraw(ledger, &self.scanner, now, key, reason)
             .map_err(|_| No::stopped())
-    }
-
-    /// A message leaves on the day its ten minutes end, or not at all: like a run that was
-    /// missed, it is told and not sent late.
-    fn end_late(&mut self, now: u64) -> Result<(), No> {
-        let today = start_of(wib_day(now).0);
-        let late: Vec<IdempotencyKey> = self
-            .day
-            .outbox
-            .items()
-            .iter()
-            .filter(|i| not_left(i.status) && i.due_at < today)
-            .map(|i| i.key.clone())
-            .collect();
-        for key in late {
-            let name = self.names(&self.alias_of(&key));
-            self.withdraw(&key, now, "missed")?;
-            self.tell_once(
-                now,
-                format!("late:{}", key.as_str()),
-                Both {
-                    en: format!(
-                        "The message to {} was not sent: it could not leave on its day.",
-                        name.en
-                    ),
-                    id: format!(
-                        "Pesan ke {} tidak dikirim: tidak bisa terkirim pada harinya.",
-                        name.id
-                    ),
-                },
-            );
-        }
-        Ok(())
     }
 
     // ---- sending ----

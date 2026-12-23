@@ -293,6 +293,22 @@ fn nudge_ref(q: &QuoteRecord, nudge: u32) -> String {
     format!("quote-{}-nudge-{nudge}", &quote[..32])
 }
 
+/// Before the last moment the quote is valid, in the reference of its queued message.
+const VALID_UNTIL: &str = "_u";
+
+/// The reference of the queued message itself: [`nudge_ref`] and when the quote stops being valid,
+/// so the sending gate still knows it after a restart (T-PL-955).
+fn queued_ref(q: &QuoteRecord, nudge: u32) -> String {
+    format!("{}{VALID_UNTIL}{:x}", nudge_ref(q, nudge), q.valid_until)
+}
+
+/// From when a queued follow-up is over. `None` for any other message.
+pub(crate) fn over_from(order_ref: &str) -> Option<u64> {
+    let (nudge, until) = order_ref.rsplit_once(VALID_UNTIL)?;
+    let follow_up = nudge.starts_with("quote-") && nudge.contains("-nudge-");
+    follow_up.then(|| u64::from_str_radix(until, 16).ok())?
+}
+
 /// What the ledger says about the follow-ups, read in one pass.
 struct Marks {
     declined: BTreeSet<String>,
@@ -494,9 +510,11 @@ impl QuoteFollowUpBook {
             .iter()
             .filter(|i| i.status == ItemStatus::Staged)
             .filter(|i| {
-                refs.iter().any(|r| {
-                    IdempotencyKey::derive_for_order(&i.parts, r).is_ok_and(|k| k == i.key)
-                })
+                let ours = i
+                    .order_ref
+                    .as_deref()
+                    .and_then(|r| r.split_once(VALID_UNTIL));
+                ours.is_some_and(|(nudge, _)| refs.iter().any(|r| r == nudge))
             })
             .map(|i| i.key.clone())
             .collect();
@@ -818,7 +836,7 @@ impl QuoteFollowUpBook {
                         supplied_key: None,
                         origin: Origin::OwnerApproved(Approval::new()),
                     },
-                    &nudge_ref(&q, q.nudges_sent + 1),
+                    &queued_ref(&q, q.nudges_sent + 1),
                 )
                 .map_err(QuoteError::Stage)?;
             // Written down before the count moves, so a restart still knows this nudge was sent.
