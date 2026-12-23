@@ -14,6 +14,7 @@ use crate::booking_reminder::Consent;
 use crate::booking_slot::{marks, Hold, Slot, TimeZone};
 use crate::booking_take::{Desks, Request, Run, TakeError, Taken};
 use crate::customer_record::{normalize_email, normalize_phone, MergeSuggestion};
+use crate::inbound_day::plain;
 use crate::inbound_gate::{Accepted, HoldReason, InboundEvent, InboundGate, Verdict};
 use crate::lead_capture::{LeadChannel, LeadFlowError, LeadIngestOutcome, LeadWorkflow};
 use reeve_api::requests::wib_timestamp;
@@ -62,7 +63,7 @@ pub enum FormOutcome {
     /// This entry was already handled. Nothing changed.
     Repeated,
     HeldAtGate(HoldReason),
-    /// Waiting for the source's rate limit.
+    /// Waiting for the source's rate limit. [`FormBooking::release`] takes it later.
     Queued,
     Dropped,
 }
@@ -110,8 +111,8 @@ pub struct FormBooking {
     asked: BTreeMap<(String, i64), (String, String)>,
 }
 
-fn reference(event: &InboundEvent) -> String {
-    let text = format!("{}\n{}", event.source, event.event_id);
+fn reference(event: &Accepted) -> String {
+    let text = format!("{}\n{}", event.source(), event.event_id());
     format!("form-{}", &sha256_hex(text.as_bytes())[..24])
 }
 
@@ -173,7 +174,8 @@ impl FormBooking {
         }))
     }
 
-    /// True when this customer already asked for this time and that booking was not cancelled.
+    /// True when this customer already asked for this time and still has it: that booking was not
+    /// cancelled and not moved to another time.
     fn asked_before<S: Store>(
         &self,
         desks: &Desks<'_, S>,
@@ -187,7 +189,12 @@ impl FormBooking {
             .map_err(|_| FormError::Record)?
             .iter()
             .any(|m| m.is_cancel());
-        Ok(!cancelled)
+        let moved = desks
+            .bookings
+            .get(first)
+            .map_err(|_| FormError::Record)?
+            .is_some_and(|(_, slot)| slot.start_utc != who.1);
+        Ok(!cancelled && !moved)
     }
 
     /// Takes one signed form entry. Delivering it again finishes what an earlier try could not.
@@ -209,7 +216,7 @@ impl FormBooking {
             Verdict::Queued { .. } => return Ok(FormOutcome::Queued),
             Verdict::Dropped => return Ok(FormOutcome::Dropped),
         };
-        let outcome = self.handle(desks, &accepted, event, offered, run);
+        let outcome = self.handle(desks, &accepted, &event.body, offered, run);
         if outcome.is_err() {
             // Not handled: the same entry delivered again is looked at again, never dropped as
             // a repeat.
@@ -218,21 +225,52 @@ impl FormBooking {
         outcome
     }
 
+    /// Takes the entries that waited out a burst, oldest first. Call it with every sweep: the
+    /// sender was told they arrived, so nobody delivers them again. An entry whose step failed
+    /// goes back in line; one that cannot be read does not.
+    pub fn release<S: Store>(
+        &mut self,
+        desks: &mut Desks<'_, S>,
+        gate: &mut InboundGate,
+        offered: &[Slot],
+        run: &Run<'_>,
+    ) -> Result<Vec<Result<FormOutcome, FormError>>, FormError> {
+        let released = gate
+            .release_kind(desks.ledger, desks.scanner, desks.now, Some(KIND))
+            .map_err(|_| FormError::Record)?;
+        let mut done = Vec::with_capacity(released.len());
+        let mut again = Vec::new();
+        for accepted in released {
+            let body = plain(&accepted);
+            let outcome = self.handle(desks, &accepted, &body, offered, run);
+            if !matches!(
+                outcome,
+                Ok(_) | Err(FormError::Unreadable | FormError::Zone)
+            ) {
+                again.push((accepted, body));
+            }
+            done.push(outcome);
+        }
+        for (accepted, body) in again.into_iter().rev() {
+            gate.put_back(&accepted, body);
+        }
+        Ok(done)
+    }
+
     fn handle<S: Store>(
         &mut self,
         desks: &mut Desks<'_, S>,
         accepted: &Accepted,
-        event: &InboundEvent,
+        body: &str,
         offered: &[Slot],
         run: &Run<'_>,
     ) -> Result<FormOutcome, FormError> {
         if accepted.kind() != KIND {
             return Err(FormError::Unreadable);
         }
-        let fields: Fields =
-            serde_json::from_str(&event.body).map_err(|_| FormError::Unreadable)?;
+        let fields: Fields = serde_json::from_str(body).map_err(|_| FormError::Unreadable)?;
         let zone = TimeZone::parse(&fields.zone).map_err(|_| FormError::Zone)?;
-        let reference = reference(event);
+        let reference = reference(accepted);
         if Self::done(desks, &reference)? {
             return Ok(FormOutcome::Repeated);
         }
@@ -250,7 +288,7 @@ impl FormBooking {
                 &owner,
                 LeadChannel::Form,
                 accepted,
-                &event.body,
+                body,
                 desks.now,
                 desks.ledger,
                 desks.scanner,

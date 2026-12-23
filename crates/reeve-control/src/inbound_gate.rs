@@ -575,12 +575,28 @@ impl InboundGate {
         scanner: &PiiScanner,
         now: Option<u64>,
     ) -> Result<Vec<Accepted>, GateError> {
+        self.release_kind(ledger, scanner, now, None)
+    }
+
+    /// [`Self::release`] for one kind of event. The others keep their place in line.
+    pub(crate) fn release_kind<S: Store>(
+        &mut self,
+        ledger: &mut Ledger<S>,
+        scanner: &PiiScanner,
+        now: Option<u64>,
+        kind: Option<&str>,
+    ) -> Result<Vec<Accepted>, GateError> {
         let now = now.ok_or(GateError::ClockUnavailable)?;
+        let mine = |q: &Queued| kind.is_none_or(|k| q.event.kind == k);
         let names: Vec<String> = self.queues.keys().cloned().collect();
         let mut out = vec![];
         for name in names {
             while self.has_budget(now, &name) {
-                let Some(next) = self.queues.get(&name).and_then(|q| q.front()).cloned() else {
+                let line = self.queues.get(&name);
+                let Some((place, next)) = line.and_then(|q| {
+                    let place = q.iter().position(mine)?;
+                    Some((place, q[place].clone()))
+                }) else {
                     break;
                 };
                 if next.event.at.saturating_add(MAX_AGE_SECS) < now {
@@ -590,7 +606,7 @@ impl InboundGate {
                         return if out.is_empty() { Err(e) } else { Ok(out) };
                     }
                     if let Some(q) = self.queues.get_mut(&name) {
-                        q.pop_front();
+                        q.remove(place);
                     }
                     self.counts.held += 1;
                     if self.held.len() < MAX_HELD {
@@ -608,7 +624,7 @@ impl InboundGate {
                     return if out.is_empty() { Err(e) } else { Ok(out) };
                 }
                 if let Some(q) = self.queues.get_mut(&name) {
-                    q.pop_front();
+                    q.remove(place);
                 }
                 self.windows.entry(name.clone()).or_default().push_back(now);
                 out.push(self.accept(&next.event));
