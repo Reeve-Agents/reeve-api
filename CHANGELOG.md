@@ -13,6 +13,13 @@ All notable changes to reeve-api. Format: [Keep a Changelog](https://keepachange
 - Change or cancel a booking (`T-CN-946`, `F-CN-15`, `F-CT-05`, `SEQ-CN-15`, `BR-020`, `KEP-21`): new `reeve_control::booking_change` frees or moves a slot, keeps the old time when the new one is taken, takes back a reminder that has not left and asks "Refund this deposit?" for any paid deposit. The free cancel time is set by the owner with no default. No money moves here. Mock only.
 
 ### Fixed
+- A cancelled or moved booking no longer sends its old confirmation when the change was interrupted (`T-CN-940`, `T-CN-945`, `T-CN-946`). Mock only.
+- Stock counts stay right when an old count is accepted late, an event is sent twice or two places use the same sale number (`T-DP-953`, `T-DP-954`, `T-DP-955`).
+- The Dioxus and Tauri spike reports are checked and closed (`T-RD-003`, `T-RD-004`), with one figure corrected and laptop memory marked as not comparable. A decision inbox screen for the owner app is proposed (`T-UX-942`), not built.
+- The tests of `reeve-control` run in one program, so a full local run waits for one system scan instead of 102. No test was removed.
+- A customer's STOP now also holds on Telegram, under email quotes and signatures, on tapped buttons and across aliases; public pages no longer show what tenants asked the bot (`F-CN-02`, `F-DC-05`).
+- Inbound day (`T-DP-956`): events now carry a signed `sender`; the reply key, daily limit and owner card are per customer, so two customers on one chat channel no longer share one reply a day; an event without a sender is held for a person.
+- An approved answer goes to the customer who asked, and a request that waits for you always stays on the list (`T-UX-940`, `T-UX-941`, `T-AG-942`).
 - Quote follow-up reads back after a restart (`T-DP-948`, `BR-031`): what the owner was asked, said no to, was sent and opted out of is kept as receipts; a declined follow-up waits its time, a sent nudge counts toward the limit, an opted-out customer and a won or lost quote are not nudged, and when the record cannot be read nothing is planned or staged. `plan_follow_ups` and `set_opted_out` take the ledger. Mock only.
 - After a cancelled or moved booking took back its reminder, a new booking for that customer on that day gets one again (`T-CN-946`). Mock only.
 - The public question page shows no business records and points visitors to the business; the request can no longer claim to be the owner (`F-DC-05`, `BR-015`).
