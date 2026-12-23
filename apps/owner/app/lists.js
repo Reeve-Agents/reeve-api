@@ -67,7 +67,7 @@ function item(c, list, row) {
     h("p", {}, `${list.number_label}: ${row.number_text}`),
     row.limit_text && h("p", { class: "quiet" }, `${w.limit}: ${row.limit_text}`),
     // Said in words: a colour alone would not reach everyone.
-    row.low && h("p", { class: "problem" }, w.low),
+    row.low && h("p", { class: "attend" }, w.low),
     refusal(c, id),
     h("details", { "data-keep": `change-${row.id}` },
       h("summary", {}, `${w.changeIt2} ${row.name}`),

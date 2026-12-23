@@ -45,6 +45,7 @@ const SCREENS = {
 const root = document.getElementById("app");
 const said = document.getElementById("said");
 const saved = localStorage.getItem("reeve-lang");
+const computer = () => (String(navigator.language || "").toLowerCase().startsWith("id") ? "id" : "en");
 const route = () => (Object.hasOwn(SCREENS, location.hash.slice(1)) ? location.hash.slice(1) : "today");
 const state = { lang: saved === "id" ? "id" : "en", status: null, data: null, of: null, error: null, offline: false, more: false, chosen: null, writing: null, problem: null, busy: false };
 
@@ -70,10 +71,13 @@ async function look(again) {
     state.error = status.ok ? null : status.data.error;
     if (!status.ok) return render();
     state.status = status.data;
-    // The first start has no choice saved yet: the business's language is the one to use.
-    if (!localStorage.getItem("reeve-lang") && status.data.language !== state.lang) {
-      state.lang = status.data.language;
-      localStorage.setItem("reeve-lang", state.lang);
+    // No choice saved yet. Before there is a business, the computer's language decides; after that,
+    // the business's own.
+    const own = status.data.mode === "setup" ? computer() : status.data.language;
+    if (!localStorage.getItem("reeve-lang") && own !== state.lang) {
+      state.lang = own;
+      // While setting up, nothing is saved: only the owner's press on the button is a choice.
+      if (status.data.mode !== "setup") localStorage.setItem("reeve-lang", state.lang);
       return look(true);
     }
     if (!changed) return;
