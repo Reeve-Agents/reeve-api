@@ -85,6 +85,11 @@ pub trait Connector {
     /// Send one message with no scope proof. Real connectors refuse here (`scope_required`) and
     /// never touch their transport. Mocks that reach nothing may record the call.
     fn send(&mut self, msg: &Outgoing<'_>) -> Result<(), SendFailure>;
+    /// Whether messages to this alias travel through this connector. A sweep leaves the others
+    /// alone: they belong to another connector. By default there is only one.
+    fn takes(&self, _alias: &str) -> bool {
+        true
+    }
     /// Other aliases on file with the same phone number or address as `alias`. A STOP that any of
     /// them holds covers this message too.
     fn same_person(&self, _alias: &str) -> Vec<String> {
@@ -320,6 +325,7 @@ fn sweep<S: Store, C: Connector>(
     // Fixed at the start: a message refused in this sweep is not tried again in this sweep.
     let mut todo: Vec<OutboxItem> = outbox.due(now).into_iter().cloned().collect();
     todo.extend(outbox.failed().into_iter().cloned());
+    todo.retain(|item| connector.takes(&item.parts.tenant_alias));
     let mut report = DispatchReport::default();
     for item in todo {
         // T-CT-900: checked before every item, so a pause pressed mid-sweep stops the rest.

@@ -473,7 +473,7 @@ impl Core {
             let own_id = own == id;
             self.take_back(
                 now,
-                move |p| p.workflow_id == ids && (!own_id || p.version_hash != version),
+                move |p, _| p.workflow_id == ids && (!own_id || p.version_hash != version),
                 both(|t| {
                     pick(t, "Replaced by a newer one", "Diganti oleh yang lebih baru").to_string()
                 }),

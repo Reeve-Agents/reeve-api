@@ -23,6 +23,7 @@
 //! Library only: no network, no clock of its own, no model calls. Time comes in as Unix seconds.
 
 use crate::limits::{ActionClass, Level};
+use crate::send_record::{send_trail, SendState};
 use reeve_api::requests::wib_timestamp;
 use reeve_receipts::{
     append_checked, sha256_hex, Body, DecisionBody, GuardError, Ledger, LifecycleBody,
@@ -679,6 +680,47 @@ impl Outbox {
             level_before: level,
             level_after: level.one_lower(),
         })
+    }
+
+    /// Ends a message that never left, also after its undo window, for a customer being erased
+    /// (T-DP-945): one that a pause held, or that the sender refused and would try again.
+    pub(crate) fn withdraw<S: Store>(
+        &mut self,
+        ledger: &mut Ledger<S>,
+        scanner: &PiiScanner,
+        now: u64,
+        key: &IdempotencyKey,
+    ) -> Result<(), UndoRefused> {
+        let item = self
+            .items
+            .iter_mut()
+            .find(|i| &i.key == key)
+            .ok_or(UndoRefused::Missing)?;
+        // The ledger decides: a send it knows of may have left, and is never touched again.
+        match send_trail(ledger, key).map(|t| t.state) {
+            Some(SendState::NotStarted | SendState::Failed) => {}
+            Some(SendState::Undone) => {
+                item.status = ItemStatus::Undone;
+                return Ok(());
+            }
+            Some(_) => {
+                item.status = ItemStatus::Sending;
+                return Ok(());
+            }
+            None => return Err(UndoRefused::LedgerUntrusted),
+        }
+        let run_id = undo_run_id(ledger, key).ok_or(UndoRefused::LedgerUntrusted)?;
+        let body = Body::Lifecycle(LifecycleBody {
+            at: wib_timestamp(now as i64),
+            run_id,
+            event: LifecycleEvent::OutboxUndone,
+            operation_id: Some(key.0.clone()),
+            reason: Some("erasure".into()),
+            receipt_hash: Some(item.text_hash.clone()),
+        });
+        append_checked(ledger, scanner, &body).map_err(UndoRefused::Receipt)?;
+        item.status = ItemStatus::Undone;
+        Ok(())
     }
 
     /// Empties the text of every message to this customer that is no longer waiting (T-DP-945).

@@ -91,6 +91,14 @@ impl StopDesk {
             .insert(alias.to_string(), (asked_at.to_string(), shown));
     }
 
+    pub(crate) fn forget(&mut self, alias: &str) {
+        self.words.remove(alias);
+    }
+
+    pub(crate) fn holds(&self, alias: &str) -> bool {
+        self.words.contains_key(alias)
+    }
+
     pub(crate) fn saved(&self) -> BTreeMap<String, (String, String)> {
         self.words.clone()
     }

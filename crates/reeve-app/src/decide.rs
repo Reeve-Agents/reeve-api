@@ -8,7 +8,9 @@ use crate::api::{
 use crate::chat::Said;
 use crate::core::{Core, ANSWER_SECS, CHAT_SOURCE};
 use crate::owner_code::{CodeError, Present};
+use crate::parts::{OWNER, PAGE};
 use crate::plan::Both;
+use crate::say::{self, nothing_soon, run_question};
 use crate::state::{Automation, Closed, No, Waiting};
 use crate::words::{both, clock, lang, moment, pick};
 use reeve_api::requests::wib_timestamp;
@@ -43,16 +45,6 @@ pub fn run_decision(run_id: &str) -> String {
     format!("run-{}", &sha256_hex(run_id.as_bytes())[..16])
 }
 
-pub fn send_question(count: usize) -> Both {
-    match count {
-        1 => Both::new("Send this message?", "Kirim pesan ini?"),
-        n => Both {
-            en: format!("Send these {n} messages?"),
-            id: format!("Kirim {n} pesan ini?"),
-        },
-    }
-}
-
 pub(crate) fn approve_id(a: &Automation, w: &Waiting) -> String {
     format!("approve-{}-{}", a.id, &w.version.hash[..8])
 }
@@ -74,11 +66,18 @@ fn stop_id(q: &StopQuestion) -> String {
     format!("stop-{}", &sha256_hex(what.as_bytes())[..16])
 }
 
-fn unsure_question(name: &str) -> Both {
+fn unsure_question(name: &Both) -> Both {
     Both {
-        en: format!("It is not sure that {name} got the message. What now?"),
-        id: format!("Belum pasti {name} menerima pesannya. Bagaimana?"),
+        en: format!(
+            "It is not sure that the message to {} arrived. What now?",
+            name.en
+        ),
+        id: format!("Belum pasti pesan ke {} sampai. Bagaimana?", name.id),
     }
+}
+
+fn from_pair((en, id): (&str, &str)) -> Both {
+    Both::new(en, id)
 }
 
 /// Words that need no answer from anyone. Everything else goes to the owner: a question too many
@@ -407,7 +406,7 @@ impl Core {
             .collect();
         who.sort();
         let taken = aliases.to_vec();
-        self.take_back(now, move |p| taken.contains(&p.tenant_alias), why)?;
+        self.take_back(now, move |p, _| taken.contains(&p.tenant_alias), why)?;
         let at = wib_timestamp(now as i64);
         for alias in who {
             let m = StoppedMessage {
@@ -586,6 +585,9 @@ impl Core {
         if !cards.is_empty() {
             return self.answer_run(id, cards, said, now);
         }
+        if self.open_notes().any(|n| n.id == id) {
+            return self.answer_note(id, said, now);
+        }
         if let Some(question) = id.strip_prefix("ask-") {
             if self.day.questions.open_ids().contains(&question) {
                 if self.behind_stop_question(question) {
@@ -702,16 +704,15 @@ impl Core {
                 pick(
                     t,
                     "Approved. The first run is on",
-                    "Disetujui. Pengiriman pertama"
+                    "Disetujui. Pertama kali pada"
                 ),
                 moment(at, t).text
             ),
-            None => pick(
-                t,
-                "Approved. Nobody on the list is due soon.",
-                "Disetujui. Belum ada yang jatuh tempo dalam waktu dekat.",
-            )
-            .into(),
+            None => format!(
+                "{} {}",
+                pick(t, "Approved.", "Disetujui."),
+                nothing_soon(&plan).get(lang(t))
+            ),
         }))
     }
 
@@ -742,6 +743,8 @@ impl Core {
                 "Salah satu orang yang Anda lewati sudah tidak ada di daftar ini.",
             ]));
         }
+        let first = cards.first().map_or(String::new(), |(_, to)| to.clone());
+        let on_page = first == PAGE;
         let (yes, no): (Vec<_>, Vec<_>) = cards
             .into_iter()
             .partition(|(_, to)| send && !said.leave_out.contains(to));
@@ -751,10 +754,11 @@ impl Core {
         for (key, _) in &no {
             self.answer_card(key, now, Answer::DontSend)?;
         }
+        let words = say::run(on_page);
         let (sent, all) = (yes.len(), yes.len() + no.len());
         let answer = match (sent, no.len()) {
-            (0, _) => Both::new("Don't send", "Jangan kirim"),
-            (_, 0) => Both::new("Send", "Kirim"),
+            (0, _) => from_pair(words.no),
+            (_, 0) => from_pair(words.yes),
             _ => Both {
                 en: format!("Send {sent} of {all}"),
                 id: format!("Kirim {sent} dari {all}"),
@@ -763,15 +767,21 @@ impl Core {
         self.close(Closed {
             id: id.into(),
             kind: DecisionKind::SendMessages,
-            question: send_question(all),
+            question: run_question(&first, all),
             answer,
             at: now,
             receipt: self.last_receipt(),
         });
         if sent == 0 {
-            return Ok(Both::new("Nothing is sent.", "Tidak ada yang dikirim."));
+            return Ok(from_pair(words.silent));
         }
         let at = clock(now + UNDO_WINDOW_SECS);
+        if on_page {
+            return Ok(Both {
+                en: format!("The post goes on your page at {at}. You can take it back until then."),
+                id: format!("Unggahan akan tampil di halaman Anda pukul {at}. Anda bisa membatalkannya sampai saat itu."),
+            });
+        }
         Ok(Both {
             en: match sent {
                 1 => format!("1 message will go out at {at}. You can take it back until then."),
@@ -925,7 +935,7 @@ impl Core {
             about: Vec::new(),
             messages: Vec::new(),
             customer: Some(Customer {
-                person: self.who(alias),
+                person: self.who(alias, t),
                 wrote: q.words.clone().unwrap_or_default(),
                 before: Vec::new(),
                 suggestions: Vec::new(),
@@ -1115,7 +1125,7 @@ impl Core {
                 ]))
             }
         };
-        let name = self.name_of(&self.alias_of(key));
+        let name = self.names(&self.alias_of(key));
         let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
         self.unsure
             .answer(
@@ -1167,12 +1177,18 @@ impl Core {
                 .count()
             + self.stop_questions().len()
             + self.open_unsure().len()
+            + self.open_notes().count()
     }
 
-    pub(crate) fn who(&self, alias: &str) -> Who {
+    pub(crate) fn who(&self, alias: &str, t: Tongue) -> Who {
+        let name = match alias {
+            PAGE => pick(t, "Your page", "Halaman Anda").into(),
+            OWNER => pick(t, "You", "Anda").into(),
+            _ => self.name_of(alias),
+        };
         Who {
             alias: alias.to_string(),
-            name: self.name_of(alias),
+            name,
         }
     }
 
@@ -1210,6 +1226,7 @@ impl Core {
                 .iter()
                 .map(|key| self.unsure_card(key, t)),
         );
+        open.extend(self.open_notes().map(|n| self.note_card(n, t)));
         open.sort_by_key(|d| d.deadline.at);
         let closed = self.state.closed.iter().rev().take(20).map(|c| ClosedView {
             id: c.id.clone(),
@@ -1242,14 +1259,19 @@ impl Core {
             text,
         };
         let names: Vec<String> = plan.people().iter().map(|p| self.name_of(p)).collect();
+        let words = say::approval(plan.parts.place, &names.join(", "));
         let first = self.next_run(&plan, now);
         Some(Decision {
             id: approve_id(a, w),
             kind: DecisionKind::ApproveAutomation,
             question: approve_question().get(lang(t)).into(),
             about: vec![
-                fact("What it does", "Yang dilakukan", crate::views::what_it_does(&plan, t)),
-                fact("People", "Orang", names.join(", ")),
+                fact(
+                    "What it does",
+                    "Yang dilakukan",
+                    say::what_it_does(&plan, t),
+                ),
+                fact("For", "Untuk", words.readers.get(lang(t)).into()),
                 fact("Text", "Teks", plan.message().to_string()),
                 fact(
                     "Checked",
@@ -1265,88 +1287,78 @@ impl Core {
             ],
             messages: Vec::new(),
             customer: None,
-            reason: pick(
-                t,
-                "It does what you wrote, and it asks you again before every run.",
-                "Ini sesuai yang Anda tulis, dan Reeve bertanya lagi sebelum setiap pengiriman.",
-            )
-            .into(),
+            reason: words.reason.get(lang(t)).into(),
             impact: match first {
                 Some(at) => format!(
                     "{} {}.",
-                    pick(t, "The first run is on", "Pengiriman pertama"),
+                    pick(t, "The first run is on", "Pertama kali pada"),
                     moment(at, t).text
                 ),
-                None => pick(t, "Nobody on the list is due soon.", "Belum ada yang jatuh tempo dalam waktu dekat.").into(),
+                None => nothing_soon(&plan).get(lang(t)).into(),
             },
-            risk: pick(
-                t,
-                "A wrong amount or day in your list would be in the draft you see before it is sent.",
-                "Jumlah atau tanggal yang salah di daftar Anda akan muncul di rancangan yang Anda lihat sebelum dikirim.",
-            )
-            .into(),
+            risk: words.risk.get(lang(t)).into(),
             cost: FREE.into(),
-            explain: pick(
+            explain: words.explain.get(lang(t)).into(),
+            options: choices(
                 t,
-                "Reeve looks at your list each day and prepares the reminders of that day. It can only reach the people named here, with this text. Your answers to these customers go out under the same approval.",
-                "Reeve melihat daftar Anda setiap hari dan menyiapkan pengingat hari itu. Reeve hanya bisa menghubungi orang yang disebut di sini, dengan teks ini. Jawaban Anda kepada mereka terkirim di bawah persetujuan yang sama.",
-            )
-            .into(),
-            options: choices(t, &[("approve", "Approve", "Setujui"), ("not_yet", "Not yet", "Belum dulu")]),
+                &[
+                    ("approve", "Approve", "Setujui"),
+                    ("not_yet", "Not yet", "Belum dulu"),
+                ],
+            ),
             needs_code: true,
             can_write: false,
             deadline: moment(w.asked_at + ANSWER_SECS, t),
             if_silent: pick(t, "Nothing runs.", "Tidak ada yang berjalan.").into(),
-            undo: pick(t, "You can stop it at any time.", "Anda bisa menghentikannya kapan saja.").into(),
+            undo: pick(
+                t,
+                "You can stop it at any time.",
+                "Anda bisa menghentikannya kapan saja.",
+            )
+            .into(),
         })
     }
 
     fn run_card(&self, run: &str, cards: &[&PendingApproval], t: Tongue) -> Decision {
         let asked = cards.iter().map(|c| c.asked_at).min().unwrap_or_default();
+        let first = cards.first().map_or("", |c| c.parts.tenant_alias.as_str());
+        let words = say::run(first == PAGE);
+        let say = |(en, id): (&str, &str)| pick(t, en, id).to_string();
         Decision {
             id: run_decision(run),
             kind: DecisionKind::SendMessages,
-            question: send_question(cards.len()).get(lang(t)).into(),
+            question: run_question(first, cards.len()).get(lang(t)).into(),
             about: Vec::new(),
             messages: cards
                 .iter()
                 .map(|c| Draft {
-                    to: self.who(&c.parts.tenant_alias),
+                    to: self.who(&c.parts.tenant_alias, t),
                     text: c.text.clone(),
                 })
                 .collect(),
             customer: None,
-            reason: pick(
-                t,
-                "They are due and not marked as paid.",
-                "Mereka jatuh tempo dan belum ditandai lunas.",
-            )
-            .into(),
-            impact: pick(
-                t,
-                "They get exactly this text ten minutes after your yes.",
-                "Mereka menerima persis teks ini sepuluh menit setelah Anda setuju.",
-            )
-            .into(),
-            risk: pick(
-                t,
-                "If someone paid and it is not marked yet, they get a reminder they do not need.",
-                "Jika ada yang sudah bayar tetapi belum ditandai, mereka menerima pengingat yang tidak perlu.",
-            )
-            .into(),
+            reason: say(words.reason),
+            impact: say(words.impact),
+            risk: say(words.risk),
             cost: FREE.into(),
-            explain: pick(
+            explain: say(words.explain),
+            options: choices(
                 t,
-                "The names, amounts and days come from your people list. The text is the one you approved.",
-                "Nama, jumlah, dan tanggal berasal dari daftar orang Anda. Teksnya yang Anda setujui.",
-            )
-            .into(),
-            options: choices(t, &[("send", "Send", "Kirim"), ("dont_send", "Don't send", "Jangan kirim")]),
+                &[
+                    ("send", words.yes.0, words.yes.1),
+                    ("dont_send", words.no.0, words.no.1),
+                ],
+            ),
             needs_code: false,
             can_write: false,
             deadline: moment(asked + ANSWER_SECS, t),
-            if_silent: pick(t, "Nothing is sent.", "Tidak ada yang dikirim.").into(),
-            undo: pick(t, "You have ten minutes to take them back.", "Anda punya sepuluh menit untuk membatalkannya.").into(),
+            if_silent: say(words.silent),
+            undo: pick(
+                t,
+                "You have ten minutes to take it back.",
+                "Anda punya sepuluh menit untuk membatalkannya.",
+            )
+            .into(),
         }
     }
 
@@ -1377,7 +1389,7 @@ impl Core {
             about: Vec::new(),
             messages: Vec::new(),
             customer: Some(Customer {
-                person: self.who(&asked.alias),
+                person: self.who(&asked.alias, t),
                 wrote: asked.text.clone(),
                 before: before.into_iter().map(|s| Core::bubble(s, t)).collect(),
                 suggestions: match blocked {
@@ -1423,11 +1435,11 @@ impl Core {
         Decision {
             id: format!("unsure-{}", key.as_str()),
             kind: DecisionKind::NotSureItArrived,
-            question: unsure_question(&self.name_of(&alias)).get(lang(t)).into(),
+            question: unsure_question(&self.names(&alias)).get(lang(t)).into(),
             about: Vec::new(),
             messages: item
                 .map(|i| Draft {
-                    to: self.who(&alias),
+                    to: self.who(&alias, t),
                     text: i.text.clone(),
                 })
                 .into_iter()
@@ -1475,7 +1487,7 @@ pub(crate) fn waiting_words(n: usize, t: Tongue) -> String {
 }
 
 /// The first one is the recommended one.
-fn choices(t: Tongue, all: &[(&str, &str, &str)]) -> Vec<Choice> {
+pub(crate) fn choices(t: Tongue, all: &[(&str, &str, &str)]) -> Vec<Choice> {
     all.iter()
         .enumerate()
         .map(|(n, (answer, en, id))| Choice {

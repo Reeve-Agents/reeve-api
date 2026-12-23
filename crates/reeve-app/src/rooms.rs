@@ -2,10 +2,11 @@
 //! answers in the shapes of [`crate::api`].
 
 use crate::api::{
-    AddPerson, ChangeAutomation, ChangePerson, Decide, Done, ErrorCode, Pause, PersonDone, Problem,
-    Refusal, Say, Setup, Skip, Tell, TellAnswer, Tongue,
+    AddPerson, AddRow, ChangeAutomation, ChangePerson, ChangeRow, Decide, Done, ErrorCode, Pause,
+    PersonDone, Problem, Refusal, RowDone, Say, Setup, Skip, Tell, TellAnswer, Tongue,
 };
 use crate::core::Core;
+use crate::parts::ListId;
 use crate::plan::Both;
 use crate::screens::Screens;
 use crate::state::No;
@@ -100,6 +101,8 @@ fn answer(core: &mut Core, call: &Call) -> Result<Reply, No> {
         (Method::Get, "chat", None) => return Ok(Reply::json(200, &core.chat_view(t))),
         (Method::Get, "receipts", None) => return Ok(Reply::json(200, &core.receipts(t))),
         (Method::Get, "people", None) => return Ok(Reply::json(200, &core.people(t))),
+        (Method::Get, "lists", None) => return Ok(Reply::json(200, &core.lists_view(t))),
+        (Method::Get, "page", None) => return Ok(Reply::json(200, &core.page_view(t))),
         (Method::Get, "home", None) => return Ok(Reply::json(200, &core.home(t))),
         (Method::Get, "tell", None) => return Ok(Reply::json(200, &core.tell_now(t))),
         (Method::Get, "decisions", None) => return Ok(Reply::json(200, &core.decisions(t))),
@@ -152,6 +155,31 @@ fn answer(core: &mut Core, call: &Call) -> Result<Reply, No> {
                     revision: core.status(None).revision,
                     message: message.get(lang(t)).into(),
                     alias,
+                },
+            ))
+        }
+        (Method::Post, "lists", Some(address)) => {
+            let (list, row) = match address.split_once('/') {
+                Some((list, row)) => (list, Some(row)),
+                None => (address, None),
+            };
+            let list = ListId::of(list).ok_or_else(No::not_here)?;
+            let (message, row) = match row {
+                None => {
+                    let new: AddRow = read(call)?;
+                    core.change(|c, _| c.add_row(list, &new))?
+                }
+                Some(row) => {
+                    let new: ChangeRow = read(call)?;
+                    core.change(|c, now| c.change_row(list, row, &new, now))?
+                }
+            };
+            Ok(Reply::json(
+                200,
+                &RowDone {
+                    revision: core.status(None).revision,
+                    message: message.get(lang(t)).into(),
+                    row,
                 },
             ))
         }

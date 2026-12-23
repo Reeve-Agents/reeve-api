@@ -52,6 +52,7 @@ Default `~/Reeve`, or `reeve --workspace <folder>`. Plain files, owner-only righ
 | `state.json` | Everything else: settings, people, plans and versions, scopes, waiting messages and cards, open questions. Holds a checksum and the last receipt it knows | Whole file: written beside, synced, then swapped in |
 | `state.previous.json` | The state before the last write | By the swap |
 | `mock-chat.jsonl` | Both sides of the mock chat. It stands for the outside world, so it has its own file | Appended and synced |
+| `mock-page.jsonl` | The practice page of wave 2, for the same reason | Appended and synced |
 | `reeve.lock` | Held by the running copy | Released by the system when the program ends, also after a crash |
 
 Names, amounts and message texts are in `state.json` and `mock-chat.jsonl` only. The receipts hold codes (K01), hashes and ids.
@@ -161,6 +162,8 @@ What fits together:
 **Paid after the due day.** "Paid" was always about the next due date. A reminder three days after the due day needs the one before it too, so a person has `last_due` and `last_paid`: the date that just passed, for 28 days, and only when they were on the list then.
 
 **Late, for the owner only.** A missed text to a customer or the page is told, not sent late. A notice or a draft for the owner does come late, once, for the last day that was missed: nobody else is waiting for it.
+
+**No names on the page.** A post with the name of somebody on the people or pay list is refused, when it is written and again on the day.
 
 **Undo these choices:** the refused pairs are three lines in `Parts::fits`; an owner's text can get the ten minutes by sending it through the outbox like the others.
 

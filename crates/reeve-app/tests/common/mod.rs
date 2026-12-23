@@ -5,7 +5,7 @@ use reeve_app::api::Tongue;
 use reeve_app::core::{Core, Options};
 use reeve_app::rooms::House;
 use reeve_app::screens::Screens;
-use reeve_app::tell::Rules;
+use reeve_app::tell::{Proposer, Reading, Request, Rules};
 use reeve_app::web::{Call, Method, Rooms};
 use serde_json::{json, Value};
 use std::path::PathBuf;
@@ -23,10 +23,25 @@ pub struct Program {
     house: Option<House>,
     practice: bool,
     messages: usize,
+    reads: Option<fn(&str) -> Reading>,
+}
+
+/// Stands for the rules or a model that know every kind.
+struct Reads(fn(&str) -> Reading);
+
+impl Proposer for Reads {
+    fn read(&self, request: &Request) -> Reading {
+        (self.0)(request.words())
+    }
 }
 
 impl Program {
     pub fn new(practice: bool) -> Program {
+        Program::with(practice, None)
+    }
+
+    /// With somebody else reading the owner's words.
+    pub fn with(practice: bool, reads: Option<fn(&str) -> Reading>) -> Program {
         let n = FOLDERS.fetch_add(1, Ordering::SeqCst);
         let folder = std::env::temp_dir().join(format!("reeve-run-{}-{n}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
@@ -36,6 +51,7 @@ impl Program {
             house: None,
             practice,
             messages: 0,
+            reads,
         };
         p.start();
         p
@@ -48,7 +64,10 @@ impl Program {
             Options {
                 practice: self.practice,
                 clock: Box::new(move || Some(clock.load(Ordering::SeqCst))),
-                proposer: Box::new(Rules),
+                proposer: match self.reads {
+                    Some(reads) => Box::new(Reads(reads)),
+                    None => Box::new(Rules),
+                },
                 rounds: 2,
             },
         )
@@ -87,6 +106,11 @@ impl Program {
         let (status, body) = self.call(Method::Post, path, Tongue::En, body);
         assert_eq!(status, 200, "{path}: {body}");
         body
+    }
+
+    /// A call that may be refused.
+    pub fn call_post(&self, path: &str, body: Value) -> (u16, Value) {
+        self.call(Method::Post, path, Tongue::En, body)
     }
 
     /// A call that is refused: the status and the words.
