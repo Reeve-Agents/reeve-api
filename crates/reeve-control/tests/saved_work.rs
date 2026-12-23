@@ -4,20 +4,25 @@
 mod common;
 
 use common::restart::{check_restarts, RestartWorld};
-use reeve_control::dispatch::{Behavior, Held, MockConnector};
+use reeve_control::dispatch::{
+    Behavior, Connector, Held, MockConnector, Outgoing, SendFailure, MOCK_CHANNEL,
+};
 use reeve_control::inbound_day::{Day, Shop};
 use reeve_control::inbound_gate::{sign, InboundEvent, InboundGate, RateLimit};
-use reeve_control::outbox::{ItemStatus, UNDO_WINDOW_SECS};
-use reeve_control::outbox_gate::Answer;
+use reeve_control::limits::{ActionClass, Level};
+use reeve_control::outbox::{ItemStatus, KeyParts, UNDO_WINDOW_SECS};
+use reeve_control::outbox_gate::{Answer, Submit};
 use reeve_control::owner_question::Choice;
 use reeve_control::reply_routing::{BusinessMemory, Fact, ReplyPolicy, Topic};
 use reeve_control::role::Role;
 use reeve_control::saved_work::{bring_back, Back, SavedWork};
 use reeve_receipts::{verify, Ledger, MemoryStore, PiiScanner, Store};
+use reeve_verify::gate::Gate;
 use reeve_verify::ledger_bridge::{append_audit, AuditResult};
 use reeve_verify::validator::Facts;
 use reeve_verify::Lang;
 use serde_json::{json, Value};
+use std::panic::{catch_unwind, AssertUnwindSafe};
 
 const NOW: u64 = 1_800_000_000;
 const SUITE: &str = "suite-1";
@@ -192,7 +197,7 @@ impl RestartWorld for Desk {
                     .find(|i| i.status == ItemStatus::Staged)
                     .map(|i| i.key.clone());
                 let done = waiting.map(|k| {
-                    let level = reeve_control::limits::Level::Ask;
+                    let level = Level::Ask;
                     d.outbox.undo(l, &sc, Some(NOW + at), &k, level).is_ok()
                 });
                 show(format!("{done:?}"))
@@ -390,4 +395,89 @@ fn a_file_with_something_unknown_in_it_is_not_read() {
     let mut saved = one_waiting().saved();
     saved["messages"][0]["status"] = json!("sent");
     assert!(serde_json::from_value::<SavedWork>(saved).is_err());
+}
+
+/// The program ends in the middle of a send.
+struct Crashes;
+
+impl Connector for Crashes {
+    fn channel(&self) -> &str {
+        MOCK_CHANNEL
+    }
+    fn send(&mut self, _: &Outgoing<'_>) -> Result<(), SendFailure> {
+        panic!("the program ends here");
+    }
+}
+
+#[test]
+fn a_send_that_was_cut_off_is_told_after_every_restart_and_never_sent_again() {
+    let mut d = one_waiting();
+    let waiting = d.saved();
+    let key = d.day.outbox.items()[0].key.clone();
+    catch_unwind(AssertUnwindSafe(|| {
+        common::sweep_in_covering_scope(
+            &mut d.day.outbox,
+            &mut d.ledger,
+            &scanner(),
+            Some(NOW + 800),
+            SUITE,
+            &mut Crashes,
+        )
+    }))
+    .expect_err("the program ends in the send");
+    // The first restart closes it as unsure, the second reads that from the receipts.
+    for later in [900, 1_000] {
+        let back = d.back(waiting.clone(), NOW + later);
+        assert_eq!(back.unsure, [key.clone()], "after {later} s");
+        d.day = back.day;
+        d.step(&Sweep(9_000));
+        assert_eq!(d.sent(), Vec::<&str>::new());
+    }
+}
+
+/// A "no" to a message about one order holds for good, also when the program ended before the
+/// desks were saved.
+#[test]
+fn a_no_that_was_not_saved_is_not_asked_again() {
+    let mut d = Desk::new();
+    let at = "2027-01-15T15:00:00+07:00";
+    Gate::new(&facts())
+        .check(&mut d.ledger, &scanner(), at, "order-run-1", RENT)
+        .unwrap();
+    let ask = Submit {
+        run_id: "order-run-1",
+        parts: KeyParts {
+            workflow_id: "orders".into(),
+            version_hash: VERSION.into(),
+            tenant_alias: "K01".into(),
+            action_class: ActionClass::OutboundMessage,
+            due_slot: "2027-01-15".into(),
+        },
+        text: RENT,
+        supplied_key: None,
+        level: Level::Ask,
+        unusual: false,
+        lang: Lang::English,
+        subject: "order answer",
+        recipient: "Customer 1",
+    };
+    let day = &mut d.day;
+    day.approvals
+        .submit_for_order(
+            &mut day.outbox,
+            &mut d.ledger,
+            &scanner(),
+            Some(NOW),
+            &ask,
+            "order-1",
+        )
+        .unwrap();
+    let before = d.saved();
+    // Without the "no" the card is there again.
+    let open = d.back(before.clone(), NOW + 20).day;
+    assert_eq!(open.approvals.pending().len(), 1);
+    d.step(&No(30));
+    let back = d.back(before, NOW + 40);
+    assert!(back.left_out.is_empty(), "{:?}", back.left_out);
+    assert!(back.day.approvals.pending().is_empty());
 }
