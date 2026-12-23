@@ -8,6 +8,7 @@ description = "Runnable Reeve: one program on one computer (INC-4R)"
 [dependencies]
 getrandom = "0.2"
 hmac = "0.12"
+reeve-api = { path = "../reeve-api" }
 reeve-builder = { path = "../reeve-builder" }
 reeve-connectors = { path = "../reeve-connectors" }
 reeve-control = { path = "../reeve-control" }

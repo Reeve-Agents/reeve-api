@@ -406,7 +406,8 @@ pub enum DecisionKind {
     ApproveAutomation,
     /// Answers: `send`, `dont_send`. `leave_out` can name people.
     SendMessages,
-    /// Answers: `first`, `second`, `own_words`, `no_reply`.
+    /// Answers: `first`, `second`, `own_words`, `no_reply`. When their words may mean stop:
+    /// `they_stop`, `go_on`.
     CustomerAsks,
     /// It is not sure that a message arrived. Answers: `hold`, `it_was_sent`, `send_again`.
     NotSureItArrived,
