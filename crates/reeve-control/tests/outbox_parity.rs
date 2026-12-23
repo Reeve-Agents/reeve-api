@@ -207,7 +207,7 @@ fn run_case(c: &Value) {
                         let v = match e {
                             UndoRefused::Missing => "refused:missing",
                             UndoRefused::AlreadyUndone => "refused:already_undone",
-                            UndoRefused::TooLate => "refused:too_late",
+                            UndoRefused::TooLate | UndoRefused::NotDelivered => "refused:too_late",
                             ref other => panic!("{w}: unexpected refusal {other:?}"),
                         };
                         (v.to_string(), e.owner_message(Lang::Indonesian).to_string())

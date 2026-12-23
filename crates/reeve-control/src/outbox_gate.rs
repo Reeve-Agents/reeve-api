@@ -134,7 +134,7 @@ pub fn approve_card(lang: Lang, subject: &str, recipient: &str) -> ApproveCard {
             impact: format!("If you send it, {subject} goes to {recipient} after a {minutes} minute pause in which you can still undo it."),
             risk: "Someone may already have settled it. If you do not answer, nothing is sent.".to_string(),
             cost: format!("{MOCK_COST}. This is practice mode, nothing really goes out."),
-            explain_first: format!("Reeve asks before it sends {subject} to {recipient} because it has not earned the right to send on its own yet. You decide each time."),
+            explain_first: format!("Reeve asks before it sends {subject} to {recipient} because it may not send this one on its own. You decide."),
             on_silence: OnSilence::Wait,
             silence_after: "Nothing is sent, and Reeve asks again at the next check".to_string(),
             undo: Undo::Minutes(minutes as u32),
@@ -147,7 +147,7 @@ pub fn approve_card(lang: Lang, subject: &str, recipient: &str) -> ApproveCard {
             impact: format!("Jika Anda kirim, {subject} sampai ke {recipient} setelah jeda {minutes} menit, dan Anda masih bisa membatalkannya."),
             risk: "Mungkin sudah ada yang melunasi. Jika Anda tidak menjawab, tidak ada yang terkirim.".to_string(),
             cost: format!("{MOCK_COST}. Ini mode latihan, tidak ada yang benar-benar terkirim."),
-            explain_first: format!("Reeve bertanya dulu sebelum mengirim {subject} ke {recipient} karena belum dipercaya mengirim sendiri. Anda yang memutuskan setiap kali."),
+            explain_first: format!("Reeve bertanya dulu sebelum mengirim {subject} ke {recipient} karena yang ini tidak boleh ia kirim sendiri. Anda yang memutuskan."),
             on_silence: OnSilence::Wait,
             silence_after: "Tidak ada yang terkirim, dan Reeve bertanya lagi saat pemeriksaan berikutnya".to_string(),
             undo: Undo::Minutes(minutes as u32),
@@ -375,15 +375,15 @@ impl AskDesk {
             req.text,
             req.supplied_key,
         )?;
-        // A message about one order or question: a "no" holds for good, and an open card means the
-        // owner has not decided yet. Plain keys are one per customer per day, so neither applies.
-        if order_ref.is_some() {
-            if declined_in_ledger(ledger, &key)? {
-                return Err(OutboxError::Declined);
-            }
-            if self.is_open(&key) {
-                return Ok(Submitted::AlreadyAsked(key));
-            }
+        // A message about one order or question: a "no" holds for good. Plain keys are one per
+        // customer per day, so that does not apply to them.
+        if order_ref.is_some() && declined_in_ledger(ledger, &key)? {
+            return Err(OutboxError::Declined);
+        }
+        // An open card means the owner has not decided. A later check that finds more trust, or
+        // nothing unusual any more, does not answer for them.
+        if self.is_open(&key) {
+            return Ok(Submitted::AlreadyAsked(key));
         }
         let class = req.parts.action_class;
         // A card lost in a restart is still unanswered, so the owner is asked again.
@@ -411,9 +411,6 @@ impl AskDesk {
                 )?))
             }
             Route::AskOwner => {
-                if self.is_open(&key) {
-                    return Ok(Submitted::AlreadyAsked(key));
-                }
                 if outbox.get(&key).is_some() || staged_in_ledger(ledger, &key)? {
                     return Ok(Submitted::Countdown(Queued::Duplicate(key)));
                 }
@@ -578,6 +575,17 @@ pub fn window_payload(
         .iter()
         .map(|a| choice(a.label(lang), *a == WindowAnswer::LetItSend))
         .collect();
+    // An undo drops one level (BR-002): only a step that lands on "ask" or "ask if unusual" comes
+    // back with a question.
+    let asks_next = !matches!(item.origin, Origin::Auto(Level::Do | Level::DoAndReport));
+    let after_undo = match (lang, asks_next) {
+        (Lang::English, true) => "If you undo it, Reeve asks you first next time.",
+        (Lang::English, false) => "If you undo it, Reeve does a little less on its own after that.",
+        (Lang::Indonesian, true) => "Jika Anda urungkan, Reeve bertanya dulu pada kali berikutnya.",
+        (Lang::Indonesian, false) => {
+            "Jika Anda urungkan, setelah itu Reeve sedikit lebih jarang bertindak sendiri."
+        }
+    };
     let template = match lang {
         Lang::English => {
             let unit = if remaining_minutes == 1 { "minute" } else { "minutes" };
@@ -587,7 +595,7 @@ pub fn window_payload(
                 choices,
                 reason: "Reeve already checked this message. You can stop it until the time is up.".to_string(),
                 impact: format!("{recipient} gets the message when the time is up."),
-                risk: "After that it cannot be taken back. If you undo it, Reeve asks you first next time.".to_string(),
+                risk: format!("After that it cannot be taken back. {after_undo}"),
                 cost: format!("{MOCK_COST}. This is practice mode, nothing really goes out."),
                 explain_first: "Reeve holds each message for 10 minutes before it goes out, so you have time to stop it. If you do nothing, it goes out when the time is up.".to_string(),
                 on_silence: OnSilence::Proceed,
@@ -601,7 +609,7 @@ pub fn window_payload(
             choices,
             reason: "Reeve sudah memeriksa pesan ini. Anda masih bisa menghentikannya sampai waktunya habis.".to_string(),
             impact: format!("{recipient} menerima pesan ini saat waktunya habis."),
-            risk: "Setelah itu pesan tidak bisa ditarik. Jika Anda urungkan, Reeve bertanya dulu pada kali berikutnya.".to_string(),
+            risk: format!("Setelah itu pesan tidak bisa ditarik. {after_undo}"),
             cost: format!("{MOCK_COST}. Ini mode latihan, tidak ada yang benar-benar terkirim."),
             explain_first: "Reeve menahan setiap pesan 10 menit sebelum terkirim, supaya Anda sempat menghentikannya. Jika Anda tidak berbuat apa-apa, pesan terkirim saat waktunya habis.".to_string(),
             on_silence: OnSilence::Proceed,

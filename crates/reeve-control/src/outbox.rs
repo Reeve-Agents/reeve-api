@@ -316,6 +316,8 @@ pub enum UndoRefused {
     AlreadyUndone,
     /// The window has closed, so the message is on its way or sent.
     TooLate,
+    /// The window has closed and the sender refused the message, so it did not go out.
+    NotDelivered,
     /// The clock is not available.
     ClockUnavailable,
     /// The ledger has no staged receipt for this item, so nothing can be recorded against it.
@@ -335,6 +337,12 @@ impl UndoRefused {
             (UndoRefused::AlreadyUndone, Lang::English) => "This was already cancelled.",
             (UndoRefused::TooLate, Lang::Indonesian) => "Sudah terkirim, tidak bisa dibatalkan.",
             (UndoRefused::TooLate, Lang::English) => "Already sent, it can no longer be cancelled.",
+            (UndoRefused::NotDelivered, Lang::Indonesian) => {
+                "Pesan ini belum terkirim, dan sudah tidak bisa dibatalkan."
+            }
+            (UndoRefused::NotDelivered, Lang::English) => {
+                "This message did not go out, and it can no longer be cancelled."
+            }
             (UndoRefused::ClockUnavailable, Lang::Indonesian) => {
                 "Belum dibatalkan: Reeve tidak bisa membaca waktu."
             }
@@ -357,6 +365,7 @@ impl fmt::Display for UndoRefused {
             UndoRefused::Missing => write!(f, "no such item"),
             UndoRefused::AlreadyUndone => write!(f, "already undone"),
             UndoRefused::TooLate => write!(f, "window closed"),
+            UndoRefused::NotDelivered => write!(f, "window closed, not delivered"),
             UndoRefused::ClockUnavailable => write!(f, "clock not available"),
             UndoRefused::LedgerUntrusted => write!(f, "no staged receipt in the ledger"),
             UndoRefused::Receipt(e) => write!(f, "{e}"),
@@ -646,7 +655,8 @@ impl Outbox {
         match item.status {
             ItemStatus::Undone => return Err(UndoRefused::AlreadyUndone),
             ItemStatus::Staged if item.due_at <= now => return Err(UndoRefused::TooLate),
-            ItemStatus::Sending | ItemStatus::Sent | ItemStatus::Failed | ItemStatus::Unknown => {
+            ItemStatus::Failed => return Err(UndoRefused::NotDelivered),
+            ItemStatus::Sending | ItemStatus::Sent | ItemStatus::Unknown => {
                 return Err(UndoRefused::TooLate)
             }
             ItemStatus::Staged => {}
