@@ -8,7 +8,13 @@ use crate::limits::Level;
 use crate::order_record::OrderBook;
 use crate::outbox::{ItemStatus, Outbox};
 use crate::outbox_gate::{Answer, AskDesk};
+use crate::owner_email::OwnerEmailConnector;
+use crate::request_card::RequestCards;
 use crate::stock_rules::{OrderState, StockBook};
+use crate::whatsapp_cloud::WhatsAppCloudConnector;
+use reeve_connectors::http_wire::HttpTransport;
+use reeve_connectors::smtp_wire::SmtpTransport;
+use reeve_connectors::vault::SecretVault;
 use reeve_receipts::{Ledger, PiiScanner, Store};
 use reeve_verify::Lang;
 
@@ -210,5 +216,93 @@ impl<S: Store> Holder<S> for Messages<'_> {
                 i.parts.tenant_alias == alias
                     && (i.status == ItemStatus::Staged || !i.text.is_empty())
             })
+    }
+}
+
+/// Open and answered request cards: their name, words and history.
+pub struct Requests<'a>(pub &'a mut RequestCards);
+
+impl<S: Store> Holder<S> for Requests<'_> {
+    fn code(&self) -> &'static str {
+        "request_cards"
+    }
+    fn removes(&self, lang: Lang) -> &'static str {
+        match lang {
+            Lang::English => "their questions and the suggested answers",
+            Lang::Indonesian => "pertanyaan mereka dan saran jawaban",
+        }
+    }
+    fn erase(
+        &mut self,
+        alias: &str,
+        _: &mut Ledger<S>,
+        _: &PiiScanner,
+        _: u64,
+    ) -> Result<(), NotErased> {
+        self.0.erase_customer(alias);
+        Ok(())
+    }
+    fn holds(&self, alias: &str) -> bool {
+        self.0.holds_customer(alias)
+    }
+}
+
+/// The address the owner's email sends to.
+pub struct Email<'a, 'v, V: SecretVault, T: SmtpTransport>(
+    pub &'a mut OwnerEmailConnector<'v, V, T>,
+);
+
+impl<S: Store, V: SecretVault, T: SmtpTransport> Holder<S> for Email<'_, '_, V, T> {
+    fn code(&self) -> &'static str {
+        "email"
+    }
+    fn removes(&self, lang: Lang) -> &'static str {
+        match lang {
+            Lang::English => "email address",
+            Lang::Indonesian => "alamat email",
+        }
+    }
+    fn erase(
+        &mut self,
+        alias: &str,
+        _: &mut Ledger<S>,
+        _: &PiiScanner,
+        _: u64,
+    ) -> Result<(), NotErased> {
+        self.0.erase_customer(alias);
+        Ok(())
+    }
+    fn holds(&self, alias: &str) -> bool {
+        self.0.holds_customer(alias)
+    }
+}
+
+/// The number WhatsApp messages go to.
+pub struct WhatsApp<'a, 'v, V: SecretVault, T: HttpTransport>(
+    pub &'a mut WhatsAppCloudConnector<'v, V, T>,
+);
+
+impl<S: Store, V: SecretVault, T: HttpTransport> Holder<S> for WhatsApp<'_, '_, V, T> {
+    fn code(&self) -> &'static str {
+        "whatsapp"
+    }
+    fn removes(&self, lang: Lang) -> &'static str {
+        match lang {
+            Lang::English => "WhatsApp number",
+            Lang::Indonesian => "nomor WhatsApp",
+        }
+    }
+    fn erase(
+        &mut self,
+        alias: &str,
+        _: &mut Ledger<S>,
+        _: &PiiScanner,
+        _: u64,
+    ) -> Result<(), NotErased> {
+        self.0.erase_customer(alias);
+        Ok(())
+    }
+    fn holds(&self, alias: &str) -> bool {
+        self.0.holds_customer(alias)
     }
 }

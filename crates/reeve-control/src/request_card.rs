@@ -537,6 +537,22 @@ impl RequestCards {
         })
     }
 
+    /// Removes this customer's cards: their name, words, history and the suggested answers, and a
+    /// reply still waiting here (T-DP-945).
+    pub(crate) fn erase_customer(&mut self, alias: &str) {
+        self.ask.forget(alias);
+        self.cards.retain(|c| c.customer_alias != alias);
+    }
+
+    pub(crate) fn holds_customer(&self, alias: &str) -> bool {
+        self.cards.iter().any(|c| c.customer_alias == alias)
+            || self
+                .ask
+                .pending()
+                .iter()
+                .any(|p| p.parts.tenant_alias == alias)
+    }
+
     /// Every card, oldest first.
     pub fn cards(&self) -> &[RequestCard] {
         &self.cards

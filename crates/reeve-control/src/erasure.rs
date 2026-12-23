@@ -1,4 +1,4 @@
-//! T-DP-945, part 1: a customer asks for their data to be deleted (BP-8.3.3; F-DP-10, BR-016,
+//! T-DP-945: a customer asks for their data to be deleted (BP-8.3.3; F-DP-10, BR-016,
 //! BR-029, KEP-23).
 //!
 //! Promotions stop when the request arrives. The owner is always asked "Erase this customer's
@@ -12,8 +12,9 @@
 //! Receipts carry the customer's pseudonym code, a counted reference and action codes. Never a
 //! name, phone or email, not even hashed.
 //!
-//! Wired so far: the customer records, order addresses and notes, the booking form, and waiting
-//! messages (see [`crate::erasure_holders`]). Other parts that keep customer text are listed in
+//! Wired so far: the customer records, order addresses and notes, the booking form, waiting
+//! messages, request cards, and the numbers and addresses messages go to (see
+//! [`crate::erasure_holders`]). Other parts that keep customer text are listed in
 //! the T-DP-945 slice note. The legal check (T-RD-048) is still open: not for real customers.
 
 use crate::booking_reminder::Consent;

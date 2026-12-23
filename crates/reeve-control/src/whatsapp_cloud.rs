@@ -194,6 +194,15 @@ impl<'v, V: SecretVault, T: HttpTransport> WhatsAppCloudConnector<'v, V, T> {
         self.consent_checked = true;
     }
 
+    /// Forgets their phone number, so nothing can be sent to them from here (T-DP-945).
+    pub(crate) fn erase_customer(&mut self, alias: &str) {
+        self.numbers.remove(alias);
+    }
+
+    pub(crate) fn holds_customer(&self, alias: &str) -> bool {
+        self.numbers.contains_key(alias)
+    }
+
     /// Mark a recipient opted out (also done by an opt-out word through the webhook).
     pub fn mark_opted_out(&mut self, alias: &str) {
         self.adapter.mark_opted_out(alias);

@@ -250,6 +250,15 @@ impl<'v, V: SecretVault, T: SmtpTransport> OwnerEmailConnector<'v, V, T> {
         self.consent_checked = true;
     }
 
+    /// Forgets their email address, so nothing can be sent to them from here (T-DP-945).
+    pub(crate) fn erase_customer(&mut self, alias: &str) {
+        self.addresses.remove(alias);
+    }
+
+    pub(crate) fn holds_customer(&self, alias: &str) -> bool {
+        self.addresses.contains_key(alias)
+    }
+
     /// Mark a recipient opted out (also done by an opt-out word through [`Self::receive_reply`]).
     pub fn mark_opted_out(&mut self, alias: &str) {
         self.adapter.mark_opted_out(alias);

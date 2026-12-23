@@ -285,6 +285,12 @@ impl AskDesk {
         AskDesk::default()
     }
 
+    /// Drops what waits for an answer about this customer, with its text. It was never staged, so
+    /// nothing is sent (T-DP-945).
+    pub(crate) fn forget(&mut self, alias: &str) {
+        self.pending.retain(|p| p.parts.tenant_alias != alias);
+    }
+
     pub fn pending(&self) -> &[PendingApproval] {
         &self.pending
     }
