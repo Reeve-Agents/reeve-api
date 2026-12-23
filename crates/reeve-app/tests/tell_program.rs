@@ -131,20 +131,16 @@ fn what_reeve_cannot_do_is_said_plainly_and_nothing_is_set_up() {
     p.set_up();
     for (words, in_english, in_indonesian) in [
         (
-            "ingatkan yang telat bayar 2 hari setelah jatuh tempo",
-            "after the due day",
-            "setelah hari jatuh tempo",
-        ),
-        (
-            "remind customers who are late two days after the invoice is due",
-            "after the due day",
-            "setelah hari jatuh tempo",
-        ),
-        (
             "post a promo on Instagram every day",
-            "cannot prepare or publish posts",
-            "belum bisa menyiapkan atau menerbitkan unggahan",
+            "cannot post on other apps",
+            "belum bisa mengunggah di aplikasi lain",
         ),
+        (
+            "send my customers the same promo every week",
+            "does not send the same message to customers every week or month",
+            "belum mengirim pesan yang sama ke pelanggan setiap minggu atau bulan",
+        ),
+        ("post a promo on my page", "Say when", "Sebutkan kapan"),
         (
             "charge my tenants' cards automatically when the rent is due",
             "never moves money",

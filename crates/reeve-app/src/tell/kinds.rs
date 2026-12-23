@@ -60,6 +60,10 @@ pub struct Info {
     pub days: u8,
     /// The text, with `{name}`, `{amount}` and `{due_date}`. It carries the AI label.
     pub message: Pair,
+    /// The name when it reminds after the due day.
+    pub late_name: Pair,
+    /// The text after the due day. It carries the AI label.
+    pub late: Pair,
 }
 
 pub const KINDS: [Info; 4] = [
@@ -80,6 +84,11 @@ pub const KINDS: [Info; 4] = [
             "Hello {name}, your rent of {amount} is due on {due_date}. Please reply here if you have a question. (Made with AI assistance)",
             "Halo {name}, sewa Anda sebesar {amount} jatuh tempo pada {due_date}. Silakan balas di sini jika ada pertanyaan. (Dibuat dengan bantuan AI)",
         ),
+        late_name: pair("Late rent reminders", "Pengingat sewa terlambat"),
+        late: pair(
+            "Hello {name}, your rent of {amount} was due on {due_date} and is not paid yet. Please reply here if you have a question. (Made with AI assistance)",
+            "Halo {name}, sewa Anda sebesar {amount} jatuh tempo pada {due_date} dan belum dibayar. Silakan balas di sini jika ada pertanyaan. (Dibuat dengan bantuan AI)",
+        ),
     },
     Info {
         kind: Kind::Invoice,
@@ -97,6 +106,11 @@ pub const KINDS: [Info; 4] = [
         message: pair(
             "Hello {name}, your invoice of {amount} is due on {due_date}. Please reply here if you have a question. (Made with AI assistance)",
             "Halo {name}, tagihan Anda sebesar {amount} jatuh tempo pada {due_date}. Silakan balas di sini jika ada pertanyaan. (Dibuat dengan bantuan AI)",
+        ),
+        late_name: pair("Late invoice reminders", "Pengingat tagihan terlambat"),
+        late: pair(
+            "Hello {name}, your invoice of {amount} was due on {due_date} and is not paid yet. Please reply here if you have a question. (Made with AI assistance)",
+            "Halo {name}, tagihan Anda sebesar {amount} jatuh tempo pada {due_date} dan belum dibayar. Silakan balas di sini jika ada pertanyaan. (Dibuat dengan bantuan AI)",
         ),
     },
     Info {
@@ -116,6 +130,11 @@ pub const KINDS: [Info; 4] = [
             "Hello {name}, your plan of {amount} ends on {due_date}. Please reply here if you would like to renew. (Made with AI assistance)",
             "Halo {name}, paket Anda sebesar {amount} berakhir pada {due_date}. Silakan balas di sini jika ingin memperpanjang. (Dibuat dengan bantuan AI)",
         ),
+        late_name: pair("Late renewal reminders", "Pengingat perpanjangan terlambat"),
+        late: pair(
+            "Hello {name}, your plan of {amount} ended on {due_date} and is not renewed yet. Please reply here if you would like to renew. (Made with AI assistance)",
+            "Halo {name}, paket Anda sebesar {amount} berakhir pada {due_date} dan belum diperpanjang. Silakan balas di sini jika ingin memperpanjang. (Dibuat dengan bantuan AI)",
+        ),
     },
     Info {
         kind: Kind::Appointment,
@@ -133,6 +152,11 @@ pub const KINDS: [Info; 4] = [
         message: pair(
             "Hello {name}, this is a reminder of your appointment on {due_date}. Please reply here if you need to change it. (Made with AI assistance)",
             "Halo {name}, ini pengingat untuk janji Anda pada {due_date}. Silakan balas di sini jika perlu mengubahnya. (Dibuat dengan bantuan AI)",
+        ),
+        late_name: pair("Missed appointment reminders", "Pengingat janji temu terlewat"),
+        late: pair(
+            "Hello {name}, we did not see you at your appointment on {due_date}. Please reply here if you would like another time. (Made with AI assistance)",
+            "Halo {name}, kami tidak bertemu Anda pada janji temu {due_date}. Silakan balas di sini jika ingin waktu lain. (Dibuat dengan bantuan AI)",
         ),
     },
 ];
