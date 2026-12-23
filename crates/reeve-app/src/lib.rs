@@ -17,6 +17,7 @@ pub mod proposer;
 pub mod rooms;
 pub mod screens;
 pub mod state;
+pub mod tell;
 pub mod views;
 pub mod web;
 pub mod words;

@@ -5,6 +5,10 @@ import { WORDS } from "./words.js";
 import { decide, inbox } from "./inbox.js";
 import { setup, setupBody } from "./setup.js";
 import { today } from "./today.js";
+import { tell } from "./tell.js";
+import { people } from "./people.js";
+import { chat } from "./chat.js";
+import { receipts } from "./receipts.js";
 
 // The key comes behind the "#" of the address the program prints. It is kept for this tab and taken
 // out of the address, so it is not in the history and not in a shared link. It can also arrive in
@@ -17,10 +21,17 @@ function takeKey() {
 }
 takeKey();
 
-/** Each screen: what it reads and how it is drawn. The first one is where Reeve opens. */
+/**
+ * Each screen: what it reads and how it is drawn. The first one is where Reeve opens. A hidden one
+ * is reached from another screen and has no link of its own.
+ */
 const SCREENS = {
-  today: { read: "/home", view: (data, c) => today(data, c) },
-  decisions: { read: "/decisions", view: (data, c) => inbox(data, c, c.w, c) },
+  today: { read: ["/home", "/tell"], view: ([home, telling], c) => today(home, telling.current, c) },
+  tell: { read: ["/tell", "/people"], hidden: true, view: ([telling, list], c) => tell(telling.current, list.people, c) },
+  decisions: { read: ["/decisions"], view: ([data], c) => inbox(data, c, c.w, c) },
+  chat: { read: ["/chat"], view: ([data], c) => chat(data, c) },
+  people: { read: ["/people"], view: ([data], c) => people(data, c) },
+  receipts: { read: ["/receipts"], view: ([data], c) => receipts(data, c) },
 };
 
 const root = document.getElementById("app");
@@ -59,11 +70,12 @@ async function look(again) {
     }
     if (!changed) return;
     if (status.data.mode !== "setup") {
-      const page = await call(SCREENS[name].read);
+      const pages = await Promise.all(SCREENS[name].read.map((path) => call(path)));
       // Another screen was opened while this one was being read: its own look draws it.
       if (name !== route()) return;
-      if (page.ok) Object.assign(state, { data: page.data, of: name });
-      else state.error = page.data.error;
+      const refused = pages.find((page) => !page.ok);
+      if (refused) state.error = refused.data.error;
+      else Object.assign(state, { data: pages.map((page) => page.data), of: name });
     }
   } catch (_lost) {
     if (state.offline) return;
@@ -77,6 +89,13 @@ const kept = (name) => root.querySelector(`[data-keep="${CSS.escape(name)}"]`);
 /** What the screens can ask for. Every change is one call after the owner pressed a button. */
 const actions = {
   value: (name) => kept(name)?.value,
+  go(name) {
+    location.hash = name;
+  },
+  /** The decision to put in front on the inbox. */
+  open(id) {
+    state.opening = id;
+  },
   choose(id) {
     state.chosen = id;
     state.problem = null;
@@ -161,7 +180,7 @@ function render() {
   else if (state.of === name) screen = SCREENS[name].view(state.data, context);
   else screen = h("p", { class: "quiet" }, w.loading);
   const links = status && status.mode !== "setup" &&
-    h("nav", { "aria-label": w.screens }, Object.keys(SCREENS).map((key) =>
+    h("nav", { "aria-label": w.screens }, Object.keys(SCREENS).filter((key) => !SCREENS[key].hidden).map((key) =>
       h("a", { href: `#${key}`, "data-keep": `nav-${key}`, "aria-current": key === name ? "page" : null },
         w.screen[key], key === "decisions" && status.open_decisions > 0 && h("span", { class: "count" }, status.open_decisions))));
   mount(root, h("div", { class: "page" },
@@ -181,8 +200,7 @@ function render() {
 // Another screen: forget what belonged to the last one, and put a reader at its start.
 addEventListener("hashchange", async () => {
   takeKey();
-  Object.assign(state, { problem: null, chosen: null, of: null });
-  said.textContent = "";
+  Object.assign(state, { problem: null, chosen: state.opening || null, opening: null, of: null });
   render();
   await look(true);
   root.querySelector("h1")?.focus();

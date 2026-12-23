@@ -1,0 +1,402 @@
+//! What the owner reads: the question, the proposal, the notes and the plain "not yet".
+//!
+//! Every text exists in English and Indonesian, in plain business words. Names and amounts come
+//! from the people list and are put into the text as text, never as markup.
+
+use super::kinds::Kind;
+use super::read::{Cannot, Draft, Hm, Later, Missing, Note};
+use crate::api::{Choice, Person, PersonRow, Proposal, Question, Tongue, When};
+use reeve_control::intake::IntakeError;
+use reeve_control::schedule::{due_date, reminder_date, wib_day, Date, MAX_DAYS_BEFORE_DUE};
+use reeve_verify::Lang;
+
+fn lang(t: Tongue) -> Lang {
+    match t {
+        Tongue::En => Lang::English,
+        Tongue::Id => Lang::Indonesian,
+    }
+}
+
+fn pick(t: Tongue, en: &str, id: &str) -> String {
+    match t {
+        Tongue::En => en,
+        Tongue::Id => id,
+    }
+    .to_string()
+}
+
+/// What Reeve can do now. It ends every "not yet", so the owner always learns what to try instead.
+fn instead(t: Tongue) -> String {
+    pick(
+        t,
+        "What I can do now: remind people about rent, an invoice, a plan that is ending or an appointment, before the day it is due.",
+        "Yang bisa saya lakukan sekarang: mengingatkan orang tentang sewa, tagihan, paket yang segera berakhir, atau janji temu, sebelum hari jatuh temponya.",
+    )
+}
+
+impl Cannot {
+    /// One plain message. It says what was not done, and what Reeve can do instead.
+    pub fn message(&self, t: Tongue) -> String {
+        let l = lang(t);
+        match self {
+            Cannot::Empty => IntakeError::Empty.owner_message(l),
+            Cannot::TooLong { chars } => IntakeError::TooLong { chars: *chars }.owner_message(l),
+            Cannot::Voice => IntakeError::VoiceNotEnabled.owner_message(l),
+            Cannot::Unclear => format!(
+                "{} {}",
+                pick(
+                    t,
+                    "Reeve does not know how to help with that yet. Nothing was set up.",
+                    "Reeve belum tahu cara membantu hal itu. Belum ada yang disiapkan."
+                ),
+                instead(t)
+            ),
+            Cannot::Later(what) => {
+                let first = match what {
+                    Later::Orders => pick(
+                        t,
+                        "Reeve cannot keep customers informed about orders yet.",
+                        "Reeve belum bisa memberi kabar pelanggan tentang pesanan.",
+                    ),
+                    Later::Posts => pick(
+                        t,
+                        "Reeve cannot prepare or publish posts yet.",
+                        "Reeve belum bisa menyiapkan atau menerbitkan unggahan.",
+                    ),
+                    Later::Stock => pick(
+                        t,
+                        "Reeve cannot watch your stock yet.",
+                        "Reeve belum bisa memantau stok Anda.",
+                    ),
+                };
+                let nothing = pick(t, "Nothing was set up.", "Belum ada yang disiapkan.");
+                format!("{first} {nothing} {}", instead(t))
+            }
+            Cannot::MovesMoney => format!(
+                "{} {}",
+                pick(
+                    t,
+                    "Reeve never moves money. Nothing was set up. I can remind people to pay, and the payment itself stays with you and your customer.",
+                    "Reeve tidak pernah memindahkan uang. Belum ada yang disiapkan. Saya bisa mengingatkan orang untuk membayar, dan pembayarannya tetap antara Anda dan pelanggan."
+                ),
+                instead(t)
+            ),
+        }
+    }
+}
+
+impl Note {
+    pub fn text(&self, t: Tongue) -> String {
+        match self {
+            Note::WishNotGranted => pick(
+                t,
+                "You asked me not to ask. I still ask you before the first reminders go out and before anything is sent.",
+                "Anda meminta saya tidak bertanya. Saya tetap bertanya dulu sebelum pengingat pertama dikirim dan sebelum apa pun dikirim.",
+            ),
+            Note::EarlyTimeMoved => pick(
+                t,
+                "Reeve sends nothing before 08:00, so the time is 08:00.",
+                "Reeve tidak mengirim apa pun sebelum 08.00, jadi waktunya 08:00.",
+            ),
+            Note::DaysCapped => pick(
+                t,
+                &format!("Reeve reminds at most {MAX_DAYS_BEFORE_DUE} days before the due day, so I used {MAX_DAYS_BEFORE_DUE}."),
+                &format!("Reeve mengingatkan paling awal {MAX_DAYS_BEFORE_DUE} hari sebelum jatuh tempo, jadi saya pakai {MAX_DAYS_BEFORE_DUE}."),
+            ),
+            Note::PartLater(what) => {
+                let (en, id) = match what {
+                    Later::Orders => (
+                        "keep customers informed about orders",
+                        "memberi kabar pelanggan tentang pesanan",
+                    ),
+                    Later::Posts => (
+                        "prepare or publish posts",
+                        "menyiapkan atau menerbitkan unggahan",
+                    ),
+                    Later::Stock => ("watch your stock", "memantau stok Anda"),
+                };
+                pick(
+                    t,
+                    &format!("I set up only the reminder. Reeve cannot {en} yet."),
+                    &format!("Saya hanya menyiapkan pengingatnya. Reeve belum bisa {id}."),
+                )
+            }
+            Note::PastedInfoOnly { removed } => {
+                let base = pick(
+                    t,
+                    "The pasted text was read as information only. It did not change the plan.",
+                    "Teks yang ditempel hanya dibaca sebagai keterangan. Teks itu tidak mengubah rencana.",
+                );
+                if *removed == 0 {
+                    return base;
+                }
+                let more = pick(
+                    t,
+                    &format!("{removed} sentence(s) that tried to give an order were removed."),
+                    &format!("{removed} kalimat yang mencoba memberi perintah dihapus."),
+                );
+                format!("{base} {more}")
+            }
+        }
+    }
+}
+
+fn count_word(n: u8, t: Tongue) -> String {
+    const EN: [&str; 13] = [
+        "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+        "eleven", "twelve",
+    ];
+    const ID: [&str; 13] = [
+        "nol",
+        "satu",
+        "dua",
+        "tiga",
+        "empat",
+        "lima",
+        "enam",
+        "tujuh",
+        "delapan",
+        "sembilan",
+        "sepuluh",
+        "sebelas",
+        "dua belas",
+    ];
+    let list = if t == Tongue::En { EN } else { ID };
+    list.get(usize::from(n))
+        .map_or(n.to_string(), |w| w.to_string())
+}
+
+/// "three days before", "on the day".
+pub fn days_phrase(days: u8, t: Tongue) -> String {
+    match (days, t) {
+        (0, Tongue::En) => "on the day".into(),
+        (0, Tongue::Id) => "pada hari".into(),
+        (1, Tongue::En) => "one day before".into(),
+        (n, Tongue::En) => format!("{} days before", count_word(n, t)),
+        (n, Tongue::Id) => format!("{} hari sebelum", count_word(n, t)),
+    }
+}
+
+impl Draft {
+    /// The question for what is still missing. `None` when nothing is.
+    pub fn question(&self, t: Tongue) -> Option<Question> {
+        match self.missing()? {
+            Missing::Kind => {
+                let kinds = if self.options.is_empty() {
+                    super::kinds::KINDS.iter().map(|i| i.kind).collect()
+                } else {
+                    self.options.clone()
+                };
+                Some(Question {
+                    question: pick(
+                        t,
+                        "What should I remind them about?",
+                        "Saya harus mengingatkan tentang apa?",
+                    ),
+                    options: kinds
+                        .iter()
+                        .enumerate()
+                        .map(|(i, k)| Choice {
+                            answer: k.info().answer.to_string(),
+                            label: k.info().label.get(t).to_string(),
+                            recommended: i == 0,
+                        })
+                        .collect(),
+                })
+            }
+            Missing::Days => {
+                let usual = self.kind?.info().days;
+                let options = [
+                    (1, "The day before", "Sehari sebelumnya"),
+                    (3, "Three days before", "Tiga hari sebelumnya"),
+                    (7, "A week before", "Seminggu sebelumnya"),
+                ];
+                Some(Question {
+                    question: pick(
+                        t,
+                        "How long before the due day should I remind them?",
+                        "Berapa lama sebelum jatuh tempo saya harus mengingatkan?",
+                    ),
+                    options: options
+                        .iter()
+                        .map(|(days, en, id)| Choice {
+                            answer: days.to_string(),
+                            label: pick(t, en, id),
+                            recommended: *days == usual,
+                        })
+                        .collect(),
+                })
+            }
+        }
+    }
+
+    /// The people it would reach: everyone on the list who did not write STOP.
+    fn audience(people: &[PersonRow]) -> Vec<&PersonRow> {
+        people.iter().filter(|p| !p.stopped).collect()
+    }
+
+    /// The proposal in words. `None` while the kind or the day is missing, or nobody is on the list.
+    pub fn proposal(&self, t: Tongue, people: &[PersonRow], now: u64) -> Option<Proposal> {
+        let info = self.kind?.info();
+        let days = self.days_before?;
+        let audience = Draft::audience(people);
+        let first = audience.first()?;
+        let text = info.message.get(t);
+        let example = text
+            .replace("{name}", &first.name)
+            .replace("{amount}", &first.amount_text)
+            .replace("{due_date}", &first.next_due.text);
+        let slot = audience
+            .iter()
+            .filter(|p| !p.paid)
+            .filter_map(|p| first_slot(p, days, self.time, now))
+            .min();
+        Some(Proposal {
+            name: info.name.get(t).to_string(),
+            goal: info.goal.get(t).replace("{when}", &days_phrase(days, t)),
+            does_alone: vec![
+                info.looks.get(t).to_string(),
+                pick(
+                    t,
+                    "Writes the reminder from your text",
+                    "Menulis pengingat dari teks Anda",
+                ),
+            ],
+            asks_first: vec![
+                pick(
+                    t,
+                    "Sends the reminders of that day",
+                    "Mengirim pengingat hari itu",
+                ),
+                pick(t, "Answers a customer", "Menjawab pelanggan"),
+            ],
+            never_does: vec![
+                pick(t, "Moves money", "Memindahkan uang"),
+                pick(
+                    t,
+                    "Writes to someone who is not on the list",
+                    "Menulis kepada orang di luar daftar",
+                ),
+            ],
+            days_before: days,
+            time: self.time.text(),
+            message: text.to_string(),
+            message_example: example,
+            people: audience
+                .iter()
+                .map(|p| Person {
+                    alias: p.alias.clone(),
+                    name: p.name.clone(),
+                })
+                .collect(),
+            first_run: slot.map(|at| When {
+                at,
+                text: when_text(at, t),
+            }),
+            cost: "Rp0".to_string(),
+            notes: self.notes.iter().map(|n| n.text(t)).collect(),
+        })
+    }
+}
+
+/// The word for the people of a kind, as in "Who are your tenants?".
+pub fn people_noun(kind: Option<Kind>, t: Tongue) -> &'static str {
+    match (kind, t) {
+        (Some(Kind::Rent), Tongue::En) => "tenants",
+        (Some(Kind::Rent), Tongue::Id) => "penyewa",
+        (Some(Kind::Renewal), Tongue::En) => "members",
+        (Some(Kind::Renewal), Tongue::Id) => "anggota",
+        (_, Tongue::En) => "customers",
+        (_, Tongue::Id) => "pelanggan",
+    }
+}
+
+// ---- days and times (Jakarta time, as everywhere in Reeve) ----
+
+fn days_from_civil(d: Date) -> i64 {
+    let y = if d.month <= 2 { d.year - 1 } else { d.year };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let mp = (i64::from(d.month) + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + i64::from(d.day) - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
+}
+
+fn unix_of(d: Date, secs: u32) -> u64 {
+    (days_from_civil(d) * 86_400 + i64::from(secs) - 7 * 3600).max(0) as u64
+}
+
+/// The first reminder of this person that is still ahead of `now`, looking at most a year on.
+fn first_slot(p: &PersonRow, days: u8, time: Hm, now: u64) -> Option<u64> {
+    let start = wib_day(p.next_due.at).0;
+    (0..14).find_map(|k| {
+        let index = i64::from(start.month) - 1 + k;
+        let year = start.year + index.div_euclid(12);
+        let month = (index.rem_euclid(12) + 1) as u32;
+        let slot = unix_of(
+            reminder_date(due_date(year, month, p.due_day), days),
+            time.secs(),
+        );
+        (slot > now).then_some(slot)
+    })
+}
+
+/// "Friday 29 January, 08:00".
+pub fn when_text(at: u64, t: Tongue) -> String {
+    const DAYS_EN: [&str; 7] = [
+        "Sunday",
+        "Monday",
+        "Tuesday",
+        "Wednesday",
+        "Thursday",
+        "Friday",
+        "Saturday",
+    ];
+    const DAYS_ID: [&str; 7] = [
+        "Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu",
+    ];
+    const MONTHS_EN: [&str; 12] = [
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December",
+    ];
+    const MONTHS_ID: [&str; 12] = [
+        "Januari",
+        "Februari",
+        "Maret",
+        "April",
+        "Mei",
+        "Juni",
+        "Juli",
+        "Agustus",
+        "September",
+        "Oktober",
+        "November",
+        "Desember",
+    ];
+    let (date, secs) = wib_day(at);
+    let weekday = (days_from_civil(date) + 4).rem_euclid(7) as usize;
+    let (days, months) = if t == Tongue::En {
+        (DAYS_EN, MONTHS_EN)
+    } else {
+        (DAYS_ID, MONTHS_ID)
+    };
+    format!(
+        "{} {} {}, {:02}:{:02}",
+        days[weekday],
+        date.day,
+        months[date.month as usize - 1],
+        secs / 3600,
+        secs % 3600 / 60
+    )
+}
