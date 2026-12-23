@@ -154,6 +154,8 @@ pub enum Held {
     ConnectorUnhealthy,
     /// The connector hit its per-minute rate limit (T-CN-924). Remaining sends wait.
     ConnectorRateLimited,
+    /// What the message says is over: it waited past its day (T-PL-955). It is not sent.
+    DatePassed,
     /// The customer said STOP, or said it after this message was written (F-CN-02). It is not sent.
     ContactStopped,
     /// The customer wrote words that may mean stop, and the owner has not answered (KEP-26).
@@ -193,6 +195,13 @@ impl Held {
                 retry_after_secs: 0,
             }
             .owner_message(lang),
+            Held::DatePassed => {
+                if en {
+                    "The date in this message has passed, so it was not sent."
+                } else {
+                    "Tanggal dalam pesan ini sudah lewat, jadi tidak dikirim."
+                }
+            }
             Held::ContactStopped => {
                 if en {
                     "This customer asked for no more messages, so nothing was sent."
@@ -280,6 +289,20 @@ impl fmt::Display for DispatchError {
 }
 
 impl std::error::Error for DispatchError {}
+
+/// From when what a queued message says is over, for the messages that say so themselves.
+fn over_from(item: &OutboxItem) -> Option<u64> {
+    crate::booking_reminder::over_from(&item.parts).or_else(|| {
+        let order_ref = item.order_ref.as_deref()?;
+        crate::quote_followup::over_from(order_ref)
+    })
+}
+
+/// True when the receipts say no send of this message can have reached anybody.
+fn never_left<S: Store>(ledger: &Ledger<S>, key: &IdempotencyKey) -> bool {
+    let state = send_trail(ledger, key).map(|t| t.state);
+    matches!(state, Some(SendState::NotStarted | SendState::Failed))
+}
 
 /// Check one item before it goes out: key from declared fields, text unchanged.
 pub fn check_item(item: &OutboxItem) -> Result<(), Held> {
@@ -426,6 +449,14 @@ fn sweep<S: Store, C: Connector>(
         // T-DP-947: a quote can wait past its undo time, and be wrong by then.
         if item.parts.workflow_id == crate::quote_send::WORKFLOW && item.checked_at != Some(now) {
             report.held.push((item.key.clone(), Held::NotCheckedAgain));
+            continue;
+        }
+        // T-PL-955: a pause or a program that was off can hold a message past its day. Looked at
+        // here, right before it would leave; only one that never started to leave can end.
+        if over_from(&item).is_some_and(|from| now >= from) && never_left(ledger, &item.key) {
+            // When the end cannot be written down it stays held, and the next sweep tries again.
+            let _ = outbox.withdraw(ledger, scanner, now, &item.key, "date_passed");
+            report.held.push((item.key.clone(), Held::DatePassed));
             continue;
         }
         let proof = {

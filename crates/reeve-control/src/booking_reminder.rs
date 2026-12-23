@@ -30,7 +30,7 @@ use crate::global_pause::{credential_ok, PasskeyRecord};
 use crate::limits::{ActionClass, Level};
 use crate::outbox::{
     IdempotencyKey, ItemStatus, KeyParts, Origin, Outbox, OutboxError, Queued, StageRequest,
-    UndoRefused,
+    UndoRefused, UNDO_WINDOW_SECS,
 };
 use crate::role::Role;
 use reeve_api::requests::wib_timestamp;
@@ -664,6 +664,23 @@ fn note<S: Store>(
     append_checked(ledger, scanner, &body)
         .map(|_| ())
         .map_err(BookingError::Receipt)
+}
+
+/// From when a queued reminder or new-time offer is over (T-PL-955): the reminder once the day of
+/// the booking has begun, the offer once its days are past. A message queued just before midnight
+/// still gets its ten minutes. `None` for any other message.
+pub(crate) fn over_from(parts: &KeyParts) -> Option<u64> {
+    let after = match parts.workflow_id.as_str() {
+        REMINDER_WORKFLOW => 0,
+        NEW_TIME_WORKFLOW => NEW_TIME_DAYS + 1,
+        _ => return None,
+    };
+    let midnight = (day_number(&parts.due_slot)? + after) * 86_400 - WIB_OFFSET_SECS;
+    Some(
+        u64::try_from(midnight)
+            .ok()?
+            .saturating_add(UNDO_WINDOW_SECS),
+    )
 }
 
 // --- dates (WIB, no clock of our own) ---
