@@ -160,6 +160,9 @@ pub enum Held {
     ContactUnsure,
     /// The record of who said STOP cannot be read, so nothing goes out (fail closed, F-CN-02).
     ContactUnreadable,
+    /// A quote that was not looked at again just before this sweep (T-DP-947). It stays queued
+    /// until [`crate::quote_send::QuoteDesk::check_due`] has done so.
+    NotCheckedAgain,
     /// The message goes beyond the approved workflow (T-CT-014, BR-031). Nothing was sent. The
     /// refusal holds the receipt state and the owner's decision card.
     OutsideWorkflow(Box<ScopeRefusal>),
@@ -195,6 +198,13 @@ impl Held {
                     "This customer asked for no more messages, so nothing was sent."
                 } else {
                     "Pelanggan ini meminta tidak dikirimi pesan lagi, jadi tidak ada yang dikirim."
+                }
+            }
+            Held::NotCheckedAgain => {
+                if en {
+                    "This quote is looked at once more before it goes. Nothing was sent yet."
+                } else {
+                    "Penawaran ini diperiksa sekali lagi sebelum dikirim. Belum ada yang dikirim."
                 }
             }
             Held::ContactUnsure => {
@@ -412,6 +422,11 @@ fn sweep<S: Store, C: Connector>(
                     .push((item.key.clone(), Held::ContactUnreadable));
                 continue;
             }
+        }
+        // T-DP-947: a quote can wait past its undo time, and be wrong by then.
+        if item.parts.workflow_id == crate::quote_send::WORKFLOW && item.checked_at != Some(now) {
+            report.held.push((item.key.clone(), Held::NotCheckedAgain));
+            continue;
         }
         let proof = {
             let channel = connector.channel().to_string();

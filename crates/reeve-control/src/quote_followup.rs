@@ -335,6 +335,14 @@ fn load_marks<S: Store>(ledger: &Ledger<S>) -> Result<Marks, QuoteError> {
     })
 }
 
+/// True when the owner marked this quote as won or lost.
+pub(crate) fn quote_closed<S: Store>(
+    ledger: &Ledger<S>,
+    quote_id: &str,
+) -> Result<bool, QuoteError> {
+    Ok(load_marks(ledger)?.closed.contains_key(quote_id))
+}
+
 /// Owner-scoped quote follow-up book (`KEP-17`: starts empty).
 #[derive(Debug, Clone)]
 pub struct QuoteFollowUpBook {
