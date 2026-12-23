@@ -6,6 +6,7 @@ publish = false
 description = "Runnable Reeve: one program on one computer (INC-4R)"
 
 [dependencies]
+getrandom = "0.2"
 reeve-builder = { path = "../reeve-builder" }
 reeve-control = { path = "../reeve-control" }
 reeve-verify = { path = "../reeve-verify" }

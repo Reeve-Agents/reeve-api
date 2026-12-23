@@ -87,7 +87,7 @@ describe("T-UX-906 daily view style and contract parity", () => {
       "gap: 20px;",
       "border-radius: 14px;",
       "border-radius: 999px;",
-      "min-height: 44px;",
+      "min-height: 48px;",
       "min-height: 52px;",
       "outline: 3px solid var(--o-accent);",
     ];

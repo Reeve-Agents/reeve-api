@@ -1,0 +1,54 @@
+//! The files of the screens (T-UX-950). They are built into the program. A new file needs its line
+//! in [`FILES`]: nothing else in the folder can be asked for.
+
+use crate::web::Reply;
+use std::path::PathBuf;
+
+const HTML: &str = "text/html; charset=utf-8";
+const JS: &str = "text/javascript; charset=utf-8";
+const CSS: &str = "text/css; charset=utf-8";
+
+/// Address, file in `apps/owner/app`, kind, content.
+const FILES: [(&str, &str, &str, &str); 3] = [
+    (
+        "/",
+        "index.html",
+        HTML,
+        include_str!("../../../apps/owner/app/index.html"),
+    ),
+    (
+        "/app.js",
+        "app.js",
+        JS,
+        include_str!("../../../apps/owner/app/app.js"),
+    ),
+    (
+        "/app.css",
+        "app.css",
+        CSS,
+        include_str!("../../../apps/owner/app/app.css"),
+    ),
+];
+
+/// Where the screens come from.
+#[derive(Debug, Clone, Default)]
+pub struct Screens {
+    /// For building screens: read the same files from this folder at each call, so a change shows
+    /// after a reload.
+    pub from: Option<PathBuf>,
+}
+
+impl Screens {
+    pub fn get(&self, path: &str) -> Option<Reply> {
+        let (_, name, kind, built_in) = FILES.iter().find(|(address, ..)| *address == path)?;
+        let body = match &self.from {
+            Some(folder) => std::fs::read(folder.join(name)).ok()?,
+            None => built_in.as_bytes().to_vec(),
+        };
+        Some(Reply {
+            status: 200,
+            kind,
+            body,
+        })
+    }
+}

@@ -1,0 +1,97 @@
+//! `reeve --examples` (T-PL-953): the screens with the frozen example data, for building them. It
+//! keeps nothing and changes nothing.
+
+use crate::api::Tongue;
+use crate::screens::Screens;
+use crate::web::{not_here, Call, Method, Reply, Rooms};
+use serde_json::Value;
+
+macro_rules! examples {
+    ($($name:literal),* $(,)?) => {
+        &[$(($name, include_str!(concat!("../api/", $name, ".json")))),*]
+    };
+}
+
+const EXAMPLES: &[(&str, &str)] = examples![
+    "status",
+    "setup",
+    "home",
+    "tell-now",
+    "tell",
+    "tell-question",
+    "tell-answer",
+    "people",
+    "people-add",
+    "people-change",
+    "decisions",
+    "decision-answer",
+    "decision-approve",
+    "automation-change",
+    "chat",
+    "chat-say",
+    "undo",
+    "receipts",
+    "pause",
+    "practice-skip",
+    "error",
+];
+
+pub struct Examples {
+    pub screens: Screens,
+}
+
+/// Which example answers this call.
+fn name_of(call: &Call) -> Option<&'static str> {
+    let said = String::from_utf8_lossy(&call.body);
+    let (first, rest) = call
+        .path
+        .trim_start_matches('/')
+        .split_once('/')
+        .unwrap_or((call.path.trim_start_matches('/'), ""));
+    Some(match (call.method, first, rest.is_empty()) {
+        (Method::Get, "status", true) => "status",
+        (Method::Get, "home", true) => "home",
+        (Method::Get, "tell", true) => "tell-now",
+        (Method::Get, "people", true) => "people",
+        (Method::Get, "decisions", true) => "decisions",
+        (Method::Get, "chat", true) => "chat",
+        (Method::Get, "receipts", true) => "receipts",
+        (Method::Post, "setup", true) => "setup",
+        (Method::Post, "tell", true) if said.contains("customers") => "tell-question",
+        (Method::Post, "tell", true) => "tell",
+        (Method::Post, "tell", false) => "tell-answer",
+        (Method::Post, "people", true) => "people-add",
+        (Method::Post, "people", false) => "people-change",
+        // The owner code of the examples is 482915. Any other is wrong, to see those words too.
+        (Method::Post, "decisions", false) if !said.contains("\"approve\"") => "decision-answer",
+        (Method::Post, "decisions", false) if said.contains("482915") => "decision-approve",
+        (Method::Post, "decisions", false) => "error",
+        (Method::Post, "automations", false) => "automation-change",
+        (Method::Post, "chat", false) => "chat-say",
+        (Method::Post, "undo", false) => "undo",
+        (Method::Post, "pause", true) => "pause",
+        (Method::Post, "practice", false) => "practice-skip",
+        _ => return None,
+    })
+}
+
+impl Rooms for Examples {
+    fn answer(&self, call: &Call) -> Reply {
+        let example = name_of(call)
+            .and_then(|name| EXAMPLES.iter().find(|(n, _)| *n == name))
+            .and_then(|(_, text)| serde_json::from_str::<Value>(text).ok());
+        let Some(example) = example else {
+            return not_here(call.lang);
+        };
+        let status = example["status"].as_u64().unwrap_or(200) as u16;
+        let lang = match call.lang {
+            Tongue::En => "en",
+            Tongue::Id => "id",
+        };
+        Reply::json(status, &example[lang])
+    }
+
+    fn screen(&self, path: &str) -> Option<Reply> {
+        self.screens.get(path)
+    }
+}

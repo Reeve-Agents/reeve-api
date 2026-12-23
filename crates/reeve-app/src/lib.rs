@@ -5,4 +5,7 @@
 //! `docs/06-design/delivery/INC-4R-plan.md`.
 
 pub mod api;
+pub mod examples;
+pub mod screens;
 pub mod tell;
+pub mod web;
