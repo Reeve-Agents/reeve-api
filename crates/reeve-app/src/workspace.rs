@@ -22,6 +22,7 @@ use serde::{Deserialize, Serialize};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 const RECEIPTS: &str = "receipts.jsonl";
 const HALF_LINES: &str = "receipts.half-written";
@@ -220,6 +221,22 @@ fn only_for_the_owner(_path: &Path, _mode: u32) -> io::Result<()> {
     Ok(())
 }
 
+/// Tries for half a second: a copy that is just ending, or a program it was starting, can hold
+/// the lock for a moment longer.
+fn take(lock: &File) -> Result<(), OpenError> {
+    let end = Instant::now() + Duration::from_millis(500);
+    loop {
+        match lock.try_lock() {
+            Ok(()) => return Ok(()),
+            Err(fs::TryLockError::Error(e)) => return Err(OpenError::Folder(e)),
+            Err(fs::TryLockError::WouldBlock) if Instant::now() >= end => {
+                return Err(OpenError::AlreadyOpen)
+            }
+            Err(fs::TryLockError::WouldBlock) => std::thread::sleep(Duration::from_millis(20)),
+        }
+    }
+}
+
 impl Workspace {
     /// Opens the folder, or makes it. One copy at a time: the system lets go of the lock when the
     /// program ends, also when it is killed.
@@ -232,11 +249,7 @@ impl Workspace {
             .write(true)
             .open(folder.join(LOCK))
             .map_err(OpenError::Folder)?;
-        match lock.try_lock() {
-            Ok(()) => {}
-            Err(fs::TryLockError::WouldBlock) => return Err(OpenError::AlreadyOpen),
-            Err(fs::TryLockError::Error(e)) => return Err(OpenError::Folder(e)),
-        }
+        take(&lock)?;
         let workspace = Workspace {
             folder: folder.to_path_buf(),
             _lock: lock,
