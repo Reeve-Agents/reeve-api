@@ -295,9 +295,9 @@ pub fn card<S: Store>(
         .collect::<Vec<_>>()
         .join(", ");
     let mut impact = if en {
-        format!("For {alias}, this removes: {goes}. Order and payment records stay without the name, for the time the law sets (still to be checked).")
+        format!("For {alias}, this removes: {goes}. Records of orders, payments and bookkeeping stay, because tax and bookkeeping law may require keeping them for up to 10 years (still to be checked). The name, phone and email are removed from them.")
     } else {
-        format!("Untuk {alias}, yang dihapus: {goes}. Catatan pesanan dan pembayaran tetap ada tanpa nama, selama waktu yang diatur hukum (masih perlu dicek).")
+        format!("Untuk {alias}, yang dihapus: {goes}. Catatan pesanan, pembayaran dan pembukuan tetap disimpan, karena hukum pajak dan pembukuan bisa mewajibkannya sampai 10 tahun (masih perlu dicek). Nama, telepon dan email dihapus dari catatan itu.")
     };
     if parts.iter().any(|p| p.open_business(&alias, now)) {
         impact.push_str(if en {

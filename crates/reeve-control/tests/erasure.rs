@@ -207,6 +207,12 @@ fn nothing_is_erased_without_the_owners_yes_and_silence_is_neither() {
         let parts: &[&mut dyn Holder<MemoryStore>] = &[&mut customers];
         let card = card(&w.ledger, &reference, parts, NOW, lang).unwrap();
         assert_eq!(check(&card), Vec::<String>::new());
+        // What stays for the law is named, and that the name comes off it.
+        let (stays, unnamed) = match lang {
+            Lang::English => ("bookkeeping stay", "are removed from them"),
+            Lang::Indonesian => ("pembukuan tetap disimpan", "dihapus dari catatan itu"),
+        };
+        assert!(card.impact.contains(stays) && card.impact.contains(unnamed));
         assert_eq!(card.choices.len(), 4);
         assert!(card.choices[0].recommended);
     }

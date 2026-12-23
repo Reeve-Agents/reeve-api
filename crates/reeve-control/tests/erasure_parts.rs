@@ -233,6 +233,7 @@ fn a_booking_to_come_makes_it_wait_and_the_form_forgets_the_contact() {
         source: "mock-form".into(),
         event_id: "f-1".into(),
         kind: KIND.into(),
+        sender: "form-visitor-1".into(),
         at: NOW,
         body: format!(
             r#"{{"display_name":"Sari Contoh","phone":"081299990000","start_utc":{},"zone":"WIB"}}"#,
