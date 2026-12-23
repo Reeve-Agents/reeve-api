@@ -1,0 +1,56 @@
+{
+  "method": "GET",
+  "path": "/api/v1/receipts",
+  "request": null,
+  "status": 200,
+  "en": {
+    "revision": 7,
+    "adds_up": true,
+    "message": "Every receipt fits the one before it. This shows that nothing in between was changed. It cannot show that the last ones were not cut off.",
+    "receipts": [
+      {
+        "number": 31,
+        "when": {
+          "at": 1801185120,
+          "text": "Friday 29 January, 08:12"
+        },
+        "text": "Message sent to K01",
+        "fingerprint": "3b1f09c2d4e5"
+      },
+      {
+        "number": 0,
+        "when": {
+          "at": 1800925200,
+          "text": "Tuesday 26 January, 08:00"
+        },
+        "text": "Reeve was set up",
+        "fingerprint": "a91c22e07f10"
+      }
+    ]
+  },
+  "id": {
+    "revision": 7,
+    "adds_up": true,
+    "message": "Setiap catatan cocok dengan catatan sebelumnya. Ini menunjukkan tidak ada yang diubah di tengahnya. Ini tidak bisa menunjukkan bahwa catatan terakhir tidak dipotong.",
+    "receipts": [
+      {
+        "number": 31,
+        "when": {
+          "at": 1801185120,
+          "text": "Jumat 29 Januari, 08:12"
+        },
+        "text": "Pesan terkirim ke K01",
+        "fingerprint": "3b1f09c2d4e5"
+      },
+      {
+        "number": 0,
+        "when": {
+          "at": 1800925200,
+          "text": "Selasa 26 Januari, 08:00"
+        },
+        "text": "Reeve disiapkan",
+        "fingerprint": "a91c22e07f10"
+      }
+    ]
+  }
+}

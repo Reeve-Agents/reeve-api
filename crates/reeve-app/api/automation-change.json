@@ -1,0 +1,16 @@
+{
+  "method": "POST",
+  "path": "/api/v1/automations/rent-reminders",
+  "request": {
+    "action": "stop"
+  },
+  "status": 200,
+  "en": {
+    "revision": 9,
+    "message": "Stopped. Nothing more is sent."
+  },
+  "id": {
+    "revision": 9,
+    "message": "Dihentikan. Tidak ada lagi yang dikirim."
+  }
+}

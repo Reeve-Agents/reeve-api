@@ -1,0 +1,17 @@
+{
+  "method": "POST",
+  "path": "/api/v1/pause",
+  "request": {
+    "on": true,
+    "owner_code": null
+  },
+  "status": 200,
+  "en": {
+    "revision": 8,
+    "message": "Everything is paused. Nothing new starts or leaves."
+  },
+  "id": {
+    "revision": 8,
+    "message": "Semua dijeda. Tidak ada yang mulai atau terkirim."
+  }
+}

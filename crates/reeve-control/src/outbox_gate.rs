@@ -33,6 +33,7 @@ use crate::outbox::{
 use crate::p2_defs::{check, Choice, OnSilence, P2Template, Undo, JARGON};
 use reeve_receipts::{Ledger, PiiScanner, Store};
 use reeve_verify::Lang;
+use serde::{Deserialize, Serialize};
 
 /// The name steps use to find the approval card.
 pub const APPROVE_CARD_NAME: &str = "approve_action";
@@ -107,7 +108,7 @@ fn choice(label: &str, recommended: bool) -> Choice {
 }
 
 /// The "Approve this action?" card.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ApproveCard {
     pub lang: Lang,
     /// Who the message is for, as the owner knows them.
@@ -231,7 +232,7 @@ pub struct PendingApproval {
     /// Set for a message about one order, so the answer stages it under the same key.
     pub order_ref: Option<String>,
     /// An earlier message about the same order, and what to say here if the owner declines it.
-    earlier: Option<(IdempotencyKey, &'static str)>,
+    pub(crate) earlier: Option<(IdempotencyKey, String)>,
 }
 
 /// A message to put through the gate.
@@ -285,6 +286,11 @@ impl AskDesk {
         AskDesk::default()
     }
 
+    /// The desk after a restart ([`crate::saved_work`]).
+    pub(crate) fn from_pending(pending: Vec<PendingApproval>) -> AskDesk {
+        AskDesk { pending }
+    }
+
     /// Drops what waits for an answer about this customer, with its text. It was never staged, so
     /// nothing is sent (T-DP-945).
     pub(crate) fn forget(&mut self, alias: &str) {
@@ -306,11 +312,11 @@ impl AskDesk {
         &mut self,
         key: &IdempotencyKey,
         earlier: IdempotencyKey,
-        note: &'static str,
+        note: &str,
         declined: bool,
     ) {
         if let Some(p) = self.pending.iter_mut().find(|p| &p.key == key) {
-            p.earlier = Some((earlier.clone(), note));
+            p.earlier = Some((earlier.clone(), note.to_string()));
         }
         if declined {
             self.say_declined(&earlier);
