@@ -417,6 +417,7 @@ impl Core {
         if self.paused() {
             return Ok(());
         }
+        self.settle_replaced(now)?;
         self.start_runs(now)?;
         self.bring_again(now)?;
         // The cards are on the disk before anything leaves.
@@ -697,6 +698,19 @@ impl Core {
         now: u64,
         item: Item,
     ) -> Result<(), No> {
+        // Nobody gets two reminders of one kind on one day, from two versions or two automations.
+        if plan.people().contains(&item.to) && self.reminded_today(plan, &item.to, now) {
+            let name = self.names(&item.to);
+            self.tell_once(
+                now,
+                format!("twice:{run_id}:{}", item.to),
+                Both {
+                    en: format!("{} already has today's reminder from another one, so there is no second.", name.en),
+                    id: format!("{} sudah menerima pengingat hari ini dari yang lain, jadi tidak ada yang kedua.", name.id),
+                },
+            );
+            return Ok(());
+        }
         let submit = Submit {
             run_id,
             parts: KeyParts {

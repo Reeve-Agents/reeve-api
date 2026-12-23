@@ -337,8 +337,12 @@ fn two_automations_at_the_same_minute_do_not_mix() {
             "/tell",
             json!({"words": format!("{words} 3 days before"), "pasted": null}),
         );
-        let told = p.post(&format!("/tell/tell-{n}"), json!({"this_is_it": true}));
-        // The second one about the rent says that there is one already.
+        // A second one about the rent is asked about: the owner keeps both, and the card says so.
+        let path = format!("/tell/tell-{n}");
+        if n == 3 {
+            p.post(&path, json!({"answer": "keep_both"}));
+        }
+        let told = p.post(&path, json!({"this_is_it": true}));
         assert_eq!(told["proposal"]["notes"].as_array().unwrap().len(), n - 2);
         p.decide(
             &p.only("approve_automation"),
@@ -357,8 +361,9 @@ fn two_automations_at_the_same_minute_do_not_mix() {
         ["rent-reminders", "invoice-reminders", "rent-reminders-2"]
     );
     p.wait(FRIDAY - p.now());
+    // Nobody gets the rent twice on one day: the second rent reminder does not ask.
     let open = p.open();
-    assert_eq!(open.len(), 3);
+    assert_eq!(open.len(), 2);
     let invoice = |c: &&Value| {
         c["messages"][0]["text"]
             .as_str()
@@ -533,18 +538,20 @@ fn words_that_may_mean_stop_hold_everything_until_the_owner_says() {
         assert_eq!(p.thread("K01").len(), 1, "held");
         assert_eq!(p.thread("K02").len(), 1);
         assert_eq!(p.get("/people")["people"][0]["stopped"], false);
-        let open = p.open();
-        assert_eq!(open.len(), 2, "{open:#?}");
-        let stop = |c: &&Value| c["id"].as_str().unwrap().starts_with("stop-");
-        let ask = open.iter().find(|c| !stop(c)).unwrap();
-        assert_eq!(ask["can_write"], false);
-        let card = open.iter().find(stop).unwrap();
+        // One question: "Did they ask us to stop?". Their words are not a second card.
+        let card = p.only("customer_asks");
+        assert!(card["id"].as_str().unwrap().starts_with("stop-"));
         assert_eq!(card["customer"]["wrote"], "tolong berhenti kirim ya");
         assert!(card["reason"].as_str().unwrap().contains("Sari Contoh"));
-        p.decide(card, json!({"answer": answer}));
+        p.decide(&card, json!({"answer": answer}));
         let path = format!("/decisions/{}", card["id"].as_str().unwrap());
         assert_eq!(p.refused(&path, json!({"answer": "go_on"})).0, 409);
-        assert_eq!(p.only("customer_asks")["can_write"], answer == "go_on");
+        if answer == "go_on" {
+            // Not stopping: now their words are a question like any other.
+            assert_eq!(p.only("customer_asks")["can_write"], true);
+        } else {
+            assert!(p.open().is_empty(), "{:#?}", p.open());
+        }
         p.wait(3_600);
         assert_eq!(p.thread("K01").len(), 1 + reminders, "{answer}");
         assert_eq!(
