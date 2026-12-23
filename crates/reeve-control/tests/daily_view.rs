@@ -414,3 +414,32 @@ fn the_checker_catches_a_technical_word_and_a_missing_question() {
     assert!(bad.iter().any(|b| b.contains("webhook")), "{bad:?}");
     assert!(bad.iter().any(|b| b.contains("no question")), "{bad:?}");
 }
+
+#[test]
+fn a_message_the_customer_stopped_is_on_the_day_in_plain_words() {
+    let nouns = Nouns::default();
+    for (lang, words) in [
+        (
+            Lang::English,
+            "K01: 2 messages were not sent. The customer asked us to stop",
+        ),
+        (
+            Lang::Indonesian,
+            "K01: 2 pesan tidak dikirim. Pelanggan meminta kami berhenti mengirim pesan",
+        ),
+    ] {
+        let view = build(DailyInput {
+            owner: ME,
+            lang,
+            now: Some(T),
+            nouns: &nouns,
+            decisions: &[],
+            activity: &[],
+            problems: &[Owned::new(ME, problem("K01", ProblemKind::CustomerStop(2)))],
+            money: None,
+        })
+        .unwrap();
+        assert!(view.text().contains(words), "{}", view.text());
+        assert!(check_view(&view).is_empty(), "{:?}", check_view(&view));
+    }
+}

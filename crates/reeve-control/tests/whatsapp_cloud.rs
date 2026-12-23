@@ -16,7 +16,7 @@ use reeve_connectors::{
 };
 use reeve_control::chat_adapter::{AdapterError, ChatAdapter};
 use reeve_control::connector_consent::{block_suspect, grant_consent, revoke_consent};
-use reeve_control::contact_stop::may_contact;
+use reeve_control::contact_stop::{may_contact, stopped_messages};
 use reeve_control::dispatch::{
     dispatch_due_in_scope, Held, MockConnector, Outcome, Outgoing, SendFailure,
 };
@@ -956,7 +956,7 @@ fn only_the_customers_own_later_start_opens_contact_and_old_messages_stay() {
     t.queue("K01", "2027-03", NOW + 1_200);
     // February was written after the STOP, March too; January before it, so it never leaves.
     assert_eq!(t.sweep(NOW + 2_000), ["K01", "K01"]);
-    assert_eq!(t.outbox.items()[0].status, ItemStatus::Staged);
+    assert_eq!(t.outbox.items()[0].status, ItemStatus::Undone);
 
     // The first STOP delivered again changes nothing; a new one does.
     t.says("STOP", NOW + 60, Some(NOW + 2_100)).unwrap();
@@ -1026,7 +1026,7 @@ fn yes_stop_is_their_stop_and_only_their_later_start_opens_again() {
     t.queue("K01", "2027-03", NOW + 90_200);
     // As after a plain STOP: what was written before their words stays for good.
     assert_eq!(t.sweep(NOW + 99_000), ["K01", "K01"]);
-    assert_eq!(t.outbox.items()[0].status, ItemStatus::Staged);
+    assert_eq!(t.outbox.items()[0].status, ItemStatus::Undone);
 }
 
 #[test]
@@ -1491,4 +1491,82 @@ fn an_erasure_forgets_their_number_and_keeps_the_others() {
         c.send_in_scope(&msg("K01", TEXT)).is_err(),
         "nothing can be sent to them from here"
     );
+}
+
+// ---- a message a STOP ended (F-CN-02) ----
+
+#[test]
+fn a_message_held_by_a_stop_ends_for_good_and_the_owner_reads_why() {
+    let mut t = Talk::new();
+    t.queue("K01", "2027-01", NOW);
+    t.queue("K02", "2027-01", NOW);
+    t.says("STOP", NOW + 60, Some(NOW + 60)).unwrap();
+    assert!(stopped_messages(&t.ledger).unwrap().is_empty());
+    assert_eq!(t.sweep(NOW + 1_000), ["K02"]);
+
+    // It no longer waits, and it says why, also when only the ledger is left.
+    assert_eq!(t.outbox.items()[0].status, ItemStatus::Undone);
+    let ended = stopped_messages(&t.ledger).unwrap();
+    assert_eq!(ended.len(), 1);
+    assert_eq!(ended[0].customer_alias, "K01");
+    assert_eq!(
+        ended[0].owner_message(Lang::English),
+        "K01: not sent, the customer asked us to stop."
+    );
+    assert_eq!(
+        ended[0].owner_message(Lang::Indonesian),
+        "K01: tidak dikirim, pelanggan meminta kami berhenti mengirim pesan."
+    );
+    for lang in [Lang::English, Lang::Indonesian] {
+        assert!(reeve_workflow::copy::contains_jargon(&ended[0].owner_message(lang)).is_none());
+    }
+    let receipts = t.ledger.store().entries().unwrap().len();
+    assert!(t.sweep(NOW + 1_100).is_empty());
+    assert_eq!(t.ledger.store().entries().unwrap().len(), receipts);
+
+    // A later START does not bring it back, also after a restart. A new message goes.
+    t.says("START", NOW + 2_000, Some(NOW + 2_000)).unwrap();
+    let items = t.outbox.items().to_vec();
+    t.outbox = recover(items, &mut t.ledger, &scanner(), Some(NOW + 2_001))
+        .unwrap()
+        .outbox;
+    t.queue("K01", "2027-01", NOW + 2_100);
+    assert!(t.sweep(NOW + 3_000).is_empty());
+    t.queue("K01", "2027-02", NOW + 3_100);
+    assert_eq!(t.sweep(NOW + 4_000), ["K01"]);
+    assert_eq!(stopped_messages(&t.ledger).unwrap().len(), 1);
+}
+
+#[test]
+fn a_stop_that_cannot_be_noted_on_the_message_still_sends_nothing_and_is_noted_later() {
+    let mut t = Talk::new();
+    t.queue("K01", "2027-01", NOW);
+    t.says("STOP", NOW + 60, Some(NOW + 60)).unwrap();
+    // The scope is approved first, so the next write is the note on the message.
+    let mut book = common::covering_book(
+        &t.outbox,
+        &mut t.ledger,
+        &scanner(),
+        Some(NOW + 1_000),
+        "mock",
+    );
+    t.ledger.store_mut().no_writes = true;
+    let mut mock = MockConnector::new();
+    let report = dispatch_due_in_scope(
+        &mut t.outbox,
+        &mut t.ledger,
+        &scanner(),
+        Some(NOW + 1_000),
+        SUITE,
+        &mut mock,
+        &mut book,
+    )
+    .unwrap();
+    assert!(mock.calls().is_empty());
+    assert!(matches!(report.held[0].1, Held::ContactStopped));
+    assert_eq!(t.outbox.items()[0].status, ItemStatus::Staged);
+    t.ledger.store_mut().no_writes = false;
+    t.ledger.resume().unwrap();
+    assert!(t.sweep(NOW + 1_100).is_empty());
+    assert_eq!(stopped_messages(&t.ledger).unwrap().len(), 1);
 }

@@ -59,6 +59,9 @@ pub enum ProblemKind {
     Stopped,
     /// It missed this many scheduled times and nothing was sent for them.
     Missed(u32),
+    /// This many messages to the customer in `subject` were not sent: they asked us to stop
+    /// ([`crate::contact_stop::stopped_messages`]).
+    CustomerStop(u32),
 }
 
 /// A problem with one automation, by the name the owner gave it ("Rent reminders").
@@ -244,6 +247,15 @@ fn problem_text(lang: Lang, p: &Problem) -> String {
             "{} melewatkan {n} jadwal. Tidak ada yang dikirim untuk jadwal itu",
             p.subject
         ),
+        (ProblemKind::CustomerStop(n), Lang::English) => format!(
+            "{}: {n} {} not sent. The customer asked us to stop",
+            p.subject,
+            if *n == 1 { "message was" } else { "messages were" }
+        ),
+        (ProblemKind::CustomerStop(n), Lang::Indonesian) => format!(
+            "{}: {n} pesan tidak dikirim. Pelanggan meminta kami berhenti mengirim pesan",
+            p.subject
+        ),
     }
 }
 
@@ -403,7 +415,7 @@ pub fn build(input: DailyInput<'_>) -> Result<DailyView, DailyBlock> {
 fn kind_key(k: &ProblemKind) -> u32 {
     match k {
         ProblemKind::Stopped => 0,
-        ProblemKind::Missed(n) => *n,
+        ProblemKind::Missed(n) | ProblemKind::CustomerStop(n) => *n,
     }
 }
 

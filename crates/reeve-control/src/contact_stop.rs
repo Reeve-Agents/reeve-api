@@ -10,6 +10,9 @@
 //!   START later: it was written before they said stop.
 //! - **Only the customer can open contact again**, with one of the [`START_WORDS`] in a later
 //!   message of their own. Nothing in this module takes the owner's word or a count of clean runs.
+//! - **The owner sees why.** A message that was waiting at the STOP ends when its time comes,
+//!   with a receipt, and [`stopped_messages`] lists it in plain words, also after a
+//!   restart.
 //! - **Unclear words hold, and the owner is asked** (KEP-26, [`may_mean_stop`]). Until the owner
 //!   answers ([`crate::stop_question`]) nothing goes to that customer. Such words are never
 //!   written down as a STOP by themselves.
@@ -20,12 +23,19 @@
 //! also when our clock is behind. In the same second STOP wins.
 
 use crate::memory_facts::{ReceiptBook, ReceiptError};
+use crate::outbox::{undo_run_id, OutboxItem};
 use reeve_api::requests::wib_timestamp;
-use reeve_receipts::{append_checked, sha256_hex, verify, Body, DecisionBody, Ledger, Store};
+use reeve_receipts::{
+    append_checked, sha256_hex, verify, Body, DecisionBody, Ledger, LifecycleBody, LifecycleEvent,
+    PiiScanner, Store,
+};
+use reeve_verify::Lang;
 use std::collections::BTreeMap;
 
 const AGENT: &str = "contact_stop";
 const STOPPED: &str = "contact_stopped";
+/// The start of the reason on the receipt that ends a queued message. The alias follows it.
+const STOP_REASON: &str = "customer_stop:";
 const REOPENED: &str = "contact_reopened";
 const UNSURE: &str = "contact_unsure";
 const CLEARED: &str = "contact_unsure_cleared";
@@ -192,6 +202,82 @@ pub fn waiting<S: Store>(ledger: &Ledger<S>) -> Result<Vec<Waiting>, ReceiptErro
         }
     }
     Ok(waiting.into_values().collect())
+}
+
+/// A queued message that never left because its customer said STOP.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StoppedMessage {
+    pub customer_alias: String,
+    /// When it ended, in WIB.
+    pub at: String,
+}
+
+impl StoppedMessage {
+    pub fn owner_message(&self, lang: Lang) -> String {
+        let who = &self.customer_alias;
+        match lang {
+            Lang::English => format!("{who}: not sent, the customer asked us to stop."),
+            Lang::Indonesian => {
+                format!("{who}: tidak dikirim, pelanggan meminta kami berhenti mengirim pesan.")
+            }
+        }
+    }
+}
+
+/// Writes down that this message ends unsent. The same event as an undo, so everything that reads
+/// the ledger knows it can never leave; the reason says whose word it was.
+pub(crate) fn end_message<S: Store>(
+    ledger: &mut Ledger<S>,
+    scanner: &PiiScanner,
+    now: u64,
+    item: &OutboxItem,
+) -> Result<(), ReceiptError> {
+    let run_id = undo_run_id(ledger, &item.key).ok_or(ReceiptError::Failed)?;
+    let body = Body::Lifecycle(LifecycleBody {
+        at: stamp(now)?,
+        run_id,
+        event: LifecycleEvent::OutboxUndone,
+        operation_id: Some(item.key.as_str().to_string()),
+        reason: Some(format!("{STOP_REASON}{}", item.parts.tenant_alias)),
+        receipt_hash: Some(item.text_hash.clone()),
+    });
+    append_checked(ledger, scanner, &body)
+        .map(|_| ())
+        .map_err(|_| ReceiptError::Failed)
+}
+
+/// Every message a STOP ended, oldest first. For the owner's day, count them by customer as
+/// [`crate::daily_view::ProblemKind::CustomerStop`].
+pub fn stopped_messages<S: Store>(ledger: &Ledger<S>) -> Result<Vec<StoppedMessage>, ReceiptError> {
+    let entries = ledger.store().entries().map_err(|_| ReceiptError::Failed)?;
+    verify(&entries).map_err(|_| ReceiptError::Failed)?;
+    Ok(entries
+        .iter()
+        .filter_map(|entry| {
+            let f = entry.fields();
+            let text = |k: &str| f.get(k).and_then(|v| v.as_str());
+            let alias = text("reason")?.strip_prefix(STOP_REASON)?;
+            (text("kind") == Some("lifecycle") && text("event") == Some("outbox_undone")).then(
+                || StoppedMessage {
+                    customer_alias: alias.to_string(),
+                    at: text("at").unwrap_or_default().to_string(),
+                },
+            )
+        })
+        .collect())
+}
+
+/// True when this customer said STOP after (or as) a message was written at `written_at`. Such
+/// a message never leaves, whatever they say later.
+pub(crate) fn stopped_after<S: Store>(
+    ledger: &Ledger<S>,
+    alias: &str,
+    written_at: u64,
+) -> Result<bool, ReceiptError> {
+    let written = stamp(written_at)?;
+    Ok(last(ledger, alias)?
+        .stop
+        .is_some_and(|stop| written <= stop))
 }
 
 /// May a message written at `written_at` (Unix seconds) go to this customer? `Err` means the

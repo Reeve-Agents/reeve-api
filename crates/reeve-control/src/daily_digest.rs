@@ -506,6 +506,15 @@ fn problem_held_line(lang: Lang, p: &Problem) -> String {
         (ProblemKind::Missed(n), Lang::Indonesian) => {
             format!("{}: melewatkan {n} jadwal", p.subject)
         }
+        (ProblemKind::CustomerStop(n), Lang::English) => {
+            format!("{}: {n} not sent, the customer asked us to stop", p.subject)
+        }
+        (ProblemKind::CustomerStop(n), Lang::Indonesian) => {
+            format!(
+                "{}: {n} tidak dikirim, pelanggan meminta berhenti",
+                p.subject
+            )
+        }
     }
 }
 

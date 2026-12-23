@@ -222,7 +222,8 @@ pub enum Origin {
 pub enum ItemStatus {
     /// Waiting. Nothing has been sent.
     Staged,
-    /// The owner undid it inside the window. It will never be sent.
+    /// Taken back before it left: the owner undid it, or the customer said STOP
+    /// ([`crate::contact_stop::stopped_messages`]). It will never be sent.
     Undone,
     /// The send receipt is stored and the connector was called once (T-CN-850). The item never
     /// shows in [`Outbox::due`] again, so it cannot be dispatched twice.
