@@ -6,7 +6,7 @@
 // A crash never leads to a second send: the claim ("running") is saved BEFORE the executor is called, and
 // recover() turns a claim that has no outcome into "unknown" (held, never run again) after a restart.
 import type { MekoWorkspace } from "@reeve/meko";
-import { loadHolds } from "./contact";
+import { loadHolds, loadStopped, STOPPED_ERROR } from "./contact";
 import type { ExecResult } from "./crew";
 import { Ladder, type Level, UNDO_WINDOW_MS } from "./ladder";
 
@@ -102,6 +102,7 @@ export class Outbox {
   /** Executes every staged item whose window has passed, exactly once each. Returns what ran. */
   async flush(now: Date | number, execute: Executor): Promise<OutboxItem[]> {
     const at = ms(now);
+    await this.endStopped(at);
     const holds = loadHolds(this.store.data);
     const held = (i: OutboxItem) => !!holds[String(i.args.to)];
     const due = this.items().filter((i) => i.status === "staged" && Date.parse(i.due_at) <= at && !this.claimed.has(i.id) && !held(i));
@@ -110,7 +111,7 @@ export class Outbox {
     const ran: OutboxItem[] = [];
     for (const i of due) {
       // An undo that got in before this item's turn wins: the item is not executed.
-      if (i.status !== "staged" || held(i)) continue;
+      if (i.status !== "staged" || held(i) || loadStopped(this.store.data)[String(i.args.to)]) continue;
       // Save the claim BEFORE the executor runs. If the process stops during the send, the saved state
       // says "running", so a restart never runs it a second time (see recover).
       i.status = "running";
@@ -153,6 +154,27 @@ export class Outbox {
     }
     if (due.length) this.store.save();
     return ran;
+  }
+
+  /** A reminder for someone who asked to stop ends unsent, so a later MULAI cannot bring it back. No level drops: the owner undid nothing. */
+  private async endStopped(at: number) {
+    const stopped = loadStopped(this.store.data);
+    for (const i of this.items().filter((x) => x.status === "staged" && stopped[String(x.args.to)])) {
+      // Ended and saved before the trace, so no second flush can take it.
+      Object.assign(i, { status: "undone", undone_at: new Date(at).toISOString(), error: STOPPED_ERROR });
+      this.store.save();
+      const t = await this.trace(`Batal: ${i.action_class}`);
+      const d = await t.decide({
+        input: `${i.tool} (antrean ${i.id})`,
+        output: { item: i.id, status: "undone", sent: false },
+        reasoning: "The tenant asked us to stop, so this reminder was not sent and never will be.",
+        action: "not_sent_stop",
+        action_class: i.action_class,
+        subject: i.subject,
+      });
+      i.done_receipt = d.receipt_hash;
+      this.store.save();
+    }
   }
 
   /**

@@ -20,6 +20,17 @@ export function loadHolds(data: object): Record<string, ContactHold> {
   return (d.meko_holds ??= {});
 }
 
+/** The error on a staged reminder that ended unsent because the tenant asked to stop. */
+export const STOPPED_ERROR = "penghuni minta berhenti";
+/** What the owner reads for such a reminder. */
+export const NOT_SENT_STOPPED = { id: "Tidak dikirim, penghuni minta kami berhenti mengirim pesan.", en: "Not sent, the customer asked us to stop." };
+
+/** Pseudonym -> when they said STOP. A reminder for them ends unsent, also one staged afterwards. */
+export function loadStopped(data: object): Record<string, string> {
+  const d = data as { meko_stopped?: Record<string, string> };
+  return (d.meko_stopped ??= {});
+}
+
 const HALT_STEMS = ["stop", "setop", "berhenti", "brenti", "unsub"];
 const REFUSALS = ["jangan", "jgn", "dont", "gausah", "nggausah"];
 const USAH = ["ga", "gak", "nggak", "ngga", "tidak", "tak"];

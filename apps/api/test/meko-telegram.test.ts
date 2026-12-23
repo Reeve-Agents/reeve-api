@@ -172,4 +172,22 @@ describe("A tenant's STOP holds on the Telegram route", () => {
     expect(sent).toEqual(["4242"]);
     expect(tg.stopQuestions()).toEqual([]);
   });
+
+  it("ends a reminder staged after the STOP as not sent, and a later MULAI does not bring it back", async () => {
+    const { post, sent, outbox, stage, execute, tg } = await pushing();
+    await post("stop");
+    const later = await stage("K05", T);
+    await outbox.flush(LATER, execute);
+    expect(outbox.items().find((i) => i.id === later.id)).toMatchObject({ status: "undone", error: "penghuni minta berhenti" });
+    await post("MULAI");
+    await outbox.flush(LATER + 3_600_000, execute);
+    expect(sent).toEqual([]);
+    // A second code for a stopped chat is stopped too.
+    await post("stop");
+    await post(`/start ${tg.createLink("K06").code}`);
+    const other = await stage("K06", LATER);
+    await outbox.flush(LATER + 7_200_000, execute);
+    expect(outbox.items().find((i) => i.id === other.id)!.status).toBe("undone");
+    expect(sent).toEqual([]);
+  });
 });

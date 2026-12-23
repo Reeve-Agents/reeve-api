@@ -120,3 +120,19 @@ describe("Telegram /ringkasan", () => {
     expect(await post("/ringkasan", 999)).toBeNull(); // unknown chat: not for us
   });
 });
+
+describe("a reminder a STOP ended", () => {
+  it("is on the owner's list and in the digest, in plain words", async () => {
+    const { call, stage, post, tg, setNow } = await setup();
+    await post(`/start ${tg.createLink("K05").code}`);
+    await stage("K05");
+    await post("stop");
+    setNow(T0 + 11 * MIN);
+    const list = (await (await call("/outbox")).json()) as { items: { note?: { id: string; en: string } }[] };
+    expect(list.items[0]!.note).toEqual({ id: "Tidak dikirim, penghuni minta kami berhenti mengirim pesan.", en: "Not sent, the customer asked us to stop." });
+    // The bot keeps its own clock, so the STOP is dated today.
+    const today = new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10);
+    const digest = (await (await call(`/digest?date=${today}`)).json()) as { text: string };
+    expect(digest.text).toMatch(/1 pengingat tidak dikirim karena penghuni minta berhenti: K05\./);
+  });
+});

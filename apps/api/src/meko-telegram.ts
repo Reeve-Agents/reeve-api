@@ -10,7 +10,7 @@
 // the chat id itself also kept, per pseudonym, in `meko_links.push`; without it only an HMAC is.
 // WhatsApp stays a wa.me link the owner opens and sends themselves.
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { type AskLlm, AskBusiness, loadHolds, loadOutbox, mayMeanStop } from "@reeve/crew";
+import { type AskLlm, AskBusiness, loadHolds, loadOutbox, loadStopped, mayMeanStop, STOPPED_ERROR } from "@reeve/crew";
 import type { MekoWorkspace } from "@reeve/meko";
 import type { Store } from "./store";
 
@@ -92,6 +92,12 @@ export function mekoTelegram(deps: MekoTelegramDeps) {
     const l = links();
     const id = String(chat);
     let changed = false;
+    // A stopped chat stays stopped under every pseudonym it gets.
+    const said = l.stops?.[chatKey(chat)];
+    if (said && subject !== OWNER_SUBJECT && !loadStopped(deps.store.data)[subject]) {
+      loadStopped(deps.store.data)[subject] = said.at;
+      changed = true;
+    }
     // A chat that links again under another pseudonym (or becomes the owner's chat) must not stay the push target of the old one.
     for (const [other, p] of Object.entries(l.push ?? {})) {
       if (other !== subject && p.chat_id === id) {
@@ -123,8 +129,9 @@ export function mekoTelegram(deps: MekoTelegramDeps) {
     const at = new Date(now()).toISOString();
     (l.stops ??= {})[key] = { at };
     const here = sameChat(subject, key);
+    for (const k of here) loadStopped(deps.store.data)[k] = at;
     for (const i of loadOutbox(deps.store.data)) {
-      if (i.status === "staged" && here.has(String(i.args.to))) Object.assign(i, { status: "undone", undone_at: at, error: "penghuni minta berhenti" });
+      if (i.status === "staged" && here.has(String(i.args.to))) Object.assign(i, { status: "undone", undone_at: at, error: STOPPED_ERROR });
     }
     dropHolds(key);
     deps.store.save();
@@ -255,6 +262,7 @@ export function mekoTelegram(deps: MekoTelegramDeps) {
     }
     if (START_WORDS.includes(bare(text)) && (l.stops?.[key] || held)) {
       delete l.stops?.[key];
+      for (const k of sameChat(who.subject, key)) delete loadStopped(deps.store.data)[k];
       dropHolds(key);
       deps.store.save();
       return reply("Baik, pengingat boleh dikirim lagi ke chat ini.");
