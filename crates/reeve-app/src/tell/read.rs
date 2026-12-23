@@ -56,6 +56,15 @@ impl Request {
         self.lang
     }
 
+    /// The same request for other words, such as the first wish of several.
+    fn with_words(&self, words: &str) -> Option<Request> {
+        let owner = intake::accept(Source::Screen, Message::Typed(words), self.lang).ok()?;
+        Some(Request {
+            owner,
+            ..self.clone()
+        })
+    }
+
     pub(super) fn stock(&self) -> &[(String, String)] {
         &self.stock
     }
@@ -126,8 +135,8 @@ pub enum Note {
     TextFromWords,
     /// The item was not on the stock list, or no item was named: every row is watched.
     AllRowsWatched { named: bool },
-    /// The words hold more than one wish. Only the first was set up.
-    SecondWish,
+    /// The words hold more than one wish. Only the first was set up; this is what was left.
+    SecondWish { left: String },
 }
 
 /// A draft in progress. It has no way to start anything.
@@ -223,6 +232,9 @@ pub enum Cannot {
     NoWhen,
     /// The same text to customers every week or month. They have to agree to that first.
     Repeat,
+    /// Two wishes in one, and the first says nothing of its own about when: which one is meant
+    /// cannot be told safely.
+    TwoWishes,
 }
 
 /// The kinds of work Reeve knows about and cannot run yet.
@@ -249,6 +261,31 @@ pub struct Rules;
 
 impl Proposer for Rules {
     fn read(&self, request: &Request) -> Reading {
+        let words = request.words();
+        // Two wishes in one sentence: the first is set up from its own words, and the owner is told
+        // what was left. Whatever is in the first is checked as if it was alone.
+        match repeat::several(words) {
+            repeat::Several::One => {}
+            repeat::Several::Ask => return Reading::Cannot(Cannot::TwoWishes),
+            repeat::Several::First { text, left } => {
+                let mut reading = request
+                    .with_words(&text)
+                    .map_or(Reading::Cannot(Cannot::Unclear), |r| self.read_one(&r));
+                match &mut reading {
+                    Reading::Draft(d) => d.notes.push(Note::SecondWish { left }),
+                    Reading::Parts { notes, .. } => notes.push(Note::SecondWish { left }),
+                    Reading::Cannot(_) => {}
+                }
+                return reading;
+            }
+        }
+        self.read_one(request)
+    }
+}
+
+impl Rules {
+    /// The words of one wish.
+    fn read_one(&self, request: &Request) -> Reading {
         let words = request.words();
         let tokens = tokens_of(words);
         let lower = words.to_lowercase();
@@ -314,9 +351,6 @@ impl Proposer for Rules {
             Some(t) => t,
             None => Hm::EARLIEST,
         };
-        if repeat::wishes(&tokens, &lower) > 1 {
-            notes.push(Note::SecondWish);
-        }
         if let Some(removed) = request.pasted_removed {
             notes.push(Note::PastedInfoOnly { removed });
         }

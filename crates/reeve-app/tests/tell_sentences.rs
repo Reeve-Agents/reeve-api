@@ -79,7 +79,7 @@ fn label(note: &Note) -> &'static str {
         Note::DayAssumed(_) => "day",
         Note::TextFromWords => "text",
         Note::AllRowsWatched { .. } => "rows",
-        Note::SecondWish => "second",
+        Note::SecondWish { .. } => "second",
     }
 }
 
