@@ -237,7 +237,10 @@ fn check(hold: Hold, what: &str, reason: &str) {
     }
     // Nothing of it comes back later.
     let (a, b) = (got(&p, "K01"), got(&p, "K02"));
-    p.wait(2 * DAY);
+    for _ in 0..4 {
+        p.clock.fetch_add(12 * HOUR, Ordering::SeqCst);
+        p.tick();
+    }
     assert_eq!(
         (got(&p, "K01"), got(&p, "K02")),
         (a, b),
