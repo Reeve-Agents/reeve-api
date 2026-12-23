@@ -78,6 +78,8 @@ pub enum HoldError {
     NotOpen(HoldState),
     /// The deadline has passed. The sweep declines it.
     PastDeadline,
+    /// The owner's answer is on record, but the hold list could not be saved after it.
+    AnswerSaved,
     /// The receipt could not be written, so nothing changed.
     Receipt(BridgeError),
     /// The ledger could not be read or does not verify.
@@ -96,6 +98,21 @@ impl HoldError {
                 "The review expired after 24 hours. Nothing was started."
             }
             HoldError::Audit(e) => e.owner_message(Lang::English),
+            HoldError::NotOpen(HoldState::Approved) => {
+                "You already approved this. Your first answer stands."
+            }
+            HoldError::NotOpen(HoldState::Declined) => {
+                "You already said no. Nothing runs from this version."
+            }
+            HoldError::NotOpen(HoldState::ChangeRequested) => {
+                "You already asked for a change. Nothing runs from this version."
+            }
+            HoldError::NotOpen(HoldState::Replaced) => {
+                "A newer version replaced this one. Nothing runs from this one."
+            }
+            HoldError::AnswerSaved => {
+                "Your answer is written down, but Reeve could not update its list. Check it again before you change anything."
+            }
             _ => {
                 "Reeve could not update this review just now. Nothing was released. It stays on hold."
             }
@@ -108,6 +125,21 @@ impl HoldError {
                 "Tinjauan berakhir setelah 24 jam. Tidak ada tindakan yang dimulai."
             }
             HoldError::Audit(e) => e.owner_message(Lang::Indonesian),
+            HoldError::NotOpen(HoldState::Approved) => {
+                "Anda sudah menyetujui ini. Jawaban pertama Anda yang berlaku."
+            }
+            HoldError::NotOpen(HoldState::Declined) => {
+                "Anda sudah menolak. Tidak ada yang berjalan dari versi ini."
+            }
+            HoldError::NotOpen(HoldState::ChangeRequested) => {
+                "Anda sudah meminta perubahan. Tidak ada yang berjalan dari versi ini."
+            }
+            HoldError::NotOpen(HoldState::Replaced) => {
+                "Versi yang lebih baru sudah menggantikan ini. Tidak ada yang berjalan dari versi ini."
+            }
+            HoldError::AnswerSaved => {
+                "Jawaban Anda sudah dicatat, tetapi Reeve belum bisa memperbarui daftarnya. Periksa lagi sebelum mengubah apa pun."
+            }
             _ => "Reeve belum dapat memperbarui tinjauan ini. Tidak ada tindakan yang dimulai.",
         }
     }
@@ -123,6 +155,7 @@ impl fmt::Display for HoldError {
             HoldError::UnknownVersion => write!(f, "no hold for this version"),
             HoldError::NotOpen(s) => write!(f, "the hold is {s:?}, not open"),
             HoldError::PastDeadline => write!(f, "the deadline has passed"),
+            HoldError::AnswerSaved => write!(f, "the answer is on record, the hold list is not"),
             HoldError::Receipt(e) => write!(f, "{e}"),
             HoldError::Ledger => write!(f, "the ledger could not be read or does not verify"),
             HoldError::Reminder(e) => write!(f, "{e}"),

@@ -661,6 +661,43 @@ impl CustomerBook {
         &self.owner
     }
 
+    /// This customer and every record ever merged with it (T-DP-945).
+    pub(crate) fn merged_with(&self, alias: &str) -> BTreeSet<String> {
+        let mut all = BTreeSet::from([alias.to_string()]);
+        loop {
+            let before = all.len();
+            for merge in &self.undo_history {
+                let pair = [&merge.primary_before.alias, &merge.secondary_before.alias];
+                if pair.iter().any(|a| all.contains(*a)) {
+                    all.extend(pair.map(String::clone));
+                }
+            }
+            if all.len() == before {
+                return all;
+            }
+        }
+    }
+
+    /// Removes name, phone, email and notes, also the copies kept to undo a merge (T-DP-945).
+    pub(crate) fn erase_customer(&mut self, alias: &str) {
+        let all = self.merged_with(alias);
+        self.records.retain(|a, _| !all.contains(a));
+        self.order.retain(|a| !all.contains(a));
+        self.undo_history.retain(|m| {
+            !all.contains(&m.primary_before.alias) && !all.contains(&m.secondary_before.alias)
+        });
+        self.suggestions
+            .retain(|_, s| !all.contains(&s.primary_alias) && !all.contains(&s.secondary_alias));
+    }
+
+    pub(crate) fn holds_customer(&self, alias: &str) -> bool {
+        let all = self.merged_with(alias);
+        self.records.keys().any(|a| all.contains(a))
+            || self.undo_history.iter().any(|m| {
+                all.contains(&m.primary_before.alias) || all.contains(&m.secondary_before.alias)
+            })
+    }
+
     pub fn is_empty(&self) -> bool {
         self.records.is_empty()
     }

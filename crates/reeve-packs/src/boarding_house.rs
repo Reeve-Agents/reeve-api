@@ -222,6 +222,15 @@ pub enum Mismatch {
     MissingDueDate {
         expected: Day,
     },
+    /// Text that looks like a date but cannot be read as a real one (`01/02/2027`, `2027-02-30`,
+    /// `31 Februari 2027`). Fail closed: it cannot be compared, so the draft is blocked.
+    UnreadableDate {
+        text: String,
+    },
+    /// A room written in a way the pack cannot compare (`kamar 2`, `kamar K-02`).
+    UnreadableRoom {
+        text: String,
+    },
 }
 
 fn rupiah(n: u64) -> String {
@@ -247,10 +256,12 @@ impl Mismatch {
             Mismatch::WrongAmount { .. } | Mismatch::MissingAmount { .. } => {
                 CheckClass::WrongAmount
             }
-            Mismatch::WrongRoom { .. } | Mismatch::MissingRoom { .. } => CheckClass::WrongRoom,
-            Mismatch::WrongDueDate { .. } | Mismatch::MissingDueDate { .. } => {
-                CheckClass::WrongDueDate
-            }
+            Mismatch::WrongRoom { .. }
+            | Mismatch::MissingRoom { .. }
+            | Mismatch::UnreadableRoom { .. } => CheckClass::WrongRoom,
+            Mismatch::WrongDueDate { .. }
+            | Mismatch::MissingDueDate { .. }
+            | Mismatch::UnreadableDate { .. } => CheckClass::WrongDueDate,
         }
     }
 
@@ -295,6 +306,12 @@ impl Mismatch {
                     show(*expected)
                 )
             }
+            Mismatch::UnreadableDate { text } => {
+                format!("Tanggal \"{text}\" tidak bisa dicocokkan dengan catatan.")
+            }
+            Mismatch::UnreadableRoom { text } => {
+                format!("Kamar \"{text}\" tidak bisa dicocokkan dengan catatan.")
+            }
         }
     }
 }
@@ -304,6 +321,9 @@ struct Patterns {
     room: Regex,
     iso: Regex,
     words: Regex,
+    date_like: Regex,
+    room_phrase: Regex,
+    room_exact: Regex,
 }
 
 fn patterns() -> &'static Patterns {
@@ -313,6 +333,9 @@ fn patterns() -> &'static Patterns {
         room: Regex::new(r"(?i)\b([a-z]\d{2})\b").unwrap(),
         iso: Regex::new(r"\b(\d{4})-(\d{2})-(\d{2})\b").unwrap(),
         words: Regex::new(r"(?i)\b(\d{1,2})\s+([a-z]+)\.?\s+(\d{4})\b").unwrap(),
+        date_like: Regex::new(r"\b\d{1,4}[/.\-]\d{1,2}[/.\-]\d{1,4}\b").unwrap(),
+        room_phrase: Regex::new(r"(?i)\b(?:kamar|room)\s+([a-z]?[ \-]?\d{1,3})\b").unwrap(),
+        room_exact: Regex::new(r"(?i)^[a-z]\d{2}$").unwrap(),
     })
 }
 
@@ -371,6 +394,52 @@ pub fn dates_in(text: &str) -> Vec<Day> {
     iso.chain(words).collect()
 }
 
+/// Text in `text` that looks like a date but is not one the pack can read: another style
+/// (`01/02/2027`, `1-2-2027`, `2027-1-2`), a date that does not exist (`2027-02-30`) or a day that
+/// does not exist in a named month (`31 Februari 2027`). Such text cannot be compared with the
+/// record, so [`verify_draft`] blocks it.
+pub fn unreadable_dates_in(text: &str) -> Vec<String> {
+    let p = patterns();
+    let real_iso: Vec<String> = p
+        .iso
+        .captures_iter(text)
+        .filter(|c| {
+            Day::new(
+                c[1].parse().unwrap_or(0),
+                c[2].parse().unwrap_or(0),
+                c[3].parse().unwrap_or(0),
+            )
+            .is_some()
+        })
+        .map(|c| c[0].to_string())
+        .collect();
+    let mut out: Vec<String> = p
+        .date_like
+        .find_iter(text)
+        .map(|m| m.as_str().to_string())
+        .filter(|t| !real_iso.contains(t))
+        .collect();
+    for c in p.words.captures_iter(text) {
+        let real =
+            month_number(&c[2]).and_then(|m| Day::new(c[3].parse().ok()?, m, c[1].parse().ok()?));
+        if month_number(&c[2]).is_some() && real.is_none() {
+            out.push(c[0].to_string());
+        }
+    }
+    out
+}
+
+/// Room words in `text` (`kamar 2`, `room K 02`) that are not a label like `K02`. They cannot be
+/// compared with the record, so [`verify_draft`] blocks them.
+pub fn unreadable_rooms_in(text: &str) -> Vec<String> {
+    let p = patterns();
+    p.room_phrase
+        .captures_iter(text)
+        .filter(|c| !p.room_exact.is_match(&c[1]))
+        .map(|c| c[0].to_string())
+        .collect()
+}
+
 /// T-DP-801: compare the amount, room label and due date in `draft` with `expected`.
 /// Fails closed: a figure that is missing, unreadable or different is a mismatch. Empty means the
 /// draft agrees with the record (it says nothing about tone or length; that is the Validator).
@@ -421,6 +490,17 @@ pub fn verify_draft(draft: &str, expected: &Record) -> Vec<Mismatch> {
                 expected: expected.due,
                 days_off: found.days_from(expected.due),
             }),
+    );
+    // Whatever looks like a date or a room but cannot be read is blocked, not passed over.
+    out.extend(
+        unreadable_dates_in(draft)
+            .into_iter()
+            .map(|text| Mismatch::UnreadableDate { text }),
+    );
+    out.extend(
+        unreadable_rooms_in(draft)
+            .into_iter()
+            .map(|text| Mismatch::UnreadableRoom { text }),
     );
     out
 }

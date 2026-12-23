@@ -14,6 +14,7 @@ booking_change: covered booking_take.rs bookings_go_the_same_with_a_restart_at_a
 booking_reminder: covered booking_take.rs bookings_go_the_same_with_a_restart_at_any_point
 booking_take: covered booking_take.rs bookings_go_the_same_with_a_restart_at_any_point
 quote_send: covered quote_send.rs a_quote_goes_the_same_with_a_restart_at_any_point
+approval_settlement: covered approval_audit.rs late_double_and_stale_answers_go_the_same_with_a_restart_at_any_point
 
 # Older tests, each written for one fault.
 approval_hold: covered approval_hold.rs an_approved_version_runs_and_stays_approved_after_a_restart
@@ -29,3 +30,4 @@ stock_watch: covered stock_watch.rs a_replayed_sale_counts_once_also_after_a_res
 unknown_answer: covered unknown_answer.rs a_restart_keeps_an_open_question_open_and_still_holding
 workflow_scope: covered workflow_scope.rs br_031_the_count_survives_a_restart
 form_booking: covered form_booking.rs a_redelivered_form_goes_the_same_with_a_restart_at_any_point
+erasure: covered erasure.rs a_request_and_its_yes_go_the_same_with_a_restart_at_any_point
