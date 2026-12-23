@@ -223,7 +223,7 @@ fn only_the_owner_can_read_the_files() {
     let f = Folder::used("rights");
     let mode = |p: &Path| fs::metadata(p).unwrap().permissions().mode() & 0o777;
     assert_eq!(mode(&f.0), 0o700);
-    for name in [RECEIPTS, STATE, PREVIOUS] {
+    for name in [RECEIPTS, STATE, PREVIOUS, "reeve.lock"] {
         assert_eq!(mode(&f.file(name)), 0o600, "{name}");
     }
 }
