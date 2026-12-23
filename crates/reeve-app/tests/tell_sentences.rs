@@ -475,6 +475,8 @@ fn row(alias: &str, due_day: u8, next_due_at: u64, paid: bool, stopped: bool) ->
             text: "Monday 1 February".into(),
         },
         paid,
+        last_due: None,
+        last_paid: false,
         stopped,
     }
 }

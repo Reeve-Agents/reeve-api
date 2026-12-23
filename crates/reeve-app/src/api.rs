@@ -6,11 +6,13 @@
 //!   from outside.
 //! - A field that has nothing to say is `null` or an empty list. It is never left out.
 //! - Times are Unix seconds, with a ready text beside them. Amounts are whole rupiah.
-//! - `alias` (`K01`) is the code of a person. It stays the same for good.
+//! - `alias` (`K01`) is the code of a person. It stays the same for good. Two codes are never a
+//!   person: `owner` is the owner, `page` is the public page. Their `name` is "You" and "Your page".
 //!
 //! One example per route is in `crates/reeve-app/api`. `tests/api_examples.rs` reads each into the
 //! type here.
 
+use crate::parts::{ListId, Place, Weekday};
 use serde::{Deserialize, Serialize};
 
 /// The language of one answer.
@@ -159,6 +161,8 @@ pub struct Automation {
     pub people: Vec<String>,
     /// Aliases the owner added later. They get nothing until the changed version is approved.
     pub not_included: Vec<String>,
+    /// Where it goes. `people` is empty for `inbox` and `page`.
+    pub place: Place,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -204,6 +208,8 @@ pub struct Tell {
 pub struct TellAnswer {
     /// The `answer` of one of [`Question::options`].
     pub answer: Option<String>,
+    /// The owner's own words, for a question with [`Question::can_write`].
+    pub text: Option<String>,
     /// Another day, time or text for the proposal.
     pub change: Option<Change>,
     /// "Yes, this is what I mean." The version is checked and the approval card opens in the
@@ -218,6 +224,12 @@ pub struct TellAnswer {
 #[serde(deny_unknown_fields, default)]
 pub struct Change {
     pub days_before: Option<u8>,
+    /// For [`ScheduleKind::AfterDue`].
+    pub days_after: Option<u8>,
+    /// For [`ScheduleKind::EachWeek`].
+    pub weekdays: Option<Vec<Weekday>>,
+    /// For [`ScheduleKind::EachMonth`].
+    pub month_day: Option<u8>,
     /// `HH:MM`, not before 08:00.
     pub time: Option<String>,
     pub message: Option<String>,
@@ -240,6 +252,8 @@ pub struct Telling {
     pub proposal: Option<Proposal>,
     /// Set at `waiting_for_yes`: the card in the decision inbox.
     pub decision: Option<String>,
+    /// Set at `needs_list`: the list to show and fill in.
+    pub list: Option<ListId>,
 }
 
 /// `GET /tell`: what the owner was busy with, also after a restart.
@@ -257,6 +271,8 @@ pub enum TellStep {
     Question,
     /// It needs people, with a due day. Show the people form, then `go_on`.
     NeedsPeople,
+    /// It needs rows in [`Telling::list`]. Show that list, then `go_on`.
+    NeedsList,
     Proposal,
     /// Checked. The approval card is in the inbox.
     WaitingForYes,
@@ -270,6 +286,8 @@ pub enum TellStep {
 pub struct Question {
     pub question: String,
     pub options: Vec<Choice>,
+    /// The owner can also write it in their own words: [`TellAnswer::text`].
+    pub can_write: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -290,9 +308,10 @@ pub struct Proposal {
     pub does_alone: Vec<String>,
     pub asks_first: Vec<String>,
     pub never_does: Vec<String>,
+    /// The same as in `schedule`. 0 when it does not run before a due day.
     pub days_before: u8,
     pub time: String,
-    /// The text with `{name}`, `{amount}` and `{due_date}` in it.
+    /// The text, with the places of `fields` in it.
     pub message: String,
     /// The same text as the first person would get it.
     pub message_example: String,
@@ -301,6 +320,38 @@ pub struct Proposal {
     pub cost: String,
     /// For example that a wish to never be asked cannot be granted yet.
     pub notes: Vec<String>,
+    /// When it runs. Its `kind` says which parts of [`Change`] can be sent.
+    pub schedule: Schedule,
+    /// Where it goes. `people` is empty for `inbox` and `page`.
+    pub place: Place,
+    /// It prepares a draft that the owner uses themselves.
+    pub draft: bool,
+    /// What the text may use, for example `{name}`. Other words between braces are refused.
+    pub fields: Vec<String>,
+}
+
+/// When an automation runs. What does not belong to its `kind` is `null` or empty.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Schedule {
+    pub kind: ScheduleKind,
+    /// Before or after the due day.
+    pub days: Option<u8>,
+    pub weekdays: Vec<Weekday>,
+    pub month_day: Option<u8>,
+    /// "Every Monday at 08:00".
+    pub text: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ScheduleKind {
+    BeforeDue,
+    AfterDue,
+    EachWeek,
+    EachMonth,
+    /// When a number in a list is at its limit or under it.
+    WhenLow,
 }
 
 // ---- GET /people, POST /people, POST /people/{alias} ----
@@ -321,7 +372,12 @@ pub struct PersonRow {
     pub amount: u64,
     pub amount_text: String,
     pub next_due: When,
+    /// The due date in `next_due` is paid.
     pub paid: bool,
+    /// The due date before `next_due`, for a reminder after the due day. `null` when they were not
+    /// on the list then, or when it is more than 28 days ago.
+    pub last_due: Option<When>,
+    pub last_paid: bool,
     /// The customer wrote STOP. Reeve sends them nothing until they write START.
     pub stopped: bool,
 }
@@ -345,6 +401,8 @@ pub struct ChangePerson {
     pub amount: Option<u64>,
     /// About the due date in [`PersonRow::next_due`].
     pub paid: Option<bool>,
+    /// About the due date in [`PersonRow::last_due`].
+    pub last_paid: Option<bool>,
     pub remove: bool,
 }
 
@@ -411,6 +469,9 @@ pub enum DecisionKind {
     CustomerAsks,
     /// It is not sure that a message arrived. Answers: `hold`, `it_was_sent`, `send_again`.
     NotSureItArrived,
+    /// Something for the owner to read: what is running out, or a draft. The text is in `messages`,
+    /// to `owner`. It has arrived with this card; nothing leaves. Answers: `done`, `tomorrow`.
+    ForYou,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -521,6 +582,99 @@ pub struct Say {
     pub text: String,
     /// Made by the page for each message, so a double click is one message.
     pub message_id: String,
+}
+
+// ---- GET /lists, POST /lists/{list}, POST /lists/{list}/{row} ----
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Lists {
+    pub revision: u64,
+    /// Every list there is, also an empty one.
+    pub lists: Vec<NumberList>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NumberList {
+    pub id: ListId,
+    /// "Stock".
+    pub name: String,
+    /// What the number is: "How many there are".
+    pub number_label: String,
+    /// Rows have a unit and a limit.
+    pub has_limit: bool,
+    pub rows: Vec<ListRow>,
+    /// Set for a list of amounts.
+    pub total_text: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ListRow {
+    /// Stays the same for good.
+    pub id: String,
+    pub name: String,
+    /// A whole number.
+    pub number: u64,
+    /// "8 kg", "Rp2,500,000".
+    pub number_text: String,
+    pub unit: Option<String>,
+    /// At this number or under it there are too few.
+    pub limit: Option<u64>,
+    pub limit_text: Option<String>,
+    pub low: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AddRow {
+    pub name: String,
+    pub number: u64,
+    /// Only for a list with `has_limit`.
+    #[serde(default)]
+    pub unit: Option<String>,
+    #[serde(default)]
+    pub limit: Option<u64>,
+}
+
+/// What is `null` stays as it is.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct ChangeRow {
+    pub name: Option<String>,
+    pub number: Option<u64>,
+    pub unit: Option<String>,
+    pub limit: Option<u64>,
+    pub remove: bool,
+}
+
+/// The answer to both.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RowDone {
+    pub revision: u64,
+    pub message: String,
+    pub row: String,
+}
+
+// ---- GET /page ----
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Page {
+    pub revision: u64,
+    /// "This is a practice page. Nobody else can see it."
+    pub notice: String,
+    /// Newest first.
+    pub posts: Vec<Post>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Post {
+    pub text: String,
+    pub when: When,
 }
 
 // ---- GET /receipts ----

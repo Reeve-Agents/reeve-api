@@ -1,0 +1,61 @@
+{
+  "method": "POST",
+  "path": "/api/v1/tell",
+  "request": {
+    "words": "posting promo kue tiap senin",
+    "pasted": null
+  },
+  "status": 200,
+  "en": {
+    "revision": 7,
+    "id": "tell-2",
+    "words": "post the cake promo every monday",
+    "step": "question",
+    "message": "One question first.",
+    "question": {
+      "question": "What should the post say?",
+      "options": [
+        {
+          "answer": "simple",
+          "label": "\"Cake promo today. Come by or write to us.\"",
+          "recommended": true
+        },
+        {
+          "answer": "question",
+          "label": "\"Which cake would you like to see this week?\"",
+          "recommended": false
+        }
+      ],
+      "can_write": true
+    },
+    "proposal": null,
+    "decision": null,
+    "list": null
+  },
+  "id": {
+    "revision": 7,
+    "id": "tell-2",
+    "words": "posting promo kue tiap senin",
+    "step": "question",
+    "message": "Satu pertanyaan dulu.",
+    "question": {
+      "question": "Apa isi unggahannya?",
+      "options": [
+        {
+          "answer": "simple",
+          "label": "\"Promo kue hari ini. Mampir atau kirim pesan ke kami.\"",
+          "recommended": true
+        },
+        {
+          "answer": "question",
+          "label": "\"Kue apa yang Anda tunggu minggu ini?\"",
+          "recommended": false
+        }
+      ],
+      "can_write": true
+    },
+    "proposal": null,
+    "decision": null,
+    "list": null
+  }
+}

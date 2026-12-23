@@ -17,7 +17,12 @@
           "text": "Monday 1 February"
         },
         "paid": false,
-        "stopped": false
+        "stopped": false,
+        "last_due": {
+          "at": 1798736400,
+          "text": "Friday 1 January"
+        },
+        "last_paid": true
       },
       {
         "alias": "K02",
@@ -30,7 +35,9 @@
           "text": "Monday 1 February"
         },
         "paid": true,
-        "stopped": false
+        "stopped": false,
+        "last_due": null,
+        "last_paid": false
       },
       {
         "alias": "K03",
@@ -43,7 +50,9 @@
           "text": "Monday 1 February"
         },
         "paid": false,
-        "stopped": true
+        "stopped": true,
+        "last_due": null,
+        "last_paid": false
       }
     ]
   },
@@ -61,7 +70,12 @@
           "text": "Senin 1 Februari"
         },
         "paid": false,
-        "stopped": false
+        "stopped": false,
+        "last_due": {
+          "at": 1798736400,
+          "text": "Jumat 1 Januari"
+        },
+        "last_paid": true
       },
       {
         "alias": "K02",
@@ -74,7 +88,9 @@
           "text": "Senin 1 Februari"
         },
         "paid": true,
-        "stopped": false
+        "stopped": false,
+        "last_due": null,
+        "last_paid": false
       },
       {
         "alias": "K03",
@@ -87,7 +103,9 @@
           "text": "Senin 1 Februari"
         },
         "paid": false,
-        "stopped": true
+        "stopped": true,
+        "last_due": null,
+        "last_paid": false
       }
     ]
   }

@@ -28,7 +28,42 @@
         ],
         "not_included": [
           "K03"
-        ]
+        ],
+        "place": "chat"
+      },
+      {
+        "id": "friday-post",
+        "name": "Friday post",
+        "state": "on",
+        "state_text": "On",
+        "does": [
+          "Every Friday at 08:00: prepares a post for your page",
+          "Asks you before each post"
+        ],
+        "next_run": {
+          "at": 1801789200,
+          "text": "Friday 5 February, 08:00"
+        },
+        "people": [],
+        "not_included": [],
+        "place": "page"
+      },
+      {
+        "id": "stock-notice",
+        "name": "Stock notice",
+        "state": "on",
+        "state_text": "On",
+        "does": [
+          "Every day at 08:00: tells you what is running out",
+          "Goes to you only"
+        ],
+        "next_run": {
+          "at": 1801270800,
+          "text": "Saturday 30 January, 08:00"
+        },
+        "people": [],
+        "not_included": [],
+        "place": "inbox"
       }
     ],
     "attention": [
@@ -99,7 +134,42 @@
         ],
         "not_included": [
           "K03"
-        ]
+        ],
+        "place": "chat"
+      },
+      {
+        "id": "friday-post",
+        "name": "Unggahan Jumat",
+        "state": "on",
+        "state_text": "Aktif",
+        "does": [
+          "Setiap Jumat pukul 08:00: menyiapkan unggahan untuk halaman Anda",
+          "Bertanya kepada Anda sebelum setiap unggahan"
+        ],
+        "next_run": {
+          "at": 1801789200,
+          "text": "Jumat 5 Februari, 08:00"
+        },
+        "people": [],
+        "not_included": [],
+        "place": "page"
+      },
+      {
+        "id": "stock-notice",
+        "name": "Kabar stok",
+        "state": "on",
+        "state_text": "Aktif",
+        "does": [
+          "Setiap hari pukul 08:00: memberi tahu Anda apa yang hampir habis",
+          "Hanya untuk Anda"
+        ],
+        "next_run": {
+          "at": 1801270800,
+          "text": "Sabtu 30 Januari, 08:00"
+        },
+        "people": [],
+        "not_included": [],
+        "place": "inbox"
       }
     ],
     "attention": [

@@ -1,0 +1,32 @@
+{
+  "method": "GET",
+  "path": "/api/v1/page",
+  "request": null,
+  "status": 200,
+  "en": {
+    "revision": 7,
+    "notice": "This is a practice page. Nobody else can see it.",
+    "posts": [
+      {
+        "text": "Fresh from the oven this Friday: cinnamon rolls. (Made with AI assistance)",
+        "when": {
+          "at": 1800580320,
+          "text": "Friday 22 January, 08:12"
+        }
+      }
+    ]
+  },
+  "id": {
+    "revision": 7,
+    "notice": "Ini halaman latihan. Tidak ada orang lain yang bisa melihatnya.",
+    "posts": [
+      {
+        "text": "Hangat dari oven Jumat ini: roti kayu manis. (Dibuat dengan bantuan AI)",
+        "when": {
+          "at": 1800580320,
+          "text": "Jumat 22 Januari, 08:12"
+        }
+      }
+    ]
+  }
+}

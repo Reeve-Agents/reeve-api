@@ -5,6 +5,7 @@ use crate::api::{
     Receipt, Receipts, Status, TellNow, Thread, Tongue,
 };
 use crate::core::Core;
+use crate::parts::Place;
 use crate::plan::Plan;
 use crate::state::Line;
 use crate::tell::days_phrase;
@@ -118,6 +119,7 @@ impl Core {
                     .filter(|p| on && !plan.people.contains(**p))
                     .map(|p| p.to_string())
                     .collect(),
+                place: Place::Chat,
             })
         });
         let lines = |attention: bool| -> Vec<LineView> {
@@ -169,6 +171,8 @@ impl Core {
             amount_text: rupiah(p.amount, lang(t)),
             next_due: day(Core::due_at(p.due_day, now), t),
             paid: p.paid.contains(&Core::next_due(p.due_day, now).to_string()),
+            last_due: None,
+            last_paid: false,
             stopped: self.has_stopped(&p.alias, now),
         };
         People {

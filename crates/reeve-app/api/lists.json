@@ -1,0 +1,132 @@
+{
+  "method": "GET",
+  "path": "/api/v1/lists",
+  "request": null,
+  "status": 200,
+  "en": {
+    "revision": 7,
+    "lists": [
+      {
+        "id": "stock",
+        "name": "Stock",
+        "number_label": "How many there are",
+        "has_limit": true,
+        "rows": [
+          {
+            "id": "stock-1",
+            "name": "Flour",
+            "number": 8,
+            "number_text": "8 kg",
+            "unit": "kg",
+            "limit": 10,
+            "limit_text": "10 kg",
+            "low": true
+          },
+          {
+            "id": "stock-2",
+            "name": "Sugar",
+            "number": 25,
+            "number_text": "25 kg",
+            "unit": "kg",
+            "limit": 5,
+            "limit_text": "5 kg",
+            "low": false
+          }
+        ],
+        "total_text": null
+      },
+      {
+        "id": "pay",
+        "name": "Pay",
+        "number_label": "Pay for a month",
+        "has_limit": false,
+        "rows": [
+          {
+            "id": "pay-1",
+            "name": "Rina Umpama",
+            "number": 2500000,
+            "number_text": "Rp2,500,000",
+            "unit": null,
+            "limit": null,
+            "limit_text": null,
+            "low": false
+          },
+          {
+            "id": "pay-2",
+            "name": "Doni Umpama",
+            "number": 2200000,
+            "number_text": "Rp2,200,000",
+            "unit": null,
+            "limit": null,
+            "limit_text": null,
+            "low": false
+          }
+        ],
+        "total_text": "Rp4,700,000"
+      }
+    ]
+  },
+  "id": {
+    "revision": 7,
+    "lists": [
+      {
+        "id": "stock",
+        "name": "Stok",
+        "number_label": "Jumlah yang ada",
+        "has_limit": true,
+        "rows": [
+          {
+            "id": "stock-1",
+            "name": "Tepung",
+            "number": 8,
+            "number_text": "8 kg",
+            "unit": "kg",
+            "limit": 10,
+            "limit_text": "10 kg",
+            "low": true
+          },
+          {
+            "id": "stock-2",
+            "name": "Gula",
+            "number": 25,
+            "number_text": "25 kg",
+            "unit": "kg",
+            "limit": 5,
+            "limit_text": "5 kg",
+            "low": false
+          }
+        ],
+        "total_text": null
+      },
+      {
+        "id": "pay",
+        "name": "Gaji",
+        "number_label": "Gaji sebulan",
+        "has_limit": false,
+        "rows": [
+          {
+            "id": "pay-1",
+            "name": "Rina Umpama",
+            "number": 2500000,
+            "number_text": "Rp2.500.000",
+            "unit": null,
+            "limit": null,
+            "limit_text": null,
+            "low": false
+          },
+          {
+            "id": "pay-2",
+            "name": "Doni Umpama",
+            "number": 2200000,
+            "number_text": "Rp2.200.000",
+            "unit": null,
+            "limit": null,
+            "limit_text": null,
+            "low": false
+          }
+        ],
+        "total_text": "Rp4.700.000"
+      }
+    ]
+  }
+}
