@@ -11,6 +11,7 @@ import { chat } from "./chat.js";
 import { lists } from "./lists.js";
 import { page } from "./page.js";
 import { receipts } from "./receipts.js";
+import { answers } from "./answers.js";
 
 // The key comes behind the "#" of the address the program prints. It is kept for this tab and taken
 // out of the address, so it is not in the history and not in a shared link. It can also arrive in
@@ -35,6 +36,8 @@ const SCREENS = {
   people: { read: ["/people"], view: ([data], c) => people(data, c) },
   lists: { read: ["/lists"], view: ([data], c) => lists(data, c) },
   page: { read: ["/page"], view: ([data], c) => page(data, c) },
+  // Reached from the day. A program without this part answers "not here".
+  answers: { read: ["/answers"], hidden: true, later: true, view: ([data], c) => answers(data, c) },
   receipts: { read: ["/receipts"], view: ([data], c) => receipts(data, c) },
 };
 
@@ -78,7 +81,8 @@ async function look(again) {
       // Another screen was opened while this one was being read: its own look draws it.
       if (name !== route()) return;
       const refused = pages.find((page) => !page.ok);
-      if (refused) state.error = refused.data.error;
+      if (SCREENS[name].later && refused?.data.error.code === "not_found") Object.assign(state, { data: [null], of: name });
+      else if (refused) state.error = refused.data.error;
       else Object.assign(state, { data: pages.map((page) => page.data), of: name });
     }
   } catch (_lost) {

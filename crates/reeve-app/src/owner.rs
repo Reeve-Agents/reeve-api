@@ -13,7 +13,7 @@ use crate::plan::{Both, Person, Plan, PlanError, FORMAT};
 use crate::plan_check::{version, NoVersion, SUITE};
 use crate::say;
 use crate::state::{Automation, No, Settings, Telling, Version, Waiting};
-use crate::tell::{days_phrase, read, Draft, Kind, Missing, Note, Reading, KINDS};
+use crate::tell::{days_phrase, read_with, Draft, Kind, Missing, Note, Reading, KINDS};
 use crate::words::{both, lang, minutes, moment, pick, start_of};
 use reeve_api::requests::wib_timestamp;
 use reeve_control::contact_stop::may_contact;
@@ -321,11 +321,19 @@ impl Core {
                 "Tulis yang Anda mau dalam beberapa kalimat.",
             ]));
         }
-        let reading = read(
+        let stock: Vec<(String, String)> = self
+            .state
+            .lists
+            .stock
+            .iter()
+            .map(|r| (r.id.clone(), r.name.clone()))
+            .collect();
+        let reading = read_with(
             self.proposer.as_ref(),
             words,
             said.pasted.as_deref(),
             lang(self.language()),
+            &stock,
         );
         self.state.tellings += 1;
         self.state.telling = Some(Telling {

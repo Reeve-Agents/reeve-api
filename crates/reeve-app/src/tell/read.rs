@@ -6,8 +6,9 @@
 //! time or the text, whatever it says. Nothing here sends, saves or approves anything.
 
 use super::kinds::{Kind, KINDS};
+use super::repeat;
 use crate::api::Tongue;
-use crate::parts::{Parts, Place, Side, What, When, Whom};
+use crate::parts::{Parts, Place, Side, Weekday, What, When, Whom};
 use crate::words::both;
 use reeve_builder::goal_draft::{self, Drafted, Shape, Unclear};
 use reeve_control::intake::{self, Intake, IntakeError, Message, Source};
@@ -23,6 +24,9 @@ use std::collections::BTreeSet;
 pub struct Request {
     owner: Intake,
     pub pasted_removed: Option<usize>,
+    lang: Lang,
+    /// The rows of the stock list: code and name. For "tell me when flour is low".
+    stock: Vec<(String, String)>,
 }
 
 impl Request {
@@ -36,7 +40,24 @@ impl Request {
         Ok(Request {
             owner,
             pasted_removed,
+            lang,
+            stock: Vec::new(),
         })
+    }
+
+    /// The names on the stock list, so that the words can name one of them.
+    pub fn with_stock(mut self, stock: &[(String, String)]) -> Request {
+        self.stock = stock.to_vec();
+        self
+    }
+
+    /// The language the texts are written in.
+    pub fn lang(&self) -> Lang {
+        self.lang
+    }
+
+    pub(super) fn stock(&self) -> &[(String, String)] {
+        &self.stock
     }
 
     /// The owner's words.
@@ -97,6 +118,16 @@ pub enum Note {
     PastedInfoOnly { removed: usize },
     /// The words fit a reminder and something Reeve cannot do yet. Only the reminder was drafted.
     PartLater(Later),
+    /// The owner named more days after the due day than Reeve reminds.
+    DaysCappedAfter,
+    /// "Every week" without a day: Reeve took this one.
+    DayAssumed(Weekday),
+    /// The text was written from the owner's words. It can be changed.
+    TextFromWords,
+    /// The item was not on the stock list, or no item was named: every row is watched.
+    AllRowsWatched { named: bool },
+    /// The words hold more than one wish. Only the first was set up.
+    SecondWish,
 }
 
 /// A draft in progress. It has no way to start anything.
@@ -106,10 +137,17 @@ pub struct Draft {
     pub kind: Option<Kind>,
     /// The kinds to choose from while `kind` is `None`.
     pub options: Vec<Kind>,
-    /// `None` until the owner has said or picked it.
+    /// `None` until the owner has said or picked it. After the due day when `side` says so.
     pub days_before: Option<u8>,
+    /// Before the due day or after it.
+    #[serde(default = "before")]
+    pub side: Side,
     pub time: Hm,
     pub notes: Vec<Note>,
+}
+
+fn before() -> Side {
+    Side::Before
 }
 
 /// What Reeve still has to ask.
@@ -124,21 +162,34 @@ impl Draft {
     /// is one kind so far: a reminder before a due day.
     pub fn parts(&self, t: Tongue, people: BTreeSet<String>) -> Option<(String, Parts)> {
         let info = self.kind?.info();
+        let late = self.side == Side::After;
+        let (name, message, id) = match late {
+            false => (
+                info.name,
+                info.message,
+                format!("{}-reminders", info.answer),
+            ),
+            true => (
+                info.late_name,
+                info.late,
+                format!("{}-late-reminders", info.answer),
+            ),
+        };
         let parts = Parts {
-            name: both(|t| info.name.get(t).to_string()),
+            name: both(|t| name.get(t).to_string()),
             when: When::Due {
                 thing: info.kind.thing(),
                 days: self.days_before?,
-                side: Side::Before,
+                side: self.side,
             },
             minute: u16::from(self.time.hour) * 60 + u16::from(self.time.minute),
             whom: Whom::People { people },
             what: What::Text {
-                message: info.message.get(t).to_string(),
+                message: message.get(t).to_string(),
             },
             place: Place::Chat,
         };
-        Some((format!("{}-reminders", info.answer), parts))
+        Some((id, parts))
     }
 
     /// The next thing to ask, if any. The kind comes first.
@@ -168,8 +219,10 @@ pub enum Cannot {
     Later(Later),
     /// Reeve never moves money.
     MovesMoney,
-    /// A reminder after the due day. Not yet: only reminders before it.
-    AfterDue,
+    /// A post, a draft or a notice that repeats, with nothing said about when.
+    NoWhen,
+    /// The same text to customers every week or month. They have to agree to that first.
+    Repeat,
 }
 
 /// The kinds of work Reeve knows about and cannot run yet.
@@ -204,9 +257,10 @@ impl Proposer for Rules {
         if !remind && has_any(&tokens, &MONEY) {
             return Reading::Cannot(Cannot::MovesMoney);
         }
-        if after_due(&tokens, &lower) {
-            return Reading::Cannot(Cannot::AfterDue);
+        if let Some(reading) = repeat::read(request, &tokens, &lower) {
+            return reading;
         }
+        let after = after_due(&tokens, &lower);
         let mut part_later = None;
         let (kind, options) = match goal_draft::draft("tell", &request.owner, None) {
             Drafted::Proposed(p) => match Kind::of_shape(p.shape()) {
@@ -236,12 +290,21 @@ impl Proposer for Rules {
         if !initial_limits(words, &[]).unapplied_wishes.is_empty() {
             notes.push(Note::WishNotGranted);
         }
-        let asked = days_before(&tokens, &lower);
+        let asked = if after {
+            days_after(&tokens)
+        } else {
+            days_before(&tokens, &lower)
+        };
         let days = asked.map(|d| {
             if d > u32::from(MAX_DAYS_BEFORE_DUE) {
-                notes.push(Note::DaysCapped);
+                notes.push(if after {
+                    Note::DaysCappedAfter
+                } else {
+                    Note::DaysCapped
+                });
             }
-            d.min(u32::from(MAX_DAYS_BEFORE_DUE)) as u8
+            // After the due day it is the first day at the earliest.
+            d.clamp(u32::from(after), u32::from(MAX_DAYS_BEFORE_DUE)) as u8
         });
         let time = match time_of(&lower) {
             Some(t) if t.secs() < Hm::EARLIEST.secs() => {
@@ -251,6 +314,9 @@ impl Proposer for Rules {
             Some(t) => t,
             None => Hm::EARLIEST,
         };
+        if repeat::wishes(&tokens, &lower) > 1 {
+            notes.push(Note::SecondWish);
+        }
         if let Some(removed) = request.pasted_removed {
             notes.push(Note::PastedInfoOnly { removed });
         }
@@ -258,6 +324,7 @@ impl Proposer for Rules {
             kind,
             options,
             days_before: days,
+            side: if after { Side::After } else { Side::Before },
             time,
             notes,
         })
@@ -274,8 +341,19 @@ fn later(shape: Shape) -> Later {
 
 /// Read the owner's words with any proposer. Pasted text is cleaned and counted, never passed on.
 pub fn read(proposer: &dyn Proposer, words: &str, pasted: Option<&str>, lang: Lang) -> Reading {
+    read_with(proposer, words, pasted, lang, &[])
+}
+
+/// [`read`] with the names on the stock list, as (code, name).
+pub fn read_with(
+    proposer: &dyn Proposer,
+    words: &str,
+    pasted: Option<&str>,
+    lang: Lang,
+    stock: &[(String, String)],
+) -> Reading {
     match Request::new(words, pasted, lang) {
-        Ok(request) => proposer.read(&request),
+        Ok(request) => proposer.read(&request.with_stock(stock)),
         Err(cannot) => Reading::Cannot(cannot),
     }
 }
@@ -326,7 +404,7 @@ const MONEY: [&str; 17] = [
     "wire",
 ];
 
-fn tokens_of(text: &str) -> Vec<String> {
+pub(super) fn tokens_of(text: &str) -> Vec<String> {
     text.to_lowercase()
         .split(|c: char| !c.is_alphanumeric())
         .filter(|w| !w.is_empty())
@@ -334,11 +412,11 @@ fn tokens_of(text: &str) -> Vec<String> {
         .collect()
 }
 
-fn has_any(tokens: &[String], list: &[&str]) -> bool {
+pub(super) fn has_any(tokens: &[String], list: &[&str]) -> bool {
     tokens.iter().any(|t| list.contains(&t.as_str()))
 }
 
-fn number(token: &str) -> Option<u32> {
+pub(super) fn number(token: &str) -> Option<u32> {
     if token.len() <= 3 && token.chars().all(|c| c.is_ascii_digit()) {
         return token.parse().ok();
     }
@@ -373,7 +451,7 @@ fn number(token: &str) -> Option<u32> {
 
 /// The owner wants a reminder after the due day: "2 days after", "setelah jatuh tempo", or a word
 /// like "overdue" or "telat" when the words give no days before.
-fn after_due(tokens: &[String], lower: &str) -> bool {
+pub(super) fn after_due(tokens: &[String], lower: &str) -> bool {
     const AFTER: [&str; 4] = ["after", "setelah", "sesudah", "past"];
     const LATE: [&str; 9] = [
         "overdue",
@@ -401,8 +479,27 @@ fn after_due(tokens: &[String], lower: &str) -> bool {
         || (days_before(tokens, lower).is_none() && has_any(tokens, &LATE))
 }
 
+/// How many days after the due day the owner asked for. `None` when the words do not say.
+fn days_after(tokens: &[String]) -> Option<u32> {
+    const AFTER: [&str; 4] = ["after", "setelah", "sesudah", "past"];
+    for (i, token) in tokens.iter().enumerate() {
+        if !AFTER.contains(&token.as_str()) || i == 0 {
+            continue;
+        }
+        let count = || i.checked_sub(2).and_then(|j| number(&tokens[j]));
+        match tokens[i - 1].as_str() {
+            "day" | "days" | "hari" => return Some(count().unwrap_or(1)),
+            "week" | "weeks" | "minggu" => return Some(count().unwrap_or(1) * 7),
+            "seminggu" => return Some(7),
+            "sehari" => return Some(1),
+            _ => {}
+        }
+    }
+    None
+}
+
 /// How many days before the due day the owner asked for. `None` when the words do not say.
-fn days_before(tokens: &[String], lower: &str) -> Option<u32> {
+pub(super) fn days_before(tokens: &[String], lower: &str) -> Option<u32> {
     const BEFORE: [&str; 5] = ["before", "prior", "ahead", "sebelum", "sebelumnya"];
     for (i, token) in tokens.iter().enumerate() {
         if !BEFORE.contains(&token.as_str()) || i == 0 {
@@ -438,7 +535,7 @@ fn days_before(tokens: &[String], lower: &str) -> Option<u32> {
 }
 
 /// The time of day the owner named, as it was said. 24 hour clock.
-fn time_of(lower: &str) -> Option<Hm> {
+pub(super) fn time_of(lower: &str) -> Option<Hm> {
     let chars: Vec<char> = lower.chars().collect();
     let mut i = 0;
     while i < chars.len() {
