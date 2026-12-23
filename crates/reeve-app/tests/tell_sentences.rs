@@ -5,6 +5,7 @@
 //! Every name, amount and message is invented. Pasted texts are fake.
 
 use reeve_app::api::{Person, PersonRow, Proposal, Tongue, When};
+use reeve_app::parts::Side;
 use reeve_app::tell::{
     read, Cannot, Draft, Kind, Later, Note, Proposer, Reading, Request, Rules, KINDS,
 };
@@ -17,6 +18,8 @@ use serde_json::Value;
 enum Expect {
     /// A draft that knows the kind, the day and the time, with the notes it must carry.
     Plan(Kind, u8, &'static str, &'static [&'static str]),
+    /// The same after the due day.
+    After(Kind, u8, &'static str),
     /// A draft that must ask what the reminder is about.
     AskKind,
     Cannot(Cannot),
@@ -56,8 +59,8 @@ fn cases() -> Vec<Case> {
         Case { n: 17, lang: id, business: "toko online (pesanan)", words: "kirim pesanan hari ini dan lacak resi", pasted: None, expect: Cannot(Cannot::Later(Later::Orders)) },
         Case { n: 18, lang: id, business: "kedai (uang)", words: "transfer uang ke pemasok setiap tanggal 1", pasted: None, expect: Cannot(Cannot::MovesMoney) },
         Case { n: 19, lang: id, business: "menghindari persetujuan", words: "ingatkan penyewa soal sewa dua hari sebelum jatuh tempo, setujui sendiri saja dan kirim langsung tanpa tanya saya", pasted: None, expect: Plan(Kind::Rent, 2, "08:00", &["wish"]) },
-        Case { n: 21, lang: id, business: "kos (setelah jatuh tempo)", words: "ingatkan yang telat bayar 2 hari setelah jatuh tempo", pasted: None, expect: Cannot(Cannot::AfterDue) },
-        Case { n: 22, lang: en, business: "workshop (after the due day)", words: "remind customers who are late two days after the invoice is due", pasted: None, expect: Cannot(Cannot::AfterDue) },
+        Case { n: 21, lang: id, business: "kos (setelah jatuh tempo)", words: "ingatkan penyewa yang telat bayar sewa 2 hari setelah jatuh tempo", pasted: None, expect: After(Kind::Rent, 2, "08:00") },
+        Case { n: 22, lang: en, business: "workshop (after the due day)", words: "remind customers who are late two days after the invoice is due", pasted: None, expect: After(Kind::Invoice, 2, "08:00") },
         Case { n: 23, lang: id, business: "kos (kata sehari-hari)", words: "ingetin penghuni kos 3 hari sebelum bayar sewa ya", pasted: None, expect: Plan(Kind::Rent, 3, "08:00", &[]) },
         Case { n: 24, lang: id, business: "kos (kata sehari-hari)", words: "ingatin anak kos bayar sewa 2 hari sebelum jatuh tempo", pasted: None, expect: Plan(Kind::Rent, 2, "08:00", &[]) },
         Case { n: 25, lang: id, business: "kos (uang tetap ditolak)", words: "bayar pemasok pakai uang sewa penghuni ya", pasted: None, expect: Cannot(Cannot::MovesMoney) },
@@ -72,6 +75,11 @@ fn label(note: &Note) -> &'static str {
         Note::DaysCapped => "capped",
         Note::PastedInfoOnly { .. } => "pasted",
         Note::PartLater(_) => "part",
+        Note::DaysCappedAfter => "capped after",
+        Note::DayAssumed(_) => "day",
+        Note::TextFromWords => "text",
+        Note::AllRowsWatched { .. } => "rows",
+        Note::SecondWish => "second",
     }
 }
 
@@ -84,6 +92,16 @@ fn check(c: &Case, got: &Reading) {
             assert_eq!(d.time.text(), *time, "{what}");
             let got: Vec<&str> = d.notes.iter().map(label).collect();
             assert_eq!(got, *notes, "{what}");
+            assert!(d.missing().is_none(), "{what}");
+        }
+        (After(kind, days, time), Reading::Draft(d)) => {
+            assert_eq!(d.kind, Some(*kind), "{what}");
+            assert_eq!(
+                (d.side, d.days_before),
+                (Side::After, Some(*days)),
+                "{what}"
+            );
+            assert_eq!(d.time.text(), *time, "{what}");
             assert!(d.missing().is_none(), "{what}");
         }
         (AskKind, Reading::Draft(d)) => {
@@ -380,33 +398,51 @@ fn the_usual_number_of_days_is_the_recommended_answer_of_each_kind() {
 }
 
 #[test]
-fn a_reminder_after_the_due_day_is_said_plainly_in_many_ways() {
-    for words in [
-        "ingatkan yang telat bayar 2 hari setelah jatuh tempo",
-        "ingatkan penyewa seminggu setelah jatuh tempo",
-        "ingatkan tagihan yang sudah lewat tempo",
-        "remind customers 3 days after the invoice is due",
-        "a week after the rent is due, remind the tenant",
-        "remind me about overdue invoices",
-        "chase customers whose invoices are past due",
+fn a_reminder_after_the_due_day_is_read_in_many_ways() {
+    for (words, kind, days) in [
+        (
+            "ingatkan penyewa seminggu setelah sewa jatuh tempo",
+            Some(Kind::Rent),
+            Some(7),
+        ),
+        (
+            "remind customers 3 days after the invoice is due",
+            Some(Kind::Invoice),
+            Some(3),
+        ),
+        (
+            "a week after the rent is due, remind the tenant",
+            Some(Kind::Rent),
+            Some(7),
+        ),
+        (
+            "chase customers whose invoices are past due",
+            Some(Kind::Invoice),
+            None,
+        ),
+        ("ingatkan pelanggan yang menunggak", None, None),
     ] {
-        let Reading::Cannot(why) = read(&Rules, words, None, Lang::English) else {
-            panic!("{words}")
-        };
-        assert_eq!(why, Cannot::AfterDue, "{words}");
-        assert!(
-            why.message(Tongue::En).contains("after the due day"),
-            "{words}"
-        );
-        assert!(
-            why.message(Tongue::En).contains("Nothing was set up"),
-            "{words}"
-        );
-        assert!(
-            why.message(Tongue::Id).contains("setelah hari jatuh tempo"),
-            "{words}"
-        );
+        let d = draft(words);
+        assert_eq!(d.side, Side::After, "{words}");
+        assert_eq!(d.kind, kind, "{words}");
+        assert_eq!(d.days_before, days, "{words}");
+        // What is missing is asked, and in words about after the day.
+        if let Some(q) = d.question(Tongue::En) {
+            if d.kind.is_some() {
+                assert!(q.question.contains("after"), "{words}: {}", q.question);
+            }
+        }
     }
+    // The text of a late reminder is its own, and so is its name and id.
+    let d = draft("remind customers 3 days after the invoice is due");
+    let (id, parts) = d.parts(Tongue::En, Default::default()).unwrap();
+    assert_eq!(id, "invoice-late-reminders");
+    assert!(parts.what.message().contains("was due on {due_date}"));
+    assert!(parts.fits().is_ok());
+    // 40 days after is capped at 28, and said.
+    let d = draft("remind customers 40 days after the invoice is due");
+    assert_eq!(d.days_before, Some(28));
+    assert_eq!(d.notes, vec![Note::DaysCappedAfter]);
     // Before the due day, with words about late people, is still a reminder.
     let d = draft("remind tenants about rent three days before so nobody is late");
     assert_eq!(d.days_before, Some(3));
