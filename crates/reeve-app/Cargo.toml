@@ -9,6 +9,7 @@ description = "Runnable Reeve: one program on one computer (INC-4R)"
 getrandom = "0.2"
 reeve-builder = { path = "../reeve-builder" }
 reeve-control = { path = "../reeve-control" }
+reeve-receipts = { path = "../reeve-receipts" }
 reeve-verify = { path = "../reeve-verify" }
 reeve-workflow = { path = "../reeve-workflow" }
 serde = { version = "1", features = ["derive"] }
