@@ -6,6 +6,8 @@
 //! - [`read`] turns the words into a [`Reading`] behind one door, [`Proposer`]. The rules are the
 //!   first version; a model can come later behind the same door. Pasted text is counted and never
 //!   handed to a proposer, so it cannot pick anything.
+//! - [`session`] keeps one conversation: one question at a time, the people step, and what
+//!   survives a restart.
 //! - [`show`] writes what the owner reads, in English and Indonesian.
 //!
 //! Nothing here sends, saves, schedules or approves. A proposal is words until the owner says yes
@@ -13,8 +15,10 @@
 
 mod kinds;
 mod read;
+mod session;
 mod show;
 
 pub use kinds::{Info, Kind, Pair, KINDS};
 pub use read::{read, Cannot, Draft, Hm, Later, Missing, Note, Proposer, Reading, Request, Rules};
+pub use session::{Applied, Refused, Session, MAX_QUESTIONS};
 pub use show::{days_phrase, people_noun, when_text};

@@ -106,10 +106,15 @@ pub struct Draft {
 }
 
 /// What Reeve still has to ask.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Missing {
     Kind,
     Days,
+}
+
+impl Missing {
+    /// Everything that can be asked.
+    pub const ALL: [Missing; 2] = [Missing::Kind, Missing::Days];
 }
 
 impl Draft {
