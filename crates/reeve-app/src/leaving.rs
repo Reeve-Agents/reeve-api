@@ -1,0 +1,293 @@
+//! Is it still true? (T-PL-955) A message can wait ten minutes, a whole pause, or as long as the
+//! program is off. What it says may be over by then: paid, taken off the list, another amount, a
+//! date that has passed. So every message is looked at once more, here and nowhere else, right
+//! before it leaves.
+//!
+//! What is no longer true ends as "not sent", with its reason on the day and in the receipts.
+//! What is still true but waited longer than a day is asked again: that yes was for another day.
+
+use crate::core::Core;
+use crate::parts::{Side, When, PAGE};
+use crate::plan::{Both, Plan, World};
+use crate::state::No;
+use reeve_control::limits::Level;
+use reeve_control::outbox::{ItemStatus, KeyParts, OutboxItem};
+use reeve_control::outbox_gate::Submit;
+use reeve_control::schedule::wib_day;
+use reeve_control::send_record::{send_trail, SendState};
+use std::collections::BTreeSet;
+
+/// A yes holds for a day after the ten minutes.
+const YES_HOLDS_SECS: u64 = 24 * 3_600;
+/// In what a message is about, when it is asked again because it waited too long.
+pub(crate) const LATE: &str = "-late-";
+
+/// Why a message is not sent any more.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Over {
+    Off,
+    Paid,
+    LeftList,
+    Changed,
+    Stopped,
+    Past,
+    Named,
+}
+
+impl Over {
+    /// The code in the receipt.
+    fn code(self) -> &'static str {
+        match self {
+            Over::Off => "switched_off",
+            Over::Paid => "paid",
+            Over::LeftList => "off_list",
+            Over::Changed => "changed",
+            Over::Stopped => "contact_stopped",
+            Over::Past => "date_passed",
+            Over::Named => "named",
+        }
+    }
+
+    fn words(self) -> (&'static str, &'static str) {
+        match self {
+            Over::Off => (
+                "its automation was stopped or changed",
+                "otomatisasinya dihentikan atau diubah",
+            ),
+            Over::Paid => ("they have paid", "mereka sudah bayar"),
+            Over::LeftList => (
+                "they are off your list",
+                "mereka sudah tidak ada di daftar Anda",
+            ),
+            Over::Changed => (
+                "the name, day or amount in it has changed",
+                "nama, tanggal, atau jumlah di dalamnya sudah berubah",
+            ),
+            Over::Stopped => ("they wrote STOP", "mereka menulis STOP"),
+            Over::Past => (
+                "the date in it has passed",
+                "tanggal di dalamnya sudah lewat",
+            ),
+            Over::Named => (
+                "it names somebody on your lists",
+                "teksnya menyebut orang di daftar Anda",
+            ),
+        }
+    }
+}
+
+/// The code of a receipt for a message that ended here, in plain words.
+pub(crate) fn in_words(code: &str) -> Option<(&'static str, &'static str)> {
+    Some(match code {
+        "switched_off" => (
+            "A message was not sent: its automation was stopped or changed",
+            "Satu pesan tidak dikirim: otomatisasinya dihentikan atau diubah",
+        ),
+        "paid" => (
+            "A message was not sent: it was already paid",
+            "Satu pesan tidak dikirim: sudah dibayar",
+        ),
+        "off_list" => (
+            "A message was not sent: the person is off the list",
+            "Satu pesan tidak dikirim: orangnya sudah tidak ada di daftar",
+        ),
+        "changed" => (
+            "A message was not sent: the name, day or amount in it has changed",
+            "Satu pesan tidak dikirim: nama, tanggal, atau jumlahnya sudah berubah",
+        ),
+        "contact_stopped" => (
+            "A message was not sent: the customer wrote STOP",
+            "Satu pesan tidak dikirim: pelanggan menulis STOP",
+        ),
+        "date_passed" => (
+            "A message was not sent: the date in it has passed",
+            "Satu pesan tidak dikirim: tanggal di dalamnya sudah lewat",
+        ),
+        "named" => (
+            "A post was not sent: it names somebody on your lists",
+            "Satu unggahan tidak dikirim: teksnya menyebut orang di daftar Anda",
+        ),
+        "waited" => (
+            "A message waited longer than a day, so Reeve asks you again",
+            "Satu pesan menunggu lebih dari sehari, jadi Reeve bertanya lagi",
+        ),
+        _ => return None,
+    })
+}
+
+impl Core {
+    /// Looks at every message that would leave now. Afterwards only what is still true, and was
+    /// approved not longer than a day ago, is left to send.
+    pub(crate) fn look_before_leaving(&mut self, now: u64) -> Result<(), No> {
+        let ready: Vec<OutboxItem> = self
+            .day
+            .outbox
+            .items()
+            .iter()
+            .filter(|i| {
+                i.status == ItemStatus::Failed
+                    || (i.status == ItemStatus::Staged && i.due_at <= now)
+            })
+            .cloned()
+            .collect();
+        for item in ready {
+            let ledger = self.ledger.as_ref().ok_or_else(No::stopped)?;
+            let trail = send_trail(ledger, &item.key).map(|t| t.state);
+            if !matches!(trail, Some(SendState::NotStarted | SendState::Failed)) {
+                continue;
+            }
+            // Nobody knows yet if they asked to stop. The sending gate holds it until the owner
+            // has said so, and then it is looked at here again.
+            if self.may_have_stopped(&item.parts.tenant_alias) {
+                continue;
+            }
+            if let Some(why) = self.over(&item, now) {
+                self.end_message(&item, why.code(), now)?;
+                let name = self.names(&item.parts.tenant_alias);
+                let (en, id) = why.words();
+                self.tell_once(
+                    now,
+                    format!("over:{}", item.key.as_str()),
+                    Both {
+                        en: format!("The message to {} was not sent: {en}.", name.en),
+                        id: format!("Pesan ke {} tidak dikirim: {id}.", name.id),
+                    },
+                );
+            } else if now > item.due_at + YES_HOLDS_SECS {
+                self.ask_again(&item, LATE, "waited", now)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// What is no longer true about this message. `None`: all of it is.
+    fn over(&self, item: &OutboxItem, now: u64) -> Option<Over> {
+        let to = item.parts.tenant_alias.as_str();
+        if to != PAGE {
+            if self.person(to).is_none() {
+                return Some(Over::LeftList);
+            }
+            if self.has_stopped(to, now) {
+                return Some(Over::Stopped);
+            }
+        }
+        // Whatever cannot be read here counts as over: nothing leaves on a guess.
+        let runs = self.automation(&item.parts.workflow_id);
+        let version = runs.and_then(|a| a.runs());
+        let version = version.filter(|v| v.hash == item.parts.version_hash);
+        let (Some(plan), Some(run)) = (version.and_then(|v| v.plan()), self.run_of_message(item))
+        else {
+            return Some(Over::Off);
+        };
+        // The owner's own answer to a customer: there is no list it was made from.
+        if run.starts_with("reply-") {
+            return None;
+        }
+        let at = run.strip_prefix(&format!("tick-{}-", plan.id));
+        let Some(at) = at.and_then(|at| at.parse().ok()) else {
+            return Some(Over::Off);
+        };
+        let run_day = wib_day(at).0;
+        let today = wib_day(now).0.to_string();
+        if to == PAGE {
+            if self.names_somebody(&plan, &item.text) {
+                return Some(Over::Named);
+            }
+            let dated = plan.message().contains("{date}");
+            return (dated && run_day.to_string() < today).then_some(Over::Past);
+        }
+        let due = item
+            .order_ref
+            .as_deref()
+            .and_then(|a| a.strip_prefix("due-"));
+        let Some(due) = due.and_then(|d| d.get(..10)) else {
+            return Some(Over::Changed);
+        };
+        if self.person(to).is_some_and(|p| p.paid.contains(due)) {
+            return Some(Over::Paid);
+        }
+        let before = matches!(
+            plan.parts.when,
+            When::Due {
+                side: Side::Before,
+                ..
+            }
+        );
+        if before && *due < *today {
+            return Some(Over::Past);
+        }
+        // The same run once more, with the lists of now: it has to come to the same words.
+        let same = self
+            .items_of(&plan, run_day)
+            .into_iter()
+            .any(|i| i.to == to && i.text == item.text && i.about == [format!("due-{due}")]);
+        (!same).then_some(Over::Changed)
+    }
+
+    fn items_of(&self, plan: &Plan, day: reeve_control::schedule::Date) -> Vec<crate::plan::Item> {
+        let world = World {
+            people: &self.state.people,
+            stock: &self.state.lists.stock,
+            pay: &self.state.lists.pay,
+            told: &BTreeSet::new(),
+        };
+        plan.run_on(day, &world)
+    }
+
+    /// The run a queued message came from, as its receipt says.
+    pub(crate) fn run_of_message(&self, item: &OutboxItem) -> Option<String> {
+        let known = self.ledger.as_ref()?.store().known();
+        known.iter().rev().find_map(|e| {
+            let text = |k: &str| e.fields().get(k).and_then(|v| v.as_str());
+            (text("event") == Some("outbox_staged")
+                && text("operation_id") == Some(item.key.as_str()))
+            .then(|| text("run_id").map(String::from))
+            .flatten()
+        })
+    }
+
+    /// Ends a message that has not left, with the reason in its receipt.
+    fn end_message(&mut self, item: &OutboxItem, why: &str, now: u64) -> Result<(), No> {
+        let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
+        self.day
+            .outbox
+            .withdraw(ledger, &self.scanner, now, &item.key, why)
+            .map_err(|_| No::stopped())
+    }
+
+    /// Puts a waiting message back in front of the owner instead of sending it. The card is
+    /// written first: a program that ends in between finds both, and never neither.
+    pub(crate) fn ask_again(
+        &mut self,
+        item: &OutboxItem,
+        mark: &str,
+        why: &str,
+        now: u64,
+    ) -> Result<(), No> {
+        let run_id = self.run_of_message(item).ok_or_else(No::stopped)?;
+        let day = wib_day(now).0.to_string();
+        let about = item.order_ref.as_deref().unwrap_or("message");
+        // A message that is asked a second time keeps one mark, with the newest day.
+        let about = about.split(mark).next().unwrap_or(about);
+        let plan = self.automation(&item.parts.workflow_id);
+        let plan = plan
+            .and_then(|a| a.runs()?.plan())
+            .ok_or_else(No::stopped)?;
+        let submit = Submit {
+            run_id: &run_id,
+            parts: KeyParts {
+                due_slot: day.clone(),
+                ..item.parts.clone()
+            },
+            text: &item.text,
+            supplied_key: None,
+            level: Level::Ask,
+            unusual: false,
+            lang: plan.language,
+            subject: "message",
+            recipient: "customer",
+        };
+        self.submit_once(now, &submit, &format!("{about}{mark}{day}"))?;
+        self.end_message(item, why, now)
+    }
+}

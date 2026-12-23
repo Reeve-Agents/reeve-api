@@ -6,6 +6,7 @@ use crate::api::{
     Tell, TellAnswer, TellStep, Telling as TellingView, Tongue,
 };
 use crate::core::Core;
+use crate::names::is_own_word;
 use crate::owner_code::{ChoiceError, OwnerCode};
 use crate::parts::{ListId, Parts, Place, Side, What, When, Whom, PAGE};
 use crate::plan::{Both, Person, Plan, PlanError, FORMAT};
@@ -32,10 +33,6 @@ const NO_QUESTION: [&str; 2] = [
 ];
 /// A hundred billion rupiah. More is a typing mistake.
 pub(crate) const MAX_AMOUNT: u64 = 100_000_000_000;
-/// Words Reeve's own receipts use. A person who is only called one of these would make Reeve
-/// refuse its own receipts, because no name may ever stand in one.
-const OWN_WORDS: &str = "mock chat message messages outbound owner app code no yes answer question asked first second own closed declined hours paused missed scheduler schedule started auditor pass fail plan check tick run reply due inbound accepted queued held validator control global pause approved automation workflow scope resend order contact stopped reopened reminders reminder rent invoice membership delivered unknown sent undo unusual price customer replies";
-
 pub(crate) fn plain_line(text: &str, max: usize) -> Option<String> {
     let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
     let fine = !text.is_empty()
@@ -95,13 +92,11 @@ impl Core {
         })?;
         let scanner = PiiScanner::new([name.as_str()]);
         let known = self.ledger.as_ref().map_or(&[][..], |l| l.store().known());
-        if name.chars().count() < 2
-            || !scanner.scan_str(OWN_WORDS).is_empty()
-            || !scanner.scan_entries(known).is_empty()
+        if name.chars().count() < 2 || is_own_word(&name) || !scanner.scan_entries(known).is_empty()
         {
             return Err(No::not_accepted([
-                "Reeve uses this word in its own records. Please write the full name.",
-                "Kata ini dipakai Reeve di catatannya sendiri. Mohon tulis nama lengkapnya.",
+                "Reeve uses this word or code in its own records. Please write the full name, or put a word before it.",
+                "Kata atau kode ini dipakai Reeve di catatannya sendiri. Mohon tulis nama lengkapnya, atau tambahkan satu kata di depannya.",
             ]));
         }
         Ok(name)
@@ -339,6 +334,7 @@ impl Core {
             reading,
             listed: !self.state.people.is_empty(),
             change: Change::default(),
+            replace: None,
         });
         Ok(())
     }
@@ -444,21 +440,13 @@ impl Core {
     }
 
     /// The plan as it stands: what came of the words, with the owner's changes.
-    fn plan_of_telling(&self, telling: &Telling) -> Result<Option<Plan>, No> {
+    pub(crate) fn plan_of_telling(&self, telling: &Telling) -> Result<Option<Plan>, No> {
         let Some(mut plan) = self.first_plan(telling) else {
             return Ok(None);
         };
         self.apply(&mut plan, &telling.change)?;
-        // One id for one automation. A second one of the same kind stands beside the first.
-        let base = plan.id.clone();
-        let mut n = 2;
-        while self
-            .automation(&plan.id)
-            .is_some_and(|a| a.approved.is_some() || !self.is_from(a, &telling.id))
-        {
-            plan.id = format!("{base}-{n}");
-            n += 1;
-        }
+        // One id for one automation: a new version of the one it replaces, or a free one beside it.
+        plan.id = self.id_for(&plan, telling);
         plan.check().map_err(not_a_plan)?;
         if self.names_somebody(&plan, plan.message()) {
             return Err(No::not_accepted([
@@ -469,7 +457,7 @@ impl Core {
         Ok(Some(plan))
     }
 
-    fn is_from(&self, a: &Automation, telling: &str) -> bool {
+    pub(crate) fn is_from(&self, a: &Automation, telling: &str) -> bool {
         let waiting = a.waiting.as_ref().and_then(|w| w.telling.as_deref());
         waiting == Some(telling)
     }
@@ -523,10 +511,16 @@ impl Core {
         }
         let mut next = telling.clone();
         if let Some(answer) = &said.answer {
-            let Reading::Draft(draft) = &mut next.reading else {
-                return Err(No::changed(NO_QUESTION));
-            };
-            fill_in(draft, answer)?;
+            match &mut next.reading {
+                Reading::Draft(draft) if draft.question(Tongue::En).is_some() => {
+                    fill_in(draft, answer)?;
+                }
+                // Not a question about a missing part: the one about the automation it doubles.
+                Reading::Draft(_) | Reading::Parts { .. } => {
+                    next.replace = Some(self.answer_replace(&telling, answer)?);
+                }
+                Reading::Cannot(_) => return Err(No::changed(NO_QUESTION)),
+            }
         }
         if said.go_on {
             next.listed = true;
@@ -578,13 +572,27 @@ impl Core {
                 message: c.message.or(next.change.message),
                 people: c.people.or(next.change.people),
             };
-            self.plan_of_telling(&next)?;
+            let before = self.rival_ids(&telling)?;
+            let plan = self.plan_of_telling(&next)?;
+            // Another list may double other automations: then the owner is asked again.
+            if plan.is_some() && before != self.rival_ids(&next)? {
+                next.replace = None;
+            }
         }
         if said.this_is_it {
             let plan = self
                 .plan_of_telling(&next)?
                 .ok_or_else(|| No::changed(["There is no proposal yet.", "Belum ada usulan."]))?;
+            let rivals = self.rivals(&plan, &next.id);
+            if !rivals.is_empty() && next.replace.is_none() {
+                return Err(No::changed([
+                    "Please answer the question about the one you already have first.",
+                    "Mohon jawab dulu pertanyaan tentang yang sudah Anda punya.",
+                ]));
+            }
+            self.prepare_replacement(&next, &rivals, now)?;
             self.ask_for_approval(&plan, Some(next.id.clone()), now)?;
+            self.mark_replacement(&plan, &next, &rivals);
         }
         self.state.telling = Some(next);
         Ok(())
@@ -635,6 +643,8 @@ impl Core {
             caught: checked.caught,
             asked_at: now,
             telling,
+            replaces: Vec::new(),
+            beside: Vec::new(),
         };
         match self.state.automations.iter_mut().find(|a| a.id == plan.id) {
             Some(a) => a.waiting = Some(waiting),
@@ -643,6 +653,7 @@ impl Core {
                 approved: None,
                 waiting: Some(waiting),
                 stopped: false,
+                owes_decline: false,
                 looked_until: now,
                 told: BTreeSet::new(),
             }),
@@ -724,6 +735,15 @@ impl Core {
             .into();
             return Some(view);
         };
+        if waiting.is_none() && telling.replace.is_none() {
+            let rivals = self.rivals(&plan, &telling.id);
+            if !rivals.is_empty() {
+                view.step = TellStep::Question;
+                view.message = pick(t, "One question first.", "Satu pertanyaan dulu.").into();
+                view.question = Some(Core::replace_question(&rivals, t));
+                return Some(view);
+            }
+        }
         view.proposal = Some(self.proposal(&plan, notes, t));
         match waiting.and_then(|a| a.waiting.as_ref().map(|w| crate::decide::approve_id(a, w))) {
             Some(card) => {
@@ -770,20 +790,7 @@ impl Core {
         let first = plan.people().iter().find_map(|a| self.person(a));
         let mut notes: Vec<String> = notes.iter().map(|n| n.text(t)).collect();
         let schedule = plan.parts.when.schedule(plan.parts.minute, t);
-        let same = self.state.automations.iter().find(|a| {
-            let other = a.runs().and_then(Version::plan);
-            a.id != plan.id && other.is_some_and(|other| other.parts.name == plan.parts.name)
-        });
-        if same.is_some() {
-            notes.push(
-                pick(
-                    t,
-                    "You already have an automation with this name. This one would run beside it.",
-                    "Anda sudah punya otomatisasi dengan nama ini. Yang ini akan berjalan di sampingnya.",
-                )
-                .into(),
-            );
-        }
+        notes.extend(self.rival_notes(plan, t));
         Proposal {
             name: plan.parts.name.get(lang(t)).into(),
             goal: self.goal(plan, t),
@@ -875,6 +882,11 @@ impl Core {
                     },
                 })
             }
+            // Nothing runs by itself before the next slice of KEP-30.
+            AutomationAction::AskAgain => Err(No::changed([
+                "This automation already asks you each time.",
+                "Otomatisasi ini memang selalu bertanya dulu.",
+            ])),
             AutomationAction::IncludeEveryone => {
                 let mut plan = version.plan().ok_or_else(No::not_here)?;
                 let everyone: BTreeSet<String> =

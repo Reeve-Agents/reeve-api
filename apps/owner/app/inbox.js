@@ -18,6 +18,7 @@ export function decide(decision, answer, form) {
   const code = answer === "approve" && decision.needs_code ? (form.code || "").trim() : null;
   if (code === "") return { missing: "needCode" };
   const leaveOut = answer === "send" ? form.leaveOut || [] : [];
+  // Only customers can be left out: a post and a note to the owner have no list of people.
   if (answer === "send" && decision.messages.length && leaveOut.length >= decision.messages.length) {
     return { missing: "nobody" };
   }
@@ -29,19 +30,24 @@ const facts = (rows) => h("dl", { class: "facts" }, rows.map(([label, text]) => 
 function customer(c, w) {
   const line = (b) => h("li", {}, h("b", {}, b.from === "business" ? w.you : c.person.name), " ", b.text);
   return [
-    h("div", { class: "bubble" }, h("span", { class: "label" }, `${c.person.name} ${w.wrote}`), h("p", {}, c.wrote)),
+    h("div", { class: "bubble" }, h("span", { class: "label" }, `${c.person.name} ${w.wrote}`), h("p", { class: "kept-lines" }, c.wrote)),
     c.before.length > 0 &&
       h("details", { "data-keep": "earlier" }, h("summary", {}, w.earlier), h("ul", { class: "plain" }, c.before.map(line))),
   ];
 }
 
+// Two codes are never a person (crates/reeve-app/src/api.rs).
+const toPage = (m) => m.to.alias === "page";
+const toCustomer = (m) => !toPage(m) && m.to.alias !== "owner";
+
 const messages = (d, w) =>
   h("ul", { class: "plain" }, d.messages.map((m) =>
     h("li", {},
-      h("label", { class: "tick" },
+      toCustomer(m) && h("label", { class: "tick" },
         h("input", { type: "checkbox", checked: true, "data-keep": `send-${d.id}-${m.to.alias}`, "data-leave": m.to.alias }),
         `${w.sendTo} ${m.to.name}`),
-      h("p", { class: "bubble" }, m.text))));
+      toPage(m) && h("p", { class: "label" }, w.onPage),
+      h("p", { class: "bubble kept-lines" }, m.text))));
 
 function answers(d, view, w, actions) {
   const button = (option, said, act = () => actions.answer(d, option.answer)) =>
@@ -69,9 +75,11 @@ function answers(d, view, w, actions) {
 }
 
 function card(d, view, w, actions) {
+  // That everyone can read a post is said above its text.
+  const post = d.messages.length > 0 && d.messages.every(toPage);
   const inSight = RISK_IN_SIGHT.includes(d.kind);
   return h("article", { class: "card", "aria-labelledby": "question", "data-decision": d.id },
-    h("p", { class: "label" }, `${w.kind[d.kind] || ""} · ${w.answerBy} ${d.deadline.text}`),
+    h("p", { class: "label" }, `${(post ? w.postKind : w.kind[d.kind]) || ""} · ${w.answerBy} ${d.deadline.text}`),
     h("h2", { id: "question", tabindex: "-1" }, d.question),
     d.customer && customer(d.customer, w),
     d.about.length > 0 && facts(d.about.map((f) => [f.label, f.text])),

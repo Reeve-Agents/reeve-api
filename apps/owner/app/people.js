@@ -51,9 +51,12 @@ function row(c, p) {
     h("h2", {}, p.name),
     h("p", {}, `${p.amount_text} · ${w.nextDue} ${p.next_due.text}`),
     h("p", { class: "quiet" }, p.paid ? w.paid : w.notPaid),
+    // The date that just passed, for a reminder after the due day.
+    p.last_due && h("p", { class: "quiet" }, `${w.lastDue} ${p.last_due.text}: ${p.last_paid ? w.paidShort : w.notPaid}`),
     p.stopped && h("p", { class: "problem" }, w.saidStop),
     refusal(c, p.alias),
     button(c, `paid-${p.alias}`, p.paid ? w.markNotPaid : w.markPaid, () => change({ paid: !p.paid })),
+    p.last_due && button(c, `last-${p.alias}`, `${p.last_paid ? w.markNotPaidFor : w.markPaidFor} ${p.last_due.text}`, () => change({ last_paid: !p.last_paid })),
     h("details", { "data-keep": `change-${p.alias}` },
       h("summary", {}, `${w.changeIt2} ${p.name}`),
       h("div", { class: "field" }, fields(c, p.alias, p),

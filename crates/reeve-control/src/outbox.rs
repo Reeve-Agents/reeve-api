@@ -258,6 +258,9 @@ pub struct OutboxItem {
     /// Set for a message about one order. The key is then built by
     /// [`IdempotencyKey::derive_for_order`].
     pub order_ref: Option<String>,
+    /// When the part that wrote it last found it still right. Only a quote needs this, see
+    /// [`crate::quote_send::QuoteDesk::check_due`]. Not saved: after a restart it is looked at again.
+    pub checked_at: Option<u64>,
 }
 
 impl OutboxItem {
@@ -584,6 +587,7 @@ impl Outbox {
             origin: req.origin.clone(),
             resend_of: None,
             order_ref: order_ref.map(str::to_string),
+            checked_at: None,
         });
         Ok(Queued::New(key))
     }
@@ -626,8 +630,16 @@ impl Outbox {
             origin: Origin::OwnerApproved(Approval::new()),
             resend_of: Some(unsure.key.clone()),
             order_ref: unsure.order_ref.clone(),
+            checked_at: None,
         });
         Ok(Queued::New(key))
+    }
+
+    /// The message was looked at again at `now` and is still right.
+    pub(crate) fn mark_checked(&mut self, key: &IdempotencyKey, now: u64) {
+        if let Some(item) = self.items.iter_mut().find(|i| i.key == *key) {
+            item.checked_at = Some(now);
+        }
     }
 
     /// Undo one staged message inside its window (T-CT-852, BR-002, BR-003).
@@ -682,16 +694,16 @@ impl Outbox {
         })
     }
 
-    /// Ends a message that never left, also after its undo window: one that a pause held, one
-    /// that could not leave on its day, or one the sender refused and would try again. `reason`
-    /// is a fixed code for the receipt. A send the receipts know of is never touched.
+    /// Ends a message that never left, also after its undo window: one that a pause held, or that
+    /// the sender refused and would try again. For a customer being erased (T-DP-945), and for
+    /// what is no longer true when it would leave. `why` is a short code for the receipt.
     pub fn withdraw<S: Store>(
         &mut self,
         ledger: &mut Ledger<S>,
         scanner: &PiiScanner,
         now: u64,
         key: &IdempotencyKey,
-        reason: &str,
+        why: &str,
     ) -> Result<(), UndoRefused> {
         let item = self
             .items
@@ -717,7 +729,7 @@ impl Outbox {
             run_id,
             event: LifecycleEvent::OutboxUndone,
             operation_id: Some(key.0.clone()),
-            reason: Some(reason.into()),
+            reason: Some(why.into()),
             receipt_hash: Some(item.text_hash.clone()),
         });
         append_checked(ledger, scanner, &body).map_err(UndoRefused::Receipt)?;

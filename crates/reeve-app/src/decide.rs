@@ -14,13 +14,13 @@ use crate::say::{self, nothing_soon, run_question};
 use crate::state::{Automation, Closed, No, Waiting};
 use crate::words::{both, clock, lang, moment, pick};
 use reeve_api::requests::wib_timestamp;
-use reeve_control::contact_stop::unsure_since;
+use reeve_control::contact_stop::{stopped_messages, unsure_since, StoppedMessage};
 use reeve_control::global_pause::PasskeyRecord;
 use reeve_control::inbound_day::{Handled, Shop};
 use reeve_control::inbound_gate::{sign, InboundEvent};
 use reeve_control::limits::{ActionClass, Level};
 use reeve_control::memory_facts::ReceiptBook;
-use reeve_control::outbox::{IdempotencyKey, KeyParts, UNDO_WINDOW_SECS};
+use reeve_control::outbox::{IdempotencyKey, ItemStatus, KeyParts, UNDO_WINDOW_SECS};
 use reeve_control::outbox_gate::{Answer, PendingApproval, Submit};
 use reeve_control::owner_question::{Choice as Pick, QuestionError};
 use reeve_control::reply_routing::{BusinessMemory, ReplyPolicy};
@@ -40,6 +40,10 @@ pub const RULEBOOK: &str = "automation";
 const NO_CODE: &str = "owner-app-no-code";
 const NOBODY: &str = "no-answer-in-24-hours";
 const FREE: &str = "Rp0";
+const NAME_IN_THE_WAY: [&str; 2] = [
+    "This stopped because of a name on your lists. Your day says whose message it is.",
+    "Ini berhenti karena ada nama di daftar Anda. Halaman hari Anda menyebut pesan siapa.",
+];
 
 pub fn run_decision(run_id: &str) -> String {
     format!("run-{}", &sha256_hex(run_id.as_bytes())[..16])
@@ -258,6 +262,7 @@ impl Core {
             );
             return Ok(());
         }
+        let stopped_before = stopped_messages(ledger).map_or(0, |all| all.len());
         let done = self
             .day
             .handle(ledger, &self.scanner, Some(now), &shop, &event)
@@ -265,9 +270,9 @@ impl Core {
         match done {
             Handled::ContactWord { open: false } => {
                 let alias = said.alias.clone();
-                self.take_back(
+                self.take_back_for_stop(
+                    &[alias],
                     now,
-                    |p, _| p.tenant_alias == alias,
                     Both::new("The customer wrote STOP", "Pelanggan menulis STOP"),
                 )?;
                 self.tell(
@@ -277,6 +282,7 @@ impl Core {
                         id: format!("{name} menulis STOP. Reeve tidak mengirim apa pun sampai mereka menulis START."),
                     },
                 );
+                self.tell_stopped(stopped_before, now);
             }
             Handled::ContactWord { open: true } => self.tell(
                 now,
@@ -347,6 +353,83 @@ impl Core {
         Ok(())
     }
 
+    /// The open questions about words of these customers.
+    fn questions_about(&self, aliases: &[String]) -> Vec<String> {
+        let open = self.day.questions.open_ids();
+        open.into_iter()
+            .filter(|id| {
+                self.asked_in(id)
+                    .is_some_and(|said| aliases.contains(&said.alias))
+            })
+            .map(str::to_string)
+            .collect()
+    }
+
+    /// While the owner has not said if they asked to stop, their words are one question, the
+    /// "Did they ask us to stop?" card, and not a second one that only offers to close.
+    fn behind_stop_question(&self, id: &str) -> bool {
+        let stops = self.stop_questions();
+        self.asked_in(id)
+            .is_some_and(|said| stops.iter().any(|q| q.aliases.contains(&said.alias)))
+    }
+
+    /// The messages that a STOP ended since there were `before` of them, each as one line of the
+    /// day: whom, and that it was not sent and why.
+    fn tell_stopped(&mut self, before: usize, now: u64) {
+        let all = self.ledger.as_ref().map(stopped_messages);
+        let Some(Ok(all)) = all else {
+            return;
+        };
+        for m in all.into_iter().skip(before) {
+            self.tell_not_sent(&m, now);
+        }
+    }
+
+    fn tell_not_sent(&mut self, m: &StoppedMessage, now: u64) {
+        let name = self.name_of(&m.customer_alias);
+        let text = |l: reeve_verify::Lang| {
+            let said = m.owner_message(l);
+            match said.strip_prefix(&m.customer_alias) {
+                Some(rest) => format!("{name}{rest}"),
+                None => said,
+            }
+        };
+        self.tell(
+            now,
+            Both {
+                en: text(reeve_verify::Lang::English),
+                id: text(reeve_verify::Lang::Indonesian),
+            },
+        );
+    }
+
+    /// A STOP takes back what waits for these customers: a card to send, or a message in its ten
+    /// minutes. Each one is a line of the day, in the words of the stop record.
+    fn take_back_for_stop(&mut self, aliases: &[String], now: u64, why: Both) -> Result<(), No> {
+        let cards = self.day.approvals.pending().iter().map(|p| &p.parts);
+        let leaving = self.day.outbox.items().iter();
+        let leaving = leaving
+            .filter(|i| i.status == ItemStatus::Staged && now < i.due_at)
+            .map(|i| &i.parts);
+        let mut who: Vec<String> = cards
+            .chain(leaving)
+            .filter(|p| aliases.contains(&p.tenant_alias))
+            .map(|p| p.tenant_alias.clone())
+            .collect();
+        who.sort();
+        let taken = aliases.to_vec();
+        self.take_back(now, move |p, _| taken.contains(&p.tenant_alias), why)?;
+        let at = wib_timestamp(now as i64);
+        for alias in who {
+            let m = StoppedMessage {
+                customer_alias: alias,
+                at: at.clone(),
+            };
+            self.tell_not_sent(&m, now);
+        }
+        Ok(())
+    }
+
     fn close_question(&mut self, id: &str, answer: Both, now: u64) {
         let name = self
             .asked_in(id)
@@ -409,7 +492,7 @@ impl Core {
         self.not_yet(n, now, NO_CODE, Both::new("Not yet", "Belum dulu"))
     }
 
-    fn not_yet(&mut self, n: usize, now: u64, by: &str, answer: Both) -> Result<(), No> {
+    pub(crate) fn not_yet(&mut self, n: usize, now: u64, by: &str, answer: Both) -> Result<(), No> {
         let automation = self.state.automations[n].clone();
         let Some(waiting) = &automation.waiting else {
             return Ok(());
@@ -519,6 +602,12 @@ impl Core {
         }
         if let Some(question) = id.strip_prefix("ask-") {
             if self.day.questions.open_ids().contains(&question) {
+                if self.behind_stop_question(question) {
+                    return Err(No::changed([
+                        "Answer the question about stopping first.",
+                        "Jawab dulu pertanyaan tentang berhenti.",
+                    ]));
+                }
                 return self.answer_customer(question, said, now);
             }
         }
@@ -561,7 +650,12 @@ impl Core {
             .filter(|i| i.due_at > now)
             .map(|i| &i.parts);
         let mut open = cards.chain(waiting_out);
-        if open.any(|p| p.workflow_id == automation.id && p.version_hash != waiting.version.hash) {
+        // A new version that replaces the one before takes those messages back with its yes.
+        let replaces_own = waiting.replaces.contains(&automation.id);
+        if !replaces_own
+            && open
+                .any(|p| p.workflow_id == automation.id && p.version_hash != waiting.version.hash)
+        {
             return Err(No::changed([
                 "Messages of the version before this one are still waiting. Answer them or let them leave first.",
                 "Pesan dari versi sebelumnya masih menunggu. Jawab dulu atau tunggu sampai terkirim.",
@@ -583,6 +677,15 @@ impl Core {
                 plan.scope(&hash),
             )
             .map_err(|_| No::stopped())?;
+        // What the old one has not sent leaves with it, and the ones it replaces stop: all in this
+        // step, which saves the state once.
+        self.take_over(&automation.id, &waiting, now)?;
+        let n = self
+            .state
+            .automations
+            .iter()
+            .position(|a| a.id == automation.id)
+            .ok_or_else(No::not_here)?;
         self.close(Closed {
             id: approve_id(&automation, &waiting),
             kind: DecisionKind::ApproveAutomation,
@@ -657,17 +760,21 @@ impl Core {
         let (yes, no): (Vec<_>, Vec<_>) = cards
             .into_iter()
             .partition(|(_, to)| send && !said.leave_out.contains(to));
+        let mut going = 0;
         for (key, _) in &yes {
-            self.answer_card(key, now, Answer::SendIt)?;
+            going += usize::from(self.answer_card(key, now, Answer::SendIt)?);
         }
         for (key, _) in &no {
             self.answer_card(key, now, Answer::DontSend)?;
         }
         let words = say::run(on_page);
-        let (sent, all) = (yes.len(), yes.len() + no.len());
-        let answer = match (sent, no.len()) {
-            (0, _) => from_pair(words.no),
-            (_, 0) => from_pair(words.yes),
+        let (sent, all) = (going, yes.len() + no.len());
+        if sent == 0 && !yes.is_empty() {
+            return Err(No::not_accepted(NAME_IN_THE_WAY));
+        }
+        let answer = match sent {
+            0 => from_pair(words.no),
+            n if n == all => from_pair(words.yes),
             _ => Both {
                 en: format!("Send {sent} of {all}"),
                 id: format!("Kirim {sent} dari {all}"),
@@ -784,6 +891,7 @@ impl Core {
             }
         };
         let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
+        let stopped_before = stopped_messages(ledger).map_or(0, |all| all.len());
         let mut book = ReceiptBook {
             ledger,
             scanner: &self.scanner,
@@ -799,12 +907,26 @@ impl Core {
                 _ => No::stopped(),
             })?;
         if answer == StopAnswer::Stop {
-            self.take_back(
+            self.take_back_for_stop(
+                &q.aliases,
                 now,
-                |p, _| q.aliases.contains(&p.tenant_alias),
                 Both::new("The customer asked to stop", "Pelanggan minta berhenti"),
             )?;
+            // Their words were the question; with "yes, stop" there is nothing left to answer.
+            for question in self.questions_about(&q.aliases) {
+                let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
+                self.day
+                    .questions
+                    .no_answer(ledger, &self.scanner, Some(now), &question, Role::Owner)
+                    .map_err(|_| No::stopped())?;
+                self.close_question(
+                    &question,
+                    Both::new("They asked to stop", "Mereka minta berhenti"),
+                    now,
+                );
+            }
         }
+        self.tell_stopped(stopped_before, now);
         self.close(Closed {
             id: stop_id(q),
             kind: DecisionKind::CustomerAsks,
@@ -836,6 +958,7 @@ impl Core {
                 wrote: q.words.clone().unwrap_or_default(),
                 before: Vec::new(),
                 suggestions: Vec::new(),
+                from_before: false,
             }),
             reason: card.reason,
             impact: card.impact,
@@ -971,9 +1094,8 @@ impl Core {
             ));
         };
         // The owner chose this exact text for this customer: that is the yes.
-        self.answer_card(&key, now, Answer::SendIt)?;
-        if self.paused() {
-            return Ok(paused_yes());
+        if !self.answer_card(&key, now, Answer::SendIt)? {
+            return Err(No::not_accepted(NAME_IN_THE_WAY));
         }
         let at = clock(now + UNDO_WINDOW_SECS);
         Ok(Both {
@@ -1068,7 +1190,13 @@ impl Core {
             .collect();
         versions.count()
             + runs.len()
-            + self.day.questions.open_ids().len()
+            + self
+                .day
+                .questions
+                .open_ids()
+                .iter()
+                .filter(|id| !self.behind_stop_question(id))
+                .count()
             + self.stop_questions().len()
             + self.open_unsure().len()
             + self.open_notes().count()
@@ -1111,7 +1239,9 @@ impl Core {
         );
         open.extend(self.stop_questions().iter().map(|q| self.stop_card(q, t)));
         for id in self.day.questions.open_ids() {
-            open.extend(self.customer_card(id, t));
+            if !self.behind_stop_question(id) {
+                open.extend(self.customer_card(id, t));
+            }
         }
         open.extend(
             self.open_unsure()
@@ -1138,6 +1268,12 @@ impl Core {
     }
 
     fn version_card(&self, a: &Automation, w: &Waiting, t: Tongue) -> Option<Decision> {
+        let mut card = self.version_card_of(a, w, t)?;
+        card.about.extend(self.replace_lines(w, t));
+        Some(card)
+    }
+
+    fn version_card_of(&self, a: &Automation, w: &Waiting, t: Tongue) -> Option<Decision> {
         let plan = w.version.plan()?;
         let now = self.now().unwrap_or_default();
         let fact = |en: &str, id: &str, text: String| Fact {
@@ -1214,7 +1350,7 @@ impl Core {
             id: run_decision(run),
             kind: DecisionKind::SendMessages,
             question: run_question(first, cards.len()).get(lang(t)).into(),
-            about: Vec::new(),
+            about: self.why_again(cards, t),
             messages: cards
                 .iter()
                 .map(|c| Draft {
@@ -1246,6 +1382,24 @@ impl Core {
             )
             .into(),
         }
+    }
+
+    /// Why a card comes a second time.
+    fn why_again(&self, cards: &[&PendingApproval], t: Tongue) -> Vec<Fact> {
+        let late = |c: &&&PendingApproval| {
+            let about = c.order_ref.as_deref().unwrap_or("");
+            about.contains(crate::leaving::LATE)
+        };
+        let late = cards.iter().filter(late).map(|c| Fact {
+            label: self.who(&c.parts.tenant_alias, t).name,
+            text: pick(
+                t,
+                "This waited longer than a day after your yes, so Reeve asks you again.",
+                "Ini menunggu lebih dari sehari setelah Anda setuju, jadi Reeve bertanya lagi.",
+            )
+            .into(),
+        });
+        late.collect()
     }
 
     fn customer_card(&self, id: &str, t: Tongue) -> Option<Decision> {
@@ -1282,6 +1436,7 @@ impl Core {
                     Some(_) => Vec::new(),
                     None => texts.to_vec(),
                 },
+                from_before: false,
             }),
             reason: match &blocked {
                 Some(why) => why.get(lang(t)).into(),

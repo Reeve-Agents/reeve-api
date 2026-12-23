@@ -83,6 +83,7 @@ impl Core {
                     .map(|p| p.to_string())
                     .collect(),
                 place: plan.parts.place,
+                trust: None,
             })
         });
         let lines = |attention: bool| -> Vec<LineView> {
@@ -104,6 +105,7 @@ impl Core {
                 to: self.who(&i.parts.tenant_alias, t),
                 text: i.text.clone(),
                 leaves: moment(i.due_at, t),
+                by_itself: false,
             })
             .collect();
         leaving.sort_by_key(|l| l.leaves.at);
@@ -115,6 +117,7 @@ impl Core {
             attention: lines(true),
             activity: lines(false),
             leaving_soon: leaving,
+            by_itself: Vec::new(),
         }
     }
 
@@ -301,6 +304,9 @@ fn in_words(e: &Entry, t: Tongue) -> String {
                 "You said yes: a message waits ten minutes",
                 "Anda setuju: satu pesan menunggu sepuluh menit",
             ),
+            ("outbox_undone", why) if crate::leaving::in_words(why).is_some() => {
+                crate::leaving::in_words(why).unwrap_or_default()
+            }
             ("outbox_undone", _) => ("A message was taken back", "Satu pesan dibatalkan"),
             (event, _) => (event, event),
         },

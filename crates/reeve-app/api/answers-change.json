@@ -1,0 +1,16 @@
+{
+  "method": "POST",
+  "path": "/api/v1/answers/answer-1",
+  "request": {
+    "text": "Kami buka dari 09:00 sampai 17:00."
+  },
+  "status": 200,
+  "en": {
+    "revision": 8,
+    "message": "Changed. Reeve uses this answer from now on."
+  },
+  "id": {
+    "revision": 8,
+    "message": "Diubah. Reeve memakai jawaban ini mulai sekarang."
+  }
+}

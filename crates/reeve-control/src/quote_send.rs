@@ -9,25 +9,33 @@
 //! items, prices, discount, date, customer or language is a new version with its own outbox key,
 //! which takes back the earlier one if it has not left.
 //!
+//! A quote can wait longer than the undo time (a pause, a sender that is down), so it is looked
+//! at once more just before it goes: [`QuoteDesk::check_due`] before every sweep. The sweep holds
+//! a quote that was not.
+//!
 //! The ledger keeps the versions, so a restart does not send one twice or forget a "no". Cards
 //! and queued messages are memory only. Mock data only. No network, no clock of its own, no
 //! model calls.
 
+use crate::contact_stop::{end_message, may_contact, unsure_since};
 use crate::cost_card::rupiah;
 use crate::limits::ActionClass;
 use crate::message_stop::stop_queued;
 use crate::order_confirm::MessageFate;
 use crate::outbox::{
-    declined_in_ledger, record_decline, staged_in_ledger, Approval, IdempotencyKey, KeyParts,
-    Origin, Outbox, OutboxError, Queued, StageRequest, UNDO_WINDOW_SECS,
+    declined_in_ledger, record_decline, staged_in_ledger, undo_run_id, Approval, IdempotencyKey,
+    ItemStatus, KeyParts, Origin, Outbox, OutboxError, OutboxItem, Queued, StageRequest,
+    UNDO_WINDOW_SECS,
 };
 use crate::p2_defs::{Choice, OnSilence, P2Template, Undo};
 use crate::quote::{quote, QuoteHold, QuoteLine, QuoteResult};
+use crate::quote_followup::quote_closed;
 use crate::role::Role;
 use crate::send_record::{send_trail, SendState};
 use reeve_api::requests::wib_timestamp;
 use reeve_receipts::{
-    append_checked, canonical_json, sha256_hex, Body, DecisionBody, Ledger, PiiScanner, Store,
+    append_checked, canonical_json, sha256_hex, Body, DecisionBody, Ledger, LifecycleBody,
+    LifecycleEvent, PiiScanner, Store,
 };
 use reeve_verify::validator::{Facts, AI_LABEL, AI_LABEL_EN};
 use reeve_verify::{Gate, Lang};
@@ -39,6 +47,8 @@ pub const WORKFLOW: &str = "quote-send";
 const AGENT: &str = "quote_send";
 const VERSION_MARK: &str = "quote_version";
 const DISCOUNT_MARK: &str = "quote_discount_approved";
+/// A version that was stopped just before it left. The same wording needs a new yes.
+const NOT_SENT_MARK: &str = "quote_not_sent";
 const MAX_TEXT: usize = 1_000;
 
 /// The quote as the owner has it now.
@@ -156,6 +166,117 @@ impl QuoteSendError {
             Lang::Indonesian => id,
         }
     }
+}
+
+/// Why a queued quote did not go after all.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NotSent {
+    /// Its last day is over.
+    Expired,
+    /// A price on the list is another one now, or the item is gone.
+    PriceChanged,
+    CustomerStopped,
+    /// The owner marked it as won or lost.
+    Closed,
+    /// Reeve restarted, and no longer has what the quote was made from.
+    CannotCheck,
+}
+
+impl NotSent {
+    fn code(self) -> &'static str {
+        match self {
+            NotSent::Expired => "expired",
+            NotSent::PriceChanged => "price_changed",
+            NotSent::CustomerStopped => "customer_stopped",
+            NotSent::Closed => "closed",
+            NotSent::CannotCheck => "cannot_check",
+        }
+    }
+
+    pub fn owner_message(self, lang: Lang) -> &'static str {
+        let (en, id) = match self {
+            NotSent::Expired => (
+                "The quote was not sent: its last day is over.",
+                "Penawaran tidak dikirim: masa berlakunya sudah lewat.",
+            ),
+            NotSent::PriceChanged => (
+                "The quote was not sent: a price on your list is different now.",
+                "Penawaran tidak dikirim: ada harga di daftar Anda yang sudah berubah.",
+            ),
+            NotSent::CustomerStopped => (
+                "The quote was not sent: the customer asked for no more messages.",
+                "Penawaran tidak dikirim: pelanggan meminta tidak dikirimi pesan lagi.",
+            ),
+            NotSent::Closed => (
+                "The quote was not sent: you marked it as won or lost.",
+                "Penawaran tidak dikirim: Anda sudah menandainya berhasil atau batal.",
+            ),
+            NotSent::CannotCheck => (
+                "The quote was not sent: Reeve restarted and could not check it again.",
+                "Penawaran tidak dikirim: Reeve sempat mati dan tidak bisa memeriksanya lagi.",
+            ),
+        };
+        match lang {
+            Lang::English => en,
+            Lang::Indonesian => id,
+        }
+    }
+
+    /// The question for the owner. A new draft is recommended, except where it could not be sent
+    /// or is not wanted: after a STOP or a closed quote.
+    pub fn card(self, lang: Lang, alias: &str) -> P2Template {
+        let en = matches!(lang, Lang::English);
+        let pick = |a: &str, b: &str| if en { a.to_string() } else { b.to_string() };
+        let draft = pick("Make a new draft", "Buat draf baru");
+        let leave = pick("Leave it unsent", "Biarkan tidak terkirim");
+        let labels = match self {
+            NotSent::CustomerStopped | NotSent::Closed => [leave, draft],
+            _ => [draft, leave],
+        };
+        P2Template {
+            name: "quote_not_sent".into(),
+            question: pick(
+                "Make a new draft of this quote?",
+                "Buat draf baru untuk penawaran ini?",
+            ),
+            choices: labels
+                .into_iter()
+                .chain([pick("Explain first", "Jelaskan dulu")])
+                .enumerate()
+                .map(|(i, label)| Choice {
+                    label,
+                    recommended: i == 0,
+                })
+                .collect(),
+            reason: self.owner_message(lang).into(),
+            impact: if en {
+                format!("{alias} has not received it.")
+            } else {
+                format!("{alias} belum menerimanya.")
+            },
+            risk: pick(
+                "A new draft goes only after you say yes to it.",
+                "Draf baru hanya dikirim setelah Anda setuju.",
+            ),
+            cost: pick("Rp0.", "Rp0."),
+            explain_first: pick(
+                "Just before a quote goes, Reeve checks its date, your price list, whether the customer asked you to stop and whether the quote is closed.",
+                "Tepat sebelum penawaran dikirim, Reeve memeriksa tanggalnya, daftar harga Anda, apakah pelanggan minta berhenti, dan apakah penawarannya sudah ditutup.",
+            ),
+            on_silence: OnSilence::Wait,
+            silence_after: pick("Nothing is sent", "Tidak ada yang terkirim"),
+            undo: Undo::No,
+        }
+    }
+}
+
+/// One quote that was stopped, to show to the owner.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unsent {
+    /// The version the owner had said yes to.
+    pub version: String,
+    pub alias: String,
+    pub why: NotSent,
 }
 
 #[derive(Debug, Clone)]
@@ -415,6 +536,31 @@ fn card(lang: Lang, alias: &str, total: u64, earlier: bool) -> P2Template {
     }
 }
 
+/// Ends a queued quote unsent, with the reason in the ledger.
+fn end<S: Store>(
+    desks: &mut Desks<'_, S>,
+    now: u64,
+    item: &OutboxItem,
+    why: NotSent,
+) -> Result<(), QuoteSendError> {
+    if why == NotSent::CustomerStopped {
+        // The same words as for any message a STOP ends.
+        return end_message(desks.ledger, desks.scanner, now, item)
+            .map_err(|_| QuoteSendError::Record);
+    }
+    let body = Body::Lifecycle(LifecycleBody {
+        at: wib_timestamp(now as i64),
+        run_id: undo_run_id(desks.ledger, &item.key).ok_or(QuoteSendError::Record)?,
+        event: LifecycleEvent::OutboxUndone,
+        operation_id: Some(item.key.as_str().to_string()),
+        reason: Some(format!("quote_held:{}", why.code())),
+        receipt_hash: Some(item.text_hash.clone()),
+    });
+    append_checked(desks.ledger, desks.scanner, &body)
+        .map(|_| ())
+        .map_err(|_| QuoteSendError::Record)
+}
+
 impl QuoteDesk {
     pub fn new() -> Self {
         Self::default()
@@ -437,7 +583,10 @@ impl QuoteDesk {
         let content = content(draft, rules)?;
 
         let mut versions = marks(desks.ledger, &quote_name, VERSION_MARK)?;
-        if versions.last().is_none_or(|(_, last)| *last != content) {
+        let stopped = marks(desks.ledger, &quote_name, NOT_SENT_MARK)?;
+        if versions.last().is_none_or(|(version, last)| {
+            *last != content || stopped.iter().any(|(v, _)| v == version)
+        }) {
             // Counted, so a quote changed back to an old wording still needs a new yes.
             let version = format!("{quote_name}-{}", versions.len() + 1);
             mark(desks, now, &quote_name, VERSION_MARK, &version, &content)?;
@@ -512,6 +661,87 @@ impl QuoteDesk {
             },
         );
         Ok(Prepared::Ask(Box::new(card)))
+    }
+
+    /// Looks at every queued quote that is due, just before the sweep. One that is still right
+    /// may leave in the sweep made at the same `now`. One that is not is ended and reported, so
+    /// the owner can be asked about it with [`NotSent::card`].
+    pub fn check_due<S: Store>(
+        &mut self,
+        desks: &mut Desks<'_, S>,
+        rules: &Rules<'_>,
+    ) -> Result<Vec<Unsent>, QuoteSendError> {
+        let now = desks.now.ok_or(QuoteSendError::Held(QuoteHold::Clock))?;
+        let due: Vec<OutboxItem> = desks
+            .outbox
+            .due(now)
+            .into_iter()
+            .chain(desks.outbox.failed())
+            .filter(|i| i.parts.workflow_id == WORKFLOW)
+            .cloned()
+            .collect();
+        let mut unsent = Vec::new();
+        for item in due {
+            let version = item.order_ref.clone().unwrap_or_default();
+            let Some(why) = self.why_not(desks, rules, &item, &version, now)? else {
+                desks.outbox.mark_checked(&item.key, now);
+                continue;
+            };
+            // Written down first. When that fails the quote stays held, and the next look tries
+            // again.
+            let (quote_name, _) = version.rsplit_once('-').unwrap_or((&version, ""));
+            mark(
+                desks,
+                now,
+                quote_name,
+                NOT_SENT_MARK,
+                &version,
+                &item.text_hash,
+            )?;
+            end(desks, now, &item, why)?;
+            desks.outbox.mark(&item.key, ItemStatus::Undone);
+            unsent.push(Unsent {
+                version,
+                alias: item.parts.tenant_alias.clone(),
+                why,
+            });
+        }
+        Ok(unsent)
+    }
+
+    fn why_not<S: Store>(
+        &self,
+        desks: &Desks<'_, S>,
+        rules: &Rules<'_>,
+        item: &OutboxItem,
+        version: &str,
+        now: u64,
+    ) -> Result<Option<NotSent>, QuoteSendError> {
+        let alias = &item.parts.tenant_alias;
+        let unreadable = |_| QuoteSendError::Record;
+        let open = may_contact(desks.ledger, alias, item.staged_at).map_err(unreadable)?;
+        // Words that may mean stop are the owner's to judge: the sweep holds those.
+        if !open
+            && unsure_since(desks.ledger, alias)
+                .map_err(unreadable)?
+                .is_none()
+        {
+            return Ok(Some(NotSent::CustomerStopped));
+        }
+        let Ok(pending) = self.open(version) else {
+            return Ok(Some(NotSent::CannotCheck));
+        };
+        let draft = &pending.draft;
+        if quote_closed(desks.ledger, &draft.quote_id).map_err(|_| QuoteSendError::Record)? {
+            return Ok(Some(NotSent::Closed));
+        }
+        if now >= draft.valid_until {
+            return Ok(Some(NotSent::Expired));
+        }
+        if content(draft, rules)? != pending.content {
+            return Ok(Some(NotSent::PriceChanged));
+        }
+        Ok(None)
     }
 
     /// Customers this quote was made out to: an earlier version may name another one.

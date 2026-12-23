@@ -29,7 +29,14 @@
         "not_included": [
           "K03"
         ],
-        "place": "chat"
+        "place": "chat",
+        "trust": {
+          "level": "asks",
+          "clean": 12,
+          "needed": 20,
+          "text": "12 of 20 clean runs",
+          "can_step_back": false
+        }
       },
       {
         "id": "friday-post",
@@ -46,7 +53,14 @@
         },
         "people": [],
         "not_included": [],
-        "place": "page"
+        "place": "page",
+        "trust": {
+          "level": "always_asks",
+          "clean": 0,
+          "needed": 20,
+          "text": "Always asks",
+          "can_step_back": false
+        }
       },
       {
         "id": "stock-notice",
@@ -63,7 +77,34 @@
         },
         "people": [],
         "not_included": [],
-        "place": "inbox"
+        "place": "inbox",
+        "trust": null
+      },
+      {
+        "id": "invoice-reminders",
+        "name": "Invoice reminders",
+        "state": "on",
+        "state_text": "On",
+        "does": [
+          "Three days before the invoice is due, at 08:00: writes a reminder for everyone who has not paid",
+          "Sends the usual ones by itself and asks about the rest"
+        ],
+        "next_run": {
+          "at": 1803603600,
+          "text": "Friday 26 February, 08:00"
+        },
+        "people": [
+          "K03"
+        ],
+        "not_included": [],
+        "place": "chat",
+        "trust": {
+          "level": "by_itself",
+          "clean": 4,
+          "needed": 20,
+          "text": "Runs by itself, unusual ones still ask",
+          "can_step_back": true
+        }
       }
     ],
     "attention": [
@@ -105,7 +146,18 @@
         "leaves": {
           "at": 1801188700,
           "text": "Friday 29 January, 09:11"
-        }
+        },
+        "by_itself": false
+      }
+    ],
+    "by_itself": [
+      {
+        "when": {
+          "at": 1801185120,
+          "text": "Friday 29 January, 08:12"
+        },
+        "text": "Sent to Rina Umpama: Invoice reminders",
+        "receipt": 33
       }
     ]
   },
@@ -135,7 +187,14 @@
         "not_included": [
           "K03"
         ],
-        "place": "chat"
+        "place": "chat",
+        "trust": {
+          "level": "asks",
+          "clean": 12,
+          "needed": 20,
+          "text": "12 dari 20 kali jalan bersih",
+          "can_step_back": false
+        }
       },
       {
         "id": "friday-post",
@@ -152,7 +211,14 @@
         },
         "people": [],
         "not_included": [],
-        "place": "page"
+        "place": "page",
+        "trust": {
+          "level": "always_asks",
+          "clean": 0,
+          "needed": 20,
+          "text": "Selalu bertanya",
+          "can_step_back": false
+        }
       },
       {
         "id": "stock-notice",
@@ -169,7 +235,34 @@
         },
         "people": [],
         "not_included": [],
-        "place": "inbox"
+        "place": "inbox",
+        "trust": null
+      },
+      {
+        "id": "invoice-reminders",
+        "name": "Pengingat tagihan",
+        "state": "on",
+        "state_text": "Aktif",
+        "does": [
+          "Tiga hari sebelum tagihan jatuh tempo, pukul 08:00: menulis pengingat untuk semua yang belum bayar",
+          "Mengirim yang biasa sendiri dan bertanya untuk sisanya"
+        ],
+        "next_run": {
+          "at": 1803603600,
+          "text": "Jumat 26 Februari, 08:00"
+        },
+        "people": [
+          "K03"
+        ],
+        "not_included": [],
+        "place": "chat",
+        "trust": {
+          "level": "by_itself",
+          "clean": 4,
+          "needed": 20,
+          "text": "Jalan sendiri, yang tidak biasa tetap bertanya",
+          "can_step_back": true
+        }
       }
     ],
     "attention": [
@@ -211,7 +304,18 @@
         "leaves": {
           "at": 1801188700,
           "text": "Jumat 29 Januari, 09:11"
-        }
+        },
+        "by_itself": false
+      }
+    ],
+    "by_itself": [
+      {
+        "when": {
+          "at": 1801185120,
+          "text": "Jumat 29 Januari, 08:12"
+        },
+        "text": "Terkirim ke Rina Umpama: Pengingat tagihan",
+        "receipt": 33
       }
     ]
   }

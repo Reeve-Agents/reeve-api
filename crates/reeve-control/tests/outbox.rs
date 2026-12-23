@@ -543,6 +543,7 @@ fn staged_item(alias: &str) -> OutboxItem {
         origin: Origin::Auto(Level::Do),
         resend_of: None,
         order_ref: None,
+        checked_at: None,
     }
 }
 
