@@ -42,7 +42,13 @@ fn phrases(parts: &[&str]) -> Vec<String> {
             let sentence: Vec<&str> = parts
                 .iter()
                 .enumerate()
-                .map(|(j, p)| if i == j { word } else { p.split('|').next().unwrap() })
+                .map(|(j, p)| {
+                    if i == j {
+                        word
+                    } else {
+                        p.split('|').next().unwrap()
+                    }
+                })
                 .collect();
             out.push(sentence.join(" "));
         }

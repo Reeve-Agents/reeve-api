@@ -6,7 +6,7 @@
 
 mod common;
 
-use reeve_connectors::{CredentialRef, FakePermissionStore, Outgoing};
+use reeve_connectors::{CredentialRef, FakePermissionStore};
 use reeve_control::booking_change::{CancelRule, ChangeError, Changes, DepositAnswer};
 use reeve_control::booking_reminder::{Booking, BookingStatus, Consent};
 use reeve_control::booking_slot::{BookingBook, BookingResult, Hold, Slot, TimeZone};
@@ -15,6 +15,7 @@ use reeve_control::calendar_boundary::{
     MockCalendar, Slot as DaySlot,
 };
 use reeve_control::connector_consent::grant_consent;
+use reeve_control::dispatch::Outgoing;
 use reeve_control::files_boundary::{
     consent_request as files_consent, FileRefusal, FilesBoundary, FolderGrants, MockDrive,
 };
@@ -259,9 +260,9 @@ fn a_refund_cannot_be_answered_for_a_booking_that_had_no_deposit() {
     d.booked("b1", NOW + 3 * DAY);
     let done = d.changes(NOW).cancel("b1", None).unwrap();
     assert!(done.ask.is_none(), "no deposit, so no refund question");
-    let answer = d
-        .changes(NOW)
-        .answer_deposit("b1", 0, DepositAnswer::Refund, Role::Owner, Some(PASSKEY));
+    let answer =
+        d.changes(NOW)
+            .answer_deposit("b1", 0, DepositAnswer::Refund, Role::Owner, Some(PASSKEY));
     assert_eq!(answer.err(), Some(ChangeError::Held(Hold::Invalid)));
 }
 
@@ -402,8 +403,20 @@ fn a_scope_proof_covers_one_channel_one_message_one_person_and_one_step() {
     };
     let proof = common::proof_for(&msg, "sheets");
     assert!(proof.covers("sheets", "idem_a", "sheet-1", "other"));
-    assert!(!proof.covers("files", "idem_a", "sheet-1", "other"), "channel");
-    assert!(!proof.covers("sheets", "idem_b", "sheet-1", "other"), "message");
-    assert!(!proof.covers("sheets", "idem_a", "sheet-2", "other"), "person");
-    assert!(!proof.covers("sheets", "idem_a", "sheet-1", "always_ask"), "step");
+    assert!(
+        !proof.covers("files", "idem_a", "sheet-1", "other"),
+        "channel"
+    );
+    assert!(
+        !proof.covers("sheets", "idem_b", "sheet-1", "other"),
+        "message"
+    );
+    assert!(
+        !proof.covers("sheets", "idem_a", "sheet-2", "other"),
+        "person"
+    );
+    assert!(
+        !proof.covers("sheets", "idem_a", "sheet-1", "always_ask"),
+        "step"
+    );
 }
