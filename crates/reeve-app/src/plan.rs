@@ -166,14 +166,17 @@ const MONTHS: [(&str, &str); 12] = [
     ("December", "Desember"),
 ];
 
-/// "1 February 2027". The year is in it: an amount that is due has one date.
-pub fn day_words(day: Date, lang: Lang) -> String {
-    let month = MONTHS[(day.month as usize).clamp(1, 12) - 1];
-    let month = match lang {
+pub fn month_word(month: u32, lang: Lang) -> &'static str {
+    let month = MONTHS[(month as usize).clamp(1, 12) - 1];
+    match lang {
         Lang::English => month.0,
         Lang::Indonesian => month.1,
-    };
-    format!("{} {month} {}", day.day, day.year)
+    }
+}
+
+/// "1 February 2027". The year is in it: an amount that is due has one date.
+pub fn day_words(day: Date, lang: Lang) -> String {
+    format!("{} {} {}", day.day, month_word(day.month, lang), day.year)
 }
 
 impl Plan {
