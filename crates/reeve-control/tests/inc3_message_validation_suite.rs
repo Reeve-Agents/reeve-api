@@ -143,6 +143,7 @@ fn run_crew_adapter(
 
 fn make_event(key: &[u8], source: &str, id: &str, at: u64, body: &str) -> InboundEvent {
     let mut e = InboundEvent {
+        sender: "cust-1".into(),
         source: source.into(),
         event_id: id.into(),
         kind: "order".into(),

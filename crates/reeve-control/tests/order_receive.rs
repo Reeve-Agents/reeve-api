@@ -45,6 +45,7 @@ fn scanner() -> PiiScanner {
 
 fn signed_order(source: &str, key: &[u8], event_id: &str, body: String) -> InboundEvent {
     let mut ev = InboundEvent {
+        sender: "cust-1".into(),
         source: source.into(),
         event_id: event_id.into(),
         kind: "order".into(),

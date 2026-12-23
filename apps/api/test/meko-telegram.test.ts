@@ -1,7 +1,7 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { rentTick } from "@reeve/crew";
+import { Ladder, liveExecutor, Outbox, rentTick, TICK_TOOL } from "@reeve/crew";
 import { FakeMeko, MekoWorkspace, verifyDecision } from "@reeve/meko";
 import { Ledger } from "@reeve/receipts";
 import { describe, expect, it } from "vitest";
@@ -51,5 +51,53 @@ describe("Meko Telegram: kenapa saya didenda?", () => {
     expect(wa.wa_me).toMatch(/^https:\/\/wa\.me\/\?text=/);
     expect(decodeURIComponent(wa.wa_me)).toContain("Rp75.000");
     expect(() => tg.createLink("Budi")).toThrow(/K05/);
+  });
+});
+
+describe("A tenant's STOP holds on the Telegram route", () => {
+  async function pushing() {
+    const s = await setup();
+    const sent: string[] = [];
+    const store = s.store;
+    const tg = mekoTelegram({ secret: SECRET, store, open: async () => s.ws, webOrigin: "https://reeve.example", keepChatIds: true });
+    const post = async (text: string, chat = 4242) => {
+      const res = await tg.handle(new Request("http://x/api/webhooks/telegram", { method: "POST", headers: { "x-telegram-bot-api-secret-token": SECRET }, body: JSON.stringify({ message: { chat: { id: chat }, text } }) }));
+      return res ? ((await res.json()) as { text: string }).text : null;
+    };
+    const fetchFn = (async (_url: unknown, init: { body: string }) => {
+      sent.push(String((JSON.parse(init.body) as { chat_id: string }).chat_id));
+      return Response.json({ ok: true, result: { message_id: 1 } });
+    }) as unknown as typeof fetch;
+    const execute = liveExecutor({ token: "test-token", chatOf: (k) => tg.chatFor(k), fetchFn });
+    const outbox = new Outbox(s.ws, store, new Ladder(s.ws));
+    const stage = (to: string, at: number) => outbox.stage({ action_class: "reminder", tool: TICK_TOOL, args: { to, template: "reminder", days_late: 8 }, subject: to }, at);
+    await post(`/start ${tg.createLink("K05").code}`);
+    return { ...s, tg, post, sent, outbox, stage, execute };
+  }
+  const T = Date.parse("2026-12-08T02:00:00Z");
+  const LATER = T + 3_600_000;
+
+  it.each(["STOP", "/stop", "Berhenti.", " unsubscribe! "])("sends nothing after %j, until the tenant says MULAI", async (word) => {
+    const { post, sent, outbox, stage, execute } = await pushing();
+    const waiting = await stage("K05", T);
+    expect(await post(word)).toContain("tidak akan mengirim");
+    await stage("K05", T + 1_000);
+    await outbox.flush(LATER, execute);
+    expect(sent).toEqual([]);
+    expect(await post("MULAI")).toContain("boleh dikirim lagi");
+    await stage("K05", LATER);
+    await outbox.flush(LATER + 3_600_000, execute);
+    // Only the reminder written after MULAI: the one that was waiting at the STOP never goes.
+    expect(sent).toEqual(["4242"]);
+    expect(outbox.items().find((i) => i.id === waiting.id)!.status).toBe("undone");
+  });
+
+  it("still holds when the owner links the same chat under another code", async () => {
+    const { tg, post, sent, outbox, stage, execute } = await pushing();
+    await post("stop");
+    await post(`/start ${tg.createLink("K06").code}`);
+    await stage("K06", T);
+    await outbox.flush(LATER, execute);
+    expect(sent).toEqual([]);
   });
 });

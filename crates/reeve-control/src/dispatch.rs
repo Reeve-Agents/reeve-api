@@ -85,6 +85,11 @@ pub trait Connector {
     /// Send one message with no scope proof. Real connectors refuse here (`scope_required`) and
     /// never touch their transport. Mocks that reach nothing may record the call.
     fn send(&mut self, msg: &Outgoing<'_>) -> Result<(), SendFailure>;
+    /// Other aliases on file with the same phone number or address as `alias`. A STOP that any of
+    /// them holds covers this message too.
+    fn same_person(&self, _alias: &str) -> Vec<String> {
+        Vec::new()
+    }
     /// Send one message that an approved scope covers. Called at most once per item in one sweep,
     /// only by the scoped dispatch. The default forwards to [`Connector::send`], which is right
     /// for a mock; a connector with a real transport overrides this and refuses in `send`.
@@ -355,7 +360,13 @@ fn sweep<S: Store, C: Connector>(
             continue;
         }
         // F-CN-02: a customer's STOP is read from the ledger, so it also holds after a restart.
-        match may_contact(ledger, &item.parts.tenant_alias, item.staged_at) {
+        let mut contact = may_contact(ledger, &item.parts.tenant_alias, item.staged_at);
+        for other in connector.same_person(&item.parts.tenant_alias) {
+            if matches!(contact, Ok(true)) {
+                contact = may_contact(ledger, &other, item.staged_at);
+            }
+        }
+        match contact {
             Ok(true) => {}
             Ok(false) => {
                 report.held.push((item.key.clone(), Held::ContactStopped));

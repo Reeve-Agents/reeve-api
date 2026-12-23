@@ -13,7 +13,8 @@
 //!
 //! The receipt holds a code, the customer's alias and the time of the message. Never the text, a
 //! phone number, an email address or a hash of one. Times come from the provider's signed message,
-//! so an old START that is delivered again does not beat a newer STOP. In the same second STOP wins.
+//! for STOP and START alike, so an old START that is delivered again does not beat a newer STOP,
+//! also when our clock is behind. In the same second STOP wins.
 
 use crate::memory_facts::{ReceiptBook, ReceiptError};
 use reeve_api::requests::wib_timestamp;
@@ -104,16 +105,17 @@ pub(crate) fn record<S: Store>(
     word: Word,
     said_at: u64,
 ) -> Result<bool, ReceiptError> {
-    let said = (said_at > 0).then_some(said_at);
+    // The provider's time, unless it is further ahead of our clock than a clock can be wrong.
+    // Both words are kept on that one clock.
+    let said = (said_at > 0).then_some(said_at).filter(|said| {
+        book.now
+            .is_none_or(|now| *said <= now.saturating_add(MAX_SKEW_SECS))
+    });
     let at = match word {
         // A STOP counts even when one of the two clocks is missing.
-        Word::Stop => said
-            .into_iter()
-            .chain(book.now)
-            .min()
-            .ok_or(ReceiptError::ClockUnavailable)?,
+        Word::Stop => said.or(book.now).ok_or(ReceiptError::ClockUnavailable)?,
         Word::Start => match (said, book.now) {
-            (Some(said), Some(now)) if said <= now.saturating_add(MAX_SKEW_SECS) => said.min(now),
+            (Some(said), Some(_)) => said,
             // Without a time we can trust, a START opens nothing.
             _ => return open(book.ledger, alias),
         },

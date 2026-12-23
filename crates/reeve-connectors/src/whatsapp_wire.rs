@@ -216,7 +216,7 @@ pub struct InboundText {
 }
 
 /// Read the text messages in one webhook body. Anything that is not a plain text message
-/// (status updates, images, buttons) is skipped and counted. A body that is not the expected
+/// (status updates, images) is skipped and counted. A body that is not the expected
 /// shape is an error, never a partial guess.
 pub fn parse_webhook(body: &str) -> Result<(Vec<InboundText>, usize), WireError> {
     let v: Value = serde_json::from_str(body).map_err(|_| WireError::BadEndpoint)?;
@@ -246,14 +246,16 @@ pub fn parse_webhook(body: &str) -> Result<(Vec<InboundText>, usize), WireError>
                 .into_iter()
                 .flatten()
             {
-                let text = m
-                    .get("text")
-                    .and_then(|t| t.get("body"))
-                    .and_then(Value::as_str);
+                // A tapped button or list row is the customer's answer too: its label is the text.
+                let label = |at: &str| m.pointer(at).and_then(Value::as_str);
+                let text = match m.get("type").and_then(Value::as_str) {
+                    Some("text") => label("/text/body"),
+                    Some("button") => label("/button/text"),
+                    Some("interactive") => label("/interactive/button_reply/title")
+                        .or_else(|| label("/interactive/list_reply/title")),
+                    _ => None,
+                };
                 let parsed = (|| {
-                    if m.get("type").and_then(Value::as_str) != Some("text") {
-                        return None;
-                    }
                     Some(InboundText {
                         message_id: m.get("id")?.as_str()?.to_string(),
                         from: m.get("from")?.as_str()?.to_string(),
