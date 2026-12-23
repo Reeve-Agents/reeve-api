@@ -294,6 +294,25 @@ fn a_forged_or_unreadable_form_creates_nothing() {
 }
 
 #[test]
+fn an_event_of_another_kind_from_the_form_source_is_not_read_as_a_form() {
+    // T-VF-944: the source may send more than one kind of event; only the form kind is a form.
+    let mut w = World::new();
+    w.gate
+        .register(
+            "mock-form",
+            KEY,
+            &[KIND, "chat_message"],
+            RateLimit::new(20, 60),
+        )
+        .unwrap();
+    let mut chat = plain("f-chat");
+    chat.kind = "chat_message".into();
+    chat.signature = sign(KEY, &chat);
+    assert!(matches!(w.submit(&chat), Err(FormError::Unreadable)));
+    assert_eq!((w.customers(), w.ask.pending().len()), (0, 0));
+}
+
+#[test]
 fn no_tick_means_no_message_and_a_cancelled_time_can_be_asked_again() {
     let mut w = World::new();
     let quiet = event("f-1", body(PHONE, TEN, json!({"agree_to_messages": false})));
