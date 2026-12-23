@@ -137,7 +137,7 @@
         "kind": "customer_asks",
         "question": "Sari Contoh wrote something. What do you want to answer?",
         "reason": "This is a promise to a customer, so it is yours to make.",
-        "impact": "Your answer goes out ten minutes after you send it.",
+        "impact": "Your answer will go out ten minutes after you choose it.",
         "risk": "No answer leaves the customer waiting.",
         "explain": "Reeve does not decide about money or dates for you. It only shows the message and keeps a record of your answer.",
         "options": [
@@ -318,7 +318,7 @@
         "kind": "customer_asks",
         "question": "Sari Contoh menulis sesuatu. Apa jawaban Anda?",
         "reason": "Ini janji kepada pelanggan, jadi Anda yang memutuskan.",
-        "impact": "Jawaban Anda terkirim sepuluh menit setelah Anda kirim.",
+        "impact": "Jawaban Anda akan terkirim sepuluh menit setelah Anda memilih.",
         "risk": "Tanpa jawaban, pelanggan tetap menunggu.",
         "explain": "Reeve tidak memutuskan soal uang atau tanggal untuk Anda. Reeve hanya menunjukkan pesannya dan mencatat jawaban Anda.",
         "options": [

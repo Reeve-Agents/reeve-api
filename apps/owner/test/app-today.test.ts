@@ -105,7 +105,7 @@ describe("the day (T-UX-950)", () => {
     const paused = { ...example("status").en, mode: "paused" };
     const c = context("en", { status: paused });
     press(today(home.en, null, c) as Node, "resume");
-    expect(c.sent).toEqual([["refuse", "pause", "needCode"]]);
+    expect(c.sent).toEqual([["refuse", "pause", "needCode", "resume-code"]]);
     c.typed["resume-code"] = "482915";
     press(today(home.en, null, c) as Node, "resume");
     expect(c.sent[1]).toEqual(["pause", "/pause", { on: false, owner_code: "482915" }, ["resume-code"]]);

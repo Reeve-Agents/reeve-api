@@ -18,19 +18,33 @@ export function draw(node, doc = document) {
   return element;
 }
 
+// Where the reader was, while that control is switched off for a call.
+let waiting = null;
+
+/** A control's name, also for the two headings a reader can be sent to. */
+const nameOf = (e) => e?.dataset?.keep || (e?.tagName === "H1" ? "title" : e?.id === "question" ? "question" : null);
+const HEADINGS = { title: "main h1", question: "#question" };
+
 /** Draws again without losing what the owner typed, ticked or opened, or where they are. */
 export function mount(root, node) {
   const before = new Map();
   for (const e of root.querySelectorAll("[data-keep]")) {
     before.set(e.dataset.keep, { value: e.value, checked: e.checked, open: e.open });
   }
-  const focus = document.activeElement?.dataset?.keep;
+  const focus = nameOf(document.activeElement) || (document.activeElement === document.body ? waiting : null);
   root.replaceChildren(draw(node));
+  let same = null;
   for (const e of root.querySelectorAll("[data-keep]")) {
     const old = before.get(e.dataset.keep);
     if (old && e.type === "checkbox") e.checked = old.checked;
     else if (old && (e.tagName === "INPUT" || e.tagName === "TEXTAREA")) e.value = old.value;
     else if (old && e.tagName === "DETAILS") e.open = old.open;
-    if (e.dataset.keep === focus) e.focus();
+    if (e.dataset.keep === focus) same = e;
   }
+  waiting = null;
+  if (!focus) return;
+  if (HEADINGS[focus]) same = root.querySelector(HEADINGS[focus]);
+  // Switched off: come back to it later. Gone: the screen's title, not the top of the page.
+  if (same?.disabled) waiting = focus;
+  else (same || root.querySelector(HEADINGS.title))?.focus();
 }
