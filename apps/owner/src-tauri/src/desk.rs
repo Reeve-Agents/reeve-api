@@ -1,4 +1,4 @@
-//! What the app does before there is a window (T-PL-958): which folder, the program on it, and only
+//! What the app does before there is a window (T-PL-961): which folder, the program on it, and only
 //! one app at a time. Nothing here needs a screen.
 
 use reeve_app::plan::Both;
@@ -136,7 +136,7 @@ mod tests {
     impl Folder {
         fn new(name: &str) -> Folder {
             // Short on purpose: the address of a socket holds about 100 letters.
-            let path = PathBuf::from(format!("/tmp/rv958-{}-{name}", std::process::id()));
+            let path = PathBuf::from(format!("/tmp/rv961-{}-{name}", std::process::id()));
             let _ = fs::remove_dir_all(&path);
             fs::create_dir_all(&path).unwrap();
             Folder(path)

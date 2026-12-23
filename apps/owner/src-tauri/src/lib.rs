@@ -1,4 +1,4 @@
-//! Reeve as an app (T-PL-958, T-UX-906, `D-07` Option B): the real program of `reeve-app` runs inside
+//! Reeve as an app (T-PL-961, T-UX-906, `D-07` Option B): the real program of `reeve-app` runs inside
 //! it, and the window shows the program's own screens.
 //!
 //! The window only ever shows two things: the small start page built into the app, and the screens

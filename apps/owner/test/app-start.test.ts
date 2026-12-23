@@ -3,7 +3,7 @@ import path from "node:path";
 import vm from "node:vm";
 import { describe, expect, it } from "vitest";
 
-// The start page of the app (T-PL-958), run as shipped against a small stand-in for the document
+// The start page of the app (T-PL-961), run as shipped against a small stand-in for the document
 // and for the app behind it.
 const START = path.resolve(import.meta.dirname, "../start");
 const SCRIPT = fs.readFileSync(path.join(START, "start.js"), "utf8");

@@ -1,4 +1,4 @@
-//! T-PL-958: the program as a whole process, which is how the Mac app meets a folder: started and
+//! T-PL-961: the program as a whole process, which is how the Mac app meets a folder: started and
 //! stopped over and over, started twice, killed in the middle of its work, and given a folder it
 //! cannot write.
 
@@ -13,7 +13,7 @@ struct Folder(PathBuf);
 
 impl Folder {
     fn new(name: &str) -> Folder {
-        let path = std::env::temp_dir().join(format!("reeve-pl958-{}-{name}", std::process::id()));
+        let path = std::env::temp_dir().join(format!("reeve-pl961-{}-{name}", std::process::id()));
         let _ = fs::remove_dir_all(&path);
         fs::create_dir_all(&path).unwrap();
         Folder(path)

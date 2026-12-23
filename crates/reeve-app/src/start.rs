@@ -1,4 +1,4 @@
-//! Opening a folder for the program (T-PL-958). The command `reeve` and the Mac app start the same
+//! Opening a folder for the program (T-PL-961). The command `reeve` and the Mac app start the same
 //! way and say the same words when they cannot.
 
 use crate::core::{Core, Options};

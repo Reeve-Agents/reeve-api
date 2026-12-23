@@ -1,4 +1,4 @@
-// The only page built into the app (T-PL-958): the one question of the first start, and the words
+// The only page built into the app (T-PL-961): the one question of the first start, and the words
 // when a folder cannot be opened. After that the window shows the program's own screens.
 (function () {
   const WORDS = {

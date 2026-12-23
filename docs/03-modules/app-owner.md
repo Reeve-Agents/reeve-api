@@ -3,7 +3,7 @@
 Checked against code: 2026-12-24.
 
 ## Purpose
-The owner's screens and the app around them. The screens are served by the program of `crates/reeve-app`; the Tauri 2 app (`T-PL-958`, `T-UX-906`, `KEP-19`) runs that program inside itself and shows them, so the owner double-clicks Reeve and is in. English and Indonesian.
+The owner's screens and the app around them. The screens are served by the program of `crates/reeve-app`; the Tauri 2 app (`T-PL-961`, `T-UX-906`, `KEP-19`) runs that program inside itself and shows them, so the owner double-clicks Reeve and is in. English and Indonesian.
 
 ## Business rules
 - [BR-031: Automation executes only the approved workflow](../01-business/business-rules.md) (held by the program, not by the app)
@@ -32,7 +32,7 @@ No secrets and no environment settings. `REEVE_TIMING=1` prints the moment a pag
 
 ## Tests
 - `apps/owner/test/app-*.test.ts` (screens and start page)
-- `crates/reeve-app/tests/pl958_start.rs` (loop, second start, kill, folder that cannot be written)
+- `crates/reeve-app/tests/pl961_start.rs` (loop, second start, kill, folder that cannot be written)
 - `cargo test --offline` in `apps/owner/src-tauri` (choice, folders, second app, what the window may show). CI does not run it.
 
 ## Known failures
@@ -41,8 +41,8 @@ No secrets and no environment settings. `REEVE_TIMING=1` prints the moment a pag
 - Excluded from the root Cargo workspace (`Cargo.toml`) so Linux CI runs without `webkit2gtk` system packages.
 
 ## Status
-`T-PL-958` in `AUDIT`. How to try it: [try Reeve](../runbooks/try-reeve.md).
+`T-PL-961` in `AUDIT`. How to try it: [try Reeve](../runbooks/try-reeve.md).
 
 ## History
 - 2026-12-21: daily view renderer and Tauri 2 shell (`T-UX-906`).
-- 2026-12-24: the app runs the real program (`T-PL-958`).
+- 2026-12-24: the app runs the real program (`T-PL-961`).

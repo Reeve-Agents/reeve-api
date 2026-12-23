@@ -3,7 +3,7 @@ name = "reeve-owner-tauri"
 version = "0.1.0"
 edition = "2021"
 publish = false
-description = "Reeve as an app: the program of reeve-app inside a Tauri 2 window (T-PL-958, T-UX-906)."
+description = "Reeve as an app: the program of reeve-app inside a Tauri 2 window (T-PL-961, T-UX-906)."
 
 [lib]
 name = "reeve_owner_tauri_lib"
