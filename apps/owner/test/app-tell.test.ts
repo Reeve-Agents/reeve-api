@@ -120,3 +120,15 @@ describe("people (T-UX-951)", () => {
     expect(c.sent).toEqual([["/people/K01", { paid: true }], ["/people/K02", { remove: true }]]);
   });
 });
+
+describe("changing a proposal (T-UX-951)", () => {
+  it("says why a change was refused right at its button, and names the line about AI", () => {
+    for (const lang of ["en", "id"]) {
+      const c = { ...context(lang), problem: { id: "change", text: "NOT-LIKE-THIS" } };
+      const screen = tell(example("tell")[lang], [], c) as Node;
+      const fold = all(screen).find((n) => n.tag === "details" && n.attrs["data-keep"] === "change")!;
+      expect(text(fold)).toContain("NOT-LIKE-THIS");
+      expect(text(fold)).toContain("AI");
+    }
+  });
+});
