@@ -1339,7 +1339,7 @@ impl Core {
             id: run_decision(run),
             kind: DecisionKind::SendMessages,
             question: run_question(first, cards.len()).get(lang(t)).into(),
-            about: Vec::new(),
+            about: self.why_again(cards, t),
             messages: cards
                 .iter()
                 .map(|c| Draft {
@@ -1371,6 +1371,24 @@ impl Core {
             )
             .into(),
         }
+    }
+
+    /// Why a card comes a second time.
+    fn why_again(&self, cards: &[&PendingApproval], t: Tongue) -> Vec<Fact> {
+        let late = |c: &&&PendingApproval| {
+            let about = c.order_ref.as_deref().unwrap_or("");
+            about.contains(crate::leaving::LATE)
+        };
+        let late = cards.iter().filter(late).map(|c| Fact {
+            label: self.who(&c.parts.tenant_alias, t).name,
+            text: pick(
+                t,
+                "This could not leave on its day, so Reeve asks you again.",
+                "Ini tidak sempat terkirim pada harinya, jadi Reeve bertanya lagi.",
+            )
+            .into(),
+        });
+        late.collect()
     }
 
     fn customer_card(&self, id: &str, t: Tongue) -> Option<Decision> {

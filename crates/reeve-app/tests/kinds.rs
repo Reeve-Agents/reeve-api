@@ -610,6 +610,99 @@ fn a_post_never_names_somebody_on_a_list() {
 
 const FILES: [&str; 3] = ["state.json", "receipts.jsonl", "mock-page.jsonl"];
 
+/// T-CN-953: a post that a pause held is looked at once more before it goes on the page.
+#[test]
+fn a_held_post_is_not_put_up_when_its_day_is_over_or_it_names_somebody() {
+    let day_over = "the date in it has passed";
+    let named = "it names somebody on your lists";
+    for (held_for, name, reason) in [
+        (2 * 3_600, "Sari Contoh", None),
+        (2 * 3_600, "Cake Promo", Some(named)),
+        (20 * 3_600, "Sari Contoh", Some(day_over)),
+    ] {
+        let p = program();
+        approve(&p, &tell(&p, "post"));
+        until(&p, 7);
+        p.decide(&p.only("send_messages"), json!({"answer": "send"}));
+        p.post("/pause", json!({"on": true, "owner_code": null}));
+        p.wait(held_for);
+        p.add(name, 1, 5);
+        p.post("/pause", json!({"on": false, "owner_code": CODE}));
+        p.wait(900);
+        assert_eq!(page(&p).len(), usize::from(reason.is_none()), "{name}");
+        let told = attention(&p).join("\n");
+        assert!(told.contains(reason.unwrap_or("")), "{told}");
+        assert!(p.open().is_empty());
+    }
+}
+
+fn paused(p: &Program, on: bool) {
+    p.post("/pause", json!({"on": on, "owner_code": CODE}));
+}
+
+/// T-PL-955: the reminder after the due day, held by a pause, and paid meanwhile.
+#[test]
+fn a_held_late_reminder_is_not_sent_to_somebody_who_paid() {
+    for paid in [true, false] {
+        let p = program();
+        p.add("Sari Contoh", 25, 5);
+        approve(&p, &tell(&p, "late"));
+        until(&p, 3);
+        p.decide(&p.only("send_messages"), json!({"answer": "send"}));
+        paused(&p, true);
+        p.wait(7_200);
+        if paid {
+            p.post("/people/K01", json!({"last_paid": true}));
+        }
+        paused(&p, false);
+        p.tick();
+        assert_eq!(p.thread("K01").len(), usize::from(!paid));
+        assert_eq!(attention(&p).join("").contains("they have paid"), paid);
+    }
+}
+
+/// T-PL-960: a draft and a notice leave nothing, so a pause over their day only makes them late.
+/// They come once, with the numbers of the day they come, and not when they are not true any more.
+#[test]
+fn a_draft_and_a_notice_held_over_their_day_come_once_and_with_the_numbers_of_now() {
+    for enough in [true, false] {
+        let p = program();
+        p.post(
+            "/lists/pay",
+            json!({"name": "Sari Contoh", "number": 1_000_000}),
+        );
+        let low = json!({"name": "Flour", "number": 20, "unit": "kg", "limit": 10});
+        p.post("/lists/stock", low);
+        approve(&p, &tell(&p, "books"));
+        approve(&p, &tell(&p, "stock"));
+        p.wait(4 * DAY);
+        approve(&p, &tell(&p, "pay"));
+        p.post("/lists/stock/stock-1", json!({"number": 5}));
+        // Paused from the evening of 24 February to the morning of the 26th.
+        until(&p, 30);
+        for note in p.open() {
+            p.decide(&note, json!({"answer": "done"}));
+        }
+        p.post("/lists/stock/stock-1", json!({"number": 20}));
+        p.wait(12 * 3_600);
+        p.post("/lists/stock/stock-1", json!({"number": 5}));
+        paused(&p, true);
+        p.wait(36 * 3_600);
+        assert!(p.open().is_empty(), "nothing comes in a pause");
+        p.post("/lists/pay/pay-1", json!({"number": 1_200_000}));
+        if enough {
+            p.post("/lists/stock/stock-1", json!({"number": 20}));
+        }
+        paused(&p, false);
+        p.wait(1_800);
+        let texts: Vec<String> = p.open().iter().map(|c| text_of(c).to_string()).collect();
+        let with = |word: &str| texts.iter().filter(|t| t.contains(word)).count();
+        assert_eq!(with("Rp1,200,000") + with("Rp1.200.000"), 1, "{texts:#?}");
+        assert_eq!(with("Flour"), usize::from(!enough), "{texts:#?}");
+        assert_eq!(texts.len(), 1 + usize::from(!enough), "{texts:#?}");
+    }
+}
+
 fn files(p: &Program) -> [Vec<u8>; 3] {
     FILES.map(|f| std::fs::read(p.folder.join(f)).unwrap_or_default())
 }

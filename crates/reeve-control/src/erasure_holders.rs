@@ -204,7 +204,7 @@ impl<S: Store> Holder<S> for Messages<'_> {
             .collect();
         for key in waiting {
             self.outbox
-                .withdraw(ledger, scanner, now, &key)
+                .withdraw(ledger, scanner, now, &key, "erasure")
                 .map_err(|_| NotErased)?;
         }
         self.outbox.remove_texts(alias);

@@ -163,6 +163,8 @@ What fits together:
 
 **Late, for the owner only.** A missed text to a customer or the page is told, not sent late. A notice or a draft for the owner does come late, once, for the last day that was missed: nobody else is waiting for it.
 
+**Still true when it leaves.** Between the yes and the send there can be ten minutes, a whole pause, or a week with the program off. So each message is looked at once more right before it leaves (`leaving.rs`, the only place): the automation is on and the same version, the person is on the list and has not paid, name, day and amount are the same, no STOP, the date in it has not passed, and a post still names nobody. What is no longer true is not sent, with the reason on the day and in the receipts. A yes holds until the end of the day (Jakarta) on which the message was to leave; after that the owner is asked again, because their own words may say "today". Words that may mean stop still hold the message until the owner has said so (KEP-26).
+
 **No names on the page.** A post with the name of somebody on the people or pay list is refused, when it is written and again on the day.
 
 **Undo these choices:** the refused pairs are three lines in `Parts::fits`; an owner's text can get the ten minutes by sending it through the outbox like the others.
