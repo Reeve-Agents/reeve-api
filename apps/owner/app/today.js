@@ -14,7 +14,7 @@ const lines = (rows) =>
 const leaving = (c, l) =>
   h("li", { class: "card" },
     h("p", { class: "label" }, `${c.w.leavesAt} ${l.leaves.text} · ${l.to.name}`),
-    h("p", { class: "bubble" }, l.text),
+    h("p", { class: "bubble kept-lines" }, l.text),
     refusal(c, `undo-${l.id}`),
     button(c, `undo-${l.id}`, c.w.takeBack, () => c.send(`undo-${l.id}`, `/undo/${encodeURIComponent(l.id)}`, {})));
 
