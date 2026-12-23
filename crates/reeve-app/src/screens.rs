@@ -9,7 +9,7 @@ const JS: &str = "text/javascript; charset=utf-8";
 const CSS: &str = "text/css; charset=utf-8";
 
 /// Address, file in `apps/owner/app`, kind, content.
-const FILES: [(&str, &str, &str, &str); 10] = [
+const FILES: [(&str, &str, &str, &str); 12] = [
     (
         "/",
         "index.html",
@@ -69,6 +69,18 @@ const FILES: [(&str, &str, &str, &str); 10] = [
         "people.js",
         JS,
         include_str!("../../../apps/owner/app/people.js"),
+    ),
+    (
+        "/chat.js",
+        "chat.js",
+        JS,
+        include_str!("../../../apps/owner/app/chat.js"),
+    ),
+    (
+        "/receipts.js",
+        "receipts.js",
+        JS,
+        include_str!("../../../apps/owner/app/receipts.js"),
     ),
 ];
 
