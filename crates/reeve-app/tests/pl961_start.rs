@@ -152,7 +152,8 @@ fn killed_in_the_middle_of_its_work_it_does_not_stop() {
         let writer = std::thread::spawn(move || {
             let mut answered = 0;
             for n in 0.. {
-                let person = format!(r#"{{"name":"K{round}-{n}","due_day":5,"amount":100000}}"#);
+                let person =
+                    format!(r#"{{"name":"Orang {round}-{n}","due_day":5,"amount":100000}}"#);
                 match call(port, &key, "POST", "/people", &person) {
                     Some((200, _)) => answered += 1,
                     _ => break,

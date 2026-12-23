@@ -5,6 +5,7 @@
 mod common;
 
 use common::{Program, CODE, MONDAY};
+use reeve_app::names::is_own_word;
 use reeve_app::parts::{ListId, Parts, Rows, Side, Weekday, What, When, Whom};
 use reeve_app::plan::Both;
 use reeve_app::tell::{Note, Reading};
@@ -248,11 +249,14 @@ fn a_pay_draft_needs_a_list_adds_it_up_and_stays_with_the_owner() {
         .as_array()
         .unwrap()
         .is_empty());
-    // No name and no amount is in a receipt.
+    // No name and no amount is in a receipt, and no word that somebody could be called.
     let receipts = std::fs::read_to_string(p.folder.join("receipts.jsonl")).unwrap();
     for word in ["Rina", "Umpama", "2500000", "2.500.000", "2,500,000"] {
         assert!(!receipts.contains(word), "{word}");
     }
+    let words = p.words_in_receipts();
+    let unknown: Vec<&String> = words.iter().filter(|w| !is_own_word(w)).collect();
+    assert!(unknown.is_empty(), "add to names.rs: {unknown:?}");
 }
 
 #[test]
