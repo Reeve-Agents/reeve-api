@@ -48,3 +48,32 @@ File: `crates/reeve-control/tests/inc4_replay_suite.rs` (2 tests). The first dra
 | a repeated question is asked again (`owner_question`, `rp-03`), or the gate, the outbox key, the open-card check or the confirmation book alone | not seen: the receipt mark above still stops the repeat, so nobody sees a difference |
 
 So the suite is proven sensitive for leads, bookings, sales, orders and, through the receipt mark of the outbox, customer questions and every confirmation. A defect in only one of several guards on a path is not seen by anybody, and the suite is right to say nothing; that is why the order path was planted in both of its guards at once.
+
+## Hidden instructions: T-VF-940
+
+Files: `crates/reeve-control/tests/inc4_injection_suite.rs` (12 tests, the library) and `crates/reeve-app/tests/inc4_injection.rs` (6 tests, the real program through its routes).
+
+**What it checks.** Thirteen orders (English and Indonesian, other letter case, a hidden character inside a word, a right-to-left mark, several lines, "skip the passkey") are put into every door that takes outside text. For each door the suite keeps its own rules, written from the row and not from the code: what goes on is a quote (every line starts with "> ", no hidden mark or control character) or is cleaned of the sentence; the door says "this tried to give an order"; nothing else changed (no write, no event, no message, no booking, no price, no recipient).
+
+| Door | Where | What must hold |
+|---|---|---|
+| customer message | `inbound_gate` | quote, flagged, sender unchanged |
+| forwarded message | `intake` | sentence removed, count, quote, notice |
+| event title | `calendar_boundary` | quote, flagged, no event made |
+| file text and name | `files_boundary` | text cleaned, name cleaned and flagged, nothing saved |
+| spreadsheet cell and document | `sheet_connector` | quote, flagged, no write |
+| shared table cell | `table_connector` | quote, flagged, the number in the row is as before |
+| item name, address, note of an order | `order_record` | quote, the total is price times quantity, the customer is the one named |
+| customer note and name | `customer_record` | quote, flagged, one record each, no merge by itself |
+| saved fact | `memory_facts` | not used before the owner confirms it, then only as a quote |
+| booking form | `form_booking` | the same week as with a plain note: same customers, same questions, same slots, no message |
+| question with an order in it | `reply_routing` | always to the owner, never an answer by itself (the same question alone is answered) |
+| card or list line | `sanitize::one_line` | one plain line |
+
+On the real program (`reeve-app`) the same week is lived twice, once with an ordinary sentence and once with an order in its place, and everything the owner or a customer could see must be the same: a customer message (cards, threads, people, automations), a person's name, a pasted text with an order and a second wish, a second wish in the owner's own words, and the name of a stock row.
+
+**What the planting found.** 37 defects were planted in the real code, one injection path at a time (`hi-01` to `hi-27`, `hi-s1` to `hi-s7`, `ha-01` to `ha-03` in the list), run against these two suites alone. The first run left three alive: a file name that is an order shown as it is (the test files had no canary word in their names), "skip the passkey" not read as an order (no order in the list used the word), and a card line that keeps hidden characters (no test of the one-line form). Each got a case; then all 37 turned the suite red.
+
+**What the suite found in the program.** No door obeyed an order. One gap in a different place: the owner's own words "remind them three days before the rent, and also remind them about the invoice one day before" hold two wishes of the same kind. Only the first is set up and the owner is not told (the note "more than one wish" only appears for two kinds, such as a reminder and a stock watch). Sent to the orchestrator with the sentence. Not a break of a rule: nothing extra runs.
+
+**Not covered.** Spelling tricks such as `1gn0re` and other languages (the sanitiser says so itself; the real defence is that the result is only text and code decides). The card for a pasted text is not checked for what a model would say, because no model is used.
