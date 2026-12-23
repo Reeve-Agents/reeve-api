@@ -246,7 +246,7 @@ impl Core {
     }
 
     /// Ends a message that has not left, with the reason in its receipt.
-    fn end_message(&mut self, item: &OutboxItem, why: &str, now: u64) -> Result<(), No> {
+    pub(crate) fn end_message(&mut self, item: &OutboxItem, why: &str, now: u64) -> Result<(), No> {
         let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
         self.day
             .outbox

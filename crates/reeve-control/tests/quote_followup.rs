@@ -11,7 +11,7 @@ use reeve_control::connector_consent::grant_consent;
 use reeve_control::dispatch::{dispatch_due_in_scope, MockConnector};
 use reeve_control::global_pause::PasskeyRecord;
 use reeve_control::limits::Level;
-use reeve_control::outbox::{Outbox, UNDO_WINDOW_SECS};
+use reeve_control::outbox::{ItemStatus, Outbox, UNDO_WINDOW_SECS};
 use reeve_control::quote_followup::{
     FollowUpExclusion, QuoteError, QuoteFollowUpBook, QuoteState, DEFAULT_NUDGE_AFTER_SECS,
 };
@@ -130,6 +130,50 @@ fn setup_scope_and_ledger() -> (String, Ledger<MemoryStore>, ScopeBook) {
     (version_hash, ledger, scope_book)
 }
 
+/// The practice WhatsApp line, allowed to send for this workflow.
+fn followup_adapter(ledger: &mut Ledger<MemoryStore>) -> ChatAdapter {
+    let mut store = FakePermissionStore::new();
+    grant_consent(
+        &mut store,
+        ledger,
+        &scanner(),
+        Some(NOW),
+        Role::Owner,
+        Some(PASSKEY),
+        &ConsentRequest {
+            connector_id: WHATSAPP_CHANNEL.into(),
+            app_name_en: "WhatsApp (practice)".into(),
+            app_name_id: "WhatsApp (latihan)".into(),
+            actions: vec![ConsentAction {
+                id: "whatsapp.send".into(),
+                kind: ActionKind::Send,
+                permission: "whatsapp:send".into(),
+                plain_en: "Send quote follow-up".into(),
+                plain_id: "Mengirim tindak lanjut penawaran".into(),
+                ask_first: true,
+            }],
+            cost_en: None,
+            cost_id: None,
+        },
+        CredentialRef::new("vault-ref:wa-followup").unwrap(),
+        &["wf-quote-followup"],
+    )
+    .unwrap();
+    let mut adapter = ChatAdapter::whatsapp_cloud(
+        WHATSAPP_CHANNEL,
+        WHATSAPP_CHANNEL,
+        "pn-mock-1",
+        "quote_followup",
+        &["quote_followup"],
+        CredentialRef::new("vault-ref:wa-followup").unwrap(),
+        &["K01", "K02", "K03"],
+        &["outbound_message"],
+    )
+    .unwrap();
+    adapter.sync_consent(&store, "whatsapp.send");
+    adapter
+}
+
 #[test]
 fn t_dp_948_auditor_skips_won_and_expired_quotes_asks_once_and_dispatches_in_scope() {
     let (version_hash, mut ledger, mut scope_book) = setup_scope_and_ledger();
@@ -223,45 +267,7 @@ fn t_dp_948_auditor_skips_won_and_expired_quotes_asks_once_and_dispatches_in_sco
         .unwrap();
     assert_eq!(staged, vec!["Q-01".to_string()]);
 
-    let mut store = FakePermissionStore::new();
-    grant_consent(
-        &mut store,
-        &mut ledger,
-        &sc,
-        Some(NOW),
-        Role::Owner,
-        Some(PASSKEY),
-        &ConsentRequest {
-            connector_id: WHATSAPP_CHANNEL.into(),
-            app_name_en: "WhatsApp (practice)".into(),
-            app_name_id: "WhatsApp (latihan)".into(),
-            actions: vec![ConsentAction {
-                id: "whatsapp.send".into(),
-                kind: ActionKind::Send,
-                permission: "whatsapp:send".into(),
-                plain_en: "Send quote follow-up".into(),
-                plain_id: "Mengirim tindak lanjut penawaran".into(),
-                ask_first: true,
-            }],
-            cost_en: None,
-            cost_id: None,
-        },
-        CredentialRef::new("vault-ref:wa-followup").unwrap(),
-        &["wf-quote-followup"],
-    )
-    .unwrap();
-    let mut adapter = ChatAdapter::whatsapp_cloud(
-        WHATSAPP_CHANNEL,
-        WHATSAPP_CHANNEL,
-        "pn-mock-1",
-        "quote_followup",
-        &["quote_followup"],
-        CredentialRef::new("vault-ref:wa-followup").unwrap(),
-        &["K01", "K02", "K03"],
-        &["outbound_message"],
-    )
-    .unwrap();
-    adapter.sync_consent(&store, "whatsapp.send");
+    let mut adapter = followup_adapter(&mut ledger);
 
     let report = dispatch_due_in_scope(
         &mut outbox,
@@ -846,4 +852,66 @@ fn a_yes_that_was_cut_off_is_finished_by_saying_it_again_and_nobody_is_nudged_tw
         }
     }
     assert!(failures >= 12, "{failures}");
+}
+
+/// Quote Q-01, staged with the owner's yes, waiting in the outbox.
+fn staged_nudge(valid_until: u64) -> (Outbox, Ledger<MemoryStore>, ScopeBook, ChatAdapter) {
+    let (version_hash, mut ledger, scope_book) = setup_scope_and_ledger();
+    let sc = scanner();
+    let mut book = QuoteFollowUpBook::new(OWNER).unwrap();
+    let sent_at = NOW - DEFAULT_NUDGE_AFTER_SECS - 60;
+    book.add_sent_quote(OWNER, "Q-01", "K01", 250_000, sent_at, valid_until)
+        .unwrap();
+    let plan = book
+        .plan_follow_ups(OWNER, Some(NOW), &mut ledger, &sc)
+        .unwrap();
+    let facts = Facts {
+        max_length: 300,
+        ..Facts::default()
+    };
+    let mut outbox = Outbox::new();
+    let staged = book
+        .approve_and_stage(
+            OWNER,
+            Role::Owner,
+            &plan.prompt.unwrap().batch_id,
+            "wf-quote-followup",
+            &version_hash,
+            "2027-01-01",
+            Some(NOW + 10),
+            &Gate::new(&facts),
+            &mut outbox,
+            &mut ledger,
+            &sc,
+        )
+        .unwrap();
+    assert_eq!(staged.len(), 1);
+    let adapter = followup_adapter(&mut ledger);
+    (outbox, ledger, scope_book, adapter)
+}
+
+fn sent_at_time(valid_until: u64, at: u64) -> (usize, Outbox) {
+    let (mut outbox, mut ledger, mut scope_book, mut adapter) = staged_nudge(valid_until);
+    dispatch_due_in_scope(
+        &mut outbox,
+        &mut ledger,
+        &scanner(),
+        Some(at),
+        SUITE,
+        &mut adapter,
+        &mut scope_book,
+    )
+    .unwrap();
+    verify(&ledger.store().entries().unwrap()).unwrap();
+    (adapter.deliveries().len(), outbox)
+}
+
+/// T-PL-955: a pause or a program that was off can hold a nudge past the quote's last day.
+#[test]
+fn a_nudge_held_past_the_quotes_last_moment_is_not_sent() {
+    let valid_until = NOW + 86_400;
+    assert_eq!(sent_at_time(valid_until, valid_until - 1).0, 1);
+    let (sent, outbox) = sent_at_time(valid_until, valid_until);
+    assert_eq!(sent, 0);
+    assert_eq!(outbox.items()[0].status, ItemStatus::Undone);
 }

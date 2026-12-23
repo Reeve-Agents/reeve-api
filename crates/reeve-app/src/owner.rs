@@ -953,24 +953,15 @@ impl Core {
             .find(|i| i.key.as_str() == id)
             .ok_or_else(No::not_here)?;
         let alias = item.parts.tenant_alias.clone();
-        if item.status != ItemStatus::Staged || now >= item.due_at {
+        // Also after the ten minutes, when a pause holds it: it has not left.
+        if !matches!(item.status, ItemStatus::Staged | ItemStatus::Failed) {
             return Err(No::changed([
                 "Too late: this message has left or was already taken back.",
                 "Terlambat: pesan ini sudah terkirim atau sudah dibatalkan.",
             ]));
         }
-        let key = item.key.clone();
-        let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
-        self.day
-            .outbox
-            .undo(
-                ledger,
-                &self.scanner,
-                Some(now),
-                &key,
-                reeve_control::limits::Level::Ask,
-            )
-            .map_err(|_| No::stopped())?;
+        let item = item.clone();
+        self.end_message(&item, "undo", now)?;
         let name = self.names(&alias);
         self.tell(
             now,
