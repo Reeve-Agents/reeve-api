@@ -134,7 +134,7 @@ export interface MekoOwnerDeps {
   store?: { data: object; save(): void };
   /** SOP amendments (self-learning loop). Default: the REEVE_SOP_AMENDMENTS flag, off unless set. */
   amend?: { enabled?: () => boolean; env?: Record<string, string | undefined>; history?: () => History | null };
-  telegram?: { createLink(subject: string): unknown; createOwnerLink?(): unknown; ownerLinked?(): boolean; explainForWhatsApp(subject: string, question: string): Promise<unknown> };
+  telegram?: { createLink(subject: string): unknown; createOwnerLink?(): unknown; ownerLinked?(): boolean; explainForWhatsApp(subject: string, question: string): Promise<unknown>; stopQuestions?(): unknown[]; answerStop?(subject: string, yes: boolean, at: string | undefined, by: string): Promise<"stopped" | "released" | "missing" | "newer"> };
   /** What runs a staged action once its 10-minute window has passed. Default: the Log connector (nothing is sent). The live tick's reminders go through it too (Telegram when configured, see liveExecutor). */
   outbox?: { execute?: (tool: string, args: Record<string, unknown>) => Promise<ExecResult> };
   /** Where the daily digest goes. Default: dry run (text only). Live Telegram needs TELEGRAM_BOT_TOKEN + REEVE_DIGEST=on. */
@@ -209,6 +209,16 @@ export function createMekoOwnerApp(deps: MekoOwnerDeps, open: () => Promise<Meko
     if (!deps.telegram) return c.json({ error: "Telegram belum diatur di server ini (TELEGRAM_WEBHOOK_SECRET)." }, 409);
     const { subject } = (await c.req.json().catch(() => ({}))) as { subject?: string };
     return c.json(deps.telegram.createLink(String(subject ?? "").toUpperCase()));
+  });
+  // "Did they ask us to stop?" (KEP-26). Reminders wait until the owner answers.
+  app.get("/stop-questions", (c) => c.json({ items: deps.telegram?.stopQuestions?.() ?? [] }));
+  app.post("/stop-questions/:subject", async (c) => {
+    const { stop, at } = (await c.req.json().catch(() => ({}))) as { stop?: boolean; at?: string };
+    if (typeof stop !== "boolean") return c.json({ error: "Kirim stop (true/false)." }, 400);
+    const result = await deps.telegram?.answerStop?.(c.req.param("subject").toUpperCase(), stop, at, `account ${c.env?.account ?? "?"}`);
+    if (!result || result === "missing") return c.json({ error: "Tidak ada pertanyaan terbuka untuk penghuni ini." }, 404);
+    if (result === "newer") return c.json({ error: "Ada pesan yang lebih baru. Baca dulu, lalu jawab lagi." }, 409);
+    return c.json({ result });
   });
   app.post("/explain/whatsapp", async (c) => {
     if (!deps.telegram) return c.json({ error: "Belum diatur." }, 409);
