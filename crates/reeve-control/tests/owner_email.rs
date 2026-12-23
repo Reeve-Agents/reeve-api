@@ -16,7 +16,7 @@ use reeve_connectors::{
 use reeve_control::chat_adapter::{AdapterError, ChatAdapter, EmailTransport};
 use reeve_control::connector_consent::{block_suspect, grant_consent, revoke_consent};
 use reeve_control::contact_stop::may_contact;
-use reeve_control::dispatch::{Outcome, Outgoing, SendFailure};
+use reeve_control::dispatch::{Connector, Outcome, Outgoing, SendFailure};
 use reeve_control::global_pause::PasskeyRecord;
 use reeve_control::inbound_gate::{InboundGate, RateLimit, Verdict};
 use reeve_control::limits::{ActionClass, Level};
@@ -922,4 +922,63 @@ fn a_stop_by_email_is_written_down_for_every_alias_and_only_start_opens_it_again
         says(&mut ledger, "<s-4@mail.example.test>", "stop", NOW + 30),
         Err(ReplyError::NotRecorded)
     );
+}
+
+/// Mail programs put the old message, a signature or a footer under what the customer typed.
+#[test]
+fn a_stop_by_email_counts_above_a_quote_or_a_signature_and_a_quoted_stop_does_not() {
+    let vault = vault_with_password();
+    let may = |body: &str| {
+        let mut ledger = checked_ledger();
+        let store = granted_store(&mut ledger);
+        let mut c = ready(
+            &vault,
+            "smtp://127.0.0.1:9",
+            ScriptedSmtp::new(vec![]),
+            &store,
+        );
+        c.receive_reply(
+            &reply(ADDR_K01, "<q-1@mail.example.test>", body, true),
+            "email-inbound",
+            GATE_KEY,
+            &mut ReceiptBook {
+                ledger: &mut ledger,
+                scanner: &scanner(),
+                now: Some(NOW),
+            },
+        )
+        .unwrap();
+        may_contact(&ledger, "K01", NOW + 9).unwrap()
+    };
+    for body in [
+        "STOP\n\nOn Tue, 1 Dec 2026 at 09:00 Kos <kos@example.test> wrote:\n> Halo",
+        "Stop.\r\n\r\nSent from my iPhone",
+        "\n\nberhenti\n-- \nBudi",
+        "Pada 1 Des 2026, Kos menulis:\n> Halo\n\nstop",
+        "> Halo, sewa jatuh tempo\n\nSTOP",
+    ] {
+        assert!(!may(body), "{body:?}");
+    }
+    for body in [
+        "Sudah saya bayar.\n> Balas STOP untuk berhenti",
+        "Oke, terima kasih",
+        "START\n\nSent from my iPhone",
+    ] {
+        assert!(may(body), "{body:?}");
+    }
+}
+
+#[test]
+fn two_aliases_with_one_address_are_one_person_to_the_dispatch() {
+    let vault = vault_with_password();
+    let c = OwnerEmailConnector::new(
+        adapter(),
+        config("smtp://127.0.0.1:9"),
+        &vault,
+        ScriptedSmtp::new(vec![]),
+        &[("K01", ADDR_K01), ("K02", "Ani@Example.test")],
+    )
+    .unwrap();
+    assert_eq!(c.same_person("K01"), ["K02"]);
+    assert!(c.same_person("K09").is_empty());
 }

@@ -36,6 +36,13 @@ export function mekoOpener(deps: Pick<MekoAppDeps, "workspace" | "ledger" | "con
   };
 }
 
+/** What somebody typed to the ask agent, and what they were told, is theirs: no public page shows it. */
+const isAsked = (d: { agent: string }) => d.agent === "ask";
+async function publicRapor(ws: MekoWorkspace, opts: { from?: string; to?: string }) {
+  const r = await buildRapor(ws, opts);
+  return { ...r, decisions: r.decisions.map((d) => (isAsked(d) ? { ...d, input: "" } : d)) };
+}
+
 export function createMekoApp(deps: MekoAppDeps, open = mekoOpener(deps)) {
   const app = new Hono().basePath("/api/meko/public");
   const explainUrl = deps.explainUrl ?? ((r: string) => `/?view=jejak&receipt=${r}`);
@@ -73,10 +80,10 @@ export function createMekoApp(deps: MekoAppDeps, open = mekoOpener(deps)) {
     for (const d of w.decisions({ run_id: cur.run_id }).filter(inChain)) {
       const key = `${d.agent}:${d.conversation_id}`;
       if (!msgs.has(key)) msgs.set(key, (await w.conversation(d.agent, d.conversation_id)).messages);
-      const m = msgs.get(key)!.find((x) => x.metadata?.reeve_receipt === d.entry_hash);
+      const m = isAsked(d) ? undefined : msgs.get(key)!.find((x) => x.metadata?.reeve_receipt === d.entry_hash);
       chain.push({ seq: d.seq, at: d.at, agent: d.agent, action: d.action, subject: d.subject, receipt: d.entry_hash, input: m?.input, output: m?.output, reasoning: m?.reasoning, current: d.entry_hash === receipt });
     }
-    const m = check.message;
+    const m = isAsked(cur) ? undefined : check.message;
     return c.json({
       decision: { seq: check.decision.seq, at: check.decision.at, agent: check.decision.agent, action: check.decision.action, action_class: check.decision.action_class, subject: check.decision.subject, run_id: check.decision.run_id, receipt, trace_hash: check.decision.trace_hash, conversation_id: check.decision.conversation_id },
       trace: m ? { input: m.input, output: m.output, reasoning: m.reasoning, plan: m.plan, seen: m.metadata?.reeve_seen ?? [], usage: m.metadata?.reeve_usage ?? null, created_at: m.created_at } : null,
@@ -92,9 +99,9 @@ export function createMekoApp(deps: MekoAppDeps, open = mekoOpener(deps)) {
     return c.json({ ok: check.ok, problem: check.problem, checks: check.checks }, check.decision ? 200 : 404);
   });
 
-  app.get("/report", async (c) => c.json(await buildRapor(await open(), { from: c.req.query("from"), to: c.req.query("to") })));
+  app.get("/report", async (c) => c.json(await publicRapor(await open(), { from: c.req.query("from"), to: c.req.query("to") })));
 
-  app.get("/report.html", async (c) => c.html(raporHtml(await buildRapor(await open(), { from: c.req.query("from"), to: c.req.query("to") }), { explainUrl })));
+  app.get("/report.html", async (c) => c.html(raporHtml(await publicRapor(await open(), { from: c.req.query("from"), to: c.req.query("to") }), { explainUrl })));
 
   // A Rapor shared by the owner: metrics plus the ledger, for the public verify page. 404 once revoked.
   app.get("/shared/:token", async (c) => {
