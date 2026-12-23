@@ -1,0 +1,127 @@
+import fs from "node:fs";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+import { describe, expect, it } from "vitest";
+
+// The decision inbox of Runnable Reeve (T-UX-942), fed with the frozen example data. A screen is
+// plain objects until it is drawn, so it can be read here without a browser.
+const ROOT = path.resolve(import.meta.dirname, "../../..");
+const APP = path.join(ROOT, "apps/owner/app");
+const load = async (name: string) => import(pathToFileURL(path.join(APP, name)).href);
+const example = (name: string) => JSON.parse(fs.readFileSync(path.join(ROOT, `crates/reeve-app/api/${name}.json`), "utf8"));
+
+interface Node {
+  tag: string;
+  attrs: Record<string, unknown>;
+  children: (Node | string | number)[];
+}
+
+const { inbox, decide, ordered } = await load("inbox.js");
+const { WORDS } = await load("words.js");
+const { draw } = await load("ui.js");
+
+const all = (node: Node | string | number): Node[] =>
+  typeof node === "object" ? [node, ...node.children.flatMap(all)] : [];
+const text = (node: Node | string | number): string =>
+  typeof node === "object" ? node.children.map(text).join(" ") : String(node);
+const actions = { choose: () => {}, answer: () => {} };
+const view = { chosen: null as string | null, problem: null, locked: false };
+const cardOf = (screen: Node) => all(screen).find((n) => n.tag === "article")!;
+const buttonsOf = (node: Node) => all(node).filter((n) => n.tag === "button");
+
+describe("decision inbox (T-UX-942)", () => {
+  const decisions = example("decisions");
+
+  it("shows each decision with its question, options, cost and what silence does (EN and ID)", () => {
+    for (const lang of ["en", "id"]) {
+      const data = decisions[lang];
+      const w = WORDS[lang];
+      for (const d of data.open) {
+        const card = cardOf(inbox(data, { ...view, chosen: d.id }, w, actions));
+        const shown = text(card);
+        for (const part of [d.question, d.reason, d.impact, d.risk, d.cost, d.explain, d.if_silent, d.undo, d.deadline.text]) {
+          expect(shown).toContain(part);
+        }
+        expect(d.options.length).toBeGreaterThanOrEqual(2);
+        expect(d.options.length).toBeLessThanOrEqual(4);
+        for (const option of d.options) expect(shown).toContain(option.label);
+        const main = buttonsOf(card).filter((b) => String(b.attrs.class).includes("btn-main"));
+        expect(main).toHaveLength(1);
+        expect(text(main[0]!)).toContain(d.options.find((o: { recommended: boolean }) => o.recommended).label);
+        // Marked in words too, not by colour alone.
+        expect(text(main[0]!)).toContain(w.recommended);
+        for (const message of d.messages) expect(shown).toContain(message.text);
+        if (d.customer) {
+          expect(shown).toContain(d.customer.wrote);
+          // The exact answer behind each button is on it.
+          for (const suggestion of d.customer.suggestions) expect(buttonsOf(card).map(text).join("|")).toContain(suggestion);
+        }
+      }
+    }
+  });
+
+  it("puts a waiting customer first, then the soonest deadline, and lists the rest under it", () => {
+    const data = decisions.en;
+    expect(ordered(data.open).map((d: { kind: string }) => d.kind)).toEqual(["customer_asks", "approve_automation", "send_messages"]);
+    const screen = inbox(data, view, WORDS.en, actions);
+    expect(cardOf(screen).attrs["data-decision"]).toBe("ask-9f2c1a7be0d34455");
+    const rows = buttonsOf(screen).filter((b) => b.attrs.class === "row").map(text);
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toContain("Approve this automation?");
+    expect(text(screen)).toContain(data.closed[0].question);
+    expect(text(inbox({ ...data, open: [] }, view, WORDS.en, actions))).toContain("Nothing waits for you.");
+  });
+
+  it("asks for the owner code only to approve, and says it is not a passkey", () => {
+    for (const d of decisions.en.open) {
+      const card = cardOf(inbox(decisions.en, { ...view, chosen: d.id }, WORDS.en, actions));
+      const codes = all(card).filter((n) => n.tag === "input" && n.attrs.type === "password");
+      expect(codes).toHaveLength(d.needs_code ? 1 : 0);
+      if (d.needs_code) {
+        expect(codes[0]!.attrs.autocomplete).toBe("off");
+        expect(text(card)).toContain("It is not a passkey: anyone who knows the code can approve.");
+      }
+    }
+  });
+
+  it("sends what the frozen requests show, and says what is missing instead of sending", () => {
+    const [approve, send, ask] = decisions.en.open;
+    expect(decide(send, "send", { leaveOut: ["K02"] })).toEqual({ body: example("decision-answer").request });
+    expect(decide(approve, "approve", { code: "482915" })).toEqual({ body: example("decision-approve").request });
+    expect(decide(approve, "approve", { code: " " })).toEqual({ missing: "needCode" });
+    // Saying no needs no code, and a code typed earlier is not sent along.
+    expect(decide(approve, "not_yet", { code: "000000" }).body.owner_code).toBeNull();
+    expect(decide(send, "send", { leaveOut: ["K01", "K02"] })).toEqual({ missing: "nobody" });
+    expect(decide(send, "dont_send", { leaveOut: ["K02"] }).body.leave_out).toEqual([]);
+    expect(decide(ask, "own_words", { text: "  " })).toEqual({ missing: "needText" });
+    expect(decide(ask, "own_words", { text: " The 5th is fine. " }).body.text).toBe("The 5th is fine.");
+    expect(decide(ask, "first", { text: "typed but not chosen" }).body.text).toBeNull();
+  });
+
+  it("cannot be answered while Reeve is stopped or not reachable", () => {
+    for (const d of decisions.en.open) {
+      const card = cardOf(inbox(decisions.en, { ...view, chosen: d.id, locked: true }, WORDS.en, actions));
+      for (const button of buttonsOf(card)) expect(button.attrs.disabled).toBe(true);
+    }
+  });
+
+  it("only ever writes outside text as text", () => {
+    for (const file of fs.readdirSync(APP).filter((f) => f.endsWith(".js"))) {
+      expect(fs.readFileSync(path.join(APP, file), "utf8"), file).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(/);
+    }
+    const hostile = `"><img src=x onerror=alert(1)><script>alert(2)</script>`;
+    const data = JSON.parse(JSON.stringify(decisions.en), (key, value) =>
+      typeof value === "string" && !["id", "kind", "answer", "from", "alias"].includes(key) ? hostile : value);
+    const made: string[] = [];
+    const doc = {
+      createTextNode: (value: string) => value,
+      createElement: (tag: string) => {
+        made.push(tag);
+        return { setAttribute: (name: string) => expect(name).not.toMatch(/^on|href|src|style/), addEventListener: () => {}, append: () => {} };
+      },
+    };
+    for (const d of data.open) draw(inbox(data, { ...view, chosen: d.id }, WORDS.en, actions), doc);
+    expect(made).not.toContain("img");
+    expect(made).not.toContain("script");
+  });
+});
