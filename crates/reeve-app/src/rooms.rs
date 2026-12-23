@@ -133,7 +133,7 @@ fn answer(core: &mut Core, call: &Call) -> Result<Reply, No> {
             let (message, alias) = match id {
                 None => {
                     let new: AddPerson = read(call)?;
-                    core.change(|c, _| c.add_person(&new))?
+                    core.change(|c, now| c.add_person(&new, now))?
                 }
                 Some(alias) => {
                     let new: ChangePerson = read(call)?;

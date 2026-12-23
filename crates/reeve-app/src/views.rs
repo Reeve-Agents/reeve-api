@@ -5,10 +5,8 @@ use crate::api::{
     Receipt, Receipts, Status, TellNow, Thread, Tongue,
 };
 use crate::core::Core;
-use crate::parts::Place;
 use crate::plan::Plan;
 use crate::state::Line;
-use crate::tell::days_phrase;
 use crate::words::{day, lang, moment, pick};
 use reeve_control::cost_card::rupiah;
 use reeve_control::outbox::ItemStatus;
@@ -17,23 +15,13 @@ use std::collections::BTreeSet;
 
 /// "Three days before the rent is due, at 08:00: writes a reminder for everyone who has not paid".
 pub(crate) fn what_it_does(plan: &Plan, t: Tongue) -> String {
-    let thing = plan.thing.get(lang(t));
-    let time = format!("{:02}:{:02}", plan.minute / 60, plan.minute % 60);
-    let days = days_phrase(plan.days_before, t);
-    let when = format!(
-        "{}{} {thing} {}",
-        days[..1].to_uppercase(),
-        &days[1..],
-        pick(t, "is due", "jatuh tempo")
+    let when = plan.parts.when.schedule(plan.parts.minute, t).text;
+    let what = pick(
+        t,
+        "writes a reminder for everyone who has not paid",
+        "menulis pengingat untuk semua yang belum bayar",
     );
-    match t {
-        Tongue::En => {
-            format!("{when}, at {time}: writes a reminder for everyone who has not paid")
-        }
-        Tongue::Id => {
-            format!("{when}, pukul {time}: menulis pengingat untuk semua yang belum bayar")
-        }
-    }
+    format!("{when}: {what}")
 }
 
 impl Core {
@@ -79,7 +67,7 @@ impl Core {
             let on = state == AutomationState::On;
             Some(Row {
                 id: a.id.clone(),
-                name: plan.name.get(lang(t)).into(),
+                name: plan.parts.name.get(lang(t)).into(),
                 state,
                 state_text: match state {
                     AutomationState::On => pick(t, "On", "Aktif"),
@@ -109,17 +97,17 @@ impl Core {
                     .flatten()
                     .map(|at| moment(at, t)),
                 people: plan
-                    .people
+                    .people()
                     .iter()
                     .filter(|p| everyone.contains(p))
                     .cloned()
                     .collect(),
                 not_included: everyone
                     .iter()
-                    .filter(|p| on && !plan.people.contains(**p))
+                    .filter(|p| on && !plan.people().contains(**p))
                     .map(|p| p.to_string())
                     .collect(),
-                place: Place::Chat,
+                place: plan.parts.place,
             })
         });
         let lines = |attention: bool| -> Vec<LineView> {

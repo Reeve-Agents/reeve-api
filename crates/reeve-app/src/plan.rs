@@ -5,27 +5,35 @@
 //! run does is computed from the plan and the people list by plain code here; nothing else decides
 //! who gets a message, when, or what it says.
 //!
-//! This first version runs one kind of plan: a reminder some days before something is due. The word
-//! for the thing (rent, invoice, plan, appointment) is the owner's.
+//! A plan is one of each part in [`crate::parts`]: when, for whom, what and where (T-WF-954).
 
+use crate::parts::{
+    ListId, Misfit, Parts, Place, Side, Weekday, What, When, Whom, OWNER, PAGE, WEEK,
+};
+use crate::words::start_of;
 use reeve_control::cost_card::rupiah;
 use reeve_control::dispatch::MOCK_CHANNEL;
 use reeve_control::limits::{ActionClass, Level};
 use reeve_control::outbox::class_name;
-use reeve_control::schedule::{
-    due_date, reminder_date, Date, MAX_DAYS_BEFORE_DUE, QUIET_UNTIL_SECS,
-};
+use reeve_control::schedule::{due_date, reminder_date, wib_day, Date, QUIET_UNTIL_SECS};
 use reeve_control::workflow_scope::{ApprovedScope, ScopeLimits};
 use reeve_verify::validator::{validate, Facts, AI_LABEL, AI_LABEL_EN};
 use reeve_verify::Lang;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
-pub const FORMAT: u8 = 1;
+pub const FORMAT: u8 = 2;
 /// The longest text of one message, counted as the Validator counts.
 pub const MAX_TEXT: usize = 600;
-/// What a text may use. Everything else between braces is refused.
-pub const PLACES: [&str; 3] = ["{name}", "{amount}", "{due_date}"];
+/// The longest text with a line for each row. Only the owner gets these.
+const MAX_WITH_ROWS: usize = 60_000;
+/// Texts that go to the public page.
+pub const PAGE_CHANNEL: &str = "mock-page";
+/// Texts that stay with the owner.
+pub const INBOX_CHANNEL: &str = "owner-inbox";
+/// What is checked in a text only the owner reads: its amounts, its AI label and its length. The
+/// other rules are about claims in public, and an owner may well sell medicine.
+pub const OWNER_RULES: [&str; 3] = ["R10", "R15", "R19"];
 
 /// One text in both languages, for the owner.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -58,19 +66,9 @@ pub struct Plan {
     pub format: u8,
     /// Stays the same over all versions of this automation. Small letters, digits and `-`.
     pub id: String,
-    /// "Rent reminders".
-    pub name: Both,
-    /// What is due: "the rent".
-    pub thing: Both,
-    pub days_before: u8,
-    /// Minutes after midnight in Jakarta. Never before 08:00 (BR-005).
-    pub minute: u16,
-    /// The language the customers get.
+    /// The language of the text.
     pub language: Lang,
-    /// With `{name}`, `{amount}` and `{due_date}`.
-    pub message: String,
-    /// The aliases it may reach. Nobody else, ever.
-    pub people: BTreeSet<String>,
+    pub parts: Parts,
 }
 
 /// One person on the owner's list.
@@ -85,14 +83,92 @@ pub struct Person {
     /// The due dates that are paid, as `YYYY-MM-DD`.
     #[serde(default)]
     pub paid: BTreeSet<String>,
+    /// The day they came on the list. A due date before it was never Reeve's business. `None` on
+    /// a list from before this was kept.
+    #[serde(default)]
+    pub since: Option<String>,
 }
 
-/// One reminder a run would send.
+impl Person {
+    fn owes(&self, due: Date) -> bool {
+        let due = due.to_string();
+        self.amount > 0
+            && !self.paid.contains(&due)
+            && self.since.as_ref().is_none_or(|s| *s <= due)
+    }
+}
+
+/// One row of a list with numbers.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Row {
+    /// `stock-1`, `pay-1`. Never given twice.
+    pub id: String,
+    pub name: String,
+    pub number: u64,
+    pub unit: Option<String>,
+    /// At this number or under it there are too few.
+    pub limit: Option<u64>,
+    /// How often the number has reached its limit. Each one is told once.
+    pub shortages: u32,
+}
+
+impl Row {
+    pub fn low(&self) -> bool {
+        self.limit.is_some_and(|limit| self.number <= limit)
+    }
+
+    /// Another number or limit. A shortage starts when it was enough before.
+    pub fn set(&mut self, number: u64, limit: Option<u64>) {
+        let was = self.low();
+        (self.number, self.limit) = (number, limit);
+        if self.low() && !was {
+            self.shortages += 1;
+        }
+    }
+
+    /// The name of the shortage it is in now.
+    pub fn shortage(&self) -> String {
+        format!("low-{}-{}", self.id, self.shortages)
+    }
+
+    fn with_unit(&self, number: u64) -> String {
+        match &self.unit {
+            Some(unit) => format!("{number} {unit}"),
+            None => number.to_string(),
+        }
+    }
+
+    /// "8 kg".
+    pub fn number_text(&self) -> String {
+        self.with_unit(self.number)
+    }
+
+    pub fn limit_text(&self) -> Option<String> {
+        self.limit.map(|limit| self.with_unit(limit))
+    }
+}
+
+/// What a run looks at. All of it is the owner's.
+#[derive(Debug, Clone, Copy)]
+pub struct World<'a> {
+    pub people: &'a [Person],
+    pub stock: &'a [Row],
+    pub pay: &'a [Row],
+    /// The shortages this automation has told already.
+    pub told: &'a BTreeSet<String>,
+}
+
+/// One text a run makes.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Reminder {
-    pub alias: String,
-    pub due: Date,
-    pub amount: u64,
+pub struct Item {
+    /// The code of a person, [`OWNER`] or [`PAGE`].
+    pub to: String,
+    /// What it is about, for good: a due date, a day, or each shortage in it. The same thing is
+    /// never brought twice.
+    pub about: Vec<String>,
+    /// Every amount the text may name.
+    pub amounts: Vec<u64>,
     pub text: String,
 }
 
@@ -101,7 +177,7 @@ pub struct Reminder {
 pub enum PlanError {
     Id,
     Name,
-    DaysBefore,
+    Parts(Misfit),
     Time,
     /// Empty, too long, or without its AI label.
     Text,
@@ -119,10 +195,7 @@ impl PlanError {
                 "This automation has no usable name.",
                 "Otomatisasi ini belum punya nama yang bisa dipakai.",
             ),
-            PlanError::DaysBefore => (
-                "The reminder can go out 0 to 28 days before the due date.",
-                "Pengingat bisa dikirim 0 sampai 28 hari sebelum jatuh tempo.",
-            ),
+            PlanError::Parts(why) => return why.message(lang),
             PlanError::Time => (
                 "Reeve sends nothing before 08:00. Please choose a time from 08:00.",
                 "Reeve tidak mengirim apa pun sebelum pukul 08:00. Pilih waktu mulai 08:00.",
@@ -132,12 +205,12 @@ impl PlanError {
                 "Teksnya kosong atau terlalu panjang, atau baris yang menyebut bantuan AI hilang.",
             ),
             PlanError::Place => (
-                "Between braces, only {name}, {amount} and {due_date} can be used.",
-                "Di dalam kurung kurawal hanya bisa {name}, {amount}, dan {due_date}.",
+                "The text has something between braces that Reeve cannot fill in here.",
+                "Teksnya memuat sesuatu di dalam kurung kurawal yang tidak bisa diisi Reeve di sini.",
             ),
             PlanError::Claim => (
-                "The text has an amount, a link or a claim that Reeve cannot check. Use {amount} for the amount.",
-                "Teksnya memuat jumlah, tautan, atau klaim yang tidak bisa diperiksa Reeve. Pakai {amount} untuk jumlahnya.",
+                "The text has an amount, a link or a claim that Reeve cannot check. For a reminder, use {amount} for the amount.",
+                "Teksnya memuat jumlah, tautan, atau klaim yang tidak bisa diperiksa Reeve. Untuk pengingat, pakai {amount} untuk jumlahnya.",
             ),
             PlanError::NoPeople => (
                 "There is nobody on the list yet.",
@@ -179,30 +252,93 @@ pub fn day_words(day: Date, lang: Lang) -> String {
     format!("{} {} {}", day.day, month_word(day.month, lang), day.year)
 }
 
+/// The date that many days after another. Reeve lives in Jakarta, which has no summer time.
+fn days_after(date: Date, days: u8) -> Date {
+    wib_day(start_of(date) + u64::from(days) * 86_400).0
+}
+
+fn weekday(date: Date) -> Weekday {
+    // Midnight in Jakarta is seven hours before UTC, and 1 January 1970 was a Thursday.
+    let days = (start_of(date) + 7 * 3_600) / 86_400;
+    WEEK[((days + 3) % 7) as usize]
+}
+
+/// The due date that is `days` after `today`, or that was `days` before it, for this due day.
+fn due_for(due_day: u8, today: Date, days: u8, side: Side) -> Option<Date> {
+    // At most 28 days away, so it is in this month or the one next to it.
+    let months = [-1i64, 0, 1].map(|n| {
+        let month = today.year * 12 + i64::from(today.month) - 1 + n;
+        (month.div_euclid(12), month.rem_euclid(12) as u32 + 1)
+    });
+    months
+        .into_iter()
+        .map(|(year, month)| due_date(year, month, due_day))
+        .find(|due| match side {
+            Side::Before => reminder_date(*due, days) == today,
+            Side::After => days_after(*due, days) == today,
+        })
+}
+
+/// Writes the places of a text in one pass, so a name that looks like a place stays as it is.
+fn fill(message: &str, places: &[&'static str], value: impl Fn(&str) -> String) -> String {
+    let mut out = String::new();
+    let mut rest = message;
+    while let Some(at) = rest.find('{') {
+        out.push_str(&rest[..at]);
+        rest = &rest[at..];
+        let Some(place) = places.iter().find(|p| rest.starts_with(**p)) else {
+            out.push('{');
+            rest = &rest[1..];
+            continue;
+        };
+        out.push_str(&value(place));
+        rest = &rest[place.len()..];
+    }
+    out.push_str(rest);
+    out
+}
+
 impl Plan {
-    /// Everything about the plan that does not depend on today or on the list.
+    pub fn message(&self) -> &str {
+        self.parts.what.message()
+    }
+
+    /// The people it may reach. Empty when it is for the owner or the page.
+    pub fn people(&self) -> &BTreeSet<String> {
+        static NOBODY: BTreeSet<String> = BTreeSet::new();
+        match &self.parts.whom {
+            Whom::People { people } => people,
+            Whom::Owner | Whom::Page => &NOBODY,
+        }
+    }
+
+    /// Everything about the plan that does not depend on today or on the lists.
     pub fn check(&self) -> Result<(), PlanError> {
         let slug = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-';
         if self.format != FORMAT || !(1..=40).contains(&self.id.len()) || !self.id.chars().all(slug)
         {
             return Err(PlanError::Id);
         }
-        let words = [&self.name.en, &self.name.id, &self.thing.en, &self.thing.id];
+        let mut words = vec![&self.parts.name.en, &self.parts.name.id];
+        if let When::Due { thing, .. } = &self.parts.when {
+            words.extend([&thing.en, &thing.id]);
+        }
         if words
             .iter()
             .any(|w| w.trim().is_empty() || w.chars().count() > 60 || w.contains(char::is_control))
         {
             return Err(PlanError::Name);
         }
-        if self.days_before > MAX_DAYS_BEFORE_DUE {
-            return Err(PlanError::DaysBefore);
-        }
-        if !(QUIET_UNTIL_SECS / 60..24 * 60).contains(&u32::from(self.minute)) {
+        self.parts.fits().map_err(PlanError::Parts)?;
+        if !(QUIET_UNTIL_SECS / 60..24 * 60).contains(&u32::from(self.parts.minute)) {
             return Err(PlanError::Time);
         }
-        let rest = PLACES
+        let places = self.parts.places();
+        let rest = places
             .iter()
-            .fold(self.message.clone(), |text, place| text.replace(place, ""));
+            .fold(self.message().to_string(), |text, place| {
+                text.replace(place, "")
+            });
         if rest.contains(['{', '}']) {
             return Err(PlanError::Place);
         }
@@ -210,109 +346,203 @@ impl Plan {
             Lang::English => AI_LABEL_EN,
             Lang::Indonesian => AI_LABEL,
         };
+        // A text for the owner that has no line of what it is about would say nothing.
+        let empty = places.contains(&"{rows}") && !self.message().contains("{rows}");
         if rest.trim().is_empty()
-            || self.message.encode_utf16().count() > MAX_TEXT
+            || empty
+            || self.message().encode_utf16().count() > MAX_TEXT
             || !rest.to_lowercase().contains(&label.to_lowercase())
         {
             return Err(PlanError::Text);
         }
-        // The text without its amount may not name any figure or claim.
-        if !validate(&rest, &self.facts(&[]), None).is_empty() {
+        // The text without its places may not name any figure or claim.
+        if !validate(&rest, &self.facts(&[]), self.rules()).is_empty() {
             return Err(PlanError::Claim);
         }
-        if self.people.is_empty() {
+        if matches!(&self.parts.whom, Whom::People { people } if people.is_empty()) {
             return Err(PlanError::NoPeople);
         }
         Ok(())
     }
 
-    /// What the Validator may accept in a message of this run: exactly these amounts.
+    /// What the Validator may accept in a text of this run: exactly these amounts.
     pub fn facts(&self, amounts: &[u64]) -> Facts {
         Facts {
             prices: amounts
                 .iter()
                 .filter_map(|a| i64::try_from(*a).ok())
                 .collect(),
-            max_length: MAX_TEXT + 200,
+            max_length: match self.parts.whom {
+                Whom::Owner => MAX_WITH_ROWS,
+                Whom::People { .. } | Whom::Page => MAX_TEXT + 200,
+            },
             ..Facts::default()
         }
     }
 
+    /// The Validator's rules for this reader. `None`: all of them.
+    pub fn rules(&self) -> Option<&'static [&'static str]> {
+        match self.parts.whom {
+            Whom::Owner => Some(&OWNER_RULES),
+            Whom::People { .. } | Whom::Page => None,
+        }
+    }
+
+    /// The reminder for one person about one due date.
     pub fn text_for(&self, person: &Person, due: Date) -> String {
-        // In one pass, so a name that looks like a place is written as it is.
-        let mut out = String::new();
-        let mut rest = self.message.as_str();
-        while let Some(at) = rest.find('{') {
-            out.push_str(&rest[..at]);
-            rest = &rest[at..];
-            let Some(place) = PLACES.iter().find(|p| rest.starts_with(**p)) else {
-                out.push('{');
-                rest = &rest[1..];
-                continue;
-            };
-            out.push_str(&match *place {
-                "{name}" => person.name.clone(),
-                "{amount}" => rupiah(person.amount, self.language),
-                _ => day_words(due, self.language),
-            });
-            rest = &rest[place.len()..];
+        fill(self.message(), self.parts.places(), |place| match place {
+            "{name}" => person.name.clone(),
+            "{amount}" => rupiah(person.amount, self.language),
+            _ => day_words(due, self.language),
+        })
+    }
+
+    /// One text for the owner about several rows.
+    fn for_owner(&self, about: Vec<String>, day: Date, rows: &[String], amounts: Vec<u64>) -> Item {
+        let total: u64 = amounts.iter().sum();
+        let text = fill(self.message(), self.parts.places(), |place| match place {
+            "{rows}" => rows.join("\n"),
+            "{total}" => rupiah(total, self.language),
+            _ => day_words(day, self.language),
+        });
+        Item {
+            to: OWNER.into(),
+            about,
+            amounts: amounts.into_iter().chain([total]).collect(),
+            text,
         }
-        out.push_str(rest);
-        out
     }
 
-    /// The due date a reminder on `today` is about, for someone with this due day.
-    fn due_for(&self, due_day: u8, today: Date) -> Option<Date> {
-        let next = if today.month == 12 {
-            (today.year + 1, 1)
-        } else {
-            (today.year, today.month + 1)
-        };
-        // At most 28 days ahead, so it is this month's date or the next one's.
-        [(today.year, today.month), next]
-            .into_iter()
-            .map(|(year, month)| due_date(year, month, due_day))
-            .find(|due| reminder_date(*due, self.days_before) == today)
-    }
-
-    /// What a run on this day sends: everyone on the approved list who is still on the owner's
-    /// list, is due that many days later and has not paid. Sorted by alias.
-    pub fn run_on(&self, today: Date, people: &[Person]) -> Vec<Reminder> {
-        let mut out: BTreeMap<&str, Reminder> = BTreeMap::new();
-        for person in people.iter().filter(|p| self.people.contains(&p.alias)) {
-            let Some(due) = self.due_for(person.due_day, today) else {
-                continue;
-            };
-            if person.paid.contains(&due.to_string()) || person.amount == 0 {
-                continue;
+    /// What a run on this day makes. Nothing when nobody is due, nothing is low or it is not the
+    /// day. Texts for people are sorted by their code.
+    pub fn run_on(&self, today: Date, world: &World) -> Vec<Item> {
+        let money = |name: &str, amount: u64| format!("{name}: {}", rupiah(amount, self.language));
+        let on_the_day = format!("day-{today}");
+        match &self.parts.when {
+            When::Due { days, side, .. } => {
+                let due =
+                    |p: &Person| due_for(p.due_day, today, *days, *side).filter(|due| p.owes(*due));
+                if let Whom::People { people } = &self.parts.whom {
+                    let mut out: BTreeMap<&str, Item> = BTreeMap::new();
+                    for p in world.people.iter().filter(|p| people.contains(&p.alias)) {
+                        let Some(due) = due(p) else { continue };
+                        let item = Item {
+                            to: p.alias.clone(),
+                            about: vec![format!("due-{due}")],
+                            amounts: vec![p.amount],
+                            text: self.text_for(p, due),
+                        };
+                        out.insert(&p.alias, item);
+                    }
+                    return out.into_values().collect();
+                }
+                // Everyone it is about today has the same due date.
+                let who: Vec<(&Person, Date)> = world
+                    .people
+                    .iter()
+                    .filter_map(|p| Some((p, due(p)?)))
+                    .collect();
+                let Some((_, date)) = who.first() else {
+                    return Vec::new();
+                };
+                let rows: Vec<String> = who.iter().map(|(p, _)| money(&p.name, p.amount)).collect();
+                let amounts = who.iter().map(|(p, _)| p.amount).collect();
+                vec![self.for_owner(vec![format!("due-{date}")], *date, &rows, amounts)]
             }
-            out.insert(
-                &person.alias,
-                Reminder {
-                    alias: person.alias.clone(),
-                    due,
-                    amount: person.amount,
-                    text: self.text_for(person, due),
-                },
-            );
+            When::Weekly { on } if !on.contains(&weekday(today)) => Vec::new(),
+            When::Monthly { on } if due_date(today.year, today.month, *on) != today => Vec::new(),
+            When::Weekly { .. } | When::Monthly { .. } => {
+                let to = if self.parts.place == Place::Page {
+                    PAGE
+                } else {
+                    OWNER
+                };
+                match &self.parts.what {
+                    What::Draft { rows, .. } => {
+                        let list = match rows.list {
+                            ListId::Pay => world.pay,
+                            ListId::Stock => world.stock,
+                        };
+                        let of: Vec<&Row> = list.iter().filter(|r| rows.has(&r.id)).collect();
+                        if of.is_empty() {
+                            return Vec::new();
+                        }
+                        let lines: Vec<String> =
+                            of.iter().map(|r| money(&r.name, r.number)).collect();
+                        let amounts = of.iter().map(|r| r.number).collect();
+                        vec![self.for_owner(vec![on_the_day], today, &lines, amounts)]
+                    }
+                    What::Text { message } => vec![Item {
+                        to: to.into(),
+                        about: vec![on_the_day],
+                        amounts: Vec::new(),
+                        text: fill(message, self.parts.places(), |_| {
+                            day_words(today, self.language)
+                        }),
+                    }],
+                }
+            }
+            When::Low { rows } => {
+                let low: Vec<&Row> = world
+                    .stock
+                    .iter()
+                    .filter(|r| rows.has(&r.id) && r.low() && !world.told.contains(&r.shortage()))
+                    .collect();
+                if low.is_empty() {
+                    return Vec::new();
+                }
+                let word = match self.language {
+                    Lang::English => "limit",
+                    Lang::Indonesian => "batas",
+                };
+                let lines: Vec<String> = low
+                    .iter()
+                    .map(|r| {
+                        let limit = r.limit_text().unwrap_or_default();
+                        format!("{}: {} ({word} {limit})", r.name, r.number_text())
+                    })
+                    .collect();
+                let about = low.iter().map(|r| r.shortage()).collect();
+                vec![self.for_owner(about, today, &lines, Vec::new())]
+            }
         }
-        out.into_values().collect()
+    }
+
+    /// Where it goes, as the receipts and the scope name it.
+    pub fn channel(&self) -> &'static str {
+        match self.parts.place {
+            Place::Chat => MOCK_CHANNEL,
+            Place::Page => PAGE_CHANNEL,
+            Place::Inbox => INBOX_CHANNEL,
+        }
+    }
+
+    /// What its one step is: a text that leaves, or one prepared for the owner.
+    pub fn class(&self) -> ActionClass {
+        match self.parts.place {
+            Place::Chat | Place::Page => ActionClass::OutboundMessage,
+            Place::Inbox => ActionClass::Other,
+        }
     }
 
     /// What the owner's yes covers, and nothing more (BR-031).
     pub fn scope(&self, version_hash: &str) -> ApprovedScope {
-        let people: Vec<&str> = self.people.iter().map(String::as_str).collect();
+        let readers: Vec<&str> = match &self.parts.whom {
+            Whom::People { people } => people.iter().map(String::as_str).collect(),
+            Whom::Owner => vec![OWNER],
+            Whom::Page => vec![PAGE],
+        };
         ApprovedScope::new(
             &self.id,
-            &self.name.en,
+            &self.parts.name.en,
             version_hash,
-            &[class_name(ActionClass::OutboundMessage)],
-            &[MOCK_CHANNEL],
-            &people,
+            &[class_name(self.class())],
+            &[self.channel()],
+            &readers,
             ScopeLimits {
                 // One each, and once more each: a send that was cut off can be sent again when
                 // the owner says so.
-                max_messages: u32::try_from(2 * people.len()).unwrap_or(u32::MAX),
+                max_messages: u32::try_from(2 * readers.len()).unwrap_or(u32::MAX),
                 max_amount: 0,
                 max_level: Level::Ask,
             },

@@ -7,7 +7,6 @@ use super::kinds::Kind;
 use super::read::{Cannot, Draft, Hm, Later, Missing, Note};
 use crate::api::{Choice, Person, PersonRow, Proposal, Question, Tongue, When};
 use crate::parts::{self, Place, Side};
-use crate::plan::PLACES;
 use reeve_control::intake::IntakeError;
 use reeve_control::schedule::{due_date, reminder_date, wib_day, Date, MAX_DAYS_BEFORE_DUE};
 use reeve_verify::Lang;
@@ -316,7 +315,9 @@ impl Draft {
             .schedule((self.time.secs() / 60) as u16, t),
             place: Place::Chat,
             draft: false,
-            fields: PLACES.map(String::from).to_vec(),
+            fields: ["{name}", "{amount}", "{due_date}"]
+                .map(String::from)
+                .to_vec(),
         })
     }
 }
