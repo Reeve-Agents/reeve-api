@@ -9,6 +9,7 @@ pub mod chat;
 pub mod core;
 pub mod decide;
 pub mod examples;
+mod leaving;
 pub mod lists;
 pub mod names;
 pub mod notes;

@@ -610,6 +610,32 @@ fn a_post_never_names_somebody_on_a_list() {
 
 const FILES: [&str; 3] = ["state.json", "receipts.jsonl", "mock-page.jsonl"];
 
+/// T-CN-953: a post that a pause held is looked at once more before it goes on the page.
+#[test]
+fn a_held_post_is_not_put_up_when_its_day_is_over_or_it_names_somebody() {
+    let day_over = "the date in it has passed";
+    let named = "it names somebody on your lists";
+    for (held_for, name, reason) in [
+        (2 * 3_600, "Sari Contoh", None),
+        (2 * 3_600, "Cake Promo", Some(named)),
+        (20 * 3_600, "Sari Contoh", Some(day_over)),
+    ] {
+        let p = program();
+        approve(&p, &tell(&p, "post"));
+        until(&p, 7);
+        p.decide(&p.only("send_messages"), json!({"answer": "send"}));
+        p.post("/pause", json!({"on": true, "owner_code": null}));
+        p.wait(held_for);
+        p.add(name, 1, 5);
+        p.post("/pause", json!({"on": false, "owner_code": CODE}));
+        p.wait(900);
+        assert_eq!(page(&p).len(), usize::from(reason.is_none()), "{name}");
+        let told = attention(&p).join("\n");
+        assert!(told.contains(reason.unwrap_or("")), "{told}");
+        assert!(p.open().is_empty());
+    }
+}
+
 fn files(p: &Program) -> [Vec<u8>; 3] {
     FILES.map(|f| std::fs::read(p.folder.join(f)).unwrap_or_default())
 }

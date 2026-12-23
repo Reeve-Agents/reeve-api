@@ -930,6 +930,7 @@ impl Core {
     // ---- sending ----
 
     fn send(&mut self, now: u64) -> Result<(), No> {
+        self.look_before_leaving(now)?;
         let outbox = &self.day.outbox;
         let again = outbox
             .items()
