@@ -22,6 +22,7 @@ const { page } = await load("page.js");
 const { inbox, decide } = await load("inbox.js");
 const { people } = await load("people.js");
 const { WORDS } = await load("words.js");
+const { today } = await load("today.js");
 
 const all = (node: Node | string | number): Node[] => (typeof node === "object" ? [node, ...node.children.flatMap(all)] : []);
 const text = (node: Node | string | number): string => (typeof node === "object" ? node.children.map(text).join(" ") : String(node));
@@ -123,6 +124,19 @@ describe("a proposal of any kind (T-UX-955)", () => {
     expect(kept(empty, "tell-go-on")).toBeUndefined();
     await press(draw(asked, c, [stock]), "tell-go-on");
     expect(c.sent).toEqual([[`/tell/${asked.id}`, { go_on: true }]]);
+  });
+});
+
+describe("after words Reeve cannot do", () => {
+  it("still has the box on the day, also while nothing runs", () => {
+    const c = { ...context(), status: example("status").en };
+    const empty = { ...example("home").en, automations: [], attention: [], activity: [], leaving_soon: [] };
+    for (const step of ["not_possible", "dropped"]) {
+      expect(kept(today(empty, { step, words: "x" }, c) as Node, "tell-send")).toBeDefined();
+    }
+    const busy = today(empty, { step: "question", words: "x" }, c) as Node;
+    expect(kept(busy, "tell-send")).toBeUndefined();
+    expect(kept(busy, "to-tell")).toBeDefined();
   });
 });
 
