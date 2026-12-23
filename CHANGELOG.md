@@ -10,12 +10,21 @@ All notable changes to reeve-api. Format: [Keep a Changelog](https://keepachange
 ## [Unreleased]
 
 ### Added
+- **Runnable Reeve**: one program an owner starts empty. They say in plain words what they want, approve it, and it runs on the clock into a practice chat, also after a restart (`T-PL-954` to `T-PL-957`, `T-CN-951`, `T-CN-952`). Practice only: nothing real is sent.
+- The owner tells Reeve what they want in English or Indonesian. A reminder about a due day (rent, invoice, renewal, appointment) becomes a draft; anything else gets a plain "Reeve cannot do this yet" (`T-WF-951`).
+- An automation is approved as a whole: its schedule, text and people are one checked version (`T-WF-950`). The first version asks for an owner code and says that it is not a passkey (`T-PL-952`).
+- Screens for the first start, the day, the wish and its proposal, the people, the practice chat and the receipts (`T-UX-950` to `T-UX-953`).
+- Reeve keeps its work in one folder on the computer and finds it again after a restart or a crash (`T-PL-950`).
 - The decision inbox of the owner app: one plain question at a time, with the recommended answer marked, in English and Indonesian (`T-UX-942`). It runs on example data only.
 - `reeve --examples` shows the screens of Runnable Reeve with example data, for this computer only (`T-PL-953`).
 - Plan, backlog and fixed data shapes for Runnable Reeve, one program an owner starts empty and really uses (`INC-4R`, `KEP-28`).
 - Change or cancel a booking (`T-CN-946`, `F-CN-15`, `F-CT-05`, `SEQ-CN-15`, `BR-020`, `KEP-21`): new `reeve_control::booking_change` frees or moves a slot, keeps the old time when the new one is taken, takes back a reminder that has not left and asks "Refund this deposit?" for any paid deposit. The free cancel time is set by the owner with no default. No money moves here. Mock only.
 
 ### Fixed
+- A customer who writes something like "stop please" gets nothing more until the owner says what they meant, in the Rust core and in the Telegram bot (`F-CN-02`, `KEP-26`).
+- A STOP in the chat holds every message to that customer, also reminders that already wait (`T-CN-952`).
+- The decision inbox asks for an own answer in two steps, keeps the details behind "Explain first" and keeps the reader's place after a press (`T-UX-942`, `T-UX-950`, `T-UX-951`).
+- 143 defects were planted in the INC-4 connectors, bookings, erasure and checks; 21 that no test saw now have one (`T-VF-944`).
 - A message waiting for the owner's yes is no longer sent by a later check, and the cards say what an undo really does (`T-CT-851`, `T-DC-850`).
 - Waiting messages, approval cards and customers' questions can be kept through a restart (`T-PL-951`).
 - The owner app fits large text, has bigger touch targets, shows what a proof says, keeps the chosen language and wraps long text. Not yet repeated on a phone.
