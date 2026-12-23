@@ -279,7 +279,7 @@ pub fn read(proposer: &dyn Proposer, words: &str, pasted: Option<&str>, lang: La
 
 // ---- reading the words ----
 
-const REMIND: [&str; 17] = [
+const REMIND: [&str; 20] = [
     "remind",
     "reminder",
     "reminders",
@@ -297,6 +297,10 @@ const REMIND: [&str; 17] = [
     "tagihkan",
     "ingatkanlah",
     "followup",
+    // What an owner types in a chat: "ingetin penghuni ... sebelum bayar sewa ya".
+    "ingetin",
+    "ingetkan",
+    "ingatin",
 ];
 
 const MONEY: [&str; 17] = [
