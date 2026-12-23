@@ -68,6 +68,7 @@ pub mod role;
 pub mod run_explain;
 pub mod run_start;
 pub mod saved_answers;
+pub mod saved_work;
 pub mod schedule;
 pub mod self_check;
 pub mod send_record;

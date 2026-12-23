@@ -102,7 +102,7 @@ pub struct Day {
     pub approvals: AskDesk,
     pub questions: QuestionDesk,
     /// Which event each staged or asked message came from.
-    origins: BTreeMap<String, String>,
+    pub(crate) origins: BTreeMap<String, String>,
 }
 
 /// The plain text of a quoted event (the gate prefixes each line with `> `).

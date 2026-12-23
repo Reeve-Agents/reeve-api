@@ -91,6 +91,7 @@ test = [
     { name = "run_explain", test = false },
     { name = "run_start", test = false },
     { name = "saved_answers", test = false },
+    { name = "saved_work", test = false },
     { name = "schedule", test = false },
     { name = "self_check_hold", test = false },
     { name = "send_record", test = false },
