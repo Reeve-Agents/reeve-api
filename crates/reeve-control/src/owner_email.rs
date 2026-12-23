@@ -48,7 +48,7 @@
 //! `[AWAITING DECISION: live SMTP client with TLS and who holds the mailbox password on a server (RQ-056)]`.
 
 use crate::chat_adapter::{AdapterError, ChatAdapter, EMAIL_CHANNEL};
-use crate::contact_stop::{word_in, Word};
+use crate::contact_stop::{may_mean_stop, word_in, Word};
 use crate::dispatch::{Connector, Outgoing, SendFailure, SCOPE_MISMATCH, SCOPE_REQUIRED};
 use crate::inbound_gate::{sign, InboundEvent};
 use crate::memory_facts::ReceiptBook;
@@ -452,6 +452,11 @@ impl<'v, V: SecretVault, T: SmtpTransport> OwnerEmailConnector<'v, V, T> {
                 .take_word(book, &aliases, word, mail.received_at)
                 .map_err(|_| ReplyError::NotRecorded)?;
         }
+        if word.is_none() && may_mean_stop(&own_lines(body)) {
+            self.adapter
+                .take_unsure(book, &aliases, mail.received_at)
+                .map_err(|_| ReplyError::NotRecorded)?;
+        }
         let is_opt_out = word == Some(Word::Stop);
         let mut event = InboundEvent {
             source: gate_source.to_string(),
@@ -474,6 +479,17 @@ impl<'v, V: SecretVault, T: SmtpTransport> OwnerEmailConnector<'v, V, T> {
         event.signature = sign(gate_key, &event);
         Ok(event)
     }
+}
+
+/// The customer's own words in a reply: without quoted lines and the old message under
+/// "wrote:", whose "reply STOP to stop" footer is ours.
+fn own_lines(body: &str) -> String {
+    body.lines()
+        .map(str::trim)
+        .take_while(|l| !l.ends_with("wrote:") && !l.ends_with("menulis:"))
+        .filter(|l| !l.starts_with('>'))
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// Mail programs add the old message, a signature or a footer under the reply, so a STOP on the

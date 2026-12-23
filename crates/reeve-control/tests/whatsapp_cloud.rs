@@ -28,8 +28,10 @@ use reeve_control::memory_facts::ReceiptBook;
 use reeve_control::outbox::{
     ItemStatus, KeyParts, Origin, Outbox, Queued, StageRequest, UNDO_WINDOW_SECS,
 };
+use reeve_control::p2_defs::check;
 use reeve_control::role::Role;
 use reeve_control::send_record::recover;
+use reeve_control::stop_question::{card, StopAnswer, StopAnswerError, StopDesk, StopQuestion};
 use reeve_control::whatsapp_cloud::{
     WebhookError, WhatsAppCloudConfig, WhatsAppCloudConnector, KIND_MESSAGE, KIND_OPT_OUT,
 };
@@ -38,7 +40,7 @@ use reeve_receipts::{
 };
 use reeve_verify::ledger_bridge::{append_audit, AuditResult};
 use reeve_verify::validator::Facts;
-use reeve_verify::Gate;
+use reeve_verify::{Gate, Lang};
 
 const RUN: &str = "run-1";
 const SUITE: &str = "suite-v1";
@@ -872,6 +874,22 @@ impl Talk {
             .unwrap();
     }
 
+    fn answer(
+        &mut self,
+        desk: &mut StopDesk,
+        q: &StopQuestion,
+        answer: StopAnswer,
+        role: Role,
+    ) -> Result<(), StopAnswerError> {
+        let sc = scanner();
+        let mut book = ReceiptBook {
+            ledger: &mut self.ledger,
+            scanner: &sc,
+            now: Some(NOW + 500),
+        };
+        desk.answer(&mut book, q, answer, role)
+    }
+
     /// Who got a message in a sweep at `now`, with a connector that knows nothing.
     fn sweep(&mut self, now: u64) -> Vec<String> {
         let mut mock = MockConnector::new();
@@ -904,12 +922,16 @@ fn a_stop_holds_after_a_restart_and_for_a_message_that_was_already_waiting() {
         assert!(t.sweep(NOW + 90_000).is_empty(), "{word}");
         assert!(verify(&t.ledger.store().entries().unwrap()).is_ok());
     }
-    // A message that only contains the word is not a STOP.
+    // A message that only contains the word is not a STOP. It holds until the owner says so
+    // (KEP-26).
     let mut t = Talk::new();
     t.queue("K01", "2027-01", NOW);
     t.says("does the bus stop here?", NOW + 60, Some(NOW + 60))
         .unwrap();
-    assert_eq!(t.sweep(NOW + 1_000), ["K01"]);
+    assert!(t.sweep(NOW + 1_000).is_empty());
+    let entries = t.ledger.store().entries().unwrap();
+    let stopped = |e: &Entry| e.line().unwrap().contains("contact_stopped");
+    assert!(!entries.iter().any(stopped));
 }
 
 #[test]
@@ -943,6 +965,98 @@ fn only_the_customers_own_later_start_opens_contact_and_old_messages_stay() {
     t.says("STOP", NOW + 3_100, Some(NOW + 3_100)).unwrap();
     t.queue("K01", "2027-05", NOW + 3_200);
     assert!(t.sweep(NOW + 4_000).is_empty());
+}
+
+// ---- words that may mean stop (KEP-26) ----
+
+#[test]
+fn unclear_words_hold_until_the_owner_answers_and_no_answer_keeps_them_held() {
+    for word in [
+        "tolong berhenti kirim",
+        "stop please",
+        "jangan kirim lagi",
+        "udah ya jangan chat",
+    ] {
+        let mut t = Talk::new();
+        t.queue("K01", "2027-01", NOW);
+        t.queue("K02", "2027-01", NOW);
+        t.says(word, NOW + 60, Some(NOW + 60)).unwrap();
+        // Planned after their words: held too. The other customer is not touched.
+        t.queue("K01", "2027-02", NOW + 70);
+        assert_eq!(t.sweep(NOW + 1_000), ["K02"], "{word}");
+        assert!(t.sweep(NOW + 900_000).is_empty(), "{word}");
+
+        // One question, also after the same words and more arrive again.
+        let mut desk = StopDesk::default();
+        t.says(word, NOW + 60, Some(NOW + 900_100)).unwrap();
+        let open = desk.open(&t.ledger).unwrap();
+        assert_eq!(open.len(), 1, "{word}");
+        assert_eq!(open[0].aliases, ["K01"]);
+        assert!(check(&card(&open[0], Lang::English)).is_empty());
+        assert!(check(&card(&open[0], Lang::Indonesian)).is_empty());
+
+        // Staff may not answer for the owner.
+        let q = open[0].clone();
+        let staff = t.answer(&mut desk, &q, StopAnswer::GoOn, Role::Staff);
+        assert_eq!(staff, Err(StopAnswerError::NotOwner));
+        t.answer(&mut desk, &q, StopAnswer::GoOn, Role::Owner)
+            .unwrap();
+        assert_eq!(t.sweep(NOW + 900_200), ["K01", "K01"], "{word}");
+        assert_eq!(
+            t.answer(&mut desk, &q, StopAnswer::Stop, Role::Owner),
+            Err(StopAnswerError::NotWaiting)
+        );
+    }
+}
+
+#[test]
+fn yes_stop_is_their_stop_and_only_their_later_start_opens_again() {
+    let mut t = Talk::new();
+    t.queue("K01", "2027-01", NOW);
+    t.says("stop please", NOW + 60, Some(NOW + 60)).unwrap();
+    let mut desk = StopDesk::default();
+    let q = desk.open(&t.ledger).unwrap().remove(0);
+    t.answer(&mut desk, &q, StopAnswer::Stop, Role::Manager)
+        .unwrap();
+    t.queue("K01", "2027-02", NOW + 200);
+    assert!(t.sweep(NOW + 90_000).is_empty());
+    assert!(desk.open(&t.ledger).unwrap().is_empty());
+
+    t.says("MULAI", NOW + 90_100, Some(NOW + 90_100)).unwrap();
+    t.queue("K01", "2027-03", NOW + 90_200);
+    // As after a plain STOP: what was written before their words stays for good.
+    assert_eq!(t.sweep(NOW + 99_000), ["K01", "K01"]);
+    assert_eq!(t.outbox.items()[0].status, ItemStatus::Staged);
+}
+
+#[test]
+fn a_no_does_not_cover_words_the_owner_has_not_seen() {
+    let mut t = Talk::new();
+    t.queue("K01", "2027-01", NOW);
+    t.says("jangan kirim lagi", NOW + 60, Some(NOW + 60))
+        .unwrap();
+    let mut desk = StopDesk::default();
+    let shown = desk.open(&t.ledger).unwrap().remove(0);
+    t.says("udah ya jangan chat", NOW + 120, Some(NOW + 120))
+        .unwrap();
+    t.answer(&mut desk, &shown, StopAnswer::GoOn, Role::Owner)
+        .unwrap();
+    assert!(t.sweep(NOW + 1_000).is_empty());
+    let again = desk.open(&t.ledger).unwrap().remove(0);
+    assert!(again.asked_at > shown.asked_at);
+    // Their own START settles it without the owner.
+    t.says("mulai", NOW + 2_000, Some(NOW + 2_000)).unwrap();
+    assert!(desk.open(&t.ledger).unwrap().is_empty());
+    assert_eq!(t.sweep(NOW + 3_000), ["K01"]);
+}
+
+#[test]
+fn unclear_words_that_cannot_be_written_are_asked_for_again() {
+    let mut t = Talk::new();
+    t.queue("K01", "2027-01", NOW);
+    t.ledger.store_mut().no_writes = true;
+    let r = t.says("stop please", NOW + 60, Some(NOW + 60));
+    assert_eq!(r, Err(WebhookError::NotRecorded));
 }
 
 #[test]

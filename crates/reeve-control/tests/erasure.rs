@@ -511,3 +511,114 @@ fn an_old_yes_does_not_erase_data_that_came_after_it_was_done() {
     assert_eq!(w.run(&second), Status::Done);
     assert!(w.part.filed.is_empty());
 }
+
+// ---- T-VF-944: gaps that planted defects found ----
+
+/// A part that says it erased and still holds the data.
+struct Liar;
+
+impl Holder<MemoryStore> for Liar {
+    fn code(&self) -> &'static str {
+        "liar"
+    }
+    fn removes(&self, _: Lang) -> &'static str {
+        "liar's details"
+    }
+    fn erase(
+        &mut self,
+        _: &str,
+        _: &mut Ledger<MemoryStore>,
+        _: &PiiScanner,
+        _: u64,
+    ) -> Result<(), NotErased> {
+        Ok(())
+    }
+    fn holds(&self, _: &str) -> bool {
+        true
+    }
+}
+
+/// A part that can be given new data after it was erased once.
+#[derive(Default)]
+struct Refill {
+    has: bool,
+    erased: u32,
+}
+
+impl Holder<MemoryStore> for Refill {
+    fn code(&self) -> &'static str {
+        "refill"
+    }
+    fn removes(&self, _: Lang) -> &'static str {
+        "refill details"
+    }
+    fn erase(
+        &mut self,
+        _: &str,
+        _: &mut Ledger<MemoryStore>,
+        _: &PiiScanner,
+        _: u64,
+    ) -> Result<(), NotErased> {
+        self.erased += 1;
+        self.has = false;
+        Ok(())
+    }
+    fn holds(&self, _: &str) -> bool {
+        self.has
+    }
+}
+
+#[test]
+fn the_card_says_that_erasing_waits_for_an_open_order_or_booking() {
+    let mut w = World::new();
+    let reference = w.ask_to_erase();
+    for (open, lang, words) in [
+        (false, Lang::English, "open order or booking"),
+        (true, Lang::English, "open order or booking"),
+        (true, Lang::Indonesian, "pesanan atau jadwal berjalan"),
+    ] {
+        w.part.open = open;
+        let mut customers = Customers(&mut w.customers);
+        let parts: &[&mut dyn Holder<MemoryStore>] = &[&mut customers, &mut w.part];
+        let card = card(&w.ledger, &reference, parts, NOW, lang).unwrap();
+        assert_eq!(card.impact.contains(words), open, "{open} {lang:?}");
+    }
+}
+
+#[test]
+fn a_part_that_still_holds_the_data_after_erasing_leaves_the_request_unfinished() {
+    let mut w = World::new();
+    let reference = w.ask_to_erase();
+    w.say(&reference, Answer::Erase).unwrap();
+    let mut liar = Liar;
+    let parts: &mut [&mut dyn Holder<MemoryStore>] = &mut [&mut liar];
+    let status = run(&mut w.ledger, &w.scanner, Some(w.now), &reference, parts).unwrap();
+    assert_eq!(status, Status::Unfinished(vec!["liar"]));
+}
+
+#[test]
+fn a_part_that_was_erased_and_got_new_data_before_the_request_ended_is_erased_again() {
+    let mut w = World::new();
+    let reference = w.ask_to_erase();
+    w.say(&reference, Answer::Erase).unwrap();
+    let mut refill = Refill {
+        has: true,
+        erased: 0,
+    };
+    w.part.fails = true;
+    let first = {
+        let parts: &mut [&mut dyn Holder<MemoryStore>] = &mut [&mut refill, &mut w.part];
+        run(&mut w.ledger, &w.scanner, Some(w.now), &reference, parts).unwrap()
+    };
+    assert_eq!(first, Status::Unfinished(vec!["other"]));
+    // New data arrives in the part that was done, and the failing part works again.
+    refill.has = true;
+    w.part.fails = false;
+    let second = {
+        let parts: &mut [&mut dyn Holder<MemoryStore>] = &mut [&mut refill, &mut w.part];
+        run(&mut w.ledger, &w.scanner, Some(w.now), &reference, parts).unwrap()
+    };
+    assert_eq!(second, Status::Done);
+    assert!(!refill.has, "the new data is gone too");
+    assert_eq!(refill.erased, 2);
+}
