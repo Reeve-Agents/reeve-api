@@ -24,6 +24,7 @@ use crate::outbox::{
 use crate::outbox_gate::{ApproveCard, AskDesk, PendingApproval};
 use crate::owner_question::{Pending as Question, QuestionDesk};
 use crate::send_record::{recover, send_trail, SendState};
+use crate::stop_question::StopDesk;
 use reeve_api::requests::wib_timestamp;
 use reeve_receipts::{Ledger, PiiScanner, Store};
 use reeve_verify::draft_hash;
@@ -105,6 +106,9 @@ pub struct SavedWork {
     cards: Vec<SavedCard>,
     questions: Vec<Question>,
     origins: BTreeMap<String, String>,
+    /// The words of the open "did they ask us to stop?" questions.
+    #[serde(default)]
+    stop_words: BTreeMap<String, (String, String)>,
 }
 
 /// The desks after a restart, and what the owner should hear about.
@@ -157,6 +161,7 @@ impl SavedWork {
                 .collect(),
             questions: day.questions.items().to_vec(),
             origins: day.origins.clone(),
+            stop_words: day.stops.saved(),
         }
     }
 }
@@ -319,6 +324,7 @@ pub fn bring_back<S: Store>(
     day.approvals = AskDesk::from_pending(open);
     day.questions = QuestionDesk::from_items(saved.questions.clone());
     day.origins = saved.origins.clone();
+    day.stops = StopDesk::from_saved(saved.stop_words.clone());
     Ok(Back {
         day,
         unsure,

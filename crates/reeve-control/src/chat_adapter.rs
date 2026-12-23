@@ -309,6 +309,17 @@ impl ChatAdapter {
         Ok(())
     }
 
+    /// Words that may mean stop (KEP-26): written down, so everything to these aliases waits for
+    /// the owner's answer.
+    pub(crate) fn take_unsure<S: Store>(
+        &mut self,
+        book: &mut ReceiptBook<'_, S>,
+        aliases: &[String],
+        said_at: u64,
+    ) -> Result<(), ReceiptError> {
+        contact_stop::record_unsure(book, aliases, said_at)
+    }
+
     /// Synchronise this adapter's consent status from [`FakePermissionStore`]. When consent was
     /// revoked, deleted, or blocked as suspect, the adapter fails closed.
     pub fn sync_consent(&mut self, store: &FakePermissionStore, action_id: &str) {

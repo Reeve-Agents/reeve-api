@@ -29,6 +29,7 @@ use crate::reply_routing::{
     record_route, route_accepted, stage_auto_reply, BusinessMemory, Release, ReplyPolicy,
     ReplyStageError, ReplyStanding, Route, RouteError,
 };
+use crate::stop_question::StopDesk;
 use reeve_api::requests::wib_timestamp;
 use reeve_receipts::{sha256_hex, Ledger, PiiScanner, Store};
 use reeve_verify::validator::Facts;
@@ -110,6 +111,8 @@ pub struct Day {
     pub outbox: Outbox,
     pub approvals: AskDesk,
     pub questions: QuestionDesk,
+    /// "Did they ask us to stop?" (KEP-26).
+    pub stops: StopDesk,
     /// Which event each staged or asked message came from.
     pub(crate) origins: BTreeMap<String, String>,
     /// Which customer a sender is, by source and sender ([`Day::know_sender`]).
@@ -215,6 +218,22 @@ impl Day {
             return contact_stop::record(&mut book, &alias, word, a.at())
                 .map(|open| Handled::ContactWord { open })
                 .map_err(|_| DayError::ContactWord);
+        }
+        // Words that may mean stop hold everything to this customer first (KEP-26). The message
+        // then goes on to the owner or the router like any other.
+        if contact_stop::may_mean_stop(&plain(a)) {
+            let mut book = ReceiptBook {
+                ledger,
+                scanner,
+                now,
+            };
+            contact_stop::record_unsure(&mut book, std::slice::from_ref(&alias), a.at())
+                .map_err(|_| DayError::ContactWord)?;
+            if let Some(since) =
+                contact_stop::unsure_since(ledger, &alias).map_err(|_| DayError::ContactWord)?
+            {
+                self.stops.note(&alias, &since, &plain(a));
+            }
         }
         let entries = ledger
             .store()
