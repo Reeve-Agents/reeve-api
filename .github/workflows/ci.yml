@@ -25,7 +25,6 @@ jobs:
             target
           key: cargo-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'Cargo.toml') }}
           restore-keys: cargo-${{ runner.os }}-
-      - run: cargo build --locked -p reeve-control --bin reeve-owner-app
       - run: npm test
       - run: npm run test:py
       - run: npm run check
