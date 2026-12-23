@@ -13,6 +13,11 @@ All notable changes to reeve-api. Format: [Keep a Changelog](https://keepachange
 - Change or cancel a booking (`T-CN-946`, `F-CN-15`, `F-CT-05`, `SEQ-CN-15`, `BR-020`, `KEP-21`): new `reeve_control::booking_change` frees or moves a slot, keeps the old time when the new one is taken, takes back a reminder that has not left and asks "Refund this deposit?" for any paid deposit. The free cancel time is set by the owner with no default. No money moves here. Mock only.
 
 ### Fixed
+- A customer's deletion request stops promotions at once and erases the wired records only after the owner says yes (`T-DP-945` part 1, `KEP-23`, `BR-016`, `BR-029`). Mock only, not for real customers yet.
+- A second or late answer to an approval now says what the first answer did, instead of saying the version is still on hold (`T-CT-804`).
+- The boarding-house draft check blocks a date or a room it cannot read (`01/02/2027`, `2027-02-30`, `kamar 2`) instead of passing it, and the approval notice says its time correctly (`1 hour`, `90 minutes`) (`T-DP-801`, `T-DC-803`).
+- Prices such as "25.000" in a sheet are read as twenty-five thousand, and a sheet change only goes to the row the owner saw (`T-CN-948`, `T-CN-949`).
+- The owner app had its first run on a phone (`T-RD-921`): its screen faults are recorded and the manual accessibility checks stay open.
 - A cancelled or moved booking no longer sends its old confirmation when the change was interrupted (`T-CN-940`, `T-CN-945`, `T-CN-946`). Mock only.
 - Stock counts stay right when an old count is accepted late, an event is sent twice or two places use the same sale number (`T-DP-953`, `T-DP-954`, `T-DP-955`).
 - The Dioxus and Tauri spike reports are checked and closed (`T-RD-003`, `T-RD-004`), with one figure corrected and laptop memory marked as not comparable. A decision inbox screen for the owner app is proposed (`T-UX-942`), not built.
