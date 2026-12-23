@@ -1,17 +1,12 @@
 //! `reeve`: one program on one computer (INC-4R).
 
-use reeve_app::core::{Core, Options};
 use reeve_app::examples::Examples;
-use reeve_app::owner_code::ROUNDS;
-use reeve_app::rooms::House;
 use reeve_app::screens::Screens;
-use reeve_app::tell::Rules;
+use reeve_app::start::open_house;
 use reeve_app::web::Door;
-use reeve_app::workspace::OpenError;
 use std::io::Write;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 const HELP: &str = "reeve [--workspace <folder>] [--practice] [--port <port>] [--screens <folder>]
 reeve --examples [--port <port>] [--screens <folder>]
@@ -58,24 +53,10 @@ fn main() {
     let folder = folder
         .or_else(|| std::env::home_dir().map(|home| home.join("Reeve")))
         .unwrap_or_else(|| stop("tell me where to keep things with --workspace"));
-    let options = Options {
-        practice,
-        clock: Box::new(|| {
-            let now = SystemTime::now().duration_since(UNIX_EPOCH).ok()?;
-            Some(now.as_secs())
-        }),
-        proposer: Box::new(Rules),
-        rounds: ROUNDS,
+    let house = match open_house(&folder, practice, screens) {
+        Ok(house) => house,
+        Err(why) => end(&why.en),
     };
-    let core = match Core::open(&folder, options) {
-        Ok(core) => core,
-        Err(OpenError::AlreadyOpen) => end("Reeve is already open with this folder."),
-        Err(OpenError::Folder(why)) => end(&format!("Reeve cannot use this folder: {why}")),
-    };
-    if practice && !core.has_practice_clock() {
-        end("This folder was made without a practice clock. Use another folder to practise.");
-    }
-    let house = House::new(core, screens);
     let door = open_door(port);
     house.start_clock();
     door.serve(Arc::new(house));

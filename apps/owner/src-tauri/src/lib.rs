@@ -1,72 +1,189 @@
-//! Reeve Owner Tauri 2 shell (`T-UX-906`, `D-07` Option B, `KEP-19`).
+//! Reeve as an app (T-PL-958, T-UX-906, `D-07` Option B): the real program of `reeve-app` runs inside
+//! it, and the window shows the program's own screens.
 //!
-//! Calls `reeve_control::app_start::start_from_file` (which invokes `workflow_scope::book_at_start`)
-//! at startup and serves the bilingual `WebView<DailyView>` payload to the native web UI.
+//! The window only ever shows two things: the small start page built into the app, and the screens
+//! the program serves on this computer. Only the start page can call the app.
 
-use reeve_control::app_start::{
-    build_synthetic_daily_payload, parse_lang, serve_local_http, start_from_file, AppStart,
-    DailyShellPayload, SyntheticDayMode,
-};
-use reeve_verify::Lang;
+mod desk;
+
+use desk::{Kind, Running};
+use reeve_app::plan::Both;
 use std::path::PathBuf;
-use std::sync::Mutex;
-use tauri::{State, WebviewUrl, WebviewWindowBuilder};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use tauri::webview::PageLoadEvent;
+use tauri::{Manager, RunEvent, State, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
-const INDEX_HTML: &str = include_str!("../../frontend/index.html");
+#[derive(Default)]
+struct App {
+    running: Mutex<Option<Running>>,
+    /// Why the remembered folder could not be opened.
+    trouble: Mutex<Option<Stuck>>,
+    /// The port the window may show.
+    port: Arc<Mutex<Option<u16>>>,
+}
 
-struct ShellState {
-    start: Mutex<AppStart>,
+fn enter<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
+    lock.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The words for the start page, and what "Try again" means.
+#[derive(Clone, serde::Serialize)]
+struct Stuck {
+    kind: Kind,
+    #[serde(flatten)]
+    words: Both,
+}
+
+struct Places {
+    home: PathBuf,
+    settings: PathBuf,
+}
+
+impl Places {
+    fn of(app: &impl Manager<tauri::Wry>) -> tauri::Result<Places> {
+        let settings = app.path().app_config_dir()?;
+        // A phone app has no home folder of its own to show: both folders sit beside the settings.
+        #[cfg(mobile)]
+        let home = app.path().app_data_dir()?;
+        #[cfg(desktop)]
+        let home = app.path().home_dir()?;
+        Ok(Places { home, settings })
+    }
+}
+
+/// Starts the program and gives the address for the window.
+fn begin(app: &App, places: &Places, kind: Kind) -> Result<Url, Both> {
+    let mut running = enter(&app.running);
+    if running.is_none() {
+        let started = desk::start(&places.home, kind)?;
+        *enter(&app.port) = Some(started.port);
+        *running = Some(started);
+    }
+    let address = running.as_ref().map(|r| r.address.as_str());
+    address
+        .and_then(|a| Url::parse(a).ok())
+        .ok_or_else(|| Both::new("Reeve could not start.", "Reeve tidak bisa mulai."))
+}
+
+/// For the start page: the words to show when the last folder could not be opened.
+#[tauri::command]
+fn trouble(app: State<'_, App>) -> Option<Stuck> {
+    enter(&app.trouble).clone()
 }
 
 #[tauri::command]
-fn get_daily_view(
-    state: State<'_, ShellState>,
-    lang: Option<String>,
-) -> Result<DailyShellPayload, String> {
-    let parsed_lang = lang
-        .as_deref()
-        .and_then(parse_lang)
-        .unwrap_or(Lang::English);
-    let guard = state
-        .start
-        .lock()
-        .map_err(|_| "owner shell state unavailable".to_string())?;
-    Ok(build_synthetic_daily_payload(
-        &guard,
-        parsed_lang,
-        SyntheticDayMode::BusyDay,
-    ))
+fn choose(window: WebviewWindow, app: State<'_, App>, kind: Kind) -> Result<(), Both> {
+    let lost = |_| Both::new("Reeve could not start.", "Reeve tidak bisa mulai.");
+    let places = Places::of(&window).map_err(lost)?;
+    let address = begin(&app, &places, kind)?;
+    // Not remembering only means the question comes again.
+    let _ = desk::remember(&places.settings, kind);
+    window.navigate(address).map_err(lost)
 }
 
-/// Serve the non-PWA owner daily view over `127.0.0.1` for browser mode.
-pub fn run_web(port: u16, scopes_path: Option<PathBuf>, lang: Lang) -> std::io::Result<()> {
-    serve_local_http(port, scopes_path.as_deref(), lang, INDEX_HTML)
+/// The start page of the app, or the screens of the program that runs in it.
+fn may_show(url: &Url, port: Option<u16>) -> bool {
+    match (url.scheme(), url.host_str()) {
+        ("tauri", _) | ("http" | "https", Some("tauri.localhost")) => true,
+        ("http", Some("127.0.0.1")) => port.is_some() && url.port() == port,
+        _ => false,
+    }
 }
 
-/// Start the Tauri 2 desktop or mobile shell with `book_at_start` scope restoration.
-pub fn run(scopes_path: Option<PathBuf>) {
-    let app_start = start_from_file(scopes_path.as_deref());
-    tauri::Builder::default()
-        .manage(ShellState {
-            start: Mutex::new(app_start),
-        })
-        .invoke_handler(tauri::generate_handler![get_daily_view])
+fn open_window(app: &tauri::App) -> tauri::Result<()> {
+    let state = app.state::<App>();
+    let places = Places::of(app)?;
+    let mut first = WebviewUrl::App("index.html".into());
+    if let Some(kind) = desk::remembered(&places.settings) {
+        match begin(&state, &places, kind) {
+            Ok(address) => first = WebviewUrl::External(address),
+            Err(words) => *enter(&state.trouble) = Some(Stuck { kind, words }),
+        }
+    }
+    let port = state.port.clone();
+    let window = WebviewWindowBuilder::new(app, "main", first)
+        // Nothing of the screens is kept on the disk by the window, the key least of all.
+        .incognito(true)
+        .on_navigation(move |url| may_show(url, *enter(&port)))
+        .on_page_load(|_, page| {
+            // For measuring the start time: the moment only, never the address.
+            if page.event() == PageLoadEvent::Finished && std::env::var_os("REEVE_TIMING").is_some()
+            {
+                if let Ok(now) = std::time::UNIX_EPOCH.elapsed() {
+                    eprintln!("REEVE_TIMING page {}", now.as_millis());
+                }
+            }
+        });
+    // A phone has one full-screen window: title and size are desktop settings.
+    #[cfg(desktop)]
+    let window = window.title("Reeve").inner_size(480.0, 760.0);
+    window.build()?;
+    Ok(())
+}
+
+#[cfg(all(unix, desktop))]
+fn one_app_only(app: &tauri::App) -> tauri::Result<()> {
+    match desk::only::take(&app.path().app_config_dir()?) {
+        Ok(desk::only::Seat::First(lock, listener)) => {
+            let app = app.handle().clone();
+            desk::only::wait(lock, listener, move || {
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.unminimize();
+                    let _ = window.show();
+                    let _ = window.set_focus();
+                }
+            });
+        }
+        // Nothing is open yet in this one.
+        Ok(desk::only::Seat::Taken) => std::process::exit(0),
+        // The folder lock still keeps two programs out of one folder.
+        Err(why) => eprintln!("Reeve could not check for another window: {why}"),
+    }
+    Ok(())
+}
+
+/// Start the app on a computer or a phone.
+pub fn run() {
+    let app = tauri::Builder::default()
+        .manage(App::default())
+        .invoke_handler(tauri::generate_handler![trouble, choose])
         .setup(|app| {
-            let window =
-                WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()));
-            // A phone has one full-screen window: title and size are desktop settings.
-            #[cfg(desktop)]
-            let window = window.title("Reeve").inner_size(480.0, 760.0);
-            window.build()?;
+            #[cfg(all(unix, desktop))]
+            one_app_only(app)?;
+            open_window(app)?;
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running Reeve Tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building the Reeve app");
+    app.run(|app, event| {
+        // Closing the window or quitting ends here: wait for the step in hand to be on the disk.
+        if let RunEvent::Exit = event {
+            if let Some(running) = enter(&app.state::<App>().running).as_ref() {
+                running.house.rest();
+            }
+        }
+    });
 }
 
-/// The phone entry point. There is no command line, so no saved scopes file is read.
+/// The phone entry point.
 #[cfg(mobile)]
 #[tauri::mobile_entry_point]
 fn mobile() {
-    run(None);
+    run();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_window_shows_only_the_app_and_its_own_program() {
+        let may = |url: &str, port| may_show(&Url::parse(url).unwrap(), port);
+        assert!(may("tauri://localhost/index.html", None));
+        assert!(may("http://127.0.0.1:5001/#key=x", Some(5001)));
+        assert!(!may("http://127.0.0.1:5002/", Some(5001)));
+        assert!(!may("http://127.0.0.1:5001/", None));
+        assert!(!may("http://localhost:5001/", Some(5001)));
+        assert!(!may("https://example.com/", Some(5001)));
+    }
 }

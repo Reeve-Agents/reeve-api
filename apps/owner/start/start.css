@@ -1,0 +1,46 @@
+/* The first page of the app, in the colors of the owner screens (apps/owner/app/app.css). */
+:root {
+  --bg: #000b16;
+  --fill: #001f3f;
+  --neutral: #2a3b52;
+  --label: #f6f7ed;
+  --label-2: rgba(246, 247, 237, 0.72);
+  --accent: #dbe64c;
+  --on-accent: #001f3f;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0 auto;
+  max-width: 40rem;
+  padding: max(1rem, env(safe-area-inset-top)) 1rem max(1rem, env(safe-area-inset-bottom));
+  background: var(--bg);
+  color: var(--label);
+  font: 1.0625rem/1.5 "Inter Tight", system-ui, sans-serif;
+}
+
+main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
+h1, p { margin: 0; }
+h1 { font-size: 1.75rem; font-weight: 800; letter-spacing: -0.02em; line-height: 1.15; }
+
+button {
+  max-width: 100%;
+  min-height: 48px;
+  font: 700 1rem/1.25 "Inter Tight", system-ui, sans-serif;
+  color: var(--label);
+  background: var(--neutral);
+  border: 0;
+  cursor: pointer;
+}
+button:disabled { opacity: 0.6; cursor: wait; }
+.languages { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 0.5rem; }
+.switch { padding: 0 1.125rem; border-radius: 999px; }
+.switch[aria-pressed="true"] { outline: 2px solid var(--accent); }
+.choice { display: grid; justify-items: start; gap: 0.25rem; padding: 1rem 1.25rem; text-align: left; border-radius: 14px; }
+.choice.main { color: var(--on-accent); background: var(--accent); }
+.tag { font-size: 0.75rem; letter-spacing: 0.06em; text-transform: uppercase; }
+.says { font-size: 0.9375rem; font-weight: 400; }
+.problem { padding: 0.75rem 1rem; color: #ffd9d9; background: #3a1418; border-radius: 12px; overflow-wrap: anywhere; }
+.quiet { color: var(--label-2); font-size: 0.9375rem; }
