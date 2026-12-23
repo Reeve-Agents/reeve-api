@@ -6,6 +6,7 @@
 //! The auditor replay at the end uses a forged source and a stale approval.
 
 mod common;
+use common::restart::{check_restarts, RestartWorld};
 use reeve_control::autonomy::{record_run, RunOutcome, MESSAGE_CLEAN_RUNS};
 use reeve_control::contact_stop::may_contact;
 use reeve_control::dispatch::{
@@ -22,6 +23,7 @@ use reeve_control::outbox_gate::{Answer, Answered, DeskError};
 use reeve_control::reply_routing::{BusinessMemory, Fact, ReplyPolicy, Topic};
 use reeve_control::role::Role;
 use reeve_control::saved_work::{bring_back, SavedWork};
+use reeve_control::send_record::recover;
 use reeve_control::workflow_scope::ScopeBook;
 use reeve_receipts::{verify, Entry, Ledger, MemoryStore, PiiScanner, Store, StoreError};
 use reeve_verify::ledger_bridge::{append_audit, append_decision, AuditResult, DecisionRecord};
@@ -740,4 +742,174 @@ fn unclear_words_reach_the_owner_twice_as_a_question_and_as_a_hold() {
     assert!(entries
         .iter()
         .all(|e| !e.line().unwrap().contains("berhenti sewa")));
+}
+
+// ---- audit of one reply per customer (Worker 7, checked by Worker 6) ----
+
+/// Several messages on one day, the owner's yes to every card, and the sweep.
+struct Chats {
+    day: Day,
+    ledger: TestLedger,
+}
+
+#[derive(Debug)]
+enum Turn {
+    /// Customer, event id, text, the second it was sent and how many seconds later it came in.
+    Says(&'static str, &'static str, &'static str, u64, u64),
+    /// The owner says yes to every card that is open.
+    Yes(u64),
+    Sweep(u64),
+}
+
+const MOTO: &str = "Is there parking for a motorbike?";
+const PRICE: &str = "How much is the rent for a room?";
+
+impl RestartWorld for Chats {
+    type Step = Turn;
+
+    fn new() -> Self {
+        Chats {
+            day: day(),
+            ledger: ledger_with_runs(MESSAGE_CLEAN_RUNS as usize),
+        }
+    }
+
+    fn restarted(mut self) -> Self {
+        let items = self.day.outbox.items().to_vec();
+        let back = recover(items, &mut self.ledger, &scanner(), Some(NOW)).unwrap();
+        self.day = day();
+        self.day.outbox = back.outbox;
+        self
+    }
+
+    fn step(&mut self, turn: &Turn) -> Vec<String> {
+        match *turn {
+            Turn::Says(who, id, text, at, later) => {
+                let e = event_by(who, "shop-a", KEY, id, NOW + at, "message", text);
+                let done = handle(&mut self.day, &mut self.ledger, NOW + at + later, &e);
+                assert!(!matches!(done, Err(_) | Ok(Handled::Held(_))), "{done:?}");
+                vec![]
+            }
+            Turn::Yes(at) => {
+                let open: Vec<_> = self
+                    .day
+                    .approvals
+                    .pending()
+                    .iter()
+                    .map(|c| c.key.clone())
+                    .collect();
+                for key in &open {
+                    self.day
+                        .approvals
+                        .answer(
+                            &mut self.day.outbox,
+                            &mut self.ledger,
+                            &scanner(),
+                            Some(NOW + at),
+                            key,
+                            Answer::SendIt,
+                        )
+                        .unwrap();
+                }
+                vec![]
+            }
+            Turn::Sweep(at) => {
+                let mut c = MockConnector::new();
+                sweep(&mut self.day, &mut self.ledger, NOW + at, &mut c);
+                c.calls().iter().map(|c| c.text.clone()).collect()
+            }
+        }
+    }
+
+    fn open(&self) -> Vec<String> {
+        vec![]
+    }
+}
+
+#[test]
+fn a_second_question_on_the_same_day_gets_its_own_answer() {
+    let mut w = Chats::new();
+    w.step(&Turn::Says("cust-1", "m-1", MOTO, 0, 5));
+    w.step(&Turn::Says("cust-1", "m-2", PRICE, 60, 5));
+    assert_eq!(
+        w.day.approvals.pending().len(),
+        1,
+        "the price question is lost"
+    );
+    w.step(&Turn::Yes(90));
+    assert_eq!(w.step(&Turn::Sweep(1_000)), [PARKING, RENT]);
+}
+
+#[test]
+fn a_message_redelivered_after_midnight_and_a_restart_is_answered_once() {
+    // Two seconds before midnight in WIB.
+    let late = 86_400 - (NOW + 7 * 3_600) % 86_400 - 2;
+    let steps = [
+        Turn::Says("cust-1", "m-1", MOTO, late, 1),
+        Turn::Says("cust-2", "m-2", MOTO, late, 1),
+        Turn::Says("cust-1", "m-1", MOTO, late, 60),
+        Turn::Sweep(late + 700),
+        Turn::Says("cust-1", "m-3", MOTO, late + 80_000, 5),
+        Turn::Sweep(late + 81_000),
+    ];
+    check_restarts::<Chats>(&steps, &[]);
+    let mut w = Chats::new();
+    let sent: Vec<usize> = steps.iter().map(|t| w.step(t).len()).collect();
+    // One reply each; the next day the customer may ask again.
+    assert_eq!(sent, [0, 0, 0, 2, 0, 1]);
+}
+
+#[test]
+fn a_no_from_the_owner_holds_for_that_answer_and_the_customer_can_still_ask_something_else() {
+    let mut w = Chats::new();
+    w.step(&Turn::Says("cust-1", "m-1", PRICE, 0, 5));
+    let key = w.day.approvals.pending()[0].key.clone();
+    let no = Answer::DontSend;
+    let (day, l) = (&mut w.day, &mut w.ledger);
+    day.approvals
+        .answer(&mut day.outbox, l, &scanner(), Some(NOW + 9), &key, no)
+        .unwrap();
+    w.step(&Turn::Says("cust-1", "m-2", PRICE, 60, 5));
+    assert!(w.day.approvals.pending().is_empty(), "the owner said no");
+    w.step(&Turn::Says("cust-1", "m-3", MOTO, 70, 5));
+    assert_eq!(w.step(&Turn::Sweep(1_000)), [PARKING]);
+}
+
+/// The class earns its trust while the owner's card is open, or after a no. Trust never answers
+/// for the owner: the card stays the only way, and a no stays a no.
+#[test]
+fn more_trust_does_not_send_an_answer_the_owner_was_asked_about() {
+    for said_no in [false, true] {
+        let mut l = ledger_with_runs(0);
+        let mut d = day();
+        let first = handle(&mut d, &mut l, NOW, &message("m-1", MOTO)).unwrap();
+        let Handled::OwnerCard(key) = first else {
+            panic!("a card first: {first:?}");
+        };
+        if said_no {
+            d.approvals
+                .answer(
+                    &mut d.outbox,
+                    &mut l,
+                    &scanner(),
+                    Some(NOW + 1),
+                    &key,
+                    Answer::DontSend,
+                )
+                .unwrap();
+        }
+        for i in 0..MESSAGE_CLEAN_RUNS as usize {
+            run(&mut l, i, RunOutcome::Clean);
+        }
+        let again = handle(&mut d, &mut l, NOW + 2, &message("m-2", MOTO)).unwrap();
+        let want = if said_no {
+            Handled::Duplicate
+        } else {
+            Handled::OwnerCard(key)
+        };
+        assert_eq!(again, want, "said no: {said_no}");
+        let mut c = MockConnector::new();
+        sweep(&mut d, &mut l, NOW + 5_000, &mut c);
+        assert!(c.calls().is_empty(), "said no: {said_no}");
+    }
 }
