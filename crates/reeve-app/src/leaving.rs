@@ -34,6 +34,12 @@ pub(crate) enum Over {
 }
 
 impl Over {
+    fn of_code(code: &str) -> Option<Over> {
+        use Over::{Changed, LeftList, Named, Off, Paid, Past, Stopped};
+        let all = [Off, Paid, LeftList, Changed, Stopped, Past, Named];
+        all.into_iter().find(|why| why.code() == code)
+    }
+
     /// The code in the receipt.
     fn code(self) -> &'static str {
         match self {
@@ -150,21 +156,66 @@ impl Core {
             }
             if let Some(why) = self.over(&item, now) {
                 self.end_message(&item, why.code(), now)?;
-                let name = self.names(&item.parts.tenant_alias);
-                let (en, id) = why.words();
-                self.tell_once(
-                    now,
-                    format!("over:{}", item.key.as_str()),
-                    Both {
-                        en: format!("The message to {} was not sent: {en}.", name.en),
-                        id: format!("Pesan ke {} tidak dikirim: {id}.", name.id),
-                    },
-                );
+                self.tell_over(&item, why, now);
             } else if wib_day(now).0.to_string() > wib_day(item.due_at).0.to_string() {
                 self.ask_again(&item, LATE, "next_day", now)?;
             }
         }
         Ok(())
+    }
+
+    fn tell_over(&mut self, item: &OutboxItem, why: Over, now: u64) {
+        let name = self.names(&item.parts.tenant_alias);
+        let (en, id) = why.words();
+        self.tell_once(
+            now,
+            format!("over:{}", item.key.as_str()),
+            Both {
+                en: format!("The message to {} was not sent: {en}.", name.en),
+                id: format!("Pesan ke {} tidak dikirim: {id}.", name.id),
+            },
+        );
+    }
+
+    /// After a restart: what this check ended just before the program stopped. The receipts have
+    /// it, but the saved state may still show the message waiting, with no card and no line. So
+    /// the owner is asked, or told, now (T-VF-951).
+    pub(crate) fn finish_cut_off(&mut self, now: u64) -> Result<(), No> {
+        let ended: Vec<OutboxItem> = self
+            .day
+            .outbox
+            .items()
+            .iter()
+            .filter(|i| i.status == ItemStatus::Undone)
+            .cloned()
+            .collect();
+        for item in ended {
+            let Some(code) = self.ended_for(&item) else {
+                continue;
+            };
+            if let Some(why) = Over::of_code(&code) {
+                self.tell_over(&item, why, now);
+            } else if code == "next_day" {
+                // It may have stopped being true since.
+                match self.over(&item, now) {
+                    Some(why) => self.tell_over(&item, why, now),
+                    None => self.ask_again(&item, LATE, "next_day", now)?,
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Why a message was ended, as its receipt says.
+    fn ended_for(&self, item: &OutboxItem) -> Option<String> {
+        let known = self.ledger.as_ref()?.store().known();
+        known.iter().rev().find_map(|e| {
+            let text = |k: &str| e.fields().get(k).and_then(|v| v.as_str());
+            (text("event") == Some("outbox_undone")
+                && text("operation_id") == Some(item.key.as_str()))
+            .then(|| text("reason").map(String::from))
+            .flatten()
+        })
     }
 
     /// What is no longer true about this message. `None`: all of it is.

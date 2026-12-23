@@ -278,7 +278,10 @@ impl Core {
                 ),
             );
         }
-        Ok(())
+        match now {
+            Some(now) => self.finish_cut_off(now),
+            None => Ok(()),
+        }
     }
 
     pub(crate) fn know_names(&mut self) {

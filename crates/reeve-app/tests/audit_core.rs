@@ -1,5 +1,5 @@
 //! Auditor attacks on the running program (T-VF-951, and the audit of #347): a message the owner
-//! said yes to that a pause holds past its ten minutes. Every name is invented and the clock is
+//! said yes to that a pause holds past its ten minutes, and guessing the owner code. Every name is invented and the clock is
 //! moved by the test.
 
 mod common;
@@ -54,4 +54,20 @@ fn a_held_message_can_still_be_taken_back() {
     p.post("/pause", json!({"on": false, "owner_code": CODE}));
     p.wait(900);
     assert_eq!(texts_from_us(&p, "K01") + texts_from_us(&p, "K02"), 1);
+}
+
+/// Guessing does not start over because the program did.
+#[test]
+fn a_wrong_owner_code_still_counts_after_a_restart() {
+    let mut p = Program::new(false);
+    p.set_up();
+    p.post("/pause", json!({"on": true}));
+    for _ in 0..5 {
+        p.refused("/pause", json!({"on": false, "owner_code": "135790"}));
+        p.restart();
+    }
+    // Five wrong ones close it for a while, also for the right one.
+    p.refused("/pause", json!({"on": false, "owner_code": CODE}));
+    p.wait(300);
+    p.post("/pause", json!({"on": false, "owner_code": CODE}));
 }
