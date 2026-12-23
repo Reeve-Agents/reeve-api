@@ -13,8 +13,11 @@
 
 mod kinds;
 mod read;
+mod repeat;
 mod show;
 
 pub use kinds::{Info, Kind, Pair, KINDS};
-pub use read::{read, Cannot, Draft, Hm, Later, Missing, Note, Proposer, Reading, Request, Rules};
+pub use read::{
+    read, read_with, Cannot, Draft, Hm, Later, Missing, Note, Proposer, Reading, Request, Rules,
+};
 pub use show::{days_phrase, people_noun, when_text};

@@ -36,6 +36,11 @@ function customer(c, w) {
   ];
 }
 
+/** The words as they were and as they would be, next to each other where there is room. */
+const compare = (d) =>
+  h("ul", { class: "plain compare" }, d.messages.map((m) =>
+    h("li", {}, h("p", { class: "label" }, m.to.name), h("p", { class: "bubble kept-lines" }, m.text))));
+
 // Two codes are never a person (crates/reeve-app/src/api.rs).
 const toPage = (m) => m.to.alias === "page";
 const toCustomer = (m) => !toPage(m) && m.to.alias !== "owner";
@@ -50,7 +55,7 @@ const messages = (d, w) =>
       h("p", { class: "bubble kept-lines" }, m.text))));
 
 function answers(d, view, w, actions) {
-  const button = (option, said, act = () => actions.answer(d, option.answer)) =>
+  const button = (option, said, act = () => actions.answer(d, option.answer), earlier = false) =>
     h("button", {
       type: "button",
       class: option.recommended ? "btn btn-main" : "btn",
@@ -59,11 +64,14 @@ function answers(d, view, w, actions) {
       onclick: act,
     },
       h("span", {}, option.label),
+      earlier && h("small", { class: "tag" }, earlier),
       option.recommended && h("small", { class: "tag" }, w.recommended),
       said && h("small", { class: "said-text" }, said));
   const suggested = (option) => d.customer?.suggestions[["first", "second"].indexOf(option.answer)];
+  // The first button may be what the owner answered to the same question before.
+  const before = (option) => option.answer === "first" && d.customer?.from_before && w.fromBefore;
   return h("div", { class: "answers" }, d.options.map((option) => {
-    if (option.answer !== "own_words") return button(option, suggested(option));
+    if (option.answer !== "own_words") return button(option, suggested(option), undefined, before(option));
     if (!d.can_write) return null;
     // Two steps: first the box is asked for, then what is in it is sent.
     if (view.writing !== d.id) return button(option, null, () => actions.write(d.id));
@@ -83,15 +91,17 @@ function card(d, view, w, actions) {
     h("h2", { id: "question", tabindex: "-1" }, d.question),
     d.customer && customer(d.customer, w),
     d.about.length > 0 && facts(d.about.map((f) => [f.label, f.text])),
-    d.messages.length > 0 && messages(d, w),
+    d.messages.length > 0 && (d.kind === "look_at_answer" ? compare(d) : messages(d, w)),
     h("p", {}, d.reason),
     d.needs_code && h("div", { class: "field" },
       h("label", { for: `code-${d.id}` }, w.code),
       h("input", { id: `code-${d.id}`, type: "password", inputmode: "numeric", autocomplete: "off", "data-keep": `code-${d.id}`, "aria-describedby": "not-passkey" }),
-      h("p", { id: "not-passkey", class: "quiet" }, w.notPasskey)),
+      h("p", { id: "not-passkey", class: "quiet" }, w.notPasskey),
+      d.kind === "more_trust" && h("p", { class: "quiet" }, w.codeOnlyForYes)),
     view.problem?.id === d.id && h("p", { class: "problem", role: "alert" }, view.problem.text),
     inSight && h("p", { class: "problem" }, h("b", {}, `${w.risk}: `), d.risk),
     answers(d, view, w, actions),
+    d.kind === "more_trust" && h("p", {}, w.noCostsNothing),
     h("p", {}, h("b", {}, `${w.silent} `), d.if_silent),
     h("details", { "data-keep": `explain-${d.id}` },
       h("summary", {}, w.explain),

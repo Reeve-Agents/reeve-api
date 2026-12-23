@@ -30,8 +30,8 @@ fn pick(t: Tongue, en: &str, id: &str) -> String {
 fn instead(t: Tongue) -> String {
     pick(
         t,
-        "What I can do now: remind people about rent, an invoice, a plan that is ending or an appointment, before the day it is due.",
-        "Yang bisa saya lakukan sekarang: mengingatkan orang tentang sewa, tagihan, paket yang segera berakhir, atau janji temu, sebelum hari jatuh temponya.",
+        "What I can do now: remind people about rent, an invoice, a plan that is ending or an appointment, before the day it is due or after it. I can also put a post on your page, prepare a pay draft for you, and tell you when stock runs low.",
+        "Yang bisa saya lakukan sekarang: mengingatkan orang tentang sewa, tagihan, paket yang segera berakhir, atau janji temu, sebelum atau sesudah hari jatuh temponya. Saya juga bisa membuat unggahan di halaman Anda, menyiapkan draf gaji untuk Anda, dan memberi tahu saat stok menipis.",
     )
 }
 
@@ -61,8 +61,8 @@ impl Cannot {
                     ),
                     Later::Posts => pick(
                         t,
-                        "Reeve cannot prepare or publish posts yet.",
-                        "Reeve belum bisa menyiapkan atau menerbitkan unggahan.",
+                        "Reeve cannot post on other apps yet. It can put a post on your own page.",
+                        "Reeve belum bisa mengunggah di aplikasi lain. Reeve bisa membuat unggahan di halaman Anda sendiri.",
                     ),
                     Later::Stock => pick(
                         t,
@@ -73,13 +73,18 @@ impl Cannot {
                 let nothing = pick(t, "Nothing was set up.", "Belum ada yang disiapkan.");
                 format!("{first} {nothing} {}", instead(t))
             }
-            Cannot::AfterDue => format!(
+            Cannot::NoWhen => format!(
                 "{} {}",
                 pick(
                     t,
-                    "Reeve cannot remind people after the due day yet. Nothing was set up.",
-                    "Reeve belum bisa mengingatkan orang setelah hari jatuh tempo. Belum ada yang disiapkan."
+                    "Say when, for example every Monday or on the 25th of every month. Nothing was set up.",
+                    "Sebutkan kapan, misalnya setiap hari Senin atau setiap tanggal 25. Belum ada yang disiapkan."
                 ),
+                instead(t)
+            ),
+            Cannot::Repeat => format!(
+                "{} {}",
+                parts::Misfit::RepeatToPeople.message(l),
                 instead(t)
             ),
             Cannot::MovesMoney => format!(
@@ -112,6 +117,45 @@ impl Note {
                 t,
                 &format!("Reeve reminds at most {MAX_DAYS_BEFORE_DUE} days before the due day, so I used {MAX_DAYS_BEFORE_DUE}."),
                 &format!("Reeve mengingatkan paling awal {MAX_DAYS_BEFORE_DUE} hari sebelum jatuh tempo, jadi saya pakai {MAX_DAYS_BEFORE_DUE}."),
+            ),
+            Note::DaysCappedAfter => pick(
+                t,
+                &format!("Reeve reminds at most {MAX_DAYS_BEFORE_DUE} days after the due day, so I used {MAX_DAYS_BEFORE_DUE}."),
+                &format!("Reeve mengingatkan paling lama {MAX_DAYS_BEFORE_DUE} hari setelah jatuh tempo, jadi saya pakai {MAX_DAYS_BEFORE_DUE}."),
+            ),
+            Note::DayAssumed(day) => format!(
+                "{} {}. {}",
+                pick(
+                    t,
+                    "You did not say which day, so I took",
+                    "Anda tidak menyebut harinya, jadi saya pakai",
+                ),
+                day.word(lang(t)),
+                pick(
+                    t,
+                    "Tell me again with the day if you want another.",
+                    "Beri tahu saya lagi dengan harinya jika ingin yang lain.",
+                )
+            ),
+            Note::TextFromWords => pick(
+                t,
+                "I wrote the text from your words. You can change it before you approve.",
+                "Saya menulis teksnya dari kata-kata Anda. Anda bisa mengubahnya sebelum menyetujui.",
+            ),
+            Note::AllRowsWatched { named: true } => pick(
+                t,
+                "I did not find that item on your stock list, so I watch every row. Add the item to the list if it is missing.",
+                "Saya tidak menemukan barang itu di daftar stok Anda, jadi saya memantau semua baris. Tambahkan barangnya ke daftar jika belum ada.",
+            ),
+            Note::SecondWish => pick(
+                t,
+                "Your words hold more than one wish. I set up only one. Tell me the other one on its own.",
+                "Kata-kata Anda memuat lebih dari satu permintaan. Saya hanya menyiapkan satu. Sampaikan yang lain tersendiri.",
+            ),
+            Note::AllRowsWatched { named: false } => pick(
+                t,
+                "I watch every row of your stock list, also the ones you add later.",
+                "Saya memantau semua baris daftar stok Anda, juga yang Anda tambahkan nanti.",
             ),
             Note::PartLater(what) => {
                 let (en, id) = match what {
@@ -216,18 +260,35 @@ impl Draft {
                 })
             }
             Missing::Days => {
-                let usual = self.kind?.info().days;
-                let options = [
-                    (1, "The day before", "Sehari sebelumnya"),
-                    (3, "Three days before", "Tiga hari sebelumnya"),
-                    (7, "A week before", "Seminggu sebelumnya"),
-                ];
+                let after = self.side == Side::After;
+                let usual = if after { 3 } else { self.kind?.info().days };
+                let options = if after {
+                    [
+                        (1, "The day after", "Sehari sesudahnya"),
+                        (3, "Three days after", "Tiga hari sesudahnya"),
+                        (7, "A week after", "Seminggu sesudahnya"),
+                    ]
+                } else {
+                    [
+                        (1, "The day before", "Sehari sebelumnya"),
+                        (3, "Three days before", "Tiga hari sebelumnya"),
+                        (7, "A week before", "Seminggu sebelumnya"),
+                    ]
+                };
                 Some(Question {
-                    question: pick(
-                        t,
-                        "How long before the due day should I remind them?",
-                        "Berapa lama sebelum jatuh tempo saya harus mengingatkan?",
-                    ),
+                    question: if after {
+                        pick(
+                            t,
+                            "How long after the due day should I remind them?",
+                            "Berapa lama setelah jatuh tempo saya harus mengingatkan?",
+                        )
+                    } else {
+                        pick(
+                            t,
+                            "How long before the due day should I remind them?",
+                            "Berapa lama sebelum jatuh tempo saya harus mengingatkan?",
+                        )
+                    },
                     options: options
                         .iter()
                         .map(|(days, en, id)| Choice {

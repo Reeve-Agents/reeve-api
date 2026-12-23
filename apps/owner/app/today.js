@@ -1,6 +1,7 @@
 // The day (T-UX-950): what is about to leave, what runs, what went wrong and what happened.
 import { h } from "./ui.js";
 import { box } from "./tell.js";
+import { asking } from "./answers.js";
 
 const button = (c, keep, label, act, main) =>
   h("button", { type: "button", class: main ? "btn btn-main" : "btn", "data-keep": keep, disabled: c.locked, onclick: act }, label);
@@ -15,6 +16,7 @@ const leaving = (c, l) =>
   h("li", { class: "card" },
     h("p", { class: "label" }, `${c.w.leavesAt} ${l.leaves.text} · ${l.to.name}`),
     h("p", { class: "bubble kept-lines" }, l.text),
+    l.by_itself && h("p", { class: "quiet" }, c.w.notAsked),
     refusal(c, `undo-${l.id}`),
     button(c, `undo-${l.id}`, c.w.takeBack, () => c.send(`undo-${l.id}`, `/undo/${encodeURIComponent(l.id)}`, {})));
 
@@ -25,6 +27,7 @@ function automation(c, a) {
     h("h2", {}, a.name),
     h("ul", {}, a.does.map((line) => h("li", {}, line))),
     a.next_run && h("p", {}, h("b", {}, `${c.w.next} `), a.next_run.text),
+    asking(c, a.trust, `back-${a.id}`, `/automations/${encodeURIComponent(a.id)}`, a.name),
     a.not_included.length > 0 && a.state === "on" && [
       h("p", { class: "quiet" }, `${c.w.addedLater} ${a.not_included.length}`),
       button(c, `include-${a.id}`, c.w.include, change("include_everyone")),
@@ -54,6 +57,21 @@ function pause(c) {
   ];
 }
 
+/** What went out today without a question, with the press that makes Reeve ask again. */
+function byItself(c, data) {
+  const sent = data.by_itself || [];
+  // A message still in its ten minutes counts: it is the moment to take it back.
+  const waiting = data.leaving_soon.some((l) => l.by_itself);
+  if (!sent.length && !waiting) return null;
+  return h("section", { class: "stack" },
+    h("h2", { class: "label" }, c.w.byItself),
+    sent.length > 0 && lines(sent),
+    data.automations.filter((a) => a.trust?.can_step_back).map((a) => [
+      refusal(c, `today-${a.id}`),
+      h("button", { type: "button", class: "btn", "data-keep": `today-${a.id}`, disabled: c.locked, onclick: () => c.send(`today-${a.id}`, `/automations/${encodeURIComponent(a.id)}`, { action: "ask_again" }) }, `${c.w.askAgain} ${a.name}`),
+    ]));
+}
+
 export function today(data, telling, c) {
   const { w, status } = c;
   const open = status.open_decisions;
@@ -70,6 +88,7 @@ export function today(data, telling, c) {
     data.leaving_soon.length > 0 && h("section", { class: "stack" },
       h("h2", { class: "label" }, w.aboutToLeave),
       h("ul", { class: "plain" }, data.leaving_soon.map((l) => leaving(c, l)))),
+    byItself(c, data),
     data.attention.length > 0 && h("section", { class: "stack" }, h("h2", { class: "label" }, w.attention), lines(data.attention)),
     h("section", { class: "stack" },
       h("h2", { class: "label" }, w.running),
@@ -77,5 +96,6 @@ export function today(data, telling, c) {
       data.automations.map((a) => automation(c, a)),
       data.automations.length > 0 && !busy && h("a", { class: "btn", href: "#tell", "data-keep": "tell-new" }, w.tellMore)),
     data.activity.length > 0 && h("section", { class: "stack" }, h("h2", { class: "label" }, w.happened), lines(data.activity)),
+    h("a", { class: "btn", href: "#answers", "data-keep": "to-answers" }, w.answersTitle),
     pause(c));
 }
