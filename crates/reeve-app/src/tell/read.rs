@@ -1,9 +1,9 @@
 //! From the owner's words to a draft, or to a plain "not yet" (T-WF-951).
 //!
-//! [`Proposer`] is the one door. The rules in [`Rules`] are the first version behind it; a model can
-//! come later behind the same door. What goes through the door is only [`Request`]: the owner's own
-//! words, cleaned. Pasted text never reaches a proposer, so it cannot pick the kind, the day, the
-//! time or the text, whatever it says. Nothing here sends, saves or approves anything.
+//! [`Rules`] is the one rule set behind the program's one door, `crate::proposer::Proposer`. What the
+//! rules read is only [`Request`]: the owner's own words, cleaned. Pasted text is counted and never
+//! read, so it cannot pick the kind, the day, the time or the text, whatever it says. Nothing here
+//! sends, saves or approves anything.
 
 use super::kinds::{Kind, KINDS};
 use reeve_builder::goal_draft::{self, Drafted, Shape, Unclear};
@@ -39,11 +39,6 @@ impl Request {
     pub fn words(&self) -> &str {
         &self.owner.text
     }
-}
-
-/// The one door between the owner's words and a draft.
-pub trait Proposer {
-    fn read(&self, request: &Request) -> Reading;
 }
 
 /// What came out.
@@ -140,6 +135,8 @@ pub enum Cannot {
     Later(Later),
     /// Reeve never moves money.
     MovesMoney,
+    /// A reminder after the due day. Not yet: only reminders before it.
+    AfterDue,
 }
 
 /// The kinds of work Reeve knows about and cannot run yet.
@@ -164,8 +161,10 @@ impl Cannot {
 #[derive(Debug, Default, Clone, Copy)]
 pub struct Rules;
 
-impl Proposer for Rules {
-    fn read(&self, request: &Request) -> Reading {
+impl Rules {
+    /// The owner's words as a draft, or why there is none. `Proposer::hear` (`hear.rs`) is the door
+    /// the program uses; it calls this and then replays the answers.
+    pub fn read(&self, request: &Request) -> Reading {
         let words = request.words();
         let tokens = tokens_of(words);
         let lower = words.to_lowercase();
@@ -173,6 +172,9 @@ impl Proposer for Rules {
         // Reeve never moves money. "Remind them to pay" is fine: it is the customer who pays.
         if !remind && has_any(&tokens, &MONEY) {
             return Reading::Cannot(Cannot::MovesMoney);
+        }
+        if after_due(&tokens, &lower) {
+            return Reading::Cannot(Cannot::AfterDue);
         }
         let mut part_later = None;
         let (kind, options) = match goal_draft::draft("tell", &request.owner, None) {
@@ -236,14 +238,6 @@ fn later(shape: Shape) -> Later {
         Shape::OrderUpdate => Later::Orders,
         Shape::SocialPosts => Later::Posts,
         _ => Later::Stock,
-    }
-}
-
-/// Read the owner's words with any proposer. Pasted text is cleaned and counted, never passed on.
-pub fn read(proposer: &dyn Proposer, words: &str, pasted: Option<&str>, lang: Lang) -> Reading {
-    match Request::new(words, pasted, lang) {
-        Ok(request) => proposer.read(&request),
-        Err(cannot) => Reading::Cannot(cannot),
     }
 }
 
@@ -332,6 +326,36 @@ fn number(token: &str) -> Option<u32> {
         ("a", 1),
     ];
     WORDS.iter().find(|(w, _)| *w == token).map(|(_, n)| *n)
+}
+
+/// The owner wants a reminder after the due day: "2 days after", "setelah jatuh tempo", or a word
+/// like "overdue" or "telat" when the words give no days before.
+fn after_due(tokens: &[String], lower: &str) -> bool {
+    const AFTER: [&str; 4] = ["after", "setelah", "sesudah", "past"];
+    const LATE: [&str; 9] = [
+        "overdue",
+        "late",
+        "telat",
+        "terlambat",
+        "menunggak",
+        "tunggakan",
+        "lewat",
+        "tertunggak",
+        "kelewat",
+    ];
+    let counted = tokens.windows(2).enumerate().any(|(i, w)| {
+        AFTER.contains(&w[1].as_str())
+            && (matches!(w[0].as_str(), "seminggu" | "sehari")
+                || (matches!(
+                    w[0].as_str(),
+                    "day" | "days" | "hari" | "week" | "weeks" | "minggu"
+                ) && i
+                    .checked_sub(1)
+                    .is_some_and(|j| number(&tokens[j]).is_some())))
+    });
+    counted
+        || lower.contains("past due")
+        || (days_before(tokens, lower).is_none() && has_any(tokens, &LATE))
 }
 
 /// How many days before the due day the owner asked for. `None` when the words do not say.

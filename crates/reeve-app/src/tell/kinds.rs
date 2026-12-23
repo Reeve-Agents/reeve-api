@@ -51,8 +51,12 @@ pub struct Info {
     pub goal: Pair,
     /// The button of the question "What should I remind them about?".
     pub label: Pair,
+    /// The thing that is due, as in "{thing} is due" ("the rent").
+    pub thing: Pair,
     /// The first thing it does alone.
     pub looks: Pair,
+    /// What Reeve says when nobody is on the people list yet.
+    pub who: Pair,
     /// How many days before the due day it reminds when the owner says nothing.
     pub days: u8,
     /// The text, with `{name}`, `{amount}` and `{due_date}`. It carries the AI label.
@@ -70,7 +74,12 @@ pub const KINDS: [Info; 4] = [
             "Mengingatkan penyewa yang belum bayar, {when} sewa jatuh tempo.",
         ),
         label: pair("The rent", "Sewa"),
+        thing: pair("the rent", "sewa"),
         looks: pair("Looks who has not paid", "Melihat siapa yang belum bayar"),
+        who: pair(
+            "Who are your tenants? Add their names, the day the rent is due and the amount.",
+            "Siapa penyewa Anda? Tambahkan nama, tanggal jatuh tempo, dan jumlahnya.",
+        ),
         days: 3,
         message: pair(
             "Hello {name}, your rent of {amount} is due on {due_date}. Please reply here if you have a question. (Made with AI assistance)",
@@ -87,7 +96,12 @@ pub const KINDS: [Info; 4] = [
             "Mengingatkan pelanggan yang belum bayar, {when} tagihan jatuh tempo.",
         ),
         label: pair("An open invoice", "Tagihan yang belum dibayar"),
+        thing: pair("the invoice", "tagihan"),
         looks: pair("Looks who has not paid", "Melihat siapa yang belum bayar"),
+        who: pair(
+            "Who are your customers? Add their names, the day the invoice is due and the amount.",
+            "Siapa pelanggan Anda? Tambahkan nama, tanggal jatuh tempo tagihan, dan jumlahnya.",
+        ),
         days: 3,
         message: pair(
             "Hello {name}, your invoice of {amount} is due on {due_date}. Please reply here if you have a question. (Made with AI assistance)",
@@ -104,7 +118,12 @@ pub const KINDS: [Info; 4] = [
             "Mengingatkan anggota yang belum memperpanjang, {when} paketnya berakhir.",
         ),
         label: pair("A plan that is ending", "Paket yang segera berakhir"),
+        thing: pair("the renewal", "perpanjangan"),
         looks: pair("Looks who has not renewed", "Melihat siapa yang belum memperpanjang"),
+        who: pair(
+            "Who are your members? Add their names, the day the plan ends and the amount.",
+            "Siapa anggota Anda? Tambahkan nama, tanggal paketnya berakhir, dan jumlahnya.",
+        ),
         days: 7,
         message: pair(
             "Hello {name}, your plan of {amount} ends on {due_date}. Please reply here if you would like to renew. (Made with AI assistance)",
@@ -121,7 +140,12 @@ pub const KINDS: [Info; 4] = [
             "Mengingatkan pelanggan yang belum konfirmasi, {when} janji temu.",
         ),
         label: pair("An appointment", "Janji temu"),
+        thing: pair("the appointment", "janji temu"),
         looks: pair("Looks who has not confirmed", "Melihat siapa yang belum konfirmasi"),
+        who: pair(
+            "Who are your customers? Add their names, the day of the appointment and the amount.",
+            "Siapa pelanggan Anda? Tambahkan nama, tanggal janji temu, dan jumlahnya.",
+        ),
         days: 1,
         message: pair(
             "Hello {name}, this is a reminder of your appointment on {due_date}. Please reply here if you need to change it. (Made with AI assistance)",

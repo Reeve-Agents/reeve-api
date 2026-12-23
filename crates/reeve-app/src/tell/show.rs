@@ -1,14 +1,28 @@
-//! What the owner reads: the question, the proposal, the notes and the plain "not yet".
+//! What the owner reads from the rules: the question, the notes and the plain "not yet". The
+//! proposal itself is drawn by the program from the plan (`crate::views`).
 //!
-//! Every text exists in English and Indonesian, in plain business words. Names and amounts come
-//! from the people list and are put into the text as text, never as markup.
+//! Every text exists in English and Indonesian, in plain business words.
 
-use super::kinds::Kind;
-use super::read::{Cannot, Draft, Hm, Later, Missing, Note};
-use crate::api::{Choice, Person, PersonRow, Proposal, Question, Tongue, When};
+use super::read::{Cannot, Draft, Later, Missing, Note};
+use crate::api::{Choice, Question, Tongue};
 use reeve_control::intake::IntakeError;
-use reeve_control::schedule::{due_date, reminder_date, wib_day, Date, MAX_DAYS_BEFORE_DUE};
+use reeve_control::schedule::MAX_DAYS_BEFORE_DUE;
 use reeve_verify::Lang;
+
+/// The days a question offers, with the words for each. A saved answer must be one of these.
+pub const DAY_ANSWERS: [(u8, &str, &str); 3] = [
+    (1, "The day before", "Sehari sebelumnya"),
+    (3, "Three days before", "Tiga hari sebelumnya"),
+    (7, "A week before", "Seminggu sebelumnya"),
+];
+
+/// The days of an answer, only when it is written exactly as the button sends it ("3", not "03").
+pub fn day_answer(answer: &str) -> Option<u8> {
+    DAY_ANSWERS
+        .iter()
+        .map(|(d, ..)| *d)
+        .find(|d| d.to_string() == answer)
+}
 
 fn lang(t: Tongue) -> Lang {
     match t {
@@ -72,6 +86,15 @@ impl Cannot {
                 let nothing = pick(t, "Nothing was set up.", "Belum ada yang disiapkan.");
                 format!("{first} {nothing} {}", instead(t))
             }
+            Cannot::AfterDue => format!(
+                "{} {}",
+                pick(
+                    t,
+                    "Reeve cannot remind people after the due day yet. Nothing was set up.",
+                    "Reeve belum bisa mengingatkan orang setelah hari jatuh tempo. Belum ada yang disiapkan."
+                ),
+                instead(t)
+            ),
             Cannot::MovesMoney => format!(
                 "{} {}",
                 pick(
@@ -206,18 +229,13 @@ impl Draft {
             }
             Missing::Days => {
                 let usual = self.kind?.info().days;
-                let options = [
-                    (1, "The day before", "Sehari sebelumnya"),
-                    (3, "Three days before", "Tiga hari sebelumnya"),
-                    (7, "A week before", "Seminggu sebelumnya"),
-                ];
                 Some(Question {
                     question: pick(
                         t,
                         "How long before the due day should I remind them?",
                         "Berapa lama sebelum jatuh tempo saya harus mengingatkan?",
                     ),
-                    options: options
+                    options: DAY_ANSWERS
                         .iter()
                         .map(|(days, en, id)| Choice {
                             answer: days.to_string(),
@@ -229,174 +247,4 @@ impl Draft {
             }
         }
     }
-
-    /// The people it would reach: everyone on the list who did not write STOP.
-    fn audience(people: &[PersonRow]) -> Vec<&PersonRow> {
-        people.iter().filter(|p| !p.stopped).collect()
-    }
-
-    /// The proposal in words. `None` while the kind or the day is missing, or nobody is on the list.
-    pub fn proposal(&self, t: Tongue, people: &[PersonRow], now: u64) -> Option<Proposal> {
-        let info = self.kind?.info();
-        let days = self.days_before?;
-        let audience = Draft::audience(people);
-        let first = audience.first()?;
-        let text = info.message.get(t);
-        let example = text
-            .replace("{name}", &first.name)
-            .replace("{amount}", &first.amount_text)
-            .replace("{due_date}", &first.next_due.text);
-        let slot = audience
-            .iter()
-            .filter(|p| !p.paid)
-            .filter_map(|p| first_slot(p, days, self.time, now))
-            .min();
-        Some(Proposal {
-            name: info.name.get(t).to_string(),
-            goal: info.goal.get(t).replace("{when}", &days_phrase(days, t)),
-            does_alone: vec![
-                info.looks.get(t).to_string(),
-                pick(
-                    t,
-                    "Writes the reminder from your text",
-                    "Menulis pengingat dari teks Anda",
-                ),
-            ],
-            asks_first: vec![
-                pick(
-                    t,
-                    "Sends the reminders of that day",
-                    "Mengirim pengingat hari itu",
-                ),
-                pick(t, "Answers a customer", "Menjawab pelanggan"),
-            ],
-            never_does: vec![
-                pick(t, "Moves money", "Memindahkan uang"),
-                pick(
-                    t,
-                    "Writes to someone who is not on the list",
-                    "Menulis kepada orang di luar daftar",
-                ),
-            ],
-            days_before: days,
-            time: self.time.text(),
-            message: text.to_string(),
-            message_example: example,
-            people: audience
-                .iter()
-                .map(|p| Person {
-                    alias: p.alias.clone(),
-                    name: p.name.clone(),
-                })
-                .collect(),
-            first_run: slot.map(|at| When {
-                at,
-                text: when_text(at, t),
-            }),
-            cost: "Rp0".to_string(),
-            notes: self.notes.iter().map(|n| n.text(t)).collect(),
-        })
-    }
-}
-
-/// The word for the people of a kind, as in "Who are your tenants?".
-pub fn people_noun(kind: Option<Kind>, t: Tongue) -> &'static str {
-    match (kind, t) {
-        (Some(Kind::Rent), Tongue::En) => "tenants",
-        (Some(Kind::Rent), Tongue::Id) => "penyewa",
-        (Some(Kind::Renewal), Tongue::En) => "members",
-        (Some(Kind::Renewal), Tongue::Id) => "anggota",
-        (_, Tongue::En) => "customers",
-        (_, Tongue::Id) => "pelanggan",
-    }
-}
-
-// ---- days and times (Jakarta time, as everywhere in Reeve) ----
-
-fn days_from_civil(d: Date) -> i64 {
-    let y = if d.month <= 2 { d.year - 1 } else { d.year };
-    let era = y.div_euclid(400);
-    let yoe = y - era * 400;
-    let mp = (i64::from(d.month) + 9) % 12;
-    let doy = (153 * mp + 2) / 5 + i64::from(d.day) - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    era * 146_097 + doe - 719_468
-}
-
-fn unix_of(d: Date, secs: u32) -> u64 {
-    (days_from_civil(d) * 86_400 + i64::from(secs) - 7 * 3600).max(0) as u64
-}
-
-/// The first reminder of this person that is still ahead of `now`, looking at most a year on.
-fn first_slot(p: &PersonRow, days: u8, time: Hm, now: u64) -> Option<u64> {
-    let start = wib_day(p.next_due.at).0;
-    (0..14).find_map(|k| {
-        let index = i64::from(start.month) - 1 + k;
-        let year = start.year + index.div_euclid(12);
-        let month = (index.rem_euclid(12) + 1) as u32;
-        let slot = unix_of(
-            reminder_date(due_date(year, month, p.due_day), days),
-            time.secs(),
-        );
-        (slot > now).then_some(slot)
-    })
-}
-
-/// "Friday 29 January, 08:00".
-pub fn when_text(at: u64, t: Tongue) -> String {
-    const DAYS_EN: [&str; 7] = [
-        "Sunday",
-        "Monday",
-        "Tuesday",
-        "Wednesday",
-        "Thursday",
-        "Friday",
-        "Saturday",
-    ];
-    const DAYS_ID: [&str; 7] = [
-        "Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu",
-    ];
-    const MONTHS_EN: [&str; 12] = [
-        "January",
-        "February",
-        "March",
-        "April",
-        "May",
-        "June",
-        "July",
-        "August",
-        "September",
-        "October",
-        "November",
-        "December",
-    ];
-    const MONTHS_ID: [&str; 12] = [
-        "Januari",
-        "Februari",
-        "Maret",
-        "April",
-        "Mei",
-        "Juni",
-        "Juli",
-        "Agustus",
-        "September",
-        "Oktober",
-        "November",
-        "Desember",
-    ];
-    let (date, secs) = wib_day(at);
-    let weekday = (days_from_civil(date) + 4).rem_euclid(7) as usize;
-    let (days, months) = if t == Tongue::En {
-        (DAYS_EN, MONTHS_EN)
-    } else {
-        (DAYS_ID, MONTHS_ID)
-    };
-    format!(
-        "{} {} {}, {:02}:{:02}",
-        days[weekday],
-        date.day,
-        months[date.month as usize - 1],
-        secs / 3600,
-        secs % 3600 / 60
-    )
 }

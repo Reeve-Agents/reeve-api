@@ -3,9 +3,9 @@
 use reeve_app::core::{Core, Options};
 use reeve_app::examples::Examples;
 use reeve_app::owner_code::ROUNDS;
-use reeve_app::proposer::Rules;
 use reeve_app::rooms::House;
 use reeve_app::screens::Screens;
+use reeve_app::tell::Rules;
 use reeve_app::web::Door;
 use reeve_app::workspace::OpenError;
 use std::io::Write;

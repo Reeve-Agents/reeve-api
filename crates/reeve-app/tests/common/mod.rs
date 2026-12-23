@@ -3,9 +3,9 @@
 
 use reeve_app::api::Tongue;
 use reeve_app::core::{Core, Options};
-use reeve_app::proposer::Rules;
 use reeve_app::rooms::House;
 use reeve_app::screens::Screens;
+use reeve_app::tell::Rules;
 use reeve_app::web::{Call, Method, Rooms};
 use serde_json::{json, Value};
 use std::path::PathBuf;
