@@ -1,0 +1,368 @@
+{
+  "method": "GET",
+  "path": "/api/v1/decisions",
+  "request": null,
+  "status": 200,
+  "en": {
+    "revision": 7,
+    "title": "Your decisions",
+    "summary": "3 things wait for you.",
+    "open": [
+      {
+        "about": [
+          {
+            "label": "What it does",
+            "text": "Three days before the rent is due, at 08:00: writes a reminder for everyone who has not paid"
+          },
+          {
+            "label": "People",
+            "text": "Sari Contoh, Budi Contoh"
+          },
+          {
+            "label": "Text",
+            "text": "Hello {name}, your rent of {amount} is due on {due_date}. Please reply here if you have a question. (Made with AI assistance)"
+          },
+          {
+            "label": "Checked",
+            "text": "A separate checker planted 12 mistakes and found all 12."
+          }
+        ],
+        "messages": [],
+        "customer": null,
+        "needs_code": true,
+        "can_write": false,
+        "cost": "Rp0",
+        "id": "approve-1",
+        "kind": "approve_automation",
+        "question": "Approve this automation?",
+        "reason": "It does what you wrote, and it asks you again before every run.",
+        "impact": "The first run is on Friday 29 January, 08:00.",
+        "risk": "A wrong amount or day in your list would be in the draft you see before it is sent.",
+        "explain": "Reeve looks at your list each morning and prepares the reminders of that day. It can only reach the people named here, with this text.",
+        "options": [
+          {
+            "answer": "approve",
+            "label": "Approve",
+            "recommended": true
+          },
+          {
+            "answer": "not_yet",
+            "label": "Not yet",
+            "recommended": false
+          }
+        ],
+        "deadline": {
+          "at": 1801234800,
+          "text": "Friday 29 January, 22:00"
+        },
+        "if_silent": "Nothing runs.",
+        "undo": "You can stop it at any time."
+      },
+      {
+        "about": [],
+        "messages": [
+          {
+            "to": {
+              "alias": "K01",
+              "name": "Sari Contoh"
+            },
+            "text": "Hello Sari Contoh, your rent of Rp1,500,000 is due on Monday 1 February. Please reply here if you have a question. (Made with AI assistance)"
+          },
+          {
+            "to": {
+              "alias": "K02",
+              "name": "Budi Contoh"
+            },
+            "text": "Hello Budi Contoh, your rent of Rp1,250,000 is due on Monday 1 February. Please reply here if you have a question. (Made with AI assistance)"
+          }
+        ],
+        "customer": null,
+        "needs_code": false,
+        "can_write": false,
+        "cost": "Rp0",
+        "id": "run-rent-reminders-2027-01-29",
+        "kind": "send_messages",
+        "question": "Send these 2 reminders?",
+        "reason": "Both have not paid and their rent is due in three days.",
+        "impact": "They get the message ten minutes after your yes.",
+        "risk": "If someone paid and it is not marked yet, they get a reminder they do not need.",
+        "explain": "The names, amounts and days come from your people list. The text is the one you approved.",
+        "options": [
+          {
+            "answer": "send",
+            "label": "Send them",
+            "recommended": true
+          },
+          {
+            "answer": "dont_send",
+            "label": "Don't send",
+            "recommended": false
+          }
+        ],
+        "deadline": {
+          "at": 1801270800,
+          "text": "Saturday 30 January, 08:00"
+        },
+        "if_silent": "Nothing is sent.",
+        "undo": "You have ten minutes to take them back."
+      },
+      {
+        "about": [],
+        "messages": [],
+        "customer": {
+          "person": {
+            "alias": "K01",
+            "name": "Sari Contoh"
+          },
+          "wrote": "Can I pay on the 5th?",
+          "before": [
+            {
+              "from": "business",
+              "text": "Hello Sari Contoh, your rent of Rp1,500,000 is due on Monday 1 February. Please reply here if you have a question. (Made with AI assistance)",
+              "when": {
+                "at": 1801185120,
+                "text": "Friday 29 January, 08:12"
+              }
+            }
+          ],
+          "suggestions": [
+            "Thank you for your message. I will look at it and come back to you today. (Made with AI assistance)",
+            "Sorry, that is not possible. (Made with AI assistance)"
+          ]
+        },
+        "needs_code": false,
+        "can_write": true,
+        "cost": "Rp0",
+        "id": "ask-9f2c1a7be0d34455",
+        "kind": "customer_asks",
+        "question": "Sari Contoh wrote something. What do you want to answer?",
+        "reason": "This is a promise to a customer, so it is yours to make.",
+        "impact": "Your answer goes out ten minutes after you send it.",
+        "risk": "No answer leaves the customer waiting.",
+        "explain": "Reeve does not decide about money or dates for you. It only shows the message and keeps a record of your answer.",
+        "options": [
+          {
+            "answer": "first",
+            "label": "I will look at it",
+            "recommended": true
+          },
+          {
+            "answer": "second",
+            "label": "Not possible",
+            "recommended": false
+          },
+          {
+            "answer": "own_words",
+            "label": "Write my own answer",
+            "recommended": false
+          },
+          {
+            "answer": "no_reply",
+            "label": "No answer needed",
+            "recommended": false
+          }
+        ],
+        "deadline": {
+          "at": 1801274400,
+          "text": "Saturday 30 January, 09:00"
+        },
+        "if_silent": "Nothing is sent.",
+        "undo": "You have ten minutes to take it back."
+      }
+    ],
+    "closed": [
+      {
+        "id": "approve-0",
+        "kind": "approve_automation",
+        "question": "Approve this automation?",
+        "answer": "Not yet",
+        "when": {
+          "at": 1801011600,
+          "text": "Wednesday 27 January, 08:00"
+        },
+        "receipt": 9
+      }
+    ]
+  },
+  "id": {
+    "revision": 7,
+    "title": "Keputusan Anda",
+    "summary": "3 hal menunggu Anda.",
+    "open": [
+      {
+        "about": [
+          {
+            "label": "Yang dilakukan",
+            "text": "Tiga hari sebelum sewa jatuh tempo, pukul 08:00: menulis pengingat untuk semua yang belum bayar"
+          },
+          {
+            "label": "Orang",
+            "text": "Sari Contoh, Budi Contoh"
+          },
+          {
+            "label": "Teks",
+            "text": "Halo {name}, sewa Anda sebesar {amount} jatuh tempo pada {due_date}. Silakan balas di sini jika ada pertanyaan. (Dibuat dengan bantuan AI)"
+          },
+          {
+            "label": "Diperiksa",
+            "text": "Pemeriksa terpisah menanam 12 kesalahan dan menemukan semuanya."
+          }
+        ],
+        "messages": [],
+        "customer": null,
+        "needs_code": true,
+        "can_write": false,
+        "cost": "Rp0",
+        "id": "approve-1",
+        "kind": "approve_automation",
+        "question": "Setujui otomatisasi ini?",
+        "reason": "Ini sesuai yang Anda tulis, dan Reeve bertanya lagi sebelum setiap pengiriman.",
+        "impact": "Pengiriman pertama Jumat 29 Januari, 08:00.",
+        "risk": "Jumlah atau tanggal yang salah di daftar Anda akan muncul di rancangan yang Anda lihat sebelum dikirim.",
+        "explain": "Reeve melihat daftar Anda setiap pagi dan menyiapkan pengingat hari itu. Reeve hanya bisa menghubungi orang yang disebut di sini, dengan teks ini.",
+        "options": [
+          {
+            "answer": "approve",
+            "label": "Setujui",
+            "recommended": true
+          },
+          {
+            "answer": "not_yet",
+            "label": "Belum dulu",
+            "recommended": false
+          }
+        ],
+        "deadline": {
+          "at": 1801234800,
+          "text": "Jumat 29 Januari, 22:00"
+        },
+        "if_silent": "Tidak ada yang berjalan.",
+        "undo": "Anda bisa menghentikannya kapan saja."
+      },
+      {
+        "about": [],
+        "messages": [
+          {
+            "to": {
+              "alias": "K01",
+              "name": "Sari Contoh"
+            },
+            "text": "Halo Sari Contoh, sewa Anda sebesar Rp1.500.000 jatuh tempo pada Senin 1 Februari. Silakan balas di sini jika ada pertanyaan. (Dibuat dengan bantuan AI)"
+          },
+          {
+            "to": {
+              "alias": "K02",
+              "name": "Budi Contoh"
+            },
+            "text": "Halo Budi Contoh, sewa Anda sebesar Rp1.250.000 jatuh tempo pada Senin 1 Februari. Silakan balas di sini jika ada pertanyaan. (Dibuat dengan bantuan AI)"
+          }
+        ],
+        "customer": null,
+        "needs_code": false,
+        "can_write": false,
+        "cost": "Rp0",
+        "id": "run-rent-reminders-2027-01-29",
+        "kind": "send_messages",
+        "question": "Kirim 2 pengingat ini?",
+        "reason": "Keduanya belum bayar dan sewanya jatuh tempo tiga hari lagi.",
+        "impact": "Mereka menerima pesan sepuluh menit setelah Anda setuju.",
+        "risk": "Jika ada yang sudah bayar tetapi belum ditandai, ia menerima pengingat yang tidak perlu.",
+        "explain": "Nama, jumlah, dan tanggal berasal dari daftar orang Anda. Teksnya adalah yang sudah Anda setujui.",
+        "options": [
+          {
+            "answer": "send",
+            "label": "Kirim",
+            "recommended": true
+          },
+          {
+            "answer": "dont_send",
+            "label": "Jangan kirim",
+            "recommended": false
+          }
+        ],
+        "deadline": {
+          "at": 1801270800,
+          "text": "Sabtu 30 Januari, 08:00"
+        },
+        "if_silent": "Tidak ada yang dikirim.",
+        "undo": "Anda punya sepuluh menit untuk membatalkannya."
+      },
+      {
+        "about": [],
+        "messages": [],
+        "customer": {
+          "person": {
+            "alias": "K01",
+            "name": "Sari Contoh"
+          },
+          "wrote": "Boleh saya bayar tanggal 5?",
+          "before": [
+            {
+              "from": "business",
+              "text": "Halo Sari Contoh, sewa Anda sebesar Rp1.500.000 jatuh tempo pada Senin 1 Februari. Silakan balas di sini jika ada pertanyaan. (Dibuat dengan bantuan AI)",
+              "when": {
+                "at": 1801185120,
+                "text": "Jumat 29 Januari, 08:12"
+              }
+            }
+          ],
+          "suggestions": [
+            "Terima kasih atas pesannya. Saya cek dulu dan kabari Anda hari ini. (Dibuat dengan bantuan AI)",
+            "Maaf, itu tidak bisa. (Dibuat dengan bantuan AI)"
+          ]
+        },
+        "needs_code": false,
+        "can_write": true,
+        "cost": "Rp0",
+        "id": "ask-9f2c1a7be0d34455",
+        "kind": "customer_asks",
+        "question": "Sari Contoh menulis sesuatu. Apa jawaban Anda?",
+        "reason": "Ini janji kepada pelanggan, jadi Anda yang memutuskan.",
+        "impact": "Jawaban Anda terkirim sepuluh menit setelah Anda kirim.",
+        "risk": "Tanpa jawaban, pelanggan tetap menunggu.",
+        "explain": "Reeve tidak memutuskan soal uang atau tanggal untuk Anda. Reeve hanya menunjukkan pesannya dan mencatat jawaban Anda.",
+        "options": [
+          {
+            "answer": "first",
+            "label": "Saya cek dulu",
+            "recommended": true
+          },
+          {
+            "answer": "second",
+            "label": "Tidak bisa",
+            "recommended": false
+          },
+          {
+            "answer": "own_words",
+            "label": "Tulis jawaban sendiri",
+            "recommended": false
+          },
+          {
+            "answer": "no_reply",
+            "label": "Tidak perlu dijawab",
+            "recommended": false
+          }
+        ],
+        "deadline": {
+          "at": 1801274400,
+          "text": "Sabtu 30 Januari, 09:00"
+        },
+        "if_silent": "Tidak ada yang dikirim.",
+        "undo": "Anda punya sepuluh menit untuk membatalkannya."
+      }
+    ],
+    "closed": [
+      {
+        "id": "approve-0",
+        "kind": "approve_automation",
+        "question": "Setujui otomatisasi ini?",
+        "answer": "Belum dulu",
+        "when": {
+          "at": 1801011600,
+          "text": "Rabu 27 Januari, 08:00"
+        },
+        "receipt": 9
+      }
+    ]
+  }
+}

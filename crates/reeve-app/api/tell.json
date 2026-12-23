@@ -1,0 +1,99 @@
+{
+  "method": "POST",
+  "path": "/api/v1/tell",
+  "request": {
+    "words": "remind my tenants three days before the rent is due",
+    "pasted": null
+  },
+  "status": 200,
+  "en": {
+    "revision": 7,
+    "id": "tell-1",
+    "words": "remind my tenants three days before the rent is due",
+    "step": "proposal",
+    "message": "This is what I understood. Nothing runs until you approve it.",
+    "question": null,
+    "proposal": {
+      "name": "Rent reminders",
+      "goal": "Remind the tenants who have not paid, three days before the rent is due.",
+      "does_alone": [
+        "Looks who has not paid",
+        "Writes the reminder from your text"
+      ],
+      "asks_first": [
+        "Sends the reminders of that day",
+        "Answers a customer"
+      ],
+      "never_does": [
+        "Moves money",
+        "Writes to someone who is not on the list"
+      ],
+      "days_before": 3,
+      "time": "08:00",
+      "message": "Hello {name}, your rent of {amount} is due on {due_date}. Please reply here if you have a question. (Made with AI assistance)",
+      "message_example": "Hello Sari Contoh, your rent of Rp1,500,000 is due on Monday 1 February. Please reply here if you have a question. (Made with AI assistance)",
+      "people": [
+        {
+          "alias": "K01",
+          "name": "Sari Contoh"
+        },
+        {
+          "alias": "K02",
+          "name": "Budi Contoh"
+        }
+      ],
+      "first_run": {
+        "at": 1801184400,
+        "text": "Friday 29 January, 08:00"
+      },
+      "cost": "Rp0",
+      "notes": []
+    },
+    "decision": null
+  },
+  "id": {
+    "revision": 7,
+    "id": "tell-1",
+    "words": "ingatkan penyewa saya tiga hari sebelum sewa jatuh tempo",
+    "step": "proposal",
+    "message": "Ini yang saya pahami. Tidak ada yang berjalan sampai Anda menyetujuinya.",
+    "question": null,
+    "proposal": {
+      "name": "Pengingat sewa",
+      "goal": "Mengingatkan penyewa yang belum bayar, tiga hari sebelum sewa jatuh tempo.",
+      "does_alone": [
+        "Melihat siapa yang belum bayar",
+        "Menulis pengingat dari teks Anda"
+      ],
+      "asks_first": [
+        "Mengirim pengingat hari itu",
+        "Menjawab pelanggan"
+      ],
+      "never_does": [
+        "Memindahkan uang",
+        "Menulis kepada orang di luar daftar"
+      ],
+      "days_before": 3,
+      "time": "08:00",
+      "message": "Halo {name}, sewa Anda sebesar {amount} jatuh tempo pada {due_date}. Silakan balas di sini jika ada pertanyaan. (Dibuat dengan bantuan AI)",
+      "message_example": "Halo Sari Contoh, sewa Anda sebesar Rp1.500.000 jatuh tempo pada Senin 1 Februari. Silakan balas di sini jika ada pertanyaan. (Dibuat dengan bantuan AI)",
+      "people": [
+        {
+          "alias": "K01",
+          "name": "Sari Contoh"
+        },
+        {
+          "alias": "K02",
+          "name": "Budi Contoh"
+        }
+      ],
+      "first_run": {
+        "at": 1801184400,
+        "text": "Jumat 29 Januari, 08:00"
+      },
+      "cost": "Rp0",
+      "notes": []
+    },
+    "decision": null
+  }
+}

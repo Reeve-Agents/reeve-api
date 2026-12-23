@@ -13,6 +13,9 @@ All notable changes to reeve-api. Format: [Keep a Changelog](https://keepachange
 - Change or cancel a booking (`T-CN-946`, `F-CN-15`, `F-CT-05`, `SEQ-CN-15`, `BR-020`, `KEP-21`): new `reeve_control::booking_change` frees or moves a slot, keeps the old time when the new one is taken, takes back a reminder that has not left and asks "Refund this deposit?" for any paid deposit. The free cancel time is set by the owner with no default. No money moves here. Mock only.
 
 ### Fixed
+- Each quote gets its own follow-up, and a waiting one is taken back when the quote closes or the customer opts out (`T-DP-948`).
+- Erasing a customer also covers request cards, their email address and WhatsApp number; a new request after a no or after an erasure is a new question, and one left with an adviser is asked again (`T-DP-945`, `KEP-23`).
+- Local test runs take about two minutes instead of more than twenty and no longer fill the CPU for minutes.
 - A customer's deletion request stops promotions at once and erases the wired records only after the owner says yes (`T-DP-945` part 1, `KEP-23`, `BR-016`, `BR-029`). Mock only, not for real customers yet.
 - A second or late answer to an approval now says what the first answer did, instead of saying the version is still on hold (`T-CT-804`).
 - The boarding-house draft check blocks a date or a room it cannot read (`01/02/2027`, `2027-02-30`, `kamar 2`) instead of passing it, and the approval notice says its time correctly (`1 hour`, `90 minutes`) (`T-DP-801`, `T-DC-803`).
