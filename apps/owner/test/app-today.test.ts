@@ -104,11 +104,27 @@ describe("the day (T-UX-950)", () => {
   it("switches on again only with the owner code, which is emptied after", () => {
     const paused = { ...example("status").en, mode: "paused" };
     const c = context("en", { status: paused });
+    // Said before anything else of the day.
+    const shown = text(today(home.en, null, c));
+    expect(shown.indexOf(WORDS.en.paused)).toBeGreaterThan(-1);
+    expect(shown.indexOf(WORDS.en.paused)).toBeLessThan(shown.indexOf(WORDS.en.running));
     press(today(home.en, null, c) as Node, "resume");
     expect(c.sent).toEqual([["refuse", "pause", "needCode", "resume-code"]]);
     c.typed["resume-code"] = "482915";
     press(today(home.en, null, c) as Node, "resume");
     expect(c.sent[1]).toEqual(["pause", "/pause", { on: false, owner_code: "482915" }, ["resume-code"]]);
+  });
+
+  it("promises no time for a message a pause holds past its ten minutes", () => {
+    const status = example("status").en;
+    const [first] = home.en.leaving_soon;
+    const late = { ...status, mode: "paused", now: { ...status.now, at: first.leaves.at + 60 } };
+    const shown = text(today(home.en, null, context("en", { status: late })));
+    expect(shown).toContain("Not sent: waiting while Reeve is paused");
+    expect(shown).not.toContain(`Will leave ${first.leaves.text}`);
+    // Still in its ten minutes, or not paused: the time is said as before.
+    for (const status of [{ ...late, now: { ...late.now, at: first.leaves.at - 60 } }, { ...late, mode: "running" }])
+      expect(text(today(home.en, null, context("en", { status })))).toContain(`Will leave ${first.leaves.text}`);
   });
 
   it("says nothing runs when it is empty, and offers no change while Reeve is stopped", () => {
