@@ -269,7 +269,8 @@ fn a_saved_conversation_that_cannot_be_real_is_refused() {
     s.confirm("approve-1", &people()).unwrap();
     let good: Value = serde_json::from_str(&s.to_json()).unwrap();
     assert!(Session::from_json(&good.to_string()).is_ok());
-    let edits: Vec<(&str, Box<dyn Fn(&mut Value)>)> = vec![
+    type Edit = Box<dyn Fn(&mut Value)>;
+    let edits: Vec<(&str, Edit)> = vec![
         (
             "days beyond the limit",
             Box::new(|v| v["state"]["WaitingForYes"]["draft"]["days_before"] = 99.into()),
