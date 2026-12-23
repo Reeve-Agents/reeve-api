@@ -626,3 +626,67 @@ fn a_missing_clock_refuses_every_step_and_receipts_hold_no_text() {
         );
     }
 }
+
+#[test]
+fn an_own_answer_gets_one_ai_label_in_the_language_of_the_customer() {
+    let label_of = |own: &str, lang: Lang| {
+        let mut desk = QuestionDesk::new();
+        let mut l = ledger();
+        let id = open(&mut desk, &mut l, "m-1");
+        let own = Choice::Own(own.to_string());
+        let now = Some(NOW + 60);
+        desk.answer(
+            &mut l,
+            &scanner(),
+            now,
+            &id,
+            Role::Owner,
+            own,
+            &facts(),
+            lang,
+        )
+        .unwrap()
+        .reply
+    };
+    assert_eq!(
+        label_of("Boleh.", Lang::Indonesian),
+        "Boleh. Dibuat dengan bantuan AI."
+    );
+    assert_eq!(
+        label_of("Yes.", Lang::English),
+        "Yes. Made with AI assistance."
+    );
+    // It is there already, in capitals or not and in either language: not a second time.
+    for own in [
+        "Yes. (Made with AI assistance)",
+        "Boleh. dibuat dengan bantuan ai",
+    ] {
+        assert_eq!(label_of(own, Lang::English), own);
+    }
+}
+
+#[test]
+fn a_question_can_be_closed_without_an_answer_once_and_by_the_right_person() {
+    let mut desk = QuestionDesk::new();
+    let mut l = ledger();
+    let id = open(&mut desk, &mut l, "m-1");
+    let (suggestions, deadline) = desk.offer_of(&id).unwrap();
+    assert_eq!(suggestions, &SUGGEST);
+    assert_eq!(deadline, NOW + DEADLINE_SECS);
+    let close = |desk: &mut QuestionDesk, l: &mut Ledger<MemoryStore>, at: u64, role| {
+        desk.no_answer(l, &scanner(), Some(at), &id, role)
+    };
+    let viewer = close(&mut desk, &mut l, NOW + 1, Role::Viewer);
+    assert!(matches!(viewer, Err(QuestionError::WrongRole)));
+    close(&mut desk, &mut l, NOW + 2, Role::Owner).unwrap();
+    assert!(desk.open_ids().is_empty());
+    assert!(receipts(&l).contains("question_closed_no_answer"));
+    let again = close(&mut desk, &mut l, NOW + 3, Role::Owner);
+    assert!(matches!(again, Err(QuestionError::AlreadyAnswered)));
+    // After 24 hours it was declined already.
+    let mut desk = QuestionDesk::new();
+    open(&mut desk, &mut l, "m-1");
+    let late = close(&mut desk, &mut l, NOW + DEADLINE_SECS, Role::Owner);
+    assert!(matches!(late, Err(QuestionError::Expired)));
+    assert!(desk.offer_of("nothing").is_none());
+}
