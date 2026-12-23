@@ -9,7 +9,7 @@ const JS: &str = "text/javascript; charset=utf-8";
 const CSS: &str = "text/css; charset=utf-8";
 
 /// Address, file in `apps/owner/app`, kind, content.
-const FILES: [(&str, &str, &str, &str); 3] = [
+const FILES: [(&str, &str, &str, &str); 10] = [
     (
         "/",
         "index.html",
@@ -27,6 +27,48 @@ const FILES: [(&str, &str, &str, &str); 3] = [
         "app.css",
         CSS,
         include_str!("../../../apps/owner/app/app.css"),
+    ),
+    (
+        "/ui.js",
+        "ui.js",
+        JS,
+        include_str!("../../../apps/owner/app/ui.js"),
+    ),
+    (
+        "/words.js",
+        "words.js",
+        JS,
+        include_str!("../../../apps/owner/app/words.js"),
+    ),
+    (
+        "/inbox.js",
+        "inbox.js",
+        JS,
+        include_str!("../../../apps/owner/app/inbox.js"),
+    ),
+    (
+        "/setup.js",
+        "setup.js",
+        JS,
+        include_str!("../../../apps/owner/app/setup.js"),
+    ),
+    (
+        "/today.js",
+        "today.js",
+        JS,
+        include_str!("../../../apps/owner/app/today.js"),
+    ),
+    (
+        "/tell.js",
+        "tell.js",
+        JS,
+        include_str!("../../../apps/owner/app/tell.js"),
+    ),
+    (
+        "/people.js",
+        "people.js",
+        JS,
+        include_str!("../../../apps/owner/app/people.js"),
     ),
 ];
 

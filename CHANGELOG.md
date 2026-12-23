@@ -10,9 +10,16 @@ All notable changes to reeve-api. Format: [Keep a Changelog](https://keepachange
 ## [Unreleased]
 
 ### Added
+- The decision inbox of the owner app: one plain question at a time, with the recommended answer marked, in English and Indonesian (`T-UX-942`). It runs on example data only.
+- `reeve --examples` shows the screens of Runnable Reeve with example data, for this computer only (`T-PL-953`).
+- Plan, backlog and fixed data shapes for Runnable Reeve, one program an owner starts empty and really uses (`INC-4R`, `KEP-28`).
 - Change or cancel a booking (`T-CN-946`, `F-CN-15`, `F-CT-05`, `SEQ-CN-15`, `BR-020`, `KEP-21`): new `reeve_control::booking_change` frees or moves a slot, keeps the old time when the new one is taken, takes back a reminder that has not left and asks "Refund this deposit?" for any paid deposit. The free cancel time is set by the owner with no default. No money moves here. Mock only.
 
 ### Fixed
+- A message waiting for the owner's yes is no longer sent by a later check, and the cards say what an undo really does (`T-CT-851`, `T-DC-850`).
+- Waiting messages, approval cards and customers' questions can be kept through a restart (`T-PL-951`).
+- The owner app fits large text, has bigger touch targets, shows what a proof says, keeps the chosen language and wraps long text. Not yet repeated on a phone.
+- The receipt check no longer hashes the whole ledger on every step: it hashes only new or changed entries and gives the same answer as the plain check.
 - Each quote gets its own follow-up, and a waiting one is taken back when the quote closes or the customer opts out (`T-DP-948`).
 - Erasing a customer also covers request cards, their email address and WhatsApp number; a new request after a no or after an erasure is a new question, and one left with an adviser is asked again (`T-DP-945`, `KEP-23`).
 - Local test runs take about two minutes instead of more than twenty and no longer fill the CPU for minutes.

@@ -1,18 +1,43 @@
-// The screens of Runnable Reeve (T-UX-950). This is only the start: how to call the core, and the
-// line that shows it works. The shapes are in crates/reeve-app/src/api.rs.
+// The screens of Runnable Reeve: how to call the core, what to show and when to look again.
+// The shapes are in crates/reeve-app/src/api.rs.
+import { h, mount } from "./ui.js";
+import { WORDS } from "./words.js";
+import { decide, inbox } from "./inbox.js";
+import { setup, setupBody } from "./setup.js";
+import { today } from "./today.js";
+import { tell } from "./tell.js";
+import { people } from "./people.js";
 
-// The key comes behind the "#" of the first address. It is kept for this tab and taken out of the
-// address, so it is not in the history and not in a shared link.
-const given = new URLSearchParams(location.hash.slice(1)).get("key");
-if (given) {
+// The key comes behind the "#" of the address the program prints. It is kept for this tab and taken
+// out of the address, so it is not in the history and not in a shared link. It can also arrive in
+// a tab that is already open, after the program was started again.
+function takeKey() {
+  const given = new URLSearchParams(location.hash.slice(1)).get("key");
+  if (!given) return;
   sessionStorage.setItem("reeve-key", given);
   history.replaceState(null, "", location.pathname);
 }
+takeKey();
 
-let lang = "en";
+/**
+ * Each screen: what it reads and how it is drawn. The first one is where Reeve opens. A hidden one
+ * is reached from another screen and has no link of its own.
+ */
+const SCREENS = {
+  today: { read: ["/home", "/tell"], view: ([home, telling], c) => today(home, telling.current, c) },
+  tell: { read: ["/tell", "/people"], hidden: true, view: ([telling, list], c) => tell(telling.current, list.people, c) },
+  decisions: { read: ["/decisions"], view: ([data], c) => inbox(data, c, c.w, c) },
+  people: { read: ["/people"], view: ([data], c) => people(data, c) },
+};
+
+const root = document.getElementById("app");
+const said = document.getElementById("said");
+const saved = localStorage.getItem("reeve-lang");
+const route = () => (Object.hasOwn(SCREENS, location.hash.slice(1)) ? location.hash.slice(1) : "today");
+const state = { lang: saved === "id" ? "id" : "en", status: null, data: null, of: null, error: null, offline: false, chosen: null, problem: null, busy: false };
 
 async function call(path, body) {
-  const answer = await fetch(`/api/v1${path}?lang=${lang}`, {
+  const answer = await fetch(`/api/v1${path}?lang=${state.lang}`, {
     method: body === undefined ? "GET" : "POST",
     headers: {
       "X-Reeve-Key": sessionStorage.getItem("reeve-key") || "",
@@ -23,12 +48,163 @@ async function call(path, body) {
   return { ok: answer.ok, data: await answer.json() };
 }
 
-async function show() {
-  const { ok, data } = await call("/status");
-  // Every text is data. It is written as text, never as markup.
-  document.getElementById("app").textContent = ok
-    ? `${data.business_name ?? "Reeve"}: ${data.now.text}`
-    : `${data.error.message} ${data.error.next_step}`;
+/** Asks for the small status, and reads the page again only when something changed. */
+async function look(again) {
+  const name = route();
+  try {
+    const status = await call("/status");
+    const changed = again || state.offline || state.of !== name || status.data.revision !== state.status?.revision;
+    state.offline = false;
+    state.error = status.ok ? null : status.data.error;
+    if (!status.ok) return render();
+    state.status = status.data;
+    // The first start has no choice saved yet: the business's language is the one to use.
+    if (!localStorage.getItem("reeve-lang") && status.data.language !== state.lang) {
+      state.lang = status.data.language;
+      localStorage.setItem("reeve-lang", state.lang);
+      return look(true);
+    }
+    if (!changed) return;
+    if (status.data.mode !== "setup") {
+      const pages = await Promise.all(SCREENS[name].read.map((path) => call(path)));
+      // Another screen was opened while this one was being read: its own look draws it.
+      if (name !== route()) return;
+      const refused = pages.find((page) => !page.ok);
+      if (refused) state.error = refused.data.error;
+      else Object.assign(state, { data: pages.map((page) => page.data), of: name });
+    }
+  } catch (_lost) {
+    if (state.offline) return;
+    state.offline = true;
+  }
+  render();
 }
 
-show();
+const kept = (name) => root.querySelector(`[data-keep="${CSS.escape(name)}"]`);
+
+/** What the screens can ask for. Every change is one call after the owner pressed a button. */
+const actions = {
+  value: (name) => kept(name)?.value,
+  go(name) {
+    location.hash = name;
+  },
+  /** The decision to put in front on the inbox. */
+  open(id) {
+    state.opening = id;
+  },
+  choose(id) {
+    state.chosen = id;
+    state.problem = null;
+    said.textContent = "";
+    render();
+    document.getElementById("question")?.focus();
+  },
+  refuse(id, word) {
+    state.problem = { id, text: WORDS[state.lang][word] };
+    render();
+  },
+  /** `id` says which part of the screen shows a refusal. `secrets` are fields to empty after. */
+  async send(id, path, body, secrets = []) {
+    state.problem = null;
+    state.busy = true;
+    said.textContent = "";
+    render();
+    let ok = false;
+    try {
+      const done = await call(path, body);
+      // An owner code is not kept in the page, right or wrong.
+      for (const name of secrets) if (kept(name)) kept(name).value = "";
+      ok = done.ok;
+      if (done.ok) said.textContent = done.data.message || "";
+      else state.problem = { id, text: `${done.data.error.message} ${done.data.error.next_step}` };
+    } catch (_lost) {
+      state.offline = true;
+    }
+    state.busy = false;
+    await look(true);
+    render();
+    return ok;
+  },
+  async answer(decision, answer) {
+    const code = `code-${decision.id}`;
+    const made = decide(decision, answer, {
+      text: actions.value(`text-${decision.id}`),
+      code: actions.value(code),
+      leaveOut: [...root.querySelectorAll("[data-leave]")].filter((e) => !e.checked).map((e) => e.dataset.leave),
+    });
+    if (made.missing) return actions.refuse(decision.id, made.missing);
+    if (await actions.send(decision.id, `/decisions/${encodeURIComponent(decision.id)}`, made.body, [code])) {
+      state.chosen = null;
+      render();
+    }
+  },
+  start() {
+    const made = setupBody(state.lang, {
+      name: actions.value("setup-name"),
+      code: actions.value("setup-code"),
+      again: actions.value("setup-again"),
+    });
+    if (made.missing) return actions.refuse("setup", made.missing);
+    return actions.send("setup", "/setup", made.body, ["setup-code", "setup-again"]);
+  },
+  language(lang) {
+    state.lang = lang;
+    localStorage.setItem("reeve-lang", lang);
+    said.textContent = "";
+    state.problem = null;
+    look(true);
+  },
+};
+
+function render() {
+  const w = WORDS[state.lang];
+  document.documentElement.lang = state.lang;
+  const status = state.status;
+  const name = route();
+  const context = {
+    ...actions,
+    w,
+    lang: state.lang,
+    status,
+    chosen: state.chosen,
+    problem: state.problem,
+    locked: state.busy || state.offline || status?.mode === "stopped",
+  };
+  let screen;
+  if (state.error) screen = h("p", { class: "problem", role: "alert" }, `${state.error.message} ${state.error.next_step}`);
+  else if (status?.mode === "setup") screen = setup(context);
+  else if (state.of === name) screen = SCREENS[name].view(state.data, context);
+  else screen = h("p", { class: "quiet" }, w.loading);
+  const links = status && status.mode !== "setup" &&
+    h("nav", { "aria-label": w.screens }, Object.keys(SCREENS).filter((key) => !SCREENS[key].hidden).map((key) =>
+      h("a", { href: `#${key}`, "data-keep": `nav-${key}`, "aria-current": key === name ? "page" : null },
+        w.screen[key], key === "decisions" && status.open_decisions > 0 && h("span", { class: "count" }, status.open_decisions))));
+  mount(root, h("div", { class: "page" },
+    h("header", {},
+      h("div", {}, h("span", { class: "brand" }, "REEVE"), h("span", { class: "business" }, status?.business_name)),
+      h("button", { type: "button", class: "switch", "data-keep": "language", onclick: () => actions.language(state.lang === "en" ? "id" : "en") }, w.switchTo)),
+    links,
+    status?.practice_clock && h("div", { class: "practice" },
+      h("p", {}, `${w.practice} ${status.now.text}`),
+      status.mode !== "setup" && ["next_event", "day"].map((to) =>
+        h("button", { type: "button", class: "small", "data-keep": `skip-${to}`, disabled: context.locked, onclick: () => actions.send("skip", "/practice/skip", { to }) }, w.skip[to]))),
+    state.offline && h("p", { class: "problem", role: "alert" }, w.offline),
+    (status?.notices || []).map((notice) => h("p", { class: "problem" }, notice)),
+    h("main", {}, screen)));
+}
+
+// Another screen: forget what belonged to the last one, and put a reader at its start.
+addEventListener("hashchange", async () => {
+  takeKey();
+  Object.assign(state, { problem: null, chosen: state.opening || null, opening: null, of: null });
+  render();
+  await look(true);
+  root.querySelector("h1")?.focus();
+});
+
+render();
+look(true);
+// Every two seconds, and only while the page is in front.
+setInterval(() => {
+  if (document.visibilityState === "visible" && !state.busy) look(false);
+}, 2000);
