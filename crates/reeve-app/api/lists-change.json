@@ -1,0 +1,18 @@
+{
+  "method": "POST",
+  "path": "/api/v1/lists/stock/stock-1",
+  "request": {
+    "number": 40
+  },
+  "status": 200,
+  "en": {
+    "revision": 9,
+    "message": "Changed.",
+    "row": "stock-1"
+  },
+  "id": {
+    "revision": 9,
+    "message": "Diubah.",
+    "row": "stock-1"
+  }
+}

@@ -7,7 +7,8 @@ use crate::api::{
 };
 use crate::core::Core;
 use crate::owner_code::{ChoiceError, OwnerCode};
-use crate::plan::{Both, Person, Plan, PlanError, FORMAT};
+use crate::parts::{Place, Side, When};
+use crate::plan::{Both, Person, Plan, PlanError, FORMAT, PLACES};
 use crate::plan_check::{version, NoVersion, SUITE};
 use crate::state::{Automation, No, Settings, Telling, Version, Waiting};
 use crate::tell::{days_phrase, read, Draft, Kind, Missing, Reading};
@@ -190,6 +191,13 @@ impl Core {
             .position(|p| p.alias == alias)
             .ok_or_else(No::not_here)?;
         let mut person = self.state.people[n].clone();
+        // Comes with reminders after the due day (T-PL-959).
+        if new.last_paid.is_some() {
+            return Err(No::not_accepted([
+                "This cannot be changed here.",
+                "Ini tidak bisa diubah di sini.",
+            ]));
+        }
         if new.remove {
             self.take_back(
                 now,
@@ -320,12 +328,7 @@ impl Core {
             format: FORMAT,
             id: format!("{}-reminders", info.answer),
             name: both(|t| info.name.get(t).to_string()),
-            thing: match kind {
-                Kind::Rent => Both::new("the rent", "sewa"),
-                Kind::Invoice => Both::new("the invoice", "tagihan"),
-                Kind::Renewal => Both::new("the renewal", "perpanjangan"),
-                Kind::Appointment => Both::new("the appointment", "janji temu"),
-            },
+            thing: kind.thing(),
             days_before,
             minute: u16::from(draft.time.hour) * 60 + u16::from(draft.time.minute),
             language: lang(self.language()),
@@ -393,6 +396,7 @@ impl Core {
             .position(|a| self.is_from(a, id));
         let parts = [
             said.answer.is_some(),
+            said.text.is_some(),
             said.change.is_some(),
             said.this_is_it,
             said.go_on,
@@ -402,6 +406,16 @@ impl Core {
             return Err(No::not_accepted([
                 "Send one answer at a time.",
                 "Kirim satu jawaban saja.",
+            ]));
+        }
+        // Wave 2 (T-WF-956): refused until something can come of it.
+        let later = said.change.as_ref().is_some_and(|c| {
+            c.days_after.is_some() || c.weekdays.is_some() || c.month_day.is_some()
+        });
+        if said.text.is_some() || later {
+            return Err(No::not_accepted([
+                "This cannot be changed here.",
+                "Ini tidak bisa diubah di sini.",
             ]));
         }
         if said.drop {
@@ -450,6 +464,7 @@ impl Core {
                 time: c.time.or(next.change.time),
                 message: c.message.or(next.change.message),
                 people: c.people.or(next.change.people),
+                ..Change::default()
             };
             self.plan_of_telling(&next)?;
         }
@@ -538,6 +553,7 @@ impl Core {
             question: None,
             proposal: None,
             decision: None,
+            list: None,
         };
         let draft = match &telling.reading {
             Reading::Draft(draft) => draft,
@@ -659,6 +675,15 @@ impl Core {
             first_run: self.next_run(plan, now).map(|at| moment(at, t)),
             cost: "Rp0".into(),
             notes,
+            schedule: When::Due {
+                thing: plan.thing.clone(),
+                days: plan.days_before,
+                side: Side::Before,
+            }
+            .schedule(plan.minute, t),
+            place: Place::Chat,
+            draft: false,
+            fields: PLACES.map(String::from).to_vec(),
         }
     }
 
