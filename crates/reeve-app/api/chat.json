@@ -1,0 +1,102 @@
+{
+  "method": "GET",
+  "path": "/api/v1/chat",
+  "request": null,
+  "status": 200,
+  "en": {
+    "revision": 7,
+    "notice": "This is a practice chat. Nothing really goes out.",
+    "threads": [
+      {
+        "person": {
+          "alias": "K01",
+          "name": "Sari Contoh"
+        },
+        "stopped": false,
+        "messages": [
+          {
+            "from": "business",
+            "text": "Hello Sari Contoh, your rent of Rp1,500,000 is due on Monday 1 February. Please reply here if you have a question. (Made with AI assistance)",
+            "when": {
+              "at": 1801185120,
+              "text": "Friday 29 January, 08:12"
+            }
+          },
+          {
+            "from": "customer",
+            "text": "Can I pay on the 5th?",
+            "when": {
+              "at": 1801188000,
+              "text": "Friday 29 January, 09:00"
+            }
+          }
+        ]
+      },
+      {
+        "person": {
+          "alias": "K02",
+          "name": "Budi Contoh"
+        },
+        "stopped": true,
+        "messages": [
+          {
+            "from": "customer",
+            "text": "STOP",
+            "when": {
+              "at": 1801188100,
+              "text": "Friday 29 January, 09:01"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "id": {
+    "revision": 7,
+    "notice": "Ini obrolan latihan. Tidak ada yang benar-benar terkirim.",
+    "threads": [
+      {
+        "person": {
+          "alias": "K01",
+          "name": "Sari Contoh"
+        },
+        "stopped": false,
+        "messages": [
+          {
+            "from": "business",
+            "text": "Halo Sari Contoh, sewa Anda sebesar Rp1.500.000 jatuh tempo pada Senin 1 Februari. Silakan balas di sini jika ada pertanyaan. (Dibuat dengan bantuan AI)",
+            "when": {
+              "at": 1801185120,
+              "text": "Jumat 29 Januari, 08:12"
+            }
+          },
+          {
+            "from": "customer",
+            "text": "Boleh saya bayar tanggal 5?",
+            "when": {
+              "at": 1801188000,
+              "text": "Jumat 29 Januari, 09:00"
+            }
+          }
+        ]
+      },
+      {
+        "person": {
+          "alias": "K02",
+          "name": "Budi Contoh"
+        },
+        "stopped": true,
+        "messages": [
+          {
+            "from": "customer",
+            "text": "STOP",
+            "when": {
+              "at": 1801188100,
+              "text": "Jumat 29 Januari, 09:01"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

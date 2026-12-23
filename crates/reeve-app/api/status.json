@@ -1,0 +1,32 @@
+{
+  "method": "GET",
+  "path": "/api/v1/status",
+  "request": null,
+  "status": 200,
+  "en": {
+    "revision": 7,
+    "mode": "running",
+    "notices": [],
+    "business_name": "Kost Contoh",
+    "language": "en",
+    "now": {
+      "at": 1801188400,
+      "text": "Friday 29 January, 09:06"
+    },
+    "practice_clock": true,
+    "open_decisions": 3
+  },
+  "id": {
+    "revision": 7,
+    "mode": "running",
+    "notices": [],
+    "business_name": "Kost Contoh",
+    "language": "id",
+    "now": {
+      "at": 1801188400,
+      "text": "Jumat 29 Januari, 09:06"
+    },
+    "practice_clock": true,
+    "open_decisions": 3
+  }
+}

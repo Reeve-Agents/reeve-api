@@ -1,0 +1,21 @@
+{
+  "method": "POST",
+  "path": "/api/v1/decisions/run-rent-reminders-2027-01-29",
+  "request": {
+    "answer": "send",
+    "text": null,
+    "leave_out": [
+      "K02"
+    ],
+    "owner_code": null
+  },
+  "status": 200,
+  "en": {
+    "revision": 8,
+    "message": "1 message goes out at 08:12. You can take it back until then."
+  },
+  "id": {
+    "revision": 8,
+    "message": "1 pesan terkirim pukul 08:12. Anda bisa membatalkannya sampai saat itu."
+  }
+}

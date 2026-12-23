@@ -1,0 +1,57 @@
+{
+  "method": "POST",
+  "path": "/api/v1/tell",
+  "request": {
+    "words": "remind my customers",
+    "pasted": null
+  },
+  "status": 200,
+  "en": {
+    "revision": 7,
+    "id": "tell-1",
+    "words": "remind my customers",
+    "step": "question",
+    "message": "One question first.",
+    "question": {
+      "question": "What should I remind them about?",
+      "options": [
+        {
+          "answer": "rent",
+          "label": "The rent",
+          "recommended": true
+        },
+        {
+          "answer": "invoice",
+          "label": "An open invoice",
+          "recommended": false
+        }
+      ]
+    },
+    "proposal": null,
+    "decision": null
+  },
+  "id": {
+    "revision": 7,
+    "id": "tell-1",
+    "words": "ingatkan pelanggan saya",
+    "step": "question",
+    "message": "Satu pertanyaan dulu.",
+    "question": {
+      "question": "Saya harus mengingatkan tentang apa?",
+      "options": [
+        {
+          "answer": "rent",
+          "label": "Sewa",
+          "recommended": true
+        },
+        {
+          "answer": "invoice",
+          "label": "Tagihan yang belum dibayar",
+          "recommended": false
+        }
+      ]
+    },
+    "proposal": null,
+    "decision": null
+  }
+}

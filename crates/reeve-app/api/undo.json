@@ -1,0 +1,14 @@
+{
+  "method": "POST",
+  "path": "/api/v1/undo/idem_0f3a",
+  "request": null,
+  "status": 200,
+  "en": {
+    "revision": 8,
+    "message": "Taken back. Budi Contoh gets nothing."
+  },
+  "id": {
+    "revision": 8,
+    "message": "Dibatalkan. Budi Contoh tidak menerima apa pun."
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "method": "POST",
+  "path": "/api/v1/practice/skip",
+  "request": {
+    "to": "next_event"
+  },
+  "status": 200,
+  "en": {
+    "revision": 8,
+    "message": "It is now Friday 29 January, 08:12."
+  },
+  "id": {
+    "revision": 8,
+    "message": "Sekarang Jumat 29 Januari, 08:12."
+  }
+}

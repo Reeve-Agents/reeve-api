@@ -1,0 +1,18 @@
+{
+  "method": "POST",
+  "path": "/api/v1/setup",
+  "request": {
+    "business_name": "Kost Contoh",
+    "language": "en",
+    "owner_code": "000000"
+  },
+  "status": 200,
+  "en": {
+    "revision": 1,
+    "message": "Reeve is ready. It starts empty."
+  },
+  "id": {
+    "revision": 1,
+    "message": "Reeve siap. Mulai dari kosong."
+  }
+}
