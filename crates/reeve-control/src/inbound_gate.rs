@@ -475,6 +475,29 @@ impl InboundGate {
         now: Option<u64>,
         event: &InboundEvent,
     ) -> Result<Verdict, GateError> {
+        self.decide(ledger, scanner, now, event, true)
+    }
+
+    /// [`Self::admit`] for a sender who can deliver again: an event above the limit is turned
+    /// away and not remembered, instead of waiting in a line that somebody has to empty.
+    pub(crate) fn admit_now<S: Store>(
+        &mut self,
+        ledger: &mut Ledger<S>,
+        scanner: &PiiScanner,
+        now: Option<u64>,
+        event: &InboundEvent,
+    ) -> Result<Verdict, GateError> {
+        self.decide(ledger, scanner, now, event, false)
+    }
+
+    fn decide<S: Store>(
+        &mut self,
+        ledger: &mut Ledger<S>,
+        scanner: &PiiScanner,
+        now: Option<u64>,
+        event: &InboundEvent,
+        may_wait: bool,
+    ) -> Result<Verdict, GateError> {
         let now = now.ok_or(GateError::ClockUnavailable)?;
         self.prune(now);
         if let Some(reason) = self.hold_reason(now, event) {
@@ -513,7 +536,7 @@ impl InboundGate {
             return Ok(Verdict::Accepted(self.accept(event)));
         }
         let len = self.queues.get(&event.source).map_or(0, VecDeque::len);
-        if len >= MAX_QUEUE {
+        if !may_wait || len >= MAX_QUEUE {
             self.counts.dropped += 1;
             return Ok(Verdict::Dropped);
         }
@@ -575,28 +598,12 @@ impl InboundGate {
         scanner: &PiiScanner,
         now: Option<u64>,
     ) -> Result<Vec<Accepted>, GateError> {
-        self.release_kind(ledger, scanner, now, None)
-    }
-
-    /// [`Self::release`] for one kind of event. The others keep their place in line.
-    pub(crate) fn release_kind<S: Store>(
-        &mut self,
-        ledger: &mut Ledger<S>,
-        scanner: &PiiScanner,
-        now: Option<u64>,
-        kind: Option<&str>,
-    ) -> Result<Vec<Accepted>, GateError> {
         let now = now.ok_or(GateError::ClockUnavailable)?;
-        let mine = |q: &Queued| kind.is_none_or(|k| q.event.kind == k);
         let names: Vec<String> = self.queues.keys().cloned().collect();
         let mut out = vec![];
         for name in names {
             while self.has_budget(now, &name) {
-                let line = self.queues.get(&name);
-                let Some((place, next)) = line.and_then(|q| {
-                    let place = q.iter().position(mine)?;
-                    Some((place, q[place].clone()))
-                }) else {
+                let Some(next) = self.queues.get(&name).and_then(|q| q.front()).cloned() else {
                     break;
                 };
                 if next.event.at.saturating_add(MAX_AGE_SECS) < now {
@@ -606,7 +613,7 @@ impl InboundGate {
                         return if out.is_empty() { Err(e) } else { Ok(out) };
                     }
                     if let Some(q) = self.queues.get_mut(&name) {
-                        q.remove(place);
+                        q.pop_front();
                     }
                     self.counts.held += 1;
                     if self.held.len() < MAX_HELD {
@@ -624,7 +631,7 @@ impl InboundGate {
                     return if out.is_empty() { Err(e) } else { Ok(out) };
                 }
                 if let Some(q) = self.queues.get_mut(&name) {
-                    q.remove(place);
+                    q.pop_front();
                 }
                 self.windows.entry(name.clone()).or_default().push_back(now);
                 out.push(self.accept(&next.event));
