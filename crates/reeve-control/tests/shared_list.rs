@@ -1084,3 +1084,63 @@ fn br_031_revoking_the_list_consent_stops_both_looking_and_writing() {
         off
     );
 }
+
+// ---- audit (Worker 7) ----
+
+#[test]
+fn an_order_delivered_again_does_not_reopen_a_line_that_is_done() {
+    let (mut list, mut l, sc) = active_list(OWNER);
+    let mut book = OrderBook::new(OWNER).unwrap();
+    let order = capture(
+        &mut book,
+        &mut l,
+        NOW,
+        order_input("e-1", "K01", "Rye", 2, 24_000),
+    );
+    add_order!(list, l, sc, &order).unwrap();
+    let line = order_entry_ref(&order);
+    let done = ListStatus::Closed;
+    list.set_status(
+        OWNER,
+        Role::Owner,
+        LIST_TABLE,
+        &line,
+        done,
+        None,
+        Some(NOW + 20),
+        &mut l,
+        &sc,
+    )
+    .unwrap();
+    assert_eq!(add_order!(list, l, sc, &order), Ok(Change::Unchanged));
+    let seen = list
+        .view(OWNER, Role::Owner, LIST_TABLE, Some(NOW + 30), &mut l, &sc)
+        .unwrap();
+    assert_eq!(seen[0].status, done);
+}
+
+#[test]
+fn a_request_without_readable_words_is_still_a_line() {
+    let (mut list, mut l, sc) = active_list(OWNER);
+    for (n, text) in ["", "  ", "\n\u{7}", "\u{1f35e}"].iter().enumerate() {
+        let id = format!("q-{n}");
+        let added = list.add_request(
+            OWNER,
+            Role::Owner,
+            LIST_TABLE,
+            &request(&id, "K01", text, NOW + n as u64),
+            Some(NOW + 10),
+            &mut l,
+            &sc,
+        );
+        assert_eq!(added, Ok(Change::Added), "{text:?}");
+    }
+    let seen = list
+        .view(OWNER, Role::Owner, LIST_TABLE, Some(NOW + 30), &mut l, &sc)
+        .unwrap();
+    assert_eq!(
+        seen.len(),
+        4,
+        "a customer's request is not shown: {seen:#?}"
+    );
+}
