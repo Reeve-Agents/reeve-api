@@ -5,6 +5,7 @@
 //! `docs/06-design/delivery/INC-4R-plan.md`.
 
 pub mod api;
+pub mod chat;
 pub mod examples;
 pub mod owner_code;
 pub mod plan;
@@ -12,4 +13,5 @@ pub mod plan_check;
 pub mod screens;
 pub mod tell;
 pub mod web;
+pub mod words;
 pub mod workspace;
