@@ -137,6 +137,20 @@ describe("decision inbox (T-UX-942)", () => {
     }
   });
 
+  it("keeps the question, the text and the buttons together, and the check under 'Explain first'", () => {
+    const approve = decisions.en.open.find((d: { kind: string }) => d.kind === "approve_automation");
+    const checked = approve.about[3];
+    const card = cardOf(inbox(decisions.en, { ...view, chosen: approve.id }, WORDS.en, actions));
+    const shown = text(card);
+    expect(shown.indexOf(approve.about[2].text)).toBeLessThan(shown.indexOf("Not yet"));
+    expect(shown.indexOf(approve.reason)).toBeGreaterThan(shown.indexOf("Not yet"));
+    expect(all(card).filter((n) => n.tag === "details").map(text).join()).toContain(checked.text);
+    // What an approval takes the place of comes after the check in the list, and stays in sight.
+    const replacing = { ...approve, about: [...approve.about, { label: "Takes the place of", text: "Old reminders 08:00." }] };
+    const front = text(cardOf(inbox({ ...decisions.en, open: [replacing] }, view, WORDS.en, actions)));
+    expect(front.indexOf("Old reminders 08:00.")).toBeLessThan(front.indexOf("Not yet"));
+  });
+
   it("keeps a risk that cannot be taken back in sight, above the buttons", () => {
     // Sending a message again can deliver it twice.
     const unsure = { ...decisions.en.open[1], id: "unsure-1", kind: "not_sure_it_arrived", risk: "They may get it twice.", messages: [] };
