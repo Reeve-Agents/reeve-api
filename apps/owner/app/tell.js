@@ -57,8 +57,9 @@ const list = (label, rows) =>
 function proposal(c, t, answer) {
   const { w } = c;
   const p = t.proposal;
+  // A refused change is explained at its own button, not above the whole proposal.
   const change = () =>
-    answer({ change: { days_before: Number(c.value("change-days")), time: c.value("change-time"), message: c.value("change-message") } });
+    answer({ change: { days_before: Number(c.value("change-days")), time: c.value("change-time"), message: c.value("change-message") } }, "change");
   return h("div", { class: "card" },
     h("h1", { tabindex: "-1" }, p.name),
     h("p", {}, p.goal),
@@ -84,6 +85,7 @@ function proposal(c, t, answer) {
           h("input", { id: "change-time", type: "time", value: p.time, "data-keep": "change-time" }),
           h("label", { for: "change-message" }, w.message),
           h("textarea", { id: "change-message", rows: 5, "data-keep": "change-message" }, p.message),
+          c.problem?.id === "change" && h("p", { class: "problem", role: "alert" }, c.problem.text),
           button(c, "tell-change", w.useThis, change))),
     ]);
 }
@@ -92,7 +94,7 @@ function proposal(c, t, answer) {
 export function tell(current, people, c) {
   const t = current;
   if (!t || t.step === "dropped") return h("section", { class: "stack" }, box(c));
-  const answer = (body) => c.send("tell", `/tell/${encodeURIComponent(t.id)}`, body);
+  const answer = (body, part = "tell") => c.send(part, `/tell/${encodeURIComponent(t.id)}`, body);
   const own = h("p", { class: "quiet" }, `${c.w.youSaid} ${t.words}`);
   const drop = button(c, "tell-drop", c.w.drop, () => answer({ drop: true }));
   let step;

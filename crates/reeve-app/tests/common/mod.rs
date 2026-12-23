@@ -1,0 +1,194 @@
+//! One program in a folder of its own, driven through its routes, with a clock the test moves.
+#![allow(dead_code)]
+
+use reeve_app::api::Tongue;
+use reeve_app::core::{Core, Options};
+use reeve_app::rooms::House;
+use reeve_app::screens::Screens;
+use reeve_app::tell::Rules;
+use reeve_app::web::{Call, Method, Rooms};
+use serde_json::{json, Value};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::Arc;
+
+/// Monday 25 January 2027, 09:00 in Jakarta.
+pub const MONDAY: u64 = 1_800_842_400;
+pub const CODE: &str = "482915";
+static FOLDERS: AtomicUsize = AtomicUsize::new(0);
+
+pub struct Program {
+    pub folder: PathBuf,
+    pub clock: Arc<AtomicU64>,
+    house: Option<House>,
+    practice: bool,
+    messages: usize,
+}
+
+impl Program {
+    pub fn new(practice: bool) -> Program {
+        let n = FOLDERS.fetch_add(1, Ordering::SeqCst);
+        let folder = std::env::temp_dir().join(format!("reeve-run-{}-{n}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        let mut p = Program {
+            folder,
+            clock: Arc::new(AtomicU64::new(MONDAY)),
+            house: None,
+            practice,
+            messages: 0,
+        };
+        p.start();
+        p
+    }
+
+    fn start(&mut self) {
+        let clock = self.clock.clone();
+        let core = Core::open(
+            &self.folder,
+            Options {
+                practice: self.practice,
+                clock: Box::new(move || Some(clock.load(Ordering::SeqCst))),
+                proposer: Box::new(Rules),
+                rounds: 2,
+            },
+        )
+        .unwrap();
+        self.house = Some(House::new(core, Screens::default()));
+    }
+
+    /// The program ends without a word, and starts again.
+    pub fn restart(&mut self) {
+        self.house = None;
+        self.start();
+    }
+
+    /// The program is off.
+    pub fn off(&mut self) {
+        self.house = None;
+    }
+
+    pub fn call(&self, method: Method, path: &str, lang: Tongue, body: Value) -> (u16, Value) {
+        let reply = self.house.as_ref().unwrap().answer(&Call {
+            method,
+            path: path.into(),
+            lang,
+            body: body.to_string().into_bytes(),
+        });
+        (reply.status, serde_json::from_slice(&reply.body).unwrap())
+    }
+
+    pub fn get(&self, path: &str) -> Value {
+        let (status, body) = self.call(Method::Get, path, Tongue::En, Value::Null);
+        assert_eq!(status, 200, "{path}: {body}");
+        body
+    }
+
+    pub fn post(&self, path: &str, body: Value) -> Value {
+        let (status, body) = self.call(Method::Post, path, Tongue::En, body);
+        assert_eq!(status, 200, "{path}: {body}");
+        body
+    }
+
+    /// A call that is refused: the status and the words.
+    pub fn refused(&self, path: &str, body: Value) -> (u16, String) {
+        let (status, body) = self.call(Method::Post, path, Tongue::En, body);
+        assert_ne!(status, 200, "{path}: {body}");
+        (status, body["error"]["message"].as_str().unwrap().into())
+    }
+
+    pub fn tick(&self) {
+        self.house.as_ref().unwrap().tick();
+    }
+
+    pub fn now(&self) -> u64 {
+        self.clock.load(Ordering::SeqCst)
+    }
+
+    /// Time passes, with a look at the clock every quarter of an hour.
+    pub fn wait(&self, seconds: u64) {
+        let end = self.now() + seconds;
+        while self.now() < end {
+            self.clock
+                .store(end.min(self.now() + 900), Ordering::SeqCst);
+            self.tick();
+        }
+    }
+
+    pub fn set_up(&self) {
+        self.post(
+            "/setup",
+            json!({"business_name": "Kost Contoh", "language": "en", "owner_code": CODE}),
+        );
+    }
+
+    pub fn add(&self, name: &str, due_day: u8, amount: u64) -> String {
+        let new = json!({"name": name, "due_day": due_day, "amount": amount});
+        self.post("/people", new)["alias"].as_str().unwrap().into()
+    }
+
+    pub fn open(&self) -> Vec<Value> {
+        let open = self.get("/decisions")["open"].as_array().unwrap().clone();
+        // The number on every screen is the number of cards.
+        assert_eq!(self.get("/status")["open_decisions"], open.len());
+        open
+    }
+
+    /// The only open decision, which must be of this kind.
+    pub fn only(&self, kind: &str) -> Value {
+        let open = self.open();
+        assert_eq!(open.len(), 1, "{open:#?}");
+        assert_eq!(open[0]["kind"], kind);
+        open[0].clone()
+    }
+
+    pub fn decide(&self, card: &Value, answer: Value) -> Value {
+        self.post(
+            &format!("/decisions/{}", card["id"].as_str().unwrap()),
+            answer,
+        )
+    }
+
+    pub fn says(&mut self, alias: &str, text: &str) -> Value {
+        self.messages += 1;
+        let id = format!("m-{}", self.messages);
+        self.post(
+            &format!("/chat/{alias}"),
+            json!({"text": text, "message_id": id}),
+        )
+    }
+
+    /// What one person has in their chat: (from, text).
+    pub fn thread(&self, alias: &str) -> Vec<(String, String)> {
+        let chat = self.get("/chat");
+        let threads = chat["threads"].as_array().unwrap();
+        let thread = threads.iter().find(|t| t["person"]["alias"] == alias);
+        let text = |v: &Value| v.as_str().unwrap().to_string();
+        thread.map_or(Vec::new(), |t| {
+            let all = t["messages"].as_array().unwrap().iter();
+            all.map(|m| (text(&m["from"]), text(&m["text"]))).collect()
+        })
+    }
+
+    /// From empty to an approved automation for these people.
+    pub fn approved(&self, people: &[(&str, u8, u64)]) {
+        self.set_up();
+        for (name, due_day, amount) in people {
+            self.add(name, *due_day, *amount);
+        }
+        let words = "remind my tenants three days before the rent is due";
+        let told = self.post("/tell", json!({"words": words, "pasted": null}));
+        assert_eq!(told["step"], "proposal", "{told}");
+        let path = format!("/tell/{}", told["id"].as_str().unwrap());
+        let told = self.post(&path, json!({"this_is_it": true}));
+        assert_eq!(told["step"], "waiting_for_yes", "{told}");
+        let card = self.only("approve_automation");
+        self.decide(&card, json!({"answer": "approve", "owner_code": CODE}));
+    }
+}
+
+impl Drop for Program {
+    fn drop(&mut self) {
+        self.house = None;
+        let _ = std::fs::remove_dir_all(&self.folder);
+    }
+}

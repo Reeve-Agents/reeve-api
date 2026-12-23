@@ -1,0 +1,1326 @@
+//! The decision inbox (T-CN-952, T-PL-956): what waits for the owner, and what their answer does.
+//! Also what a customer writes, because that is where most questions come from.
+
+use crate::api::{
+    Bubble, Choice, Closed as ClosedView, Customer, Decide, Decision, DecisionKind, Decisions,
+    Draft, ErrorCode, Fact, From, Person as Who, Tongue,
+};
+use crate::chat::Said;
+use crate::core::{Core, ANSWER_SECS, CHAT_SOURCE};
+use crate::owner_code::{CodeError, Present};
+use crate::plan::Both;
+use crate::state::{Automation, Closed, No, Waiting};
+use crate::words::{both, clock, lang, moment, pick};
+use reeve_api::requests::wib_timestamp;
+use reeve_control::contact_stop::unsure_since;
+use reeve_control::global_pause::PasskeyRecord;
+use reeve_control::inbound_day::{Handled, Shop};
+use reeve_control::inbound_gate::{sign, InboundEvent};
+use reeve_control::limits::{ActionClass, Level};
+use reeve_control::memory_facts::ReceiptBook;
+use reeve_control::outbox::{IdempotencyKey, KeyParts, UNDO_WINDOW_SECS};
+use reeve_control::outbox_gate::{Answer, PendingApproval, Submit};
+use reeve_control::owner_question::{Choice as Pick, QuestionError};
+use reeve_control::reply_routing::{BusinessMemory, ReplyPolicy};
+use reeve_control::role::Role;
+use reeve_control::schedule::wib_day;
+use reeve_control::stop_question::{self, StopAnswer, StopAnswerError, StopQuestion};
+use reeve_control::unknown_answer::{answer_trail, AnswerTrail, Reply, UnknownAnswer};
+use reeve_receipts::sha256_hex;
+use reeve_verify::ledger_bridge::{append_decision, DecisionRecord};
+use reeve_verify::validator::{Facts, AI_LABEL, AI_LABEL_EN};
+use reeve_verify::{Gate, OwnerDecision};
+use std::collections::BTreeMap;
+
+/// The rulebook name on the owner's answers about a version.
+pub const RULEBOOK: &str = "automation";
+/// Written on an answer that needs no code, such as "not yet" and "stop".
+const NO_CODE: &str = "owner-app-no-code";
+const NOBODY: &str = "no-answer-in-24-hours";
+const FREE: &str = "Rp0";
+
+pub fn run_decision(run_id: &str) -> String {
+    format!("run-{}", &sha256_hex(run_id.as_bytes())[..16])
+}
+
+pub fn send_question(count: usize) -> Both {
+    match count {
+        1 => Both::new("Send this message?", "Kirim pesan ini?"),
+        n => Both {
+            en: format!("Send these {n} messages?"),
+            id: format!("Kirim {n} pesan ini?"),
+        },
+    }
+}
+
+pub(crate) fn approve_id(a: &Automation, w: &Waiting) -> String {
+    format!("approve-{}-{}", a.id, &w.version.hash[..8])
+}
+
+fn approve_question() -> Both {
+    Both::new("Approve this automation?", "Setujui otomatisasi ini?")
+}
+
+fn asks_question(name: &str) -> Both {
+    Both {
+        en: format!("{name} wrote something. What do you want to answer?"),
+        id: format!("{name} menulis sesuatu. Anda mau menjawab apa?"),
+    }
+}
+
+/// With the time of their words in it: newer words are another question.
+fn stop_id(q: &StopQuestion) -> String {
+    let what = format!("{}\n{}", q.aliases.join(","), q.asked_at);
+    format!("stop-{}", &sha256_hex(what.as_bytes())[..16])
+}
+
+fn unsure_question(name: &str) -> Both {
+    Both {
+        en: format!("It is not sure that {name} got the message. What now?"),
+        id: format!("Belum pasti {name} menerima pesannya. Bagaimana?"),
+    }
+}
+
+/// Words that need no answer from anyone. Everything else goes to the owner: a question too many
+/// is better than one that nobody sees.
+fn needs_no_answer(text: &str) -> bool {
+    const SMALL: [&str; 24] = [
+        "ok", "oke", "okay", "okey", "baik", "siap", "sip", "ya", "iya", "yes", "noted", "thanks",
+        "thank", "you", "terima", "kasih", "makasih", "trims", "tq", "thx", "kak", "pak", "bu",
+        "min",
+    ];
+    let words: Vec<String> = text
+        .to_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .map(str::to_string)
+        .collect();
+    !words.is_empty() && !text.contains('?') && words.iter().all(|w| SMALL.contains(&w.as_str()))
+}
+
+/// The two answers offered beside the owner's own words, in the customers' language.
+fn suggestions(text: &str, language: Tongue) -> [String; 2] {
+    let lower = text.to_lowercase();
+    let says = |words: &[&str]| words.iter().any(|w| lower.contains(w));
+    let (first, second) = if says(&[
+        "sudah bayar",
+        "sudah transfer",
+        "udah bayar",
+        "udah transfer",
+        "paid",
+        "transferred",
+    ]) {
+        (
+            (
+                "Thank you. We check your payment and confirm it here.",
+                "Terima kasih. Kami cek pembayarannya dan konfirmasi di sini.",
+            ),
+            (
+                "Thank you. We cannot see the payment yet. Can you send the proof here?",
+                "Terima kasih. Pembayarannya belum terlihat. Bisa kirim buktinya di sini?",
+            ),
+        )
+    } else {
+        (
+            (
+                "Thank you for your message. We look at it and come back to you today.",
+                "Terima kasih atas pesannya. Kami lihat dulu dan kabari lagi hari ini.",
+            ),
+            ("Sorry, that is not possible.", "Maaf, itu belum bisa."),
+        )
+    };
+    [first, second].map(|(en, id)| with_label(pick(language, en, id), language))
+}
+
+fn with_label(text: &str, language: Tongue) -> String {
+    let lower = text.to_lowercase();
+    if [AI_LABEL, AI_LABEL_EN]
+        .iter()
+        .any(|l| lower.contains(&l.to_lowercase()))
+    {
+        return text.trim().to_string();
+    }
+    let label = pick(
+        language,
+        "(Made with AI assistance)",
+        "(Dibuat dengan bantuan AI)",
+    );
+    format!("{} {label}", text.trim())
+}
+
+fn facts(amount: Option<u64>) -> Facts {
+    Facts {
+        prices: amount
+            .and_then(|a| i64::try_from(a).ok())
+            .into_iter()
+            .collect(),
+        max_length: 1_000,
+        ..Facts::default()
+    }
+}
+
+/// Which automation may carry an answer to this customer.
+struct Carrier {
+    automation: String,
+    version: String,
+}
+
+impl Core {
+    // ---- the customer writes ----
+
+    /// Takes in what is new in the chat. Doing it twice does nothing new.
+    pub(crate) fn listen(&mut self, now: u64) -> Result<(), No> {
+        while let Some(said) = self.chat.said().get(self.state.heard).cloned() {
+            if said.from == From::Customer {
+                self.take_in(self.state.heard, &said, now)?;
+            }
+            self.state.heard += 1;
+        }
+        Ok(())
+    }
+
+    fn take_in(&mut self, number: usize, said: &Said, now: u64) -> Result<(), No> {
+        let name = self.name_of(&said.alias);
+        let mut event = InboundEvent {
+            sender: said.alias.clone(),
+            source: CHAT_SOURCE.into(),
+            event_id: format!("chat-{number}"),
+            kind: "message".into(),
+            at: now,
+            body: said.text.clone(),
+            signature: String::new(),
+        };
+        event.signature = sign(self.state.chat_key.as_bytes(), &event);
+        let language = self.language();
+        let amount = self.person(&said.alias).map(|p| p.amount);
+        let offers = suggestions(&said.text, language);
+        let memory = BusinessMemory::new(Vec::new());
+        let facts = facts(amount);
+        let nothing_approved = sha256_hex(b"customer-replies");
+        let shop = Shop {
+            workflow_id: "customer-replies",
+            version_hash: &nothing_approved,
+            memory: &memory,
+            policy: ReplyPolicy::DEFAULT,
+            facts: &facts,
+            lang: lang(language),
+            suggestions: [&offers[0], &offers[1]],
+        };
+        let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
+        if needs_no_answer(&said.text) {
+            self.day
+                .gate
+                .admit(ledger, &self.scanner, Some(now), &event)
+                .map_err(|_| No::stopped())?;
+            self.tell(
+                now,
+                Both {
+                    en: format!("{name} answered. Nothing to decide."),
+                    id: format!("{name} membalas. Tidak ada yang perlu diputuskan."),
+                },
+            );
+            return Ok(());
+        }
+        let done = self
+            .day
+            .handle(ledger, &self.scanner, Some(now), &shop, &event)
+            .map_err(|_| No::stopped())?;
+        match done {
+            Handled::ContactWord { open: false } => {
+                let alias = said.alias.clone();
+                self.take_back(
+                    now,
+                    |p| p.tenant_alias == alias,
+                    Both::new("The customer wrote STOP", "Pelanggan menulis STOP"),
+                )?;
+                self.tell(
+                    now,
+                    Both {
+                        en: format!("{name} wrote STOP. Reeve sends them nothing until they write START."),
+                        id: format!("{name} menulis STOP. Reeve tidak mengirim apa pun sampai mereka menulis START."),
+                    },
+                );
+            }
+            Handled::ContactWord { open: true } => self.tell(
+                now,
+                Both {
+                    en: format!("{name} wrote START. Reeve may write to them again."),
+                    id: format!("{name} menulis START. Reeve boleh menulis lagi."),
+                },
+            ),
+            Handled::OwnerAsked { .. } => self.tell(
+                now,
+                Both {
+                    en: format!("{name} wrote something that waits for you"),
+                    id: format!("{name} menulis sesuatu yang menunggu Anda"),
+                },
+            ),
+            _ => self.tell_once(
+                now,
+                format!("not-taken-in:{number}"),
+                Both {
+                    en: format!(
+                        "A message from {name} could not be taken in. Please read it in the chat."
+                    ),
+                    id: format!(
+                        "Satu pesan dari {name} tidak bisa diproses. Mohon baca di obrolan."
+                    ),
+                },
+            ),
+        }
+        Ok(())
+    }
+
+    /// The chat line a question came from.
+    fn asked_in(&self, question: &str) -> Option<&Said> {
+        let id = self.day.questions.message_of(question)?;
+        let number: usize = id.strip_prefix("chat-")?.parse().ok()?;
+        self.chat.said().get(number)
+    }
+
+    pub(crate) fn question_deadlines(&self) -> Vec<u64> {
+        let desk = &self.day.questions;
+        let open = desk.open_ids().into_iter();
+        open.filter_map(|id| desk.offer_of(id).map(|(_, at)| at))
+            .collect()
+    }
+
+    // ---- nobody answered ----
+
+    pub(crate) fn close_late_questions(&mut self, now: u64) -> Result<(), No> {
+        let desk = &self.day.questions;
+        let late: Vec<String> = desk
+            .open_ids()
+            .into_iter()
+            .filter(|id| desk.offer_of(id).is_some_and(|(_, at)| now >= at))
+            .map(str::to_string)
+            .collect();
+        if late.is_empty() {
+            return Ok(());
+        }
+        let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
+        self.day
+            .questions
+            .sweep(ledger, &self.scanner, Some(now))
+            .map_err(|_| No::stopped())?;
+        for id in late {
+            let answer = Both::new("No answer in 24 hours", "Tidak dijawab dalam 24 jam");
+            self.close_question(&id, answer, now);
+        }
+        Ok(())
+    }
+
+    fn close_question(&mut self, id: &str, answer: Both, now: u64) {
+        let name = self
+            .asked_in(id)
+            .map(|s| self.name_of(&s.alias))
+            .unwrap_or_default();
+        self.close(Closed {
+            id: format!("ask-{id}"),
+            kind: DecisionKind::CustomerAsks,
+            question: asks_question(&name),
+            answer,
+            at: now,
+            receipt: self.last_receipt(),
+        });
+    }
+
+    pub(crate) fn close_late_versions(&mut self, now: u64) -> Result<(), No> {
+        for n in 0..self.state.automations.len() {
+            let waiting = self.state.automations[n].waiting.as_ref();
+            if waiting.is_some_and(|w| now >= w.asked_at + ANSWER_SECS) {
+                self.not_yet(
+                    n,
+                    now,
+                    NOBODY,
+                    Both::new("No answer in 24 hours", "Tidak dijawab dalam 24 jam"),
+                )?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Writes the owner's word about a version.
+    pub(crate) fn write_decision(
+        &mut self,
+        version: &str,
+        decision: OwnerDecision,
+        by: &str,
+        now: u64,
+    ) -> Result<(), No> {
+        let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
+        append_decision(
+            ledger,
+            &self.scanner,
+            &DecisionRecord {
+                at: &wib_timestamp(now as i64),
+                rulebook_id: RULEBOOK,
+                version_hash: version,
+                credential_id: by,
+                decision,
+            },
+        )
+        .map(|_| ())
+        .map_err(|_| No::stopped())
+    }
+
+    pub(crate) fn decline_without_code(&mut self, version: &str, now: u64) -> Result<(), No> {
+        self.write_decision(version, OwnerDecision::Declined, NO_CODE, now)
+    }
+
+    pub(crate) fn not_yet_from_owner(&mut self, n: usize, now: u64) -> Result<(), No> {
+        self.not_yet(n, now, NO_CODE, Both::new("Not yet", "Belum dulu"))
+    }
+
+    fn not_yet(&mut self, n: usize, now: u64, by: &str, answer: Both) -> Result<(), No> {
+        let automation = self.state.automations[n].clone();
+        let Some(waiting) = &automation.waiting else {
+            return Ok(());
+        };
+        // The same version can be the approved one, when nothing in it changed. Then a "not yet"
+        // must not switch that off.
+        let runs = automation.runs().map(|v| &v.hash) == Some(&waiting.version.hash);
+        if !runs {
+            self.write_decision(&waiting.version.hash, OwnerDecision::Declined, by, now)?;
+        }
+        self.close(Closed {
+            id: approve_id(&automation, waiting),
+            kind: DecisionKind::ApproveAutomation,
+            question: approve_question(),
+            answer,
+            at: now,
+            receipt: self.last_receipt(),
+        });
+        self.state.automations[n].waiting = None;
+        // Never approved: nothing of it is left to show.
+        self.state
+            .automations
+            .retain(|a| a.approved.is_some() || a.waiting.is_some());
+        Ok(())
+    }
+
+    // ---- the owner code ----
+
+    /// One try. It is saved before anything else happens, so ending the program gives no new tries.
+    pub(crate) fn check_code(&mut self, code: Option<&str>) -> Result<Present, No> {
+        let real = self.real_now().ok_or_else(No::stopped)?;
+        let Some(code) = code.filter(|c| !c.is_empty()) else {
+            return Err(No::new(
+                ErrorCode::CodeWrong,
+                [
+                    "Your owner code is needed for this.",
+                    "Ini butuh kode pemilik Anda.",
+                ],
+                ["Enter your owner code.", "Masukkan kode pemilik Anda."],
+            ));
+        };
+        let settings = self.state.setup.as_mut().ok_or_else(No::not_here)?;
+        let tried = settings.owner_code.check(code, real);
+        self.save()?;
+        tried.map_err(|why| match why {
+            CodeError::Wrong { left } => No {
+                code: ErrorCode::CodeWrong,
+                message: Both::new(
+                    "That is not your owner code.",
+                    "Itu bukan kode pemilik Anda.",
+                ),
+                next: Both {
+                    en: format!("Try again. Tries left: {left}."),
+                    id: format!("Coba lagi. Sisa percobaan: {left}."),
+                },
+            },
+            CodeError::Closed { until } => No {
+                code: ErrorCode::CodeLocked,
+                message: Both::new(
+                    "Too many wrong codes. Nothing was changed.",
+                    "Terlalu banyak kode salah. Tidak ada yang diubah.",
+                ),
+                next: Both {
+                    en: format!("Try again after {} minutes.", (until - real).div_ceil(60)),
+                    id: format!("Coba lagi setelah {} menit.", (until - real).div_ceil(60)),
+                },
+            },
+        })
+    }
+
+    // ---- the owner answers ----
+
+    /// Carries out one answer. Each card can be answered once.
+    pub fn decide(&mut self, id: &str, said: &Decide, now: u64) -> Result<Both, No> {
+        if let Some(n) = self.state.automations.iter().position(|a| {
+            let waiting = a.waiting.as_ref();
+            waiting.is_some_and(|w| approve_id(a, w) == id)
+        }) {
+            return match said.answer.as_str() {
+                "approve" => self.approve(n, said.owner_code.as_deref(), now),
+                "not_yet" => {
+                    self.not_yet_from_owner(n, now)?;
+                    Ok(Both::new(
+                        "Not approved. Nothing runs.",
+                        "Belum disetujui. Tidak ada yang berjalan.",
+                    ))
+                }
+                _ => Err(No::not_accepted([
+                    "That is not one of the answers.",
+                    "Itu bukan salah satu jawabannya.",
+                ])),
+            };
+        }
+        let cards: Vec<(IdempotencyKey, String)> = self
+            .day
+            .approvals
+            .pending()
+            .iter()
+            .filter(|p| run_decision(&p.run_id) == id)
+            .map(|p| (p.key.clone(), p.parts.tenant_alias.clone()))
+            .collect();
+        if !cards.is_empty() {
+            return self.answer_run(id, cards, said, now);
+        }
+        if let Some(question) = id.strip_prefix("ask-") {
+            if self.day.questions.open_ids().contains(&question) {
+                return self.answer_customer(question, said, now);
+            }
+        }
+        if let Some(q) = self.stop_questions().iter().find(|q| stop_id(q) == id) {
+            return self.answer_stop(q, said, now);
+        }
+        if let Some(key) = id.strip_prefix("unsure-") {
+            let key = IdempotencyKey(key.to_string());
+            if self.open_unsure().contains(&key) {
+                return self.answer_unsure(&key, said, now);
+            }
+        }
+        if self.state.closed.iter().any(|c| c.id == id) {
+            return Err(No::changed([
+                "This was already answered.",
+                "Ini sudah dijawab.",
+            ]));
+        }
+        Err(No::not_here())
+    }
+
+    fn approve(&mut self, n: usize, code: Option<&str>, now: u64) -> Result<Both, No> {
+        let automation = self.state.automations[n].clone();
+        let Some(waiting) = automation.waiting.clone() else {
+            return Err(No::not_here());
+        };
+        let Some(plan) = waiting.version.plan() else {
+            return Err(No::changed([
+                "This version cannot be read any more. Please tell Reeve again what you want.",
+                "Versi ini tidak bisa dibaca lagi. Mohon beri tahu Reeve lagi apa yang Anda mau.",
+            ]));
+        };
+        // A message of the old version would be left behind: it belongs to another approval.
+        let cards = self.day.approvals.pending().iter().map(|p| &p.parts);
+        let waiting_out = self
+            .day
+            .outbox
+            .items()
+            .iter()
+            .filter(|i| i.due_at > now)
+            .map(|i| &i.parts);
+        let mut open = cards.chain(waiting_out);
+        if open.any(|p| p.workflow_id == automation.id && p.version_hash != waiting.version.hash) {
+            return Err(No::changed([
+                "Messages of the version before this one are still waiting. Answer them or let them leave first.",
+                "Pesan dari versi sebelumnya masih menunggu. Jawab dulu atau tunggu sampai terkirim.",
+            ]));
+        }
+        let owner = self.check_code(code)?;
+        let hash = waiting.version.hash.clone();
+        self.write_decision(&hash, OwnerDecision::Approved, owner.credential_id(), now)?;
+        let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
+        self.book
+            .approve(
+                ledger,
+                &self.scanner,
+                Some(now),
+                Role::Owner,
+                Some(PasskeyRecord {
+                    credential_id: owner.credential_id(),
+                }),
+                plan.scope(&hash),
+            )
+            .map_err(|_| No::stopped())?;
+        self.close(Closed {
+            id: approve_id(&automation, &waiting),
+            kind: DecisionKind::ApproveAutomation,
+            question: approve_question(),
+            answer: Both::new("Approved", "Disetujui"),
+            at: now,
+            receipt: self.last_receipt(),
+        });
+        let first = self.next_run(&plan, now);
+        let a = &mut self.state.automations[n];
+        a.approved = Some(waiting.version);
+        a.waiting = None;
+        a.stopped = false;
+        a.looked_until = now;
+        if self.state.telling.as_ref().map(|t| &t.id) == waiting.telling.as_ref() {
+            self.state.telling = None;
+        }
+        self.tell(
+            now,
+            Both {
+                en: format!("You approved {}", plan.name.en),
+                id: format!("Anda menyetujui {}", plan.name.id),
+            },
+        );
+        Ok(both(|t| match first {
+            Some(at) => format!(
+                "{} {}.",
+                pick(
+                    t,
+                    "Approved. The first run is on",
+                    "Disetujui. Pengiriman pertama"
+                ),
+                moment(at, t).text
+            ),
+            None => pick(
+                t,
+                "Approved. Nobody on the list is due soon.",
+                "Disetujui. Belum ada yang jatuh tempo dalam waktu dekat.",
+            )
+            .into(),
+        }))
+    }
+
+    fn answer_run(
+        &mut self,
+        id: &str,
+        cards: Vec<(IdempotencyKey, String)>,
+        said: &Decide,
+        now: u64,
+    ) -> Result<Both, No> {
+        let send = match said.answer.as_str() {
+            "send" => true,
+            "dont_send" => false,
+            _ => {
+                return Err(No::not_accepted([
+                    "That is not one of the answers.",
+                    "Itu bukan salah satu jawabannya.",
+                ]))
+            }
+        };
+        if said
+            .leave_out
+            .iter()
+            .any(|a| !cards.iter().any(|(_, to)| to == a))
+        {
+            return Err(No::changed([
+                "One of the people you left out is not in this list any more.",
+                "Salah satu orang yang Anda lewati sudah tidak ada di daftar ini.",
+            ]));
+        }
+        let (yes, no): (Vec<_>, Vec<_>) = cards
+            .into_iter()
+            .partition(|(_, to)| send && !said.leave_out.contains(to));
+        for (key, _) in &yes {
+            self.answer_card(key, now, Answer::SendIt)?;
+        }
+        for (key, _) in &no {
+            self.answer_card(key, now, Answer::DontSend)?;
+        }
+        let (sent, all) = (yes.len(), yes.len() + no.len());
+        let answer = match (sent, no.len()) {
+            (0, _) => Both::new("Don't send", "Jangan kirim"),
+            (_, 0) => Both::new("Send", "Kirim"),
+            _ => Both {
+                en: format!("Send {sent} of {all}"),
+                id: format!("Kirim {sent} dari {all}"),
+            },
+        };
+        self.close(Closed {
+            id: id.into(),
+            kind: DecisionKind::SendMessages,
+            question: send_question(all),
+            answer,
+            at: now,
+            receipt: self.last_receipt(),
+        });
+        if sent == 0 {
+            return Ok(Both::new("Nothing is sent.", "Tidak ada yang dikirim."));
+        }
+        let at = clock(now + UNDO_WINDOW_SECS);
+        Ok(Both {
+            en: match sent {
+                1 => format!("1 message goes out at {at}. You can take it back until then."),
+                n => format!("{n} messages go out at {at}. You can take them back until then."),
+            },
+            id: format!(
+                "{sent} pesan terkirim pukul {at}. Anda bisa membatalkannya sampai saat itu."
+            ),
+        })
+    }
+
+    /// An answer travels inside the approval of an automation this customer is in (BR-031).
+    fn carrier(&self, alias: &str) -> Option<Carrier> {
+        self.state.automations.iter().find_map(|a| {
+            let version = a.runs()?;
+            let scope = self.book.scope_for(&a.id)?;
+            (scope.version_hash == version.hash && scope.recipients.contains(alias)).then(|| {
+                Carrier {
+                    automation: a.id.clone(),
+                    version: version.hash.clone(),
+                }
+            })
+        })
+    }
+
+    /// Why no answer can go to this customer now.
+    fn cannot_write(&self, alias: &str, now: u64) -> Option<Both> {
+        if self.may_have_stopped(alias) {
+            return Some(Both::new(
+                "Their words may mean stop. Answer that question first.",
+                "Kata-kata mereka mungkin berarti berhenti. Jawab pertanyaan itu dulu.",
+            ));
+        }
+        if self.has_stopped(alias, now) {
+            return Some(Both::new(
+                "They wrote STOP, so Reeve may not write to them until they write START.",
+                "Mereka menulis STOP, jadi Reeve tidak boleh menulis sampai mereka menulis START.",
+            ));
+        }
+        self.carrier(alias).is_none().then(|| {
+            Both::new(
+                "They are not in an automation you approved, so Reeve may not write to them.",
+                "Mereka tidak ada di otomatisasi yang Anda setujui, jadi Reeve tidak boleh menulis kepada mereka.",
+            )
+        })
+    }
+
+    // ---- words that may mean stop (KEP-26) ----
+
+    /// Their words may mean stop, and the owner has not said yet.
+    pub(crate) fn may_have_stopped(&self, alias: &str) -> bool {
+        let ledger = self.ledger.as_ref();
+        ledger.is_some_and(|l| unsure_since(l, alias).is_ok_and(|at| at.is_some()))
+    }
+
+    fn stop_questions(&self) -> Vec<StopQuestion> {
+        let ledger = self.ledger.as_ref();
+        ledger
+            .and_then(|l| self.day.stops.open(l).ok())
+            .unwrap_or_default()
+    }
+
+    fn answer_stop(&mut self, q: &StopQuestion, said: &Decide, now: u64) -> Result<Both, No> {
+        let (answer, label, done) = match said.answer.as_str() {
+            "they_stop" => (
+                StopAnswer::Stop,
+                Both::new("Yes, stop", "Ya, berhenti"),
+                Both::new(
+                    "Reeve sends them nothing until they write START.",
+                    "Reeve tidak mengirim apa pun kepada mereka sampai mereka menulis START.",
+                ),
+            ),
+            "go_on" => (
+                StopAnswer::GoOn,
+                Both::new("No, go on", "Tidak, lanjutkan"),
+                Both::new(
+                    "Reeve goes on. What was waiting can leave.",
+                    "Reeve melanjutkan. Yang tertunda bisa terkirim.",
+                ),
+            ),
+            _ => {
+                return Err(No::not_accepted([
+                    "That is not one of the answers.",
+                    "Itu bukan salah satu jawabannya.",
+                ]))
+            }
+        };
+        let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
+        let mut book = ReceiptBook {
+            ledger,
+            scanner: &self.scanner,
+            now: Some(now),
+        };
+        self.day
+            .stops
+            .answer(&mut book, q, answer, Role::Owner)
+            .map_err(|why| match why {
+                StopAnswerError::NotWaiting => {
+                    No::changed(["This was already answered.", "Ini sudah dijawab."])
+                }
+                _ => No::stopped(),
+            })?;
+        if answer == StopAnswer::Stop {
+            self.take_back(
+                now,
+                |p| q.aliases.contains(&p.tenant_alias),
+                Both::new("The customer asked to stop", "Pelanggan minta berhenti"),
+            )?;
+        }
+        self.close(Closed {
+            id: stop_id(q),
+            kind: DecisionKind::CustomerAsks,
+            question: both(|t| stop_question::card(q, lang(t)).question),
+            answer: label,
+            at: now,
+            receipt: self.last_receipt(),
+        });
+        Ok(done)
+    }
+
+    fn stop_card(&self, q: &StopQuestion, t: Tongue) -> Decision {
+        // The same words as on every other channel, with the name in place of the code.
+        let named = StopQuestion {
+            aliases: q.aliases.iter().map(|a| self.name_of(a)).collect(),
+            ..q.clone()
+        };
+        let card = stop_question::card(&named, lang(t));
+        let alias = q.aliases.first().map_or("", String::as_str);
+        let asked = crate::views::seconds(&q.asked_at).unwrap_or_default();
+        Decision {
+            id: stop_id(q),
+            kind: DecisionKind::CustomerAsks,
+            question: card.question,
+            about: Vec::new(),
+            messages: Vec::new(),
+            customer: Some(Customer {
+                person: self.who(alias),
+                wrote: q.words.clone().unwrap_or_default(),
+                before: Vec::new(),
+                suggestions: Vec::new(),
+            }),
+            reason: card.reason,
+            impact: card.impact,
+            risk: card.risk,
+            cost: FREE.into(),
+            explain: card.explain_first,
+            options: choices(
+                t,
+                &[
+                    ("they_stop", "Yes, stop", "Ya, berhenti"),
+                    ("go_on", "No, go on", "Tidak, lanjutkan"),
+                ],
+            ),
+            needs_code: false,
+            can_write: false,
+            deadline: moment(asked + ANSWER_SECS, t),
+            if_silent: format!("{}.", card.silence_after),
+            undo: pick(
+                t,
+                "Only the customer can open contact again after a stop.",
+                "Setelah berhenti, hanya pelanggan yang bisa membuka kontak lagi.",
+            )
+            .into(),
+        }
+    }
+
+    fn answer_customer(&mut self, question: &str, said: &Decide, now: u64) -> Result<Both, No> {
+        let asked = self.asked_in(question).cloned().ok_or_else(No::not_here)?;
+        if said.answer == "no_reply" {
+            let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
+            self.day
+                .questions
+                .no_answer(ledger, &self.scanner, Some(now), question, Role::Owner)
+                .map_err(|_| No::stopped())?;
+            self.close_question(
+                question,
+                Both::new("No answer needed", "Tidak perlu dijawab"),
+                now,
+            );
+            return Ok(Both::new(
+                "Closed. Nothing is sent.",
+                "Ditutup. Tidak ada yang dikirim.",
+            ));
+        }
+        let (pick_, label) = match said.answer.as_str() {
+            "first" => (Pick::First, None),
+            "second" => (Pick::Second, None),
+            "own_words" => {
+                let text = said.text.as_deref().unwrap_or("").trim();
+                if text.is_empty() {
+                    return Err(No::not_accepted([
+                        "Write your answer first.",
+                        "Tulis jawaban Anda dulu.",
+                    ]));
+                }
+                (
+                    Pick::Own(with_label(text, self.language())),
+                    Some(text.to_string()),
+                )
+            }
+            _ => {
+                return Err(No::not_accepted([
+                    "That is not one of the answers.",
+                    "Itu bukan salah satu jawabannya.",
+                ]))
+            }
+        };
+        if let Some(why) = self.cannot_write(&asked.alias, now) {
+            return Err(No {
+                message: why,
+                ..No::not_accepted(["", ""])
+            });
+        }
+        let carrier = self.carrier(&asked.alias).ok_or_else(No::not_here)?;
+        let facts = facts(self.person(&asked.alias).map(|p| p.amount));
+        let language = lang(self.language());
+        let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
+        let answered = self
+            .day
+            .questions
+            .answer(ledger, &self.scanner, Some(now), question, Role::Owner, pick_, &facts, language)
+            .map_err(|why| match why {
+                QuestionError::BadAnswer => No::not_accepted([
+                    "This text has an amount, a link or a claim that Reeve cannot check. The only amount it knows is the one on your people list.",
+                    "Teks ini memuat jumlah, tautan, atau klaim yang tidak bisa diperiksa Reeve. Jumlah yang dikenal hanya yang ada di daftar orang.",
+                ]),
+                QuestionError::Receipt(_) => No::stopped(),
+                _ => No::changed(["This question is not open any more.", "Pertanyaan ini sudah tidak terbuka."]),
+            })?;
+        let run_id = format!("reply-{question}");
+        let at = wib_timestamp(now as i64);
+        Gate::new(&facts)
+            .check(ledger, &self.scanner, &at, &run_id, &answered.reply)
+            .map_err(|_| No::stopped())?;
+        let submit = Submit {
+            run_id: &run_id,
+            parts: KeyParts {
+                workflow_id: carrier.automation,
+                version_hash: carrier.version,
+                tenant_alias: asked.alias.clone(),
+                action_class: ActionClass::OutboundMessage,
+                due_slot: wib_day(now).0.to_string(),
+            },
+            text: &answered.reply,
+            supplied_key: None,
+            level: Level::Ask,
+            unusual: false,
+            lang: language,
+            subject: "answer",
+            recipient: "customer",
+        };
+        let asked_key = self.submit_once(now, &submit, &run_id)?;
+        self.close_question(
+            question,
+            label.map_or_else(
+                || Both {
+                    en: answered.reply.clone(),
+                    id: answered.reply.clone(),
+                },
+                |own| Both {
+                    en: own.clone(),
+                    id: own,
+                },
+            ),
+            now,
+        );
+        // The card is on the disk before the yes, so an answer cannot get lost between the two.
+        self.save()?;
+        let Some(key) = asked_key else {
+            return Ok(Both::new(
+                "An answer to this had already left before Reeve was interrupted. Nothing more is sent.",
+                "Jawaban untuk ini sudah terkirim sebelum Reeve terputus. Tidak ada lagi yang dikirim.",
+            ));
+        };
+        // The owner chose this exact text for this customer: that is the yes.
+        self.answer_card(&key, now, Answer::SendIt)?;
+        let at = clock(now + UNDO_WINDOW_SECS);
+        Ok(Both {
+            en: format!("Your answer goes out at {at}. You can take it back until then."),
+            id: format!(
+                "Jawaban Anda terkirim pukul {at}. Anda bisa membatalkannya sampai saat itu."
+            ),
+        })
+    }
+
+    /// Sends nobody is sure about and nobody has answered for.
+    pub(crate) fn open_unsure(&self) -> Vec<IdempotencyKey> {
+        let Some(ledger) = &self.ledger else {
+            return Vec::new();
+        };
+        let keys = self.unsure.open_keys().into_iter();
+        keys.filter(|key| answer_trail(ledger, key) != Some(AnswerTrail::Held))
+            .cloned()
+            .collect()
+    }
+
+    fn answer_unsure(&mut self, key: &IdempotencyKey, said: &Decide, now: u64) -> Result<Both, No> {
+        let (answer, label, done) = match said.answer.as_str() {
+            "hold" => (
+                UnknownAnswer::HoldIt,
+                Both::new("Leave it", "Biarkan"),
+                Both::new(
+                    "Left as it is. Nothing is sent.",
+                    "Dibiarkan. Tidak ada yang dikirim.",
+                ),
+            ),
+            "it_was_sent" => (
+                UnknownAnswer::ItWasSent,
+                Both::new("It arrived", "Sudah sampai"),
+                Both::new("Noted as sent.", "Dicatat sebagai terkirim."),
+            ),
+            "send_again" => (
+                UnknownAnswer::SendItAgain,
+                Both::new("Send it again", "Kirim lagi"),
+                Both::new(
+                    "It goes out again in ten minutes. You can take it back until then.",
+                    "Dikirim lagi dalam sepuluh menit. Anda bisa membatalkannya sampai saat itu.",
+                ),
+            ),
+            _ => {
+                return Err(No::not_accepted([
+                    "That is not one of the answers.",
+                    "Itu bukan salah satu jawabannya.",
+                ]))
+            }
+        };
+        let name = self.name_of(&self.alias_of(key));
+        let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
+        self.unsure
+            .answer(
+                &mut self.day.outbox,
+                ledger,
+                &self.scanner,
+                Some(now),
+                Reply {
+                    key,
+                    role: Role::Owner,
+                    answer,
+                },
+            )
+            .map_err(|_| No::stopped())?;
+        self.close(Closed {
+            id: format!("unsure-{}", key.as_str()),
+            kind: DecisionKind::NotSureItArrived,
+            question: unsure_question(&name),
+            answer: label,
+            at: now,
+            receipt: self.last_receipt(),
+        });
+        Ok(done)
+    }
+
+    // ---- showing the inbox ----
+
+    pub fn open_decisions(&self) -> usize {
+        let versions = self
+            .state
+            .automations
+            .iter()
+            .filter(|a| a.waiting.is_some());
+        let runs: std::collections::BTreeSet<&str> = self
+            .day
+            .approvals
+            .pending()
+            .iter()
+            .map(|p| p.run_id.as_str())
+            .collect();
+        versions.count()
+            + runs.len()
+            + self.day.questions.open_ids().len()
+            + self.stop_questions().len()
+            + self.open_unsure().len()
+    }
+
+    pub(crate) fn who(&self, alias: &str) -> Who {
+        Who {
+            alias: alias.to_string(),
+            name: self.name_of(alias),
+        }
+    }
+
+    pub(crate) fn bubble(said: &Said, t: Tongue) -> Bubble {
+        Bubble {
+            from: said.from,
+            text: said.text.clone(),
+            when: moment(said.at, t),
+        }
+    }
+
+    pub fn decisions(&self, t: Tongue) -> Decisions {
+        let mut open: Vec<Decision> = Vec::new();
+        for a in &self.state.automations {
+            if let Some(card) = a.waiting.as_ref().and_then(|w| self.version_card(a, w, t)) {
+                open.push(card);
+            }
+        }
+        let mut runs: BTreeMap<&str, Vec<&PendingApproval>> = BTreeMap::new();
+        for p in self.day.approvals.pending() {
+            runs.entry(&p.run_id).or_default().push(p);
+        }
+        open.extend(
+            runs.into_iter()
+                .map(|(run, cards)| self.run_card(run, &cards, t)),
+        );
+        open.extend(self.stop_questions().iter().map(|q| self.stop_card(q, t)));
+        for id in self.day.questions.open_ids() {
+            open.extend(self.customer_card(id, t));
+        }
+        open.extend(
+            self.open_unsure()
+                .iter()
+                .map(|key| self.unsure_card(key, t)),
+        );
+        open.sort_by_key(|d| d.deadline.at);
+        let closed = self.state.closed.iter().rev().take(20).map(|c| ClosedView {
+            id: c.id.clone(),
+            kind: c.kind,
+            question: c.question.get(lang(t)).into(),
+            answer: c.answer.get(lang(t)).into(),
+            when: moment(c.at, t),
+            receipt: c.receipt,
+        });
+        Decisions {
+            revision: self.state.revision,
+            title: pick(t, "Your decisions", "Keputusan Anda").into(),
+            summary: waiting_words(open.len(), t),
+            closed: closed.collect(),
+            open,
+        }
+    }
+
+    fn version_card(&self, a: &Automation, w: &Waiting, t: Tongue) -> Option<Decision> {
+        let plan = w.version.plan()?;
+        let now = self.now().unwrap_or_default();
+        let fact = |en: &str, id: &str, text: String| Fact {
+            label: pick(t, en, id).into(),
+            text,
+        };
+        let names: Vec<String> = plan.people.iter().map(|p| self.name_of(p)).collect();
+        let first = self.next_run(&plan, now);
+        Some(Decision {
+            id: approve_id(a, w),
+            kind: DecisionKind::ApproveAutomation,
+            question: approve_question().get(lang(t)).into(),
+            about: vec![
+                fact("What it does", "Yang dilakukan", crate::views::what_it_does(&plan, t)),
+                fact("People", "Orang", names.join(", ")),
+                fact("Text", "Teks", plan.message.clone()),
+                fact(
+                    "Checked",
+                    "Diperiksa",
+                    pick(
+                        t,
+                        "A separate checker planted {p} mistakes and found {c}.",
+                        "Pemeriksa terpisah menanam {p} kesalahan dan menemukan {c}.",
+                    )
+                    .replace("{p}", &w.planted.to_string())
+                    .replace("{c}", &w.caught.to_string()),
+                ),
+            ],
+            messages: Vec::new(),
+            customer: None,
+            reason: pick(
+                t,
+                "It does what you wrote, and it asks you again before every run.",
+                "Ini sesuai yang Anda tulis, dan Reeve bertanya lagi sebelum setiap pengiriman.",
+            )
+            .into(),
+            impact: match first {
+                Some(at) => format!(
+                    "{} {}.",
+                    pick(t, "The first run is on", "Pengiriman pertama"),
+                    moment(at, t).text
+                ),
+                None => pick(t, "Nobody on the list is due soon.", "Belum ada yang jatuh tempo dalam waktu dekat.").into(),
+            },
+            risk: pick(
+                t,
+                "A wrong amount or day in your list would be in the draft you see before it is sent.",
+                "Jumlah atau tanggal yang salah di daftar Anda akan muncul di rancangan yang Anda lihat sebelum dikirim.",
+            )
+            .into(),
+            cost: FREE.into(),
+            explain: pick(
+                t,
+                "Reeve looks at your list each day and prepares the reminders of that day. It can only reach the people named here, with this text. Your answers to these customers go out under the same approval.",
+                "Reeve melihat daftar Anda setiap hari dan menyiapkan pengingat hari itu. Reeve hanya bisa menghubungi orang yang disebut di sini, dengan teks ini. Jawaban Anda kepada mereka terkirim di bawah persetujuan yang sama.",
+            )
+            .into(),
+            options: choices(t, &[("approve", "Approve", "Setujui"), ("not_yet", "Not yet", "Belum dulu")]),
+            needs_code: true,
+            can_write: false,
+            deadline: moment(w.asked_at + ANSWER_SECS, t),
+            if_silent: pick(t, "Nothing runs.", "Tidak ada yang berjalan.").into(),
+            undo: pick(t, "You can stop it at any time.", "Anda bisa menghentikannya kapan saja.").into(),
+        })
+    }
+
+    fn run_card(&self, run: &str, cards: &[&PendingApproval], t: Tongue) -> Decision {
+        let asked = cards.iter().map(|c| c.asked_at).min().unwrap_or_default();
+        Decision {
+            id: run_decision(run),
+            kind: DecisionKind::SendMessages,
+            question: send_question(cards.len()).get(lang(t)).into(),
+            about: Vec::new(),
+            messages: cards
+                .iter()
+                .map(|c| Draft {
+                    to: self.who(&c.parts.tenant_alias),
+                    text: c.text.clone(),
+                })
+                .collect(),
+            customer: None,
+            reason: pick(
+                t,
+                "They are due and not marked as paid.",
+                "Mereka jatuh tempo dan belum ditandai lunas.",
+            )
+            .into(),
+            impact: pick(
+                t,
+                "They get exactly this text ten minutes after your yes.",
+                "Mereka menerima persis teks ini sepuluh menit setelah Anda setuju.",
+            )
+            .into(),
+            risk: pick(
+                t,
+                "If someone paid and it is not marked yet, they get a reminder they do not need.",
+                "Jika ada yang sudah bayar tetapi belum ditandai, mereka menerima pengingat yang tidak perlu.",
+            )
+            .into(),
+            cost: FREE.into(),
+            explain: pick(
+                t,
+                "The names, amounts and days come from your people list. The text is the one you approved.",
+                "Nama, jumlah, dan tanggal berasal dari daftar orang Anda. Teksnya yang Anda setujui.",
+            )
+            .into(),
+            options: choices(t, &[("send", "Send", "Kirim"), ("dont_send", "Don't send", "Jangan kirim")]),
+            needs_code: false,
+            can_write: false,
+            deadline: moment(asked + ANSWER_SECS, t),
+            if_silent: pick(t, "Nothing is sent.", "Tidak ada yang dikirim.").into(),
+            undo: pick(t, "You have ten minutes to take them back.", "Anda punya sepuluh menit untuk membatalkannya.").into(),
+        }
+    }
+
+    fn customer_card(&self, id: &str, t: Tongue) -> Option<Decision> {
+        let asked = self.asked_in(id)?;
+        let (offers, deadline) = self.day.questions.offer_of(id)?;
+        let name = self.name_of(&asked.alias);
+        let blocked = self.cannot_write(&asked.alias, self.now().unwrap_or_default());
+        let options = if blocked.is_some() {
+            choices(t, &[("no_reply", "Close it", "Tutup")])
+        } else {
+            choices(
+                t,
+                &[
+                    ("first", "Send the first answer", "Kirim jawaban pertama"),
+                    ("second", "Send the second answer", "Kirim jawaban kedua"),
+                    ("own_words", "Write my own answer", "Tulis jawaban sendiri"),
+                    ("no_reply", "No answer needed", "Tidak perlu dijawab"),
+                ],
+            )
+        };
+        let before = self.before(&asked.alias, &asked.id);
+        Some(Decision {
+            id: format!("ask-{id}"),
+            kind: DecisionKind::CustomerAsks,
+            question: asks_question(&name).get(lang(t)).into(),
+            about: Vec::new(),
+            messages: Vec::new(),
+            customer: Some(Customer {
+                person: self.who(&asked.alias),
+                wrote: asked.text.clone(),
+                before: before.into_iter().map(|s| Core::bubble(s, t)).collect(),
+                suggestions: match blocked {
+                    Some(_) => Vec::new(),
+                    None => offers.to_vec(),
+                },
+            }),
+            reason: match &blocked {
+                Some(why) => why.get(lang(t)).into(),
+                None => pick(
+                    t,
+                    "Reeve does not answer customers by itself. This is yours to say.",
+                    "Reeve tidak menjawab pelanggan sendiri. Ini Anda yang menentukan.",
+                )
+                .into(),
+            },
+            impact: pick(
+                t,
+                "Your answer goes out ten minutes after you send it.",
+                "Jawaban Anda terkirim sepuluh menit setelah Anda memilih.",
+            )
+            .into(),
+            risk: pick(t, "No answer leaves the customer waiting.", "Tanpa jawaban, pelanggan terus menunggu.").into(),
+            cost: FREE.into(),
+            explain: pick(
+                t,
+                "Reeve does not decide about money or dates for you. If they paid, mark it in your people list too.",
+                "Reeve tidak memutuskan soal uang atau tanggal untuk Anda. Jika mereka sudah bayar, tandai juga di daftar orang.",
+            )
+            .into(),
+            options,
+            needs_code: false,
+            can_write: blocked.is_none(),
+            deadline: moment(deadline, t),
+            if_silent: pick(t, "Nothing is sent.", "Tidak ada yang dikirim.").into(),
+            undo: pick(t, "You have ten minutes to take it back.", "Anda punya sepuluh menit untuk membatalkannya.").into(),
+        })
+    }
+
+    fn unsure_card(&self, key: &IdempotencyKey, t: Tongue) -> Decision {
+        let item = self.day.outbox.get(key);
+        let alias = self.alias_of(key);
+        Decision {
+            id: format!("unsure-{}", key.as_str()),
+            kind: DecisionKind::NotSureItArrived,
+            question: unsure_question(&self.name_of(&alias)).get(lang(t)).into(),
+            about: Vec::new(),
+            messages: item
+                .map(|i| Draft {
+                    to: self.who(&alias),
+                    text: i.text.clone(),
+                })
+                .into_iter()
+                .collect(),
+            customer: None,
+            reason: pick(
+                t,
+                "Reeve was cut off while it was sending. Look in the chat: if the message is there, it arrived.",
+                "Reeve terputus saat mengirim. Lihat di obrolan: jika pesannya ada, berarti sudah sampai.",
+            )
+            .into(),
+            impact: pick(t, "Nothing more goes out until you decide.", "Tidak ada yang dikirim lagi sampai Anda memutuskan.").into(),
+            risk: pick(t, "Sending again can mean they get it twice.", "Mengirim lagi bisa berarti mereka menerimanya dua kali.").into(),
+            cost: FREE.into(),
+            explain: pick(
+                t,
+                "Reeve writes down that it starts to send, sends, and writes down the answer. The last part is missing here.",
+                "Reeve mencatat mulai mengirim, mengirim, lalu mencatat jawabannya. Bagian terakhir tidak ada di sini.",
+            )
+            .into(),
+            options: choices(
+                t,
+                &[
+                    ("hold", "Leave it", "Biarkan"),
+                    ("it_was_sent", "It arrived", "Sudah sampai"),
+                    ("send_again", "Send it again", "Kirim lagi"),
+                ],
+            ),
+            needs_code: false,
+            can_write: false,
+            deadline: moment(item.map_or(0, |i| i.due_at) + ANSWER_SECS, t),
+            if_silent: pick(t, "Nothing is sent again.", "Tidak ada yang dikirim lagi.").into(),
+            undo: pick(t, "A message that is sent again can be taken back for ten minutes.", "Pesan yang dikirim lagi bisa dibatalkan selama sepuluh menit.").into(),
+        }
+    }
+}
+
+pub(crate) fn waiting_words(n: usize, t: Tongue) -> String {
+    match (n, t) {
+        (0, _) => pick(t, "Nothing waits for you.", "Tidak ada yang menunggu Anda.").into(),
+        (1, Tongue::En) => "1 thing waits for you.".into(),
+        (n, Tongue::En) => format!("{n} things wait for you."),
+        (n, Tongue::Id) => format!("{n} hal menunggu Anda."),
+    }
+}
+
+/// The first one is the recommended one.
+fn choices(t: Tongue, all: &[(&str, &str, &str)]) -> Vec<Choice> {
+    all.iter()
+        .enumerate()
+        .map(|(n, (answer, en, id))| Choice {
+            answer: (*answer).into(),
+            label: pick(t, en, id).into(),
+            recommended: n == 0,
+        })
+        .collect()
+}

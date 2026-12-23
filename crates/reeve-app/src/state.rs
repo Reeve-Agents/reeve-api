@@ -1,0 +1,180 @@
+//! Everything the program knows besides its receipts (`state.json`), and the words for a refusal.
+
+use crate::api::{Change, DecisionKind, ErrorCode, Tongue};
+use crate::owner_code::OwnerCode;
+use crate::plan::{Both, Person, Plan};
+use crate::plan_check::plan_of;
+use crate::tell::Reading;
+use reeve_control::saved_work::SavedWork;
+use reeve_verify::freeze::Frozen;
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct State {
+    pub revision: u64,
+    pub setup: Option<Settings>,
+    /// Seconds the practice clock is ahead. `None`: this workspace runs on the real clock.
+    pub practice: Option<u64>,
+    /// Signs the messages of the mock chat, so that only this program can bring one in.
+    pub chat_key: String,
+    /// How many lines of the chat were taken in.
+    pub heard: usize,
+    pub people: Vec<Person>,
+    /// Taken off the list. Their codes are never given again and their names stay out of receipts.
+    pub gone: Vec<Person>,
+    pub automations: Vec<Automation>,
+    pub telling: Option<Telling>,
+    pub tellings: u32,
+    pub lines: Vec<Line>,
+    pub closed: Vec<Closed>,
+    pub scopes: Option<String>,
+    pub work: SavedWork,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Settings {
+    pub business_name: String,
+    pub language: Tongue,
+    pub owner_code: OwnerCode,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Automation {
+    pub id: String,
+    pub approved: Option<Version>,
+    pub waiting: Option<Waiting>,
+    pub stopped: bool,
+    /// Every moment up to here was looked at: started, empty or told as missed.
+    pub looked_until: u64,
+}
+
+impl Automation {
+    pub fn runs(&self) -> Option<&Version> {
+        self.approved.as_ref().filter(|_| !self.stopped)
+    }
+}
+
+/// One frozen version, as text. The hash in it is checked again whenever it is read.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Version {
+    pub hash: String,
+    pub stored: String,
+}
+
+impl Version {
+    pub fn plan(&self) -> Option<Plan> {
+        let frozen = Frozen::from_json(&self.stored).ok()?;
+        (frozen.hash() == self.hash)
+            .then(|| plan_of(&frozen))
+            .flatten()
+    }
+}
+
+/// A checked version that waits for the owner's yes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Waiting {
+    pub version: Version,
+    pub planted: u32,
+    pub caught: u32,
+    pub asked_at: u64,
+    /// The words it came from.
+    pub telling: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Telling {
+    pub id: String,
+    pub words: String,
+    /// What came of the words, with the owner's answers filled in.
+    pub reading: Reading,
+    /// The people list is the one the owner means: it was there, or they said "go on".
+    pub listed: bool,
+    pub change: Change,
+}
+
+/// Something that happened, for the owner.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Line {
+    pub at: u64,
+    pub text: Both,
+    pub receipt: Option<u64>,
+    /// Went wrong or was missed.
+    pub attention: bool,
+    /// What it is about, so that one thing is told once.
+    pub about: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Closed {
+    pub id: String,
+    pub kind: DecisionKind,
+    pub question: Both,
+    pub answer: Both,
+    pub at: u64,
+    pub receipt: Option<u64>,
+}
+
+/// A refusal, in both languages. Nothing changed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct No {
+    pub code: ErrorCode,
+    pub message: Both,
+    pub next: Both,
+}
+
+impl No {
+    pub fn new(code: ErrorCode, message: [&str; 2], next: [&str; 2]) -> No {
+        No {
+            code,
+            message: Both::new(message[0], message[1]),
+            next: Both::new(next[0], next[1]),
+        }
+    }
+
+    pub fn not_accepted(message: [&str; 2]) -> No {
+        No::new(
+            ErrorCode::NotAccepted,
+            message,
+            ["Change it and try again.", "Ubah lalu coba lagi."],
+        )
+    }
+
+    pub fn not_here() -> No {
+        No::new(
+            ErrorCode::NotFound,
+            ["This is not here.", "Ini tidak ada di sini."],
+            ["Go back to your day.", "Kembali ke hari Anda."],
+        )
+    }
+
+    pub fn changed(message: [&str; 2]) -> No {
+        No::new(
+            ErrorCode::Changed,
+            message,
+            ["Reload the page.", "Muat ulang halaman."],
+        )
+    }
+
+    /// Reeve cannot trust or write its records.
+    pub fn stopped() -> No {
+        No::new(
+            ErrorCode::Stopped,
+            [
+                "Reeve could not write its records, so it did nothing.",
+                "Reeve tidak bisa menulis catatannya, jadi tidak melakukan apa pun.",
+            ],
+            [
+                "Check that the disk is not full. Reeve tries again by itself.",
+                "Periksa apakah disk penuh. Reeve mencoba lagi sendiri.",
+            ],
+        )
+    }
+}

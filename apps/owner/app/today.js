@@ -44,7 +44,7 @@ function pause(c) {
       refusal(c, "pause"),
       button(c, "resume", c.w.resume, () => {
         const code = (c.value("resume-code") || "").trim();
-        if (!code) return c.refuse("pause", "needCode");
+        if (!code) return c.refuse("pause", "needCode", "resume-code");
         return c.send("pause", "/pause", { on: false, owner_code: code }, ["resume-code"]);
       }, true));
   }
