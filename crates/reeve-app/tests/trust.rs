@@ -840,3 +840,30 @@ fn a_crash_after_any_receipt_never_gives_more_freedom() {
         }
     });
 }
+
+/// Somebody who was in the approved version all along but never got a message from it is new.
+#[test]
+fn somebody_who_never_got_a_message_is_a_question() {
+    let p = program();
+    for _ in 0..20 {
+        p.post("/people/K05", json!({"paid": true}));
+        clean_run(&p);
+    }
+    assert!(p.thread("K05").is_empty());
+    yes(&p);
+    p.post("/people/K05", json!({"paid": false}));
+    for _ in 0..5 {
+        let leaving = next_run(&p);
+        if leaving.is_empty() {
+            let card = p.only("send_messages");
+            assert_eq!(card["messages"][0]["to"]["alias"], "K05");
+            assert!(card["about"]
+                .to_string()
+                .contains("not written to them before"));
+            return;
+        }
+        assert_ne!(leaving[0]["to"]["alias"], "K05", "went without a question");
+        skip(&p);
+    }
+    panic!("no question");
+}

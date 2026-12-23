@@ -159,8 +159,8 @@ describe("decision inbox (T-UX-942)", () => {
     expect(front.indexOf("Old reminders 08:00.")).toBeLessThan(front.indexOf("Not yet"));
   });
 
-  it("says at a glance that a card comes a second time, and why (EN and ID)", () => {
-    for (const [lang, asked] of [["en", "Asked again"], ["id", "Ditanyakan lagi"]] as const) {
+  it("says at a glance that a card has a reason of its own to ask, and which (EN and ID)", () => {
+    for (const [lang, asked] of [["en", "Please look at this one"], ["id", "Mohon lihat yang ini"]] as const) {
       const send = decisions[lang].open.find((d: { kind: string }) => d.kind === "send_messages");
       const why = { label: "Budi Contoh", text: "This could not leave on its day, so Reeve asks you again." };
       const data = { ...decisions[lang], open: [{ ...send, about: [why] }] };
