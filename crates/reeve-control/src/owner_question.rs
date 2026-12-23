@@ -32,7 +32,7 @@ use reeve_receipts::{
     append_checked, canonical_json, sha256_hex, Body, DecisionBody, GuardError, Ledger, PiiScanner,
     Store,
 };
-use reeve_verify::validator::{passes, Facts, AI_LABEL, AI_LABEL_EN};
+use reeve_verify::validator::{passes, Facts, AI_LABELS};
 use reeve_verify::Lang;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -235,13 +235,15 @@ fn shown(s: &str) -> String {
     s.chars().take(MAX_SHOWN).collect()
 }
 
-fn labelled(text: &str) -> String {
+fn labelled(text: &str, lang: Lang) -> String {
     let t = text.trim();
     let lower = t.to_lowercase();
-    if lower.contains(AI_LABEL) || lower.contains(AI_LABEL_EN) {
-        t.to_string()
-    } else {
-        format!("{t} {}", "Made with AI assistance.")
+    if AI_LABELS.iter().any(|l| lower.contains(&l.to_lowercase())) {
+        return t.to_string();
+    }
+    match lang {
+        Lang::English => format!("{t} Made with AI assistance."),
+        Lang::Indonesian => format!("{t} Dibuat dengan bantuan AI."),
     }
 }
 
@@ -418,7 +420,7 @@ impl QuestionDesk {
                 if text.trim().is_empty() {
                     return Err(QuestionError::BadAnswer);
                 }
-                let t = labelled(&text);
+                let t = labelled(&text, lang);
                 if !passes(&t, facts) {
                     return Err(QuestionError::BadAnswer);
                 }
@@ -486,6 +488,38 @@ impl QuestionDesk {
                 Ok(memory.with_fact(fact))
             }
         }
+    }
+
+    /// A person looked at the question and wants no answer to go out. It is closed for good, with
+    /// a receipt.
+    pub fn no_answer<S: Store>(
+        &mut self,
+        ledger: &mut Ledger<S>,
+        scanner: &PiiScanner,
+        now: Option<u64>,
+        id: &str,
+        role: Role,
+    ) -> Result<(), QuestionError> {
+        let now = now.ok_or(QuestionError::ClockUnavailable)?;
+        if matches!(role, Role::Viewer) {
+            return Err(QuestionError::WrongRole);
+        }
+        self.sweep(ledger, scanner, Some(now))?;
+        let p = self.find(id).ok_or(QuestionError::NotWaiting)?;
+        match p.state {
+            State::Declined => return Err(QuestionError::Expired),
+            State::Open => {}
+            _ => return Err(QuestionError::AlreadyAnswered),
+        }
+        note(ledger, scanner, now, id, "question_closed_no_answer")?;
+        p.state = State::Settled;
+        Ok(())
+    }
+
+    /// The two answers proposed for a question, and when it is declined without one.
+    pub fn offer_of(&self, id: &str) -> Option<(&[String; 2], u64)> {
+        let p = self.items.iter().find(|p| p.id == id)?;
+        Some((&p.suggestions, p.deadline))
     }
 
     /// The message id of an open or settled question, for the caller's own bookkeeping.
