@@ -93,6 +93,28 @@ pub struct Automation {
     /// The shortages it has told.
     #[serde(default)]
     pub told: BTreeSet<String>,
+    #[serde(default)]
+    pub trust: Trusted,
+}
+
+/// What helps to count the clean runs of the approved version (T-WF-958). The count itself is in
+/// the receipts.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Trusted {
+    pub runs: Vec<OpenRun>,
+}
+
+/// A run with messages that are not all over yet.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OpenRun {
+    pub id: String,
+    pub at: u64,
+    /// Who gets a message.
+    pub to: BTreeSet<String>,
+    /// Something went wrong meanwhile, so it does not count.
+    pub spoiled: bool,
 }
 
 impl Automation {

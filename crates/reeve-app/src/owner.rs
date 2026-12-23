@@ -16,6 +16,7 @@ use crate::state::{Automation, No, Settings, Telling, Version, Waiting};
 use crate::tell::{days_phrase, read_with, Draft, Kind, Missing, Note, Reading, KINDS};
 use crate::words::{both, lang, minutes, moment, pick, start_of};
 use reeve_api::requests::wib_timestamp;
+use reeve_control::autonomy::RunOutcome;
 use reeve_control::contact_stop::may_contact;
 use reeve_control::global_pause::{pause, resume, PasskeyRecord};
 use reeve_control::outbox::ItemStatus;
@@ -665,6 +666,7 @@ impl Core {
                 owes_decline: false,
                 looked_until: now,
                 told: BTreeSet::new(),
+                trust: Default::default(),
             }),
         }
         Ok(())
@@ -960,6 +962,9 @@ impl Core {
             ]));
         }
         let key = item.key.clone();
+        let run = self.run_of_message(&item.clone()).unwrap_or_default();
+        let whose = self.automation_of_run(&run);
+        self.setback(&whose, &run, RunOutcome::Undo, now)?;
         let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
         self.day
             .outbox

@@ -14,6 +14,7 @@ use crate::say::{self, nothing_soon, run_question};
 use crate::state::{Automation, Closed, No, Waiting};
 use crate::words::{both, clock, lang, moment, pick};
 use reeve_api::requests::wib_timestamp;
+use reeve_control::autonomy::RunOutcome;
 use reeve_control::contact_stop::{stopped_messages, unsure_since, StoppedMessage};
 use reeve_control::global_pause::PasskeyRecord;
 use reeve_control::inbound_day::{Handled, Shop};
@@ -254,6 +255,11 @@ impl Core {
             );
             return Ok(());
         }
+        if crate::trust::objects(&said.text) {
+            let whose = self.automations_of(&said.alias);
+            self.setback(&whose, &event.event_id, RunOutcome::Complaint, now)?;
+        }
+        let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
         let stopped_before = stopped_messages(ledger).map_or(0, |all| all.len());
         let done = self
             .day
@@ -692,6 +698,7 @@ impl Core {
         a.waiting = None;
         a.stopped = false;
         a.looked_until = now;
+        a.trust = crate::state::Trusted::default();
         if self.state.telling.as_ref().map(|t| &t.id) == waiting.telling.as_ref() {
             self.state.telling = None;
         }
@@ -752,6 +759,11 @@ impl Core {
         let (yes, no): (Vec<_>, Vec<_>) = cards
             .into_iter()
             .partition(|(_, to)| send && !said.leave_out.contains(to));
+        if let Some((key, _)) = no.first() {
+            let run = self.run_of(key).0;
+            let whose = self.automation_of_run(&run);
+            self.setback(&whose, &run, RunOutcome::Override, now)?;
+        }
         let mut going = 0;
         for (key, _) in &yes {
             going += usize::from(self.answer_card(key, now, Answer::SendIt)?);
@@ -879,6 +891,11 @@ impl Core {
                 ]))
             }
         };
+        if answer == StopAnswer::Stop {
+            let whose = q.aliases.iter().flat_map(|a| self.automations_of(a));
+            let whose: Vec<String> = whose.collect();
+            self.setback(&whose, &stop_id(q), RunOutcome::Complaint, now)?;
+        }
         let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
         let stopped_before = stopped_messages(ledger).map_or(0, |all| all.len());
         let mut book = ReceiptBook {
@@ -1269,7 +1286,19 @@ impl Core {
             label: pick(t, en, id).into(),
             text,
         };
-        let names: Vec<String> = plan.people().iter().map(|p| self.name_of(p)).collect();
+        let name = |alias: &String| {
+            let name = self.name_of(alias);
+            if self.has_stopped(alias, now) {
+                let why = pick(
+                    t,
+                    "wrote STOP, gets nothing",
+                    "menulis STOP, tidak menerima apa pun",
+                );
+                return format!("{name} ({why})");
+            }
+            name
+        };
+        let names: Vec<String> = plan.people().iter().map(name).collect();
         let words = say::approval(plan.parts.place, &names.join(", "));
         let first = self.next_run(&plan, now);
         Some(Decision {
