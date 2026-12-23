@@ -82,6 +82,15 @@ impl Cannot {
                 ),
                 instead(t)
             ),
+            Cannot::TwoWishes => format!(
+                "{} {}",
+                pick(
+                    t,
+                    "Your words hold two wishes and I cannot tell safely which one is meant. Nothing was set up. Tell me one of them.",
+                    "Kata-kata Anda memuat dua permintaan dan saya tidak bisa memastikan mana yang dimaksud. Belum ada yang disiapkan. Sampaikan salah satunya."
+                ),
+                instead(t)
+            ),
             Cannot::Repeat => format!(
                 "{} {}",
                 parts::Misfit::RepeatToPeople.message(l),
@@ -147,10 +156,13 @@ impl Note {
                 "I did not find that item on your stock list, so I watch every row. Add the item to the list if it is missing.",
                 "Saya tidak menemukan barang itu di daftar stok Anda, jadi saya memantau semua baris. Tambahkan barangnya ke daftar jika belum ada.",
             ),
-            Note::SecondWish => pick(
-                t,
-                "Your words hold more than one wish. I set up only one. Tell me the other one on its own.",
-                "Kata-kata Anda memuat lebih dari satu permintaan. Saya hanya menyiapkan satu. Sampaikan yang lain tersendiri.",
+            Note::SecondWish { left } => format!(
+                "{} {left}",
+                pick(
+                    t,
+                    "Your words hold more than one wish. I set up only the first. Tell me again:",
+                    "Kata-kata Anda memuat lebih dari satu permintaan. Saya hanya menyiapkan yang pertama. Sampaikan lagi:",
+                )
             ),
             Note::AllRowsWatched { named: false } => pick(
                 t,

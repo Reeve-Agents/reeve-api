@@ -34,18 +34,19 @@ const SCREENS = {
   decisions: { read: ["/decisions"], view: ([data], c) => inbox(data, c, c.w, c) },
   chat: { read: ["/chat"], view: ([data], c) => chat(data, c) },
   people: { read: ["/people"], view: ([data], c) => people(data, c) },
-  lists: { read: ["/lists"], view: ([data], c) => lists(data, c) },
-  page: { read: ["/page"], view: ([data], c) => page(data, c) },
+  // `extra` screens are behind "More" on a phone or a narrow window.
+  lists: { read: ["/lists"], extra: true, view: ([data], c) => lists(data, c) },
+  page: { read: ["/page"], extra: true, view: ([data], c) => page(data, c) },
   // Reached from the day. A program without this part answers "not here".
   answers: { read: ["/answers"], hidden: true, later: true, view: ([data], c) => answers(data, c) },
-  receipts: { read: ["/receipts"], view: ([data], c) => receipts(data, c) },
+  receipts: { read: ["/receipts"], extra: true, view: ([data], c) => receipts(data, c) },
 };
 
 const root = document.getElementById("app");
 const said = document.getElementById("said");
 const saved = localStorage.getItem("reeve-lang");
 const route = () => (Object.hasOwn(SCREENS, location.hash.slice(1)) ? location.hash.slice(1) : "today");
-const state = { lang: saved === "id" ? "id" : "en", status: null, data: null, of: null, error: null, offline: false, chosen: null, writing: null, problem: null, busy: false };
+const state = { lang: saved === "id" ? "id" : "en", status: null, data: null, of: null, error: null, offline: false, more: false, chosen: null, writing: null, problem: null, busy: false };
 
 async function call(path, body) {
   const answer = await fetch(`/api/v1${path}?lang=${state.lang}`, {
@@ -174,6 +175,10 @@ const actions = {
     if (made.missing) return actions.refuse("setup", made.missing, field[made.missing]);
     return actions.send("setup", "/setup", made.body, ["setup-code", "setup-again"]);
   },
+  more() {
+    state.more = !state.more;
+    render();
+  },
   language(lang) {
     state.lang = lang;
     localStorage.setItem("reeve-lang", lang);
@@ -203,10 +208,15 @@ function render() {
   else if (status?.mode === "setup") screen = setup(context);
   else if (state.of === name) screen = SCREENS[name].view(state.data, context);
   else screen = h("p", { class: "quiet" }, w.loading);
+  const link = (key) =>
+    h("a", { class: SCREENS[key].extra ? "extra" : null, href: `#${key}`, "data-keep": `nav-${key}`, "aria-current": key === name ? "page" : null },
+      w.screen[key], key === "decisions" && status.open_decisions > 0 && h("span", { class: "count" }, status.open_decisions));
+  const shown = Object.keys(SCREENS).filter((key) => !SCREENS[key].hidden);
   const links = status && status.mode !== "setup" &&
-    h("nav", { "aria-label": w.screens }, Object.keys(SCREENS).filter((key) => !SCREENS[key].hidden).map((key) =>
-      h("a", { href: `#${key}`, "data-keep": `nav-${key}`, "aria-current": key === name ? "page" : null },
-        w.screen[key], key === "decisions" && status.open_decisions > 0 && h("span", { class: "count" }, status.open_decisions))));
+    h("nav", { "aria-label": w.screens, class: state.more ? "open" : null },
+      shown.filter((key) => !SCREENS[key].extra).map(link),
+      h("button", { type: "button", class: SCREENS[name].extra ? "more here" : "more", "data-keep": "nav-more", "aria-expanded": state.more ? "true" : "false", onclick: () => actions.more() }, w.more),
+      shown.filter((key) => SCREENS[key].extra).map(link));
   mount(root, h("div", { class: "page" },
     h("header", {},
       h("div", {}, h("span", { class: "brand" }, "REEVE"), h("span", { class: "business" }, status?.business_name)),
@@ -224,7 +234,7 @@ function render() {
 // Another screen: forget what belonged to the last one, and put a reader at its start.
 addEventListener("hashchange", async () => {
   takeKey();
-  Object.assign(state, { problem: null, chosen: state.opening || null, opening: null, writing: null, of: null });
+  Object.assign(state, { more: false, problem: null, chosen: state.opening || null, opening: null, writing: null, of: null });
   render();
   await look(true);
   root.querySelector("h1")?.focus();

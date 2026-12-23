@@ -238,7 +238,7 @@ fn label(note: &Note) -> &'static str {
         Note::TextFromWords => "text",
         Note::AllRowsWatched { .. } => "rows",
         Note::DayAssumed(_) => "day",
-        Note::SecondWish => "second",
+        Note::SecondWish { .. } => "second",
         Note::EarlyTimeMoved => "early",
         Note::WishNotGranted => "wish",
         _ => "other",
@@ -514,7 +514,11 @@ fn two_wishes_in_one_sentence_set_up_one_and_say_so() {
         panic!()
     };
     assert_eq!(d.kind, Some(Kind::Rent));
-    assert!(d.notes.contains(&Note::SecondWish), "{:?}", d.notes);
+    assert!(
+        d.notes.iter().any(|n| matches!(n, Note::SecondWish { .. })),
+        "{:?}",
+        d.notes
+    );
     // A post and a pay draft: the first is set up.
     let words = "post a promo on my page every Monday and prepare the salary draft on the 25th of every month";
     let Reading::Parts { parts, notes } = read_with(&Rules, words, None, Lang::English, &stock)
@@ -522,14 +526,20 @@ fn two_wishes_in_one_sentence_set_up_one_and_say_so() {
         panic!()
     };
     assert_eq!(parts.whom, Whom::Page);
-    assert!(notes.contains(&Note::SecondWish), "{notes:?}");
+    assert!(
+        notes.iter().any(|n| matches!(n, Note::SecondWish { .. })),
+        "{notes:?}"
+    );
     // A post and a due reminder: the post is set up, and its text is from its own part.
     let words = "post a promo every Monday and remind my tenants 3 days before the rent is due";
     let Reading::Parts { parts, notes } = read_with(&Rules, words, None, Lang::English, &stock)
     else {
         panic!()
     };
-    assert!(notes.contains(&Note::SecondWish), "{notes:?}");
+    assert!(
+        notes.iter().any(|n| matches!(n, Note::SecondWish { .. })),
+        "{notes:?}"
+    );
     assert!(
         !parts.what.message().contains("enant"),
         "{}",
@@ -545,7 +555,7 @@ fn two_wishes_in_one_sentence_set_up_one_and_say_so() {
     ) else {
         panic!()
     };
-    assert!(!notes.contains(&Note::SecondWish));
+    assert!(!notes.iter().any(|n| matches!(n, Note::SecondWish { .. })));
 }
 
 #[test]

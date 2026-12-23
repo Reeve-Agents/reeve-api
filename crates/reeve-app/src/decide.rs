@@ -81,6 +81,14 @@ fn unsure_question(name: &Both) -> Both {
     }
 }
 
+/// A yes while everything is paused: nothing leaves, so no time is promised.
+fn paused_yes() -> Both {
+    Both::new(
+        "Reeve is paused, so nothing leaves. If you switch it on again today, it goes then. On a later day, Reeve asks you again.",
+        "Reeve sedang dijeda, jadi tidak ada yang terkirim. Jika dinyalakan lagi hari ini, pesan terkirim saat itu. Di hari lain, Reeve bertanya lagi.",
+    )
+}
+
 fn from_pair((en, id): (&str, &str)) -> Both {
     Both::new(en, id)
 }
@@ -794,6 +802,9 @@ impl Core {
         });
         if sent == 0 {
             return Ok(from_pair(words.silent));
+        }
+        if self.paused() {
+            return Ok(paused_yes());
         }
         let at = clock(now + UNDO_WINDOW_SECS);
         if on_page {

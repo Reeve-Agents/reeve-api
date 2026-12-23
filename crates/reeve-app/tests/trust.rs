@@ -219,6 +219,30 @@ fn a_run_that_went_wrong_does_not_count_itself() {
     assert_eq!(clean(&p), 1);
 }
 
+/// All of it was sent, but somebody complained before it was over; and one of five was not needed
+/// any more: neither is a clean run.
+#[test]
+fn a_run_counts_only_when_all_of_it_went_well() {
+    for complaint in [true, false] {
+        let mut p = Program::new(true);
+        let people: Vec<(&str, u8, u64)> = NAMES.iter().map(|n| (*n, 1, 5)).collect();
+        p.approved(&people);
+        let card = next_card(&p);
+        p.decide(&card, json!({"answer": "send"}));
+        if complaint {
+            p.says("K01", "I am disappointed");
+        } else {
+            p.post("/people/K01", json!({"paid": true}));
+        }
+        skip(&p);
+        let sent = NAMES.len() - usize::from(!complaint);
+        let got = (1..=5).filter(|n| !p.thread(&format!("K0{n}")).is_empty());
+        assert_eq!(got.count(), sent);
+        assert_eq!(p.get("/home")["leaving_soon"], json!([]));
+        assert_eq!(clean(&p), 0, "complaint: {complaint}");
+    }
+}
+
 #[test]
 fn a_changed_version_starts_at_zero() {
     let p = program();

@@ -106,7 +106,8 @@ impl Core {
             .outbox
             .items()
             .iter()
-            .filter(|i| i.status == ItemStatus::Staged && i.due_at > now)
+            // A pause holds one past its ten minutes: it has not left and can still be taken back.
+            .filter(|i| i.status == ItemStatus::Staged && (i.due_at > now || self.paused()))
             .map(|i| Leaving {
                 id: i.key.as_str().into(),
                 to: self.who(&i.parts.tenant_alias, t),

@@ -10,6 +10,7 @@ The owner's screens and the app around them. The screens are served by the progr
 
 ## Code location
 - Screens: `apps/owner/app/` (built into the program by `crates/reeve-app/src/screens.rs`)
+- On a phone or a narrow window (40em and less) the bar shows Today, Decisions, Chat, People and More; Lists, Page and Receipts are behind More. A decision card keeps the question, the facts, the text, the code and the buttons together; the rest comes after them, and how it was checked waits under Explain first.
 - Start page of the app: `apps/owner/start/`
 - App shell: `apps/owner/src-tauri/src/lib.rs`, `apps/owner/src-tauri/src/desk.rs`
 - Program start shared with the `reeve` command: `crates/reeve-app/src/start.rs`
