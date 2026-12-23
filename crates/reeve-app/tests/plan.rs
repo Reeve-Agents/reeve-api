@@ -208,11 +208,11 @@ fn a_version_made_for_another_planner_does_not_run() {
 }
 
 #[test]
-fn a_yes_covers_these_people_this_channel_and_one_message_each() {
+fn a_yes_covers_these_people_this_channel_and_one_message_each_and_one_repeat() {
     let scope = rent().scope(&"1".repeat(64));
     assert_eq!(scope.recipients, rent().people);
     assert_eq!(scope.channels, BTreeSet::from(["mock".into()]));
-    assert_eq!((scope.limits.max_messages, scope.limits.max_amount), (2, 0));
+    assert_eq!((scope.limits.max_messages, scope.limits.max_amount), (4, 0));
 }
 
 #[test]

@@ -22,11 +22,12 @@ use reeve_control::global_pause::{pause_state, PauseState};
 use reeve_control::inbound_day::Day;
 use reeve_control::inbound_gate::{InboundGate, RateLimit};
 use reeve_control::limits::{ActionClass, Level};
-use reeve_control::outbox::{class_name, IdempotencyKey, ItemStatus, KeyParts};
-use reeve_control::outbox_gate::{Answer, Submit};
+use reeve_control::outbox::{class_name, IdempotencyKey, ItemStatus, KeyParts, OutboxError};
+use reeve_control::outbox_gate::{Answer, Submit, Submitted};
 use reeve_control::run_start::{self, RunStarter, Tick, WorkflowRecord, WorkflowState};
 use reeve_control::saved_work::{bring_back, SavedWork};
 use reeve_control::schedule::wib_day;
+use reeve_control::send_record::{send_trail, SendState};
 use reeve_control::unknown_answer::UnknownDesk;
 use reeve_control::workflow_scope::{book_at_start, RunPlan, ScopeBook};
 use reeve_receipts::{append_checked, Body, Ledger, LifecycleBody, LifecycleEvent, PiiScanner};
@@ -655,19 +656,48 @@ impl Core {
             recipient: "customer",
         };
         // One reminder for one due date, for good: a "no" is not asked again.
-        let about = format!("due-{}", r.due);
-        use reeve_control::outbox::OutboxError;
-        match self.day.approvals.submit_for_order(
-            &mut self.day.outbox,
-            ledger,
-            &self.scanner,
-            Some(now),
-            &submit,
-            &about,
-        ) {
-            Ok(_) | Err(OutboxError::Declined) => Ok(()),
-            Err(_) => Err(No::stopped()),
+        self.submit_once(now, &submit, &format!("due-{}", r.due))
+            .map(|_| ())
+    }
+
+    /// Opens the card for one message, once for each `about`. `None`: it was answered or sent
+    /// before.
+    ///
+    /// A message that was queued by an earlier program and is not in this one's outbox can never
+    /// leave: its text is gone (the state was older than the receipts). It is asked again under a
+    /// new key, but only when its receipts show that no send was ever started.
+    pub(crate) fn submit_once(
+        &mut self,
+        now: u64,
+        submit: &Submit<'_>,
+        about: &str,
+    ) -> Result<Option<IdempotencyKey>, No> {
+        for n in 1..10 {
+            let about = match n {
+                1 => about.to_string(),
+                n => format!("{about}-{n}"),
+            };
+            let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
+            let key = match self.day.approvals.submit_for_order(
+                &mut self.day.outbox,
+                ledger,
+                &self.scanner,
+                Some(now),
+                submit,
+                &about,
+            ) {
+                Ok(Submitted::Asked(key) | Submitted::AlreadyAsked(key)) => return Ok(Some(key)),
+                Err(OutboxError::Declined) => return Ok(None),
+                Err(_) => return Err(No::stopped()),
+                Ok(Submitted::Countdown(queued)) => queued.key().clone(),
+            };
+            let lost = self.day.outbox.get(&key).is_none()
+                && send_trail(ledger, &key).map(|t| t.state) == Some(SendState::NotStarted);
+            if !lost {
+                return Ok(None);
+            }
         }
+        Ok(None)
     }
 
     // ---- cards nobody answered ----

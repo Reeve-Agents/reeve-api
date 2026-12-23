@@ -17,8 +17,8 @@ use reeve_control::global_pause::PasskeyRecord;
 use reeve_control::inbound_day::{Handled, Shop};
 use reeve_control::inbound_gate::{sign, InboundEvent};
 use reeve_control::limits::{ActionClass, Level};
-use reeve_control::outbox::{IdempotencyKey, KeyParts, OutboxError, UNDO_WINDOW_SECS};
-use reeve_control::outbox_gate::{Answer, PendingApproval, Submit, Submitted};
+use reeve_control::outbox::{IdempotencyKey, KeyParts, UNDO_WINDOW_SECS};
+use reeve_control::outbox_gate::{Answer, PendingApproval, Submit};
 use reeve_control::owner_question::{Choice as Pick, QuestionError};
 use reeve_control::reply_routing::{BusinessMemory, ReplyPolicy};
 use reeve_control::role::Role;
@@ -755,19 +755,7 @@ impl Core {
             subject: "answer",
             recipient: "customer",
         };
-        let asked_key = match self.day.approvals.submit_for_order(
-            &mut self.day.outbox,
-            ledger,
-            &self.scanner,
-            Some(now),
-            &submit,
-            &run_id,
-        ) {
-            Ok(Submitted::Asked(key) | Submitted::AlreadyAsked(key)) => Some(key),
-            // Answered before a restart that lost it from the state: it is on its way or gone.
-            Ok(Submitted::Countdown(_)) | Err(OutboxError::Declined) => None,
-            Err(_) => return Err(No::stopped()),
-        };
+        let asked_key = self.submit_once(now, &submit, &run_id)?;
         self.close_question(
             question,
             label.map_or_else(
@@ -784,10 +772,14 @@ impl Core {
         );
         // The card is on the disk before the yes, so an answer cannot get lost between the two.
         self.save()?;
-        if let Some(key) = asked_key {
-            // The owner chose this exact text for this customer: that is the yes.
-            self.answer_card(&key, now, Answer::SendIt)?;
-        }
+        let Some(key) = asked_key else {
+            return Ok(Both::new(
+                "An answer to this had already left before Reeve was interrupted. Nothing more is sent.",
+                "Jawaban untuk ini sudah terkirim sebelum Reeve terputus. Tidak ada lagi yang dikirim.",
+            ));
+        };
+        // The owner chose this exact text for this customer: that is the yes.
+        self.answer_card(&key, now, Answer::SendIt)?;
         let at = clock(now + UNDO_WINDOW_SECS);
         Ok(Both {
             en: format!("Your answer goes out at {at}. You can take it back until then."),

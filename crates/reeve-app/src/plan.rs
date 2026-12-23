@@ -310,7 +310,9 @@ impl Plan {
             &[MOCK_CHANNEL],
             &people,
             ScopeLimits {
-                max_messages: u32::try_from(people.len()).unwrap_or(u32::MAX),
+                // One each, and once more each: a send that was cut off can be sent again when
+                // the owner says so.
+                max_messages: u32::try_from(2 * people.len()).unwrap_or(u32::MAX),
                 max_amount: 0,
                 max_level: Level::Ask,
             },
