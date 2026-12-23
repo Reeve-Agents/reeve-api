@@ -242,6 +242,20 @@ fn a_refused_message_is_not_called_sent() {
     assert!(!no.owner_message(Lang::Indonesian).starts_with("Sudah terkirim"));
 }
 
+/// Two copies of the program over one ledger: the one that did not send still shows the message
+/// as waiting, and must take the ledger's word, not its own.
+#[test]
+fn a_second_copy_does_not_send_what_the_first_one_sent() {
+    let mut l = ledger();
+    let (mut first, item) = staged(&mut l, Level::Do);
+    let mut second = recover(vec![item], &mut l, &scanner(), Some(NOW + 1)).expect("clock");
+    let mut c = MockConnector::new();
+    sweep(&mut first, &mut l, NOW + 600, &mut c);
+    let report = sweep(&mut second.outbox, &mut l, NOW + 700, &mut c);
+    assert_eq!(c.calls().len(), 1);
+    assert_eq!(report.held.len(), 1);
+}
+
 /// A send with no answer stays one call, whatever happens next: more sweeps, the same message
 /// queued again, or a restart from the items as they were before the send.
 #[test]
