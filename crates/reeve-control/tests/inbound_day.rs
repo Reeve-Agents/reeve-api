@@ -21,6 +21,7 @@ use reeve_control::outbox::{ItemStatus, UNDO_WINDOW_SECS};
 use reeve_control::outbox_gate::{Answer, Answered, DeskError};
 use reeve_control::reply_routing::{BusinessMemory, Fact, ReplyPolicy, Topic};
 use reeve_control::role::Role;
+use reeve_control::saved_work::{bring_back, SavedWork};
 use reeve_control::workflow_scope::ScopeBook;
 use reeve_receipts::{verify, Entry, Ledger, MemoryStore, PiiScanner, Store, StoreError};
 use reeve_verify::ledger_bridge::{append_audit, append_decision, AuditResult, DecisionRecord};
@@ -706,4 +707,37 @@ fn a_stop_that_was_not_written_down_can_be_delivered_again() {
     let done = d.handle(&mut l, &scanner(), Some(NOW + 1), &shop, &stop);
     assert_eq!(done.unwrap(), Handled::ContactWord { open: false });
     assert!(!may_contact(&l, "K01", NOW + 5).unwrap());
+}
+
+/// KEP-26: the message still reaches the owner as a question, and the desks hold the customer
+/// and ask about their words, also after a restart.
+#[test]
+fn unclear_words_reach_the_owner_twice_as_a_question_and_as_a_hold() {
+    let mut l = ledger_with_runs(0);
+    let mut d = day();
+    d.know_sender("shop-a", "cust-1", "K01");
+    let words = "saya berhenti sewa bulan depan";
+    let got = handle(&mut d, &mut l, NOW, &message("m-1", words)).unwrap();
+    assert!(matches!(got, Handled::OwnerAsked { .. }), "{got:?}");
+    let open = d.stops.open(&l).unwrap();
+    assert_eq!(open.len(), 1);
+    assert_eq!(open[0].aliases, ["K01"]);
+    assert_eq!(open[0].words.as_deref(), Some(words));
+    assert!(matches!(may_contact(&l, "K01", NOW + 100), Ok(false)));
+
+    let saved = SavedWork::of(&d);
+    let back = bring_back(
+        &saved,
+        InboundGate::new(),
+        &mut l,
+        &scanner(),
+        Some(NOW + 1),
+    )
+    .unwrap();
+    assert_eq!(back.day.stops.open(&l).unwrap(), open);
+    // No receipt holds what they wrote.
+    let entries = l.store().entries().unwrap();
+    assert!(entries
+        .iter()
+        .all(|e| !e.line().unwrap().contains("berhenti sewa")));
 }

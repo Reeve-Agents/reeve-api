@@ -6,6 +6,7 @@
 // A crash never leads to a second send: the claim ("running") is saved BEFORE the executor is called, and
 // recover() turns a claim that has no outcome into "unknown" (held, never run again) after a restart.
 import type { MekoWorkspace } from "@reeve/meko";
+import { loadHolds } from "./contact";
 import type { ExecResult } from "./crew";
 import { Ladder, type Level, UNDO_WINDOW_MS } from "./ladder";
 
@@ -101,13 +102,15 @@ export class Outbox {
   /** Executes every staged item whose window has passed, exactly once each. Returns what ran. */
   async flush(now: Date | number, execute: Executor): Promise<OutboxItem[]> {
     const at = ms(now);
-    const due = this.items().filter((i) => i.status === "staged" && Date.parse(i.due_at) <= at && !this.claimed.has(i.id));
+    const holds = loadHolds(this.store.data);
+    const held = (i: OutboxItem) => !!holds[String(i.args.to)];
+    const due = this.items().filter((i) => i.status === "staged" && Date.parse(i.due_at) <= at && !this.claimed.has(i.id) && !held(i));
     // Claim synchronously so a second flush racing this one cannot take the same item.
     for (const i of due) this.claimed.add(i.id);
     const ran: OutboxItem[] = [];
     for (const i of due) {
       // An undo that got in before this item's turn wins: the item is not executed.
-      if (i.status !== "staged") continue;
+      if (i.status !== "staged" || held(i)) continue;
       // Save the claim BEFORE the executor runs. If the process stops during the send, the saved state
       // says "running", so a restart never runs it a second time (see recover).
       i.status = "running";
@@ -185,7 +188,8 @@ export class Outbox {
     if (!i) throw new UndoRefused("Item ini tidak ditemukan.", "missing");
     if (i.status === "undone") throw new UndoRefused("Sudah dibatalkan.", "undone");
     if (i.status === "failed") throw new UndoRefused("Pesan ini belum terkirim, dan sudah tidak bisa dibatalkan.", "sent");
-    if (i.status !== "staged" || Date.parse(i.due_at) <= ms(now)) throw new UndoRefused("Sudah terkirim, tidak bisa dibatalkan.", "sent");
+    const held = !!loadHolds(this.store.data)[String(i.args.to)];
+    if (i.status !== "staged" || (!held && Date.parse(i.due_at) <= ms(now))) throw new UndoRefused("Sudah terkirim, tidak bisa dibatalkan.", "sent");
     i.status = "undone"; // claim first: flush skips it and a second undo is refused
     i.undone_at = new Date(ms(now)).toISOString();
     const detail = `batalkan ${i.id} (receipt ${i.stage_receipt.slice(0, 12)})`;

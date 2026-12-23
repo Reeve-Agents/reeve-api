@@ -38,7 +38,7 @@ const root = document.getElementById("app");
 const said = document.getElementById("said");
 const saved = localStorage.getItem("reeve-lang");
 const route = () => (Object.hasOwn(SCREENS, location.hash.slice(1)) ? location.hash.slice(1) : "today");
-const state = { lang: saved === "id" ? "id" : "en", status: null, data: null, of: null, error: null, offline: false, chosen: null, problem: null, busy: false };
+const state = { lang: saved === "id" ? "id" : "en", status: null, data: null, of: null, error: null, offline: false, chosen: null, writing: null, problem: null, busy: false };
 
 async function call(path, body) {
   const answer = await fetch(`/api/v1${path}?lang=${state.lang}`, {
@@ -103,9 +103,17 @@ const actions = {
     render();
     document.getElementById("question")?.focus();
   },
-  refuse(id, word) {
+  /** Opens the box for the owner's own answer and puts the cursor in it. */
+  write(id) {
+    state.writing = id;
+    state.problem = null;
+    render();
+    kept(`text-${id}`)?.focus();
+  },
+  refuse(id, word, field) {
     state.problem = { id, text: WORDS[state.lang][word] };
     render();
+    if (field) kept(field)?.focus();
   },
   /** `id` says which part of the screen shows a refusal. `secrets` are fields to empty after. */
   async send(id, path, body, secrets = []) {
@@ -119,6 +127,9 @@ const actions = {
       // An owner code is not kept in the page, right or wrong.
       for (const name of secrets) if (kept(name)) kept(name).value = "";
       ok = done.ok;
+      // What Reeve says while being told something is on that screen already: it is still read
+      // out, but not shown a second time.
+      said.classList.toggle("unseen", path.startsWith("/tell"));
       if (done.ok) said.textContent = done.data.message || "";
       else state.problem = { id, text: `${done.data.error.message} ${done.data.error.next_step}` };
     } catch (_lost) {
@@ -127,6 +138,8 @@ const actions = {
     state.busy = false;
     await look(true);
     render();
+    // A refused owner code: stay in its field, so the next try is one step away.
+    if (!ok && secrets.length) kept(secrets[0])?.focus();
     return ok;
   },
   async answer(decision, answer) {
@@ -136,9 +149,9 @@ const actions = {
       code: actions.value(code),
       leaveOut: [...root.querySelectorAll("[data-leave]")].filter((e) => !e.checked).map((e) => e.dataset.leave),
     });
-    if (made.missing) return actions.refuse(decision.id, made.missing);
+    if (made.missing) return actions.refuse(decision.id, made.missing, made.missing === "needCode" ? code : null);
     if (await actions.send(decision.id, `/decisions/${encodeURIComponent(decision.id)}`, made.body, [code])) {
-      state.chosen = null;
+      Object.assign(state, { chosen: null, writing: null });
       render();
     }
   },
@@ -148,7 +161,8 @@ const actions = {
       code: actions.value("setup-code"),
       again: actions.value("setup-again"),
     });
-    if (made.missing) return actions.refuse("setup", made.missing);
+    const field = { needName: "setup-name", needDigits: "setup-code", codesDiffer: "setup-again" };
+    if (made.missing) return actions.refuse("setup", made.missing, field[made.missing]);
     return actions.send("setup", "/setup", made.body, ["setup-code", "setup-again"]);
   },
   language(lang) {
@@ -171,6 +185,7 @@ function render() {
     lang: state.lang,
     status,
     chosen: state.chosen,
+    writing: state.writing,
     problem: state.problem,
     locked: state.busy || state.offline || status?.mode === "stopped",
   };
@@ -200,7 +215,7 @@ function render() {
 // Another screen: forget what belonged to the last one, and put a reader at its start.
 addEventListener("hashchange", async () => {
   takeKey();
-  Object.assign(state, { problem: null, chosen: state.opening || null, opening: null, of: null });
+  Object.assign(state, { problem: null, chosen: state.opening || null, opening: null, writing: null, of: null });
   render();
   await look(true);
   root.querySelector("h1")?.focus();

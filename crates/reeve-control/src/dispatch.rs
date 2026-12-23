@@ -30,7 +30,7 @@
 
 use crate::connector_consent::{check_connector_call, ConnectorBlock};
 use crate::connector_health::{check_ledger_health, HealthBlock};
-use crate::contact_stop::may_contact;
+use crate::contact_stop::{may_contact, unsure_since};
 use crate::global_pause::{check_call_start, PauseBlock};
 use crate::limits::Level;
 use crate::outbox::{
@@ -151,6 +151,8 @@ pub enum Held {
     ConnectorRateLimited,
     /// The customer said STOP, or said it after this message was written (F-CN-02). It is not sent.
     ContactStopped,
+    /// The customer wrote words that may mean stop, and the owner has not answered (KEP-26).
+    ContactUnsure,
     /// The record of who said STOP cannot be read, so nothing goes out (fail closed, F-CN-02).
     ContactUnreadable,
     /// The message goes beyond the approved workflow (T-CT-014, BR-031). Nothing was sent. The
@@ -188,6 +190,13 @@ impl Held {
                     "This customer asked for no more messages, so nothing was sent."
                 } else {
                     "Pelanggan ini meminta tidak dikirimi pesan lagi, jadi tidak ada yang dikirim."
+                }
+            }
+            Held::ContactUnsure => {
+                if en {
+                    "This waits for your answer: did the customer ask us to stop?"
+                } else {
+                    "Ini menunggu jawaban Anda: apakah pelanggan meminta kami berhenti?"
                 }
             }
             Held::ContactUnreadable
@@ -369,7 +378,17 @@ fn sweep<S: Store, C: Connector>(
         match contact {
             Ok(true) => {}
             Ok(false) => {
-                report.held.push((item.key.clone(), Held::ContactStopped));
+                let mut people = vec![item.parts.tenant_alias.clone()];
+                people.extend(connector.same_person(&item.parts.tenant_alias));
+                let unsure = people
+                    .iter()
+                    .any(|a| matches!(unsure_since(ledger, a), Ok(Some(_))));
+                let why = if unsure {
+                    Held::ContactUnsure
+                } else {
+                    Held::ContactStopped
+                };
+                report.held.push((item.key.clone(), why));
                 continue;
             }
             Err(_) => {

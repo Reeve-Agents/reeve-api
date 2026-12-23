@@ -3,6 +3,7 @@
 // Sending is behind an injected DigestSender: the default is a dry run that returns the text and
 // sends nothing. A live Telegram push needs BOTH TELEGRAM_BOT_TOKEN and REEVE_DIGEST=on (plus the
 // owner's chat id); the wa.me fallback is a link the owner opens and sends themselves.
+import { holdQuestions } from "./contact";
 import { createHash } from "node:crypto";
 import type { MekoWorkspace } from "@reeve/meko";
 import { loadAmendments } from "./amend";
@@ -56,6 +57,7 @@ export function buildDigest(ws: MekoWorkspace, ladder: Ladder, store: StoreLike,
   if (counts.staged) lines.push(`${counts.staged} tindakan menunggu 10 menit dan masih bisa dibatalkan.`);
   lines.push(counts.review_pending ? `Menunggu keputusan Anda: ${counts.review_pending} draf.` : "Tidak ada draf yang menunggu Anda.");
   if (counts.amendments_pending) lines.push(`Usulan perubahan SOP: ${counts.amendments_pending} menunggu persetujuan.`);
+  lines.push(...holdQuestions(store.data));
   lines.push(counts.ledger_intact ? "Catatan bukti: utuh." : "Catatan bukti: ADA YANG TIDAK COCOK, buka Reeve untuk memeriksa.");
   lines.push(`Buka: ${link}`);
   const text = lines.join("\n");

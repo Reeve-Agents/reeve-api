@@ -16,6 +16,7 @@ use reeve_connectors::{
 use reeve_control::chat_adapter::{AdapterError, ChatAdapter, EmailTransport};
 use reeve_control::connector_consent::{block_suspect, grant_consent, revoke_consent};
 use reeve_control::contact_stop::may_contact;
+use reeve_control::contact_stop::waiting;
 use reeve_control::dispatch::{Connector, Outcome, Outgoing, SendFailure};
 use reeve_control::erasure::Holder;
 use reeve_control::global_pause::PasskeyRecord;
@@ -999,4 +1000,41 @@ fn an_erasure_forgets_their_address_and_keeps_the_others() {
         c.send_in_scope(&msg("K01", TEXT)).is_err(),
         "nothing can be sent to them from here"
     );
+}
+
+/// KEP-26 over email: the customer's own words count, the quoted footer under them does not.
+#[test]
+fn unclear_words_in_a_reply_hold_and_the_quoted_footer_does_not() {
+    let cases = [
+        (
+            "tolong berhenti kirim\n\n> Balas STOP untuk berhenti.",
+            true,
+        ),
+        (
+            "Sudah saya bayar ya\n\nOn Monday Toko wrote:\nReply STOP to stop",
+            false,
+        ),
+        ("Terima kasih\n> Reply STOP to stop these emails", false),
+    ];
+    for (i, (body, held)) in cases.iter().enumerate() {
+        let vault = vault_with_password();
+        let mut ledger = checked_ledger();
+        let store = granted_store(&mut ledger);
+        let smtp = ScriptedSmtp::new(vec![]);
+        let mut c = ready(&vault, "smtp://127.0.0.1:9", smtp, &store);
+        let id = format!("<in-{i}@mail.example.test>");
+        c.receive_reply(
+            &reply("Ani@Example.Test", &id, body, true),
+            "email-inbound",
+            GATE_KEY,
+            &mut ReceiptBook {
+                ledger: &mut ledger,
+                scanner: &scanner(),
+                now: Some(NOW),
+            },
+        )
+        .unwrap();
+        let waiting = waiting(&ledger).unwrap();
+        assert_eq!(!waiting.is_empty(), *held, "{body}");
+    }
 }

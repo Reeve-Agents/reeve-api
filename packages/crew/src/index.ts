@@ -20,6 +20,7 @@ export * from "./gotong";
 export * from "./groupbuy";
 export * from "./amend";
 export * from "./outbox";
+export * from "./contact";
 export * from "./digest";
 export * from "./weak";
 export * from "./livetick";

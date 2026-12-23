@@ -1,0 +1,112 @@
+//! The mock chat (T-CN-951): what the business and its customers wrote to each other, in a file
+//! the app shows. Nothing here reaches a real phone.
+//!
+//! It stands for the outside world, so it has a file of its own (`mock-chat.jsonl`) that is
+//! written at the moment of sending, before the receipt that says "sent". A program that ends
+//! between the two finds the message here and its own receipt open, as it would with a real chat.
+
+use crate::api::From;
+use reeve_control::dispatch::{Connector, Outgoing, SendFailure, MOCK_CHANNEL};
+use serde::{Deserialize, Serialize};
+use std::fs::{self, OpenOptions};
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
+
+pub const FILE: &str = "mock-chat.jsonl";
+
+/// One message, by one side.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Said {
+    /// The key of a message of the business, or the id the customer's page gave.
+    pub id: String,
+    pub from: From,
+    /// The customer's code.
+    pub alias: String,
+    pub text: String,
+    pub at: u64,
+}
+
+#[derive(Debug)]
+pub struct MockChat {
+    path: PathBuf,
+    said: Vec<Said>,
+    /// The length of the file when it holds exactly `said`.
+    length: u64,
+    /// The time for the next message that is sent.
+    pub now: u64,
+}
+
+impl MockChat {
+    /// Reads the chat back. A line that was cut off was never confirmed to anyone and is dropped.
+    /// A line in the middle that cannot be read is an error: something changed the file.
+    pub fn open(folder: &Path) -> io::Result<MockChat> {
+        let path = folder.join(FILE);
+        let bytes = match fs::read(&path) {
+            Ok(bytes) => bytes,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Vec::new(),
+            Err(e) => return Err(e),
+        };
+        let whole = bytes.iter().rposition(|b| *b == b'\n').map_or(0, |i| i + 1);
+        let said = bytes[..whole]
+            .split(|b| *b == b'\n')
+            .filter(|line| !line.is_empty())
+            .map(serde_json::from_slice)
+            .collect::<Result<_, _>>()?;
+        Ok(MockChat {
+            path,
+            said,
+            length: whole as u64,
+            now: 0,
+        })
+    }
+
+    pub fn said(&self) -> &[Said] {
+        &self.said
+    }
+
+    pub fn has(&self, from: From, id: &str) -> bool {
+        self.said.iter().any(|s| s.from == from && s.id == id)
+    }
+
+    /// Writes one message down. It is on the disk when this returns.
+    pub fn write(&mut self, said: Said) -> io::Result<()> {
+        let mut line = serde_json::to_string(&said)?;
+        line.push('\n');
+        let mut options = OpenOptions::new();
+        options.create(true).truncate(false).write(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+        let mut file = options.open(&self.path)?;
+        // Cuts off what a failed write may have left.
+        file.set_len(self.length)?;
+        io::Seek::seek(&mut file, io::SeekFrom::End(0))?;
+        file.write_all(line.as_bytes())?;
+        file.sync_all()?;
+        self.length += line.len() as u64;
+        self.said.push(said);
+        Ok(())
+    }
+}
+
+impl Connector for MockChat {
+    fn channel(&self) -> &str {
+        MOCK_CHANNEL
+    }
+
+    fn send(&mut self, msg: &Outgoing<'_>) -> Result<(), SendFailure> {
+        // The same key is the same message, as at a real provider: it is shown once.
+        if self.has(From::Business, msg.idempotency_key) {
+            return Ok(());
+        }
+        let said = Said {
+            id: msg.idempotency_key.to_string(),
+            from: From::Business,
+            alias: msg.tenant_alias.to_string(),
+            text: msg.text.to_string(),
+            at: self.now,
+        };
+        self.write(said)
+            .map_err(|_| SendFailure::NotDelivered("chat_not_written".into()))
+    }
+}

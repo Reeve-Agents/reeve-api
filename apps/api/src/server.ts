@@ -74,7 +74,9 @@ const mekoApp = createMekoApp(mekoDeps, mekoOpen);
 // Tenants ask "kenapa saya didenda?" on Telegram (same bot webhook and secret as the workspaces).
 // With TELEGRAM_BOT_TOKEN the bot can also write first, so a tenant's chat id is kept for the live billing tick.
 const botToken = process.env.TELEGRAM_BOT_TOKEN || undefined;
-const mekoTg = mekoTelegram({ secret: process.env.TELEGRAM_WEBHOOK_SECRET || undefined, store: mekoStore.store, open: mekoOpen, webOrigin: origin, botUsername: process.env.TELEGRAM_BOT_USERNAME || undefined, keepChatIds: !!botToken, digest: () => mekoOwner.digestText(), askLlm: askLlmChat });
+// Dry run unless TELEGRAM_BOT_TOKEN, REEVE_DIGEST=on and TELEGRAM_OWNER_CHAT_ID are all set.
+const ownerSender = digestSenderFromEnv();
+const mekoTg = mekoTelegram({ secret: process.env.TELEGRAM_WEBHOOK_SECRET || undefined, store: mekoStore.store, open: mekoOpen, webOrigin: origin, botUsername: process.env.TELEGRAM_BOT_USERNAME || undefined, keepChatIds: !!botToken, digest: () => mekoOwner.digestText(), askLlm: askLlmChat, notifyOwner: (text) => ownerSender.send(text) });
 // Owner actions on that workspace (SOP Discovery), behind the session at /api/meko/owner/*.
 const mekoOwner = createMekoOwnerApp(
   {
@@ -85,8 +87,8 @@ const mekoOwner = createMekoOwnerApp(
     },
     template: () => loadFixtureRulebook(),
     telegram: mekoTg,
-    // Daily digest: dry run unless TELEGRAM_BOT_TOKEN, REEVE_DIGEST=on and TELEGRAM_OWNER_CHAT_ID are all set.
-    digest: { sender: digestSenderFromEnv() },
+    // Daily digest: the same sender as the owner's notices.
+    digest: { sender: ownerSender },
     // Staged reminders (10-minute undo) go out on Telegram when the token is set and the tenant linked a chat; otherwise the Log connector records them.
     outbox: { execute: liveExecutor({ token: botToken, chatOf: (subject) => mekoTg.chatFor(subject) }) },
     webOrigin: origin,
