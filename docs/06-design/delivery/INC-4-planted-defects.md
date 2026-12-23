@@ -2,7 +2,7 @@
 
 Row: T-VF-944 (F-VF-01, F-DP-04, F-DP-05, F-DP-09). One defect at a time was planted in the code that INC-4 built, the tests were run, and the file was put back. A defect that no test turns red is a gap, and a gap fails the audit.
 
-**Result: 167 defects planted, 161 caught, 6 equivalent (no change anyone can see), 0 gaps left.** The first run left 21 defects alive. Each got a test (21 new tests in all); the defect then turned that test red. Three planted texts did not compile or were badly made (`files-15`, `sheet-17`, `take-08`) and were written again; the table counts the rewritten ones.
+**Result: 173 defects planted, 165 caught, 8 equivalent (no change anyone can see), 0 gaps left.** The first run left 21 defects alive. Each got a test (21 new tests in all); the defect then turned that test red. Three planted texts did not compile or were badly made (`files-15`, `sheet-17`, `take-08`) and were written again; the table counts the rewritten ones.
 
 ## How it was done
 
@@ -30,6 +30,7 @@ Row: T-VF-944 (F-VF-01, F-DP-04, F-DP-05, F-DP-09). One defect at a time was pla
 | Erase a customer (`erasure`) | T-DP-945 | 12 | 9 | 3 | 0 |
 | Parts that hold customer data (`erasure_holders`) | T-DP-945 | 7 | 6 | 0 | 1 |
 | Permission suite `inc4_permission_suite` (customers, orders, memory, files, scope) | T-VF-942 | 14 | 14 | 0 | 0 |
+| Repeat-event suite `inc4_replay_suite` (lead, order, booking, question, sale) | T-VF-941 | 6 | 4 | 0 | 2 |
 | The whole path in a browser (`reeve` program, `scripts/e2e/runnable-reeve.mjs`) | T-VF-950 | 10 | 9 | 0 | 1 |
 
 The four suites T-VF-940 to T-VF-943 are not on `main` yet. Until they are, the area rows above plant in the code each suite will check. When a suite lands, run its tests against the defects of its area; every defect of the area must turn it red, or the suite has a gap.
@@ -70,6 +71,8 @@ None of these was a defect in the shipped code: each was a check that no test us
 | `sheet-06` the per-cell check of the old value is dropped | The check of the whole row comes first, so a row that passes it cannot fail the cell check |
 | `dup-07` the in-memory list of counted sales is dropped | The receipt check next to it always agrees |
 | `eh-07` the messages part does not count a waiting card as data | It cancels the card when it erases, so it cannot still hold one |
+| `rp-01` a repeated order event is captured again (one guard of two) | The order book and `order_receive` both stop it; with both off the suite is red |
+| `rp-03` a question that was asked is asked again | Masked by the outbox key, the answer desk and the routing receipt |
 | `e2e-04` a run that already started starts again on every look | A browser cannot kill the program between the start receipt and the saved state; the core test `a_program_that_ends_between_any_two_writes_neither_repeats_nor_loses_a_message` catches it |
 
 ## Rows this worker wrote, so somebody else must plant in them
