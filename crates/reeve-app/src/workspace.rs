@@ -249,6 +249,7 @@ impl Workspace {
             .write(true)
             .open(folder.join(LOCK))
             .map_err(OpenError::Folder)?;
+        only_for_the_owner(&folder.join(LOCK), 0o600).map_err(OpenError::Folder)?;
         take(&lock)?;
         let workspace = Workspace {
             folder: folder.to_path_buf(),

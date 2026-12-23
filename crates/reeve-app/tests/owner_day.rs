@@ -711,6 +711,79 @@ fn a_disk_that_refuses_stops_reeve_until_it_writes_again() {
     assert_eq!(texts(&p), 2);
 }
 
+// --- the words ---
+
+#[test]
+fn what_has_not_left_yet_is_never_called_sent() {
+    let mut p = friday();
+    let decide = |p: &Program, answer: Value| {
+        let path = format!("/decisions/{}", p.open()[0]["id"].as_str().unwrap());
+        let (status, said) = p.call(Method::Post, &path, Tongue::Id, answer);
+        assert_eq!(status, 200, "{said}");
+        said["message"].as_str().unwrap().to_string()
+    };
+    let said = decide(&p, json!({"answer": "send"}));
+    assert!(
+        said.starts_with("2 pesan akan terkirim pukul 08:10."),
+        "{said}"
+    );
+    p.wait(600);
+    p.says("K01", "Boleh saya bayar tanggal 5?");
+    let said = decide(&p, json!({"answer": "first"}));
+    assert!(
+        said.starts_with("Jawaban Anda akan terkirim pukul 08:20."),
+        "{said}"
+    );
+}
+
+#[test]
+fn the_offered_answers_have_a_short_name_that_fits_the_question() {
+    let names = |words: &str| -> Vec<String> {
+        let mut p = friday();
+        p.decide(&p.only("send_messages"), json!({"answer": "dont_send"}));
+        p.says("K01", words);
+        let options = p.only("customer_asks")["options"].clone();
+        let all = options.as_array().unwrap().iter().take(2);
+        all.map(|o| o["label"].as_str().unwrap().to_string())
+            .collect()
+    };
+    let later = ["I will look at it", "Not possible"];
+    assert_eq!(names("Can I pay on the 5th?"), later);
+    assert_eq!(names("I have not paid yet, sorry, next week?"), later);
+    let paid = ["I will check the payment", "Ask for the proof"];
+    assert_eq!(names("I paid this morning"), paid);
+    assert_eq!(names("sudah transfer ya kak"), paid);
+}
+
+#[test]
+fn a_time_and_a_wish_in_the_owners_words_are_heard() {
+    let p = Program::new(false);
+    p.set_up();
+    p.add("Sari Contoh", 1, 1_500_000);
+    let words = "ingatkan pelanggan soal tagihan 5 hari sebelum jatuh tempo jam 10 pagi, tanpa tanya aku lagi";
+    let told = p.post("/tell", json!({"words": words, "pasted": null}));
+    let proposal = &told["proposal"];
+    assert_eq!(
+        (&proposal["days_before"], &proposal["time"]),
+        (&json!(5), &json!("10:00"))
+    );
+    assert_eq!(proposal["first_run"]["text"], "Wednesday 27 January, 10:00");
+    assert_eq!(
+        proposal["notes"].as_array().unwrap().len(),
+        1,
+        "{proposal:#}"
+    );
+    p.post("/tell/tell-1", json!({"this_is_it": true}));
+    p.decide(
+        &p.only("approve_automation"),
+        json!({"answer": "approve", "owner_code": CODE}),
+    );
+    p.wait(2 * DAY + 2_700);
+    assert!(p.open().is_empty(), "09:45");
+    p.wait(900);
+    p.only("send_messages");
+}
+
 // --- both languages ---
 
 #[test]
