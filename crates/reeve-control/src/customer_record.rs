@@ -32,6 +32,11 @@ pub const AGENT: &str = "customer_record";
 /// Open threshold marker linked to T-RD-942 / RQ-059.
 pub const MATCH_THRESHOLD_MARKER: &str = "[AWAITING DECISION: Hans, T-RD-942]";
 
+const CAPTURED: &str = "capture_customer";
+const IMPORTED: &str = "import_customers";
+/// On an import receipt, before the last name it gave.
+const UP_TO: &str = "import-up-to-";
+
 const MAX_NAME_CHARS: usize = 120;
 const MAX_NOTE_CHARS: usize = 1_000;
 const MAX_SOURCE_CHARS: usize = 64;
@@ -744,6 +749,56 @@ impl CustomerBook {
         alias
     }
 
+    /// Moves past every name the ledger shows as given before a restart, and returns the one this
+    /// `event` already had. A STOP, an owner's no and a sent message are kept under the name, so
+    /// one name is one person for good.
+    fn skip_given_names<S: Store>(
+        &mut self,
+        ledger: &Ledger<S>,
+        event: Option<(&str, &str)>,
+    ) -> Result<Option<String>, CustomerError> {
+        let entries = ledger.store().entries().map_err(|e| {
+            CustomerError::Receipt(GuardError::Ledger(reeve_receipts::LedgerError::Read(e)))
+        })?;
+        let mut had = None;
+        for entry in &entries {
+            let f = entry.fields();
+            let text = |k: &str| f.get(k).and_then(|v| v.as_str());
+            if text("agent") != Some(AGENT) {
+                continue;
+            }
+            let last = match text("action") {
+                Some(CAPTURED) => text("subject"),
+                Some(IMPORTED) => text("conversation_id").and_then(|c| c.strip_prefix(UP_TO)),
+                _ => None,
+            };
+            let Some(name) = last else { continue };
+            if let Some(n) = name.strip_prefix('K').and_then(|n| n.parse::<u64>().ok()) {
+                self.next_alias = self.next_alias.max(n.saturating_add(1));
+            }
+            if event.is_some_and(|(label, id)| {
+                text("trace_hash") == Some(&self.capture_trace(name, label, id))
+            }) {
+                had = Some(name.to_string());
+            }
+        }
+        Ok(had)
+    }
+
+    /// Ties a name to the event that made the record. No name, phone, email or text is in it.
+    fn capture_trace(&self, alias: &str, source_label: &str, event_id: &str) -> String {
+        sha256_hex(
+            canonical_json(&json!({
+                "owner_hash": sha256_hex(self.owner.as_bytes()),
+                "alias": alias,
+                "source": source_label,
+                "event": event_id,
+            }))
+            .expect("canonical")
+            .as_bytes(),
+        )
+    }
+
     fn next_note_id(&mut self) -> String {
         let id = format!("note-{:04}", self.next_note);
         self.next_note += 1;
@@ -909,7 +964,11 @@ impl CustomerBook {
             })
             .collect();
 
-        let alias = self.next_alias();
+        // An entry cut off before a restart keeps the name it had, or its next step would not fit.
+        let alias = match self.skip_given_names(ledger, Some((&source_label, &event_id)))? {
+            Some(had) if !self.records.contains_key(&had) => had,
+            _ => self.next_alias(),
+        };
         let record = CustomerRecord {
             alias: alias.clone(),
             display_name: name,
@@ -921,16 +980,7 @@ impl CustomerBook {
             notes,
         };
 
-        let trace_hash = sha256_hex(
-            canonical_json(&json!({
-                "owner_hash": sha256_hex(self.owner.as_bytes()),
-                "alias": alias,
-                "source": input.source.code(),
-                "matches": candidate_matches.len(),
-            }))
-            .expect("canonical")
-            .as_bytes(),
-        );
+        let trace_hash = self.capture_trace(&alias, &source_label, &event_id);
 
         append_checked(
             ledger,
@@ -942,7 +992,7 @@ impl CustomerBook {
                 agent: AGENT.to_string(),
                 conversation_id: format!("source-{}", input.source.code()),
                 trace_hash,
-                action: Some("capture_customer".to_string()),
+                action: Some(CAPTURED.to_string()),
                 action_class: None,
                 subject: Some(alias.clone()),
             }),
@@ -1506,6 +1556,9 @@ impl CustomerBook {
             .expect("canonical")
             .as_bytes(),
         );
+        // The receipt names the last of the names this import gives, so none is given again.
+        self.skip_given_names(ledger, None)?;
+        let last = self.next_alias + preview.valid_rows.len() as u64 - 1;
         append_checked(
             ledger,
             scanner,
@@ -1514,9 +1567,9 @@ impl CustomerBook {
                 workspace: WORKSPACE.to_string(),
                 run_id: format!("import-{}", &preview.preview_id[..12]),
                 agent: AGENT.to_string(),
-                conversation_id: "import".to_string(),
+                conversation_id: format!("{UP_TO}K{last:02}"),
                 trace_hash,
-                action: Some("import_customers".to_string()),
+                action: Some(IMPORTED.to_string()),
                 action_class: None,
                 subject: None,
             }),
