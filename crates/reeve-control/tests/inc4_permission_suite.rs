@@ -581,7 +581,15 @@ fn only_the_owner_answers_an_erase_request_and_until_then_nothing_is_erased() {
     let none: &[&mut dyn Holder<MemoryStore>] = &[];
     let reference = request("K01", none, &mut consent, &mut ledger, &sc, Some(T)).unwrap();
     for role in [Role::Manager, Role::Staff, Role::Viewer] {
-        let said = answer(&mut ledger, &sc, Some(T), &reference, Answer::Erase, role);
+        let said = answer(
+            &mut ledger,
+            &sc,
+            Some(T),
+            &reference,
+            Answer::Erase,
+            role,
+            none,
+        );
         assert_eq!(said, Err(ErasureError::NotOwner), "{role:?}");
     }
     let mut parts: [&mut dyn Holder<MemoryStore>; 0] = [];
@@ -594,6 +602,7 @@ fn only_the_owner_answers_an_erase_request_and_until_then_nothing_is_erased() {
         &reference,
         Answer::Erase,
         Role::Owner,
+        none,
     )
     .unwrap();
     let after = run(&mut ledger, &sc, Some(T), &reference, &mut parts);

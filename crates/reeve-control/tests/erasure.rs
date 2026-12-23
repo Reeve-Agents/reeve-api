@@ -146,6 +146,8 @@ impl World {
     }
 
     fn say(&mut self, reference: &str, what: Answer) -> Result<(), ErasureError> {
+        let mut customers = Customers(&mut self.customers);
+        let parts: &[&mut dyn Holder<MemoryStore>] = &[&mut customers];
         answer(
             &mut self.ledger,
             &self.scanner,
@@ -153,6 +155,7 @@ impl World {
             reference,
             what,
             Role::Owner,
+            parts,
         )
     }
 
@@ -248,7 +251,8 @@ fn nothing_is_erased_without_the_owners_yes_and_silence_is_neither() {
             Some(w.now),
             &reference,
             Answer::Erase,
-            Role::Manager
+            Role::Manager,
+            &[]
         ),
         Err(ErasureError::NotOwner)
     );
@@ -704,4 +708,102 @@ fn a_merge_taken_back_while_the_yes_waits_is_not_erased_with_it() {
     w.part.open = false;
     assert_eq!(w.run(&reference), Status::Done);
     assert_eq!(w.customers.list(OWNER).unwrap()[0].alias, "K02");
+}
+
+// ---- records merged after the yes ----
+
+impl World {
+    fn merge(&mut self) -> String {
+        let question = self.customers.pending_merges(OWNER).unwrap()[0]
+            .suggestion_id
+            .clone();
+        self.customers
+            .resolve_merge(
+                OWNER,
+                Role::Owner,
+                &question,
+                MergeDecision::Merge,
+                Some(self.now),
+                &mut self.ledger,
+                &self.scanner,
+            )
+            .unwrap();
+        question
+    }
+
+    fn card_of(&mut self, reference: &str) -> String {
+        let mut customers = Customers(&mut self.customers);
+        let parts: &[&mut dyn Holder<MemoryStore>] = &[&mut customers];
+        let card = card(&self.ledger, reference, parts, self.now, Lang::English).unwrap();
+        card.impact
+    }
+}
+
+/// The yes was given for one record. A second one is merged into it while an open order holds the
+/// erasing up: it is not erased on that yes, the owner is asked about it by its code.
+#[test]
+fn a_record_merged_after_the_yes_is_not_erased_without_a_new_yes() {
+    let mut w = World::new();
+    let reference = w.ask_to_erase();
+    w.say(&reference, Answer::Erase).unwrap();
+    w.part.open = true;
+    assert_eq!(w.run(&reference), Status::WaitingForOpenBusiness);
+    w.merge();
+    w.part.open = false;
+    w.part.filed = BTreeSet::from(["K01".to_string(), "K02".to_string()]);
+
+    let Status::MergedSince(next) = w.run(&reference) else {
+        panic!("the yes did not name K02");
+    };
+    assert_ne!(next, reference);
+    // What the yes covered went on: what is filed under K01 alone.
+    assert_eq!(w.part.filed, BTreeSet::from(["K02".to_string()]));
+    // The records of both are one now, so they wait together.
+    assert!(!w.customers.is_empty());
+    assert!(w.card_of(&next).contains("K02"), "{}", w.card_of(&next));
+    // Asking again changes nothing and opens no third question.
+    assert_eq!(w.run(&reference), Status::MergedSince(next.clone()));
+
+    w.say(&next, Answer::Erase).unwrap();
+    assert_eq!(w.run(&next), Status::Done);
+    assert!(w.nothing_of_them_left(), "{}", w.everything());
+    assert!(w.part.filed.is_empty());
+    assert_eq!(w.run(&reference), Status::Done);
+}
+
+/// A no to the new question keeps the added record. Taking the merge back lets the first yes finish
+/// for the record it was given for.
+#[test]
+fn a_no_keeps_the_added_record_and_undoing_the_merge_finishes_the_first() {
+    let mut w = World::new();
+    let reference = w.ask_to_erase();
+    w.say(&reference, Answer::Erase).unwrap();
+    let merge = w.merge();
+    let Status::MergedSince(next) = w.run(&reference) else {
+        panic!("the yes did not name K02");
+    };
+    w.say(&next, Answer::KeepAndExplain).unwrap();
+    assert_eq!(w.run(&next), Status::Kept);
+    assert_eq!(w.run(&reference), Status::MergedSince(next));
+    assert!(!w.customers.is_empty());
+
+    w.customers
+        .undo_merge(
+            OWNER,
+            Role::Owner,
+            &merge,
+            Some(w.now),
+            &mut w.ledger,
+            &w.scanner,
+        )
+        .unwrap();
+    assert_eq!(w.run(&reference), Status::Done);
+    let left: Vec<_> = w
+        .customers
+        .list(OWNER)
+        .unwrap()
+        .iter()
+        .map(|r| r.alias.clone())
+        .collect();
+    assert_eq!(left, ["K02"]);
 }
