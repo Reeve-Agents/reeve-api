@@ -4,12 +4,13 @@
 // link. The answer is a traced decision. The reply rides in the webhook response (Telegram's
 // "reply with a method" feature), so no bot token is needed and nothing is sent to anyone else.
 // A tenant who sends STOP (or BERHENTI) gets no more reminders on that chat, and the ones still
-// waiting are cancelled; only their own MULAI (or START) opens it again (F-CN-02).
+// waiting are cancelled; only their own MULAI (or START) opens it again (F-CN-02). Words that may
+// mean stop hold their reminders and the owner is asked, with no answer keeping them held (KEP-26).
 // Only when the deployment sets TELEGRAM_BOT_TOKEN (so the live billing tick can message tenants) is
 // the chat id itself also kept, per pseudonym, in `meko_links.push`; without it only an HMAC is.
 // WhatsApp stays a wa.me link the owner opens and sends themselves.
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { type AskLlm, AskBusiness, loadOutbox } from "@reeve/crew";
+import { type AskLlm, AskBusiness, loadHolds, loadOutbox, mayMeanStop } from "@reeve/crew";
 import type { MekoWorkspace } from "@reeve/meko";
 import type { Store } from "./store";
 
@@ -38,6 +39,8 @@ export interface MekoTelegramDeps {
   now?: () => number;
   /** Words answers to questions outside the ask patterns; without it they get the template reply. */
   askLlm?: AskLlm;
+  /** Tells the owner that a question waits. True when the text left. Without it the owner sees it in the digest. */
+  notifyOwner?: (text: string) => Promise<boolean>;
 }
 
 const SUBJECT = /^K\d{2,3}$/;
@@ -83,7 +86,7 @@ export function mekoTelegram(deps: MekoTelegramDeps) {
   /** The chat to push a message to for one tenant pseudonym, or null (not linked, or linked before push was on). */
   const chatFor = (subject: string): string | null => {
     const chat = links().push?.[subject]?.chat_id;
-    return chat === undefined || links().stops?.[chatKey(chat)] ? null : chat;
+    return chat === undefined || links().stops?.[chatKey(chat)] || loadHolds(deps.store.data)[subject] ? null : chat;
   };
   const keepChat = (subject: string, chat: string | number) => {
     const l = links();
@@ -103,26 +106,88 @@ export function mekoTelegram(deps: MekoTelegramDeps) {
     if (changed) deps.store.save();
   };
 
-  /** A tenant's own STOP: saved first, then every reminder still waiting for this chat is cancelled for good. */
-  const stop = async (subject: string, chat: string | number) => {
+  /** Every pseudonym this chat is known under, the one it wrote as included. */
+  const sameChat = (subject: string, key: string) => new Set([subject, ...Object.entries(links().push ?? {}).filter(([, p]) => chatKey(p.chat_id) === key).map(([k]) => k)]);
+  const dropHolds = (key: string) => {
+    const holds = loadHolds(deps.store.data);
+    for (const [k, h] of Object.entries(holds)) if (h.chat === key) delete holds[k];
+  };
+  const trace = async (title: string, d: { input: string; subject: string; contact: string; reasoning: string; action: string }) => {
+    const agent = await (await deps.open()).run(`run_contact_${now().toString(36)}`).agent("operator", title);
+    await agent.decide({ input: d.input, output: { subject: d.subject, contact: d.contact }, reasoning: d.reasoning, action: d.action, action_class: "reminder", subject: d.subject });
+  };
+
+  /** A STOP, from the tenant or confirmed by the owner: saved first, then every reminder still waiting for this chat is cancelled for good. */
+  const stop = async (subject: string, key: string, input = `${subject} mengirim kata berhenti lewat Telegram`) => {
     const l = links();
     const at = new Date(now()).toISOString();
-    (l.stops ??= {})[chatKey(chat)] = { at };
-    const here = new Set([subject, ...Object.entries(l.push ?? {}).filter(([, p]) => p.chat_id === String(chat)).map(([k]) => k)]);
+    (l.stops ??= {})[key] = { at };
+    const here = sameChat(subject, key);
     for (const i of loadOutbox(deps.store.data)) {
       if (i.status === "staged" && here.has(String(i.args.to))) Object.assign(i, { status: "undone", undone_at: at, error: "penghuni minta berhenti" });
     }
+    dropHolds(key);
     deps.store.save();
-    const agent = await (await deps.open()).run(`run_contact_${now().toString(36)}`).agent("operator", `Penghuni minta berhenti: ${subject}`);
-    await agent.decide({
-      input: `${subject} mengirim kata berhenti lewat Telegram`,
-      output: { subject, contact: "stopped" },
+    await trace(`Penghuni minta berhenti: ${subject}`, {
+      input,
+      subject,
+      contact: "stopped",
       reasoning: "The tenant asked to stop, so Reeve pushes nothing to this chat and the reminders that were still waiting are cancelled. Only the tenant's own MULAI opens it again.",
       action: "contact_stopped",
-      action_class: "reminder",
-      subject,
     });
   };
+
+  /** Words that may mean stop: hold first, then ask the owner once. Newer words replace the older ones. */
+  const hold = async (subject: string, key: string, text: string) => {
+    const holds = loadHolds(deps.store.data);
+    const first = !Object.values(holds).some((h) => h.chat === key);
+    const ws = await deps.open();
+    const at = new Date(now()).toISOString();
+    const words = ws.pseudonyms.redact(text.slice(0, 300));
+    for (const k of sameChat(subject, key)) holds[k] = { at, words, chat: key };
+    deps.store.save();
+    if (!first) return;
+    await trace(`Pengingat ditahan: ${subject}`, {
+      input: `${subject} mengirim pesan yang mungkin berarti berhenti`,
+      subject,
+      contact: "held",
+      reasoning: "The words may ask us to stop but are not a plain STOP, so every reminder for this tenant waits and the owner is asked. No answer keeps it held.",
+      action: "contact_unsure",
+    });
+    if (await deps.notifyOwner?.(`Apakah ${subject} minta kami berhenti? Pesannya: "${words}". Pengingat ditahan. Balas /ya ${subject} (berhenti) atau /lanjut ${subject}.`).catch(() => false)) {
+      for (const h of Object.values(holds)) if (h.chat === key) h.shown = h.at;
+      deps.store.save();
+    }
+  };
+
+  /** Owner: the questions that wait. Reading them counts as having seen these words. */
+  function stopQuestions(): { subject: string; words: string; at: string }[] {
+    const held = Object.entries(loadHolds(deps.store.data));
+    for (const [, h] of held) h.shown = h.at;
+    if (held.length) deps.store.save();
+    return held.map(([subject, h]) => ({ subject, words: h.words, at: h.at }));
+  }
+
+  /** Owner: "yes, stop" or "no, go on" to the words written at `at`. "No" never covers words the owner has not seen. */
+  async function answerStop(subject: string, yes: boolean, at: string | undefined, by: string): Promise<"stopped" | "released" | "missing" | "newer"> {
+    const h = loadHolds(deps.store.data)[subject];
+    if (!h) return "missing";
+    if (yes) {
+      await stop(subject, h.chat, `${by}: ${subject} memang minta berhenti`);
+      return "stopped";
+    }
+    if (at !== h.at) return "newer";
+    dropHolds(h.chat);
+    deps.store.save();
+    await trace(`Pengingat dilanjutkan: ${subject}`, {
+      input: `${by}: ${subject} tidak minta berhenti`,
+      subject,
+      contact: "open",
+      reasoning: "The owner read the words and said the tenant did not ask us to stop, so the reminders that were waiting may go out.",
+      action: "contact_unsure_cleared",
+    });
+    return "released";
+  }
 
   const ownerLinked = () => Object.values(links().chats).some((c) => c.subject === OWNER_SUBJECT);
 
@@ -163,22 +228,45 @@ export function mekoTelegram(deps: MekoTelegramDeps) {
     if (!who) return null;
     keepChat(who.subject, chat); // a link made before push was on is upgraded by the tenant's next message
     if (who.subject === OWNER_SUBJECT) {
-      if (/^\/ringkasan(@\w+)?$/i.test(text) && deps.digest) return reply(await deps.digest());
+      if (/^\/ringkasan(@\w+)?$/i.test(text) && deps.digest) {
+        const summary = await deps.digest();
+        stopQuestions();
+        return reply(summary);
+      }
+      const answer = text.match(/^\/(ya|lanjut)(?:@\w+)?\s+(K\d{2,3})$/i);
+      if (answer) {
+        const subject = answer[2]!.toUpperCase();
+        const h = loadHolds(deps.store.data)[subject];
+        const result = await answerStop(subject, answer[1]!.toLowerCase() === "ya", h?.shown, "Pemilik lewat Telegram");
+        if (result === "missing") return reply(`Tidak ada pertanyaan terbuka untuk ${subject}.`);
+        if (result === "stopped") return reply(`Baik. Tidak ada lagi pengingat ke ${subject}, sampai dia sendiri mengirim MULAI.`);
+        if (result === "released") return reply(`Baik. Pengingat ke ${subject} dilanjutkan.`);
+        const words = stopQuestions().find((q) => q.subject === subject)!.words;
+        return reply(`${subject} menulis: "${words}". Kalau memang boleh dilanjutkan, kirim /lanjut ${subject} sekali lagi.`);
+      }
       const a = await (await ask()).ask(text.slice(0, 300), { role: "owner", channel: "telegram" });
       return reply(a.text.replace(/\nLihat bukti: /, "\n\nLihat bukti: "));
     }
+    const key = chatKey(chat);
+    const held = Object.values(loadHolds(deps.store.data)).some((h) => h.chat === key);
     if (STOP_WORDS.includes(bare(text))) {
-      await stop(who.subject, chat);
+      await stop(who.subject, key);
       return reply("Baik. Reeve tidak akan mengirim pengingat lagi ke chat ini. Balas MULAI kalau ingin menerimanya lagi.");
     }
-    if (START_WORDS.includes(bare(text)) && l.stops?.[chatKey(chat)]) {
-      delete l.stops[chatKey(chat)];
+    if (START_WORDS.includes(bare(text)) && (l.stops?.[key] || held)) {
+      delete l.stops?.[key];
+      dropHolds(key);
       deps.store.save();
       return reply("Baik, pengingat boleh dikirim lagi ke chat ini.");
+    }
+    // A stopped chat gets nothing anyway, so there is nothing to ask the owner about.
+    if (!l.stops?.[key] && mayMeanStop(text)) {
+      await hold(who.subject, key, text);
+      return reply("Pesan Anda diteruskan ke pemilik kos, dan pengingat ditahan dulu sampai pemilik memastikan. Kalau ingin berhenti sekarang, balas STOP.");
     }
     const a = await (await ask()).ask(text.slice(0, 300), { role: "tenant", subject: who.subject, channel: "telegram" });
     return reply(a.text.replace(/\nLihat bukti: /, "\n\nLihat bukti: "));
   }
 
-  return { handle, createLink, createOwnerLink, ownerLinked, explainForWhatsApp, chatFor };
+  return { handle, createLink, createOwnerLink, ownerLinked, explainForWhatsApp, chatFor, stopQuestions, answerStop };
 }

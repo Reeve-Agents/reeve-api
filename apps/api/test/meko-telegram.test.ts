@@ -100,4 +100,76 @@ describe("A tenant's STOP holds on the Telegram route", () => {
     await outbox.flush(LATER, execute);
     expect(sent).toEqual([]);
   });
+
+  const UNCLEAR = ["tolong berhenti kirim", "stop please", "jangan kirim lagi", "udah ya jangan chat", "saya berhenti sewa bulan depan"];
+
+  it.each(UNCLEAR)("holds after %j and asks the owner once, without recording a STOP", async (word) => {
+    const { post, sent, outbox, stage, execute, store, tg } = await pushing();
+    const waiting = await stage("K05", T);
+    expect(await post(word)).toContain("ditahan dulu");
+    await post(word);
+    await stage("K05", T + 1_000);
+    await outbox.flush(LATER, execute);
+    await outbox.flush(LATER + 30 * 86_400_000, execute);
+    expect(sent).toEqual([]);
+    expect(outbox.items().find((i) => i.id === waiting.id)!.status).toBe("staged");
+    expect(tg.stopQuestions()).toEqual([expect.objectContaining({ subject: "K05", words: word })]);
+    expect((store.data as { meko_links?: { stops?: object } }).meko_links?.stops).toBeUndefined();
+  });
+
+  it("sends what waited after the owner's no, but a no does not cover newer words", async () => {
+    const { post, sent, outbox, stage, execute, tg } = await pushing();
+    await stage("K05", T);
+    await post("stop please");
+    const [shown] = tg.stopQuestions();
+    await new Promise((r) => setTimeout(r, 2));
+    await post("jangan chat lagi");
+    expect(await tg.answerStop("K05", false, shown!.at, "test")).toBe("newer");
+    await outbox.flush(LATER, execute);
+    expect(sent).toEqual([]);
+    expect(await tg.answerStop("K05", false, tg.stopQuestions()[0]!.at, "test")).toBe("released");
+    await outbox.flush(LATER, execute);
+    expect(sent).toEqual(["4242"]);
+    expect(await tg.answerStop("K05", true, shown!.at, "test")).toBe("missing");
+  });
+
+  it("treats the owner's yes as their STOP, until their own MULAI", async () => {
+    const { post, sent, outbox, stage, execute, tg } = await pushing();
+    const waiting = await stage("K05", T);
+    await post("udah ya jangan chat");
+    expect(await tg.answerStop("K05", true, undefined, "test")).toBe("stopped");
+    await stage("K05", T + 1_000);
+    await outbox.flush(LATER, execute);
+    expect(sent).toEqual([]);
+    expect(outbox.items().find((i) => i.id === waiting.id)!.status).toBe("undone");
+    expect(await post("MULAI")).toContain("boleh dikirim lagi");
+    await stage("K05", LATER);
+    await outbox.flush(LATER + 3_600_000, execute);
+    expect(sent).toEqual(["4242"]);
+  });
+
+  it("lets the owner answer from their own chat, and a held reminder can still be cancelled", async () => {
+    const { post, sent, outbox, stage, execute, tg } = await pushing();
+    const waiting = await stage("K05", T);
+    await post("stop please");
+    await post(`/start ${tg.createOwnerLink().code}`, 1);
+    // The owner has not seen the words yet, so the first "go on" shows them.
+    expect(await post("/lanjut K05", 1)).toContain('"stop please"');
+    expect(await post("/lanjut K05", 1)).toContain("dilanjutkan");
+    await post("stop please");
+    await outbox.undo(waiting.id, LATER);
+    await outbox.flush(LATER, execute);
+    expect(sent).toEqual([]);
+    expect(await post("/ya K05", 1)).toContain("Tidak ada lagi pengingat");
+    expect(await post("/ya K05", 1)).toContain("Tidak ada pertanyaan");
+  });
+
+  it.each(["kapan jatuh tempo?", "jangan lupa kirim tagihan", "udah dikirim ya"])("does not hold after %j", async (word) => {
+    const { post, sent, outbox, stage, execute, tg } = await pushing();
+    await stage("K05", T);
+    await post(word);
+    await outbox.flush(LATER, execute);
+    expect(sent).toEqual(["4242"]);
+    expect(tg.stopQuestions()).toEqual([]);
+  });
 });
