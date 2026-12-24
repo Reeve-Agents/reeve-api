@@ -1077,6 +1077,9 @@ fn a_post_never_names_somebody_by_a_first_name() {
     let label = "(Made with AI assistance)";
     let named = json!({"change": {"message": format!("Sari still owes us. {label}")}});
     assert_eq!(p.refused(&path, named).0, 422);
+    // Nor an address to write to, which is nobody's name on a list.
+    let mail = json!({"change": {"message": format!("Write to kue@contoh.example. {label}")}});
+    assert_eq!(p.refused(&path, mail).0, 422);
     let text = json!({"change": {"message": format!("Rina bakes today. {label}")}});
     let told = p.post(&path, text);
     approve(&p, &told);

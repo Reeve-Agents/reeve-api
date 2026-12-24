@@ -161,3 +161,34 @@ impl Connector for MockChat {
             .map_err(|_| SendFailure::NotDelivered("chat_not_written".into()))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Whatever hands them over, a text for the owner goes nowhere, a post only to the page, and
+    /// the same key is shown once (T-VF-953).
+    #[test]
+    fn each_connector_takes_only_its_own_and_once() {
+        let folder = std::env::temp_dir().join(format!("reeve-connectors-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&folder);
+        fs::create_dir_all(&folder).unwrap();
+        let send = |to: &mut MockChat, alias: &str, key: &str| {
+            to.send(&Outgoing {
+                idempotency_key: key,
+                tenant_alias: alias,
+                action_class: "outbound_message",
+                text: "Hello",
+            })
+            .is_ok()
+        };
+        let mut chat = MockChat::open(&folder).unwrap();
+        let mut page = MockChat::open_page(&folder).unwrap();
+        assert!(!send(&mut chat, OWNER, "a") && !send(&mut page, OWNER, "a"));
+        assert!(!send(&mut chat, PAGE, "b") && !send(&mut page, "K01", "c"));
+        assert!(send(&mut chat, "K01", "d") && send(&mut chat, "K01", "d"));
+        assert!(send(&mut page, PAGE, "e") && send(&mut page, PAGE, "e"));
+        assert_eq!((chat.said().len(), page.said().len()), (1, 1));
+        let _ = fs::remove_dir_all(&folder);
+    }
+}
