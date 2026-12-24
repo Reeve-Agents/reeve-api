@@ -215,6 +215,8 @@ pub struct Home {
     pub leaving_soon: Vec<Leaving>,
     /// What Reeve sent today without asking, newest first. Empty when it asked for everything.
     pub by_itself: Vec<Line>,
+    /// Bills to pay this week: on Mondays, and when one is due in three days or is late.
+    pub bills_due: Option<BillsDue>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1053,6 +1055,8 @@ pub struct BillPayment {
     pub taken_back: bool,
     /// Within ten minutes of marking it.
     pub can_take_back: bool,
+    /// Marked while a list was approved for this week and this bill was not on it.
+    pub outside_list: bool,
 }
 
 /// What the owner wrote: a text to paste, or the words of each field.
@@ -1204,6 +1208,8 @@ pub struct BillDone {
 #[serde(deny_unknown_fields)]
 pub struct BillsWeek {
     pub revision: u64,
+    /// Names exactly this list. Send it back with the yes.
+    pub list_hash: String,
     /// `YYYY-MM-DD`.
     pub week_from: String,
     pub week_to: String,
@@ -1233,6 +1239,29 @@ pub struct WeekItem {
     pub due_date: String,
     pub due_words: String,
     pub overdue: bool,
+}
+
+/// The yes to a list, with the owner code. It pays nothing.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ApproveWeek {
+    /// The `list_hash` of the list the owner looked at.
+    pub list_hash: String,
+    pub owner_code: Option<String>,
+}
+
+/// The card on the home screen.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BillsDue {
+    /// "2 bills are due by 22 March, Rp2,021,000 together. Reeve pays nothing: you pay, and tell it."
+    pub text: String,
+    pub count: usize,
+    pub total_text: String,
+    /// How many of them are late.
+    pub overdue: usize,
+    /// The owner said yes to exactly this list.
+    pub approved: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

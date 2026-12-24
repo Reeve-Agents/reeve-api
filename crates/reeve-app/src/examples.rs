@@ -46,6 +46,7 @@ const EXAMPLES: &[(&str, &str)] = examples![
     "bill-change",
     "bills-week",
     "bills-week-limit",
+    "bills-week-approve",
     "page",
     "answers",
     "answers-change",
@@ -96,6 +97,10 @@ fn name_of(call: &Call) -> Option<&'static str> {
         (Method::Get, "bills", false) if rest == "week" => "bills-week",
         (Method::Post, "bills", false) if rest == "read" => "bill-read",
         (Method::Post, "bills", false) if rest == "week/limit" => "bills-week-limit",
+        (Method::Post, "bills", false) if rest == "week/approve" && said.contains("482915") => {
+            "bills-week-approve"
+        }
+        (Method::Post, "bills", false) if rest == "week/approve" => "error",
         (Method::Post, "bills", false) => "bill-change",
         (Method::Post, "bills", true) => "bill-add",
         (Method::Get, "page", true) => "page",
