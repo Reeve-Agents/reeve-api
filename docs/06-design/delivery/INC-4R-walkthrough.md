@@ -34,6 +34,44 @@ All 170 steps passed in both languages, in about 2 minutes 20 seconds.
 
 **Seen, not a defect:** a new workspace opens in Indonesian until the owner picks English (the program says `language: id` before the first setup); the script presses the language button first.
 
+## The three walks (T-VF-952, T-VF-954)
+
+Three more scenarios walk what came after the first path, each in both languages and each in three windows: `--view desktop` (1100 px), `--view phone` (390 px) and `--view phone-big` (390 px with the text at double size: the root text size is set to 200%, which every size on the screens follows). `--pictures <folder>` keeps a picture of the whole screen at each key step as `<scenario>-<view>-<language>-<step>.png`; the pictures of the first run are in `/Users/Shenhan/OpenBot/Shared/reeve-try/pictures/walk-*`. A press is only made where the element under the pointer is the button asked for, and each picture is checked for a screen that is wider than the window (`--allow-layout` lets the walk pass with such a finding printed, so that every picture is still made).
+
+```
+node scripts/e2e/runnable-reeve.mjs --only walk-kinds,walk-runs,walk-answers --view phone-big --pictures /tmp/pictures
+```
+
+| Scenario | What the owner does, and what must hold |
+|---|---|
+| `walk-kinds` | Four wishes in plain words, each from the words to its approval with the owner code: a post each Monday (the proposal says it is for the page, no wrong code approves), a pay draft on the 25th (needs the pay list first; the proposal and the draft say the total), a stock notice (needs a limit; a row that is not low is not in it) and a reminder after the due day (needs the people). The clock goes on until each has made its card: the pay draft and the notice have no send button and are the same card after a kill; the post is put on the page only after a yes and its ten minutes, once, also across a kill inside them; somebody who paid the date that passed is left out of the reminder, which goes to the other person once. Then: the same shortage is not told twice, a new one is told once and goes when there is enough again. The receipts add up and hold no name and no amount |
+| `walk-runs` | A rent reminder for three people. 19 approved runs count one by one on the screen and in the program (also after a kill), no offer at 19. The 20th makes one offer that asks for the code: no code and a wrong code do not say yes and say how many tries are left; the offer is still open after a kill. Yes with the code: the next run makes no card, waits its ten minutes (with a take-back button) and survives a kill inside them. An undo takes a message back and the asking comes back (count 0, level asks), also after a kill. Adding a person and including them needs the code and starts the count again. 20 more runs: the second offer; "Keep asking me" starts the count again; 20 more bring the next offer |
+| `walk-answers` | The owner writes the opening hours as a fact, a customer asks, the owner answers in own words. The same question again from three customers: the answer from before is the first button, the count goes up to 19 and no offer is made. The 20th makes the offer for this kind (code needed). The next day the same question is answered by itself after ten minutes, also across a kill; another kind of question still asks. A changed fact brings a card at once, the answer that was on its way does not go, the question asks again, and after the owner looked, the new hours are used |
+
+## Result of the walks (24 December 2026)
+
+All steps pass in 18 runs (3 scenarios, 2 languages, 3 windows) when `--allow-layout` is on; one screen does not fit the 390 px window at double text (see below). In 144 pictures an owner can follow each step. Seven defects were planted for the walks (`w-01` to `w-07`) and all seven turn the walk red: `python3 scripts/dev/plant-defects.py w-`.
+
+| Planted | Walk that fails |
+|---|---|
+| a post goes on the page without the owner's yes (two places: the plan and the scope check) | `walk-kinds` |
+| the total of the pay draft leaves out the first row | `walk-kinds` |
+| a shortage that was told is told again | `walk-kinds` |
+| the offer is made at 19 clean runs | `walk-runs` |
+| an undo does not start the count again | `walk-runs` |
+| "keep asking me" does not start the count again | `walk-runs` |
+| a message that goes by itself skips its ten minutes | `walk-runs` |
+
+The first plant (`w-01`) lived: the plan and the scope check each stop a post that tries to go without a yes, so one planted defect is not seen. It is planted in both places together (`also` in the jsonl line), and then the walk fails.
+
+**Found, not fixed here (screens and words belong to other workers):**
+
+- At double text on a phone, the card that says an answer needs a look is 122 px wider than the window (the "old answer" box). The page then shrinks on a real phone.
+- At double text, a figure in the pay draft is cut in the middle ("Rp2,500,00" and then "0").
+- After the first row of the pay or stock list the screen jumps to the proposal, so the owner cannot add the second row there; the button "Look again" for a list can not be reached. More rows are added on the Lists screen under "More".
+- The day shows "Ask me each time again" twice for the same automation once it runs by itself.
+- A wish that names one item ("let me know when flour is running low") watches every row when the list was empty at that time: the notice then lists sugar too.
+
 ## Planted defects: the script must fail
 
 Ten defects were planted in the program (`e2e-01` to `e2e-10` in [`INC-4-planted-defects.jsonl`](INC-4-planted-defects.jsonl)); for each the program was built and the whole path walked in English. Run: `python3 scripts/dev/plant-defects.py e2e-`.

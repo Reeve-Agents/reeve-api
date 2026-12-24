@@ -21,7 +21,11 @@ RUN = {
     "inj-app": "cargo test -p reeve-app --locked --test inc4_injection",
     # The program is built with the defect, then the whole path is walked in a browser window.
     "e2e": "cargo build -p reeve-app --bin reeve --locked && node scripts/e2e/runnable-reeve.mjs --lang en",
+    # T-VF-952 and T-VF-954: the same, with one walk of an owner each (English, desktop, no window).
+    "walk-kinds": "cargo build -p reeve-app --bin reeve --locked && node scripts/e2e/runnable-reeve.mjs --lang en --only walk-kinds --headless",
+    "walk-runs": "cargo build -p reeve-app --bin reeve --locked && node scripts/e2e/runnable-reeve.mjs --lang en --only walk-runs --headless",
 }
+BROWSER = ("e2e", "walk-kinds", "walk-runs")
 SPECS = os.path.join(ROOT, "docs/06-design/delivery/INC-4-planted-defects.jsonl")
 
 
@@ -31,20 +35,26 @@ def main(prefixes):
         specs = [s for s in specs if s["id"].startswith(tuple(prefixes))]
     gaps = 0
     for s in specs:
-        path = os.path.join(ROOT, s["file"])
-        original = open(path).read()
-        assert original.count(s["old"]) == 1, ("text not found exactly once", s["id"])
-        open(path, "w").write(original.replace(s["old"], s["new"], 1))
+        # A defect that is guarded in more than one place has `also`: more edits, planted together.
+        edits = [(s["file"], s["old"], s["new"])] + [(a["file"], a["old"], a["new"]) for a in s.get("also", [])]
+        originals = {}
         try:
+            for file, old, new in edits:
+                path = os.path.join(ROOT, file)
+                text = open(path).read()
+                originals.setdefault(path, text)
+                assert text.count(old) == 1, ("text not found exactly once", s["id"])
+                open(path, "w").write(text.replace(old, new, 1))
             r = subprocess.run(RUN[s["run"]], shell=True, capture_output=True, text=True)
         finally:
-            open(path, "w").write(original)
+            for path, text in originals.items():
+                open(path, "w").write(text)
         failed = [
             l.strip()[5:-9]
             for l in (r.stdout + r.stderr).splitlines()
             if l.strip().startswith("test ") and l.strip().endswith("FAILED")
         ]
-        if s["run"] == "e2e":
+        if s["run"] in BROWSER:
             # The script ends with 1 when a step fails; a build that fails ends with another code.
             walked = "scenario(s) failed" in r.stdout
             verdict = "SURVIVED" if r.returncode == 0 else "CAUGHT" if walked else "BUILD-ERROR"
@@ -59,7 +69,7 @@ def main(prefixes):
             gaps += 1
         mark = "" if expected == (verdict == "CAUGHT") else "  <-- GAP" if expected else "  (equivalent, as noted)"
         print(f"{verdict:11} {s['id']:10} {s['what']}{mark}", flush=True)
-    if any(s["run"] == "e2e" for s in specs):
+    if any(s["run"] in BROWSER for s in specs):
         # The program that is left in target/ must be the real one again.
         subprocess.run(RUN["e2e"].split(" && ")[0], shell=True, capture_output=True)
     print(f"{len(specs)} planted, {gaps} gaps")
