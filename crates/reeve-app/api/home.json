@@ -159,7 +159,14 @@
         "text": "Sent to Rina Umpama: Invoice reminders",
         "receipt": 33
       }
-    ]
+    ],
+    "bills_due": {
+      "text": "2 bills are due by 22 March, Rp2,021,000 together. Reeve pays nothing: you pay, and tell it.",
+      "count": 2,
+      "total_text": "Rp2,021,000",
+      "overdue": 0,
+      "approved": false
+    }
   },
   "id": {
     "revision": 7,
@@ -317,6 +324,13 @@
         "text": "Terkirim ke Rina Umpama: Pengingat tagihan",
         "receipt": 33
       }
-    ]
+    ],
+    "bills_due": {
+      "text": "2 tagihan jatuh tempo sampai 22 Maret, total Rp2.021.000. Reeve tidak membayar apa pun: Anda membayar, lalu memberi tahu Reeve.",
+      "count": 2,
+      "total_text": "Rp2.021.000",
+      "overdue": 0,
+      "approved": false
+    }
   }
 }

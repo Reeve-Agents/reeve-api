@@ -2,10 +2,10 @@
 //! answers in the shapes of [`crate::api`].
 
 use crate::api::{
-    AddBill, AddFact, AddPerson, AddRow, AddressChange, AgreeAll, ChangeAnswer, ChangeAutomation,
-    ChangeBill, ChangeClass, ChangeFact, ChangePerson, ChangeRow, Decide, Done, ErrorCode,
-    LanguageChoice, LockCall, Pause, PeopleLines, PersonDone, Problem, ReadBill, Refusal, RowDone,
-    Say, Setup, Skip, Tell, TellAnswer, Tongue, WeekLimit,
+    AddBill, AddFact, AddPerson, AddRow, AddressChange, AgreeAll, ApproveWeek, ChangeAnswer,
+    ChangeAutomation, ChangeBill, ChangeClass, ChangeFact, ChangePerson, ChangeRow, Decide, Done,
+    ErrorCode, LanguageChoice, LockCall, Pause, PeopleLines, PersonDone, Problem, ReadBill,
+    Refusal, RowDone, Say, Setup, Skip, Tell, TellAnswer, Tongue, WeekLimit,
 };
 use crate::core::Core;
 use crate::lock::shut;
@@ -230,6 +230,11 @@ fn answer(core: &mut Core, call: &Call) -> Result<Reply, No> {
         (Method::Post, "bills", Some("read")) => {
             let said: ReadBill = read(call)?;
             Ok(Reply::json(200, &core.bill_read(&said, t)?))
+        }
+        (Method::Post, "bills", Some("week/approve")) => {
+            let said: ApproveWeek = read(call)?;
+            let step = core.change(|c, now| c.bills_week_approve(&said, t, now));
+            ok(core, step)
         }
         (Method::Post, "bills", Some("week/limit")) => {
             let new: WeekLimit = read(call)?;
