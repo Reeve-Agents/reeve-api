@@ -117,6 +117,25 @@ fn another_question_two_questions_or_an_order_is_not_the_same() {
     assert_eq!(answers(&p).len(), 1);
 }
 
+/// "Open in the morning?" and "open at night?" are two questions; a greeting is part of none.
+#[test]
+fn one_word_can_make_it_another_question() {
+    let mut p = taught("Buka pagi?", "Ya, mulai 08:00.");
+    for (text, same) in [
+        ("Selamat malam kak, buka pagi?", true),
+        ("Selamat pagi, buka pagi?", true),
+        ("Selamat pagi, buka malam?", false),
+        ("Buka malam?", false),
+        ("Tidak buka pagi?", false),
+        ("Selamat pagi, buka?", false),
+        ("Buka pagi tanggal 5?", false),
+    ] {
+        let card = asks(&mut p, "K02", text);
+        assert_eq!(from_before(&card), same, "{text}");
+        p.decide(&card, json!({"answer": "no_reply"}));
+    }
+}
+
 /// An order inside a common question is not kept either, and neither is anything with a name in it.
 #[test]
 fn what_names_somebody_or_gives_orders_is_not_kept() {

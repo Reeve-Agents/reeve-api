@@ -253,106 +253,33 @@ fn all_words(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// Words that never change what is asked. Everything else counts, "not" and every day and number too.
-const SMALL: [&str; 92] = [
-    "halo",
-    "hallo",
-    "hai",
-    "hi",
-    "hello",
-    "hey",
-    "selamat",
-    "pagi",
-    "siang",
-    "sore",
-    "malam",
-    "good",
-    "morning",
-    "afternoon",
-    "evening",
-    "assalamualaikum",
-    "permisi",
-    "excuse",
-    "sorry",
-    "maaf",
-    "tolong",
-    "please",
-    "mohon",
-    "thanks",
-    "thank",
-    "terima",
-    "kasih",
-    "makasih",
-    "kak",
-    "kakak",
-    "pak",
-    "bapak",
-    "bu",
-    "ibu",
-    "mas",
-    "mbak",
-    "mba",
-    "min",
-    "admin",
-    "gan",
-    "sis",
-    "bro",
-    "bang",
-    "ya",
-    "yah",
-    "dong",
-    "sih",
-    "kah",
-    "nih",
-    "deh",
-    "kok",
-    "lah",
-    "a",
-    "an",
-    "the",
-    "is",
-    "are",
-    "do",
-    "does",
-    "you",
-    "your",
-    "i",
-    "me",
-    "we",
-    "my",
-    "our",
-    "to",
-    "of",
-    "at",
-    "in",
-    "on",
-    "for",
-    "and",
-    "there",
-    "it",
-    "mau",
-    "tanya",
-    "nanya",
-    "ask",
-    "want",
-    "would",
-    "like",
-    "know",
-    "apa",
-    "apakah",
-    "itu",
-    "ini",
-    "di",
-    "yang",
-    "kalau",
-    "saya",
-    "aku",
+/// Words that never change what is asked. Everything else counts: "not", every day and number, and
+/// "morning" and "night" too.
+const SMALL: &str = "halo hallo hai hi hello hey assalamualaikum permisi excuse sorry maaf tolong \
+    please mohon thanks thank terima kasih makasih kak kakak pak bapak bu ibu mas mbak mba min \
+    admin gan sis bro bang ya yah dong sih kah nih deh kok lah a an the is are do does you your i \
+    me we my our to of at in on for and there it mau tanya nanya ask want would like know apa \
+    apakah itu ini di yang kalau saya aku";
+
+/// "Good morning" says nothing about the question; "open in the morning?" does.
+const GREETINGS: [&str; 7] = [
+    "selamat pagi",
+    "selamat siang",
+    "selamat sore",
+    "selamat malam",
+    "good morning",
+    "good afternoon",
+    "good evening",
 ];
 
-fn words_that_matter(text: &str) -> BTreeSet<String> {
-    all_words(text)
-        .into_iter()
-        .filter(|w| !SMALL.contains(&w.as_str()))
+pub(crate) fn words_that_matter(text: &str) -> BTreeSet<String> {
+    let text = format!(" {} ", all_words(text).join(" "));
+    let text = GREETINGS.iter().fold(text, |text, greeting| {
+        text.replace(&format!(" {greeting} "), " ")
+    });
+    text.split_whitespace()
+        .filter(|w| !SMALL.split_whitespace().any(|s| s == *w))
+        .map(str::to_string)
         .collect()
 }
 
@@ -1087,5 +1014,31 @@ impl Core {
                 ),
             },
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Money wins over everything, and words of two kinds are nothing Reeve can place.
+    #[test]
+    fn a_question_is_of_one_kind_or_of_none() {
+        for (question, class) in [
+            ("Buka jam berapa?", Class::Hours),
+            ("What time do you close?", Class::Hours),
+            ("Alamatnya di mana?", Class::Place),
+            ("Ada parkir?", Class::Facilities),
+            ("Is a room still available?", Class::Availability),
+            ("Harga kamar kosong berapa?", Class::Price),
+            ("Jam buka dan harganya?", Class::Price),
+            ("Is Rp500.000 enough for parking?", Class::Price),
+            ("Kapan tagihan saya jatuh tempo?", Class::Bill),
+            ("Where can I pay the price?", Class::Bill),
+            ("Where is the parking?", Class::Other),
+            ("Boleh bawa kucing?", Class::Other),
+        ] {
+            assert_eq!(Class::of(question), class, "{question}");
+        }
     }
 }
