@@ -11,9 +11,10 @@ use crate::core::{Core, ANSWER_SECS, CHAT_SOURCE};
 use crate::leaving::Back;
 use crate::owner_code::{CodeError, Present};
 use crate::parts::{OWNER, PAGE};
-use crate::plan::Both;
+use crate::plan::{Both, Plan};
+use crate::reach::{not_agreed_words, Count};
 use crate::reopen::REPLY;
-use crate::say::{self, nothing_soon, run_question};
+use crate::say::{self, nothing_soon};
 use crate::state::{Automation, Closed, No, Waiting};
 use crate::trust::Who as Whose;
 use crate::words::{both, clock, lang, moment, pick};
@@ -38,7 +39,7 @@ use reeve_receipts::short_id;
 use reeve_verify::ledger_bridge::{append_decision, DecisionRecord};
 use reeve_verify::validator::{Facts, AI_LABEL, AI_LABEL_EN};
 use reeve_verify::{Gate, OwnerDecision};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The rulebook name on the owner's answers about a version.
 pub const RULEBOOK: &str = "automation";
@@ -832,7 +833,8 @@ impl Core {
         // The yes is on the disk before anything of the old version is taken back.
         self.save()?;
         self.settle_replaced(now)?;
-        Ok(both(|t| match first {
+        let without = self.without_permission(&plan);
+        let mut answer = both(|t| match first {
             Some(at) => format!(
                 "{} {}.",
                 pick(
@@ -847,7 +849,24 @@ impl Core {
                 pick(t, "Approved.", "Disetujui."),
                 nothing_soon(&plan).get(lang(t))
             ),
-        }))
+        });
+        if let Some(more) = without {
+            answer = Both {
+                en: format!("{} {}", answer.en, more.en),
+                id: format!("{} {}", answer.id, more.id),
+            };
+        }
+        Ok(answer)
+    }
+
+    /// The sentence about the people of a plan who have no permission yet, when there are any.
+    fn without_permission(&self, plan: &Plan) -> Option<Both> {
+        let people = plan.people();
+        let without = people
+            .iter()
+            .filter(|a| self.person(a).is_some_and(|p| p.agreed.is_none()))
+            .count();
+        not_agreed_words(without, people.len())
     }
 
     fn answer_run(
@@ -879,10 +898,27 @@ impl Core {
         }
         let first = cards.first().map_or(String::new(), |(_, to)| to.clone());
         let on_page = first == PAGE;
+        // Who can get it, seen before anything is answered: only they are counted.
+        let pending = self.day.approvals.pending();
+        let keys: Vec<&IdempotencyKey> = cards.iter().map(|(key, _)| key).collect();
+        let mine = pending.iter().filter(|p| keys.contains(&&p.key));
+        let (run, workflow) = mine
+            .map(|p| (p.run_id.clone(), p.parts.workflow_id.clone()))
+            .next()
+            .unwrap_or_default();
+        let to: Vec<String> = cards.iter().map(|(_, to)| to.clone()).collect();
+        let reach = self.reach(&to, &run, &workflow, Tongue::En);
+        let count = Count::of(&reach, cards.len());
+        let gets: BTreeSet<String> = to
+            .iter()
+            .filter(|a| self.would_get(&run, &workflow, a, now))
+            .cloned()
+            .collect();
         let (yes, no): (Vec<_>, Vec<_>) = cards
             .into_iter()
             .partition(|(_, to)| send && !said.leave_out.contains(to));
-        if let Some((key, _)) = no.first() {
+        // A no to somebody who could not get it anyway says nothing about the text.
+        if let Some((key, _)) = no.iter().find(|(_, to)| gets.contains(to)) {
             let run = self.run_of(key).0;
             let whose = self.who_ran(&run);
             self.setback(&whose, &run, RunOutcome::Override, now)?;
@@ -902,10 +938,15 @@ impl Core {
             }
         }
         let words = say::run(on_page);
-        let (sent, all) = (going, yes.len() + no.len());
-        if sent == 0 && !yes.is_empty() {
+        if going == 0 && !yes.is_empty() {
             return Err(No::not_accepted(NAME_IN_THE_WAY));
         }
+        // What cannot reach them ends now, and the day says why.
+        for (_, to) in &yes {
+            self.end_what_cannot_go(to, now)?;
+        }
+        let out = yes.iter().filter(|(_, to)| !gets.contains(to)).count();
+        let (sent, all) = (going.saturating_sub(out), count.gets);
         let answer = match sent {
             0 => from_pair(words.no),
             n if n == all => from_pair(words.yes),
@@ -917,7 +958,7 @@ impl Core {
         self.close(Closed {
             id: id.into(),
             kind: DecisionKind::SendMessages,
-            question: run_question(&first, all),
+            question: count.question(&first),
             answer,
             at: now,
             receipt: self.last_receipt(),
@@ -1523,6 +1564,14 @@ impl Core {
                 );
                 return format!("{name} ({why})");
             }
+            if self.person(alias).is_some_and(|p| p.agreed.is_none()) {
+                let why = pick(
+                    t,
+                    "not agreed yet, gets nothing",
+                    "belum setuju, tidak menerima apa pun",
+                );
+                return format!("{name} ({why})");
+            }
             name
         };
         let names: Vec<String> = plan.people().iter().map(name).collect();
@@ -1560,19 +1609,25 @@ impl Core {
             question: approve_question().get(lang(t)).into(),
             about,
             messages: Vec::new(),
-            reach: self.reach(plan.people(), t),
+            reach: self.reach(plan.people(), "", &plan.id, t),
             first_words: (!plan.people().is_empty())
                 .then(|| self.first_words(plan.language))
                 .flatten(),
             customer: None,
             reason: words.reason.get(lang(t)).into(),
-            impact: match first {
-                Some(at) => format!(
-                    "{} {}.",
-                    pick(t, "The first run is on", "Pertama kali pada"),
-                    moment(at, t).text
-                ),
-                None => nothing_soon(&plan).get(lang(t)).into(),
+            impact: {
+                let when = match first {
+                    Some(at) => format!(
+                        "{} {}.",
+                        pick(t, "The first run is on", "Pertama kali pada"),
+                        moment(at, t).text
+                    ),
+                    None => nothing_soon(&plan).get(lang(t)).into(),
+                };
+                match self.without_permission(&plan) {
+                    Some(more) => format!("{when} {}", more.get(lang(t))),
+                    None => when,
+                }
             },
             risk: words.risk.get(lang(t)).into(),
             cost: FREE.into(),
@@ -1622,10 +1677,28 @@ impl Core {
                 "Anda punya sepuluh menit untuk membatalkannya.",
             ),
         };
+        // Only those who can get it are counted and promised (T-PL-966).
+        let workflow = cards.first().map_or("", |c| c.parts.workflow_id.as_str());
+        let to = cards.iter().map(|c| &c.parts.tenant_alias);
+        let reach = self.reach(to, run, workflow, t);
+        let count = Count::of(&reach, cards.len());
+        let partly = count.gets < count.all;
+        let mut options = choices(
+            t,
+            &[
+                ("send", words.yes.0, words.yes.1),
+                ("dont_send", words.no.0, words.no.1),
+            ],
+        );
+        if count.gets == 0 {
+            // No yes to give: writing down that they agreed comes first.
+            options = choices(t, &[("dont_send", "Not today", "Jangan hari ini")]);
+            options[0].recommended = false;
+        }
         Decision {
             id: run_decision(run),
             kind: DecisionKind::SendMessages,
-            question: run_question(first, cards.len()).get(lang(t)).into(),
+            question: count.question(first).get(lang(t)).into(),
             about: self
                 .late_run(run, t)
                 .map(|text| Fact {
@@ -1636,7 +1709,7 @@ impl Core {
                 .chain(self.why_asked(run, cards, t))
                 .chain(self.name_warning(run, t))
                 .collect(),
-            reach: self.reach(cards.iter().map(|c| &c.parts.tenant_alias), t),
+            reach,
             first_words: None,
             messages: cards
                 .iter()
@@ -1647,17 +1720,15 @@ impl Core {
                 .collect(),
             customer: None,
             reason: night.clone().unwrap_or_else(|| say(words.reason)),
-            impact: night.unwrap_or_else(|| say(words.impact)),
+            impact: if partly {
+                count.impact(night, t)
+            } else {
+                night.unwrap_or_else(|| say(words.impact))
+            },
             risk: say(words.risk),
             cost: FREE.into(),
             explain: say(words.explain),
-            options: choices(
-                t,
-                &[
-                    ("send", words.yes.0, words.yes.1),
-                    ("dont_send", words.no.0, words.no.1),
-                ],
-            ),
+            options,
             needs_code: false,
             can_write: false,
             deadline: moment(asked + ANSWER_SECS, t),

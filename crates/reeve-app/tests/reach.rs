@@ -73,12 +73,41 @@ fn without_a_permission_the_card_says_so_and_nothing_leaves_until_it_is_written(
     let card = told(&p);
     assert_eq!(card["reach"][0]["agreed"], false, "{card}");
     assert_eq!(card["first_words"], FIRST);
-    approve(&p, &card);
+    let about = card["about"].to_string();
+    assert!(
+        about.contains("Sari Contoh (not agreed yet, gets nothing)"),
+        "{about}"
+    );
+    assert!(
+        card["impact"]
+            .as_str()
+            .unwrap()
+            .contains("Nobody on this list"),
+        "{card}"
+    );
+    let said = p.decide(&card, json!({"answer": "approve", "owner_code": CODE}));
+    assert!(
+        said["message"]
+            .as_str()
+            .unwrap()
+            .contains("Nobody on this list"),
+        "{said}"
+    );
 
     let card = next_card(&p);
     let line = card["reach"][0]["text"].as_str().unwrap();
     assert!(line.starts_with("Gets nothing yet"), "{line}");
-    assert_eq!(send(&p, &card), Vec::<String>::new());
+    // No yes is offered, and nothing is promised.
+    assert_eq!(card["question"], "Nobody here has agreed to messages yet");
+    assert_eq!(card["impact"], "Nothing is sent.");
+    let options = card["options"].as_array().unwrap();
+    assert_eq!(options.len(), 1, "{card}");
+    assert_eq!(options[0]["answer"], "dont_send");
+    // A screen from before may still say send: nothing goes, and no time is promised.
+    let said = p.decide(&card, json!({"answer": "send"}));
+    assert_eq!(said["message"], "Nothing is sent.");
+    assert_eq!(p.get("/home")["leaving_soon"], json!([]));
+    assert_eq!(arrived(&p), Vec::<String>::new());
     let told = p.get("/home")["attention"].to_string();
     assert!(told.contains("no permission is written down"), "{told}");
 
@@ -196,4 +225,54 @@ fn what_runs_by_itself_asks_again_once_a_permission_is_gone() {
     let card = next_card(&p);
     let about = card["about"].to_string();
     assert!(about.contains("No permission is written down"), "{about}");
+}
+
+#[test]
+fn a_card_counts_and_promises_only_those_who_can_get_it() {
+    let p = Program::new(true);
+    p.set_up();
+    add(&p, "Sari Contoh", yes());
+    add(&p, "Budi Contoh", json!({}));
+    approve(&p, &told(&p));
+    let card = next_card(&p);
+    assert_eq!(
+        card["question"],
+        "Send this message? 1 person has not agreed yet."
+    );
+    assert!(
+        card["impact"]
+            .as_str()
+            .unwrap()
+            .starts_with("1 person gets"),
+        "{card}"
+    );
+    assert_eq!(card["reach"][1]["gets"], false);
+
+    // Written down while the card is open: the card changes with it.
+    let all = json!({"aliases": ["K02"], "how": "said_so", "words": null});
+    p.post("/people-agreed", all);
+    let card = p.only("send_messages");
+    assert_eq!(card["question"], "Send these 2 messages?");
+    p.post("/people/K02", json!({"not_agreed": true}));
+
+    let card = p.only("send_messages");
+    let said = p.decide(&card, json!({"answer": "send"}));
+    assert!(
+        said["message"]
+            .as_str()
+            .unwrap()
+            .starts_with("1 message will go out"),
+        "{said}"
+    );
+    let soon = p.get("/home")["leaving_soon"].clone();
+    assert_eq!(soon.as_array().unwrap().len(), 1, "{soon}");
+    assert_eq!(soon[0]["to"]["alias"], "K01");
+    let told = p.get("/home")["attention"].to_string();
+    assert!(told.contains("no permission is written down"), "{told}");
+
+    // Taken back inside the ten minutes: it is not shown as on its way.
+    p.post("/people/K01", json!({"not_agreed": true}));
+    assert_eq!(p.get("/home")["leaving_soon"], json!([]));
+    skip(&p);
+    assert_eq!(arrived(&p), Vec::<String>::new());
 }

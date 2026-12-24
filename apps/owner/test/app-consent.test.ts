@@ -16,7 +16,7 @@ interface Node {
 
 const { people, personBody } = await load("people.js");
 const { severalPeople } = await load("several.js");
-const { inbox } = await load("inbox.js");
+const { inbox, decide } = await load("inbox.js");
 const { WORDS } = await load("words.js");
 
 const all = (node: Node | string | number): Node[] => (typeof node === "object" ? [node, ...node.children.flatMap(all)] : []);
@@ -135,5 +135,23 @@ describe("addresses and permission (T-UX-962)", () => {
       await press(screen, `agree-${card.id}-said_so`);
       expect(c.sent).toEqual([["/people-agreed", { aliases: without, how: "said_so", words: null }]]);
     }
+  });
+
+  it("counts and ticks only those a card can reach", () => {
+    const c = context();
+    const data = example("decisions").en;
+    const card = structuredClone(data.open.find((d: { kind: string }) => d.kind === "send_messages"));
+    card.messages.length = 2;
+    card.reach = card.messages.map((m: { to: { alias: string; name: string } }, i: number) => ({ ...m.to, address: null, agreed: i === 0, gets: i === 0, text: i === 0 ? "No number yet." : "Gets nothing yet" }));
+    const screen = inbox({ ...data, open: [card] }, c, c.w, c) as Node;
+    const ticks = all(screen).filter((n) => n.attrs["data-leave"]).map((n) => n.attrs["data-leave"]);
+    expect(ticks).toEqual([card.messages[0].to.alias]);
+    // The one who could get it is left out: that leaves nobody.
+    expect(decide(card, "send", { leaveOut: [card.messages[0].to.alias] })).toEqual({ missing: "nobody" });
+    const none = { ...card, reach: card.reach.map((r: object) => ({ ...r, agreed: false, gets: false })), options: [{ answer: "dont_send", label: "Not today", recommended: false }] };
+    const open = inbox({ ...data, open: [none] }, c, c.w, c) as Node;
+    expect(all(open).filter((n) => n.attrs["data-leave"])).toEqual([]);
+    expect(all(open).find((n) => n.attrs["data-keep"] === `agree-${card.id}`)?.attrs.open).toBe(true);
+    expect(find(open, `answer-${card.id}-send`)).toBeUndefined();
   });
 });

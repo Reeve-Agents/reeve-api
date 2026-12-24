@@ -5,7 +5,11 @@
 use crate::address::shown;
 use crate::api::{Reach, Tongue};
 use crate::core::Core;
-use crate::plan::Person;
+use crate::parts::{OWNER, PAGE};
+use crate::plan::{Both, Person};
+use crate::reopen::REPLY;
+use crate::say::run_question;
+use crate::trust::Who;
 use crate::words::pick;
 use reeve_verify::Lang;
 
@@ -110,41 +114,177 @@ impl Core {
         self.state.greeted.extend(all);
     }
 
-    /// What a card shows about each person it is about. A post and a note to the owner have none.
+    /// Whether a message of this run would reach them as things stand: nothing goes to somebody
+    /// who wrote STOP, and what Reeve starts needs a permission. An answer to somebody who wrote,
+    /// theirs or Reeve's, needs none. The same rules as before it leaves (`leaving.rs`).
+    pub(crate) fn would_get(&self, run: &str, workflow: &str, alias: &str, now: u64) -> bool {
+        if alias == PAGE || alias == OWNER {
+            return true;
+        }
+        if self.has_stopped(alias, now) || self.may_have_stopped_elsewhere(alias) {
+            return false;
+        }
+        let answer =
+            run.starts_with(REPLY) || matches!(Who::of_workflow(workflow), Who::Answers(_));
+        answer || self.person(alias).is_some_and(|p| p.agreed.is_some())
+    }
+
+    /// What a card shows about each person it is about, for a run of this automation. A post and a
+    /// note to the owner have none.
     pub(crate) fn reach<'a>(
         &self,
         aliases: impl IntoIterator<Item = &'a String>,
+        run: &str,
+        workflow: &str,
         t: Tongue,
     ) -> Vec<Reach> {
+        let now = self.now().unwrap_or_default();
         aliases
             .into_iter()
             .filter_map(|alias| self.person(alias))
             .map(|p| {
                 let address = p.phone.as_deref().map(shown).or_else(|| p.email.clone());
                 let agreed = p.agreed.is_some();
-                let text = match (&address, agreed) {
-                    (Some(address), true) => address.clone(),
-                    (None, true) => pick(t, "No number yet.", "Belum ada nomor.").into(),
-                    (_, false) => {
-                        let why = pick(
-                            t,
-                            "Gets nothing yet: no permission written down.",
-                            "Belum dikirimi: belum ada persetujuan tercatat.",
-                        );
-                        match &address {
-                            Some(address) => format!("{address}. {why}"),
-                            None => why.into(),
-                        }
-                    }
+                let gets = self.would_get(run, workflow, &p.alias, now);
+                let why = if gets {
+                    None
+                } else if self.has_stopped(&p.alias, now) {
+                    Some(pick(
+                        t,
+                        "Gets nothing: they wrote STOP.",
+                        "Tidak dikirimi: mereka menulis STOP.",
+                    ))
+                } else if self.may_have_stopped_elsewhere(&p.alias) {
+                    Some(pick(
+                        t,
+                        "Gets nothing for now: words from the same number or email may mean stop.",
+                        "Belum dikirimi: kata-kata dari nomor atau email yang sama mungkin berarti berhenti.",
+                    ))
+                } else {
+                    Some(pick(
+                        t,
+                        "Gets nothing yet: no permission written down.",
+                        "Belum dikirimi: belum ada persetujuan tercatat.",
+                    ))
+                };
+                let text = match (&address, why) {
+                    (Some(address), Some(why)) => format!("{address}. {why}"),
+                    (None, Some(why)) => why.into(),
+                    (Some(address), None) => address.clone(),
+                    (None, None) => pick(t, "No number yet.", "Belum ada nomor.").into(),
                 };
                 Reach {
                     alias: p.alias.clone(),
                     name: p.name.clone(),
                     address,
                     agreed,
+                    gets,
                     text,
                 }
             })
             .collect()
+    }
+}
+
+/// Who of one card can get it. A card counts and promises only those.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Count {
+    pub gets: usize,
+    pub all: usize,
+    /// Everyone left out is left out for want of a permission, not for a STOP.
+    pub only_permission: bool,
+}
+
+impl Count {
+    pub(crate) fn of(reach: &[Reach], all: usize) -> Count {
+        let out = reach.iter().filter(|r| !r.gets);
+        Count {
+            gets: all - out.clone().count().min(all),
+            all,
+            only_permission: out.into_iter().all(|r| !r.agreed),
+        }
+    }
+
+    fn out(self) -> usize {
+        self.all - self.gets
+    }
+
+    pub(crate) fn question(self, first: &str) -> Both {
+        let (n, only) = (self.out(), self.only_permission);
+        if n == 0 {
+            return run_question(first, self.all);
+        }
+        if self.gets == 0 {
+            return if only {
+                Both::new(
+                    "Nobody here has agreed to messages yet",
+                    "Belum ada yang setuju menerima pesan di sini",
+                )
+            } else {
+                Both::new(
+                    "Nothing on this card can be sent",
+                    "Tidak ada yang bisa dikirim dari kartu ini",
+                )
+            };
+        }
+        let q = run_question(first, self.gets);
+        let (en, id) = match (only, n) {
+            (true, 1) => (
+                "1 person has not agreed yet.".into(),
+                "1 orang belum setuju.".into(),
+            ),
+            (true, n) => (
+                format!("{n} people have not agreed yet."),
+                format!("{n} orang belum setuju."),
+            ),
+            (false, n) => (
+                format!("{n} will get nothing."),
+                format!("{n} orang tidak dikirimi."),
+            ),
+        };
+        Both {
+            en: format!("{} {en}", q.en),
+            id: format!("{} {id}", q.id),
+        }
+    }
+
+    /// What happens after a yes, when not everyone gets it. `night`: what the night already says.
+    pub(crate) fn impact(self, night: Option<String>, t: Tongue) -> String {
+        if self.gets == 0 {
+            return pick(t, "Nothing is sent.", "Tidak ada yang dikirim.").into();
+        }
+        let (gets, out) = (self.gets, self.out());
+        match (night, t) {
+            (Some(night), Tongue::En) => format!("{night} Not to the {out} left out above."),
+            (Some(night), Tongue::Id) => format!("{night} Tidak untuk {out} orang yang dilewati."),
+            (None, Tongue::En) if gets == 1 => {
+                "1 person gets exactly this text ten minutes after your yes.".into()
+            }
+            (None, Tongue::En) => {
+                format!("{gets} people get exactly this text ten minutes after your yes.")
+            }
+            (None, Tongue::Id) => {
+                format!("{gets} orang menerima persis teks ini sepuluh menit setelah Anda setuju.")
+            }
+        }
+    }
+}
+
+/// For an approval: how many of the people in it have no permission yet, in one sentence.
+pub(crate) fn not_agreed_words(without: usize, all: usize) -> Option<Both> {
+    match without {
+        0 => None,
+        n if n == all => Some(Both::new(
+            "Nobody on this list has agreed yet, so nothing reaches anyone until you write it down.",
+            "Belum ada yang setuju di daftar ini, jadi tidak ada yang menerima pesan sampai Anda mencatatnya.",
+        )),
+        1 => Some(Both::new(
+            "1 person has not agreed yet and gets nothing until you write it down.",
+            "1 orang belum setuju dan tidak menerima apa pun sampai Anda mencatatnya.",
+        )),
+        n => Some(Both {
+            en: format!("{n} people have not agreed yet and get nothing until you write it down."),
+            id: format!("{n} orang belum setuju dan tidak menerima apa pun sampai Anda mencatatnya."),
+        }),
     }
 }

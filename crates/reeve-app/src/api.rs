@@ -798,8 +798,10 @@ pub struct Reach {
     pub name: String,
     /// The number, or the email when there is no number. `null` when there is neither.
     pub address: Option<String>,
-    /// `false`: nothing Reeve starts reaches them. "They all agreed" sends these aliases.
+    /// `false`: no permission yet. "They all agreed" sends these aliases.
     pub agreed: bool,
+    /// `false`: nothing of this card reaches them, for want of a permission or because of a STOP.
+    pub gets: bool,
     /// The line to show, in words: not by colour alone.
     pub text: String,
 }

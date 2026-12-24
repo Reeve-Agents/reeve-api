@@ -351,6 +351,10 @@ impl Core {
         self.know_names();
         if let Some(given) = permission {
             self.permission_receipt(alias, given, now)?;
+            if !given {
+                // Taken back while a message is on its way: it does not stay on the day.
+                self.end_what_cannot_go(alias, now)?;
+            }
         }
         Ok((message, alias.to_string()))
     }
