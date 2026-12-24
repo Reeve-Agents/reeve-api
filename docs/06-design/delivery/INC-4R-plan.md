@@ -239,6 +239,87 @@ New fields and routes. The core fills them in slices; until then `trust` is `nul
 | `POST /answers/{id}`, `POST /answer-classes/{id}` | Change or remove an answer; go back to asking for one kind | `answers-change.json`, `answer-class.json` |
 | `POST /facts`, `POST /facts/{id}` | Add, change or remove a fact | `facts-add.json`, `facts-change.json` |
 
+## Before a real customer
+
+Today every customer is invented and every chat is the mock chat. This is what I (Worker 7, who built much of the core) would still not trust before a real message goes to a real customer. Most serious first. "Seen" means that I ran it on the program of 24 December 2026; the rest is read in the code or is an outside rule. None of it is a fault in practice mode.
+
+| # | What is missing | Size | Depends on |
+|---|---|---|---|
+| 1 | Who really gets it, and did they agree | medium | nothing |
+| 2 | Customers' words that arrive while the computer is off | large | 1, and a place that is always on |
+| 3 | One Reeve at a time, and a backup that cannot send again | medium | nothing |
+| 4 | A real channel: what the owner approves is what arrives | large | 1 |
+| 5 | "Sent" is not "arrived" | medium | 4, and 2 for WhatsApp |
+| 6 | Trust that was earned in practice, and "paid" that nobody marked | small | nothing for the first half |
+| 7 | Somebody else at the owner's computer | medium | nothing for the first half |
+| 8 | No message in the night | small | nothing |
+| 9 | Erasing a customer, also from the backup | medium | 1, 3 |
+| 10 | A real AI model behind "Tell Reeve" | large | the spend limit in the app |
+
+**1. Who really gets it, and did they agree.** A person on the list is a name, a day and an amount. There is no phone number, no address and no word about permission.
+- *What can go wrong:* one wrong digit, and a stranger reads who owes what. Or somebody who never agreed gets messages, reports the number, and the business can lose it.
+- *Has to be true:* each person has an address for each channel, checked for its form and shown on the approval card next to the name. Permission is written down with how and when it was given; without it nothing leaves. The first message to a new address names the business and says how to stop. One number that stands on the list twice is one person: a STOP stops all of it. WhatsApp and email of one person share one STOP.
+- *Prove it by:* planted mistakes in the list (a digit changed, one number at two people, no permission, permission taken back between the yes and the send, STOP by email while a WhatsApp message waits). Zero of them may leave.
+- *Only Hans:* the words with which a shop asks for permission, and a look by somebody who knows the Indonesian law on personal data `[AWAITING HANS: legal check]`.
+
+**2. Customers' words that arrive while the computer is off.** Reeve runs on the owner's laptop and hears nothing when it is closed. Meta delivers messages to a public web address, which a laptop does not have.
+- *What can go wrong:* a customer writes STOP or "I paid this morning" at 07:00. The laptop opens at 08:00, and the reminder leaves before those words are in. Also: the laptop stays closed on the day of a run, and the owner only learns it when they open Reeve.
+- *Has to be true:* a small receiver that is always on takes in messages, checks the signature, keeps them encrypted, and has no right to send. After every start and every break Reeve first takes in everything that waits there. As long as it cannot say "I have everything up to now", nothing leaves. The owner hears about a missed run somewhere else than in Reeve.
+- *Prove it by:* cut the connection at every step between "customer writes" and "message leaves", with STOP, "paid" and a complaint. The order in which Reeve starts must not matter. The same message delivered twice or late counts once.
+- *Only Hans:* where the receiver runs and what it costs a month, its address, and the open question who holds a token on a server (RQ-056).
+
+**3. One Reeve at a time, and a backup that cannot send again.** There is no backup and no way to move. The lock only knows one folder on one computer.
+- *What can go wrong:* the laptop is stolen: every list, every yes and every STOP is gone. Or the owner copies the folder to a new laptop and both run. Seen: a copy from before a yes does not know what was sent after it, and asks for the same reminder again. The mock chat knows the key of a message and shows it once; WhatsApp has no such key. With "by itself" the copy would not even ask.
+- *Has to be true:* a daily backup, encrypted, away from the laptop, that says when it last worked. After a restore or a move Reeve sends nothing until it has compared itself with the outside (the receiver of point 2, or the sent list of the channel), and everything is back to asking. The old copy is told that it is not the one any more.
+- *Prove it by:* restore a backup of every age from one minute to one month over a busy month, on another computer, with the old one still running. No customer gets anything twice, no STOP is lost, and the owner needs no help.
+- *Only Hans:* where backups may be kept, and the rule for a lost password: without a second key nobody can open them, also not us.
+
+**4. A real channel: what the owner approves is what arrives.** The WhatsApp and email parts exist and are tested against a server on the same computer. No part of the program can reach the internet, and the app only knows the mock channel.
+- *What can go wrong:* outside the 24 hours after a customer's last message, WhatsApp only takes texts that Meta approved before. So the owner's own words, which the card shows today, cannot be sent as they are. Approving one text and sending another would break the one promise Reeve makes.
+- *Has to be true:* the card shows the text of the approved template with its fields filled in, letter for letter as it arrives. A changed text goes to Meta first, and the owner sees that it waits. An answer after the 24 hours says so instead of failing. A secure connection, keys only in the keychain of the computer, and a hard limit on messages and money a day that no automation can pass.
+- *Prove it by:* compare the approved text with the bytes that leave, for every kind and both languages. Then a real test number that only Hans owns: a hundred messages, one of each kind of error, before any customer.
+- *Only Hans:* the Meta business account, a number, the templates in his name, a mail address with its domain, prices (still `[AWAITING DATA]`), and the first real message, to himself.
+
+**5. "Sent" is not "arrived".** When the channel accepts a message, the day says "Sent". The reports that come later (delivered, failed) are skipped today.
+- *What can go wrong:* the number does not exist any more, the reminder never arrives, the owner believes it did and the rent stays out. Or the answer to a send is lost, the owner presses "send again", and the customer gets it twice: WhatsApp has no key against that.
+- *Has to be true:* "accepted", "arrived" and "failed" are three different words on the day. A failed one comes back to the owner the same day with the reason in plain words. "Not sure it arrived" waits for the report before it asks. A number that fails twice is not tried again.
+- *Prove it by:* reports that come late, twice, in the wrong order, for an unknown message, or never. For each: what the owner reads, and that there is never a second message without their yes.
+- *Only Hans:* nothing.
+
+**6. Trust that was earned in practice, and "paid" that nobody marked.** My own part, so be strict.
+- *What can go wrong:* the count of 20 for a kind of question does not know through which channel it was earned. On the day the real channel is switched on, Reeve would answer real customers by itself because of twenty mock ones. And "paid" is only known when the owner marks it: by itself, Reeve reminds somebody who paid yesterday. Trust falls when a customer complains in words; a customer who blocks or reports the number says nothing that Reeve hears.
+- *Has to be true:* another channel is another version: new approval, count at zero, asking each time. Before a run by itself that is about money, the owner sees "who has paid since yesterday?" on the same day, or the bank or the QR payment says it. A block, a report or a fall in the quality of the number counts as a complaint.
+- *Prove it by:* earn everything in the mock chat, switch the channel, and check that every message asks. Plant paid but unmarked people and count how many are still reminded.
+- *Only Hans:* if the rule of 20 may count messages and not runs, and if Reeve may read payments at all.
+
+**7. Somebody else at the owner's computer.** The owner code is asked for a new automation, for "by itself" and after a pause. Seen: writing any words to a customer needs no code. Neither do sending a waiting card and changing a fact. The files are readable for every program that runs as the owner.
+- *What can go wrong:* an employee, or a child, writes to a customer in the name of the business. Somebody who opens the laptop copies all names and amounts.
+- *Has to be true:* the window locks after a few minutes and opens with the fingerprint or password of the computer. Own words to a customer and changing an address ask who is there. The files are encrypted with a key from the keychain. A real passkey for the big yes, and the receipt says who it was. A helper has a login of their own that can do less.
+- *Prove it by:* each route once from a locked window, and the folder read by another program: nothing useful comes out.
+- *Only Hans:* the Apple and Windows signing that a passkey and an installer need, with their yearly cost.
+
+**8. No message in the night.** A reminder cannot start before 08:00, and that is the only limit. Seen: "at 23:45" is accepted, and a reminder that a pause held leaves at 23:30 when the pause ends.
+- *What can go wrong:* a payment reminder that rings at midnight. It is the quickest way to a complaint, and to a blocked number.
+- *Has to be true:* one window for everything that Reeve starts, looked at right before it leaves (`leaving.rs`), in the time zone of the customer: Indonesia has three. Outside it the message waits for the morning, and is asked again if it says "today". An answer to somebody who wrote just now may go at any hour if the owner wants that.
+- *Prove it by:* every way a message can be held (ten minutes, pause, program off, crash, "go on"), ended at every hour of the day, in three time zones.
+- *Only Hans:* the hours. My proposal: 08:00 to 20:00, and not on the first morning of Idul Fitri.
+
+**9. Erasing a customer, also from the backup.** Seen: after "take off the list" the name stays in the state and in the state before it, and their words stay in the chat file. That is right for practice, and `erasure.rs` can erase; the app has no button for it.
+- *What can go wrong:* a former tenant asks to be forgotten, the owner says "done", and the name is still in three files, a backup and the address book of the channel.
+- *Has to be true:* one button that shows what goes and what stays (the receipts, with a code and no name; the STOP, so that nobody writes to them again). It also reaches backups, the receiver and the channel. Old chats go by themselves after a time the owner chose.
+- *Prove it by:* search every file, backup and store for the name, the number and ten words of the chat after erasing. And restore an old backup: the person stays erased.
+- *Only Hans:* how long chats are kept, and what the law asks to keep (invoices) `[AWAITING HANS: legal check]`.
+
+**10. A real AI model behind "Tell Reeve".** Today fixed rules read the owner's words. `tell::Proposer` is the one door for a model. The spend limit exists in `spend_limit.rs`, and the app does not use it yet.
+- *What can go wrong:* the plan looks right and means something else ("three days after" instead of before). Names and amounts from a pasted list go to a company abroad. A line in a pasted text gives the model an order. A loop spends the month in an hour.
+- *Has to be true:* the model only fills in the same `Parts` as the rules do, and never says yes, sends or answers a customer. What it filled in is shown next to the owner's own words, and a difference with the rules is a question. Names and numbers are replaced before anything leaves. Money is set aside before each call, and at the limit the rules take over without a stop.
+- *Prove it by:* the recorded sentences in `tests/tell_*.rs` and the hidden-instruction suite against the real model, each many times, because it does not answer the same twice. Count wrong plans that nobody would notice; more than none is not ready. Look at the bytes that leave for planted names.
+- *Only Hans:* which provider, the key, the monthly limit (Rp100,000 today), and if data may leave Indonesia.
+
+**What I would build next, in this order.** First what is small, depends on nothing and protects people from my own part: 8, the first half of 6, then 3 and 1. They can all be built and proven in practice mode, without an account or a rupiah. Hans can meanwhile decide about 2 and open the accounts for 4, because Meta needs time. Then 2, 4 and 5 together, first with a number that only Hans owns. 7 and 9 before the first shop that is not ours. 10 last: the rules already read what a small shop asks for, and a model adds risk before it adds use.
+
+**The first real week.** One shop that knows it is a test, ten customers who said yes to it, everything asks each time, at most twenty messages a day, and Hans reads every one of them. Only when nobody got a message twice, too late, or without permission does the next shop follow.
+
 ## Who builds what
 
 | Worker | Work | Starts from |
