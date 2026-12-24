@@ -185,8 +185,11 @@ pub fn parts(line: &str) -> Result<Line, Fault> {
         return Err(Fault::PhoneForAmount);
     }
     // With a tab or a semicolon every thing has its own place. With commas the amount may be in
-    // pieces ("1,500,000"), and a piece is digits.
-    let pieces = all[3..].iter().all(|p| digits(p.trim()).is_some());
+    // pieces ("1,500,000", "1,5jt", "1.500,-"): each begins with a digit, or is that last dash.
+    let pieces = all[3..]
+        .iter()
+        .map(|p| p.trim())
+        .all(|p| p == "-" || p.starts_with(|c: char| c.is_ascii_digit()));
     if all.len() > 3 && (mark.is_some() || !pieces) {
         return Err(Fault::After);
     }
@@ -277,6 +280,9 @@ mod tests {
         for (line, parts) in [
             ("Sari, 5, 1.500.000", "Sari|5|1.500.000"),
             ("Sari,5,1,500,000", "Sari|5|1,500,000"),
+            ("Sari, 5, 1,5jt", "Sari|5|1,5jt"),
+            ("Sari, 5, 1,5 juta", "Sari|5|1,5 juta"),
+            ("Sari, 5, 1.500.000,-", "Sari|5|1.500.000,-"),
             ("Sari;5;1,5jt", "Sari|5|1,5jt"),
             ("Sari\t5\t1500000", "Sari|5|1500000"),
             ("1. Sari, 5, 2jt", "Sari|5|2jt"),

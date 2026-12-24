@@ -141,13 +141,14 @@ fn at_most_two_hundred_lines_at_once() {
 fn a_number_and_an_email_on_a_line_are_kept_and_stay_out_of_the_receipts() {
     let mut p = Program::new(true);
     p.set_up();
-    let text = "Budi Contoh, 5, 1.500.000, +62 812 0000 0011, Budi@Contoh.Example\nRina Umpama, 12, 0812-0000-0012";
+    let text = "Budi Contoh, 5, 1.500.000, +62 812 0000 0011, Budi@Contoh.Example\nRina Umpama, 12, 0812-0000-0012\nTono Contoh, 3, 1,5jt";
     let done = p.post(
         "/people-lines",
         json!({"text": text, "chosen": {}, "add": true}),
     );
-    assert_eq!(done["added"], 1, "{done}");
+    assert_eq!(done["added"], 2, "{done}");
     assert_eq!(done["lines"][1]["state"], "unreadable");
+    assert_eq!(done["lines"][2]["amount"], 1_500_000);
     p.restart();
     let people = p.get("/people")["people"].clone();
     assert_eq!(people[0]["phone"], "0812-0000-0011");
