@@ -16,7 +16,7 @@ use crate::plan_check::{version, NoVersion, SUITE};
 use crate::reopen::Reply;
 use crate::say;
 use crate::state::{Automation, No, Settings, Telling, Version, Waiting};
-use crate::tell::{days_phrase, read_with, Draft, Kind, Missing, Note, Reading, KINDS};
+use crate::tell::{days_phrase, read_with, Cannot, Draft, Kind, Missing, Note, Reading, KINDS};
 use crate::words::{both, lang, minutes, moment, pick, start_of};
 use reeve_api::requests::wib_timestamp;
 use reeve_control::autonomy::RunOutcome;
@@ -382,6 +382,11 @@ impl Core {
         let notes = match telling.reading {
             Reading::Draft(draft) => draft.notes,
             Reading::Parts { notes, .. } => notes,
+            // The best guess of what to say is one press away.
+            Reading::Cannot(Cannot::AskText { guess, .. }) => {
+                self.state.rest = Some(guess);
+                return;
+            }
             Reading::Cannot(_) => return,
         };
         self.state.rest = notes.into_iter().find_map(|note| match note {

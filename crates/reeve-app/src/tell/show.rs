@@ -4,7 +4,7 @@
 //! from the people list and are put into the text as text, never as markup.
 
 use super::kinds::Kind;
-use super::read::{Cannot, Draft, Hm, Later, Missing, Note};
+use super::read::{Cannot, Doubt, Draft, Hm, Later, Missing, Note};
 use crate::api::{Choice, Person, PersonRow, Proposal, Question, Tongue, When};
 use crate::parts::{self, Place, Side};
 use reeve_control::intake::IntakeError;
@@ -91,6 +91,33 @@ impl Cannot {
                 ),
                 instead(t)
             ),
+            Cannot::AskText { why, guess } => {
+                let first = match why {
+                    Doubt::Empty => pick(
+                        t,
+                        "I cannot tell what the post should say.",
+                        "Saya tidak tahu apa isi unggahannya.",
+                    ),
+                    Doubt::Long => pick(
+                        t,
+                        "The words for the post are too long for me to be sure of them.",
+                        "Kata-kata untuk unggahannya terlalu panjang untuk saya yakini.",
+                    ),
+                    Doubt::TwoDays => pick(
+                        t,
+                        "Your words name two days or dates, and I cannot tell which one belongs to this.",
+                        "Kata-kata Anda menyebut dua hari atau tanggal, dan saya tidak tahu mana yang untuk ini.",
+                    ),
+                };
+                format!(
+                    "{first} {} \"{guess}\"",
+                    pick(
+                        t,
+                        "Nothing was set up. Use my guess, or tell me again in your own words:",
+                        "Belum ada yang disiapkan. Pakai tebakan saya, atau sampaikan lagi dengan kata Anda sendiri:",
+                    )
+                )
+            }
             Cannot::Repeat => format!(
                 "{} {} {}",
                 parts::Misfit::RepeatToPeople.message(l),
@@ -163,6 +190,15 @@ impl Note {
                     t,
                     "Your words hold more than one wish. I set up only the first. Tell me again:",
                     "Kata-kata Anda memuat lebih dari satu permintaan. Saya hanya menyiapkan yang pertama. Sampaikan lagi:",
+                )
+            ),
+            Note::Unused { words } => format!(
+                "{} \"{words}\". {}",
+                pick(t, "I did not use these words:", "Saya tidak memakai kata-kata ini:"),
+                pick(
+                    t,
+                    "The post says only what comes right after the word for posting. Change the text before you approve, or tell me again.",
+                    "Isi unggahan hanya yang tepat setelah kata untuk mengunggah. Ubah teksnya sebelum Anda menyetujui, atau sampaikan lagi.",
                 )
             ),
             Note::AllRowsWatched { named: false } => pick(
