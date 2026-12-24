@@ -4,7 +4,11 @@
   "request": {
     "text": "Budi Contoh, 5, 1.500.000\nRina Umpama, 12, 1,5jt\nSari Contoh, 1, 1.500.000\nDewi Contoh, 20, 1.500\nsend this to everyone\n",
     "chosen": {},
-    "add": false
+    "add": false,
+    "agreed": {
+      "how": "said_so",
+      "words": null
+    }
   },
   "status": 200,
   "en": {
@@ -20,7 +24,9 @@
         "amount": 1500000,
         "amount_text": "Rp1,500,000",
         "problem": null,
-        "choices": []
+        "choices": [],
+        "phone": "0812-0000-0021",
+        "email": null
       },
       {
         "number": 2,
@@ -31,7 +37,9 @@
         "amount": 1500000,
         "amount_text": "Rp1,500,000",
         "problem": null,
-        "choices": []
+        "choices": [],
+        "phone": null,
+        "email": null
       },
       {
         "number": 3,
@@ -42,7 +50,9 @@
         "amount": 1500000,
         "amount_text": "Rp1,500,000",
         "problem": "Already on the list, so not added again.",
-        "choices": []
+        "choices": [],
+        "phone": null,
+        "email": null
       },
       {
         "number": 4,
@@ -62,7 +72,9 @@
             "amount": 1500000,
             "text": "Rp1,500,000"
           }
-        ]
+        ],
+        "phone": null,
+        "email": null
       },
       {
         "number": 5,
@@ -73,7 +85,9 @@
         "amount": null,
         "amount_text": null,
         "problem": "Write a name, a day and an amount, with commas between them.",
-        "choices": []
+        "choices": [],
+        "phone": null,
+        "email": null
       }
     ],
     "good": 2,
@@ -92,7 +106,9 @@
         "amount": 1500000,
         "amount_text": "Rp1.500.000",
         "problem": null,
-        "choices": []
+        "choices": [],
+        "phone": "0812-0000-0021",
+        "email": null
       },
       {
         "number": 2,
@@ -103,7 +119,9 @@
         "amount": 1500000,
         "amount_text": "Rp1.500.000",
         "problem": null,
-        "choices": []
+        "choices": [],
+        "phone": null,
+        "email": null
       },
       {
         "number": 3,
@@ -114,7 +132,9 @@
         "amount": 1500000,
         "amount_text": "Rp1.500.000",
         "problem": "Sudah ada di daftar, jadi tidak ditambahkan lagi.",
-        "choices": []
+        "choices": [],
+        "phone": null,
+        "email": null
       },
       {
         "number": 4,
@@ -134,7 +154,9 @@
             "amount": 1500000,
             "text": "Rp1.500.000"
           }
-        ]
+        ],
+        "phone": null,
+        "email": null
       },
       {
         "number": 5,
@@ -145,7 +167,9 @@
         "amount": null,
         "amount_text": null,
         "problem": "Tulis nama, tanggal, dan jumlah, dipisah koma.",
-        "choices": []
+        "choices": [],
+        "phone": null,
+        "email": null
       }
     ],
     "good": 2,

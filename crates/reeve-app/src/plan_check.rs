@@ -172,6 +172,9 @@ fn invented(plan: &Plan, calendar: &Calendar) -> Business {
         .map(|(n, alias)| {
             let due_day = DUE[n % DUE.len()];
             Person {
+                phone: None,
+                email: None,
+                agreed: None,
                 name: format!("Person Umpama {}", letter(n)),
                 due_day,
                 amount: 1_000_000 + 37_500 * n as u64,

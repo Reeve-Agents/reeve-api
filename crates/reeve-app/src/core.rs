@@ -1256,6 +1256,9 @@ mod tests {
         };
         core.change(|c, _| c.set_up(&setup)).unwrap();
         let new = crate::api::AddPerson {
+            phone: None,
+            email: None,
+            agreed: None,
             name: "Sari Contoh".into(),
             due_day: 1,
             amount: 5,
@@ -1307,6 +1310,9 @@ mod tests {
             core.change(|c, _| c.set_up(&setup)).unwrap();
             for name in ["Sari Contoh", "Budi Contoh"] {
                 let new = crate::api::AddPerson {
+                    phone: None,
+                    email: None,
+                    agreed: None,
                     name: name.into(),
                     due_day: 28,
                     amount: 5,

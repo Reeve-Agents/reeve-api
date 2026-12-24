@@ -56,6 +56,17 @@ impl House {
     }
 }
 
+/// Addresses and permission have their shapes and not yet their program (T-PL-966).
+fn not_yet(sent: bool) -> Result<(), No> {
+    if !sent {
+        return Ok(());
+    }
+    Err(No::not_accepted([
+        "Reeve does not keep addresses or permission yet.",
+        "Reeve belum menyimpan alamat atau persetujuan.",
+    ]))
+}
+
 fn read<T: DeserializeOwned>(call: &Call) -> Result<T, No> {
     serde_json::from_slice(&call.body).map_err(|_| {
         No::new(
@@ -151,6 +162,7 @@ fn answer(core: &mut Core, call: &Call) -> Result<Reply, No> {
         }
         (Method::Post, "people-lines", None) => {
             let said: PeopleLines = read(call)?;
+            not_yet(said.agreed.is_some())?;
             let mut all = if said.add {
                 core.change(|c, now| c.add_people(&said, now, t))?
             } else {
@@ -163,10 +175,13 @@ fn answer(core: &mut Core, call: &Call) -> Result<Reply, No> {
             let (message, alias) = match id {
                 None => {
                     let new: AddPerson = read(call)?;
+                    not_yet(new.phone.is_some() || new.email.is_some() || new.agreed.is_some())?;
                     core.change(|c, now| c.add_person(&new, now))?
                 }
                 Some(alias) => {
                     let new: ChangePerson = read(call)?;
+                    let address = new.phone.is_some() || new.email.is_some();
+                    not_yet(address || new.agreed.is_some() || new.not_agreed)?;
                     core.change(|c, now| c.change_person(alias, &new, now))?
                 }
             };
@@ -176,6 +191,7 @@ fn answer(core: &mut Core, call: &Call) -> Result<Reply, No> {
                     revision: core.status(None).revision,
                     message: message.get(lang(t)).into(),
                     alias,
+                    check: Vec::new(),
                 },
             ))
         }

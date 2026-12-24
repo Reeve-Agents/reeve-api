@@ -174,6 +174,9 @@ impl Core {
         let number = self.state.people.len() + self.state.gone.len() + 1;
         let alias = format!("K{number:02}");
         self.state.people.push(Person {
+            phone: None,
+            email: None,
+            agreed: None,
             alias: alias.clone(),
             name,
             due_day,

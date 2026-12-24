@@ -68,7 +68,9 @@ describe("many people in one paste (T-UX-961)", () => {
 
     for (const lang of ["en", "id"]) {
       const c = await shown(lang);
-      expect(c.sent).toEqual([["/people-lines", frozen.request]]);
+      // The screen does not ask about permission yet (T-UX-962).
+      const { agreed, ...request } = frozen.request;
+      expect(c.sent).toEqual([["/people-lines", request]]);
       const screen = severalPeople(c) as Node;
       for (const line of frozen[lang].lines) {
         expect(text(screen)).toContain(line.state === "good" ? line.name : line.problem);

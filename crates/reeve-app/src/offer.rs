@@ -442,6 +442,8 @@ impl Core {
                 fact(("Taking it back", "Membatalkan"), words.back),
             ],
             messages: Vec::new(),
+            reach: Vec::new(),
+            first_words: None,
             customer: None,
             reason: say(words.reason.0, words.reason.1).replace("{n}", &needed().to_string()),
             impact: say(

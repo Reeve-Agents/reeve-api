@@ -733,6 +733,8 @@ impl Core {
             question: look_question(a).get(lang(t)).into(),
             about,
             messages,
+            reach: Vec::new(),
+            first_words: None,
             customer: None,
             reason: say(
                 "The answer says something that you changed.",

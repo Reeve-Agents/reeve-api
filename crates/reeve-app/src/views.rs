@@ -1,8 +1,8 @@
 //! What the screens read (T-PL-956). Nothing here changes anything.
 
 use crate::api::{
-    Automation as Row, AutomationState, Chat, Home, Leaving, Line as LineView, Mode, Page, People,
-    PersonRow, Post, Receipt, Receipts, Status, TellNow, Thread, Tongue,
+    Agreed, Automation as Row, AutomationState, Chat, Home, Leaving, Line as LineView, Mode, Page,
+    People, PersonRow, Post, Receipt, Receipts, Status, TellNow, Thread, Tongue,
 };
 use crate::core::Core;
 use crate::say;
@@ -13,6 +13,18 @@ use reeve_control::outbox::{ItemStatus, Origin};
 use reeve_control::schedule::wib_day;
 use reeve_receipts::{verify, Entry};
 use std::collections::BTreeSet;
+
+fn permission_text(agreed: bool, t: Tongue) -> String {
+    let (en, id) = if agreed {
+        ("Agreed to get messages.", "Sudah setuju menerima pesan.")
+    } else {
+        (
+            "No permission written down yet.",
+            "Belum ada persetujuan tercatat.",
+        )
+    };
+    pick(t, en, id).into()
+}
 
 impl Core {
     pub fn status(&self, t: Option<Tongue>) -> Status {
@@ -162,6 +174,15 @@ impl Core {
             last_due: Core::last_due(p, now).map(|d| day(start_of(d), t)),
             last_paid: Core::last_due(p, now).is_some_and(|d| p.paid.contains(&d.to_string())),
             stopped: self.has_stopped(&p.alias, now),
+            phone: p.phone.clone(),
+            email: p.email.clone(),
+            agreed: p.agreed.as_ref().map(|a| Agreed {
+                how: a.how,
+                words: a.words.clone(),
+                since: moment(a.at, t),
+            }),
+            permission_text: permission_text(p.agreed.is_some(), t),
+            shared_text: None,
         };
         People {
             revision: self.state.revision,
