@@ -328,7 +328,7 @@ pub struct Answer {
     pub larger: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Line {
     pub what: String,
     pub qty_milli: i64,
@@ -340,7 +340,7 @@ pub struct Line {
     pub written_total: Option<i64>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Bill {
     pub supplier: String,
     pub number: String,
