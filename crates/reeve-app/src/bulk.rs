@@ -5,10 +5,11 @@
 //! says. Reading changes nothing. Adding reads the same text again and writes every good line in
 //! one step, with the same rules as for one person. Names go nowhere but the list.
 
+use crate::address::{self, shown};
 use crate::api::{AmountChoice, LineState, PeopleLines, PeopleRead, ReadLine, Tongue};
 use crate::core::Core;
 use crate::owner::{plain_line, MAX_AMOUNT, MAX_NAME, MAX_PEOPLE};
-use crate::pasted_line::{fields, read_amount, read_day, Amount};
+use crate::pasted_line::{parts, read_amount, read_day, Amount, Fault, Line};
 use crate::plan::Both;
 use crate::state::No;
 use crate::words::lang;
@@ -22,6 +23,28 @@ const SHOWN: usize = 120;
 
 fn say(t: Tongue, en: &str, id: &str) -> String {
     Both::new(en, id).get(lang(t)).to_string()
+}
+
+fn why_not(fault: Fault, t: Tongue) -> String {
+    let (en, id) = match fault {
+        Fault::NotThree => (
+            "Write a name, a day and an amount, with commas between them.",
+            "Tulis nama, tanggal, dan jumlah, dipisah koma.",
+        ),
+        Fault::After => (
+            "After the amount only a phone number and an email can stand.",
+            "Setelah jumlah hanya boleh nomor telepon dan email.",
+        ),
+        Fault::Twice => (
+            "This line has two phone numbers or two emails. Which one is right?",
+            "Baris ini punya dua nomor telepon atau dua email. Mana yang benar?",
+        ),
+        Fault::PhoneForAmount => (
+            "A phone number stands where the amount belongs: name, day, amount, then the number.",
+            "Nomor telepon ada di tempat jumlah: nama, tanggal, jumlah, baru nomornya.",
+        ),
+    };
+    say(t, en, id)
 }
 
 impl Core {
@@ -125,13 +148,15 @@ impl Core {
             line.problem = Some(why);
             line
         };
-        let Some([name, day, amount]) = fields(text) else {
-            let why = say(
-                t,
-                "Write a name, a day and an amount, with commas between them.",
-                "Tulis nama, tanggal, dan jumlah, dipisah koma.",
-            );
-            return fail(line, why);
+        let (name, day, amount, phone, email) = match parts(text) {
+            Ok(Line {
+                name,
+                day,
+                amount,
+                phone,
+                email,
+            }) => (name, day, amount, phone, email),
+            Err(fault) => return fail(line, why_not(fault, t)),
         };
         match self.check_name(&name) {
             Ok(name) => line.name = Some(name),
@@ -141,6 +166,9 @@ impl Core {
                 return fail(line, no.message.get(lang(t)).to_string());
             }
         }
+        // Found by their form while the line was taken apart.
+        line.phone = phone.and_then(|p| address::phone(&p)).map(|p| shown(&p));
+        line.email = email.and_then(|e| address::email(&e));
         line.due_day = read_day(&day);
         if line.due_day.is_none() {
             let why = say(
@@ -202,7 +230,11 @@ impl Core {
         for line in read.lines.iter().filter(|l| l.state == LineState::Good) {
             // Everything was checked while reading; nothing below can refuse.
             if let (Some(name), Some(day), Some(amount)) = (&line.name, line.due_day, line.amount) {
-                self.put_on_list(name.clone(), day, amount, now);
+                let alias = self.put_on_list(name.clone(), day, amount, now);
+                if let Some(person) = self.state.people.iter_mut().find(|p| p.alias == alias) {
+                    person.phone = line.phone.as_deref().and_then(address::phone);
+                    person.email = line.email.clone();
+                }
                 read.added += 1;
             }
         }
