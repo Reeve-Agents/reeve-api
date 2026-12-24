@@ -37,6 +37,7 @@ pub const ROUTES: &[(Method, &str, bool)] = &[
     (Method::Get, "answers", false),
     (Method::Get, "page", false),
     (Method::Get, "bills", false),
+    (Method::Get, "bills", true),
     (Method::Get, "decisions", false),
     (Method::Get, "chat", false),
     (Method::Get, "receipts", false),
