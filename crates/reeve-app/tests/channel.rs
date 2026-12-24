@@ -265,18 +265,28 @@ fn going_back_starts_at_zero_too() {
 
 /// The same for a count that is only on its way.
 #[test]
-fn a_few_clean_runs_do_not_come_back_either() {
+fn a_few_clean_ones_do_not_come_back_either() {
     let mut p = Program::new(true);
-    p.approved(&[("Sari Contoh", 1, 5)]);
+    p.approved(&[
+        ("Sari Contoh", 1, 5),
+        ("Budi Contoh", 1, 5),
+        ("Rina Umpama", 1, 5),
+    ]);
+    p.post(
+        "/facts",
+        json!({"name": "Jam buka", "value": "08:00 sampai 17:00"}),
+    );
+    for n in 0..3 {
+        clean_answer(&p, n);
+    }
     clean_run(&p);
     clean_run(&p);
-    let count = |p: &Program| p.get("/home")["automations"][0]["trust"]["clean"].clone();
-    assert_eq!(count(&p), 2);
+    assert_eq!(counts(&p), [2, 2]);
     for channel in [other(), Channel::practice()] {
         p.restart_by(channel);
         p.tick();
         assert_eq!(yes_to_all(&p, "approve_automation"), 1);
-        assert_eq!(count(&p), 0);
+        assert_eq!(counts(&p), [0, 0]);
     }
 }
 
