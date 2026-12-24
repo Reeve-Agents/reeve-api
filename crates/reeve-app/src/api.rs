@@ -14,6 +14,7 @@
 
 use crate::parts::{ListId, Place, Weekday};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 /// The language of one answer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -468,6 +469,69 @@ pub struct PersonDone {
     pub revision: u64,
     pub message: String,
     pub alias: String,
+}
+
+// ---- POST /people-lines ----
+
+/// Lines pasted from a chat or a sheet: a name, a day of the month and an amount (T-PL-962).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct PeopleLines {
+    pub text: String,
+    /// For lines whose amount could be read two ways: the line's number and the amount meant.
+    pub chosen: BTreeMap<u32, u64>,
+    /// `false`: only read and show. `true`: add the good lines, all in one step.
+    pub add: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PeopleRead {
+    pub revision: u64,
+    /// One line for the owner about all of it.
+    pub message: String,
+    pub lines: Vec<ReadLine>,
+    /// How many lines can be added.
+    pub good: u32,
+    /// How many were added by this call.
+    pub added: u32,
+}
+
+/// One pasted line as Reeve read it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReadLine {
+    /// Its place in the pasted text, from 1.
+    pub number: u32,
+    pub text: String,
+    pub state: LineState,
+    pub name: Option<String>,
+    pub due_day: Option<u8>,
+    pub amount: Option<u64>,
+    pub amount_text: Option<String>,
+    /// Why it is not added. `null` for a good line.
+    pub problem: Option<String>,
+    /// Set at `ask`: the two ways the amount can be read.
+    pub choices: Vec<AmountChoice>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LineState {
+    /// Will be added.
+    Good,
+    /// Already on the list, or twice in the paste.
+    OnList,
+    /// The amount can be read two ways.
+    Ask,
+    Unreadable,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AmountChoice {
+    pub amount: u64,
+    pub text: String,
 }
 
 // ---- GET /decisions and POST /decisions/{id} ----

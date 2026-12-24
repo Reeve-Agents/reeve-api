@@ -32,7 +32,7 @@ use std::collections::BTreeSet;
 
 pub(crate) const MAX_NAME: usize = 60;
 const MAX_WORDS: usize = 2_000;
-const MAX_PEOPLE: usize = 500;
+pub(crate) const MAX_PEOPLE: usize = 500;
 const NO_QUESTION: [&str; 2] = [
     "There is no open question.",
     "Tidak ada pertanyaan terbuka.",
@@ -146,20 +146,7 @@ impl Core {
                 "Daftar penuh: versi ini memuat 500 orang.",
             ]));
         }
-        // Counts everyone who ever was on the list, so a code is never given twice.
-        let number = self.state.people.len() + self.state.gone.len() + 1;
-        let alias = format!("K{number:02}");
-        self.state.people.push(Person {
-            alias: alias.clone(),
-            name: name.clone(),
-            due_day,
-            amount,
-            paid: BTreeSet::new(),
-            since: Some(wib_day(now).0.to_string()),
-        });
-        self.know_names();
-        self.day
-            .know_sender(crate::core::CHAT_SOURCE, &alias, &alias);
+        let alias = self.put_on_list(name.clone(), due_day, amount, now);
         let more = if self.state.automations.iter().any(|a| a.runs().is_some()) {
             [
                 " They are not in an approved automation yet.",
@@ -173,6 +160,31 @@ impl Core {
             id: format!("{name} masuk daftar.{}", more[1]),
         };
         Ok((message, alias))
+    }
+
+    /// Writes a person who passed every check onto the list and gives them their code.
+    pub(crate) fn put_on_list(
+        &mut self,
+        name: String,
+        due_day: u8,
+        amount: u64,
+        now: u64,
+    ) -> String {
+        // Counts everyone who ever was on the list, so a code is never given twice.
+        let number = self.state.people.len() + self.state.gone.len() + 1;
+        let alias = format!("K{number:02}");
+        self.state.people.push(Person {
+            alias: alias.clone(),
+            name,
+            due_day,
+            amount,
+            paid: BTreeSet::new(),
+            since: Some(wib_day(now).0.to_string()),
+        });
+        self.know_names();
+        self.day
+            .know_sender(crate::core::CHAT_SOURCE, &alias, &alias);
+        alias
     }
 
     /// The due date the owner means when they say "paid": today's, or the next one.
