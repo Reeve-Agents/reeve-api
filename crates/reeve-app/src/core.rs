@@ -94,6 +94,7 @@ pub struct Core {
     pub(crate) notices: Vec<Both>,
     /// How many receipts there were when the runs were last counted.
     pub(crate) settled_at: usize,
+    pub(crate) lock: crate::lock::Lock,
 }
 
 fn random<const N: usize>() -> Result<[u8; N], OpenError> {
@@ -182,6 +183,7 @@ impl Core {
             trouble_why: None,
             notices,
             settled_at: 0,
+            lock: Default::default(),
         };
         // The receipts need a state beside them from the first one on.
         if first && core.ledger.is_some() {
@@ -461,6 +463,8 @@ impl Core {
     /// Looks at the clock and does what is due. Called about once a second, and by the practice
     /// clock at every moment it passes.
     pub fn tick(&mut self) {
+        // Seen here too, so that a clock that is set back later does not open it.
+        self.is_locked();
         if self.broken.is_some() || (self.trouble && !self.recover()) {
             return;
         }

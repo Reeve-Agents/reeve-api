@@ -127,6 +127,7 @@ All under `/api/v1`, all with the key, texts in the language of `?lang=en` or `?
 | `GET /receipts` | Every receipt in plain words, and if the chain adds up | `receipts.json` |
 | `POST /pause` | Pause or resume everything | `pause.json` |
 | `POST /practice/skip` | Move the practice clock | `practice-skip.json` |
+| `GET /lock`, `POST /lock` | How the lock is; open it, lock it now, say that a key was pressed, choose the minutes | `lock.json`, `lock-locked.json`, `lock-open.json`, `lock-now.json`, `lock-minutes.json` |
 
 A refusal is always `{"error": {"code", "message", "next_step"}}` with a matching HTTP status (`error.json`). A changing call answers with its own result and the new `revision`; the screens then read again. Fields may be added later; none is renamed or removed in this slice.
 
@@ -374,6 +375,28 @@ A program that ends in the middle does it again and loses nothing. `Core::everyt
 The second practice channel that proves it exists only in `tests/channel.rs`.
 
 Open: a business has one channel for all customers at a time, not one for each person. Changing there and back twice on one day can leave a reminder of that day unasked, because the key of its card is spent.
+
+## The window locks (KEP-34, T-PL-967)
+
+The first half of point 7 above. The program is locked, not the picture: while it is locked every route answers only `locked` (423), before the call is looked at any further. The rule is in one file, `lock.rs`, and the list of routes is `rooms::ROUTES`; a route that is not in it does not exist, and one that is added is locked by itself.
+
+| What | How it is |
+|---|---|
+| Locked | At every start, and after 15 minutes without a press or a key. The owner may choose 5, 15 or 60 minutes, not "never" |
+| Opens | With the owner code, with the same five tries and five minutes as everywhere, counted together |
+| Still answered while locked | `GET /lock`, `POST /lock` with `open`, and `POST /pause` with `on`: a pause only makes things safer. Going on after it is locked |
+| What `GET /lock` says | The name of the business, "2 things wait for you", running or paused, the language, the minutes. No name of a customer, no amount, no text |
+| A press | Every `POST`, and `still_here`, which a screen sends when a key is pressed. What a screen reads by itself does not count |
+| Time | The real clock, also with a practice clock. A computer that slept comes back locked, and so does one whose clock was set back by more than a minute |
+| Automations | Go on. Nothing new can be approved |
+| Inside an open window | As before: own words to a customer, a fact, an address and a waiting card need no code; a new version, "by itself" and going on after a pause do |
+| Before the first start | There is no code yet, and nothing to lock |
+
+Examples: `lock.json`, `lock-locked.json`, `lock-open.json`, `lock-now.json`, `lock-minutes.json`, `error-locked.json`. Until the screens can open it (T-UX-963), only `reeve --lock` locks; the row for the screens moves `with_lock()` into `start::open_house` and takes the option away.
+
+**A forgotten code.** There is no way back today. `LockView.forgotten` says so, for the moment the code is made and under "Forgot your code?".
+
+Open: the files can be read on the disk by whoever runs programs as the owner (the second half of point 7, with the keychain). A stopped Reeve writes nothing, so there a new start gives five new tries.
 
 ## Who builds what
 

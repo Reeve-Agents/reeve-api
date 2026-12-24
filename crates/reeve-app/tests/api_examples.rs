@@ -2,6 +2,8 @@
 //! languages. A field that is renamed, left out or made up fails here.
 
 use reeve_app::api::*;
+use reeve_app::rooms::ROUTES;
+use reeve_app::web::Method;
 use serde::{de::DeserializeOwned, Serialize};
 use serde_json::Value;
 use std::collections::BTreeSet;
@@ -40,6 +42,12 @@ fn every_example_has_the_shape_of_its_route() {
     answer::<Status>(seen, "status");
     both::<Setup, Done>(seen, "setup");
     both::<LanguageChoice, Done>(seen, "language");
+    answer::<LockView>(seen, "lock");
+    answer::<LockView>(seen, "lock-locked");
+    both::<LockCall, Done>(seen, "lock-open");
+    both::<LockCall, Done>(seen, "lock-now");
+    both::<LockCall, Done>(seen, "lock-minutes");
+    answer::<Refusal>(seen, "error-locked");
     answer::<Home>(seen, "home");
     answer::<TellNow>(seen, "tell-now");
     answer::<ReadySentences>(seen, "ready");
@@ -105,4 +113,28 @@ fn every_list_of_choices_has_one_recommended_and_nothing_calls_the_code_a_passke
 fn a_call_with_a_field_nobody_knows_is_refused() {
     let odd = serde_json::json!({"answer": "send", "owner_c0de": "482915"});
     assert!(serde_json::from_value::<Decide>(odd).is_err());
+}
+
+/// The list of routes is what the lock is tested with, so it may not miss one that has an example.
+#[test]
+fn every_route_has_an_example_and_every_example_a_route() {
+    let mut routes: BTreeSet<(bool, String, bool)> = ROUTES
+        .iter()
+        .map(|(method, room, more)| (*method == Method::Get, room.to_string(), *more))
+        .collect();
+    let all = routes.clone();
+    for file in std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/api")).unwrap() {
+        let path = file.unwrap().path();
+        let e: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        let address = e["path"]
+            .as_str()
+            .unwrap()
+            .strip_prefix("/api/v1/")
+            .unwrap();
+        let (room, more) = address.split_once('/').unwrap_or((address, ""));
+        let route = (e["method"] == "GET", room.to_string(), !more.is_empty());
+        assert!(all.contains(&route), "{}: {route:?}", path.display());
+        routes.remove(&route);
+    }
+    assert_eq!(routes, BTreeSet::new(), "a route without an example");
 }

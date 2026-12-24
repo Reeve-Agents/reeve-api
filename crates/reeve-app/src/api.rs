@@ -72,6 +72,8 @@ pub enum ErrorCode {
     NotAccepted,
     /// 503: Reeve has stopped because it cannot trust or write its own records.
     Stopped,
+    /// 423: Reeve is locked. Show `GET /lock`, and forget everything that was read before.
+    Locked,
 }
 
 // ---- POST /language ----
@@ -125,6 +127,64 @@ pub enum Mode {
     Paused,
     /// Reeve cannot trust or write its records. It can be read, nothing can be changed.
     Stopped,
+}
+
+// ---- GET /lock, POST /lock (T-PL-967) ----
+
+/// All that is said while Reeve is locked: no name of a customer, no amount and no text.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LockView {
+    /// Every other route answers `locked` now, except opening it and `POST /pause` with `on`.
+    pub locked: bool,
+    /// `null` before the first start: there is no code yet, and nothing to lock.
+    pub business_name: Option<String>,
+    /// "2 things wait for you."
+    pub waiting: String,
+    pub mode: Mode,
+    pub language: Tongue,
+    pub chosen_language: Option<Tongue>,
+    /// Seconds until it locks when nothing is pressed. `null` while it is locked.
+    pub locks_in: Option<u64>,
+    /// After how many minutes without a press it locks.
+    pub minutes: u16,
+    pub choices: Vec<LockAfter>,
+    /// Said instead of the field for the code after five wrong ones.
+    pub wait: Option<String>,
+    /// What a forgotten code means. Said where the code is made, and under "Forgot your code?".
+    pub forgotten: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LockAfter {
+    pub minutes: u16,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LockCall {
+    pub action: LockAction,
+    /// For `open`.
+    #[serde(default)]
+    pub owner_code: Option<String>,
+    /// For `minutes`: one of `LockView.choices`.
+    #[serde(default)]
+    pub minutes: Option<u16>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LockAction {
+    /// With the owner code. The same five tries as everywhere.
+    Open,
+    /// The owner pressed something or typed. At most twice a minute, and never by itself: what a
+    /// screen reads on its own does not keep Reeve open. Every other `POST` counts too.
+    StillHere,
+    /// Now, without waiting.
+    Lock,
+    Minutes,
 }
 
 // ---- POST /setup ----

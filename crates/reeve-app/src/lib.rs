@@ -23,6 +23,7 @@ pub mod examples;
 pub mod hours;
 mod leaving;
 pub mod lists;
+pub mod lock;
 pub mod names;
 pub mod notes;
 mod offer;

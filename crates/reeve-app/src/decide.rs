@@ -601,6 +601,19 @@ impl Core {
 
     /// One try. It is saved before anything else happens, so ending the program gives no new tries.
     pub(crate) fn check_code(&mut self, code: Option<&str>) -> Result<Present, No> {
+        self.try_code(code, |core| core.save())
+    }
+
+    /// Only for when nothing can be written any more, and only to read.
+    pub(crate) fn check_code_unsaved(&mut self, code: Option<&str>) -> Result<Present, No> {
+        self.try_code(code, |_| Ok(()))
+    }
+
+    fn try_code(
+        &mut self,
+        code: Option<&str>,
+        keep: impl FnOnce(&mut Core) -> Result<(), No>,
+    ) -> Result<Present, No> {
         let real = self.real_now().ok_or_else(|| No::stopped())?;
         let Some(code) = code.filter(|c| !c.is_empty()) else {
             return Err(No::new(
@@ -614,7 +627,7 @@ impl Core {
         };
         let settings = self.state.setup.as_mut().ok_or_else(No::not_here)?;
         let tried = settings.owner_code.check(code, real);
-        self.save()?;
+        keep(self)?;
         tried.map_err(|why| match why {
             CodeError::Wrong { left } => No {
                 code: ErrorCode::CodeWrong,

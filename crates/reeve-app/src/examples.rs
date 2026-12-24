@@ -16,6 +16,11 @@ const EXAMPLES: &[(&str, &str)] = examples![
     "status",
     "setup",
     "language",
+    "lock",
+    "lock-locked",
+    "lock-open",
+    "lock-now",
+    "lock-minutes",
     "home",
     "tell-now",
     "ready",
@@ -52,6 +57,7 @@ const EXAMPLES: &[(&str, &str)] = examples![
     "practice-skip",
     "error",
     "error-stopped",
+    "error-locked",
 ];
 
 pub struct Examples {
@@ -86,6 +92,13 @@ fn name_of(call: &Call) -> Option<&'static str> {
         (Method::Get, "receipts", true) => "receipts",
         (Method::Post, "setup", true) => "setup",
         (Method::Post, "language", true) => "language",
+        (Method::Get, "lock", true) => "lock",
+        (Method::Post, "lock", true) if said.contains("\"minutes\":5") => "lock-minutes",
+        (Method::Post, "lock", true) if said.contains("\"lock\"") => "lock-now",
+        (Method::Post, "lock", true) if said.contains("\"open\"") && !said.contains("482915") => {
+            "error"
+        }
+        (Method::Post, "lock", true) => "lock-open",
         // The owner's words pick the example, so that each kind can be tried.
         (Method::Post, "tell", true) if said.contains("customers") => "tell-question",
         (Method::Post, "tell", true) if said.contains("post") => "tell-post-question",

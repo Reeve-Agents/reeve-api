@@ -1,0 +1,57 @@
+{
+  "method": "GET",
+  "path": "/api/v1/lock",
+  "status": 200,
+  "en": {
+    "locked": false,
+    "business_name": "Kost Contoh",
+    "waiting": "2 things wait for you.",
+    "mode": "running",
+    "language": "id",
+    "chosen_language": null,
+    "locks_in": 870,
+    "minutes": 15,
+    "choices": [
+      {
+        "minutes": 5,
+        "text": "5 minutes"
+      },
+      {
+        "minutes": 15,
+        "text": "15 minutes"
+      },
+      {
+        "minutes": 60,
+        "text": "60 minutes"
+      }
+    ],
+    "wait": null,
+    "forgotten": "Nobody can look this code up or make a new one, also not the makers of Reeve. Without it you cannot open Reeve or approve anything. Write it down and keep it in a safe place, not next to this computer."
+  },
+  "id": {
+    "locked": false,
+    "business_name": "Kost Contoh",
+    "waiting": "2 hal menunggu Anda.",
+    "mode": "running",
+    "language": "id",
+    "chosen_language": null,
+    "locks_in": 870,
+    "minutes": 15,
+    "choices": [
+      {
+        "minutes": 5,
+        "text": "5 menit"
+      },
+      {
+        "minutes": 15,
+        "text": "15 menit"
+      },
+      {
+        "minutes": 60,
+        "text": "60 menit"
+      }
+    ],
+    "wait": null,
+    "forgotten": "Tidak ada yang bisa melihat kode ini atau membuat yang baru, juga bukan pembuat Reeve. Tanpa kode ini Anda tidak bisa membuka Reeve atau menyetujui apa pun. Tulis dan simpan di tempat aman, bukan di dekat komputer ini."
+  }
+}
