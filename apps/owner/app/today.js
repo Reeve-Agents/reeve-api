@@ -3,6 +3,7 @@ import { h } from "./ui.js";
 import { box } from "./tell.js";
 import { asking } from "./answers.js";
 import { lockNow } from "./lock.js";
+import { backupLine } from "./backup.js";
 
 const button = (c, keep, label, act, main) =>
   h("button", { type: "button", class: main ? "btn btn-main" : "btn", "data-keep": keep, disabled: c.locked, onclick: act }, label);
@@ -88,7 +89,7 @@ function byItself(c, data) {
     ]));
 }
 
-export function today(data, telling, c, { ready, rest } = {}) {
+export function today(data, telling, c, { ready, rest, copies } = {}) {
   const { w, status } = c;
   const open = status.open_decisions;
   // What was dropped or cannot be done is over: the owner may say something else.
@@ -108,6 +109,7 @@ export function today(data, telling, c, { ready, rest } = {}) {
       h("ul", { class: "plain" }, data.leaving_soon.map((l) => leaving(c, l)))),
     // What did not happen comes before what did. It is marked, but not as a mistake of the owner.
     data.attention.length > 0 && h("section", { class: "stack" }, h("h2", { class: "label" }, w.attention), lines(data.attention, "line attend")),
+    backupLine(copies, c),
     byItself(c, data),
     h("section", { class: "stack" },
       h("h2", { class: "label" }, w.running),
