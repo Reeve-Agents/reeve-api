@@ -11,6 +11,7 @@ pub mod answers;
 pub mod api;
 pub mod bulk;
 pub mod chat;
+pub mod contact;
 pub mod core;
 pub mod decide;
 pub mod examples;
