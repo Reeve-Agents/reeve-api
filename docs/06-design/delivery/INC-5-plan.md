@@ -8,8 +8,9 @@ Tasks and checks: [INC-5 backlog](INC-5-backlog.md). It builds on the program of
 
 ## Not in this increment
 
-- **Moving money.** No bank, no wallet, no payment link, no standing order. The program makes no network call for money. The practice bank of wave C only writes down an instruction in a file.
-- **Anything that runs by itself.** Nothing about money runs without the owner's yes, and the count of clean runs (50 for money, KEP-21) only starts here. It offers nothing, and it can never rise above "ask if unusual".
+- **Moving money.** No bank, no wallet, no payment link, no standing order. The program makes no network call for money. There is no payment rail at all, not even a practice one: the owner pays and tells Reeve.
+- **Payment rails (F-CN-05).** Not built here, not even a test-mode or practice one, because no money moves. The feature stays in the scope of the increment and moves to the increment that first lets money move.
+- **Anything that runs by itself.** Nothing about money runs without the owner's yes, and there is no count and no offer in this increment. Money needs 50 clean runs first (KEP-21) and can then rise at most to "ask if unusual"; each approval writes a receipt, so a count can be added later without changing anything here.
 - **Sending a slip or a bill to anyone.** Slips are for the owner's eyes (see the question to Hans, number 1).
 - **Bookkeeping, tax advice, a closed month, a bank statement.** The month page says so in words (BP-5.3.2 and BP-5.3.3 stay later).
 - **Reading a photo or a PDF of a bill.** The owner types or pastes the text. A model would cost money from the AI budget (BR-023).
@@ -25,15 +26,15 @@ Ibu Sari has the bakery Roti Sari. She has three helpers, two cafes that buy on 
 |---|---|---|
 | 3 | She pastes bill M-0412 from Toko Makmur: flour 4 sacks of 25 kg at Rp350.000 (Rp1.400.000), sugar 10 kg at Rp17.500 (Rp175.000), yeast 2 packs at Rp48.000 (Rp96.000). Written total Rp1.671.000. Due on day 17. | The sum is right. It says: "Flour is Rp40.000 more per sack than on bill M-0391 (Rp310.000), up 12,9%." She sees it and goes on. |
 | 5, 9 | She marks Cafe Melati (Rp1.800.000) and Warung Tini (Rp1.200.000) as paid, as in INC-4R. | Both go to "came in". |
-| 8 | Eggs from Pak Joko: 12,5 kg at Rp28.000 is Rp350.000, due on day 22. Dewi takes an advance of Rp300.000. | The comma quantity is read as 12,5. The advance is written on Dewi's line for the month. |
+| 8 | Eggs from Pak Joko: 12,5 kg at Rp28.000 is Rp350.000, due on day 22. Dewi takes an advance of Rp300.000 in cash. | The comma quantity is read as 12,5. She writes the advance down as money given. It counts as "went out" on day 8, in this month. |
 | 12 | The gas agent's bill says 3 tubes at Rp220.000. | "The last bill was Rp22.000 a tube. This one is ten times as much. Is there a zero too many?" She retypes Rp22.000: Rp66.000, due on day 26. |
-| 14 | The paper copy of M-0412 comes with the delivery and she pastes it again. | "This is the same bill as the one of day 3. Not added again." Rina takes an advance of Rp600.000. |
+| 14 | The paper copy of M-0412 comes with the delivery and she pastes it again. | "This is the same bill as the one of day 3. Not added again." Rina also takes an advance of Rp600.000 in cash. She writes it down: it counts as "went out" on day 14. |
 | 16 | The home screen has a card. | "Due this week: Makmur M-0412, Rp1.671.000 on day 17 and Pak Joko, Rp350.000 on day 22. Together Rp2.021.000. Reeve pays nothing; you pay and tell it." She says yes with her owner code (it starts the count of clean runs). |
 | 17 | She pays Makmur in her bank app and marks the bill paid. | The bill is paid and shows in "went out". |
 | 20 | Pak Joko's second bill: eggs 10 kg at Rp28.000 (Rp280.000) and 20 boxes at Rp1.500 (Rp30.000). Written total Rp320.000. | "The lines add up to Rp310.000, the bill says Rp320.000. Use Rp310.000, or keep Rp320.000 and write why." She uses Rp310.000, due on day 30. |
 | 22 | She pays Rp200.000 of the Rp350.000 and marks it as a part. | Rp150.000 stays open and is "overdue since day 22". |
 | 26 | She pays the gas bill and marks it paid. | Rp66.000 goes out. |
-| 25 to 28 | The pay draft. Dewi worked 26 days at Rp90.000, with Rp150.000 extra for the wedding weekend and her advance of Rp300.000. Budi worked 18,5 days at Rp83.333, with a cut of Rp25.000 for leaving early on day 12 (agreed with Sari). Rina worked 5 days at Rp80.000 and has her advance of Rp600.000. | See the pay table below. Rina's advance is bigger than her pay, so Reeve takes off only what she earned and keeps the rest as "still open". |
+| 25 to 28 | The pay draft. Dewi worked 26 days at Rp90.000, with Rp150.000 extra for the wedding weekend and her advance of Rp300.000. Budi worked 18,5 days at Rp83.333, with a cut of Rp25.000 for leaving early on day 12 (agreed with Sari). Rina worked 5 days at Rp80.000 and has her advance of Rp600.000. | See the pay table below. Reeve offers to take off each advance that is still open. Rina's advance is bigger than her pay, so Reeve takes off only what she earned and keeps the rest as "still open". |
 | 28 | She approves the pay draft with her code, pays by bank app, marks each person as paid. | Three slips are ready for her to read. Nothing was sent. |
 | 31 | She opens the month page. | The page below. |
 
@@ -46,18 +47,22 @@ Ibu Sari has the bakery Roti Sari. She has three helpers, two cafes that buy on 
 | Rina | 5 days x Rp80.000 = Rp400.000 | none | advance Rp400.000 of Rp600.000 | Rp0 | advance Rp200.000 |
 | Together | Rp4.281.661 | Rp150.000 | Rp725.000 | Rp3.706.661 | Rp200.000 |
 
-**The month page of day 31:**
+**The month page of day 31.** Money counts in the month in which it left or came, not in the month it is for.
 
 | | Rp |
 |---|---|
 | Came in: Cafe Melati 1.800.000, Warung Tini 1.200.000, counter sales typed by Sari 11.350.000 (shown as "typed, not checked") | 14.350.000 |
 | Went out, bills: Makmur 1.671.000, Pak Joko part 200.000, gas 66.000 | 1.937.000 |
-| Went out, pay: Dewi, Budi, Rina | 3.706.661 |
-| **Went out together** | 5.643.661 |
-| **Came in minus went out** (of what is written here) | 8.706.339 |
+| Went out, pay marked paid on day 28: Dewi 2.190.000, Budi 1.516.661, Rina 0 | 3.706.661 |
+| Went out, advances given in cash: Dewi 300.000 on day 8, Rina 600.000 on day 14 | 900.000 |
+| Went out, pay and advances | 4.606.661 |
+| **Went out together** | 6.543.661 |
+| **Came in minus went out** (of what is written here) | 7.806.339 |
 | Still open: Pak Joko 150.000 and 310.000 | 460.000 |
-| Came in minus went out, if the open bills are paid | 8.246.339 |
-| Staff owe you (Rina's advance), not counted above | 200.000 |
+| Came in minus went out, if the open bills are paid | 7.346.339 |
+| Staff owe you (Rina's advance), a line of its own and not counted above | 200.000 |
+
+Why the advances are on the page: the cash left her drawer on day 8 and day 14, so it counts in this month, on the day it was given. It is **not counted again** on day 28, when it is taken off the pay (the pay marked paid is already the smaller number). Cross-check that the checker makes: base 4.281.661 + extra 150.000 - cut 25.000 + the part of the advances not yet earned 200.000 = 4.606.661.
 
 It says in words under the numbers: "This is a list of what you told Reeve. It is not your books, not a tax figure and not advice. Sales you did not type are not here."
 
@@ -90,7 +95,6 @@ flowchart LR
 | Pay | The pay list of R2 (`lists.rs`, `plan.rs`), notes as owner-only cards (`notes.rs`) | Days, rate, extra, taken off, each with a reason, and the slip (T-DP-971 to T-DP-974) |
 | The checker | `percent_bp` and `split_exact` in the finance pack | A second computation that shares no code with the first (T-DP-972) |
 | The month | The people list with "paid" (T-PL-954) | Typed lines, the sums, the words (T-CN-972) |
-| The count | `autonomy.rs` (50 for money), `trust.rs` | A count for money kinds that never makes an offer (T-CT-972) |
 
 New code goes where the owner of the rule already is. The rules that decide go in `crates/reeve-control` (`supplier_bill.rs`, `pay_sheet.rs`, `pay_check.rs`, `month_view.rs`). The reading of text, the state and the routes go in `crates/reeve-app` (`bills.rs`, `pay.rs`, `month.rs`). The screens go in `apps/owner/app`.
 
@@ -136,16 +140,19 @@ None of these checks stops the owner. A check holds a bill until the owner has r
 
 - **Days:** halves of a day only, at most the days of the month plus 0. 18,5 days is 37 halves.
 - **Base:** `rate x halves / 2`, rounded half up to the rupiah, for each person. `Rp83.333 x 37 / 2 = 1.541.660,5`, so Rp1.541.661.
-- **Lines after the base:** `bonus` adds, `cut` and `advance` take off, `correction` can do either and says which. Each has an amount of at least Rp1 and a **reason of 3 to 120 characters**. A line without a reason is not saved.
-- **Pay is never below Rp0.** Taken off at most what was earned. Rina earned Rp400.000 and took Rp600.000 as an advance: Reeve takes off Rp400.000, the pay is Rp0, and Rp200.000 stays as an open advance of the person. The owner may take off less. The open advance goes on to the next month's draft as a suggestion, never by itself. Whether the law caps such a deduction is [AWAITING HANS: legal check]; the program does not use a cap.
+- **An advance is money given.** The owner writes it down on the day it is given, with the person, the amount (at least Rp1) and a reason. It counts in the month page on that day. Until it is taken off a pay it is "open" on the person.
+- **Lines after the base:** `bonus` adds, `cut` takes off, `advance` takes off part or all of the open advances of that person, `correction` can do either and says which. Each has an amount of at least Rp1 and a **reason of 3 to 120 characters**. A line without a reason is not saved.
+- **Pay is never below Rp0.** Taken off at most what was earned. Rina earned Rp400.000 and was given Rp600.000 as an advance: Reeve takes off Rp400.000, the pay is Rp0, and Rp200.000 stays as an open advance of the person. The owner may take off less. The open advance goes on to the next month's draft as a suggestion, never by itself. Whether the law caps such a deduction is [AWAITING HANS: legal check]; the program does not use a cap.
 - **The totals** are the sum of each person's rounded pay. They are never rounded again.
 - **One rate for the month.** A rate change in the middle of the month is entered as two lines of days, not by changing the rate. [AWAITING DECISION: a second rate in a month is left for later.]
 - **After the yes** the draft is frozen as a version. A change makes version 2 and needs a new yes. "Paid" is marked for each person afterwards. A wrong pay is fixed by a `correction` line in the next month, with its reason (BP-6.3.3.2).
 - **Slips:** one for each person, in plain words, on the owner's screen only, with a plain text the owner can copy. The slip lists the base, each line with its reason, and the pay. It says: "This slip was not checked against minimum wage, social insurance or tax." Nothing is sent. This keeps BR-030 for now, because sending needs an address and a permission for each person (T-PL-966) and a legal check.
 
-**The legal parameter gate.** If a later increment needs a number from law, it enters the program only as a parameter with `name`, `value`, `source`, `date_seen` and `checked_by`. A parameter with `checked_by` empty is refused at start, in words. INC-5 ships with no parameter at all, and a test shows that the pay and bill code has no such number inside it.
+**No legal number in the program.** INC-5 has no wage, rate, tax or retention number in its code. One test in the attack on the pay (T-VF-973) looks for such numbers and fails if it finds one. A later increment that needs one adds it only with its source, the date it was seen and who checked it.
 
-**Count and trust.** Approving a week list and approving a pay draft are `MoneyChange` runs (BR-001). A run counts as clean when it was approved with no change after the checker's last look and no `correction` came within 31 days. The count shows as "3 of 50 clean runs" on the money screens. There is **no offer** in INC-5. A later offer can only reach "ask if unusual" (the `MONEY_CEILING`), and refunds, late fees and decisions to accept never rise above "ask". A pay month happens once a month, so 50 clean runs of pay take years; that is the rule, not a defect. Notes and drafts that are for the owner alone have no count.
+**Which month money counts in.** The day money leaves or comes decides, not the month it is for. A bill counts on the day it is marked paid; a part counts on its own day. An advance counts on the day it is given. A pay counts on the day it is marked paid, not on the day it is approved. Taking an advance off a pay is not a second payment and is not counted again. Example: the pay of March is approved on day 28 and paid on 2 April. The March page shows no pay going out and lists it under "approved, not yet paid" (Rp3.706.661 for all three, Rp2.190.000 of it Dewi's); the April page shows it going out on 2 April. The advances of March stay in March.
+
+**Trust.** Approving a week list and approving a pay draft are `MoneyChange` runs (BR-001) and each writes a receipt. There is no count of clean runs and no offer in INC-5: money needs 50 clean runs first (KEP-21) and can then rise at most to "ask if unusual" (the `MONEY_CEILING`); refunds, late fees and decisions to accept never rise above "ask". The receipts are enough to count later. Notes and drafts that are for the owner alone have no count.
 
 ## What an independent checker recomputes
 
@@ -153,16 +160,16 @@ The Auditor writes the recomputation from the rules above, in a second language,
 
 | Suite | It recomputes or tries | A planted defect it must catch (the program is changed on purpose) |
 |---|---|---|
-| Pay arithmetic | Every line total, base, pay and total for the month of the story and for a few thousand random months, from the typed text | rounds half down; rounds the total instead of each pay; takes off an advance twice; a negative pay; a cut that adds; days counted as whole days; a reason is optional |
+| Pay arithmetic | Every line total, base, pay and total for the month of the story and for a few thousand random months, from the typed text | rounds half down; rounds the total instead of each pay; takes off an advance twice; an advance counted twice on the month page, once when given and once when taken off; an advance forgotten on the month page; a cut that adds; days counted as whole days; a reason is optional |
 | Bill arithmetic | Every line and total, the one-rupiah rule, parts, open amount | the line tolerance is 2; a total that is not the sum of lines; a part paid twice counts twice; a bill of two parts is "twice" |
 | Checks | The codes for a set of 200 pairs of bills | `new x 10.000 > old x 11.000` instead of `>=`; case matters in the supplier name; the unit is not compared; far off uses 3 times |
-| Duplicate action | The same bill, the same mark, the same yes, and the same instruction to the practice bank, each twice and across a restart | a second yes makes a second receipt; a restart forgets a paid mark; the practice bank instruction goes twice |
+| Duplicate action | The same bill, the same mark, the same yes, each twice and across a restart | a second yes makes a second receipt; a restart forgets a paid mark; an advance given is counted twice |
 | Approval | Every route that changes money, with no code, a wrong code, an old code and after five wrong tries | a pay draft changed after the yes without a new version; mark paid with no list; slip route without the key |
 | Cap and spend | The weekly limit, and a scan of the program for any call outside this computer | the limit blocks instead of telling; the program opens a connection; a paid model call |
-| Legal parameter | A start with a parameter that nobody checked; a scan for wage, rate and tax numbers in code | a number in code; `checked_by` accepted when empty |
+| No legal number | A scan of the program for a wage, rate, tax or retention number (one test inside the attack on the pay) | a minimum wage in code; a rate of social insurance in code |
 | Slips | The slip is on no route that a staff role can reach, and in no outbox, chat or receipt | a slip in the mock chat; a name in a receipt |
 
-Parity is shown for the whole month of the story: Rust, a second Python script from the rules table and the owner screens (in the browser) give the same twelve figures: the 4 bills, the week sum, the 3 pays, the 3 totals and the month page.
+Parity is shown for the whole month of the story: Rust, a second Python script from the rules table and the owner screens (in the browser) give the same figures: the 4 bills, the week sum, the 3 pays, the 3 totals and the month page. The checker also tests the month page against the pay table: base + extra - cuts + the part of the advances not yet earned equals pay paid out + advances given (4.281.661 + 150.000 - 25.000 + 200.000 = 4.606.661), and a pay approved in one month and paid in the next counts in the second only.
 
 ## What can go wrong, and what the owner then sees
 
@@ -244,8 +251,7 @@ Money is a whole number of rupiah. A date is `YYYY-MM-DD`. Names live in the sta
     }
   ],
   "total_base": 4281661, "total_extra": 150000, "total_taken_off": 725000, "total_pay": 3706661,
-  "check": { "agrees": true, "second_total": 3706661 },
-  "clean_runs": { "have": 3, "need": 50 }
+  "check": { "agrees": true, "second_total": 3706661 }
 }
 ```
 
@@ -253,12 +259,14 @@ Money is a whole number of rupiah. A date is `YYYY-MM-DD`. Names live in the sta
 {
   "month": "2027-03",
   "came_in": { "people": 3000000, "typed": [{ "note": "Counter sales", "amount": 11350000 }], "total": 14350000 },
-  "went_out": { "bills": 1937000, "pay": 3706661, "total": 5643661 },
-  "left": 8706339,
-  "open": { "bills": 460000, "bills_after": 8246339, "advances_owed": 200000 },
+  "went_out": { "bills": 1937000, "pay": 3706661, "advances": 900000, "total": 6543661 },
+  "left": 7806339,
+  "open": { "bills": 460000, "bills_after": 7346339, "advances_owed": 200000, "pay_approved_not_paid": 0 },
   "says": "This is a list of what you told Reeve. It is not your books, not a tax figure and not advice."
 }
 ```
+
+An advance given: `{ "alias": "K01", "date": "2027-03-08", "amount": 300000, "reason": "Advance, taken in cash", "open": 0 }` (`open` is what has not been taken off a pay yet).
 
 A slip: `{ "alias": "K02", "month": "2027-03", "lines": [{ "label": "Base", "amount": 1541661 }, { "label": "Cut: Left early on the 12th, agreed", "amount": -25000 }], "pay": 1516661, "says": "..." }`. It exists on one route that answers only on this computer and has no send.
 
@@ -284,8 +292,8 @@ A refusal is the same `{"error": {"code", "message", "next_step"}}` as everywher
 | Wave | What the owner can do at the end | Tasks |
 |---|---|---|
 | A: Supplier bills | Paste a bill, see what is wrong with it, see what is due this week, say yes, pay herself, mark paid, in parts too | T-CN-970, T-CN-971, T-PL-970, T-DP-970, T-CT-970, T-UX-970, T-VF-970, T-VF-971 |
-| B: Pay | From the R2 list to a pay draft that adds up, a second computation that agrees, the yes, slips on screen, mark paid, fix a pay in the next month | T-DP-971 to T-DP-974, T-PL-971, T-CT-971, T-CT-973, T-UX-971, T-VF-972, T-VF-973 |
-| C: The month | The month page, the count of clean runs without an offer, the practice bank, the whole story walked and attacked | T-CN-972, T-CN-973, T-CT-972, T-UX-972, T-VF-974, T-VF-975 |
+| B: Pay | From the R2 list to a pay draft that adds up, a second computation that agrees, the yes, slips on screen, mark paid, fix a pay in the next month | T-DP-971 to T-DP-974, T-PL-971, T-CT-971, T-UX-971, T-VF-972, T-VF-973 |
+| C: The month | The month page, with advances and the month in which money counts, the whole story walked and attacked | T-CN-972, T-UX-972, T-VF-974, T-VF-975 |
 
 Wave A is useful alone. Wave B needs the pay list of R2 and the owner code. Wave C needs both.
 
@@ -314,7 +322,7 @@ The owner of each row is left open. This is the kind of work, not a person.
 
 | Kind of work | Rows |
 |---|---|
-| The rules in `reeve-control` and their tests | T-CN-971, T-DP-972, T-CT-971, T-CT-972, T-CT-973 |
+| The rules in `reeve-control` and their tests | T-CN-971, T-DP-972, T-CT-971 |
 | Reading text, state, routes in `reeve-app` | T-CN-970, T-PL-970, T-PL-971, T-DP-970, T-DP-971, T-DP-973, T-DP-974 |
 | Screens in `apps/owner/app` | T-UX-970 to T-UX-972 |
 | Walks in a real browser window | T-VF-970, T-VF-972, T-VF-974 |
@@ -326,10 +334,15 @@ Order inside a wave: types and examples, the rules with their tests, the state, 
 
 Keep, in this order: reading a bill (T-CN-970), the checks of a bill (T-CN-971), keeping bills (T-PL-970), the week list and "marked paid" with parts (T-DP-970), the bills screen (T-UX-970) and the attack on wave A (T-VF-971). That gives an owner something real: paste a bill, see what is wrong, see what to pay this week.
 
-Leave out first: the practice bank (T-CN-973), the month page (T-CN-972, T-UX-972), the count (T-CT-972), the correction line (T-DP-974), the legal parameter gate (T-CT-973), the optional week limit, a bill in two parts, the typed "came in" lines, the second-language walk, and everything about slips. Then the whole of wave B, whose arithmetic and legal weight need a calm week of their own.
+Leave out first: the month page (T-CN-972, T-UX-972), the correction line (T-DP-974), the optional week limit, a bill in two parts, the typed "came in" lines, the second-language walk, and everything about slips. Then the whole of wave B, whose arithmetic and legal weight need a calm week of their own.
 
-## Questions only Hans can answer
+## Questions for Hans
 
-1. **Slips: should Reeve ever send a slip to the helper?** BR-030 says an agent sends the slips after the owner's approval. This plan keeps slips on the owner's screen, because sending needs an address and a permission for each person (T-PL-966) and a legal check. *Recommendation:* owner-only in INC-5; decide on sending in the increment after, once R4 has the permission and the pay words are checked.
-2. **Legal check: who reads minimum wage, BPJS, overtime, THR and tax, and when?** RQ-038 has no answer yet. Until it does, no pay can be called correct in law. *Recommendation:* hire one adviser, once, before any real owner uses the pay draft, and let INC-5 go on without any legal number (the gate in the plan makes that safe). Cost: [AWAITING DATA: no quote yet]. If unanswered: practice only, no real pay.
-3. **Photos of bills: typed or pasted text only, or read photos with a model?** Reading a photo would use the AI budget of Rp100.000 a month (BR-023). *Recommendation:* typed and pasted now; look at photos after a first real owner says what bills look like. If unanswered: text only.
+Two of the three questions of the first draft were decided by the orchestrator, as recommended:
+
+- **Slips** are for the owner's eyes only in INC-5. BR-030 (an agent sends them after approval) comes back when each person has an address and a permission (T-PL-966) and the pay words are checked.
+- **Bills** are typed or pasted text only. Reading a photo would use the AI budget of Rp100.000 a month (BR-023) and waits until a first real owner says what the bills look like.
+
+One question is Hans's, because it is a cost:
+
+1. **Legal check: who reads minimum wage, BPJS, overtime, THR and tax, and when?** RQ-038 has no answer yet. Until it does, no pay can be called correct in law, only "adds up". *Recommendation:* hire one adviser, once, before any real owner uses the pay draft. It does not hold INC-5 up, because the program uses no legal number (one test proves it). Cost: [AWAITING DATA: no quote yet]. If unanswered: practice only, no real pay.

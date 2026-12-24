@@ -57,7 +57,7 @@ All examples are invented. Every slice uses English and Indonesian owner screens
 
 - **Owner example:** A bakery owner checks a helper pay draft and a supplier bill.
 - **Scope:** F-CN-05, F-CN-07, F-DP-08, F-CT-06; BP-5, BP-5.1, BP-5.2, BP-6, BP-6.2, BP-6.3, BP-15, BP-15.2.
-- **Exit criteria:** Mock payment rails only; owner approval before any pay action; count 50 clean money runs before any proposed autonomy and preserve stronger approvals.
+- **Exit criteria:** No payment rail at all: the owner pays and tells Reeve; owner approval before any pay action; no autonomy for money here, which needs 50 clean money runs first and then at most "ask if unusual", and stronger approvals stay.
 - **Auditor suites:** pay arithmetic, legal parameter, approval, duplicate action, cap and planted-defect suites. Each suite uses independent checks and planted defects; none may survive.
 - **Depends on:** INC-3, INC-4.
 - **Size:** L, a planning estimate, not measured effort.
