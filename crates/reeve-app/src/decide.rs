@@ -252,12 +252,12 @@ impl Core {
             lang: lang(language),
             suggestions: [&offers[0], &offers[1]],
         };
-        let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
+        let ledger = self.ledger.as_mut().ok_or_else(|| No::stopped())?;
         if needs_no_answer(&said.text) {
             self.day
                 .gate
                 .admit(ledger, &self.scanner, Some(now), &event)
-                .map_err(|_| No::stopped())?;
+                .map_err(|e| No::stopped_by(&e))?;
             self.tell(
                 now,
                 Both {
@@ -273,19 +273,19 @@ impl Core {
         }
         // The owner gave this answer often enough, and said that Reeve may give it (T-CN-955).
         if let Some(answer) = self.may_answer(&said.alias, &said.text, now) {
-            let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
+            let ledger = self.ledger.as_mut().ok_or_else(|| No::stopped())?;
             self.day
                 .gate
                 .admit(ledger, &self.scanner, Some(now), &event)
-                .map_err(|_| No::stopped())?;
+                .map_err(|e| No::stopped_by(&e))?;
             return self.answer_alone(&said.alias, &event.event_id, answer, now);
         }
-        let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
+        let ledger = self.ledger.as_mut().ok_or_else(|| No::stopped())?;
         let stopped_before = stopped_messages(ledger).map_or(0, |all| all.len());
         let done = self
             .day
             .handle(ledger, &self.scanner, Some(now), &shop, &event)
-            .map_err(|_| No::stopped())?;
+            .map_err(|e| No::stopped_by(&e))?;
         match done {
             Handled::ContactWord { open: false } => {
                 let alias = said.alias.clone();
@@ -413,11 +413,11 @@ impl Core {
         if late.is_empty() {
             return Ok(());
         }
-        let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
+        let ledger = self.ledger.as_mut().ok_or_else(|| No::stopped())?;
         self.day
             .questions
             .sweep(ledger, &self.scanner, Some(now))
-            .map_err(|_| No::stopped())?;
+            .map_err(|e| No::stopped_by(&e))?;
         for id in late {
             let answer = Both::new("No answer in 24 hours", "Tidak dijawab dalam 24 jam");
             self.close_question(&id, answer, now);
@@ -546,7 +546,7 @@ impl Core {
         by: &str,
         now: u64,
     ) -> Result<(), No> {
-        let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
+        let ledger = self.ledger.as_mut().ok_or_else(|| No::stopped())?;
         append_decision(
             ledger,
             &self.scanner,
@@ -559,7 +559,7 @@ impl Core {
             },
         )
         .map(|_| ())
-        .map_err(|_| No::stopped())
+        .map_err(|e| No::stopped_by(&e))
     }
 
     pub(crate) fn decline_without_code(&mut self, version: &str, now: u64) -> Result<(), No> {
@@ -601,7 +601,7 @@ impl Core {
 
     /// One try. It is saved before anything else happens, so ending the program gives no new tries.
     pub(crate) fn check_code(&mut self, code: Option<&str>) -> Result<Present, No> {
-        let real = self.real_now().ok_or_else(No::stopped)?;
+        let real = self.real_now().ok_or_else(|| No::stopped())?;
         let Some(code) = code.filter(|c| !c.is_empty()) else {
             return Err(No::new(
                 ErrorCode::CodeWrong,
@@ -626,6 +626,7 @@ impl Core {
                     en: format!("Try again. Tries left: {left}."),
                     id: format!("Coba lagi. Sisa percobaan: {left}."),
                 },
+                why: None,
             },
             CodeError::Closed { until } => No {
                 code: ErrorCode::CodeLocked,
@@ -637,6 +638,7 @@ impl Core {
                     en: format!("Try again after {} minutes.", (until - real).div_ceil(60)),
                     id: format!("Coba lagi setelah {} menit.", (until - real).div_ceil(60)),
                 },
+                why: None,
             },
         })
     }
@@ -754,7 +756,7 @@ impl Core {
         let owner = self.check_code(code)?;
         let hash = waiting.version.hash.clone();
         self.write_decision(&hash, OwnerDecision::Approved, owner.credential_id(), now)?;
-        let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
+        let ledger = self.ledger.as_mut().ok_or_else(|| No::stopped())?;
         self.book
             .approve(
                 ledger,
@@ -766,7 +768,7 @@ impl Core {
                 }),
                 plan.scope(&hash),
             )
-            .map_err(|_| No::stopped())?;
+            .map_err(|e| No::stopped_by(&e))?;
         // What the old one has not sent leaves with it, and the ones it replaces stop: all in this
         // step, which saves the state once.
         self.take_over(&automation.id, &waiting, now)?;
@@ -1009,7 +1011,7 @@ impl Core {
             let whose: Vec<Whose> = whose.collect();
             self.setback(&whose, &stop_id(q), RunOutcome::Complaint, now)?;
         }
-        let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
+        let ledger = self.ledger.as_mut().ok_or_else(|| No::stopped())?;
         let stopped_before = stopped_messages(ledger).map_or(0, |all| all.len());
         let mut book = ReceiptBook {
             ledger,
@@ -1023,7 +1025,7 @@ impl Core {
                 StopAnswerError::NotWaiting => {
                     No::changed(["This was already answered.", "Ini sudah dijawab."])
                 }
-                _ => No::stopped(),
+                e => No::stopped_by(&e),
             })?;
         if answer == StopAnswer::Stop {
             self.take_back_for_stop(
@@ -1033,11 +1035,11 @@ impl Core {
             )?;
             // Their words were the question; with "yes, stop" there is nothing left to answer.
             for question in self.questions_about(&q.aliases) {
-                let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
+                let ledger = self.ledger.as_mut().ok_or_else(|| No::stopped())?;
                 self.day
                     .questions
                     .no_answer(ledger, &self.scanner, Some(now), &question, Role::Owner)
-                    .map_err(|_| No::stopped())?;
+                    .map_err(|e| No::stopped_by(&e))?;
                 self.close_question(
                     &question,
                     Both::new("They asked to stop", "Mereka minta berhenti"),
@@ -1124,11 +1126,11 @@ impl Core {
     ) -> Result<Both, No> {
         let asked = self.asked_in(question).cloned().ok_or_else(No::not_here)?;
         if said.answer == "no_reply" {
-            let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
+            let ledger = self.ledger.as_mut().ok_or_else(|| No::stopped())?;
             self.day
                 .questions
                 .no_answer(ledger, &self.scanner, Some(now), question, Role::Owner)
-                .map_err(|_| No::stopped())?;
+                .map_err(|e| No::stopped_by(&e))?;
             self.close_question(
                 question,
                 Both::new("No answer needed", "Tidak perlu dijawab"),
@@ -1182,7 +1184,7 @@ impl Core {
         let carrier = self.carrier(&asked.alias).ok_or_else(No::not_here)?;
         let facts = self.reply_facts(self.person(&asked.alias).map(|p| p.amount));
         let language = lang(self.language());
-        let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
+        let ledger = self.ledger.as_mut().ok_or_else(|| No::stopped())?;
         let answered = self
             .day
             .questions
@@ -1192,14 +1194,14 @@ impl Core {
                     "This text has an amount, a link or a claim that Reeve cannot check. The only amount it knows is the one on your people list.",
                     "Teks ini memuat jumlah, tautan, atau klaim yang tidak bisa diperiksa Reeve. Jumlah yang dikenal hanya yang ada di daftar orang.",
                 ]),
-                QuestionError::Receipt(_) => No::stopped(),
+                QuestionError::Receipt(e) => No::stopped_by(&e),
                 _ => No::changed(["This question is not open any more.", "Pertanyaan ini sudah tidak terbuka."]),
             })?;
         let run_id = format!("reply-{question}");
         let at = wib_timestamp(now as i64);
         Gate::new(&facts)
             .check(ledger, &self.scanner, &at, &run_id, &answered.reply)
-            .map_err(|_| No::stopped())?;
+            .map_err(|e| No::stopped_by(&e))?;
         let submit = Submit {
             run_id: &run_id,
             parts: KeyParts {
@@ -1319,7 +1321,7 @@ impl Core {
             }
         };
         let name = self.names(&self.alias_of(key));
-        let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
+        let ledger = self.ledger.as_mut().ok_or_else(|| No::stopped())?;
         self.unsure
             .answer(
                 &mut self.day.outbox,
@@ -1332,7 +1334,7 @@ impl Core {
                     answer,
                 },
             )
-            .map_err(|_| No::stopped())?;
+            .map_err(|e| No::stopped_by(&e))?;
         self.wait_for_the_morning();
         let again = self.day.outbox.items().iter();
         let again = again.filter(|i| i.resend_of.as_ref() == Some(key));

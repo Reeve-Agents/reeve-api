@@ -264,6 +264,10 @@ pub struct No {
     pub code: ErrorCode,
     pub message: Both,
     pub next: Both,
+    /// For a developer, never for the owner: where Reeve stopped and what failed there. Only for
+    /// [`ErrorCode::Stopped`]. Fixed words, never a name or a text of the owner.
+    /// Boxed so that a refusal stays small.
+    pub why: Option<Box<str>>,
 }
 
 impl No {
@@ -272,6 +276,7 @@ impl No {
             code,
             message: Both::new(message[0], message[1]),
             next: Both::new(next[0], next[1]),
+            why: None,
         }
     }
 
@@ -299,9 +304,21 @@ impl No {
         )
     }
 
-    /// Reeve cannot trust or write its records.
+    /// Reeve cannot trust or write its records. The reason is the place that asked for this.
+    #[track_caller]
     pub fn stopped() -> No {
-        No::new(
+        No::stopped_for(place(std::panic::Location::caller(), None))
+    }
+
+    /// The same, with what failed there: a refused receipt, a failed write, a full disk.
+    #[track_caller]
+    pub fn stopped_by(cause: &dyn std::fmt::Debug) -> No {
+        No::stopped_for(place(std::panic::Location::caller(), Some(cause)))
+    }
+
+    /// The same, with a reason that is already written.
+    pub fn stopped_for(why: String) -> No {
+        let mut no = No::new(
             ErrorCode::Stopped,
             [
                 "Reeve could not write its records, so it did nothing.",
@@ -311,6 +328,82 @@ impl No {
                 "Check that the disk is not full. Reeve tries again by itself.",
                 "Periksa apakah disk penuh. Reeve mencoba lagi sendiri.",
             ],
-        )
+        );
+        no.why = Some(why.into_boxed_str());
+        no
+    }
+}
+
+/// "decide.rs:759 RawPii([Finding { path: "", kind: Phone }])": the file and line that stopped, and
+/// the name of what failed there. Everything a text can hold is cut out: only names, kinds and
+/// numbers of the error stay, so no name or word of the owner is ever in it.
+fn place(at: &std::panic::Location<'_>, cause: Option<&dyn std::fmt::Debug>) -> String {
+    let file = at.file().rsplit(['/', '\\']).next().unwrap_or("?");
+    let mut out = format!("{file}:{}", at.line());
+    if let Some(cause) = cause {
+        let mut inside = false;
+        let mut text = String::new();
+        let mut letters = format!("{cause:?}").chars().collect::<Vec<_>>().into_iter();
+        while let Some(c) = letters.next() {
+            match (c, inside) {
+                ('"', _) => {
+                    inside = !inside;
+                    text.push('"');
+                }
+                // What follows a backslash in a text is part of the text.
+                ('\\', true) => {
+                    letters.next();
+                }
+                (_, true) => {}
+                (c, false) => text.push(c),
+            }
+        }
+        let text: Vec<&str> = text.split_whitespace().collect();
+        out.push(' ');
+        out.extend(text.join(" ").chars().take(160));
+    }
+    out
+}
+
+#[cfg(test)]
+mod reason_tests {
+    use super::*;
+
+    #[derive(Debug)]
+    #[allow(dead_code)]
+    enum Cause {
+        Receipt(Vec<Finding>),
+        Said(String),
+    }
+
+    #[derive(Debug)]
+    #[allow(dead_code)]
+    struct Finding {
+        path: String,
+        kind: Kind,
+    }
+
+    #[derive(Debug)]
+    enum Kind {
+        Phone,
+    }
+
+    #[test]
+    fn the_reason_holds_names_and_numbers_and_no_text() {
+        let cause = Cause::Receipt(vec![Finding {
+            path: "$.text".into(),
+            kind: Kind::Phone,
+        }]);
+        let why = No::stopped_by(&cause).why.unwrap();
+        assert!(why.starts_with("state.rs:"), "{why}");
+        assert!(why.contains("Receipt") && why.contains("Phone"), "{why}");
+        assert!(!why.contains("$.text"), "{why}");
+        let why = No::stopped_by(&Cause::Said("Sari Contoh, 0812-0000-0001".into()))
+            .why
+            .unwrap();
+        assert!(!why.contains("Sari") && !why.contains("0812"), "{why}");
+        // Never longer than a line.
+        let long = format!("{:?}", "x".repeat(1000));
+        assert!(No::stopped_by(&long).why.unwrap().chars().count() < 200);
     }
 }

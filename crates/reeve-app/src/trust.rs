@@ -357,7 +357,7 @@ impl Core {
                 return Ok(());
             }
         }
-        let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
+        let ledger = self.ledger.as_mut().ok_or_else(|| No::stopped())?;
         let (scanner, at) = (&self.scanner, Some(now));
         let (id, hash) = (earner.id.as_str(), earner.hash.as_str());
         let done = match who {
@@ -369,7 +369,7 @@ impl Core {
         match done {
             // A version that is not cleared any more earns nothing.
             Ok(_) | Err(AutonomyError::NotChecked | AutonomyError::NotApproved) => Ok(()),
-            Err(_) => Err(No::stopped()),
+            Err(e) => Err(No::stopped_by(&e)),
         }
     }
 

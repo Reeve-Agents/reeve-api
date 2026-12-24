@@ -86,6 +86,8 @@ pub struct Core {
     pub(crate) broken: Option<Both>,
     /// A write failed. Nothing happens until one works.
     trouble: bool,
+    /// What failed first, for the reason of every refusal while it lasts.
+    trouble_why: Option<String>,
     pub(crate) notices: Vec<Both>,
     /// How many receipts there were when the runs were last counted.
     pub(crate) settled_at: usize,
@@ -172,6 +174,7 @@ impl Core {
             clock: options.clock,
             broken,
             trouble: false,
+            trouble_why: None,
             notices,
             settled_at: 0,
         };
@@ -179,8 +182,9 @@ impl Core {
         if first && core.ledger.is_some() {
             core.write_state().map_err(OpenError::Folder)?;
         }
-        if core.build_desks().is_err() {
+        if let Err(no) = core.build_desks() {
             core.trouble = true;
+            core.trouble_why = no.why.as_deref().map(String::from);
         }
         Ok(core)
     }
@@ -239,7 +243,7 @@ impl Core {
             return Ok(());
         }
         self.state.revision += 1;
-        self.write_state().map_err(|_| No::stopped())
+        self.write_state().map_err(|e| No::stopped_by(&e))
     }
 
     /// The desks as the saved state and the receipts have them.
@@ -257,9 +261,9 @@ impl Core {
             &["message"],
             RateLimit::new(1_000, 1),
         )
-        .map_err(|_| No::stopped())?;
+        .map_err(|e| No::stopped_by(&e))?;
         let back = bring_back(&self.state.work, gate, ledger, &self.scanner, now)
-            .map_err(|_| No::stopped())?;
+            .map_err(|e| No::stopped_by(&e))?;
         self.day = back.day;
         for p in self.state.people.iter().chain(&self.state.gone) {
             self.day.know_sender(CHAT_SOURCE, &p.alias, &p.alias);
@@ -315,9 +319,16 @@ impl Core {
         self.scanner = PiiScanner::new(names.filter(|name| !is_own_word(name)));
     }
 
+    /// The refusal while a write that failed has not worked again: it says what failed first.
+    fn still_stopped(&self) -> No {
+        let first = self.trouble_why.as_deref().unwrap_or("unknown");
+        No::stopped_for(format!("still stopped after {first}"))
+    }
+
     /// Something could not be written: forget the step and wait.
-    fn fall_back(&mut self) {
+    fn fall_back(&mut self, why: &No) {
         self.trouble = true;
+        self.trouble_why = why.why.as_deref().map(String::from);
         self.state = self.saved.clone();
         self.settled_at = 0;
     }
@@ -349,17 +360,22 @@ impl Core {
                 ..No::stopped()
             });
         }
-        let now = self.now().ok_or_else(No::stopped)?;
+        let now = self.now().ok_or_else(|| No::stopped())?;
         if self.trouble && !self.recover() {
-            return Err(No::stopped());
+            return Err(self.still_stopped());
         }
         let done = step(self, now);
         let stopped = matches!(&done, Err(no) if no.code == ErrorCode::Stopped);
-        if stopped || self.save().is_err() {
-            self.fall_back();
-            return Err(No::stopped());
-        }
-        done
+        // The reason of the first thing that failed is the one that is kept.
+        let failed = match (stopped, done) {
+            (true, Err(no)) => no,
+            (_, done) => match self.save() {
+                Ok(()) => return done,
+                Err(no) => no,
+            },
+        };
+        self.fall_back(&failed);
+        Err(failed)
     }
 
     // ---- telling the owner ----
@@ -443,8 +459,8 @@ impl Core {
         if self.state.setup.is_none() {
             return;
         }
-        if self.work(now).and_then(|()| self.save()).is_err() {
-            self.fall_back();
+        if let Err(no) = self.work(now).and_then(|()| self.save()) {
+            self.fall_back(&no);
         }
     }
 
@@ -573,8 +589,8 @@ impl Core {
             reason: Some("missed".into()),
             receipt_hash: None,
         });
-        let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
-        append_checked(ledger, &self.scanner, &body).map_err(|_| No::stopped())?;
+        let ledger = self.ledger.as_mut().ok_or_else(|| No::stopped())?;
+        append_checked(ledger, &self.scanner, &body).map_err(|e| No::stopped_by(&e))?;
         self.tell_once(
             now,
             format!("missed:{}:{at}", plan.id),
@@ -612,7 +628,7 @@ impl Core {
                 .map_or(Level::Ask, |a| self.level(a)),
             false => Level::Ask,
         };
-        let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
+        let ledger = self.ledger.as_mut().ok_or_else(|| No::stopped())?;
         let started = ledger.store().known().iter().any(|e| {
             let is = |k: &str, v: &str| e.fields().get(k).and_then(|x| x.as_str()) == Some(v);
             is("event", "schedule_started") && is("run_id", &run_id)
@@ -654,7 +670,7 @@ impl Core {
                         },
                     ),
                 )
-                .map_err(|_| No::stopped())?;
+                .map_err(|e| No::stopped_by(&e))?;
             if let run_start::Outcome::Skipped(why) = tick.result.outcome {
                 let name = plan.parts.name.clone();
                 self.tell_once(
@@ -738,7 +754,7 @@ impl Core {
             );
             return Ok(false);
         }
-        let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
+        let ledger = self.ledger.as_mut().ok_or_else(|| No::stopped())?;
         let facts = plan.facts(&item.amounts);
         let at = wib_timestamp(now as i64);
         let mut gate = Gate::new(&facts);
@@ -751,7 +767,7 @@ impl Core {
                 self.name_in_the_way(&item.to, now);
                 return Ok(false);
             }
-            Err(_) => return Err(No::stopped()),
+            Err(e) => return Err(No::stopped_by(&e)),
         }
         self.tell_once(
             now,
@@ -854,7 +870,7 @@ impl Core {
                 1 => about.to_string(),
                 n => format!("{about}-{n}"),
             };
-            let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
+            let ledger = self.ledger.as_mut().ok_or_else(|| No::stopped())?;
             let key = match self.day.approvals.submit_for_order(
                 &mut self.day.outbox,
                 ledger,
@@ -869,11 +885,11 @@ impl Core {
                     self.name_in_the_way(&submit.parts.tenant_alias, now);
                     return Ok(None);
                 }
-                Err(_) => return Err(No::stopped()),
+                Err(e) => return Err(No::stopped_by(&e)),
                 Ok(Submitted::Countdown(queued)) => queued.key().clone(),
             };
             self.wait_for_the_morning();
-            let ledger = self.ledger.as_ref().ok_or_else(No::stopped)?;
+            let ledger = self.ledger.as_ref().ok_or_else(|| No::stopped())?;
             let lost = self.day.outbox.get(&key).is_none()
                 && send_trail(ledger, &key).map(|t| t.state) == Some(SendState::NotStarted);
             if !lost {
@@ -955,7 +971,7 @@ impl Core {
         answer: Answer,
     ) -> Result<bool, No> {
         let (_, to) = self.run_of(key);
-        let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
+        let ledger = self.ledger.as_mut().ok_or_else(|| No::stopped())?;
         let answered = self.day.approvals.answer(
             &mut self.day.outbox,
             ledger,
@@ -973,7 +989,7 @@ impl Core {
                 self.name_in_the_way(&to, now);
                 Ok(false)
             }
-            Err(_) => Err(No::stopped()),
+            Err(e) => Err(No::stopped_by(&e)),
         }
     }
 
@@ -1034,7 +1050,7 @@ impl Core {
         // Each takes its own: the chat never gets a post, the page never a message.
         for connector in [&mut self.chat, &mut self.page] {
             connector.now = now;
-            let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
+            let ledger = self.ledger.as_mut().ok_or_else(|| No::stopped())?;
             let report = dispatch_due_in_scope(
                 &mut self.day.outbox,
                 ledger,
@@ -1044,7 +1060,7 @@ impl Core {
                 connector,
                 &mut self.book,
             )
-            .map_err(|_| No::stopped())?;
+            .map_err(|e| No::stopped_by(&e))?;
             reports.push(report);
         }
         for report in reports {
@@ -1094,7 +1110,7 @@ impl Core {
             }
         }
         for card in &report.cards {
-            let ledger = self.ledger.as_ref().ok_or_else(No::stopped)?;
+            let ledger = self.ledger.as_ref().ok_or_else(|| No::stopped())?;
             let _ = self.unsure.raise(&self.day.outbox, ledger, &card.key);
         }
         for (key, why) in &report.held {
@@ -1104,7 +1120,7 @@ impl Core {
                     self.name_in_the_way(&alias, now);
                     continue;
                 }
-                Held::Receipt(_) => return Err(No::stopped()),
+                Held::Receipt(e) => return Err(No::stopped_by(&e)),
                 _ => {}
             }
             let name = self.names(&self.alias_of(key));
@@ -1185,7 +1201,7 @@ impl Core {
         let Some(_) = self.state.practice else {
             return Err(No::not_here());
         };
-        let start = self.now().ok_or_else(No::stopped)?;
+        let start = self.now().ok_or_else(|| No::stopped())?;
         let target = match to {
             SkipTo::Hour => start + 3_600,
             SkipTo::Day => start + DAY,
@@ -1205,7 +1221,7 @@ impl Core {
             })?;
             self.tick();
             if self.trouble {
-                return Err(No::stopped());
+                return Err(self.still_stopped());
             }
             now = next;
         }

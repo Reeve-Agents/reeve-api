@@ -30,7 +30,7 @@ fn question(note: &Note) -> Both {
 
 impl Core {
     fn note_receipt(&mut self, id: &str, text: &str, action: &str, now: u64) -> Result<(), No> {
-        let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
+        let ledger = self.ledger.as_mut().ok_or_else(|| No::stopped())?;
         let body = Body::Decision(DecisionBody {
             at: wib_timestamp(now as i64),
             workspace: "owner-inbox".into(),
@@ -44,7 +44,7 @@ impl Core {
         });
         append_checked(ledger, &self.scanner, &body)
             .map(|_| ())
-            .map_err(|_| No::stopped())
+            .map_err(|e| No::stopped_by(&e))
     }
 
     /// What the receipts say about a note, last word last.
