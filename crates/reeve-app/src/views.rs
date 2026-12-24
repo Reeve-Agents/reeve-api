@@ -399,6 +399,24 @@ fn in_words(e: &Entry, t: Tongue) -> String {
                 "Anda selesai dengan satu catatan",
             ),
             "note_closed" => ("A note was closed", "Satu catatan ditutup"),
+            "answer_saved" => (
+                "An answer of yours was kept for the same question",
+                "Satu jawaban Anda disimpan untuk pertanyaan yang sama",
+            ),
+            "answer_changed" => (
+                "You changed a kept answer",
+                "Anda mengubah jawaban tersimpan",
+            ),
+            "answer_removed" => (
+                "You removed a kept answer",
+                "Anda menghapus jawaban tersimpan",
+            ),
+            "fact_added" => (
+                "You wrote down a fact about your business",
+                "Anda mencatat satu fakta tentang usaha Anda",
+            ),
+            "fact_changed" => ("You changed a fact", "Anda mengubah satu fakta"),
+            "fact_removed" => ("You removed a fact", "Anda menghapus satu fakta"),
             "message_declined" => ("You said no to a message", "Anda menolak satu pesan"),
             "question_asked" => ("A question went to you", "Satu pertanyaan dikirim ke Anda"),
             "question_declined_24h" => (

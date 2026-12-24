@@ -26,6 +26,9 @@ pub struct State {
     pub gone: Vec<Person>,
     #[serde(default)]
     pub lists: NumberLists,
+    /// What the owner answered before, and what the business says about itself.
+    #[serde(default)]
+    pub answers: crate::answers::AnswerBook,
     pub automations: Vec<Automation>,
     /// What waits in the inbox for the owner to read.
     #[serde(default)]

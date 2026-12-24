@@ -2,8 +2,9 @@
 //! answers in the shapes of [`crate::api`].
 
 use crate::api::{
-    AddPerson, AddRow, ChangeAutomation, ChangePerson, ChangeRow, Decide, Done, ErrorCode, Pause,
-    PersonDone, Problem, Refusal, RowDone, Say, Setup, Skip, Tell, TellAnswer, Tongue,
+    AddFact, AddPerson, AddRow, ChangeAnswer, ChangeAutomation, ChangeFact, ChangePerson,
+    ChangeRow, Decide, Done, ErrorCode, Pause, PersonDone, Problem, Refusal, RowDone, Say, Setup,
+    Skip, Tell, TellAnswer, Tongue,
 };
 use crate::core::Core;
 use crate::parts::ListId;
@@ -102,6 +103,7 @@ fn answer(core: &mut Core, call: &Call) -> Result<Reply, No> {
         (Method::Get, "receipts", None) => return Ok(Reply::json(200, &core.receipts(t))),
         (Method::Get, "people", None) => return Ok(Reply::json(200, &core.people(t))),
         (Method::Get, "lists", None) => return Ok(Reply::json(200, &core.lists_view(t))),
+        (Method::Get, "answers", None) => return Ok(Reply::json(200, &core.answers_view(t))),
         (Method::Get, "page", None) => return Ok(Reply::json(200, &core.page_view(t))),
         (Method::Get, "home", None) => return Ok(Reply::json(200, &core.home(t))),
         (Method::Get, "tell", None) => return Ok(Reply::json(200, &core.tell_now(t))),
@@ -182,6 +184,21 @@ fn answer(core: &mut Core, call: &Call) -> Result<Reply, No> {
                     row,
                 },
             ))
+        }
+        (Method::Post, "answers", Some(id)) => {
+            let new: ChangeAnswer = read(call)?;
+            let step = core.change(|c, now| c.change_answer(id, &new, now));
+            ok(core, step)
+        }
+        (Method::Post, "facts", None) => {
+            let new: AddFact = read(call)?;
+            let step = core.change(|c, now| c.add_fact(&new, now));
+            ok(core, step)
+        }
+        (Method::Post, "facts", Some(id)) => {
+            let new: ChangeFact = read(call)?;
+            let step = core.change(|c, now| c.change_fact(id, &new, now));
+            ok(core, step)
         }
         (Method::Post, "decisions", Some(id)) => {
             let said: Decide = read(call)?;
