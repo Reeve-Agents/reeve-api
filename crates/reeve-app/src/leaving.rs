@@ -314,7 +314,7 @@ impl Core {
     }
 
     /// Whether this card was closed by a change in the business, and not by an answer or its end.
-    fn business_closed(&self, key: &IdempotencyKey) -> bool {
+    pub(crate) fn business_closed(&self, key: &IdempotencyKey) -> bool {
         let last = self.receipts_known().iter().rev().find_map(|e| {
             let text = |k: &str| e.fields().get(k).and_then(|v| v.as_str());
             (text("conversation_id") == Some(key.as_str())).then(|| text("action"))

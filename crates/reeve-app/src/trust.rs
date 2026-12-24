@@ -432,8 +432,12 @@ impl Core {
         let mut all = self.everyone_who_earns();
         all.retain(|who| {
             let open = self.trust_of(who).is_some_and(|t| !t.runs.is_empty());
-            self.earner(who)
-                .is_some_and(|e| open || self.half_a_yes(&e.hash) || self.clean(who, &e.hash) > 0)
+            let hash = match who {
+                Who::Automation(_) => self.earner(who).map(|e| e.hash),
+                // Also while no automation is on, and so nobody to answer.
+                Who::Answers(class) => Some(class.version(self.language(), self.channel_now())),
+            };
+            hash.is_some_and(|h| open || self.half_a_yes(&h) || self.clean(who, &h) > 0)
         });
         let run = format!("ask-again-{now}");
         self.setback(&all, &run, RunOutcome::AskAgain, now)?;

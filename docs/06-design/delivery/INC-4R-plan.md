@@ -374,7 +374,7 @@ A program that ends in the middle does it again and loses nothing. `Core::everyt
 
 The second practice channel that proves it exists only in `tests/channel.rs`.
 
-Open: a business has one channel for all customers at a time, not one for each person. Changing there and back twice on one day can leave a reminder of that day unasked, because the key of its card is spent.
+Open: a business has one channel for all customers at a time, not one for each person.
 
 ## The window locks (KEP-34, T-PL-967)
 
