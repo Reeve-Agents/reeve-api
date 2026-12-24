@@ -175,6 +175,7 @@ fn invented(plan: &Plan, calendar: &Calendar) -> Business {
                 phone: None,
                 email: None,
                 agreed: None,
+                was: Default::default(),
                 name: format!("Person Umpama {}", letter(n)),
                 due_day,
                 amount: 1_000_000 + 37_500 * n as u64,

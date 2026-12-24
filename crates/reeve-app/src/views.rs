@@ -195,7 +195,7 @@ impl Core {
                 since: moment(a.at, t),
             }),
             permission_text: permission_text(p.agreed.as_ref(), t),
-            shared_text: None,
+            shared_text: self.shared_text(&p.alias, t),
         };
         People {
             revision: self.state.revision,

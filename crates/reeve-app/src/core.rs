@@ -731,7 +731,9 @@ impl Core {
             self.tell(at, line);
         }
         let mut going = Vec::new();
-        for item in items {
+        for mut item in items {
+            // What is checked and shown is the whole text, also what a new address gets with it.
+            item.text = self.as_it_goes(&item.to, &item.text, plan.language);
             if self.passes(plan, &run_id, now, &item)? {
                 going.push(item);
             }
@@ -1099,6 +1101,8 @@ impl Core {
             let name = self.names(&alias);
             match &sent.outcome {
                 Outcome::Accepted => {
+                    let text = self.day.outbox.get(&sent.key).map(|i| i.text.clone());
+                    self.greet(&alias, &text.unwrap_or_default());
                     let alone = self.sent_by_itself(&sent.key);
                     let what = alone.as_ref().map_or_else(
                         || Both::new("", ""),
@@ -1420,7 +1424,10 @@ mod tests {
                 let new = crate::api::AddPerson {
                     phone: None,
                     email: None,
-                    agreed: None,
+                    agreed: Some(crate::api::Consent {
+                        how: crate::api::AgreedHow::SaidSo,
+                        words: None,
+                    }),
                     name: name.into(),
                     due_day: 28,
                     amount: 5,

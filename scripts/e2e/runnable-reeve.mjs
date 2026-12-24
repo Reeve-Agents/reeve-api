@@ -222,6 +222,12 @@ class Page {
     if (text) await this.send("Input.insertText", { text });
   }
 
+  /** Picks a choice in a box. */
+  async choose(keep, value) {
+    await this.waitKept(keep);
+    await this.eval(`(() => { const e = document.querySelector('[data-keep="${keep}"]'); e.scrollIntoView({ block: "center" }); e.value = "${value}"; })()`);
+  }
+
   /** What the program says to this page, through the same call the screens make. */
   api(route, body) {
     return this.eval(`(async () => {
@@ -485,6 +491,8 @@ async function prepare(world, { crashBeforeApproving = false } = {}) {
       await page.type("add-name", p.name);
       await page.type("add-day", "1");
       await page.type("add-amount", p.amount);
+      // They agreed: without that nothing Reeve starts reaches them.
+      await page.choose("add-agreed", "said_so");
       await page.click("add-person");
       await page.waitText(p.name);
     }
@@ -1078,6 +1086,8 @@ async function walkKinds(world) {
       await page.type("add-name", name);
       await page.type("add-day", String(due));
       await page.type("add-amount", amount);
+      // They agreed: without that nothing Reeve starts reaches them.
+      await page.choose("add-agreed", "said_so");
       await page.click("add-person");
       await page.waitText(name);
     }
@@ -1203,6 +1213,8 @@ async function startRent(world, people) {
       await page.type("add-name", name);
       await page.type("add-day", String(day));
       await page.type("add-amount", amount);
+      // They agreed: without that nothing Reeve starts reaches them.
+      await page.choose("add-agreed", "said_so");
       await page.click("add-person");
       await page.waitText(name);
     }
@@ -1329,6 +1341,8 @@ async function walkRuns(world) {
     await page.type("add-name", "Tono Misal");
     await page.type("add-day", "5");
     await page.type("add-amount", "1000000");
+    // They agreed: without that nothing Reeve starts reaches them.
+    await page.choose("add-agreed", "said_so");
     await page.click("add-person");
     await page.waitText("Tono Misal");
     await world.nav("today");

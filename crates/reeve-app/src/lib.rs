@@ -35,6 +35,7 @@ pub mod parts;
 pub mod pasted_line;
 pub mod plan;
 pub mod plan_check;
+mod reach;
 pub mod ready;
 mod reopen;
 pub mod replace;
