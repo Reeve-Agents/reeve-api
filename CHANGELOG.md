@@ -10,6 +10,9 @@ All notable changes to reeve-api. Format: [Keep a Changelog](https://keepachange
 ## [Unreleased]
 
 ### Added
+- **Supplier bills, first part**: paste a bill and Reeve reads it, adds it up, and says when the sum is off, when a price went up from 10%, when an amount is far from the usual, and when the same bill comes again. The list is kept with receipts. No screen yet, and Reeve pays nothing (`T-CN-970`, `T-CN-971`, `T-PL-970`).
+- Design of the locked backup and of a restore that cannot send twice (`T-PL-964`, `T-PL-965`, `KEP-35`). Not built yet.
+- A text dictated after the day and a colon, or between quotation marks, is posted letter for letter; words that were not used come back with one press (`T-WF-956`).
 - **Trust counts for one channel**: what the owner allowed in the practice chat does not carry over to another channel. There everything starts at zero and asks again, and the approval card says what a message goes through (`T-WF-961`, `KEP-32`).
 - People keep a phone number, an email and how each one agreed to get messages; a changed address is shown old and new before it is saved (`T-UX-962`).
 - Rules that read the amount, quantity, date and part of a supplier bill, from the same reader of amounts as the people list (`T-CN-970`).
@@ -43,6 +46,8 @@ All notable changes to reeve-api. Format: [Keep a Changelog](https://keepachange
 - The old made-up day of the owner app and its page (`T-PL-961`).
 
 ### Fixed
+- **Answers by itself stay inside their rules**: money written in words, a promise, a question about somebody's own order and an answer during a pause always ask the owner. What was on its way comes back as a question after a complaint, also when it had to be tried again (`T-VF-955`, 68 planted defects).
+- A post that cannot be set up says why (`T-WF-956`).
 - When Reeve asks for a list, it waits until the owner says the list is complete; before, a pay draft could be made for the first employee only (`T-UX-957`).
 - A stop because the records could not be written now says where and why, and an old owner code id can no longer stop approvals (`T-PL-951`).
 - **Reeve could stop for good because of its own ids**: an id made from a hash could look like a phone number, and the privacy check then refused the same receipt forever (`T-PL-951`).
