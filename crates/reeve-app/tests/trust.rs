@@ -638,6 +638,32 @@ fn the_unusual_asks_and_says_why() {
     });
 }
 
+/// The program was off all day and is started at nine in the evening: nothing of that run goes by
+/// itself, not in the night and not the next morning (T-PL-963).
+#[test]
+fn a_run_that_starts_in_the_night_asks() {
+    let mut p = five_at_once();
+    let next = p.get("/home")["automations"][0]["next_run"]["at"]
+        .as_u64()
+        .unwrap();
+    // The practice clock is ahead of the one of the test.
+    let now = p.get("/status")["now"]["at"].as_u64().unwrap();
+    let before = messages(&p);
+    p.off();
+    // Runs start at 08:00.
+    p.clock
+        .fetch_add(next - now + 13 * 3_600, std::sync::atomic::Ordering::SeqCst);
+    p.restart();
+    p.tick();
+    assert_eq!(p.get("/home")["leaving_soon"], json!([]));
+    let card = p.only("send_messages");
+    assert_eq!(card["messages"].as_array().unwrap().len(), 5);
+    assert!(card["reason"].as_str().unwrap().contains("in the night"));
+    p.wait(20 * 3_600);
+    assert_eq!(messages(&p), before);
+    assert_eq!(level(&p), "by_itself", "a late run is no setback");
+}
+
 /// One run with a usual and an unusual message in it.
 #[test]
 fn the_usual_ones_of_a_run_do_not_wait_for_the_unusual_one() {
