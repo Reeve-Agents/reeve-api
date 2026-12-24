@@ -149,7 +149,8 @@ fn week_with_third_person(name: &str) -> Option<Value> {
     }
     let (status, _) = p.call_post(
         "/people",
-        json!({"name": name, "due_day": 1, "amount": 900_000}),
+        json!({"name": name, "due_day": 1, "amount": 900_000,
+            "agreed": {"how": "said_so", "words": null}}),
     );
     if status != 200 {
         assert_eq!(

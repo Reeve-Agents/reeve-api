@@ -3,16 +3,21 @@ import { h } from "./ui.js";
 
 const WAYS = ["said_so", "contract", "wrote_first"];
 
+const ownWords = (c, keep) => [
+  h("label", { for: `${keep}-words` }, c.w.otherWay),
+  h("input", { id: `${keep}-words`, type: "text", autocomplete: "off", "data-keep": `${keep}-words` }),
+];
+
 /** A box to choose in, for a form that is saved with another button. */
 export function choose(c, keep, question) {
   const { w } = c;
   return [
     h("label", { for: keep }, question),
-    h("select", { id: keep, "data-keep": keep },
+    h("select", { id: keep, "data-keep": keep, onchange: () => c.redraw() },
       h("option", { value: "" }, w.notAgreed),
       [...WAYS, "other"].map((how) => h("option", { value: how }, w.how[how]))),
-    h("label", { for: `${keep}-words` }, w.otherWay),
-    h("input", { id: `${keep}-words`, type: "text", autocomplete: "off", "data-keep": `${keep}-words` }),
+    // Asked for only by the answer that needs it: an empty box beside "Not yet" looks required.
+    c.value(keep) === "other" && ownWords(c, keep),
   ];
 }
 
@@ -37,7 +42,7 @@ export function askHow(c, keep, problem, said) {
   return h("div", { class: "field" },
     h("p", {}, w.howAgreed),
     h("div", { class: "answers" }, WAYS.map((how) => button(how, w.how[how], () => said(how, null)))),
-    h("label", { for: `${keep}-words` }, w.otherWay),
-    h("input", { id: `${keep}-words`, type: "text", autocomplete: "off", "data-keep": `${keep}-words` }),
-    button("own", w.saveWords, own));
+    h("details", { "data-keep": `${keep}-other-way` },
+      h("summary", {}, w.anotherWay),
+      h("div", { class: "field" }, ownWords(c, keep), button("own", w.saveWords, own))));
 }

@@ -73,6 +73,10 @@ pub(crate) enum Over {
     Stopped,
     Past,
     Named,
+    /// No permission is written down for them.
+    NoPermission,
+    /// Words from the same number or email may mean stop.
+    MaybeStop,
 }
 
 impl Over {
@@ -87,6 +91,8 @@ impl Over {
             Stopped,
             Past,
             Named,
+            Over::NoPermission,
+            Over::MaybeStop,
         ];
         all.into_iter().find(|why| why.code() == code)
     }
@@ -102,6 +108,8 @@ impl Over {
             Over::Stopped => "contact_stopped",
             Over::Past => "date_passed",
             Over::Named => "named",
+            Over::NoPermission => "no_permission",
+            Over::MaybeStop => "may_stop",
         }
     }
 
@@ -132,6 +140,14 @@ impl Over {
             Over::Named => (
                 "it names somebody on your lists",
                 "teksnya menyebut orang di daftar Anda",
+            ),
+            Over::NoPermission => (
+                "no permission is written down for them",
+                "belum ada persetujuan tercatat untuk mereka",
+            ),
+            Over::MaybeStop => (
+                "words from the same number or email may mean stop",
+                "kata-kata dari nomor atau email yang sama mungkin berarti berhenti",
             ),
         }
     }
@@ -346,6 +362,9 @@ impl Core {
             if self.has_stopped(to, now) {
                 return Some(Over::Stopped);
             }
+            if self.may_have_stopped_elsewhere(to) {
+                return Some(Over::MaybeStop);
+            }
         }
         if let Who::Answers(class) = Who::of_workflow(&item.parts.workflow_id) {
             let same = self.earner(&Who::Answers(class));
@@ -365,6 +384,10 @@ impl Core {
         // The owner's own answer to a customer: there is no list it was made from.
         if run.starts_with(REPLY) {
             return None;
+        }
+        // Nothing that Reeve starts leaves without a permission (T-PL-966).
+        if self.person(to).is_some_and(|p| p.agreed.is_none()) {
+            return Some(Over::NoPermission);
         }
         let at = run.strip_prefix(&format!("tick-{}-", plan.id));
         let Some(at) = at.and_then(|at| at.parse().ok()) else {
@@ -400,10 +423,14 @@ impl Core {
             return Some(Over::Past);
         }
         // The same run once more, with the lists of now: it has to come to the same words.
-        let same = self
-            .items_of(&plan, run_day)
-            .into_iter()
-            .any(|i| i.to == to && i.text == item.text && i.about == [format!("due-{due}")]);
+        // With or without the words for a new address, which it may not be any more.
+        let words = self.first_words(plan.language);
+        let same = self.items_of(&plan, run_day).into_iter().any(|i| {
+            let extra = item.text.strip_prefix(i.text.as_str());
+            let whole =
+                extra.is_some_and(|e| e.is_empty() || e.strip_prefix('\n') == words.as_deref());
+            i.to == to && whole && i.about == [format!("due-{due}")]
+        });
         (!same).then_some(Over::Changed)
     }
 

@@ -176,7 +176,9 @@ impl Program {
     }
 
     pub fn add(&self, name: &str, due_day: u8, amount: u64) -> String {
-        let new = json!({"name": name, "due_day": due_day, "amount": amount});
+        // Somebody who agreed: without that nothing Reeve starts reaches them (T-PL-966).
+        let agreed = json!({"how": "said_so", "words": null});
+        let new = json!({"name": name, "due_day": due_day, "amount": amount, "agreed": agreed});
         self.post("/people", new)["alias"].as_str().unwrap().into()
     }
 

@@ -965,7 +965,7 @@ impl Core {
 
     /// Why no answer can go to this customer now.
     pub(crate) fn cannot_write(&self, alias: &str, now: u64) -> Option<Both> {
-        if self.may_have_stopped(alias) {
+        if self.may_have_stopped(alias) || self.may_have_stopped_elsewhere(alias) {
             return Some(Both::new(
                 "Their words may mean stop. Answer that question first.",
                 "Kata-kata mereka mungkin berarti berhenti. Jawab pertanyaan itu dulu.",
@@ -1541,8 +1541,10 @@ impl Core {
             question: approve_question().get(lang(t)).into(),
             about,
             messages: Vec::new(),
-            reach: Vec::new(),
-            first_words: None,
+            reach: self.reach(plan.people(), t),
+            first_words: (!plan.people().is_empty())
+                .then(|| self.first_words(plan.language))
+                .flatten(),
             customer: None,
             reason: words.reason.get(lang(t)).into(),
             impact: match first {
@@ -1600,7 +1602,7 @@ impl Core {
             kind: DecisionKind::SendMessages,
             question: run_question(first, cards.len()).get(lang(t)).into(),
             about: self.why_asked(run, cards, t),
-            reach: Vec::new(),
+            reach: self.reach(cards.iter().map(|c| &c.parts.tenant_alias), t),
             first_words: None,
             messages: cards
                 .iter()

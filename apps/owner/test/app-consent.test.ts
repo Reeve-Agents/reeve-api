@@ -95,6 +95,22 @@ describe("addresses and permission (T-UX-962)", () => {
     expect(personBody(form, { phone: "0812-0000-0011", email: null }).body.phone).toBe("");
   });
 
+  it("asks for own words only for another way, and never saves words that were hidden", async () => {
+    const c = context();
+    const data = { ...list(), people: [] };
+    const boxes = () => all(people(data, c) as Node).filter((n) => n.attrs["data-keep"] === "add-agreed-words");
+    for (const how of ["", "said_so", "contract", "wrote_first"]) {
+      c.box["add-agreed"] = how;
+      expect(boxes(), how).toHaveLength(0);
+    }
+    c.box["add-agreed"] = "other";
+    expect(boxes()).toHaveLength(1);
+    // Typed, then another answer chosen: the words go nowhere.
+    Object.assign(c.box, { "add-name": "Sari", "add-day": "1", "add-amount": "5", "add-agreed": "said_so", "add-agreed-words": "at the gate" });
+    await press(people(data, c) as Node, "add-person");
+    expect(c.sent.at(-1)).toEqual(["/people", { name: "Sari", due_day: 1, amount: 5, agreed: { how: "said_so", words: null } }]);
+  });
+
   it("asks once for a whole paste", async () => {
     const c = context();
     const frozen = example("people-lines");

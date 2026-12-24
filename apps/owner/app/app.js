@@ -161,6 +161,10 @@ const actions = {
     state.several = value;
     render();
   },
+  /** Draws again, for a choice that brings up or takes away a box. */
+  redraw() {
+    render();
+  },
   /** An address that would change, old and new, until the owner has said which. */
   keepCheck(value) {
     state.check = value;

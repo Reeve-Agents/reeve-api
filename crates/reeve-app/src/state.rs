@@ -50,6 +50,9 @@ pub struct State {
     /// The language the owner pressed on a screen. Only the screens use it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub screen_language: Option<Tongue>,
+    /// Addresses that got the words that say who writes and how to stop (T-CN-956).
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub greeted: BTreeSet<String>,
     /// The words of a second wish, kept once the first is approved or dropped (T-UX-960).
     #[serde(default)]
     pub rest: Option<String>,
@@ -159,6 +162,10 @@ pub enum Unusual {
     Amount,
     Open,
     More,
+    /// No permission is written down.
+    NoPermission,
+    /// The first message to this number or email.
+    NewAddress,
 }
 
 /// A run with messages that are not all over yet.

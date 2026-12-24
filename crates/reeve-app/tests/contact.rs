@@ -12,6 +12,12 @@ fn house() -> Program {
     p
 }
 
+/// Somebody who has no permission yet.
+fn add(p: &Program, name: &str, due_day: u8, amount: u64) {
+    let new = json!({"name": name, "due_day": due_day, "amount": amount});
+    p.post("/people", new);
+}
+
 fn person(p: &Program, n: usize) -> Value {
     p.get("/people")["people"][n].clone()
 }
@@ -32,7 +38,7 @@ fn an_address_and_a_permission_are_kept_and_stay_out_of_the_receipts() {
         "phone": "+62 812 0000 0011", "email": "Sari@Contoh.Example",
         "agreed": {"how": "other", "words": "she asked me at the gate"}});
     p.post("/people", new);
-    p.add("Budi Contoh", 5, 1_000_000);
+    add(&p, "Budi Contoh", 5, 1_000_000);
     p.restart();
     let sari = person(&p, 0);
     assert_eq!(sari["phone"], "0812-0000-0011");
@@ -53,7 +59,7 @@ fn an_address_and_a_permission_are_kept_and_stay_out_of_the_receipts() {
 #[test]
 fn a_changed_address_is_seen_old_and_new_before_it_counts() {
     let p = house();
-    p.add("Sari Contoh", 1, 1_500_000);
+    add(&p, "Sari Contoh", 1, 1_500_000);
     // The first one is no change of anything.
     let first = p.post("/people/K01", json!({"phone": "081200000011"}));
     assert_eq!(first["check"], json!([]));
@@ -82,7 +88,7 @@ fn a_changed_address_is_seen_old_and_new_before_it_counts() {
 #[test]
 fn what_has_no_form_is_refused_and_nothing_of_the_step_stays() {
     let p = house();
-    p.add("Sari Contoh", 1, 1_500_000);
+    add(&p, "Sari Contoh", 1, 1_500_000);
     for body in [
         json!({"phone": "812"}),
         json!({"email": "sari"}),
@@ -101,8 +107,8 @@ fn what_has_no_form_is_refused_and_nothing_of_the_step_stays() {
 #[test]
 fn they_all_agreed_is_one_press_and_can_be_taken_back() {
     let mut p = house();
-    p.add("Sari Contoh", 1, 1_500_000);
-    p.add("Budi Contoh", 5, 1_000_000);
+    add(&p, "Sari Contoh", 1, 1_500_000);
+    add(&p, "Budi Contoh", 5, 1_000_000);
     let unknown = json!({"aliases": ["K01", "K09"], "how": "contract", "words": null});
     assert_ne!(p.call_post("/people-agreed", unknown).0, 200);
     assert_eq!(person(&p, 0)["agreed"], Value::Null, "all or none");
@@ -129,7 +135,7 @@ fn they_all_agreed_is_one_press_and_can_be_taken_back() {
 #[test]
 fn a_waiting_message_holds_the_address_it_was_shown_with() {
     let p = house();
-    p.add("Sari Contoh", 1, 1_500_000);
+    add(&p, "Sari Contoh", 1, 1_500_000);
     p.post("/people/K01", json!({"phone": "081200000011"}));
     let words = "remind my tenants three days before the rent is due";
     let told = p.post("/tell", json!({"words": words, "pasted": null}));
