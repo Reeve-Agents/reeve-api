@@ -1,0 +1,16 @@
+{
+  "method": "POST",
+  "path": "/api/v1/bills/week/limit",
+  "request": {
+    "limit": 2500000
+  },
+  "status": 200,
+  "en": {
+    "message": "The limit is set.",
+    "revision": 7
+  },
+  "id": {
+    "message": "Batas disimpan.",
+    "revision": 7
+  }
+}

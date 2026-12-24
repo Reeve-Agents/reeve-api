@@ -3,9 +3,9 @@
 
 use crate::api::{
     AddBill, AddFact, AddPerson, AddRow, AddressChange, AgreeAll, ChangeAnswer, ChangeAutomation,
-    ChangeClass, ChangeFact, ChangePerson, ChangeRow, Decide, Done, ErrorCode, LanguageChoice,
-    LockCall, Pause, PeopleLines, PersonDone, Problem, ReadBill, Refusal, RowDone, Say, Setup,
-    Skip, Tell, TellAnswer, Tongue,
+    ChangeBill, ChangeClass, ChangeFact, ChangePerson, ChangeRow, Decide, Done, ErrorCode,
+    LanguageChoice, LockCall, Pause, PeopleLines, PersonDone, Problem, ReadBill, Refusal, RowDone,
+    Say, Setup, Skip, Tell, TellAnswer, Tongue, WeekLimit,
 };
 use crate::core::Core;
 use crate::lock::shut;
@@ -178,6 +178,7 @@ fn answer(core: &mut Core, call: &Call) -> Result<Reply, No> {
         (Method::Get, "people", None) => return Ok(Reply::json(200, &core.people(t))),
         (Method::Get, "lists", None) => return Ok(Reply::json(200, &core.lists_view(t))),
         (Method::Get, "bills", None) => return Ok(Reply::json(200, &core.bills_view(t))),
+        (Method::Get, "bills", Some("week")) => return Ok(Reply::json(200, &core.bills_week(t)?)),
         (Method::Get, "answers", None) => return Ok(Reply::json(200, &core.answers_view(t))),
         (Method::Get, "page", None) => return Ok(Reply::json(200, &core.page_view(t))),
         (Method::Get, "home", None) => return Ok(Reply::json(200, &core.home(t))),
@@ -228,6 +229,17 @@ fn answer(core: &mut Core, call: &Call) -> Result<Reply, No> {
         (Method::Post, "bills", Some("read")) => {
             let said: ReadBill = read(call)?;
             Ok(Reply::json(200, &core.bill_read(&said, t)?))
+        }
+        (Method::Post, "bills", Some("week/limit")) => {
+            let new: WeekLimit = read(call)?;
+            let step = core.change(|c, _| c.set_week_limit(&new));
+            ok(core, step)
+        }
+        (Method::Post, "bills", Some(id)) => {
+            let new: ChangeBill = read(call)?;
+            let mut done = core.change(|c, now| c.bill_change(id, &new, t, now))?;
+            done.revision = core.status(None).revision;
+            Ok(Reply::json(200, &done))
         }
         (Method::Post, "bills", None) => {
             let new: AddBill = read(call)?;
