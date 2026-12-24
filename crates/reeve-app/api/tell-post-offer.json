@@ -1,0 +1,127 @@
+{
+  "method": "POST",
+  "path": "/api/v1/tell",
+  "request": {
+    "words": "every monday post cake promo and bread",
+    "pasted": null
+  },
+  "status": 200,
+  "en": {
+    "decision": null,
+    "id": "tell-1",
+    "list": null,
+    "message": "This is what I understood. Nothing runs until you approve it.",
+    "proposal": {
+      "asks_first": [
+        "Puts the post on your page"
+      ],
+      "cost": "Rp0",
+      "days_before": 0,
+      "does_alone": [
+        "Watches the day",
+        "Prepares the post from your text"
+      ],
+      "draft": false,
+      "fields": [
+        "{date}"
+      ],
+      "first_run": {
+        "at": 1801443600,
+        "text": "Monday 1 February, 08:00"
+      },
+      "goal": "Every Monday at 08:00: prepares a post for your page.",
+      "message": "Cake promo. Come and see us! (Made with AI assistance)",
+      "message_example": "Cake promo. Come and see us! (Made with AI assistance)",
+      "name": "Posts on your page",
+      "never_does": [
+        "Moves money",
+        "Posts a text you have not seen"
+      ],
+      "notes": [
+        "I wrote the text from your words. You can change it before you approve.",
+        "I did not use these words: \"and bread\". The post says only what comes right after the word for posting. Change the text before you approve, or tell me again."
+      ],
+      "offers": [
+        {
+          "label": "Use these words too: and bread",
+          "message": "Cake promo and bread. Come and see us! (Made with AI assistance)"
+        }
+      ],
+      "people": [],
+      "place": "page",
+      "schedule": {
+        "days": null,
+        "kind": "each_week",
+        "month_day": null,
+        "text": "Every Monday at 08:00",
+        "weekdays": [
+          "mon"
+        ]
+      },
+      "time": "08:00"
+    },
+    "question": null,
+    "revision": 2,
+    "step": "proposal",
+    "words": "every monday post cake promo and bread"
+  },
+  "id": {
+    "decision": null,
+    "id": "tell-1",
+    "list": null,
+    "message": "Ini yang saya pahami. Tidak ada yang berjalan sampai Anda menyetujuinya.",
+    "proposal": {
+      "asks_first": [
+        "Memasang unggahan di halaman Anda"
+      ],
+      "cost": "Rp0",
+      "days_before": 0,
+      "does_alone": [
+        "Memperhatikan harinya",
+        "Menyiapkan unggahan dari teks Anda"
+      ],
+      "draft": false,
+      "fields": [
+        "{date}"
+      ],
+      "first_run": {
+        "at": 1801443600,
+        "text": "Senin 1 Februari, 08:00"
+      },
+      "goal": "Setiap Senin pukul 08:00: menyiapkan unggahan untuk halaman Anda.",
+      "message": "Cake promo. Come and see us! (Made with AI assistance)",
+      "message_example": "Cake promo. Come and see us! (Made with AI assistance)",
+      "name": "Unggahan di halaman Anda",
+      "never_does": [
+        "Memindahkan uang",
+        "Memasang teks yang belum Anda lihat"
+      ],
+      "notes": [
+        "Saya menulis teksnya dari kata-kata Anda. Anda bisa mengubahnya sebelum menyetujui.",
+        "Saya tidak memakai kata-kata ini: \"and bread\". Isi unggahan hanya yang tepat setelah kata untuk mengunggah. Ubah teksnya sebelum Anda menyetujui, atau sampaikan lagi."
+      ],
+      "offers": [
+        {
+          "label": "Pakai kata-kata ini juga: and bread",
+          "message": "Cake promo and bread. Come and see us! (Made with AI assistance)"
+        }
+      ],
+      "people": [],
+      "place": "page",
+      "schedule": {
+        "days": null,
+        "kind": "each_week",
+        "month_day": null,
+        "text": "Setiap Senin pukul 08:00",
+        "weekdays": [
+          "mon"
+        ]
+      },
+      "time": "08:00"
+    },
+    "question": null,
+    "revision": 2,
+    "step": "proposal",
+    "words": "every monday post cake promo and bread"
+  }
+}

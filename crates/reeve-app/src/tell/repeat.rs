@@ -618,7 +618,7 @@ const MOST_WORDS: usize = 12;
 /// When a post or a notice cannot be set up from the words as they are: a second day or date is
 /// left over, or the text of the post is empty or too long to be sure of. Nothing is set up, and
 /// the owner gets the best guess as a sentence to press.
-fn doubt(got: &Said, lang: Lang, post: bool) -> Option<Reading> {
+fn doubt(got: &Said, lang: Lang, post: bool, dictated: bool) -> Option<Reading> {
     let phrase = |own: Vec<String>| {
         if own.is_empty() && post {
             let from_left = got.guess_text.clone();
@@ -637,7 +637,7 @@ fn doubt(got: &Said, lang: Lang, post: bool) -> Option<Reading> {
     };
     let (why, own) = match (&got.left, got.text.len()) {
         (Left::TwoDays, _) => (Doubt::TwoDays, got.text.clone()),
-        (_, 0) if post => (Doubt::Empty, Vec::new()),
+        (_, 0) if post && !dictated => (Doubt::Empty, Vec::new()),
         (_, k) if k > MOST_WORDS => (Doubt::Long, got.text[..MOST_WORDS].to_vec()),
         _ => return None,
     };
@@ -647,15 +647,27 @@ fn doubt(got: &Said, lang: Lang, post: bool) -> Option<Reading> {
     }))
 }
 
-/// What was left over, as a note: a wish of its own, or words that were not used.
-fn left_note(left: &Left) -> Option<Note> {
+/// What was left over, as a note: a wish of its own, or words that were not used. `with` is the
+/// whole text of the post with these words put back where they stood: one press for the owner.
+fn left_note(left: &Left, with: Option<String>) -> Option<Note> {
     match left {
         Left::Wish(left) => Some(Note::SecondWish { left: left.clone() }),
         Left::Words(words) => Some(Note::Unused {
             words: words.clone(),
+            with,
         }),
         Left::Nothing | Left::TwoDays => None,
     }
+}
+
+/// The text of a post made from the owner's words about it, with the AI label.
+fn post_text(topic: &str, lang: Lang) -> String {
+    format!(
+        "{}. {} {}",
+        capital(topic),
+        pick(lang, "Come and see us!", "Mampir dan lihat sendiri!"),
+        label(lang)
+    )
 }
 
 fn page_post(request: &Request, tokens: &[String], again: When2) -> Reading {
@@ -664,28 +676,29 @@ fn page_post(request: &Request, tokens: &[String], again: When2) -> Reading {
     let Some(got) = said::post(request.words()) else {
         return Reading::Cannot(Cannot::Unclear);
     };
-    if let Some(ask) = doubt(&got, said, true) {
+    if let Some(ask) = doubt(&got, said, true, request.dictated()) {
         return ask;
     }
     // The day is the one the words of this wish say, and not one from the words left over.
     let again = recurrence(&tokens_of(&got.when())).unwrap_or(again);
     let mut notes = vec![Note::TextFromWords];
-    notes.extend(left_note(&got.left));
+    let with = match (&got.left, got.adjacent) {
+        (Left::Words(words), true) => Some(post_text(
+            &format!("{} {}", got.text.join(" "), words.to_lowercase()),
+            said,
+        )),
+        _ => None,
+    };
+    notes.extend(left_note(&got.left, with));
     let minute = minute(&got.when().to_lowercase(), &mut notes);
-    let message = format!(
-        "{}. {}",
-        capital(&got.text.join(" ")),
-        pick(said, "Come and see us!", "Mampir dan lihat sendiri!")
-    );
+    let message = post_text(&got.text.join(" "), said);
     Reading::Parts {
         parts: Parts {
             name: both_of("Posts on your page", "Unggahan di halaman Anda"),
             when: when(again, &mut notes),
             minute,
             whom: Whom::Page,
-            what: What::Text {
-                message: format!("{message} {}", label(said)),
-            },
+            what: What::Text { message },
             place: Place::Page,
         },
         notes,
@@ -698,13 +711,13 @@ fn owner_notice(request: &Request, tokens: &[String], again: When2) -> Reading {
     let Some(got) = said::notice(request.words()) else {
         return Reading::Cannot(Cannot::Unclear);
     };
-    if let Some(ask) = doubt(&got, said, false) {
+    if let Some(ask) = doubt(&got, said, false, false) {
         return ask;
     }
     // The day is the one the words of this wish say, and not one from the words left over.
     let again = recurrence(&tokens_of(&got.when())).unwrap_or(again);
     let mut notes = vec![Note::TextFromWords];
-    notes.extend(left_note(&got.left));
+    notes.extend(left_note(&got.left, None));
     let minute = minute(&got.when().to_lowercase(), &mut notes);
     let topic = got.text.join(" ");
     let message = match topic.is_empty() {
@@ -802,4 +815,79 @@ fn low(request: &Request, tokens: &[String], lower: &str) -> Reading {
         },
         notes,
     }
+}
+
+// ---- a text the owner dictates ----
+
+/// "post every Monday: Fresh bread is here, order now!": the words about the post, and the text,
+/// which is the owner's own and stays as it is, letter for letter.
+pub(super) struct Dictated {
+    pub said: String,
+    pub text: String,
+}
+
+/// A text after a colon, or between quotation marks, for a post whose words say no text of their
+/// own. The colon of a time of day ("9:30") has no space after it and is not one.
+pub(super) fn dictated(words: &str) -> Option<Dictated> {
+    let quoted = [
+        ('"', '"'),
+        ('\u{201c}', '\u{201d}'),
+        ('\u{201e}', '\u{201c}'),
+    ]
+    .into_iter()
+    .find_map(|(open, close)| {
+        let a = words.find(open)?;
+        let inner = &words[a + open.len_utf8()..];
+        let b = inner.find(close)?;
+        let said = format!("{} {}", &words[..a], &inner[b + close.len_utf8()..]);
+        Some((said, inner[..b].to_string()))
+    });
+    let found = quoted.or_else(|| {
+        let at = words
+            .char_indices()
+            .find(|(i, c)| *c == ':' && words[i + 1..].starts_with(char::is_whitespace))?
+            .0;
+        Some((words[..at].to_string(), words[at + 1..].to_string()))
+    });
+    let (said, text) = found?;
+    let (said, text) = (said.trim().to_string(), text.trim().to_string());
+    (!text.is_empty() && said::only_the_day(&said)).then_some(Dictated { said, text })
+}
+
+/// The post of `reading` with the owner's text in it, as it was dictated. Reeve only adds the AI
+/// label. A reading that is not a post on the page stays as it is.
+pub(super) fn with_dictated(reading: Reading, d: &Dictated, request: &Request) -> Reading {
+    let Reading::Parts {
+        mut parts,
+        mut notes,
+    } = reading
+    else {
+        return reading;
+    };
+    if parts.whom != Whom::Page || !matches!(parts.what, What::Text { .. }) {
+        return Reading::Parts { parts, notes };
+    }
+    let lang = words_lang(&tokens_of(&d.said), request.lang());
+    let room = crate::plan::MAX_TEXT - label(lang).encode_utf16().count() - 1;
+    if d.text.encode_utf16().count() > room {
+        // Never cut by itself: the owner is shown how much fits.
+        let mut cut = String::new();
+        for word in d.text.split_whitespace() {
+            let more = format!("{cut} {word}");
+            if more.trim().encode_utf16().count() > room {
+                break;
+            }
+            cut = more.trim().to_string();
+        }
+        return Reading::Cannot(Cannot::AskText {
+            why: Doubt::Long,
+            guess: format!("{}: {cut}", d.said),
+        });
+    }
+    parts.what = What::Text {
+        message: format!("{} {}", d.text, label(lang)),
+    };
+    notes.retain(|n| !matches!(n, Note::TextFromWords | Note::Unused { .. }));
+    notes.push(Note::TextAsSaid);
+    Reading::Parts { parts, notes }
 }

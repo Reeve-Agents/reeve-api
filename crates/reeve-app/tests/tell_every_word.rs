@@ -144,7 +144,7 @@ fn named(notes: &[Note]) -> String {
     notes
         .iter()
         .filter_map(|n| match n {
-            Note::Unused { words } => Some(words.to_lowercase()),
+            Note::Unused { words, .. } => Some(words.to_lowercase()),
             Note::SecondWish { left } => Some(left.to_lowercase()),
             _ => None,
         })
@@ -311,9 +311,9 @@ fn the_ten_sentences_of_the_trial() {
     let got = post("posting menu baru tiap senin, rahasia: modal kue cuma 5000");
     assert!(text_of(&got).starts_with("menu baru."), "{}", text_of(&got));
     assert!(!text_of(&got).contains("rahasia") && !text_of(&got).contains("5000"));
-    assert!(notes_of(&got)
-        .iter()
-        .any(|n| matches!(n, Note::Unused { words } if words == "rahasia modal kue cuma 5000")));
+    assert!(notes_of(&got).iter().any(
+        |n| matches!(n, Note::Unused { words, .. } if words == "rahasia modal kue cuma 5000")
+    ));
 
     // The first of the table: Monday only, and Friday is a wish to say again.
     let got = post("tiap senin posting promo kue, tiap jumat cek kas");
@@ -331,7 +331,7 @@ fn the_ten_sentences_of_the_trial() {
     assert!(text_of(&got).starts_with("promo kue."), "{}", text_of(&got));
     assert!(notes_of(&got)
         .iter()
-        .any(|n| matches!(n, Note::Unused { words } if words == "dan roti")));
+        .any(|n| matches!(n, Note::Unused { words, .. } if words == "dan roti")));
 
     // Nothing to post: Reeve asks, with its guess.
     let guess = asks("post every Monday", Doubt::Empty);
