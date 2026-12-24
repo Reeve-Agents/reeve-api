@@ -26,6 +26,7 @@ use reeve_control::limits::Level;
 use reeve_control::outbox::ItemStatus;
 use reeve_control::role::Role;
 use reeve_control::schedule::{due_date, wib_day, Date};
+use reeve_receipts::short_id;
 use reeve_receipts::PiiScanner;
 use reeve_verify::ledger_bridge::{append_audit, AuditResult};
 use std::collections::BTreeSet;
@@ -684,7 +685,7 @@ impl Core {
             &self.scanner,
             &AuditResult {
                 at: &wib_timestamp(now as i64),
-                run_id: &format!("check-{}", &frozen.hash()[..12]),
+                run_id: &format!("check-{}", short_id(frozen.hash(), 12)),
                 version_hash: frozen.hash(),
                 passed: true,
                 score: 100,

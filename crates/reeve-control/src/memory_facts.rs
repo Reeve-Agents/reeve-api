@@ -13,7 +13,8 @@
 use crate::role::Role;
 use reeve_api::requests::wib_timestamp;
 use reeve_receipts::{
-    append_checked, canonical_json, sha256_hex, Body, DecisionBody, Ledger, PiiScanner, Store,
+    append_checked, canonical_json, sha256_hex, short_id, Body, DecisionBody, Ledger, PiiScanner,
+    Store,
 };
 use reeve_verify::validator::{rupiah_in, validate, Facts};
 use reeve_verify::{tag_untrusted, Lang};
@@ -67,7 +68,7 @@ impl<S: Store> ReceiptBook<'_, S> {
         let body = Body::Decision(DecisionBody {
             at: wib_timestamp(now as i64),
             workspace: workspace.to_string(),
-            run_id: format!("{workspace}-{}", &hash[..16]),
+            run_id: format!("{workspace}-{}", short_id(&hash, 16)),
             agent: "reeve".to_string(),
             conversation_id: workspace.to_string(),
             trace_hash: hash,

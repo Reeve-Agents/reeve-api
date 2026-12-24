@@ -54,7 +54,7 @@ use reeve_connectors::whatsapp_wire::{
     digits_only, messages_url, parse_send_reply, parse_webhook, template_payload, SendReply,
     TemplateMessage,
 };
-use reeve_receipts::{sha256_hex, Store};
+use reeve_receipts::{sha256_hex, short_id, Store};
 use std::collections::BTreeMap;
 use std::fmt;
 
@@ -348,7 +348,7 @@ impl<'v, V: SecretVault, T: HttpTransport> WhatsAppCloudConnector<'v, V, T> {
                 }
                 .to_string(),
                 // The same person, whichever alias they are on file under; never the number.
-                sender: format!("wa-{}", &sha256_hex(from_digits.as_bytes())[..16]),
+                sender: format!("wa-{}", short_id(&sha256_hex(from_digits.as_bytes()), 16)),
                 at: t.timestamp,
                 body: t.text,
                 signature: String::new(),

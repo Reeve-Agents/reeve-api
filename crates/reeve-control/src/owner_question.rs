@@ -29,8 +29,8 @@ use crate::reply_routing::{words, BusinessMemory, Fact, Route, Topic};
 use crate::role::Role;
 use reeve_api::requests::wib_timestamp;
 use reeve_receipts::{
-    append_checked, canonical_json, sha256_hex, Body, DecisionBody, GuardError, Ledger, PiiScanner,
-    Store,
+    append_checked, canonical_json, sha256_hex, short_id, Body, DecisionBody, GuardError, Ledger,
+    PiiScanner, Store,
 };
 use reeve_verify::validator::{passes, Facts, AI_LABELS};
 use reeve_verify::Lang;
@@ -233,7 +233,7 @@ fn keywords_of(question: &str) -> Vec<String> {
 
 /// The id of the question about one message.
 pub fn question_id(message_id: &str) -> String {
-    sha256_hex(message_id.as_bytes())[..16].to_string()
+    short_id(&sha256_hex(message_id.as_bytes()), 16)
 }
 
 fn two_that_fit(two: [&str; 2], facts: &Facts) -> Result<[String; 2], QuestionError> {

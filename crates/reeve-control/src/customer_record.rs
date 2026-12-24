@@ -15,8 +15,8 @@ use crate::role::Role;
 use reeve_api::requests::wib_timestamp;
 use reeve_connectors::mock_build::looks_secret;
 use reeve_receipts::{
-    append_checked, canonical_json, sha256_hex, Body, DecisionBody, GuardError, Ledger, PiiScanner,
-    Store,
+    append_checked, canonical_json, sha256_hex, short_id, Body, DecisionBody, GuardError, Ledger,
+    PiiScanner, Store,
 };
 use reeve_verify::sanitize::{tag_untrusted, Pattern};
 use reeve_verify::Lang;
@@ -1565,7 +1565,7 @@ impl CustomerBook {
             &Body::Decision(DecisionBody {
                 at,
                 workspace: WORKSPACE.to_string(),
-                run_id: format!("import-{}", &preview.preview_id[..12]),
+                run_id: format!("import-{}", short_id(&preview.preview_id, 12)),
                 agent: AGENT.to_string(),
                 conversation_id: format!("{UP_TO}K{last:02}"),
                 trace_hash,

@@ -23,7 +23,9 @@ pub use ledger::{
     read_entries, verify, verify_counted, verify_full, Break, Entry, FileStore, Ledger,
     LedgerError, MemoryStore, Store, StoreError, PAUSED_MESSAGE,
 };
-pub use privacy::{append_checked, write_ahead_checked, Finding, GuardError, PiiKind, PiiScanner};
+pub use privacy::{
+    append_checked, short_id, write_ahead_checked, Finding, GuardError, PiiKind, PiiScanner,
+};
 pub use scenario::{
     demo_customers, demo_failing_phone, run_scenario, Aliases, Customer, MockSender, Report, Sender,
 };

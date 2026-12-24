@@ -278,3 +278,33 @@ fn a_name_with_other_spacing_is_the_same_name() {
     let odd = PiiScanner::new(["  Budi   Contoh "]);
     assert!(odd.scan_str("budi contoh").contains(&PiiKind::Name));
 }
+
+/// Ids made from hashes are in every receipt. None of them may look like somebody's number, or that
+/// receipt can never be written.
+#[test]
+fn no_id_made_from_a_hash_looks_like_a_number() {
+    let scanner = scanner();
+    let (mut changed, mut plain) = (0, 0);
+    for n in 0..200_000 {
+        let hash = sha256_hex(format!("chat-{n}").as_bytes());
+        for long in [8, 12, 16, 24, 32] {
+            let id = short_id(&hash, long);
+            assert_eq!(id.len(), long);
+            for text in [
+                format!("in-{id}"),
+                format!("reply-{id}-again-2"),
+                id.clone(),
+            ] {
+                assert_eq!(scanner.scan_str(&text), [], "{text}");
+            }
+            if id == hash[..long] {
+                plain += 1;
+            } else {
+                changed += 1;
+                let old = format!("in-{}", &hash[..long]);
+                assert!(!scanner.scan_str(&old).is_empty(), "{old} was fine");
+            }
+        }
+    }
+    assert!(changed > 50 && plain > 900_000, "{changed} {plain}");
+}

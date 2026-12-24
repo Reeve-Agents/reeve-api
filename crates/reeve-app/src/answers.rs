@@ -37,7 +37,7 @@ use reeve_control::reply_routing::{
 };
 use reeve_control::schedule::wib_day;
 use reeve_control::workflow_scope::{ApprovedScope, ScopeLimits};
-use reeve_receipts::{append_checked, sha256_hex, Body, DecisionBody};
+use reeve_receipts::{append_checked, sha256_hex, short_id, Body, DecisionBody};
 use reeve_verify::ledger_bridge::{append_audit, AuditResult};
 use reeve_verify::sanitize::tag_untrusted;
 use reeve_verify::validator::{passes, rupiah_in, Facts};
@@ -990,7 +990,7 @@ impl Core {
             &self.scanner,
             &AuditResult {
                 at: &wib_timestamp(now as i64),
-                run_id: &format!("check-{}", &hash[..12]),
+                run_id: &format!("check-{}", short_id(hash, 12)),
                 version_hash: hash,
                 passed: true,
                 score: 100,

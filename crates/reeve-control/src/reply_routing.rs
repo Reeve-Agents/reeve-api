@@ -43,8 +43,8 @@ use crate::outbox::{
 };
 use reeve_api::requests::wib_timestamp;
 use reeve_receipts::{
-    append_checked, canonical_json, sha256_hex, Body, DecisionBody, Entry, GuardError, Ledger,
-    PiiScanner, Store,
+    append_checked, canonical_json, sha256_hex, short_id, Body, DecisionBody, Entry, GuardError,
+    Ledger, PiiScanner, Store,
 };
 use reeve_verify::validator::rupiah_in;
 use reeve_verify::Lang;
@@ -646,7 +646,7 @@ pub fn record_route<S: Store>(
         workspace: workspace.to_string(),
         run_id: run_id.to_string(),
         agent: AGENT.to_string(),
-        conversation_id: sha256_hex(message_id.as_bytes())[..16].to_string(),
+        conversation_id: short_id(&sha256_hex(message_id.as_bytes()), 16),
         trace_hash: trace,
         action: Some(action),
         action_class: Some(class_code(ActionClass::OutboundMessage).to_string()),

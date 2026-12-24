@@ -43,8 +43,8 @@
 
 use reeve_api::requests::wib_timestamp;
 use reeve_receipts::{
-    append_checked, canonical_json, sha256_hex, Body, DecisionBody, GuardError, Ledger, PiiScanner,
-    Store,
+    append_checked, canonical_json, sha256_hex, short_id, Body, DecisionBody, GuardError, Ledger,
+    PiiScanner, Store,
 };
 use reeve_verify::sanitize::{tag_untrusted, Pattern};
 use reeve_verify::Lang;
@@ -324,7 +324,7 @@ fn plain_id(s: &str) -> bool {
 }
 
 fn short_hash(s: &str) -> String {
-    sha256_hex(s.as_bytes())[..16].to_string()
+    short_id(&sha256_hex(s.as_bytes()), 16)
 }
 
 impl InboundGate {
@@ -419,7 +419,7 @@ impl InboundGate {
         let body = Body::Decision(DecisionBody {
             at: wib_timestamp(now as i64),
             workspace: WORKSPACE.to_string(),
-            run_id: format!("in-{}", &trace[..16]),
+            run_id: format!("in-{}", short_id(&trace, 16)),
             agent: AGENT.to_string(),
             conversation_id: source_hash,
             trace_hash: trace,
