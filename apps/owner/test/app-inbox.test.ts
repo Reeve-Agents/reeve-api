@@ -142,13 +142,51 @@ describe("decision inbox (T-UX-942)", () => {
     const checked = approve.about[3];
     const card = cardOf(inbox(decisions.en, { ...view, chosen: approve.id }, WORDS.en, actions));
     const shown = text(card);
-    expect(shown.indexOf(approve.about[2].text)).toBeLessThan(shown.indexOf("Not yet"));
+    // The text is read with words where a name or an amount is filled in later, not with braces.
+    const before = approve.about[2].text.split("{")[0];
+    expect(shown.indexOf(before)).toBeGreaterThan(-1);
+    expect(shown.indexOf(before)).toBeLessThan(shown.indexOf("Not yet"));
+    expect(shown).not.toMatch(/\{(name|amount|due_date)\}/);
+    const slots = all(card).filter((n) => n.attrs.class === "slot").map(text);
+    expect(slots).toContain("name");
+    // How to stop it is read before the fold is opened.
+    expect(all(card).some((n) => n.tag === "p" && text(n) === approve.undo)).toBe(true);
     expect(shown.indexOf(approve.reason)).toBeGreaterThan(shown.indexOf("Not yet"));
     expect(all(card).filter((n) => n.tag === "details").map(text).join()).toContain(checked.text);
     // What an approval takes the place of comes after the check in the list, and stays in sight.
     const replacing = { ...approve, about: [...approve.about, { label: "Takes the place of", text: "Old reminders 08:00." }] };
     const front = text(cardOf(inbox({ ...decisions.en, open: [replacing] }, view, WORDS.en, actions)));
     expect(front.indexOf("Old reminders 08:00.")).toBeLessThan(front.indexOf("Not yet"));
+  });
+
+  it("shows the limits of running by itself before the buttons, and the history under 'Explain first'", () => {
+    for (const lang of ["en", "id"]) {
+      const offer = decisions[lang].open.find((d: { kind: string }) => d.kind === "more_trust");
+      const card = cardOf(inbox(decisions[lang], { ...view, chosen: offer.id }, WORDS[lang], actions));
+      const shown = text(card);
+      expect(offer.about).toHaveLength(3);
+      for (const part of offer.about) expect(shown.indexOf(part.text)).toBeLessThan(shown.indexOf(offer.options[0].label));
+      for (const part of offer.about) expect(shown.indexOf(part.text)).toBeGreaterThan(-1);
+      const folds = all(card).filter((n) => n.tag === "details").map(text).join();
+      expect(folds).toContain(offer.reason);
+      for (const part of offer.about) expect(folds).not.toContain(part.text);
+    }
+  });
+
+  it("says at a glance that a card comes a second time, and why (EN and ID)", () => {
+    for (const [lang, asked] of [["en", "Asked again"], ["id", "Ditanyakan lagi"]] as const) {
+      const send = decisions[lang].open.find((d: { kind: string }) => d.kind === "send_messages");
+      const why = { label: "Budi Contoh", text: "This could not leave on its day, so Reeve asks you again." };
+      const data = { ...decisions[lang], open: [{ ...send, about: [why] }] };
+      const card = cardOf(inbox(data, view, WORDS[lang], actions));
+      const shown = text(card);
+      expect(shown).toContain(asked);
+      expect(shown.indexOf(why.text)).toBeLessThan(shown.indexOf(send.options[1].label));
+      // Information, not a fault: not drawn like an error.
+      expect(all(card).some((n) => n.attrs.class === "attend" && text(n).includes(why.text))).toBe(true);
+      expect(all(card).some((n) => n.attrs.class === "problem")).toBe(false);
+      expect(text(cardOf(inbox(decisions[lang], { ...view, chosen: send.id }, WORDS[lang], actions)))).not.toContain(asked);
+    }
   });
 
   it("keeps a risk that cannot be taken back in sight, above the buttons", () => {

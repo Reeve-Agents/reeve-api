@@ -1,7 +1,7 @@
 //! What the screens read (T-PL-956). Nothing here changes anything.
 
 use crate::api::{
-    Automation as Row, AutomationState, Chat, Home, Leaving, Line as LineView, Page, People,
+    Automation as Row, AutomationState, Chat, Home, Leaving, Line as LineView, Mode, Page, People,
     PersonRow, Post, Receipt, Receipts, Status, TellNow, Thread, Tongue,
 };
 use crate::core::Core;
@@ -59,7 +59,15 @@ impl Core {
                 name: plan.parts.name.get(lang(t)).into(),
                 state,
                 state_text: match state {
-                    AutomationState::On => pick(t, "On", "Aktif"),
+                    AutomationState::On => match self.mode() {
+                        Mode::Stopped => {
+                            pick(t, "On, but Reeve has stopped", "Aktif, tapi Reeve berhenti")
+                        }
+                        Mode::Paused => {
+                            pick(t, "On, but Reeve is paused", "Aktif, tapi Reeve dijeda")
+                        }
+                        _ => pick(t, "On", "Aktif"),
+                    },
                     AutomationState::Stopped => pick(t, "Stopped", "Dihentikan"),
                     AutomationState::WaitingForYes => {
                         pick(t, "Waits for your approval", "Menunggu persetujuan Anda")
@@ -83,7 +91,7 @@ impl Core {
                     .map(|p| p.to_string())
                     .collect(),
                 place: plan.parts.place,
-                trust: None,
+                trust: self.trust_view(a, t),
             })
         });
         let lines = |attention: bool| -> Vec<LineView> {
@@ -322,6 +330,22 @@ fn in_words(e: &Entry, t: Tongue) -> String {
             (event, _) => (event, event),
         },
         "decision" => match text("action") {
+            "auto_run" => (
+                "A run went well and counts",
+                "Satu pengiriman berjalan baik dan dihitung",
+            ),
+            "override" => (
+                "You said no to a message, so the count of clean runs starts again",
+                "Anda menolak satu pesan, jadi hitungan jalan bersih mulai lagi",
+            ),
+            "complaint" => (
+                "A customer objected, so the count of clean runs starts again",
+                "Pelanggan keberatan, jadi hitungan jalan bersih mulai lagi",
+            ),
+            "undo" => (
+                "You took a message back, so the count of clean runs starts again",
+                "Anda membatalkan satu pesan, jadi hitungan jalan bersih mulai lagi",
+            ),
             "contact_stopped" => ("A customer wrote STOP", "Pelanggan menulis STOP"),
             "contact_unsure" => (
                 "A customer's words may mean stop, so everything to them is held",
