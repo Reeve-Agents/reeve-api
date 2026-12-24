@@ -9,8 +9,15 @@ const button = (c, keep, label, act, kind = "btn") =>
 
 const refusal = (c) => c.problem?.id === "tell" && h("p", { class: "problem", role: "alert" }, c.problem.text);
 
-/** The one box of an empty start. */
-export function box(c, heading = "h1") {
+/** A sentence that a press puts in the box, where the owner can still change it. */
+const sentence = (c, keep, words) =>
+  h("button", { type: "button", class: "btn", "data-keep": keep, disabled: c.locked, onclick: () => c.fill("tell-words", words) }, words);
+
+/**
+ * The one box of an empty start. `ready`: sentences the program knows work (T-UX-960), shown while
+ * `open` and behind a quiet link later. `rest`: the second wish of the last sentence.
+ */
+export function box(c, heading = "h1", { ready = [], open = false, rest = null } = {}) {
   const { w } = c;
   const tell = async () => {
     const words = (c.value("tell-words") || "").trim();
@@ -18,16 +25,20 @@ export function box(c, heading = "h1") {
     const pasted = (c.value("tell-pasted") || "").trim() || null;
     if (await c.send("tell", "/tell", { words, pasted }, ["tell-words", "tell-pasted"])) c.go("tell");
   };
+  const sentences = ready.length > 0 && h("ul", { class: "plain" }, ready.map((words, i) => h("li", {}, sentence(c, `ready-${i}`, words))));
   return h("div", { class: "card" },
     h(heading, { tabindex: "-1" }, h("label", { for: "tell-words" }, w.whatDo)),
-    h("textarea", { id: "tell-words", rows: 3, "data-keep": "tell-words", placeholder: w.forExample }),
+    rest && h("div", { class: "field attend" }, h("p", {}, w.alsoAsked), sentence(c, "tell-rest", rest)),
+    h("textarea", { id: "tell-words", rows: 3, "data-keep": "tell-words", placeholder: sentences ? null : w.forExample }),
     h("details", { "data-keep": "tell-paste" },
       h("summary", {}, w.paste),
       h("div", { class: "field" },
         h("label", { for: "tell-pasted", class: "quiet" }, w.pasteNote),
         h("textarea", { id: "tell-pasted", rows: 4, "data-keep": "tell-pasted" }))),
     refusal(c),
-    button(c, "tell-send", w.tellReeve, tell, "btn btn-main"));
+    button(c, "tell-send", w.tellReeve, tell, "btn btn-main"),
+    sentences && open && [h("p", { class: "quiet" }, w.startFrom), sentences],
+    sentences && !open && h("details", { "data-keep": "ready" }, h("summary", {}, w.whatCanIAsk), sentences));
 }
 
 function question(c, t, answer) {
@@ -146,14 +157,15 @@ function proposal(c, t, answer) {
 }
 
 /** `current` is what `GET /tell` says the owner was busy with, or null. */
-export function tell(current, people, c, lists = []) {
+export function tell(current, people, c, lists = [], { ready, rest } = {}) {
   const t = current;
-  if (!t || t.step === "dropped") return h("section", { class: "stack" }, box(c));
+  if (!t || t.step === "dropped") return h("section", { class: "stack" }, box(c, "h1", { ready, rest }));
   const answer = (body, part = "tell") => c.send(part, `/tell/${encodeURIComponent(t.id)}`, body);
   const own = h("p", { class: "quiet" }, `${c.w.youSaid} ${t.words}`);
   const drop = button(c, "tell-drop", c.w.drop, () => answer({ drop: true }));
   let step;
-  if (t.step === "not_possible") return h("section", { class: "stack" }, own, h("p", { class: "card" }, t.message), box(c));
+  // After a "not yet", what does work is shown at once.
+  if (t.step === "not_possible") return h("section", { class: "stack" }, own, h("p", { class: "card" }, t.message), box(c, "h1", { ready, open: true }));
   if (t.step === "question") step = question(c, t, answer);
   else if (t.step === "needs_people") step = needsPeople(c, t, people, answer);
   else if (t.step === "needs_list") step = needsList(c, t, lists, answer);

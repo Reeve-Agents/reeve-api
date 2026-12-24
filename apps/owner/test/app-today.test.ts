@@ -127,6 +127,36 @@ describe("the day (T-UX-950)", () => {
       expect(text(today(home.en, null, context("en", { status })))).toContain(`Will leave ${first.leaves.text}`);
   });
 
+  it("offers sentences to start from: at once when nothing runs, behind one link later (T-UX-960)", () => {
+    for (const lang of ["en", "id"]) {
+      const ready = example("ready")[lang].sentences;
+      const empty = { ...home[lang], automations: [] };
+      const filled: unknown[][] = [];
+      const c = context(lang, { fill: (...args: unknown[]) => void filled.push(args) });
+      const screen = today(empty, null, c, { ready }) as Node;
+      expect(text(screen)).toContain(WORDS[lang].startFrom);
+      press(screen, "ready-0");
+      // A press only fills the box: nothing is sent.
+      expect(filled).toEqual([["tell-words", ready[0]]]);
+      expect(c.sent).toEqual([]);
+      // Something runs: the box and its sentences are behind "Tell Reeve something new".
+      expect(text(today(home[lang], null, context(lang), { ready }))).not.toContain(ready[0]);
+    }
+  });
+
+  it("brings the box back for the second wish of a sentence (T-UX-960)", () => {
+    const rest = "remind me every Monday to order gas";
+    const filled: unknown[][] = [];
+    const c = context("en", { fill: (...args: unknown[]) => void filled.push(args) });
+    const screen = today(home.en, null, c, { ready: example("ready").en.sentences, rest }) as Node;
+    expect(text(screen)).toContain(WORDS.en.alsoAsked);
+    press(screen, "tell-rest");
+    expect(filled).toEqual([["tell-words", rest]]);
+    // The other sentences stay behind a link, and there is one way in, not two.
+    expect(all(screen).some((n) => n.tag === "details" && text(n).includes(WORDS.en.whatCanIAsk))).toBe(true);
+    expect(all(screen).some((n) => n.attrs["data-keep"] === "tell-new")).toBe(false);
+  });
+
   it("says nothing runs when it is empty, and offers no change while Reeve is stopped", () => {
     const empty = { ...home.en, automations: [], attention: [], activity: [], leaving_soon: [] };
     expect(text(today(empty, null, context("en")))).toContain("Nothing runs yet.");

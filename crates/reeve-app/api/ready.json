@@ -1,0 +1,26 @@
+{
+  "method": "GET",
+  "path": "/api/v1/ready",
+  "request": null,
+  "status": 200,
+  "en": {
+    "sentences": [
+      "Remind my tenants three days before the rent is due",
+      "Remind customers a week before an invoice is due",
+      "Put our weekend menu on the page every Saturday",
+      "Tell me when any item is running low",
+      "Prepare the salary draft on the 25th of every month",
+      "Remind me every Monday to order supplies"
+    ]
+  },
+  "id": {
+    "sentences": [
+      "Ingatkan penyewa saya tiga hari sebelum sewa jatuh tempo",
+      "Kirim pengingat tagihan ke pelanggan seminggu sebelum jatuh tempo",
+      "Posting menu akhir pekan di halaman tiap Sabtu",
+      "Kasih tahu saya kalau ada barang yang menipis",
+      "Siapkan draf gaji tiap tanggal 25",
+      "Ingatkan saya tiap Senin untuk pesan bahan"
+    ]
+  }
+}

@@ -1,6 +1,7 @@
 //! What the app does before there is a window (T-PL-961): which folder, the program on it, and only
 //! one app at a time. Nothing here needs a screen.
 
+use reeve_app::api::Tongue;
 use reeve_app::plan::Both;
 use reeve_app::rooms::House;
 use reeve_app::screens::Screens;
@@ -30,14 +31,48 @@ pub fn folder(home: &Path, kind: Kind) -> PathBuf {
 
 const CHOICE: &str = "first-start.json";
 
-/// The answer given before. A missing or unreadable file means: ask again.
-pub fn remembered(settings: &Path) -> Option<Kind> {
-    serde_json::from_slice(&fs::read(settings.join(CHOICE)).ok()?).ok()
+/// What the first window was told: the kind, and the language if the owner pressed one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Choice {
+    pub kind: Kind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<Tongue>,
 }
 
-pub fn remember(settings: &Path, kind: Kind) -> io::Result<()> {
+/// Earlier builds wrote the kind alone.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Stored {
+    Kind(Kind),
+    Choice(Choice),
+}
+
+/// The answer given before. A missing or unreadable file means: ask again.
+pub fn remembered(settings: &Path) -> Option<Choice> {
+    let stored = serde_json::from_slice(&fs::read(settings.join(CHOICE)).ok()?).ok()?;
+    Some(match stored {
+        Stored::Kind(kind) => Choice {
+            kind,
+            language: None,
+        },
+        Stored::Choice(choice) => choice,
+    })
+}
+
+pub fn remember(settings: &Path, choice: Choice) -> io::Result<()> {
     fs::create_dir_all(settings)?;
-    fs::write(settings.join(CHOICE), serde_json::to_vec(&kind)?)
+    fs::write(settings.join(CHOICE), serde_json::to_vec(&choice)?)
+}
+
+/// The window's address with the pressed language behind the `#`, beside the key. `pressed_now`
+/// says it was pressed in this run; the screens then prefer it to a business's saved language.
+pub fn address_in(address: &str, language: Option<Tongue>, pressed_now: bool) -> String {
+    let name = if pressed_now { "lang" } else { "first" };
+    match language {
+        Some(Tongue::En) => format!("{address}&{name}=en"),
+        Some(Tongue::Id) => format!("{address}&{name}=id"),
+        None => address.to_string(),
+    }
 }
 
 /// The program at work inside this app.
@@ -155,11 +190,31 @@ mod tests {
         let settings = f.0.join("settings");
         assert_eq!(remembered(&settings), None);
         for kind in [Kind::Practice, Kind::Business] {
-            remember(&settings, kind).unwrap();
-            assert_eq!(remembered(&settings), Some(kind));
+            for language in [None, Some(Tongue::En), Some(Tongue::Id)] {
+                let choice = Choice { kind, language };
+                remember(&settings, choice).unwrap();
+                assert_eq!(remembered(&settings), Some(choice));
+            }
         }
+        // What an earlier build wrote.
+        fs::write(settings.join(CHOICE), b"\"practice\"").unwrap();
+        let old = Choice {
+            kind: Kind::Practice,
+            language: None,
+        };
+        assert_eq!(remembered(&settings), Some(old));
         fs::write(settings.join(CHOICE), b"\"both\"").unwrap();
         assert_eq!(remembered(&settings), None);
+    }
+
+    #[test]
+    fn a_pressed_language_goes_behind_the_key() {
+        let address = "http://127.0.0.1:5001/#key=abc";
+        let now = address_in(address, Some(Tongue::Id), true);
+        assert_eq!(now, format!("{address}&lang=id"));
+        let earlier = address_in(address, Some(Tongue::En), false);
+        assert_eq!(earlier, format!("{address}&first=en"));
+        assert_eq!(address_in(address, None, true), address);
     }
 
     #[test]

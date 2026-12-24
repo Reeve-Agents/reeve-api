@@ -41,6 +41,7 @@ fn every_example_has_the_shape_of_its_route() {
     both::<Setup, Done>(seen, "setup");
     answer::<Home>(seen, "home");
     answer::<TellNow>(seen, "tell-now");
+    answer::<ReadySentences>(seen, "ready");
     both::<Tell, Telling>(seen, "tell");
     both::<Tell, Telling>(seen, "tell-question");
     both::<TellAnswer, Telling>(seen, "tell-answer");

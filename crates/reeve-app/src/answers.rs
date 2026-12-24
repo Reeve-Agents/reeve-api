@@ -1,0 +1,1044 @@
+//! What the owner answered before, and what the business says about itself (KEP-30; T-CN-954,
+//! T-DP-957).
+//!
+//! An answer in the owner's own words is kept with its question, without who asked. When the same
+//! question comes again, that answer is the first button on the card. "The same" is strict: the
+//! same words that matter, in any order. One word more, such as "not", a day, or an order to Reeve,
+//! and it is another question.
+//!
+//! An answer that says something from the facts, or an amount, is only right as long as that is so.
+//! That is looked at each time it could be used, by comparing, so it does not matter how or when
+//! something changed: an answer that is not right any more is not offered until the owner has looked.
+
+use crate::api::{
+    AddFact, AnswerClass, AnswerState, Answers, ChangeAnswer, ChangeFact, Decide, Decision,
+    DecisionKind, Draft, Fact as Line, KnownFact, SavedAnswer, Tongue, Trust, TrustLevel,
+};
+use crate::core::{Core, ANSWER_SECS};
+use crate::decide::{choices, with_label};
+use crate::parts::OWNER;
+use crate::plan::Both;
+use crate::state::{Closed, No};
+use crate::words::{lang, moment, pick};
+use reeve_api::requests::wib_timestamp;
+use reeve_control::outbox::{ItemStatus, OutboxItem};
+use reeve_control::reply_routing::{
+    route_text, BusinessMemory, OwnerReason, ReplyPolicy, ReplyStanding, Route,
+};
+use reeve_receipts::{append_checked, sha256_hex, Body, DecisionBody};
+use reeve_verify::sanitize::tag_untrusted;
+use reeve_verify::validator::{passes, rupiah_in, Facts};
+use reeve_verify::Lang;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
+
+const DAY: u64 = 86_400;
+/// More than this and the one that was given least makes room.
+const MOST_ANSWERS: usize = 200;
+const MOST_FACTS: usize = 100;
+const LONGEST_QUESTION: usize = 300;
+const LONGEST_ANSWER: usize = 600;
+
+/// What a question is about. Trust is earned for each kind on its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Class {
+    Hours,
+    Place,
+    Facilities,
+    Availability,
+    Price,
+    Bill,
+    Other,
+}
+
+const CLASSES: [Class; 7] = [
+    Class::Hours,
+    Class::Place,
+    Class::Facilities,
+    Class::Availability,
+    Class::Price,
+    Class::Bill,
+    Class::Other,
+];
+
+impl Class {
+    pub(crate) fn id(self) -> &'static str {
+        match self {
+            Class::Hours => "hours",
+            Class::Place => "place",
+            Class::Facilities => "facilities",
+            Class::Availability => "availability",
+            Class::Price => "price",
+            Class::Bill => "bill",
+            Class::Other => "other",
+        }
+    }
+
+    pub(crate) fn name(self) -> Both {
+        let (en, id) = match self {
+            Class::Hours => ("Opening hours", "Jam buka"),
+            Class::Place => ("Address", "Alamat"),
+            Class::Facilities => ("Facilities", "Fasilitas"),
+            Class::Availability => ("What is available", "Yang tersedia"),
+            Class::Price => ("Prices", "Harga"),
+            Class::Bill => ("Bills and payments", "Tagihan dan pembayaran"),
+            Class::Other => ("Other questions", "Pertanyaan lain"),
+        };
+        Both::new(en, id)
+    }
+
+    fn words(self) -> &'static [&'static str] {
+        match self {
+            Class::Hours => &[
+                "open",
+                "opening",
+                "close",
+                "closed",
+                "closing",
+                "hours",
+                "buka",
+                "tutup",
+                "jam",
+                "operasional",
+            ],
+            Class::Place => &[
+                "where",
+                "address",
+                "location",
+                "located",
+                "map",
+                "maps",
+                "mana",
+                "dimana",
+                "alamat",
+                "alamatnya",
+                "lokasi",
+                "lokasinya",
+                "letak",
+                "letaknya",
+                "peta",
+            ],
+            Class::Facilities => &[
+                "wifi",
+                "parking",
+                "park",
+                "laundry",
+                "kitchen",
+                "bathroom",
+                "ac",
+                "facility",
+                "facilities",
+                "pets",
+                "parkir",
+                "parkiran",
+                "dapur",
+                "mandi",
+                "fasilitas",
+                "fasilitasnya",
+                "hewan",
+                "cuci",
+            ],
+            Class::Availability => &[
+                "available",
+                "vacant",
+                "vacancy",
+                "stock",
+                "ready",
+                "left",
+                "kosong",
+                "tersedia",
+                "stok",
+                "sisa",
+            ],
+            Class::Price => &[
+                "price", "prices", "cost", "costs", "much", "fee", "rate", "discount", "cheaper",
+                "harga", "harganya", "berapaan", "tarif", "biaya", "biayanya", "ongkir", "diskon",
+                "murah", "nego", "rp", "rupiah",
+            ],
+            Class::Bill => &[
+                "bill",
+                "invoice",
+                "pay",
+                "paid",
+                "payment",
+                "due",
+                "owe",
+                "deposit",
+                "transfer",
+                "tagihan",
+                "bayar",
+                "dibayar",
+                "pembayaran",
+                "lunas",
+                "tempo",
+                "denda",
+                "cicil",
+                "rekening",
+            ],
+            Class::Other => &[],
+        }
+    }
+
+    /// Money wins over everything. Words of two kinds, or of none, are nothing Reeve can place.
+    pub(crate) fn of(question: &str) -> Class {
+        let words: BTreeSet<String> = all_words(question).into_iter().collect();
+        let says = |c: Class| c.words().iter().any(|w| words.contains(*w));
+        for money in [Class::Bill, Class::Price] {
+            if says(money) {
+                return money;
+            }
+        }
+        if !rupiah_in(question).is_empty() {
+            return Class::Price;
+        }
+        let mut fits = CLASSES.into_iter().filter(|c| says(*c));
+        match (fits.next(), fits.next()) {
+            (Some(one), None) => one,
+            _ => Class::Other,
+        }
+    }
+}
+
+/// What the owner answered to one question.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Saved {
+    pub id: String,
+    pub class: Class,
+    /// The words that matter, so that the same question is found again.
+    pub words: BTreeSet<String>,
+    pub question: String,
+    /// The owner's words, without the label.
+    pub answer: String,
+    pub given: u32,
+    /// The facts in it, as they were when the owner wrote or looked at it.
+    pub says: Vec<KeptFact>,
+    /// The card about it, once something in it changed.
+    pub look: Option<Look>,
+}
+
+/// One thing the business says about itself.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct KeptFact {
+    pub id: String,
+    pub name: String,
+    pub value: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Look {
+    /// Since when the card is open, or when it comes back.
+    pub at: u64,
+    pub open: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct AnswerBook {
+    pub answers: Vec<Saved>,
+    pub facts: Vec<KeptFact>,
+    /// How many ids were given, so that none is given twice.
+    pub answer_ids: u32,
+    pub fact_ids: u32,
+}
+
+fn all_words(text: &str) -> Vec<String> {
+    text.to_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
+/// Words that never change what is asked. Everything else counts: "not", every day and number, and
+/// "morning" and "night" too.
+const SMALL: &str = "halo hallo hai hi hello hey assalamualaikum permisi excuse sorry maaf tolong \
+    please mohon thanks thank terima kasih makasih kak kakak pak bapak bu ibu mas mbak mba min \
+    admin gan sis bro bang ya yah dong sih kah nih deh kok lah a an the is are do does you your i \
+    me we my our to of at in on for and there it mau tanya nanya ask want would like know apa \
+    apakah itu ini di yang kalau saya aku";
+
+/// "Good morning" says nothing about the question; "open in the morning?" does.
+const GREETINGS: [&str; 7] = [
+    "selamat pagi",
+    "selamat siang",
+    "selamat sore",
+    "selamat malam",
+    "good morning",
+    "good afternoon",
+    "good evening",
+];
+
+pub(crate) fn words_that_matter(text: &str) -> BTreeSet<String> {
+    let text = format!(" {} ", all_words(text).join(" "));
+    let text = GREETINGS.iter().fold(text, |text, greeting| {
+        text.replace(&format!(" {greeting} "), " ")
+    });
+    text.split_whitespace()
+        .filter(|w| !SMALL.split_whitespace().any(|s| s == *w))
+        .map(str::to_string)
+        .collect()
+}
+
+/// A question another answer may be used for: one question, no order, no complaint, no refund.
+pub(crate) fn is_common(text: &str) -> bool {
+    let route = route_text(
+        &BusinessMemory::new(Vec::new()),
+        ReplyPolicy::DEFAULT,
+        &ReplyStanding::none(),
+        text,
+        false,
+        Lang::English,
+    );
+    let plain = matches!(
+        route,
+        Route::ToOwner {
+            reason: OwnerReason::NoMatch,
+            ..
+        }
+    );
+    // Text that gives orders to Reeve stays a question for the owner, whatever else is in it.
+    plain
+        && !tag_untrusted(text).is_flagged()
+        && text.chars().count() <= LONGEST_QUESTION
+        && !text.contains('\n')
+}
+
+/// Where a value stands in a text, as a whole: "08:00" is not in "108:00" or in "08:001".
+fn places_of(text: &str, value: &str) -> Vec<(usize, usize)> {
+    let low = |c: char| c.to_lowercase().next().unwrap_or(c);
+    let text: Vec<(usize, char)> = text.char_indices().map(|(i, c)| (i, low(c))).collect();
+    let value: Vec<char> = value.trim().chars().map(low).collect();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while !value.is_empty() && i + value.len() <= text.len() {
+        let end = i + value.len();
+        let same = text[i..end].iter().map(|(_, c)| c).eq(value.iter());
+        if same && !joined(&text, i, end) {
+            let last = text[end - 1];
+            out.push((text[i].0, last.0 + last.1.len_utf8()));
+            i = end;
+        } else {
+            i += 1;
+        }
+    }
+    out
+}
+
+/// The part from `from` to `to` goes on to the left or right, as in a longer word or number.
+fn joined(text: &[(usize, char)], from: usize, to: usize) -> bool {
+    let at = |i: usize| text.get(i).map(|(_, c)| *c);
+    let digit = |c: Option<char>| c.is_some_and(|c| c.is_ascii_digit());
+    let word = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
+    let mark = |c: Option<char>| matches!(c, Some('.' | ',' | ':' | '-' | '/'));
+    let before = from.checked_sub(1).and_then(at);
+    let before2 = from.checked_sub(2).and_then(at);
+    let (first, last) = (at(from), at(to - 1));
+    (word(before) && word(first))
+        || (word(at(to)) && word(last))
+        || (digit(first) && mark(before) && digit(before2))
+        || (digit(last) && mark(at(to)) && digit(at(to + 1)))
+}
+
+fn put_in(text: &str, old: &str, new: &str) -> String {
+    let mut out = String::new();
+    let mut from = 0;
+    for (a, b) in places_of(text, old) {
+        out.push_str(&text[from..a]);
+        out.push_str(new);
+        from = b;
+    }
+    out.push_str(&text[from..]);
+    out
+}
+
+fn amounts_in(text: &str) -> BTreeSet<i64> {
+    rupiah_in(text).into_iter().map(|a| a as i64).collect()
+}
+
+fn look_id(a: &Saved, look: &Look) -> String {
+    format!("answer-{}-{}", a.id, look.at)
+}
+
+fn look_question(a: &Saved) -> Both {
+    Both {
+        en: format!(
+            "Something in your answer to \"{}\" changed. Is it still right?",
+            a.question
+        ),
+        id: format!(
+            "Ada yang berubah di jawaban Anda untuk \"{}\". Apakah masih benar?",
+            a.question
+        ),
+    }
+}
+
+impl AnswerBook {
+    /// What in this answer is not so any more: the fact as it was, and as it is now.
+    fn changed<'a>(&'a self, a: &'a Saved) -> Vec<(&'a KeptFact, Option<&'a KeptFact>)> {
+        a.says
+            .iter()
+            .map(|said| (said, self.facts.iter().find(|f| f.id == said.id)))
+            .filter(|(said, now)| now.is_none_or(|f| f.value != said.value))
+            .collect()
+    }
+
+    fn facts_in(&self, answer: &str) -> Vec<KeptFact> {
+        let all = self.facts.iter();
+        all.filter(|f| !places_of(answer, &f.value).is_empty())
+            .cloned()
+            .collect()
+    }
+
+    /// The same answer with what is so now. `None`: there is no safe way to write it.
+    fn rewritten(&self, a: &Saved) -> Option<String> {
+        let changed = self.changed(a);
+        if changed.is_empty() {
+            return None;
+        }
+        let mut text = a.answer.clone();
+        for (said, now) in &changed {
+            let now = now.as_ref()?;
+            // Two facts with one old value: nobody can tell which of them is meant.
+            if changed
+                .iter()
+                .filter(|(s, _)| s.value == said.value)
+                .count()
+                > 1
+            {
+                return None;
+            }
+            text = put_in(&text, &said.value, &now.value);
+        }
+        (text != a.answer).then_some(text)
+    }
+}
+
+impl Core {
+    fn answer_receipt(&mut self, id: &str, text: &str, action: &str, now: u64) -> Result<(), No> {
+        let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
+        let body = Body::Decision(DecisionBody {
+            at: wib_timestamp(now as i64),
+            workspace: "answers".into(),
+            run_id: id.into(),
+            agent: "answers".into(),
+            conversation_id: id.into(),
+            trace_hash: sha256_hex(text.as_bytes()),
+            action: Some(action.into()),
+            action_class: None,
+            subject: None,
+        });
+        append_checked(ledger, &self.scanner, &body)
+            .map(|_| ())
+            .map_err(|_| No::stopped())
+    }
+
+    // ---- is it right ----
+
+    /// The amounts Reeve knows: in the facts and on the people list.
+    fn known_amounts(&self) -> BTreeSet<i64> {
+        let facts = self.state.answers.facts.iter();
+        let people = self.state.people.iter();
+        facts
+            .flat_map(|f| amounts_in(&f.value))
+            .chain(people.filter_map(|p| i64::try_from(p.amount).ok()))
+            .collect()
+    }
+
+    /// Something in it changed since the owner wrote or looked at it.
+    pub(crate) fn outdated(&self, a: &Saved) -> bool {
+        !self.state.answers.changed(a).is_empty()
+            || !amounts_in(&a.answer).is_subset(&self.known_amounts())
+    }
+
+    /// The figures a text to this customer may name: their own amount, and what the facts say.
+    pub(crate) fn reply_facts(&self, amount: Option<u64>) -> Facts {
+        let own = amount.and_then(|a| i64::try_from(a).ok());
+        let facts = self.state.answers.facts.iter();
+        Facts {
+            prices: facts
+                .flat_map(|f| amounts_in(&f.value))
+                .chain(own)
+                .collect::<BTreeSet<i64>>()
+                .into_iter()
+                .collect(),
+            max_length: 1_000,
+            ..Facts::default()
+        }
+    }
+
+    /// The answer the owner gave to this question before, when it may be offered to this customer.
+    pub(crate) fn answer_from_before(&self, question: &str, facts: &Facts) -> Option<&Saved> {
+        if !is_common(question) {
+            return None;
+        }
+        let words = words_that_matter(question);
+        let all = self.state.answers.answers.iter();
+        let mut fits = all.filter(|a| !words.is_empty() && a.words == words);
+        let one = fits.next()?;
+        (!self.outdated(one) && passes(&with_label(&one.answer, self.language()), facts))
+            .then_some(one)
+    }
+
+    // ---- keeping ----
+
+    /// Keeps what the owner just answered in own words. Nothing about the customer goes with it: a
+    /// question or answer with a name in it is not kept at all.
+    pub(crate) fn keep_answer(&mut self, question: &str, answer: &str, now: u64) -> Result<(), No> {
+        let words = words_that_matter(question);
+        let names = |t: &str| !self.scanner.scan_str(t).is_empty();
+        if words.is_empty() || !is_common(question) || names(question) || names(answer) {
+            return Ok(());
+        }
+        if answer.chars().count() > LONGEST_ANSWER {
+            return Ok(());
+        }
+        let says = self.state.answers.facts_in(answer);
+        let book = &mut self.state.answers;
+        if let Some(a) = book.answers.iter_mut().find(|a| a.words == words) {
+            if a.answer == answer {
+                a.given += 1;
+            } else {
+                (a.answer, a.given) = (answer.to_string(), 1);
+            }
+            (a.says, a.look) = (says, None);
+            let id = a.id.clone();
+            return self.answer_receipt(&id, answer, "answer_saved", now);
+        }
+        if book.answers.len() >= MOST_ANSWERS {
+            let least = book.answers.iter().enumerate().min_by_key(|(_, a)| a.given);
+            if let Some(n) = least.map(|(n, _)| n) {
+                book.answers.remove(n);
+            }
+        }
+        book.answer_ids += 1;
+        let id = format!("answer-{}", book.answer_ids);
+        book.answers.push(Saved {
+            id: id.clone(),
+            class: Class::of(question),
+            words,
+            question: question.trim().to_string(),
+            answer: answer.to_string(),
+            given: 1,
+            says,
+            look: None,
+        });
+        self.answer_receipt(&id, answer, "answer_saved", now)
+    }
+
+    /// Opens a card for each answer that is not right any more, and closes the ones that are right
+    /// again.
+    pub(crate) fn look_at_answers(&mut self, now: u64) {
+        for n in 0..self.state.answers.answers.len() {
+            let old = self.outdated(&self.state.answers.answers[n]);
+            let a = &mut self.state.answers.answers[n];
+            match &mut a.look {
+                look @ Some(_) if !old => *look = None,
+                look @ None if old => {
+                    *look = Some(Look {
+                        at: now,
+                        open: true,
+                    })
+                }
+                // "Later" brings it back; nobody answering for a day does not.
+                Some(look) if look.open && now >= look.at + ANSWER_SECS => {
+                    *look = Look {
+                        at: u64::MAX,
+                        open: false,
+                    };
+                }
+                Some(look) if !look.open && now >= look.at => {
+                    *look = Look {
+                        at: now,
+                        open: true,
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    pub(crate) fn open_looks(&self) -> impl Iterator<Item = (usize, String)> + '_ {
+        let all = self.state.answers.answers.iter().enumerate();
+        all.filter_map(|(n, a)| {
+            let look = a.look.as_ref().filter(|l| l.open)?;
+            Some((n, look_id(a, look)))
+        })
+    }
+
+    /// When a card about an answer closes or comes back.
+    pub(crate) fn look_moments(&self) -> impl Iterator<Item = u64> + '_ {
+        let looks = self
+            .state
+            .answers
+            .answers
+            .iter()
+            .filter_map(|a| a.look.as_ref());
+        looks
+            .map(|l| if l.open { l.at + ANSWER_SECS } else { l.at })
+            .filter(|at| *at != u64::MAX)
+    }
+
+    pub(crate) fn look_card(&self, n: usize, t: Tongue) -> Option<Decision> {
+        let book = &self.state.answers;
+        let a = book.answers.get(n)?;
+        let look = a.look.as_ref()?;
+        let line = |en: &str, id: &str, text: String| Line {
+            label: pick(t, en, id).into(),
+            text,
+        };
+        let mut about = Vec::new();
+        for (said, now) in book.changed(a) {
+            about.push(line(
+                "Before",
+                "Sebelumnya",
+                format!("{}: {}", said.name, said.value),
+            ));
+            about.push(line(
+                "Now",
+                "Sekarang",
+                match now {
+                    Some(f) => format!("{}: {}", f.name, f.value),
+                    None => format!(
+                        "{}: {}",
+                        said.name,
+                        pick(
+                            t,
+                            "not in your facts any more",
+                            "tidak ada lagi di fakta Anda"
+                        )
+                    ),
+                },
+            ));
+        }
+        if about.is_empty() {
+            about.push(line(
+                "Changed",
+                "Berubah",
+                pick(
+                    t,
+                    "No list of yours has the amount in this answer any more.",
+                    "Jumlah di jawaban ini tidak ada lagi di daftar Anda.",
+                )
+                .into(),
+            ));
+        }
+        let draft = |en: &str, id: &str, text: String| Draft {
+            to: crate::api::Person {
+                alias: OWNER.into(),
+                name: pick(t, en, id).into(),
+            },
+            text,
+        };
+        let mut messages = vec![draft("Old answer", "Jawaban lama", a.answer.clone())];
+        let new = book.rewritten(a);
+        let mut options = vec![
+            ("own_words", "Write it myself", "Tulis sendiri"),
+            ("later", "Later", "Nanti"),
+            ("remove", "Remove it", "Hapus"),
+        ];
+        if let Some(new) = new {
+            messages.push(draft("New answer", "Jawaban baru", new));
+            options.insert(0, ("use_new", "Use the new answer", "Pakai jawaban baru"));
+        }
+        let say = |en: &str, id: &str| pick(t, en, id).to_string();
+        Some(Decision {
+            id: look_id(a, look),
+            kind: DecisionKind::LookAtAnswer,
+            question: look_question(a).get(lang(t)).into(),
+            about,
+            messages,
+            customer: None,
+            reason: say(
+                "The answer says something that you changed.",
+                "Jawabannya menyebut sesuatu yang Anda ubah.",
+            ),
+            impact: say(
+                "Reeve does not use the answer until you have looked at it.",
+                "Reeve tidak memakai jawaban ini sampai Anda melihatnya.",
+            ),
+            risk: say(
+                "A wrong answer sends a customer the wrong way.",
+                "Jawaban yang salah membuat pelanggan salah langkah.",
+            ),
+            cost: "Rp0".into(),
+            explain: say(
+                "Reeve only swaps the part that changed. The rest are your words.",
+                "Reeve hanya mengganti bagian yang berubah. Sisanya kata-kata Anda.",
+            ),
+            options: choices(t, &options),
+            needs_code: false,
+            can_write: true,
+            deadline: moment(look.at + ANSWER_SECS, t),
+            if_silent: say("The answer is not used.", "Jawaban ini tidak dipakai."),
+            undo: say(
+                "You can change it at any time.",
+                "Anda bisa mengubahnya kapan saja.",
+            ),
+        })
+    }
+
+    pub(crate) fn answer_look(&mut self, n: usize, said: &Decide, now: u64) -> Result<Both, No> {
+        let a = self
+            .state
+            .answers
+            .answers
+            .get(n)
+            .cloned()
+            .ok_or_else(No::not_here)?;
+        let look = a.look.clone().ok_or_else(No::not_here)?;
+        let (label, done) = match said.answer.as_str() {
+            "use_new" => {
+                let new = self.state.answers.rewritten(&a).ok_or_else(|| {
+                    No::changed([
+                        "There is no new answer to use any more.",
+                        "Jawaban barunya sudah tidak ada.",
+                    ])
+                })?;
+                self.set_answer(n, &new, now)?;
+                (
+                    Both::new("Use the new answer", "Pakai jawaban baru"),
+                    Both::new(
+                        "Changed. Reeve offers this answer from now on.",
+                        "Diubah. Reeve menawarkan jawaban ini mulai sekarang.",
+                    ),
+                )
+            }
+            "own_words" => {
+                self.set_answer(n, said.text.as_deref().unwrap_or(""), now)?;
+                (
+                    Both::new("Written again", "Ditulis ulang"),
+                    Both::new(
+                        "Changed. Reeve offers this answer from now on.",
+                        "Diubah. Reeve menawarkan jawaban ini mulai sekarang.",
+                    ),
+                )
+            }
+            "later" => {
+                self.state.answers.answers[n].look = Some(Look {
+                    at: now + DAY,
+                    open: false,
+                });
+                (
+                    Both::new("Later", "Nanti"),
+                    Both::new(
+                        "Not used until then. You see this again tomorrow.",
+                        "Tidak dipakai sampai saat itu. Anda melihatnya lagi besok.",
+                    ),
+                )
+            }
+            "remove" => {
+                self.answer_receipt(&a.id, &a.answer, "answer_removed", now)?;
+                self.state.answers.answers.remove(n);
+                (
+                    Both::new("Removed", "Dihapus"),
+                    Both::new("Removed.", "Dihapus."),
+                )
+            }
+            _ => {
+                return Err(No::not_accepted([
+                    "That is not one of the answers.",
+                    "Itu bukan salah satu jawabannya.",
+                ]))
+            }
+        };
+        self.close(Closed {
+            id: look_id(&a, &look),
+            kind: DecisionKind::LookAtAnswer,
+            question: look_question(&a),
+            answer: label,
+            at: now,
+            receipt: self.last_receipt(),
+        });
+        Ok(done)
+    }
+
+    /// The owner's new words for an answer. They are looked at like every text of theirs.
+    fn set_answer(&mut self, n: usize, text: &str, now: u64) -> Result<(), No> {
+        let text = text.trim();
+        if text.is_empty() || text.chars().count() > LONGEST_ANSWER {
+            return Err(No::not_accepted([
+                "Write an answer of 1 to 600 letters.",
+                "Tulis jawaban 1 sampai 600 huruf.",
+            ]));
+        }
+        if !self.scanner.scan_str(text).is_empty() {
+            return Err(No::not_accepted([
+                "This answer names somebody on your lists. Everybody who asks would read it.",
+                "Jawaban ini menyebut orang di daftar Anda. Semua yang bertanya akan membacanya.",
+            ]));
+        }
+        if !amounts_in(text).is_subset(&self.known_amounts()) {
+            return Err(No::not_accepted([
+                "This answer has an amount that is not in your facts or on your people list. Add it there first.",
+                "Jawaban ini memuat jumlah yang tidak ada di fakta atau daftar orang. Tambahkan dulu di sana.",
+            ]));
+        }
+        let says = self.state.answers.facts_in(text);
+        let a = self
+            .state
+            .answers
+            .answers
+            .get_mut(n)
+            .ok_or_else(No::not_here)?;
+        (a.answer, a.says, a.look) = (text.to_string(), says, None);
+        let id = a.id.clone();
+        self.answer_receipt(&id, text, "answer_changed", now)
+    }
+
+    // ---- the page with answers and facts ----
+
+    pub fn answers_view(&self, t: Tongue) -> Answers {
+        let book = &self.state.answers;
+        let view = |a: &Saved| {
+            let old = self.outdated(a);
+            SavedAnswer {
+                id: a.id.clone(),
+                question: a.question.clone(),
+                answer: a.answer.clone(),
+                state: if old {
+                    AnswerState::LookAgain
+                } else {
+                    AnswerState::InUse
+                },
+                state_text: if old {
+                    pick(t, "Waits for your look", "Menunggu Anda lihat")
+                } else {
+                    pick(t, "In use", "Dipakai")
+                }
+                .into(),
+                given: a.given,
+            }
+        };
+        let classes = CLASSES.into_iter().filter_map(|class| {
+            let of = book.answers.iter().filter(|a| a.class == class);
+            let answers: Vec<SavedAnswer> = of.map(view).collect();
+            (!answers.is_empty()).then(|| AnswerClass {
+                id: class.id().into(),
+                name: class.name().get(lang(t)).into(),
+                trust: self.class_trust(class, t),
+                answers,
+            })
+        });
+        let fact = |f: &KeptFact| {
+            let says = |a: &&Saved| a.says.iter().any(|s| s.id == f.id);
+            KnownFact {
+                id: f.id.clone(),
+                name: f.name.clone(),
+                value: f.value.clone(),
+                used_in: book
+                    .answers
+                    .iter()
+                    .filter(says)
+                    .map(|a| a.id.clone())
+                    .collect(),
+            }
+        };
+        Answers {
+            revision: self.state.revision,
+            classes: classes.collect(),
+            facts: book.facts.iter().map(fact).collect(),
+        }
+    }
+
+    /// Every answer goes through the owner for now (T-CN-955 comes next).
+    fn class_trust(&self, _class: Class, t: Tongue) -> Trust {
+        Trust {
+            level: TrustLevel::AlwaysAsks,
+            clean: 0,
+            needed: 20,
+            text: pick(t, "Always asks", "Selalu bertanya").into(),
+            can_step_back: false,
+        }
+    }
+
+    pub fn change_answer(&mut self, id: &str, new: &ChangeAnswer, now: u64) -> Result<Both, No> {
+        self.must_be_set_up()?;
+        let n = self.state.answers.answers.iter().position(|a| a.id == id);
+        let n = n.ok_or_else(No::not_here)?;
+        match (&new.text, new.remove) {
+            (Some(text), false) => {
+                self.set_answer(n, text, now)?;
+                Ok(Both::new(
+                    "Changed. Reeve offers this answer from now on.",
+                    "Diubah. Reeve menawarkan jawaban ini mulai sekarang.",
+                ))
+            }
+            (None, true) => {
+                let a = self.state.answers.answers.remove(n);
+                self.answer_receipt(&a.id, &a.answer, "answer_removed", now)?;
+                Ok(Both::new("Removed.", "Dihapus."))
+            }
+            _ => Err(No::not_accepted([
+                "Change one thing at a time.",
+                "Ubah satu hal dulu.",
+            ])),
+        }
+    }
+
+    fn check_fact(name: Option<&str>, value: &str) -> Result<(), No> {
+        let fits = |t: &str, most: usize| {
+            let t = t.trim();
+            !t.is_empty() && t.chars().count() <= most && !t.chars().any(char::is_control)
+        };
+        if name.is_none_or(|n| fits(n, 80)) && fits(value, 200) {
+            return Ok(());
+        }
+        Err(No::not_accepted([
+            "Write a name of up to 80 letters and what is so in up to 200.",
+            "Tulis nama sampai 80 huruf dan isinya sampai 200 huruf.",
+        ]))
+    }
+
+    pub fn add_fact(&mut self, new: &AddFact, now: u64) -> Result<Both, No> {
+        self.must_be_set_up()?;
+        Core::check_fact(Some(&new.name), &new.value)?;
+        let (name, value) = (new.name.trim(), new.value.trim());
+        let book = &mut self.state.answers;
+        if book
+            .facts
+            .iter()
+            .any(|f| f.name.to_lowercase() == name.to_lowercase())
+        {
+            return Err(No::not_accepted([
+                "You already have a fact with this name. Change that one.",
+                "Sudah ada fakta dengan nama ini. Ubah yang itu.",
+            ]));
+        }
+        if book.facts.len() >= MOST_FACTS {
+            return Err(No::not_accepted([
+                "There is room for 100 facts. Remove one first.",
+                "Hanya ada tempat untuk 100 fakta. Hapus satu dulu.",
+            ]));
+        }
+        book.fact_ids += 1;
+        let fact = KeptFact {
+            id: format!("fact-{}", book.fact_ids),
+            name: name.into(),
+            value: value.into(),
+        };
+        // Answers that already say it are tied to it from now on.
+        for a in &mut book.answers {
+            if !places_of(&a.answer, value).is_empty() {
+                a.says.push(fact.clone());
+            }
+        }
+        let id = fact.id.clone();
+        book.facts.push(fact);
+        self.answer_receipt(&id, value, "fact_added", now)?;
+        self.look_at_answers(now);
+        Ok(Both::new("Noted.", "Dicatat."))
+    }
+
+    /// An answer on its way that says a fact which changes now is not right any more. It is ended at
+    /// once, so it does not matter what the owner does with the kept answer after that.
+    fn stop_answers_with(&mut self, value: &str, now: u64) -> Result<(), No> {
+        let reply = |i: &&OutboxItem| {
+            let about = i.order_ref.as_deref().unwrap_or("");
+            i.status == ItemStatus::Staged && about.starts_with("reply-")
+        };
+        let waiting = self.day.outbox.items().iter().filter(reply);
+        let wrong: Vec<OutboxItem> = waiting
+            .filter(|i| !places_of(&i.text, value).is_empty())
+            .cloned()
+            .collect();
+        for item in wrong {
+            self.end_message(&item, "changed", now)?;
+            let name = self.name_of(&item.parts.tenant_alias);
+            self.tell_once(
+                now,
+                format!("over:{}", item.key.as_str()),
+                Both {
+                    en: format!("Your answer to {name} was not sent: a fact in it changed."),
+                    id: format!(
+                        "Jawaban Anda ke {name} tidak dikirim: ada fakta di dalamnya yang berubah."
+                    ),
+                },
+            );
+        }
+        Ok(())
+    }
+
+    pub fn change_fact(&mut self, id: &str, new: &ChangeFact, now: u64) -> Result<Both, No> {
+        self.must_be_set_up()?;
+        let n = self.state.answers.facts.iter().position(|f| f.id == id);
+        let n = n.ok_or_else(No::not_here)?;
+        let before = self.open_looks().count();
+        self.stop_answers_with(&self.state.answers.facts[n].value.clone(), now)?;
+        let (action, text, done) = match (&new.value, new.remove) {
+            (Some(value), false) => {
+                Core::check_fact(None, value)?;
+                self.state.answers.facts[n].value = value.trim().into();
+                (
+                    "fact_changed",
+                    value.trim().to_string(),
+                    Both::new("Changed.", "Diubah."),
+                )
+            }
+            (None, true) => {
+                let f = self.state.answers.facts.remove(n);
+                ("fact_removed", f.value, Both::new("Removed.", "Dihapus."))
+            }
+            _ => {
+                return Err(No::not_accepted([
+                    "Change one thing at a time.",
+                    "Ubah satu hal dulu.",
+                ]))
+            }
+        };
+        self.answer_receipt(id, &text, action, now)?;
+        self.look_at_answers(now);
+        Ok(match self.open_looks().count().saturating_sub(before) {
+            0 => done,
+            1 => Both {
+                en: format!(
+                    "{} One answer says the old one, so please look at it.",
+                    done.en
+                ),
+                id: format!(
+                    "{} Satu jawaban masih menyebut yang lama, mohon dilihat.",
+                    done.id
+                ),
+            },
+            n => Both {
+                en: format!(
+                    "{} {n} answers say the old one, so please look at them.",
+                    done.en
+                ),
+                id: format!(
+                    "{} {n} jawaban masih menyebut yang lama, mohon dilihat.",
+                    done.id
+                ),
+            },
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Money wins over everything, and words of two kinds are nothing Reeve can place.
+    #[test]
+    fn a_question_is_of_one_kind_or_of_none() {
+        for (question, class) in [
+            ("Buka jam berapa?", Class::Hours),
+            ("What time do you close?", Class::Hours),
+            ("Alamatnya di mana?", Class::Place),
+            ("Ada parkir?", Class::Facilities),
+            ("Is a room still available?", Class::Availability),
+            ("Harga kamar kosong berapa?", Class::Price),
+            ("Jam buka dan harganya?", Class::Price),
+            ("Is Rp500.000 enough for parking?", Class::Price),
+            ("Kapan tagihan saya jatuh tempo?", Class::Bill),
+            ("Where can I pay the price?", Class::Bill),
+            ("Where is the parking?", Class::Other),
+            ("Boleh bawa kucing?", Class::Other),
+        ] {
+            assert_eq!(Class::of(question), class, "{question}");
+        }
+    }
+}

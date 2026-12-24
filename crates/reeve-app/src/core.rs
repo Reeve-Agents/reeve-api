@@ -433,6 +433,7 @@ impl Core {
         self.back_to_asking(now)?;
         self.start_runs(now)?;
         self.bring_again(now)?;
+        self.look_at_answers(now);
         // The cards are on the disk before anything leaves.
         self.save()?;
         self.send(now)?;
@@ -1152,6 +1153,7 @@ impl Core {
             .chain(versions)
             .chain(self.question_deadlines())
             .chain(self.offer_deadlines())
+            .chain(self.look_moments())
             .chain(self.note_moments())
             .filter(|at| *at > now)
             .min()

@@ -26,11 +26,17 @@ pub struct State {
     pub gone: Vec<Person>,
     #[serde(default)]
     pub lists: NumberLists,
+    /// What the owner answered before, and what the business says about itself.
+    #[serde(default)]
+    pub answers: crate::answers::AnswerBook,
     pub automations: Vec<Automation>,
     /// What waits in the inbox for the owner to read.
     #[serde(default)]
     pub notes: Vec<Note>,
     pub telling: Option<Telling>,
+    /// The words of a second wish, kept once the first is approved or dropped (T-UX-960).
+    #[serde(default)]
+    pub rest: Option<String>,
     pub tellings: u32,
     pub lines: Vec<Line>,
     pub closed: Vec<Closed>,

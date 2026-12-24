@@ -139,9 +139,12 @@ impl Core {
     }
 
     pub fn tell_now(&self, t: Tongue) -> TellNow {
+        let current = self.telling_view(t);
         TellNow {
             revision: self.state.revision,
-            current: self.telling_view(t),
+            // While a sentence is in hand, the second wish is said in its notes.
+            rest: self.state.rest.clone().filter(|_| current.is_none()),
+            current,
         }
     }
 
@@ -403,6 +406,24 @@ fn in_words(e: &Entry, t: Tongue) -> String {
                 "A message was taken back: a newer version took its place",
                 "Satu pesan ditarik kembali: versi yang lebih baru menggantikannya",
             ),
+            "answer_saved" => (
+                "An answer of yours was kept for the same question",
+                "Satu jawaban Anda disimpan untuk pertanyaan yang sama",
+            ),
+            "answer_changed" => (
+                "You changed a kept answer",
+                "Anda mengubah jawaban tersimpan",
+            ),
+            "answer_removed" => (
+                "You removed a kept answer",
+                "Anda menghapus jawaban tersimpan",
+            ),
+            "fact_added" => (
+                "You wrote down a fact about your business",
+                "Anda mencatat satu fakta tentang usaha Anda",
+            ),
+            "fact_changed" => ("You changed a fact", "Anda mengubah satu fakta"),
+            "fact_removed" => ("You removed a fact", "Anda menghapus satu fakta"),
             "message_declined" => ("You said no to a message", "Anda menolak satu pesan"),
             "question_asked" => ("A question went to you", "Satu pertanyaan dikirim ke Anda"),
             "question_declined_24h" => (

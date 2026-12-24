@@ -212,7 +212,7 @@ Decided as KEP-30. The rules are BR-001, BR-002, KEP-12, KEP-21 and KEP-22, and 
 
 A message with two questions, an order to Reeve, a refund, a complaint or angry words is never a common question. It goes to the owner, also when the rest of it is one.
 
-**Facts.** A fact is one thing the business says about itself, such as "Opening hours: 08:00 to 17:00". When it changes, every answer that says the old value is put aside until the owner has looked (`look_at_answer`). The prices on the people list work the same way: an amount in an answer that no list knows any more puts it aside.
+**Facts.** A fact is one thing the business says about itself, such as "Opening hours: 08:00 to 17:00". When it changes, every answer that says the old value is put aside until the owner has looked (`look_at_answer`). The prices on the people list work the same way: an amount in an answer that no list knows any more puts it aside. It is found by comparing each time the answer could be used, so it does not matter how the fact changed, and changing it back makes the answer right again. An answer that is already on its way when its fact changes is not sent. A question or an answer with the name of somebody on a list in it is never kept.
 
 **Where a module says something else, these rules win:** `ReplyStanding` counts all replies of a version together, here each kind counts alone; the ceiling of `ActionClass` for messages is higher than "by itself, when it is usual"; the promotion card gives 60 minutes to take it back, here it is always possible; and a manager may promote in `Role`, here only the owner with the code.
 
