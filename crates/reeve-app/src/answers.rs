@@ -497,7 +497,7 @@ impl AnswerBook {
 
 impl Core {
     fn answer_receipt(&mut self, id: &str, text: &str, action: &str, now: u64) -> Result<(), No> {
-        let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
+        let ledger = self.ledger.as_mut().ok_or_else(|| No::stopped())?;
         let body = Body::Decision(DecisionBody {
             at: wib_timestamp(now as i64),
             workspace: "answers".into(),
@@ -511,7 +511,7 @@ impl Core {
         });
         append_checked(ledger, &self.scanner, &body)
             .map(|_| ())
-            .map_err(|_| No::stopped())
+            .map_err(|e| No::stopped_by(&e))
     }
 
     // ---- is it right ----
@@ -977,7 +977,7 @@ impl Core {
         hash: &str,
         now: u64,
     ) -> Result<bool, No> {
-        let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
+        let ledger = self.ledger.as_mut().ok_or_else(|| No::stopped())?;
         if verify_version_audit(ledger.store().known(), hash, SUITE).is_ok() {
             return Ok(true);
         }
@@ -999,7 +999,7 @@ impl Core {
             },
         )
         .map(|_| true)
-        .map_err(|_| No::stopped())
+        .map_err(|e| No::stopped_by(&e))
     }
 
     /// The kind and the text, when Reeve may answer this customer without a question.
@@ -1035,11 +1035,11 @@ impl Core {
         now: u64,
     ) -> Result<(), No> {
         let who = Who::Answers(class);
-        let earner = self.earner(&who).ok_or_else(No::stopped)?;
+        let earner = self.earner(&who).ok_or_else(|| No::stopped())?;
         let run_id = format!("{REPLY}{}", question_id(event));
         let facts = self.reply_facts(self.person(alias).map(|p| p.amount));
         let language = lang(self.language());
-        let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
+        let ledger = self.ledger.as_mut().ok_or_else(|| No::stopped())?;
         Gate::new(&facts)
             .check(
                 ledger,
@@ -1048,7 +1048,7 @@ impl Core {
                 &run_id,
                 &text,
             )
-            .map_err(|_| No::stopped())?;
+            .map_err(|e| No::stopped_by(&e))?;
         let submit = Submit {
             run_id: &run_id,
             parts: KeyParts {

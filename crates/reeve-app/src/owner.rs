@@ -65,7 +65,7 @@ impl Core {
             ])
         })?;
         let mut random = [0u8; 32];
-        getrandom::getrandom(&mut random).map_err(|_| No::stopped())?;
+        getrandom::getrandom(&mut random).map_err(|e| No::stopped_by(&e))?;
         let owner_code =
             OwnerCode::choose(&s.owner_code, random, self.rounds).map_err(|why| match why {
                 ChoiceError::Digits => No::not_accepted([
@@ -679,7 +679,7 @@ impl Core {
                     "Pemeriksa menemukan masalah di otomatisasi ini, jadi belum bisa disetujui.",
                 ]),
             })?;
-        let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
+        let ledger = self.ledger.as_mut().ok_or_else(|| No::stopped())?;
         append_audit(
             ledger,
             &self.scanner,
@@ -693,7 +693,7 @@ impl Core {
                 suite_version: Some(SUITE),
             },
         )
-        .map_err(|_| No::stopped())?;
+        .map_err(|e| No::stopped_by(&e))?;
         let waiting = Waiting {
             version: Version {
                 hash: frozen.hash().to_string(),
@@ -1005,20 +1005,20 @@ impl Core {
             }));
         }
         if on {
-            let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
-            pause(ledger, &self.scanner, Some(now), Role::Owner).map_err(|_| No::stopped())?;
+            let ledger = self.ledger.as_mut().ok_or_else(|| No::stopped())?;
+            pause(ledger, &self.scanner, Some(now), Role::Owner).map_err(|e| No::stopped_by(&e))?;
             return Ok(Both::new(
                 "Everything is paused. Nothing new starts or leaves.",
                 "Semua dijeda. Tidak ada yang mulai atau terkirim.",
             ));
         }
         let owner = self.check_code(code)?;
-        let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
+        let ledger = self.ledger.as_mut().ok_or_else(|| No::stopped())?;
         let passkey = PasskeyRecord {
             credential_id: owner.credential_id(),
         };
         resume(ledger, &self.scanner, Some(now), Role::Owner, Some(passkey))
-            .map_err(|_| No::stopped())?;
+            .map_err(|e| No::stopped_by(&e))?;
         Ok(Both::new("Reeve is on again.", "Reeve berjalan lagi."))
     }
 
@@ -1117,7 +1117,7 @@ impl Core {
                 text: text.to_string(),
                 at: now,
             })
-            .map_err(|_| No::stopped())?;
+            .map_err(|e| No::stopped_by(&e))?;
         self.listen(now)?;
         Ok(if self.open_decisions() > before {
             Both::new(

@@ -74,6 +74,7 @@ impl Reply {
                 code,
                 message: one(message),
                 next_step: one(next),
+                reason: None,
             },
         };
         Reply::json(status_of(code), &refusal)

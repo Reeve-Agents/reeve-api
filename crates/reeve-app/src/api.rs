@@ -45,6 +45,10 @@ pub struct Problem {
     pub code: ErrorCode,
     pub message: String,
     pub next_step: String,
+    /// Only for `stopped`, and only for a developer: the place that stopped and what failed there.
+    /// Fixed words: no name and no text of the owner is ever in it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

@@ -4,6 +4,10 @@
 //! clock, the owner code, the web door and the mock chat. The plan is
 //! `docs/06-design/delivery/INC-4R-plan.md`.
 
+// `|| No::stopped()` is on purpose: the reason of a stop is the line that asks for it, and a
+// function that is passed by its name would give the line of the standard library instead.
+#![allow(clippy::redundant_closure)]
+
 pub mod again;
 pub mod answer_check;
 pub mod answers;

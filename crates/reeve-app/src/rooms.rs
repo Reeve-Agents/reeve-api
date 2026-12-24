@@ -88,6 +88,7 @@ fn refuse(no: &No, t: Tongue) -> Reply {
                 code: no.code,
                 message: no.message.get(lang(t)).into(),
                 next_step: no.next.get(lang(t)).into(),
+                reason: no.why.as_deref().map(String::from),
             },
         },
     )

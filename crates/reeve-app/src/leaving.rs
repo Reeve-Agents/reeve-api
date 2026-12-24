@@ -203,7 +203,7 @@ impl Core {
             .cloned()
             .collect();
         for item in ready {
-            let ledger = self.ledger.as_ref().ok_or_else(No::stopped)?;
+            let ledger = self.ledger.as_ref().ok_or_else(|| No::stopped())?;
             let trail = send_trail(ledger, &item.key).map(|t| t.state);
             if !matches!(trail, Some(SendState::NotStarted | SendState::Failed)) {
                 continue;
@@ -418,11 +418,11 @@ impl Core {
 
     /// Ends a message that has not left, with the reason in its receipt.
     pub(crate) fn end_message(&mut self, item: &OutboxItem, why: &str, now: u64) -> Result<(), No> {
-        let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
+        let ledger = self.ledger.as_mut().ok_or_else(|| No::stopped())?;
         self.day
             .outbox
             .withdraw(ledger, &self.scanner, now, &item.key, why)
-            .map_err(|_| No::stopped())
+            .map_err(|e| No::stopped_by(&e))
     }
 
     /// Puts a waiting message back in front of the owner instead of sending it. The card is
@@ -434,7 +434,7 @@ impl Core {
         why: &str,
         now: u64,
     ) -> Result<(), No> {
-        let run_id = self.run_of_message(item).ok_or_else(No::stopped)?;
+        let run_id = self.run_of_message(item).ok_or_else(|| No::stopped())?;
         let day = wib_day(now).0.to_string();
         let about = item.order_ref.as_deref().unwrap_or("message");
         // A message that is asked a second time keeps one mark, with the newest day.
