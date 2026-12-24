@@ -30,6 +30,8 @@ The program keeps everything in the chosen folder. The app keeps the first-start
 
 The language, in this order: what the owner pressed, the business's saved language, the computer's (Indonesian or else English). A press on the start window reaches the screens behind the `#` of the address, also in a later run while there is no business yet. A press on the switch inside the screens holds until the window is closed.
 
+Under the empty box stand sentences that are known to work (`GET /ready`, `crates/reeve-app/src/ready.rs`); a press only fills the box. A second wish in one sentence is kept in `GET /tell` as `rest` until the owner says something else.
+
 ## Config
 No secrets and no environment settings. `REEVE_TIMING=1` prints the moment a page has loaded, for measuring the start time.
 
