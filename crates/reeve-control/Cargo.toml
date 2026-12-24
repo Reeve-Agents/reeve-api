@@ -59,6 +59,7 @@ test = [
     { name = "inc3_whatsapp_independent", test = false },
     { name = "inc4_planted_defects", test = false },
     { name = "inc4_injection_suite", test = false },
+    { name = "inc4_message_validation_suite", test = false },
     { name = "inc4_permission_suite", test = false },
     { name = "inc4_replay_suite", test = false },
     { name = "intake", test = false },

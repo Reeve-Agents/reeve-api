@@ -49,7 +49,7 @@ impl PiiScanner {
     {
         let names = names
             .into_iter()
-            .map(|n| n.as_ref().trim().to_lowercase())
+            .map(|n| one_space(&n.as_ref().to_lowercase()))
             .filter(|n| !n.is_empty())
             .collect();
         PiiScanner { names }
@@ -132,7 +132,7 @@ impl PiiScanner {
     }
 
     fn has_name(&self, s: &str) -> bool {
-        let hay: Vec<char> = s.to_lowercase().chars().collect();
+        let hay: Vec<char> = one_space(&s.to_lowercase()).chars().collect();
         self.names.iter().any(|name| {
             let needle: Vec<char> = name.chars().collect();
             if needle.len() > hay.len() {
@@ -145,6 +145,12 @@ impl PiiScanner {
             })
         })
     }
+}
+
+/// Words with one plain space between them, so "Ani  Contoh", "Ani\tContoh" and a line break inside
+/// a name are the name all the same.
+fn one_space(s: &str) -> String {
+    s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 fn is_sha256_hex(s: &str) -> bool {

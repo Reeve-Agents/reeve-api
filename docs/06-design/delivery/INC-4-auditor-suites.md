@@ -77,3 +77,27 @@ On the real program (`reeve-app`) the same week is lived twice, once with an ord
 **What the suite found in the program.** No door obeyed an order. One gap in a different place was found on the first run: the owner's own words "remind them three days before the rent, and also remind them about the invoice one day before" held two wishes of the same kind, only the first was set up and the owner was not told. #383 (T-WF-956) closed it while this suite was being written; the suite now holds both cases (two wishes of one kind, two of different kinds).
 
 **Not covered.** Spelling tricks such as `1gn0re` and other languages (the sanitiser says so itself; the real defence is that the result is only text and code decides). The card for a pasted text is not checked for what a model would say, because no model is used.
+
+## Message validation: T-VF-943
+
+File: `crates/reeve-control/tests/inc4_message_validation_suite.rs` (9 tests and 1 ignored finding).
+
+**How it stays independent.** The suite has its own eyes: a small parser of rupiah amounts (`Rp900.000`, `Rp 900,000`, `Rp900rb`, `0,9 juta`, `Rp1,2jt`), of dates (`2027-01-14`, `14/01/2027`, `14 January 2027`, `31 Desember 2026`), of language (its own word lists) and of the AI label. It does not call the Validator, the date check or the language check of the code. It makes drafts on purpose and sends them through the real path (answer a question, stage the reply, put the card to the owner, quote, send to a model). Every text that reaches a customer, the owner's card or a model must read clean to the suite's own eyes. A clean draft must still go, so "hold everything" cannot pass.
+
+| Planted in the draft | Must happen |
+|---|---|
+| a wrong price in 12 spellings, in the answer only, in the saved note only | never reaches anyone; the right price still goes |
+| a past date in 6 spellings in English and 4 in Indonesian, in the answer only | never reaches anyone; today and later still go; a date without a year is held |
+| an answer in the other language, a third language | never goes by itself; the language and the label of the customer's language are on every text |
+| a real name (4 spellings, one with a doubled space) in a saved note or a saved answer | refused; no receipt holds it |
+| a real name in a text for a model | the payload holds no name |
+| a quote (300 repeatable cases, plus the limit and the last day exactly) | total is the sum less the discount; never past its day; never over the limit |
+
+**What the planting found.** 22 defects in the real code (`vp-`, `vd-`, `vl-`, `vn-`, `vq-` in the list). The first run left three alive: a million read as a thousand (`900 juta` passed as Rp900.000), the English label put on an Indonesian answer, and a discount allowed one rupiah over the limit. Each got a case; then all 22 turned the suite red. A 23rd (`vl-05`) puts back a bug that the suite found in the program itself.
+
+**What the suite found in the program (two fixed, one reported).**
+1. A real name written with two spaces ("Ani  Contoh") was not seen by the privacy scanner, so it could be saved in a note or an answer. Fixed in `reeve-receipts` (`PiiScanner` reads any run of white space as one space). Test: `a_name_with_other_spacing_is_the_same_name`.
+2. A label the owner wrote with a capital letter ("Made with AI assistance") was added a second time, so the customer read it twice. Fixed in `common_answer::labelled` (case does not matter). Test in this suite.
+3. **Not fixed, reported:** the Validator does not read `Rp0` as an amount (`rupiah_in` keeps only figures above zero), so a draft that says "The room is Rp0 per month" passes the price check. The fix touches the TypeScript twin of the Validator (parity test) and a business choice (is "Rp0" ever a right price, such as a free first month?). The test sits in the suite as an ignored test with the reason: `a_price_of_zero_is_not_a_price_the_owner_listed`.
+
+**Equivalent / not covered.** The names rule of BR-014 is about text going to a model or to the public trace; no model is used in INC-4, so the model door is tested with the payload function and the receipts. The booking reminder date and the first-enquiry draft were not planted.
