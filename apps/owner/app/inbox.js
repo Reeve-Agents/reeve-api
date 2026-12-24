@@ -40,8 +40,9 @@ const again = (d) => d.kind === "send_messages" && d.about.length > 0;
 
 // Which facts of a card wait under "Explain first", by their place in the list. An approval's come
 // from version_card_of in crates/reeve-app/src/decide.rs: what it does, for whom, the text, how it
-// was checked, then what it takes the place of. More trust: what changes, what stays, taking back.
-const FOLDED = { approve_automation: (i) => i === 3, more_trust: (i) => i > 0 };
+// was checked, then what it takes the place of. The offer to run by itself folds no fact: there the
+// owner gives power away, so what changes, what stays and how to take it back come before the yes.
+const FOLDED = { approve_automation: (i) => i === 3 };
 
 function customer(c, w) {
   const line = (b) => h("li", {}, h("b", {}, b.from === "business" ? w.you : c.person.name), " ", b.text);
@@ -121,12 +122,14 @@ function card(d, view, w, actions) {
     answers(d, view, w, actions),
     d.needs_code && h("p", { id: "not-passkey", class: "quiet" }, w.notPasskey, d.kind === "more_trust" && ` ${w.codeOnlyForYes}`),
     d.kind === "more_trust" && h("p", {}, w.noCostsNothing),
-    h("p", {}, d.reason),
+    // On the offer to run by itself the reason is the owner's own history, which can wait.
+    d.kind !== "more_trust" && h("p", {}, d.reason),
     // Before a yes: that it can be stopped again, in sight and not only under "Explain first".
     d.kind === "approve_automation" && h("p", {}, d.undo),
     h("p", {}, h("b", {}, `${w.silent} `), d.if_silent),
     h("details", { "data-keep": `explain-${d.id}` },
       h("summary", {}, w.explain),
+      d.kind === "more_trust" && h("p", {}, d.reason),
       folded.length > 0 && facts(folded.map((f) => [f.label, f.text])),
       facts([[w.happens, `${d.impact} ${d.undo}`], !inSight && [w.risk, d.risk], [w.cost, d.cost]].filter(Boolean)),
       h("p", {}, d.explain)));
