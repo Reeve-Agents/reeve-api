@@ -436,6 +436,10 @@ fn in_words(e: &Entry, t: Tongue) -> String {
                 "A message was shown to you first",
                 "Satu pesan ditunjukkan dulu ke Anda",
             ),
+            "bill_added" => (
+                "You wrote down a supplier bill",
+                "Anda mencatat satu tagihan pemasok",
+            ),
             "note_shown" => (
                 "Reeve put a note for you in your inbox",
                 "Reeve menaruh catatan untuk Anda di kotak masuk",

@@ -122,7 +122,8 @@ fn norm(s: &str) -> String {
 /// What the owner has said about two names: the pairs that are one supplier.
 pub type Same<'a> = &'a [(String, String)];
 
-fn same_supplier(a: &str, b: &str, said: Same) -> bool {
+/// Same name, or the owner said so.
+pub fn same_supplier(a: &str, b: &str, said: Same) -> bool {
     same_name(a, b)
         || said.iter().any(|(x, y)| {
             (same_name(x, a) && same_name(y, b)) || (same_name(x, b) && same_name(y, a))

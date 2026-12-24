@@ -1,0 +1,200 @@
+{
+  "method": "GET",
+  "path": "/api/v1/bills",
+  "request": null,
+  "status": 200,
+  "en": {
+    "bills": [
+      {
+        "bill_date": "2027-02-03",
+        "checks": [
+          {
+            "code": "new_supplier",
+            "holds": false,
+            "line": null,
+            "words": "A new supplier. There is nothing to compare with yet."
+          }
+        ],
+        "due_date": "2027-02-17",
+        "due_words": "overdue since 17 February",
+        "id": "B001",
+        "kept_written": null,
+        "lines": [
+          {
+            "line_total_text": "Rp1,240,000",
+            "quantity_text": "4 sack",
+            "unit_price_text": "Rp310,000",
+            "what": "Flour"
+          }
+        ],
+        "note": "",
+        "number": "M-0391",
+        "open": 1240000,
+        "open_text": "Rp1,240,000",
+        "part": "",
+        "payments": [],
+        "state": "open",
+        "supplier": "Toko Makmur",
+        "total": 1240000,
+        "total_text": "Rp1,240,000"
+      },
+      {
+        "bill_date": "2027-03-03",
+        "checks": [
+          {
+            "code": "price_up",
+            "holds": false,
+            "line": 0,
+            "words": "Flour is Rp40,000 more per sack than on bill M-0391 (Rp310,000), up 12.9%."
+          },
+          {
+            "code": "new_item",
+            "holds": false,
+            "line": 1,
+            "words": "Sugar is new for this supplier, so the price is not compared."
+          },
+          {
+            "code": "new_item",
+            "holds": false,
+            "line": 2,
+            "words": "Yeast is new for this supplier, so the price is not compared."
+          }
+        ],
+        "due_date": "2027-03-17",
+        "due_words": "tomorrow",
+        "id": "B002",
+        "kept_written": null,
+        "lines": [
+          {
+            "line_total_text": "Rp1,400,000",
+            "quantity_text": "4 sack",
+            "unit_price_text": "Rp350,000",
+            "what": "Flour"
+          },
+          {
+            "line_total_text": "Rp175,000",
+            "quantity_text": "10 kg",
+            "unit_price_text": "Rp17,500",
+            "what": "Sugar"
+          },
+          {
+            "line_total_text": "Rp96,000",
+            "quantity_text": "2 pack",
+            "unit_price_text": "Rp48,000",
+            "what": "Yeast"
+          }
+        ],
+        "note": "",
+        "number": "M-0412",
+        "open": 1671000,
+        "open_text": "Rp1,671,000",
+        "part": "",
+        "payments": [],
+        "state": "open",
+        "supplier": "Toko Makmur",
+        "total": 1671000,
+        "total_text": "Rp1,671,000"
+      }
+    ],
+    "open_text": "Rp2,911,000",
+    "revision": 4,
+    "says": "Reeve pays nothing. You pay in your own bank app, and tell Reeve."
+  },
+  "id": {
+    "bills": [
+      {
+        "bill_date": "2027-02-03",
+        "checks": [
+          {
+            "code": "new_supplier",
+            "holds": false,
+            "line": null,
+            "words": "Pemasok baru. Belum ada yang bisa dibandingkan."
+          }
+        ],
+        "due_date": "2027-02-17",
+        "due_words": "lewat sejak 17 Februari",
+        "id": "B001",
+        "kept_written": null,
+        "lines": [
+          {
+            "line_total_text": "Rp1.240.000",
+            "quantity_text": "4 sack",
+            "unit_price_text": "Rp310.000",
+            "what": "Flour"
+          }
+        ],
+        "note": "",
+        "number": "M-0391",
+        "open": 1240000,
+        "open_text": "Rp1.240.000",
+        "part": "",
+        "payments": [],
+        "state": "open",
+        "supplier": "Toko Makmur",
+        "total": 1240000,
+        "total_text": "Rp1.240.000"
+      },
+      {
+        "bill_date": "2027-03-03",
+        "checks": [
+          {
+            "code": "price_up",
+            "holds": false,
+            "line": 0,
+            "words": "Flour naik Rp40.000 per sack dari tagihan M-0391 (Rp310.000), naik 12,9%."
+          },
+          {
+            "code": "new_item",
+            "holds": false,
+            "line": 1,
+            "words": "Sugar baru untuk pemasok ini, jadi harganya tidak dibandingkan."
+          },
+          {
+            "code": "new_item",
+            "holds": false,
+            "line": 2,
+            "words": "Yeast baru untuk pemasok ini, jadi harganya tidak dibandingkan."
+          }
+        ],
+        "due_date": "2027-03-17",
+        "due_words": "besok",
+        "id": "B002",
+        "kept_written": null,
+        "lines": [
+          {
+            "line_total_text": "Rp1.400.000",
+            "quantity_text": "4 sack",
+            "unit_price_text": "Rp350.000",
+            "what": "Flour"
+          },
+          {
+            "line_total_text": "Rp175.000",
+            "quantity_text": "10 kg",
+            "unit_price_text": "Rp17.500",
+            "what": "Sugar"
+          },
+          {
+            "line_total_text": "Rp96.000",
+            "quantity_text": "2 pack",
+            "unit_price_text": "Rp48.000",
+            "what": "Yeast"
+          }
+        ],
+        "note": "",
+        "number": "M-0412",
+        "open": 1671000,
+        "open_text": "Rp1.671.000",
+        "part": "",
+        "payments": [],
+        "state": "open",
+        "supplier": "Toko Makmur",
+        "total": 1671000,
+        "total_text": "Rp1.671.000"
+      }
+    ],
+    "open_text": "Rp2.911.000",
+    "revision": 4,
+    "says": "Reeve tidak membayar apa pun. Anda membayar lewat aplikasi bank sendiri, lalu memberi tahu Reeve."
+  }
+}

@@ -59,6 +59,9 @@ fn every_example_has_the_shape_of_its_route() {
     answer::<Lists>(seen, "lists");
     both::<AddRow, RowDone>(seen, "lists-add");
     both::<ChangeRow, RowDone>(seen, "lists-change");
+    answer::<Bills>(seen, "bills");
+    both::<ReadBill, BillRead>(seen, "bill-read");
+    both::<AddBill, BillAdded>(seen, "bill-add");
     answer::<Page>(seen, "page");
     answer::<Answers>(seen, "answers");
     both::<ChangeAnswer, Done>(seen, "answers-change");

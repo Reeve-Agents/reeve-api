@@ -2,10 +2,10 @@
 //! answers in the shapes of [`crate::api`].
 
 use crate::api::{
-    AddFact, AddPerson, AddRow, AddressChange, AgreeAll, ChangeAnswer, ChangeAutomation,
+    AddBill, AddFact, AddPerson, AddRow, AddressChange, AgreeAll, ChangeAnswer, ChangeAutomation,
     ChangeClass, ChangeFact, ChangePerson, ChangeRow, Decide, Done, ErrorCode, LanguageChoice,
-    Pause, PeopleLines, PersonDone, Problem, Refusal, RowDone, Say, Setup, Skip, Tell, TellAnswer,
-    Tongue,
+    Pause, PeopleLines, PersonDone, Problem, ReadBill, Refusal, RowDone, Say, Setup, Skip, Tell,
+    TellAnswer, Tongue,
 };
 use crate::core::Core;
 use crate::parts::ListId;
@@ -120,6 +120,7 @@ fn answer(core: &mut Core, call: &Call) -> Result<Reply, No> {
         (Method::Get, "receipts", None) => return Ok(Reply::json(200, &core.receipts(t))),
         (Method::Get, "people", None) => return Ok(Reply::json(200, &core.people(t))),
         (Method::Get, "lists", None) => return Ok(Reply::json(200, &core.lists_view(t))),
+        (Method::Get, "bills", None) => return Ok(Reply::json(200, &core.bills_view(t))),
         (Method::Get, "answers", None) => return Ok(Reply::json(200, &core.answers_view(t))),
         (Method::Get, "page", None) => return Ok(Reply::json(200, &core.page_view(t))),
         (Method::Get, "home", None) => return Ok(Reply::json(200, &core.home(t))),
@@ -165,6 +166,18 @@ fn answer(core: &mut Core, call: &Call) -> Result<Reply, No> {
                 })
             });
             view.map(|v| Reply::json(200, &v)).ok_or_else(No::not_here)
+        }
+        // Reads what was typed and changes nothing.
+        (Method::Post, "bills", Some("read")) => {
+            let said: ReadBill = read(call)?;
+            Ok(Reply::json(200, &core.bill_read(&said, t)?))
+        }
+        (Method::Post, "bills", None) => {
+            let new: AddBill = read(call)?;
+            let mut added = core.change(|c, now| c.bill_add(&new, t, now))?;
+            added.revision = core.status(None).revision;
+            added.read.revision = added.revision;
+            Ok(Reply::json(200, &added))
         }
         (Method::Post, "people-lines", None) => {
             let said: PeopleLines = read(call)?;

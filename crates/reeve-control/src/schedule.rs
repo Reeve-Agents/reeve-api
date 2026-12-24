@@ -47,7 +47,9 @@ pub const MAX_DAYS_BEFORE_DUE: u8 = 28;
 pub const DUPLICATE_REASON: &str = "duplicate_ignored";
 
 /// A calendar day, no time of day.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
 pub struct Date {
     pub year: i64,
     pub month: u32,

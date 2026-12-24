@@ -1,0 +1,611 @@
+//! T-PL-970: BP-5.2.1, F-CN-07. The supplier bills the owner typed or pasted, kept in the state
+//! with the checks that were made, and the receipts for them. Reeve pays nothing: the owner pays
+//! in their own bank app and tells Reeve (the next step of the plan).
+//!
+//! The words of a supplier stay in the state and the screens. A receipt holds a code (`S01`), the
+//! id of the bill and a hash of its figures.
+//! Plan: `docs/06-design/delivery/INC-5-plan.md`.
+
+use crate::api::{
+    AddBill, BillAdded, BillAsk, BillCheck, BillLine, BillPayment, BillPreview, BillRead, BillRow,
+    BillState, BillWordsIn, Bills, FieldWords, ReadBill, Tongue,
+};
+use crate::core::Core;
+use crate::plan::month_word;
+use crate::state::No;
+use crate::words::{lang, pick};
+use reeve_api::requests::wib_timestamp;
+use reeve_control::bill_check::{
+    check_bill, check_words, maybe_same_supplier, same_name, same_supplier, Check, Kept,
+};
+use reeve_control::bill_text::{fault_words, read_text};
+use reeve_control::cost_card::rupiah;
+use reeve_control::schedule::{days_from_civil, wib_day, Date};
+use reeve_control::supplier_bill::{
+    ask_words, read_bill, refusal_words, Answer, Ask, Bill, BillWords, Field, LineWords, MAX_AMOUNT,
+};
+use reeve_receipts::{append_checked, sha256_hex, short_id, Body, DecisionBody};
+use serde::{Deserialize, Serialize};
+
+/// Bills with a bill date in one month.
+const MAX_PER_MONTH: usize = 300;
+const MIN_REASON: usize = 3;
+const MAX_REASON: usize = 120;
+const MONEY_CLASS: &str = "money_change";
+
+/// What is kept of a bill after the owner added it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct KeptBill {
+    pub id: String,
+    pub supplier_code: String,
+    pub bill: Bill,
+    /// Unix seconds when it was added.
+    pub added: u64,
+    /// The reason, when the owner kept the total the bill says and not the sum of the lines.
+    pub kept_written: Option<String>,
+    /// The checks that were shown when it was added.
+    pub accepted: Vec<String>,
+    pub payments: Vec<Payment>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Payment {
+    pub id: u32,
+    /// Unix seconds when the owner marked it.
+    pub at: u64,
+    pub day: Date,
+    pub amount: i64,
+    pub taken_back: bool,
+}
+
+impl KeptBill {
+    /// The total that counts: the sum of the lines, or the written one the owner kept.
+    pub fn total(&self) -> i64 {
+        match (&self.kept_written, self.bill.written_total) {
+            (Some(_), Some(w)) => w,
+            _ => self.bill.total,
+        }
+    }
+
+    pub fn paid(&self) -> i64 {
+        self.payments
+            .iter()
+            .filter(|p| !p.taken_back)
+            .map(|p| p.amount)
+            .sum()
+    }
+
+    pub fn open(&self) -> i64 {
+        (self.total() - self.paid()).max(0)
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct BillBook {
+    pub bills: Vec<KeptBill>,
+    /// How many ids were given, so that none is given twice.
+    pub given: u32,
+    /// (code, first name written) of every supplier. The code is what receipts hold.
+    pub suppliers: Vec<(String, String)>,
+    /// Pairs of names that the owner said are one supplier.
+    pub same: Vec<(String, String)>,
+}
+
+fn field_name(f: Field) -> String {
+    match f {
+        Field::Supplier => "supplier".into(),
+        Field::Number => "number".into(),
+        Field::Part => "part".into(),
+        Field::BillDate => "bill_date".into(),
+        Field::Due => "due".into(),
+        Field::Total => "total".into(),
+        Field::Note => "note".into(),
+        Field::Lines => "lines".into(),
+        Field::What(i) => format!("what:{i}"),
+        Field::Quantity(i) => format!("quantity:{i}"),
+        Field::Price(i) => format!("price:{i}"),
+        Field::LineTotal(i) => format!("line_total:{i}"),
+    }
+}
+
+fn field_of(name: &str) -> Option<Field> {
+    let (word, n) = match name.split_once(':') {
+        Some((w, n)) => (w, Some(n.parse::<usize>().ok()?)),
+        None => (name, None),
+    };
+    Some(match (word, n) {
+        ("supplier", None) => Field::Supplier,
+        ("number", None) => Field::Number,
+        ("part", None) => Field::Part,
+        ("bill_date", None) => Field::BillDate,
+        ("due", None) => Field::Due,
+        ("total", None) => Field::Total,
+        ("note", None) => Field::Note,
+        ("lines", None) => Field::Lines,
+        ("what", Some(i)) => Field::What(i),
+        ("quantity", Some(i)) => Field::Quantity(i),
+        ("price", Some(i)) => Field::Price(i),
+        ("line_total", Some(i)) => Field::LineTotal(i),
+        _ => return None,
+    })
+}
+
+fn words_of(w: &BillWordsIn) -> BillWords {
+    BillWords {
+        supplier: w.supplier.clone(),
+        number: w.number.clone(),
+        part: w.part.clone(),
+        bill_date: w.bill_date.clone(),
+        due: w.due.clone(),
+        total: w.total.clone(),
+        note: w.note.clone(),
+        lines: w
+            .lines
+            .iter()
+            .map(|l| LineWords {
+                what: l.what.clone(),
+                quantity: l.quantity.clone(),
+                price: l.price.clone(),
+                total: l.total.clone(),
+            })
+            .collect(),
+    }
+}
+
+fn quantity_text(milli: i64, unit: &str, t: Tongue) -> String {
+    let (whole, frac) = (milli / 1000, milli % 1000);
+    let sep = pick(t, ".", ",");
+    let number = if frac == 0 {
+        whole.to_string()
+    } else {
+        format!("{whole}{sep}{}", format!("{frac:03}").trim_end_matches('0'))
+    };
+    if unit.is_empty() {
+        number
+    } else {
+        format!("{number} {unit}")
+    }
+}
+
+fn money(n: i64, t: Tongue) -> String {
+    rupiah(n.max(0) as u64, lang(t))
+}
+
+/// "in 3 days", "today", "overdue since 22 March".
+fn due_words(due: Date, today: Date, t: Tongue) -> String {
+    let n = days_from_civil(due) - days_from_civil(today);
+    match n {
+        n if n < 0 => format!(
+            "{} {} {}",
+            pick(t, "overdue since", "lewat sejak"),
+            due.day,
+            month_word(due.month, lang(t))
+        ),
+        0 => pick(t, "today", "hari ini").into(),
+        1 => pick(t, "tomorrow", "besok").into(),
+        n => match t {
+            Tongue::En => format!("in {n} days"),
+            Tongue::Id => format!("{n} hari lagi"),
+        },
+    }
+}
+
+fn line_rows(lines: &[reeve_control::supplier_bill::Line], t: Tongue) -> Vec<BillLine> {
+    lines
+        .iter()
+        .map(|l| BillLine {
+            what: l.what.clone(),
+            quantity_text: quantity_text(l.qty_milli, &l.unit, t),
+            unit_price_text: money(l.unit_price, t),
+            line_total_text: money(l.line_total, t),
+        })
+        .collect()
+}
+
+fn check_rows(checks: &[Check], t: Tongue) -> Vec<BillCheck> {
+    checks
+        .iter()
+        .map(|c| BillCheck {
+            code: c.code.name().into(),
+            holds: c.code.holds(),
+            line: c.line,
+            words: check_words(c, lang(t)),
+        })
+        .collect()
+}
+
+fn part_text(b: &Bill) -> String {
+    if b.part_of > 1 {
+        format!("{}/{}", b.part_n, b.part_of)
+    } else {
+        String::new()
+    }
+}
+
+struct Looked {
+    read: BillRead,
+    bill: Option<Bill>,
+    checks: Vec<Check>,
+    said: Vec<(String, String)>,
+}
+
+impl Core {
+    pub(crate) fn bill_kept(&self) -> Vec<Kept> {
+        self.state
+            .bills
+            .bills
+            .iter()
+            .map(|k| Kept {
+                id: k.id.clone(),
+                bill: k.bill.clone(),
+            })
+            .collect()
+    }
+
+    pub fn bills_view(&self, t: Tongue) -> Bills {
+        let today = self.now().map(|n| wib_day(n).0);
+        let now = self.now().unwrap_or(0);
+        let open: i64 = self.state.bills.bills.iter().map(KeptBill::open).sum();
+        Bills {
+            revision: self.state.revision,
+            bills: self
+                .state
+                .bills
+                .bills
+                .iter()
+                .map(|k| {
+                    let open = k.open();
+                    BillRow {
+                        id: k.id.clone(),
+                        supplier: k.bill.supplier.clone(),
+                        number: k.bill.number.clone(),
+                        part: part_text(&k.bill),
+                        bill_date: k.bill.bill_date.to_string(),
+                        due_date: k.bill.due_date.to_string(),
+                        due_words: match (today, open > 0) {
+                            (Some(today), true) => due_words(k.bill.due_date, today, t),
+                            _ => String::new(),
+                        },
+                        total: k.total(),
+                        total_text: money(k.total(), t),
+                        open,
+                        open_text: money(open, t),
+                        state: match (open, k.paid()) {
+                            (0, _) => BillState::Paid,
+                            (_, 0) => BillState::Open,
+                            _ => BillState::PartPaid,
+                        },
+                        lines: line_rows(&k.bill.lines, t),
+                        checks: self.checks_kept(k, t),
+                        payments: k
+                            .payments
+                            .iter()
+                            .map(|p| BillPayment {
+                                id: p.id,
+                                date: p.day.to_string(),
+                                amount_text: money(p.amount, t),
+                                taken_back: p.taken_back,
+                                can_take_back: !p.taken_back && now < p.at + UNDO_SECS,
+                            })
+                            .collect(),
+                        note: k.bill.note.clone(),
+                        kept_written: k.kept_written.clone(),
+                    }
+                })
+                .collect(),
+            open_text: money(open, t),
+            says: pick(
+                t,
+                "Reeve pays nothing. You pay in your own bank app, and tell Reeve.",
+                "Reeve tidak membayar apa pun. Anda membayar lewat aplikasi bank sendiri, lalu memberi tahu Reeve.",
+            )
+            .into(),
+        }
+    }
+
+    /// The checks of a kept bill, made again against the bills that were kept before it.
+    fn checks_kept(&self, k: &KeptBill, t: Tongue) -> Vec<BillCheck> {
+        let day = wib_day(k.added).0;
+        let before: Vec<Kept> = self
+            .state
+            .bills
+            .bills
+            .iter()
+            .take_while(|o| o.id != k.id)
+            .map(|o| Kept {
+                id: o.id.clone(),
+                bill: o.bill.clone(),
+            })
+            .collect();
+        check_rows(
+            &check_bill(&k.bill, &before, &self.state.bills.same, day),
+            t,
+        )
+    }
+
+    fn looked(&self, req: &ReadBill, t: Tongue, today: Date) -> Looked {
+        let l = lang(t);
+        let none = |text_fault: Option<String>| Looked {
+            read: BillRead {
+                revision: self.state.revision,
+                ok: false,
+                text_fault,
+                bill: None,
+                refusals: Vec::new(),
+                asks: Vec::new(),
+                checks: Vec::new(),
+                maybe_same: None,
+                held: false,
+            },
+            bill: None,
+            checks: Vec::new(),
+            said: self.state.bills.same.clone(),
+        };
+        let words = match (&req.text, &req.words) {
+            (Some(text), _) => match read_text(text) {
+                Ok(w) => w,
+                Err(f) => return none(Some(fault_words(&f, l))),
+            },
+            (None, Some(w)) => words_of(w),
+            (None, None) => {
+                return none(Some(
+                    pick(
+                        t,
+                        "Write or paste the bill first.",
+                        "Tulis atau tempel tagihannya dulu.",
+                    )
+                    .into(),
+                ))
+            }
+        };
+        let answers: Vec<Answer> = req
+            .answers
+            .iter()
+            .filter_map(|a| {
+                Some(Answer {
+                    field: field_of(&a.field)?,
+                    larger: a.larger,
+                })
+            })
+            .collect();
+        let reading = read_bill(&words, &answers, today);
+        let kept = self.bill_kept();
+        let mut said = self.state.bills.same.clone();
+        if let (Some(same), Some(b)) = (&req.same_as, &reading.bill) {
+            said.push((b.supplier.clone(), same.clone()));
+        }
+        let checks = reading
+            .bill
+            .as_ref()
+            .map(|b| check_bill(b, &kept, &said, today))
+            .unwrap_or_default();
+        let maybe_same = reading.bill.as_ref().and_then(|b| {
+            let known = kept
+                .iter()
+                .any(|k| same_supplier(&k.bill.supplier, &b.supplier, &said));
+            let alike = maybe_same_supplier(&b.supplier, &kept)?;
+            (!known && !same_name(alike, &b.supplier)).then(|| alike.to_string())
+        });
+        let preview = reading.bill.as_ref().map(|b| BillPreview {
+            supplier: b.supplier.clone(),
+            number: b.number.clone(),
+            part: part_text(b),
+            bill_date: b.bill_date.to_string(),
+            due_date: b.due_date.to_string(),
+            due_words: due_words(b.due_date, today, t),
+            lines: line_rows(&b.lines, t),
+            total_text: money(b.total, t),
+            written_total_text: b.written_total.map(|w| money(w, t)),
+        });
+        let refusals = reading
+            .refusals
+            .iter()
+            .map(|(r, f)| FieldWords {
+                field: field_name(*f),
+                words: refusal_words(*r, l),
+            })
+            .collect();
+        let asks = reading.asks.iter().map(|a| ask_row(a, l, t)).collect();
+        Looked {
+            read: BillRead {
+                revision: self.state.revision,
+                ok: reading.bill.is_some(),
+                text_fault: None,
+                bill: preview,
+                refusals,
+                asks,
+                held: checks.iter().any(|c| c.code.holds()),
+                checks: check_rows(&checks, t),
+                maybe_same,
+            },
+            bill: reading.bill,
+            checks,
+            said,
+        }
+    }
+
+    /// Reads what the owner typed and says what it found. Changes nothing.
+    pub fn bill_read(&self, req: &ReadBill, t: Tongue) -> Result<BillRead, No> {
+        let now = self.now().ok_or_else(No::stopped)?;
+        Ok(self.looked(req, t, wib_day(now).0).read)
+    }
+
+    fn bill_receipt(
+        &mut self,
+        id: &str,
+        code: &str,
+        figures: &str,
+        action: &str,
+        now: u64,
+    ) -> Result<(), No> {
+        let run = format!("bill-{}", short_id(&sha256_hex(id.as_bytes()), 16));
+        let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
+        let body = Body::Decision(DecisionBody {
+            at: wib_timestamp(now as i64),
+            workspace: "owner-bills".into(),
+            run_id: run.clone(),
+            agent: "owner-bills".into(),
+            conversation_id: run,
+            trace_hash: sha256_hex(figures.as_bytes()),
+            action: Some(action.into()),
+            action_class: Some(MONEY_CLASS.into()),
+            subject: Some(code.into()),
+        });
+        append_checked(ledger, &self.scanner, &body)
+            .map(|_| ())
+            .map_err(|e| No::stopped_by(&e))
+    }
+
+    /// The code of a supplier, a new one when this name was never written.
+    fn supplier_code(&mut self, name: &str, said: &[(String, String)]) -> String {
+        let book = &mut self.state.bills;
+        if let Some((code, _)) = book
+            .suppliers
+            .iter()
+            .find(|(_, n)| same_supplier(n, name, said))
+        {
+            return code.clone();
+        }
+        let code = format!("S{:02}", book.suppliers.len() + 1);
+        book.suppliers.push((code.clone(), name.to_string()));
+        code
+    }
+
+    /// Adds the bill when it is read whole and every check that holds was answered.
+    pub fn bill_add(&mut self, req: &AddBill, t: Tongue, now: u64) -> Result<BillAdded, No> {
+        self.must_be_set_up()?;
+        let today = wib_day(now).0;
+        let one = ReadBill {
+            text: req.text.clone(),
+            words: req.words.clone(),
+            answers: req.answers.clone(),
+            same_as: req.same_as.clone(),
+        };
+        let looked = self.looked(&one, t, today);
+        let not = |looked: Looked, en: &str, id: &str| BillAdded {
+            revision: self.state.revision,
+            message: pick(t, en, id).into(),
+            id: None,
+            read: looked.read,
+        };
+        let Some(bill) = looked.bill.clone() else {
+            return Ok(not(
+                looked,
+                "Not added. Reeve could not read all of it.",
+                "Belum ditambahkan. Reeve belum bisa membaca semuanya.",
+            ));
+        };
+        let reason = match &req.keep_written {
+            Some(r) => {
+                let r = r.split_whitespace().collect::<Vec<_>>().join(" ");
+                let n = r.chars().count();
+                if bill.written_total.is_none() || !(MIN_REASON..=MAX_REASON).contains(&n) {
+                    return Err(No::not_accepted([
+                        "To keep the total the bill says, write why in 3 to 120 characters.",
+                        "Untuk tetap memakai total di tagihan, tulis alasannya dalam 3 sampai 120 huruf.",
+                    ]));
+                }
+                Some(r)
+            }
+            None => None,
+        };
+        let go_on = |c: &Check| {
+            !c.code.holds()
+                || req.accept.iter().any(|a| a == c.code.name())
+                || (reason.is_some()
+                    && c.code == reeve_control::bill_check::Code::SumOff
+                    && c.line.is_none())
+        };
+        if looked.checks.iter().any(|c| !go_on(c)) {
+            return Ok(not(
+                looked,
+                "Not added. Read what Reeve found, then say to go on.",
+                "Belum ditambahkan. Baca temuan Reeve, lalu katakan untuk lanjut.",
+            ));
+        }
+        let month = (bill.bill_date.year, bill.bill_date.month);
+        let this_month = self
+            .state
+            .bills
+            .bills
+            .iter()
+            .filter(|k| (k.bill.bill_date.year, k.bill.bill_date.month) == month)
+            .count();
+        if this_month >= MAX_PER_MONTH {
+            return Err(No::not_accepted([
+                "That month already has 300 bills. This is the most Reeve keeps.",
+                "Bulan itu sudah punya 300 tagihan. Itu batas yang disimpan Reeve.",
+            ]));
+        }
+        let total = reason
+            .as_ref()
+            .and(bill.written_total)
+            .unwrap_or(bill.total);
+        if !(0..=MAX_AMOUNT).contains(&total) {
+            return Err(No::not_accepted([
+                "This is more than Reeve can keep.",
+                "Ini lebih dari yang bisa disimpan Reeve.",
+            ]));
+        }
+        let code = self.supplier_code(&bill.supplier, &looked.said);
+        if let Some(same) = &req.same_as {
+            let pair = (bill.supplier.clone(), same.clone());
+            if !self.state.bills.same.contains(&pair) {
+                self.state.bills.same.push(pair);
+            }
+        }
+        self.state.bills.given += 1;
+        let id = format!("B{:03}", self.state.bills.given);
+        let figures = format!(
+            "{id}|{code}|{total}|{}|{}|{}",
+            bill.due_date,
+            bill.lines.len(),
+            looked.checks.len()
+        );
+        self.bill_receipt(&id, &code, &figures, "bill_added", now)?;
+        let accepted = looked
+            .checks
+            .iter()
+            .map(|c| c.code.name().to_string())
+            .collect();
+        self.state.bills.bills.push(KeptBill {
+            id: id.clone(),
+            supplier_code: code,
+            bill,
+            added: now,
+            kept_written: reason,
+            accepted,
+            payments: Vec::new(),
+        });
+        let mut read = looked.read;
+        read.revision = self.state.revision;
+        Ok(BillAdded {
+            revision: self.state.revision,
+            message: pick(t, "The bill is on the list.", "Tagihan masuk daftar.").into(),
+            id: Some(id),
+            read,
+        })
+    }
+}
+
+/// Ten minutes to take back what was marked paid (next step of the plan).
+pub(crate) const UNDO_SECS: u64 = 600;
+
+fn ask_row(a: &Ask, l: reeve_verify::Lang, t: Tongue) -> BillAsk {
+    let show = |n: i64| {
+        if a.is_quantity {
+            quantity_text(n, "", t)
+        } else {
+            money(n, t)
+        }
+    };
+    BillAsk {
+        field: field_name(a.field),
+        smaller_text: show(a.smaller),
+        larger_text: show(a.larger),
+        words: ask_words(a, l),
+    }
+}
