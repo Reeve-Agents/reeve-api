@@ -110,6 +110,14 @@ impl Unusual {
                 "More messages than in any clean run before.",
                 "Lebih banyak pesan daripada pengiriman bersih sebelumnya.",
             ),
+            Unusual::NoPermission => (
+                "No permission is written down for them yet.",
+                "Belum ada persetujuan tercatat untuk mereka.",
+            ),
+            Unusual::NewAddress => (
+                "The first message to this number or email says who writes and how to stop.",
+                "Pesan pertama ke nomor atau email ini menyebut siapa pengirim dan cara berhenti.",
+            ),
         }
     }
 }
@@ -211,6 +219,12 @@ impl Core {
         let trust = self.automation(&plan.id).map(|a| &a.trust);
         let sent = trust.and_then(|t| t.sent.get(&item.to));
         let most = trust.map_or(0, |t| t.most);
+        if self.person(&item.to).is_some_and(|p| p.agreed.is_none()) {
+            return Some(Unusual::NoPermission);
+        }
+        if self.new_address(&item.to) {
+            return Some(Unusual::NewAddress);
+        }
         match sent {
             None => Some(Unusual::New),
             Some(amounts) if *amounts != item.amounts => Some(Unusual::Amount),

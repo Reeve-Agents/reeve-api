@@ -46,6 +46,10 @@ const EXAMPLES: &[(&str, &str)] = examples![
     "bills",
     "bill-read",
     "bill-add",
+    "bill-change",
+    "bills-week",
+    "bills-week-limit",
+    "bills-week-approve",
     "page",
     "answers",
     "answers-change",
@@ -65,6 +69,10 @@ const EXAMPLES: &[(&str, &str)] = examples![
     "error",
     "error-stopped",
     "error-locked",
+    "backup",
+    "backup-late",
+    "backup-code",
+    "recover",
 ];
 
 pub struct Examples {
@@ -94,6 +102,7 @@ impl Examples {
         Some(match name {
             Some("lock") => "lock-locked",
             Some("pause") if pauses => "pause",
+            Some("recover") => "recover",
             Some("lock-open") => {
                 self.locked.store(false, Ordering::SeqCst);
                 "lock-open"
@@ -122,7 +131,14 @@ fn name_of(call: &Call) -> Option<&'static str> {
         (Method::Post, "people-agreed", true) => "people-agreed",
         (Method::Get, "lists", true) => "lists",
         (Method::Get, "bills", true) => "bills",
+        (Method::Get, "bills", false) if rest == "week" => "bills-week",
         (Method::Post, "bills", false) if rest == "read" => "bill-read",
+        (Method::Post, "bills", false) if rest == "week/limit" => "bills-week-limit",
+        (Method::Post, "bills", false) if rest == "week/approve" && said.contains("482915") => {
+            "bills-week-approve"
+        }
+        (Method::Post, "bills", false) if rest == "week/approve" => "error",
+        (Method::Post, "bills", false) => "bill-change",
         (Method::Post, "bills", true) => "bill-add",
         (Method::Get, "page", true) => "page",
         (Method::Get, "answers", true) => "answers",
@@ -141,6 +157,13 @@ fn name_of(call: &Call) -> Option<&'static str> {
         (Method::Post, "lock", true) if said.contains("still_here") => "lock-still-here",
         (Method::Post, "lock", true) if said.contains("482915") => "lock-open",
         (Method::Post, "lock", true) => "lock-wrong",
+        // The owner words pick the example: "make_code" shows the code once; "late" shows a copy that
+        // did not work.
+        (Method::Get, "backup", true) => "backup",
+        (Method::Post, "backup", true) if said.contains("make_code") => "backup-code",
+        (Method::Post, "backup", true) if said.contains("late") => "backup-late",
+        (Method::Post, "backup", true) => "backup-code",
+        (Method::Post, "recover", true) => "recover",
         // The owner's words pick the example, so that each kind can be tried.
         (Method::Post, "tell", true) if said.contains("customers") => "tell-question",
         (Method::Post, "tell", true) if said.contains("post") => "tell-post-question",

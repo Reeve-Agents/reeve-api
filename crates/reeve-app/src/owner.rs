@@ -203,6 +203,7 @@ impl Core {
             phone: None,
             email: None,
             agreed: None,
+            was: BTreeSet::new(),
             alias: alias.clone(),
             name,
             due_day,
@@ -293,6 +294,12 @@ impl Core {
             ]));
         }
         let permission = Core::change_contact(&mut person, new, now)?;
+        // A STOP stays with them, and with the number it came from.
+        if !check.is_empty() && self.has_stopped(alias, now) {
+            let old = &self.state.people[n];
+            let gone = old.phone.iter().chain(&old.email).cloned();
+            person.was.extend(gone);
+        }
         let old = &self.state.people[n];
         let in_the_text =
             (&person.name, person.due_day, person.amount) != (&old.name, old.due_day, old.amount);
@@ -363,7 +370,10 @@ impl Core {
         let Some(ledger) = &self.ledger else {
             return false;
         };
-        !may_contact(ledger, alias, now).unwrap_or(false) && !self.may_have_stopped(alias)
+        // One number or email is one person, however many entries have it (T-CN-956).
+        self.same_person(alias).iter().any(|one| {
+            !may_contact(ledger, one, now).unwrap_or(false) && !self.may_have_stopped(one)
+        })
     }
 
     pub(crate) fn must_be_set_up(&self) -> Result<(), No> {

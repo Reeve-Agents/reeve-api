@@ -1,0 +1,157 @@
+{
+  "method": "GET",
+  "path": "/api/v1/backup",
+  "status": 200,
+  "en": {
+    "revision": 41,
+    "mode": "late",
+    "message": "No copy has worked for 3 days: the folder is not there. Choose the folder again, or plug the disk in.",
+    "asks": true,
+    "folder": "/Users/owner/Dropbox/Reeve copies",
+    "warning": null,
+    "last_worked": {
+      "at": 1800604800,
+      "text": "Friday 22 January, 09:00"
+    },
+    "last_try": {
+      "at": 1800864000,
+      "text": "Monday 25 January, 09:00"
+    },
+    "reason": "folder_gone",
+    "next_copy": null,
+    "copies": [
+      {
+        "at": {
+          "at": 1800864000,
+          "text": "Monday 25 January, 09:00"
+        },
+        "kind": "hour",
+        "kb": 212
+      },
+      {
+        "at": {
+          "at": 1800777600,
+          "text": "Sunday 24 January, 09:00"
+        },
+        "kind": "day",
+        "kb": 208
+      },
+      {
+        "at": {
+          "at": 1800172800,
+          "text": "Sunday 17 January, 09:00"
+        },
+        "kind": "week",
+        "kb": 190
+      }
+    ],
+    "codes": [
+      {
+        "since": {
+          "at": 1799568000,
+          "text": "Sunday 10 January"
+        },
+        "current": true,
+        "words": "All copies since 10 January need this code."
+      }
+    ],
+    "checked": {
+      "at": 1799654400,
+      "text": "Monday 11 January, 09:00"
+    },
+    "check_due": false,
+    "question": {
+      "question": "Is this your only Reeve?",
+      "options": [
+        {
+          "answer": "only_reeve_yes",
+          "label": "Yes, it is. Do not ask for 7 days.",
+          "recommended": false
+        },
+        {
+          "answer": "only_reeve_no",
+          "label": "No, I have another one",
+          "recommended": true
+        }
+      ],
+      "can_write": false
+    },
+    "lost_code": "If you lose the recovery code and this computer, nobody can open your copies, also not the makers of Reeve. Write it down and keep it away from this computer."
+  },
+  "id": {
+    "revision": 41,
+    "mode": "late",
+    "message": "Sudah 3 hari tidak ada salinan yang berhasil: foldernya tidak ada. Pilih folder lagi, atau sambungkan disknya.",
+    "asks": true,
+    "folder": "/Users/owner/Dropbox/Reeve copies",
+    "warning": null,
+    "last_worked": {
+      "at": 1800604800,
+      "text": "Jumat 22 Januari, 09.00"
+    },
+    "last_try": {
+      "at": 1800864000,
+      "text": "Senin 25 Januari, 09.00"
+    },
+    "reason": "folder_gone",
+    "next_copy": null,
+    "copies": [
+      {
+        "at": {
+          "at": 1800864000,
+          "text": "Senin 25 Januari, 09.00"
+        },
+        "kind": "hour",
+        "kb": 212
+      },
+      {
+        "at": {
+          "at": 1800777600,
+          "text": "Minggu 24 Januari, 09.00"
+        },
+        "kind": "day",
+        "kb": 208
+      },
+      {
+        "at": {
+          "at": 1800172800,
+          "text": "Minggu 17 Januari, 09.00"
+        },
+        "kind": "week",
+        "kb": 190
+      }
+    ],
+    "codes": [
+      {
+        "since": {
+          "at": 1799568000,
+          "text": "Minggu 10 Januari"
+        },
+        "current": true,
+        "words": "Semua salinan sejak 10 Januari memakai kode ini."
+      }
+    ],
+    "checked": {
+      "at": 1799654400,
+      "text": "Senin 11 Januari, 09.00"
+    },
+    "check_due": false,
+    "question": {
+      "question": "Apakah ini satu-satunya Reeve Anda?",
+      "options": [
+        {
+          "answer": "only_reeve_yes",
+          "label": "Ya. Jangan tanya selama 7 hari.",
+          "recommended": false
+        },
+        {
+          "answer": "only_reeve_no",
+          "label": "Tidak, saya punya yang lain",
+          "recommended": true
+        }
+      ],
+      "can_write": false
+    },
+    "lost_code": "Jika Anda kehilangan kode pemulihan dan komputer ini, tidak ada yang bisa membuka salinan Anda, juga bukan pembuat Reeve. Tulis dan simpan jauh dari komputer ini."
+  }
+}

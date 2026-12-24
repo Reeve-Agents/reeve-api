@@ -136,6 +136,7 @@ fn person(alias: &str, name: &str, due_day: u8, amount: u64) -> Person {
         phone: None,
         email: None,
         agreed: None,
+        was: Default::default(),
         alias: alias.into(),
         name: name.into(),
         due_day,

@@ -162,6 +162,7 @@ impl Core {
             activity: lines(false),
             leaving_soon: leaving,
             by_itself: alone.collect(),
+            bills_due: self.bills_due_card(t),
         }
     }
 
@@ -196,7 +197,7 @@ impl Core {
                 since: moment(a.at, t),
             }),
             permission_text: permission_text(p.agreed.as_ref(), t),
-            shared_text: None,
+            shared_text: self.shared_text(&p.alias, t),
         };
         People {
             revision: self.state.revision,
@@ -436,6 +437,22 @@ fn in_words(e: &Entry, t: Tongue) -> String {
             "message_asked" => (
                 "A message was shown to you first",
                 "Satu pesan ditunjukkan dulu ke Anda",
+            ),
+            "bill_paid" => (
+                "You marked a supplier bill as paid",
+                "Anda menandai satu tagihan pemasok sebagai dibayar",
+            ),
+            "bill_unpaid" => (
+                "You took back the mark on a payment",
+                "Anda membatalkan satu tanda pembayaran",
+            ),
+            "bill_removed" => (
+                "You took a supplier bill off the list",
+                "Anda menghapus satu tagihan pemasok dari daftar",
+            ),
+            "week_approved" => (
+                "You said yes to the list of bills to pay this week",
+                "Anda menyetujui daftar tagihan yang dibayar minggu ini",
             ),
             "bill_added" => (
                 "You wrote down a supplier bill",

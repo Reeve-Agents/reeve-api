@@ -101,6 +101,9 @@ pub struct Person {
     /// How and when they agreed to get messages. `None`: not yet, and nothing Reeve starts leaves.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agreed: Option<Agreement>,
+    /// Addresses they had while their STOP stood: it stays with them.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub was: BTreeSet<String>,
 }
 
 /// What the owner wrote down about a permission.

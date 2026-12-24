@@ -81,6 +81,10 @@ fn every_example_has_the_shape_of_its_route() {
     answer::<Bills>(seen, "bills");
     both::<ReadBill, BillRead>(seen, "bill-read");
     both::<AddBill, BillAdded>(seen, "bill-add");
+    both::<ChangeBill, BillDone>(seen, "bill-change");
+    answer::<BillsWeek>(seen, "bills-week");
+    both::<WeekLimit, Done>(seen, "bills-week-limit");
+    both::<ApproveWeek, Done>(seen, "bills-week-approve");
     answer::<Page>(seen, "page");
     answer::<Answers>(seen, "answers");
     both::<ChangeAnswer, Done>(seen, "answers-change");
@@ -99,6 +103,10 @@ fn every_example_has_the_shape_of_its_route() {
     both::<Skip, Done>(seen, "practice-skip");
     both::<Decide, Refusal>(seen, "error");
     both::<Decide, Refusal>(seen, "error-stopped");
+    answer::<BackupView>(seen, "backup");
+    answer::<BackupView>(seen, "backup-late");
+    both::<BackupCall, BackupDone>(seen, "backup-code");
+    both::<Recover, Done>(seen, "recover");
 
     let files: BTreeSet<String> = std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/api"))
         .unwrap()

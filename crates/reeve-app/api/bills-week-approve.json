@@ -1,0 +1,17 @@
+{
+  "method": "POST",
+  "path": "/api/v1/bills/week/approve",
+  "request": {
+    "list_hash": "2b72ac33ca36a74b",
+    "owner_code": "482915"
+  },
+  "status": 200,
+  "en": {
+    "message": "Yes, written down: Rp2,021,000 for 2 bills. Reeve pays nothing. You pay, and tell Reeve.",
+    "revision": 8
+  },
+  "id": {
+    "message": "Disetujui: Rp2.021.000 untuk 2 tagihan. Reeve tidak membayar apa pun. Anda membayar, lalu memberi tahu Reeve.",
+    "revision": 8
+  }
+}

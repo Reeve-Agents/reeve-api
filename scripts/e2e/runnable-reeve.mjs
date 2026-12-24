@@ -227,11 +227,11 @@ class Page {
   }
 
   /** A real key. */
-  async key(key, { shift = false } = {}) {
-    const code = { Enter: 13, Tab: 9, " ": 32 }[key];
+  async key(key) {
+    const code = { Enter: 13, " ": 32 }[key];
     const text = { Enter: "\r", " ": " " }[key];
-    const which = { key, code: key === " " ? "Space" : key, windowsVirtualKeyCode: code, modifiers: shift ? 8 : 0 };
-    await this.send("Input.dispatchKeyEvent", { type: text ? "keyDown" : "rawKeyDown", text, ...which });
+    const which = { key, code: key === " " ? "Space" : key, windowsVirtualKeyCode: code };
+    await this.send("Input.dispatchKeyEvent", { type: "keyDown", text, ...which });
     await this.send("Input.dispatchKeyEvent", { type: "keyUp", ...which });
   }
 
@@ -246,6 +246,12 @@ class Page {
       { ...localStorage }, { ...sessionStorage, "reeve-key": "" }, document.cookie, history.state, [...document.querySelectorAll("input,textarea")].map((e) => e.value)])`);
     const { nodes } = await this.send("Accessibility.getFullAXTree");
     return page + JSON.stringify(nodes);
+  }
+
+  /** Picks a choice in a box. */
+  async choose(keep, value) {
+    await this.waitKept(keep);
+    await this.eval(`(() => { const e = document.querySelector('[data-keep="${keep}"]'); e.scrollIntoView({ block: "center" }); e.value = "${value}"; })()`);
   }
 
   /** What the program says to this page, through the same call the screens make. */
@@ -529,6 +535,8 @@ async function prepare(world, { crashBeforeApproving = false } = {}) {
       await page.type("add-name", p.name);
       await page.type("add-day", "1");
       await page.type("add-amount", p.amount);
+      // They agreed: without that nothing Reeve starts reaches them.
+      await page.choose("add-agreed", "said_so");
       await page.click("add-person");
       await page.waitText(p.name);
     }
@@ -1135,6 +1143,8 @@ async function walkKinds(world) {
       await page.type("add-name", name);
       await page.type("add-day", String(due));
       await page.type("add-amount", amount);
+      // They agreed: without that nothing Reeve starts reaches them.
+      await page.choose("add-agreed", "said_so");
       await page.click("add-person");
       await page.waitText(name);
     }
@@ -1260,6 +1270,8 @@ async function startRent(world, people) {
       await page.type("add-name", name);
       await page.type("add-day", String(day));
       await page.type("add-amount", amount);
+      // They agreed: without that nothing Reeve starts reaches them.
+      await page.choose("add-agreed", "said_so");
       await page.click("add-person");
       await page.waitText(name);
     }
@@ -1386,6 +1398,8 @@ async function walkRuns(world) {
     await page.type("add-name", "Tono Misal");
     await page.type("add-day", "5");
     await page.type("add-amount", "1000000");
+    // They agreed: without that nothing Reeve starts reaches them.
+    await page.choose("add-agreed", "said_so");
     await page.click("add-person");
     await page.waitText("Tono Misal");
     await world.nav("today");
@@ -1621,11 +1635,13 @@ async function lockWalk(world) {
     await snap(world, "2-one-minute-before");
     world.ahead(60);
     await lockedClean(world, secrets);
+    const said = await page.eval(`document.getElementById("said").textContent + document.getElementById("soon").textContent`);
+    if (said) fail(`the last words are still read out: ${said}`);
     await snap(world, "3-locked");
   });
 
   await step("back, forward and another address show nothing", async () => {
-    for (const go of ["history.back()", "history.back()", "history.forward()", `location.hash = "people"`, `location.hash = "chat"`]) {
+    for (const go of ["history.back()", "history.back()", "history.forward()", `location.hash = "chat"`, `location.hash = "people"`]) {
       await page.eval(go);
       await sleep(300);
       await lockedClean(world, secrets);
@@ -1673,12 +1689,17 @@ async function lockWalk(world) {
     await page.waitKept("several-text");
     await page.eval(`document.querySelector('[data-keep="several-text"]').closest("details").open = true`);
     await page.type("several-text", "Rina Umpama, 5, 900000");
+    // A field that only stands there after a choice in another one.
+    await page.choose("add-agreed", "other");
+    await page.eval(`document.querySelector('[data-keep="add-agreed"]').dispatchEvent(new Event("change", { bubbles: true }))`);
+    await page.type("add-agreed-words", "Rina told me at the gate");
     world.ahead(16 * 60);
     await lockedClean(world, [...secrets, "Rina", "900000"]);
     await world.unlock();
     await page.waitKept("several-text");
     if ((await page.eval(`document.querySelector('[data-keep="several-text"]').value`)) !== "Rina Umpama, 5, 900000") fail("the pasted list is gone");
     await page.until(`document.querySelector('[data-keep="several-text"]').getClientRects().length > 0`, "the list to be in sight");
+    if ((await page.eval(`document.querySelector('[data-keep="add-agreed-words"]')?.value`)) !== "Rina told me at the gate") fail("the words about the permission are gone");
     const card = await cardOf(world, "customer_asks")();
     await showCard(world, card);
     await page.click(`answer-${card.id}-own_words`);
@@ -1703,6 +1724,13 @@ async function lockWalk(world) {
     if ((await page.text()).includes(words)) fail("the old screen came back for a moment");
     await lockedClean(world, secrets);
     await world.unlock();
+    // A browser may put the page aside as it is and bring it back. This one does not while it is steered, so it is told.
+    await world.nav("chat");
+    await page.waitText(words);
+    const turn = (what) => page.eval(`dispatchEvent(new PageTransitionEvent("${what}", { persisted: true })), document.body.innerText`);
+    if ((await turn("pagehide")).includes(words)) fail("the page is put aside with everything on it");
+    await turn("pageshow");
+    await page.waitText(words);
   });
 
   await step("two tabs lock together and open together", async () => {
@@ -1792,7 +1820,8 @@ async function lockWalk(world) {
     await page.goto(world.program.url);
     await page.until(`!!document.getElementById("wait-clock")?.textContent`, "the wait after a new start");
     world.ahead(301);
-    await page.eval("location.reload()");
+    await page.waitKept("unlock-code");
+    if ((await page.focused()) !== "unlock-code") fail("the cursor is not in the field when the wait is over");
     await world.unlock();
     await page.waitKept("nav-today");
   });
