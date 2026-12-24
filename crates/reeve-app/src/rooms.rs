@@ -3,8 +3,8 @@
 
 use crate::api::{
     AddFact, AddPerson, AddRow, ChangeAnswer, ChangeAutomation, ChangeClass, ChangeFact,
-    ChangePerson, ChangeRow, Decide, Done, ErrorCode, Pause, PersonDone, Problem, Refusal, RowDone,
-    Say, Setup, Skip, Tell, TellAnswer, Tongue,
+    ChangePerson, ChangeRow, Decide, Done, ErrorCode, LanguageChoice, Pause, PersonDone, Problem,
+    Refusal, RowDone, Say, Setup, Skip, Tell, TellAnswer, Tongue,
 };
 use crate::core::Core;
 use crate::parts::ListId;
@@ -109,6 +109,14 @@ fn answer(core: &mut Core, call: &Call) -> Result<Reply, No> {
         (Method::Get, "tell", None) => return Ok(Reply::json(200, &core.tell_now(t))),
         (Method::Get, "ready", None) => return Ok(Reply::json(200, &crate::ready::sentences(t))),
         (Method::Get, "decisions", None) => return Ok(Reply::json(200, &core.decisions(t))),
+        (Method::Post, "language", None) => {
+            let said: LanguageChoice = read(call)?;
+            let step = core.change(|c, _| {
+                c.keep_screen_language(said.language);
+                Ok(Both::new("", ""))
+            });
+            return ok(core, step);
+        }
         (Method::Post, "setup", None) => {
             let setup: Setup = read(call)?;
             let step = core.change(|c, _| c.set_up(&setup));

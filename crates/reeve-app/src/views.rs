@@ -34,6 +34,7 @@ impl Core {
             notices,
             business_name: self.state.setup.as_ref().map(|s| s.business_name.clone()),
             language,
+            chosen_language: self.state.screen_language,
             now: moment(self.now().unwrap_or_default(), t),
             practice_clock: self.state.practice.is_some(),
             open_decisions: self.open_decisions() as u32,
