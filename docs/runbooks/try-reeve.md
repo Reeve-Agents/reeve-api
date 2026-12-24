@@ -19,7 +19,7 @@ After the build, double-click `Reeve.app` in Finder. It needs no terminal, addre
 1. Choose **Try it with a practice clock**.
 2. Type a business name and an owner code of six digits or more, twice. Press **Start Reeve**.
 3. Under "What should Reeve do for you?" type `remind my tenants three days before the rent is due` and press **Tell Reeve**.
-4. Add two people: a name (`Tenant A`, `Tenant B`), the day of the month their rent is due (pick a day more than three days from today) and the amount. Press **That is everyone, go on**.
+4. Add two people: a name (`Tenant A`, `Tenant B`), the day of the month their rent is due (pick a day more than three days from today) and the amount. Press **That is everyone, go on**. With many people, open **Add several** and paste one line each (name, day, amount).
 5. Read the example message. Press **Yes, this is what I mean**, then **Open the approval**.
 6. Type the owner code and press **Approve**.
 7. Press **Next event** at the top. The clock jumps to the reminder time and a message waits for your yes.
