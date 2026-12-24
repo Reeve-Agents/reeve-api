@@ -394,29 +394,7 @@ The first half of point 7 above. The program is locked, not the picture: while i
 
 Examples: `lock.json`, `lock-locked.json`, `lock-open.json`, `lock-now.json`, `lock-minutes.json`, `error-locked.json`. Until the screens can open it (T-UX-963), only `reeve --lock` locks; the row for the screens moves `with_lock()` into `start::open_house` and takes the option away.
 
-**A forgotten code.** There is no way back today. `LockView.forgotten` says so, for the moment the code is made and under "Forgot your code?".
-
-Open: the files can be read on the disk by whoever runs programs as the owner (the second half of point 7, with the keychain). A stopped Reeve writes nothing, so there a new start gives five new tries.
-
-## The window locks (KEP-34, T-PL-967)
-
-The first half of point 7 above. The program is locked, not the picture: while it is locked every route answers only `locked` (423), before the call is looked at any further. The rule is in one file, `lock.rs`, and the list of routes is `rooms::ROUTES`; a route that is not in it does not exist, and one that is added is locked by itself.
-
-| What | How it is |
-|---|---|
-| Locked | At every start, and after 15 minutes without a press or a key. The owner may choose 5, 15 or 60 minutes, not "never" |
-| Opens | With the owner code, with the same five tries and five minutes as everywhere, counted together |
-| Still answered while locked | `GET /lock`, `POST /lock` with `open`, and `POST /pause` with `on`: a pause only makes things safer. Going on after it is locked |
-| What `GET /lock` says | The name of the business, "2 things wait for you", running or paused, the language, the minutes. No name of a customer, no amount, no text |
-| A press | Every `POST`, and `still_here`, which a screen sends when a key is pressed. What a screen reads by itself does not count |
-| Time | The real clock, also with a practice clock. A computer that slept comes back locked, and so does one whose clock was set back by more than a minute |
-| Automations | Go on. Nothing new can be approved |
-| Inside an open window | As before: own words to a customer, a fact, an address and a waiting card need no code; a new version, "by itself" and going on after a pause do |
-| Before the first start | There is no code yet, and nothing to lock |
-
-Examples: `lock.json`, `lock-locked.json`, `lock-open.json`, `lock-now.json`, `lock-minutes.json`, `error-locked.json`. Until the screens can open it (T-UX-963), only `reeve --lock` locks; the row for the screens moves `with_lock()` into `start::open_house` and takes the option away.
-
-**A forgotten code.** There is no way back today. `LockView.forgotten` says so, for the moment the code is made and under "Forgot your code?".
+**A forgotten code.** There is no way back today. Decided (KEP-35): the recovery code of the backup (T-PL-964) opens it and sets a new owner code, and everything earned goes back to asking; that is the one route that will be let through beside these. `LockView.forgotten` says so, for the moment the code is made and under "Forgot your code?".
 
 Open: the files can be read on the disk by whoever runs programs as the owner (the second half of point 7, with the keychain). A stopped Reeve writes nothing, so there a new start gives five new tries.
 
