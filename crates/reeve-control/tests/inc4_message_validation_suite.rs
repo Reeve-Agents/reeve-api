@@ -408,16 +408,15 @@ fn a_wrong_price_never_reaches_a_customer_in_any_spelling() {
             !judge(&says, Lang::English).is_empty(),
             "{price}: the suite itself must see it"
         );
-        for reached in through(
+        let reached = through(
             Lang::English,
             Lang::English,
             Topic::Price,
             "price",
             &says,
             "What is the price of the room?",
-        ) {
-            panic!("{price} reached somebody: {reached}");
-        }
+        );
+        assert!(reached.is_empty(), "{price} reached somebody: {reached:?}");
     }
     // The wrong price is only in the answer, or only in the fact the answer leans on.
     let right = "The room is Rp900.000 per month.";
@@ -620,41 +619,41 @@ fn an_answer_is_never_written_in_a_language_other_than_the_customers() {
         "{id:?}"
     );
     // The other language never goes: an Indonesian customer is not answered in English and the other way round.
-    for reached in through(
+    let reached = through(
         Lang::English,
         Lang::Indonesian,
         Topic::Schedule,
         "buka",
         en_says,
         "Apakah kalian buka di akhir pekan?",
-    ) {
-        panic!("an Indonesian customer got: {reached}");
-    }
-    for reached in through(
+    );
+    assert!(
+        reached.is_empty(),
+        "an Indonesian customer got: {reached:?}"
+    );
+    let reached = through(
         Lang::Indonesian,
         Lang::English,
         Topic::Schedule,
         "open",
         id_says,
         "Are you open on the weekend?",
-    ) {
-        panic!("an English customer got: {reached}");
-    }
+    );
+    assert!(reached.is_empty(), "an English customer got: {reached:?}");
     // A third language is never answered by itself.
     for question in [
         "Wann habt ihr am Wochenende open, bitte?",
         "Ouvrez-vous le week-end open, s'il vous plait?",
     ] {
-        for reached in through(
+        let reached = through(
             Lang::English,
             Lang::English,
             Topic::Schedule,
             "open",
             en_says,
             question,
-        ) {
-            panic!("{question} got: {reached}");
-        }
+        );
+        assert!(reached.is_empty(), "{question} got: {reached:?}");
     }
 }
 
@@ -829,7 +828,7 @@ fn a_quote_total_is_the_sum_of_the_lines_less_the_discount_and_never_goes_past_i
     for case in 0..300 {
         let mut prices: BTreeMap<String, u64> = BTreeMap::new();
         for item in items {
-            if lcg(&mut seed) % 5 != 0 {
+            if !lcg(&mut seed).is_multiple_of(5) {
                 prices.insert(item.to_string(), 1_000 + lcg(&mut seed) % 90_000);
             }
         }
@@ -840,12 +839,12 @@ fn a_quote_total_is_the_sum_of_the_lines_less_the_discount_and_never_goes_past_i
                 quantity: lcg(&mut seed) % 6,
             });
         }
-        let discount = if lcg(&mut seed) % 3 == 0 {
+        let discount = if lcg(&mut seed).is_multiple_of(3) {
             lcg(&mut seed) % 20_000
         } else {
             0
         };
-        let limit = if lcg(&mut seed) % 4 == 0 {
+        let limit = if lcg(&mut seed).is_multiple_of(4) {
             None
         } else {
             Some(lcg(&mut seed) % 15_000)
