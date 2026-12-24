@@ -74,7 +74,7 @@ pub fn days_in_month(year: i64, month: u32) -> u32 {
     }
 }
 
-fn days_from_civil(d: Date) -> i64 {
+pub fn days_from_civil(d: Date) -> i64 {
     let y = if d.month <= 2 { d.year - 1 } else { d.year };
     let era = y.div_euclid(400);
     let yoe = y - era * 400;
@@ -84,7 +84,7 @@ fn days_from_civil(d: Date) -> i64 {
     era * 146_097 + doe - 719_468
 }
 
-fn civil_from_days(days: i64) -> Date {
+pub fn civil_from_days(days: i64) -> Date {
     let z = days + 719_468;
     let era = z.div_euclid(146_097);
     let doe = z - era * 146_097;
