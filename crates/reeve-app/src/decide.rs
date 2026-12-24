@@ -8,6 +8,7 @@ use crate::api::{
 };
 use crate::chat::Said;
 use crate::core::{Core, ANSWER_SECS, CHAT_SOURCE};
+use crate::leaving::Back;
 use crate::owner_code::{CodeError, Present};
 use crate::parts::{OWNER, PAGE};
 use crate::plan::Both;
@@ -469,7 +470,12 @@ impl Core {
             .collect();
         who.sort();
         let taken = aliases.to_vec();
-        self.take_back(now, move |p, _| taken.contains(&p.tenant_alias), why)?;
+        self.take_back(
+            now,
+            move |p, _| taken.contains(&p.tenant_alias),
+            why,
+            Back::Stopped,
+        )?;
         let at = wib_timestamp(now as i64);
         for alias in who {
             let m = StoppedMessage {
@@ -1156,7 +1162,7 @@ impl Core {
                 self.note_message(&who, &run_id, (asked.alias.clone(), Vec::new()), None, now);
             } else {
                 // Not what Reeve would have said.
-                self.setback(&[who], &run_id, RunOutcome::Override, now)?;
+                self.setback(&[who], &run_id, RunOutcome::OtherAnswer, now)?;
             }
         }
         match (&label, &kept) {

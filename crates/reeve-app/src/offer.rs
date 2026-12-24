@@ -25,6 +25,18 @@ const OFFER_SECS: u64 = 7 * 24 * 3_600;
 /// The rulebook name on the owner's yes to a kind of question.
 pub const RULEBOOK: &str = "answers";
 
+pub(crate) const ASKS_AGAIN: (&str, &str) = (
+    "Reeve asks you each time again.",
+    "Reeve kembali bertanya setiap kali.",
+);
+
+/// What is counted, in words: for an automation and for answers. The number itself is [`needed`], and
+/// what counts as one is `proof` in `reeve_control::autonomy`.
+const COUNTED: [(&str, &str); 2] = [
+    ("clean runs", "kali jalan bersih"),
+    ("times the same answer", "kali jawaban yang sama"),
+];
+
 fn offer_id(earner: &Earner, at: u64) -> String {
     format!("trust-{}-{at}", earner.id)
 }
@@ -323,32 +335,26 @@ impl Core {
 
     /// The owner's one press. No code: asking more is always allowed.
     pub(crate) fn ask_from_now_on(&mut self, who: &Who, now: u64) -> Result<Both, No> {
-        let earner = self.earner(who);
-        let (Some(earner), true) = (earner, self.level_of(who) > Level::Ask) else {
+        if self.level_of(who) == Level::Ask {
             return Err(No::changed([
                 "Reeve already asks you about this each time.",
                 "Reeve memang selalu bertanya dulu untuk ini.",
             ]));
-        };
+        }
         let whose = std::slice::from_ref(who);
         self.setback(
             whose,
             &format!("ask-again-{now}"),
-            RunOutcome::Override,
+            RunOutcome::AskAgain,
             now,
         )?;
-        self.back_to_asking(now)?;
-        self.tell(
-            now,
-            Both {
-                en: format!("{}: Reeve asks you each time again", earner.name.en),
-                id: format!("{}: Reeve kembali bertanya setiap kali", earner.name.id),
-            },
-        );
-        Ok(Both::new(
-            "Reeve asks you each time again. What was on its way waits in your decision inbox.",
-            "Reeve kembali bertanya setiap kali. Yang sedang menunggu ada di kotak keputusan Anda.",
-        ))
+        Ok(match self.back_to_asking(now)? {
+            0 => Both::new(ASKS_AGAIN.0, ASKS_AGAIN.1),
+            _ => Both::new(
+                "Reeve asks you each time again. What was on its way waits in your decision inbox.",
+                "Reeve kembali bertanya setiap kali. Yang sedang menunggu ada di kotak keputusan Anda.",
+            ),
+        })
     }
 
     // ---- showing it ----
@@ -371,6 +377,7 @@ impl Core {
         };
         let (clean, needed) = (self.clean(who, &earner.hash), needed());
         let alone = self.level_of(who) > Level::Ask;
+        let (en, id) = COUNTED[usize::from(matches!(who, Who::Answers(_)))];
         let text = match (who, alone) {
             (Who::Automation(_), true) => (
                 "Runs by itself, unusual ones still ask".to_string(),
@@ -381,27 +388,17 @@ impl Core {
                 "Menjawab sendiri, yang tidak biasa tetap bertanya".into(),
             ),
             // Nobody reads "21 of 20": from there on the line says what waits.
-            (_, false) if clean >= needed && self.offered_at(who).is_some() => {
-                let (en, id) = match who {
-                    Who::Automation(_) => ("clean runs", "kali jalan bersih"),
-                    Who::Answers(_) => ("times the same answer", "kali jawaban yang sama"),
-                };
-                (
-                    format!("{clean} {en}. Reeve has an offer for you in your decisions."),
-                    format!("{clean} {id}. Ada tawaran Reeve di keputusan Anda."),
-                )
-            }
+            (_, false) if clean >= needed && self.offered_at(who).is_some() => (
+                format!("{clean} {en}. Reeve has an offer for you in your decisions."),
+                format!("{clean} {id}. Ada tawaran Reeve di keputusan Anda."),
+            ),
             (_, false) if clean >= needed => (
                 format!("At least {needed} clean ones. Reeve still asks you each time."),
                 format!("Sudah {needed} kali bersih atau lebih. Reeve tetap bertanya setiap kali."),
             ),
-            (Who::Automation(_), false) => (
-                format!("{clean} of {needed} clean runs"),
-                format!("{clean} dari {needed} kali jalan bersih"),
-            ),
-            (Who::Answers(_), false) => (
-                format!("{clean} of {needed} times the same answer"),
-                format!("{clean} dari {needed} kali jawaban yang sama"),
+            (_, false) => (
+                format!("{clean} of {needed} {en}"),
+                format!("{clean} dari {needed} {id}"),
             ),
         };
         Trust {

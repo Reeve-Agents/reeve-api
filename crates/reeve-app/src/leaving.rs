@@ -14,14 +14,48 @@ use crate::state::No;
 use crate::trust::Who;
 use crate::words::lang;
 use reeve_control::limits::Level;
-use reeve_control::outbox::{ItemStatus, KeyParts, OutboxItem};
-use reeve_control::outbox_gate::Submit;
+use reeve_control::outbox::{Ended, ItemStatus, KeyParts, OutboxItem};
+use reeve_control::outbox_gate::{Answer, Submit};
 use reeve_control::schedule::wib_day;
 use reeve_control::send_record::{send_trail, SendState};
 use std::collections::BTreeSet;
 
 /// In what a message is about, when it is asked again because its day is over.
 pub(crate) const LATE: &str = "-late-";
+
+/// Why something that waits is taken back, other than by the owner's "no" or undo.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Back {
+    Replaced,
+    Paid,
+    LeftList,
+    Off,
+    Stopped,
+}
+
+impl Back {
+    /// The code in the receipt of a message in its ten minutes.
+    pub(crate) fn code(self) -> &'static str {
+        match self {
+            Back::Replaced => "replaced",
+            Back::Paid => Over::Paid.code(),
+            Back::LeftList => Over::LeftList.code(),
+            Back::Off => Over::Off.code(),
+            Back::Stopped => Over::Stopped.code(),
+        }
+    }
+
+    /// How a card is closed for it.
+    pub(crate) fn card(self) -> Answer {
+        Answer::Ended(match self {
+            Back::Replaced => return Answer::Replaced,
+            Back::Paid => Ended::Paid,
+            Back::LeftList => Ended::OffList,
+            Back::Off => Ended::SwitchedOff,
+            Back::Stopped => Ended::ContactStopped,
+        })
+    }
+}
 
 /// Why a message is not sent any more.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -210,7 +244,7 @@ impl Core {
 
     /// Why a message was ended, as its receipt says.
     fn ended_for(&self, item: &OutboxItem) -> Option<String> {
-        let known = self.ledger.as_ref()?.store().known();
+        let known = self.receipts_known();
         known.iter().rev().find_map(|e| {
             let text = |k: &str| e.fields().get(k).and_then(|v| v.as_str());
             (text("event") == Some("outbox_undone")

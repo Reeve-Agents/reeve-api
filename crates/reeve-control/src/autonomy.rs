@@ -53,6 +53,18 @@ use serde_json::json;
 use std::collections::BTreeSet;
 use std::fmt;
 
+// ---- what is counted, and how many it takes: here and nowhere else ----
+//
+// The number for messages is `limits::PROMOTE_AFTER_APPROVED_RUNS`; every other name for it points
+// there. What counts as one is `proof`, below. The words for it on the screen are `offer::COUNTED` in
+// the app.
+
+/// How much the clean outcomes prove, in the unit of [`MESSAGE_CLEAN_RUNS`] and [`MONEY_CLEAN_RUNS`]:
+/// one for each run, however many messages it had.
+fn proof(clean: &BTreeSet<&str>) -> u32 {
+    u32::try_from(clean.len()).unwrap_or(u32::MAX)
+}
+
 /// Clean runs a reminder or other message class needs before it may be offered a higher level.
 pub const MESSAGE_CLEAN_RUNS: u32 = PROMOTE_AFTER_APPROVED_RUNS;
 /// Clean runs a money class needs (Hans, 2026-12-20).
@@ -67,6 +79,13 @@ const CLEAN: &str = "auto_run";
 const OVERRIDE: &str = "override";
 const COMPLAINT: &str = "complaint";
 const UNDO: &str = "undo";
+const ASK_AGAIN: &str = "ask_again";
+const OTHER_ANSWER: &str = "other_answer";
+
+/// Whether this outcome starts the count again and takes one level back (BR-002).
+fn sets_back(action: &str) -> bool {
+    [OVERRIDE, COMPLAINT, UNDO, ASK_AGAIN, OTHER_ANSWER].contains(&action)
+}
 
 /// How many clean runs each kind of class needs. Built only through [`Thresholds::new`], which
 /// never goes below the floors, so a setting cannot weaken the rule.
@@ -170,6 +189,10 @@ pub enum RunOutcome {
     Complaint,
     /// The owner took a message back inside the undo window (BR-002).
     Undo,
+    /// The owner wants to be asked each time again. Nothing went wrong with a message.
+    AskAgain,
+    /// The owner gave another answer than the one Reeve would have given.
+    OtherAnswer,
 }
 
 impl RunOutcome {
@@ -179,6 +202,8 @@ impl RunOutcome {
             RunOutcome::Override => OVERRIDE,
             RunOutcome::Complaint => COMPLAINT,
             RunOutcome::Undo => UNDO,
+            RunOutcome::AskAgain => ASK_AGAIN,
+            RunOutcome::OtherAnswer => OTHER_ANSWER,
         }
     }
 }
@@ -372,7 +397,7 @@ fn counted_after(entries: &[Entry], version: &str, class: ActionClass, from: i64
     let code = class_code(class);
     let mut start = from;
     for (seq, _, action) in outcomes(entries, version, code) {
-        if matches!(action, OVERRIDE | COMPLAINT | UNDO) {
+        if sets_back(action) {
             start = start.max(seq);
         }
     }
@@ -391,7 +416,7 @@ fn counted_after(entries: &[Entry], version: &str, class: ActionClass, from: i64
         .filter(|(seq, _, action)| *seq > start && *action == CLEAN)
         .map(|(_, run, _)| run)
         .collect();
-    u32::try_from(runs.len()).unwrap_or(u32::MAX)
+    proof(&runs)
 }
 
 /// The level this version stands on, from the receipts alone. After the owner's yes to the version
@@ -420,7 +445,7 @@ pub fn level_now(entries: &[Entry], version: &str, class: ActionClass) -> Level 
                 if text_of(e, "agent") == Some(AGENT)
                     && text_of(e, "conversation_id") == Some(version)
                     && text_of(e, "action_class") == Some(code)
-                    && matches!(text_of(e, "action"), Some(OVERRIDE | COMPLAINT | UNDO)) =>
+                    && text_of(e, "action").is_some_and(sets_back) =>
             {
                 level = after_setback(level);
             }

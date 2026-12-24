@@ -9,6 +9,7 @@
 
 use crate::api::{ErrorCode, From, Mode, Tongue};
 use crate::chat::MockChat;
+use crate::leaving::Back;
 use crate::names::is_own_word;
 use crate::parts::{Place, When, OWNER, PAGE};
 use crate::plan::{Both, Item, Person, Plan, World};
@@ -23,7 +24,7 @@ use reeve_control::global_pause::{pause_state, PauseState};
 use reeve_control::inbound_day::Day;
 use reeve_control::inbound_gate::{InboundGate, RateLimit};
 use reeve_control::limits::Level;
-use reeve_control::outbox::{class_name, IdempotencyKey, ItemStatus, KeyParts, OutboxError};
+use reeve_control::outbox::{class_name, Ended, IdempotencyKey, ItemStatus, KeyParts, OutboxError};
 use reeve_control::outbox_gate::{Answer, DeskError, Submit, Submitted};
 use reeve_control::run_start::{self, RunStarter, Tick, WorkflowRecord, WorkflowState};
 use reeve_control::saved_work::{bring_back, SavedWork};
@@ -869,23 +870,16 @@ impl Core {
             &late,
             now,
             Both::new("No answer in 24 hours", "Tidak dijawab dalam 24 jam"),
+            Answer::Ended(Ended::Unanswered),
         )?;
         self.close_late_versions(now)?;
         self.close_late_offers(now);
         self.close_late_questions(now)
     }
 
-    /// Says no to these cards and writes one closed decision for each run.
-    pub(crate) fn close_runs(
-        &mut self,
-        keys: &[IdempotencyKey],
-        now: u64,
-        answer: Both,
-    ) -> Result<(), No> {
-        self.close_runs_as(keys, now, answer, Answer::DontSend)
-    }
-
-    fn close_runs_as(
+    /// Closes these cards without sending, and writes one closed decision for each run. `how` is what
+    /// the receipts say.
+    fn close_runs(
         &mut self,
         keys: &[IdempotencyKey],
         now: u64,
@@ -954,26 +948,17 @@ impl Core {
 
     /// Takes back everything that waits for these people or this automation: open cards and
     /// messages in their ten minutes. Returns how many. `mine` also gets what a message is about,
-    /// such as `due-2027-02-01`.
+    /// such as `due-2027-02-01`. The receipts say `back`, which is never the owner's "no": the owner
+    /// did something else, or a customer did. What a newer version takes the place of is taken back
+    /// also when it is held past its ten minutes.
     pub(crate) fn take_back(
         &mut self,
         now: u64,
         mine: impl Fn(&KeyParts, &str) -> bool,
         why: Both,
+        back: Back,
     ) -> Result<usize, No> {
-        self.take_back_as(now, mine, why, false)
-    }
-
-    /// [`Core::take_back`], and with `replaced` for what a newer version takes the place of: its
-    /// receipts say "replaced", which is not the owner's "no", and a message that is held past its
-    /// ten minutes is taken back too.
-    pub(crate) fn take_back_as(
-        &mut self,
-        now: u64,
-        mine: impl Fn(&KeyParts, &str) -> bool,
-        why: Both,
-        replaced: bool,
-    ) -> Result<usize, No> {
+        let replaced = back == Back::Replaced;
         let cards: Vec<IdempotencyKey> = self
             .day
             .approvals
@@ -982,12 +967,7 @@ impl Core {
             .filter(|p| mine(&p.parts, p.order_ref.as_deref().unwrap_or("")))
             .map(|p| p.key.clone())
             .collect();
-        let how = if replaced {
-            Answer::Replaced
-        } else {
-            Answer::DontSend
-        };
-        self.close_runs_as(&cards, now, why, how)?;
+        self.close_runs(&cards, now, why, back.card())?;
         let waiting: Vec<IdempotencyKey> = self
             .day
             .outbox
@@ -999,17 +979,10 @@ impl Core {
             .collect();
         let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
         for key in &waiting {
-            if replaced {
-                self.day
-                    .outbox
-                    .withdraw(ledger, &self.scanner, now, key, "replaced")
-                    .map_err(|_| No::stopped())?;
-            } else {
-                self.day
-                    .outbox
-                    .undo(ledger, &self.scanner, Some(now), key, Level::Ask)
-                    .map_err(|_| No::stopped())?;
-            }
+            self.day
+                .outbox
+                .withdraw(ledger, &self.scanner, now, key, back.code())
+                .map_err(|_| No::stopped())?;
         }
         Ok(cards.len() + waiting.len())
     }
