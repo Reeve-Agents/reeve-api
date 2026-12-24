@@ -74,6 +74,8 @@ impl Core {
                 .or(a.waiting.as_ref().map(|w| &w.version))?;
             let plan = version.plan()?;
             let state = match (&a.approved, a.stopped) {
+                // The same one waits for a new yes, by another way to the customers.
+                (Some(_), true) if a.waiting.is_some() => AutomationState::WaitingForYes,
                 (Some(_), true) => AutomationState::Stopped,
                 (Some(_), false) => AutomationState::On,
                 (None, _) => AutomationState::WaitingForYes,

@@ -755,6 +755,11 @@ impl Core {
         }
         let owner = self.check_code(code)?;
         let hash = waiting.version.hash.clone();
+        // The "no" for the one before it comes first: it may be this same version.
+        if let (true, Some(old)) = (automation.owes_decline, &automation.approved) {
+            self.decline_without_code(&old.hash, now)?;
+            self.state.automations[n].owes_decline = false;
+        }
         self.write_decision(&hash, OwnerDecision::Approved, owner.credential_id(), now)?;
         let ledger = self.ledger.as_mut().ok_or_else(|| No::stopped())?;
         self.book
@@ -935,11 +940,11 @@ impl Core {
         self.state.automations.iter().find_map(|a| {
             let version = a.runs()?;
             let scope = self.book.scope_for(&a.id)?;
-            (scope.version_hash == version.hash && scope.recipients.contains(alias)).then(|| {
-                Carrier {
-                    automation: a.id.clone(),
-                    version: version.hash.clone(),
-                }
+            let covers =
+                scope.recipients.contains(alias) && scope.channels.contains(self.channel_now());
+            (scope.version_hash == version.hash && covers).then(|| Carrier {
+                automation: a.id.clone(),
+                version: version.hash.clone(),
             })
         })
     }
@@ -1500,6 +1505,9 @@ impl Core {
                 say::what_it_does(&plan, t),
             ),
             fact("For", "Untuk", words.readers.get(lang(t)).into()),
+        ]);
+        about.extend(self.channel_line(&plan, t));
+        about.extend([
             fact("Text", "Teks", plan.message().to_string()),
             fact(
                 "Checked",

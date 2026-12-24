@@ -1,6 +1,7 @@
 //! Opening a folder for the program (T-PL-961). The command `reeve` and the Mac app start the same
 //! way and say the same words when they cannot.
 
+use crate::chat::Channel;
 use crate::core::{Core, Options};
 use crate::owner_code::ROUNDS;
 use crate::plan::Both;
@@ -22,6 +23,7 @@ pub fn open_house(folder: &Path, practice: bool, screens: Screens) -> Result<Hou
         }),
         proposer: Box::new(Rules),
         rounds: ROUNDS,
+        channel: Channel::practice(),
     };
     let core = Core::open(folder, options).map_err(|why| match why {
         OpenError::AlreadyOpen => Both::new(

@@ -938,6 +938,40 @@ fn a_crash_after_any_receipt_never_gives_more_freedom() {
     });
 }
 
+/// One undo turns the other messages of the run into questions. A program that ends in between, before
+/// that was saved, loses none of them.
+#[test]
+fn a_crash_while_a_run_goes_back_to_asking_loses_nobody() {
+    let p = five_at_once();
+    let leaving = next_run(&p);
+    assert_eq!(leaving.len(), 5);
+    let old = files(&p);
+    let id = leaving[0]["id"].as_str().unwrap();
+    p.post(&format!("/undo/{id}"), json!({}));
+    let new = files(&p);
+    let ends = (old[1].len()..new[1].len()).filter(|end| new[1][*end] == b'\n');
+    let ends: Vec<usize> = ends.collect();
+    assert!(ends.len() >= 10, "{}", ends.len());
+    std::thread::scope(|s| {
+        for end in ends {
+            let (p, old, new) = (&p, &old, &new);
+            s.spawn(move || {
+                let cut = [old[0].clone(), new[1][..=end].to_vec(), old[2].clone()];
+                let q = put(&cut, p.now());
+                q.tick();
+                let asked = q
+                    .open()
+                    .into_iter()
+                    .filter(|c| c["kind"] == "send_messages");
+                let asked = asked.map(|c| c["messages"].as_array().unwrap().len());
+                let going = q.get("/home")["leaving_soon"].as_array().unwrap().len();
+                let all = asked.sum::<usize>() + going;
+                assert!((4..=5).contains(&all), "{all} at {end}: {:#?}", q.open());
+            });
+        }
+    });
+}
+
 /// Somebody who was in the approved version all along but never got a message from it is new.
 #[test]
 fn somebody_who_never_got_a_message_is_a_question() {
