@@ -92,6 +92,7 @@ pub mod web_contract;
 pub mod prepare_list;
 pub mod promotion_consent;
 pub mod quote;
+pub mod supplier_bill;
 
 pub mod booking_change;
 pub mod booking_slot;
