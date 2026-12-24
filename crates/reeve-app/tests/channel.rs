@@ -263,6 +263,23 @@ fn going_back_starts_at_zero_too() {
     assert_eq!(sent(&p), before);
 }
 
+/// The same for a count that is only on its way.
+#[test]
+fn a_few_clean_runs_do_not_come_back_either() {
+    let mut p = Program::new(true);
+    p.approved(&[("Sari Contoh", 1, 5)]);
+    clean_run(&p);
+    clean_run(&p);
+    let count = |p: &Program| p.get("/home")["automations"][0]["trust"]["clean"].clone();
+    assert_eq!(count(&p), 2);
+    for channel in [other(), Channel::practice()] {
+        p.restart_by(channel);
+        p.tick();
+        assert_eq!(yes_to_all(&p, "approve_automation"), 1);
+        assert_eq!(count(&p), 0);
+    }
+}
+
 /// The kinds of thing that can wait when the channel changes.
 const WAITS: [&str; 5] = [
     "a run by itself",
