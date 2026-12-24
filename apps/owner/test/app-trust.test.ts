@@ -88,7 +88,11 @@ describe("how much Reeve asks (T-UX-958)", () => {
     for (const line of home.by_itself) expect(text(screen)).toContain(line.text);
     const back = home.automations.filter((a: any) => a.trust?.can_step_back);
     await press(screen, `today-${back[0].id}`);
-    await press(screen, `back-${back[0].id}`);
+    // Said once: with something sent today the press stands there, and not on the card too.
+    expect(kept(screen, `back-${back[0].id}`)).toBeUndefined();
+    const quiet = context();
+    await press(today({ ...home, by_itself: [], leaving_soon: [] }, null, quiet) as Node, `back-${back[0].id}`);
+    c.sent.push(...quiet.sent);
     expect(c.sent).toEqual(Array(2).fill([`/automations/${back[0].id}`, { action: "ask_again" }]));
     const asking = home.automations.find((a: any) => a.trust && !a.trust.can_step_back);
     expect(kept(screen, `back-${asking.id}`)).toBeUndefined();

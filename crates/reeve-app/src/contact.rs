@@ -81,7 +81,7 @@ impl Core {
         given: bool,
         now: u64,
     ) -> Result<(), No> {
-        let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
+        let ledger = self.ledger.as_mut().ok_or_else(|| No::stopped())?;
         let action = if given {
             "permission_written"
         } else {
@@ -101,7 +101,7 @@ impl Core {
         });
         append_checked(ledger, &self.scanner, &body)
             .map(|_| ())
-            .map_err(|_| No::stopped())
+            .map_err(|e| No::stopped_by(&e))
     }
 
     /// Old and new beside each other, for an address that would change or go. Empty when nothing

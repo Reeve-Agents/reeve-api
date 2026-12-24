@@ -1,0 +1,27 @@
+{
+  "method": "POST",
+  "path": "/api/v1/decisions/approve-1",
+  "request": {
+    "answer": "approve",
+    "text": null,
+    "leave_out": [],
+    "owner_code": "482915"
+  },
+  "status": 503,
+  "en": {
+    "error": {
+      "code": "stopped",
+      "message": "Reeve could not write its records, so it did nothing.",
+      "next_step": "Check that the disk is not full. Reeve tries again by itself.",
+      "reason": "decide.rs:561 Guard(RawPii([Finding { path: \"\", kind: Phone }]))"
+    }
+  },
+  "id": {
+    "error": {
+      "code": "stopped",
+      "message": "Reeve tidak bisa menulis catatannya, jadi tidak melakukan apa pun.",
+      "next_step": "Periksa apakah disk penuh. Reeve mencoba lagi sendiri.",
+      "reason": "decide.rs:561 Guard(RawPii([Finding { path: \"\", kind: Phone }]))"
+    }
+  }
+}

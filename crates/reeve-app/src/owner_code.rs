@@ -112,6 +112,15 @@ impl OwnerCode {
         })
     }
 
+    /// The id as it goes into a receipt. A state made before ids were made safe may hold one that
+    /// is digits and nothing else: the receipt would be refused each time, and Reeve would stop.
+    fn safe_id(&self) -> String {
+        match self.credential_id.strip_prefix("owner-code-") {
+            Some(rest) => format!("owner-code-{}", short_id(rest, rest.len())),
+            None => self.credential_id.clone(),
+        }
+    }
+
     /// One try. `now` is the real time. Save this value before anything else happens, whatever
     /// the answer is.
     pub fn check(&mut self, code: &str, now: u64) -> Result<Present, CodeError> {
@@ -129,7 +138,7 @@ impl OwnerCode {
             && crate::web::same(&hash(code, self.salt.as_bytes(), self.rounds), &self.hash);
         if right {
             self.wrong = 0;
-            return Ok(Present(self.credential_id.clone()));
+            return Ok(Present(self.safe_id()));
         }
         self.wrong = self.wrong.saturating_add(1);
         if self.wrong >= TRIES {

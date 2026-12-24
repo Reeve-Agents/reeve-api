@@ -107,7 +107,7 @@ impl Core {
                 && self.words_now(own, &facts).is_some()
         });
         let offers = self.two_answers(own.as_ref(), &text, &facts);
-        let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
+        let ledger = self.ledger.as_mut().ok_or_else(|| No::stopped())?;
         let opened = self.day.questions.open_again(
             ledger,
             &self.scanner,
@@ -121,7 +121,7 @@ impl Core {
             Ok(()) => {}
             // It is open, or the owner closed it.
             Err(QuestionError::AlreadyAsked | QuestionError::NotWaiting) => return Ok(false),
-            Err(_) => return Err(No::stopped()),
+            Err(e) => return Err(No::stopped_by(&e)),
         }
         // The next answer to it is another one, also for the count.
         let run = format!("{REPLY}{question}");

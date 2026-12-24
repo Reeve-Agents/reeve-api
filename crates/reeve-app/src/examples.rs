@@ -51,6 +51,7 @@ const EXAMPLES: &[(&str, &str)] = examples![
     "pause",
     "practice-skip",
     "error",
+    "error-stopped",
 ];
 
 pub struct Examples {

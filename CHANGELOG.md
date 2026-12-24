@@ -10,12 +10,15 @@ All notable changes to reeve-api. Format: [Keep a Changelog](https://keepachange
 ## [Unreleased]
 
 ### Added
+- **Nothing in the night**: whatever Reeve starts leaves between 08:00 and 20:00 WIB. A time outside is asked about when the automation is set up, a yes given in the night counts for the morning, and what a pause held into the night is asked again. The owner's own answer goes at any hour (`T-PL-963`, `KEP-32`).
+- The program can keep a phone number, an email and a permission for each person; the screens follow (`T-PL-966`).
+- Browser walks from the first words to the first run by itself, in both languages, at desktop and phone width (`T-VF-952`, `T-VF-954`).
 - **Add several people in one go**: paste lines from a chat or a sheet, see each line as Reeve read it, and add the good ones with one press (`T-PL-962`, `T-UX-961`).
 - A list of what has to be true before a real message goes to a real customer, most serious first, and the tasks that follow from it (`KEP-32`, INC-4R plan).
 - Reeve remembers what the owner answered: when the same question comes, that answer is the first button, and it is put aside when a fact in it changes (`T-CN-954`, `T-DP-957`). After 20 same answers it can offer to answer that one kind of question by itself; prices, bills, dates, promises and complaints always ask (`T-CN-955`).
 - Ready sentences on the first day show what can be asked, and the second wish of a sentence is one button (`T-UX-960`).
 - Two suites that attack Reeve with planted defects: orders hidden in outside text (`T-VF-940`, 37 defects) and wrong prices, dates, names and language in a message (`T-VF-943`, 22 defects). All are caught.
-- "Tell Reeve" reads four more kinds of wish in English and Indonesian: a reminder after the due day, a post on the page on certain days, a pay draft or a notice for the owner, and "tell me when stock runs low" (`T-WF-956`, `T-WF-957`). Two wishes in one sentence are set up one at a time and the second is named. Words Reeve does not understand can still end up in the text of a post; the owner sees it before the yes, and it is being repaired.
+- "Tell Reeve" reads four more kinds of wish in English and Indonesian: a reminder after the due day, a post on the page on certain days, a pay draft or a notice for the owner, and "tell me when stock runs low" (`T-WF-956`, `T-WF-957`). Two wishes in one sentence are set up one at a time and the second is named. Words that are not used are named or asked about and never end up in a public post.
 - **Reeve earns trust** (`KEP-30`, `T-WF-958` to `T-WF-960`, `T-UX-958`, `T-UX-959`): the day shows how many runs of a reminder went well in a row. After 20 it offers to send the usual ones by itself; only the owner code says yes, and the card shows the limits and the way back first. Another amount, a new person or somebody with an open question still asks. One press, an undo, a no, a STOP or a complaint brings the asking back at once. Public posts always ask. Practice only.
 - A lead, an order, a booking form, a question and a sale that arrive again and again stay one record and at most one message, checked with planted defects (`T-VF-941`).
 - Reeve opens as a Mac app: double-click, choose practice or business, and the real program runs inside it (`T-PL-961`). See `docs/runbooks/try-reeve.md`.
@@ -35,6 +38,8 @@ All notable changes to reeve-api. Format: [Keep a Changelog](https://keepachange
 - The old made-up day of the owner app and its page (`T-PL-961`).
 
 ### Fixed
+- **Reeve could stop for good because of its own ids**: an id made from a hash could look like a phone number, and the privacy check then refused the same receipt forever (`T-PL-951`).
+- "Rp0" is read as a price: it is held unless the price list has it as 0, in the Rust core and on the server (`T-VF-943`).
 - A customer's question opens again by itself when its answer did not leave, with the owner's words and today's facts on the first button (`T-CN-955`).
 - Receipts say why a message was not sent; only the owner's own no is written down as a no (`T-WF-960`).
 - The language pressed on a screen is still there after Reeve was closed (`T-UX-906`).

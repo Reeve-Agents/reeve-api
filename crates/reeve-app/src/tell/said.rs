@@ -15,6 +15,9 @@
 
 use super::repeat::{weekday, DRAFT, JOINERS, ME, POST, SEND, STOP, TELL};
 
+/// The most words of a guess.
+const GUESS_WORDS: usize = 12;
+
 /// One word of the owner's sentence.
 #[derive(Debug, Clone)]
 pub(super) struct Tok {
@@ -545,7 +548,7 @@ fn account(words: &str, post: bool) -> Option<Said> {
                 .count();
             w.split_whitespace()
                 .skip(skip)
-                .take(12)
+                .take(GUESS_WORDS)
                 .collect::<Vec<_>>()
                 .join(" ")
         }

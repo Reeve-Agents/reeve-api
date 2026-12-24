@@ -199,7 +199,7 @@ impl Core {
 
     fn refuse_offer(&mut self, who: &Who, now: u64) -> Result<(), No> {
         let earner = self.earner(who).ok_or_else(No::not_here)?;
-        let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
+        let ledger = self.ledger.as_mut().ok_or_else(|| No::stopped())?;
         keep_asking(
             ledger,
             &self.scanner,
@@ -208,7 +208,7 @@ impl Core {
             &earner.hash,
             CLASS,
         )
-        .map_err(|_| No::stopped())?;
+        .map_err(|e| No::stopped_by(&e))?;
         let label = Both::new("Keep asking me", "Tetap tanya saya");
         self.close_offer(who, &earner, label, now);
         Ok(())
@@ -246,9 +246,9 @@ impl Core {
             })
         };
         let half = self.half_a_yes(&earner.hash);
-        let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
+        let ledger = self.ledger.as_mut().ok_or_else(|| No::stopped())?;
         let (scanner, at, hash) = (&self.scanner, Some(now), earner.hash.as_str());
-        let stopped = |_: AutonomyError| No::stopped();
+        let stopped = |e: AutonomyError| No::stopped_by(&e);
         if !half {
             // Counts once more from the receipts, whatever the card said.
             let policy = Policy::default();
@@ -279,7 +279,7 @@ impl Core {
                             decision: OwnerDecision::Approved,
                         },
                     )
-                    .map_err(|_| No::stopped())?;
+                    .map_err(|e| No::stopped_by(&e))?;
                     promote_answers(
                         ledger,
                         scanner,
@@ -299,7 +299,7 @@ impl Core {
         scope.limits.max_level = BY_ITSELF;
         self.book
             .approve(ledger, scanner, at, Role::Owner, passkey(), scope)
-            .map_err(|_| No::stopped())?;
+            .map_err(|e| No::stopped_by(&e))?;
         let label = Both::new("Yes, the usual ones", "Ya, yang biasa");
         self.close_offer(who, &earner, label, now);
         self.tell(
