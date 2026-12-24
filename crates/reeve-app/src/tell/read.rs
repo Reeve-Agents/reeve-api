@@ -290,12 +290,14 @@ impl Rules {
         let tokens = tokens_of(words);
         let lower = words.to_lowercase();
         let remind = has_any(&tokens, &REMIND);
+        // A post, a draft or a notice that repeats is read first: "pay draft" is Reeve's own name
+        // for a thing it prepares, and not money that moves. Words that move money stop it there.
+        if let Some(reading) = repeat::read(request, &tokens, &lower) {
+            return reading;
+        }
         // Reeve never moves money. "Remind them to pay" is fine: it is the customer who pays.
         if !remind && has_any(&tokens, &MONEY) {
             return Reading::Cannot(Cannot::MovesMoney);
-        }
-        if let Some(reading) = repeat::read(request, &tokens, &lower) {
-            return reading;
         }
         let after = after_due(&tokens, &lower);
         let mut part_later = None;

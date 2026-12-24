@@ -721,3 +721,110 @@ fn a_notice_that_would_move_money_is_not_made_into_a_plan() {
         assert_eq!(kind_of(words), Is::Due, "{words}");
     }
 }
+
+// ---- found by walking the new kinds as a shop owner ----
+
+#[test]
+fn every_refusal_says_that_nothing_was_set_up_and_money_is_refused_for_anyone() {
+    for why in [
+        Cannot::Repeat,
+        Cannot::TwoWishes,
+        Cannot::NoWhen,
+        Cannot::MovesMoney,
+    ] {
+        assert!(
+            why.message(Tongue::En).contains("Nothing was set up"),
+            "{why:?}"
+        );
+        assert!(
+            why.message(Tongue::Id).contains("Belum ada yang disiapkan"),
+            "{why:?}"
+        );
+    }
+    // Money for staff is money too, and the words do not talk about "your customer".
+    assert_eq!(
+        read_with(
+            &Rules,
+            "transfer salaries to staff every month",
+            None,
+            Lang::English,
+            &[]
+        ),
+        Reading::Cannot(Cannot::MovesMoney)
+    );
+    assert!(!Cannot::MovesMoney.message(Tongue::En).contains("customer"));
+    assert!(!Cannot::MovesMoney
+        .message(Tongue::Id)
+        .contains("pelanggan."));
+}
+
+#[test]
+fn a_pay_draft_is_a_draft_and_not_money_that_moves() {
+    for words in [
+        "prepare the pay draft on the 25th of every month",
+        "make a pay draft every 25th",
+        "siapin pay draft tiap tanggal 25",
+    ] {
+        assert_eq!(kind_of(words), Is::Draft, "{words}");
+    }
+    // Paying itself is still refused.
+    for words in ["pay the staff every 25th", "bayar gaji tiap tanggal 25"] {
+        assert_eq!(kind_of(words), Is::Refused(Cannot::MovesMoney), "{words}");
+    }
+}
+
+#[test]
+fn a_late_reminder_says_which_due_date_came_before_the_person_was_added() {
+    let p = Program::new(false);
+    p.set_up();
+    // Ani is added today, and her rent was due on the 22nd: the reminder for that is today.
+    p.add("Ani Contoh", 22, 1_000_000);
+    p.add("Budi Contoh", 26, 1_250_000);
+    let told = p.post(
+        "/tell",
+        json!({"words": "remind my tenants 3 days after the rent was due", "pasted": null}),
+    );
+    assert_eq!(told["step"], "proposal", "{told:#}");
+    let notes = told["proposal"]["notes"].to_string();
+    assert!(
+        notes.contains("22 January 2027 was before you added Ani Contoh"),
+        "{notes}"
+    );
+    // The example is the text of the first time shown: Budi's, on 29 January.
+    let example = told["proposal"]["message_example"].as_str().unwrap();
+    assert!(example.contains("Budi Contoh"), "{example}");
+    assert!(example.contains("26 January 2027"), "{example}");
+    assert_eq!(
+        told["proposal"]["first_run"]["text"],
+        "Friday 29 January, 08:00"
+    );
+}
+
+#[test]
+fn what_goes_to_the_owner_says_what_waits_and_not_that_it_started() {
+    let p = Program::new(false);
+    p.set_up();
+    let told = p.post(
+        "/tell",
+        json!({"words": "tell me every Monday to count the cash", "pasted": null}),
+    );
+    let path = format!("/tell/{}", told["id"].as_str().unwrap());
+    p.post(&path, json!({"this_is_it": true}));
+    let card = p.only("approve_automation");
+    p.decide(&card, json!({"answer": "approve", "owner_code": CODE}));
+    p.wait(7 * 86_400 - 3_600);
+    let home = p.get("/home");
+    let lines: Vec<String> = home["activity"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| l["text"].as_str().unwrap().to_string())
+        .collect();
+    assert!(
+        lines
+            .iter()
+            .any(|l| l == "Reminders for you: a note waits for you"),
+        "{lines:#?}"
+    );
+    assert!(!lines.iter().any(|l| l.contains("started")), "{lines:#?}");
+}

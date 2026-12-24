@@ -822,6 +822,23 @@ impl Core {
         let mut notes: Vec<String> = notes.iter().map(|n| n.text(t)).collect();
         let schedule = plan.parts.when.schedule(plan.parts.minute, t);
         notes.extend(self.rival_notes(plan, t));
+        for a in plan.people() {
+            let Some(p) = self.person(a) else { continue };
+            if let Some(due) = plan.before_they_came(p, now) {
+                notes.push(match t {
+                    Tongue::En => format!(
+                        "{} was before you added {}, so Reeve starts with the next due date.",
+                        crate::plan::day_words(due, reeve_verify::Lang::English),
+                        p.name
+                    ),
+                    Tongue::Id => format!(
+                        "{} sebelum Anda menambahkan {}, jadi Reeve mulai dari jatuh tempo berikutnya.",
+                        crate::plan::day_words(due, reeve_verify::Lang::Indonesian),
+                        p.name
+                    ),
+                });
+            }
+        }
         Proposal {
             name: plan.parts.name.get(lang(t)).into(),
             goal: self.goal(plan, t),
@@ -838,20 +855,26 @@ impl Core {
                 plan.parts.minute % 60
             ),
             message: plan.message().to_string(),
-            message_example: match first {
-                Some(p) => {
-                    let due = match &plan.parts.when {
-                        When::Due { side, .. } if *side == Side::After => Core::last_due(p, now),
-                        _ => None,
-                    };
-                    plan.text_for(p, due.unwrap_or(Core::next_due(p.due_day, now)))
-                }
-                // The first text it would really make, or else the words as they are.
-                None => {
-                    let until = now + 62 * 86_400;
-                    let first = self.moments(plan, now, until).into_iter().next();
-                    let text = first.and_then(|(_, items)| items.into_iter().next());
-                    text.map_or_else(|| plan.message().to_string(), |i| i.text)
+            // The first text it would really make, so that it is the one of the first time shown;
+            // else the words as they are for the first person.
+            message_example: {
+                let until = now + 62 * 86_400;
+                let run = self.moments(plan, now, until).into_iter().next();
+                let text = run
+                    .and_then(|(_, items)| items.into_iter().next())
+                    .map(|i| i.text);
+                match (text, first) {
+                    (Some(text), _) => text,
+                    (None, Some(p)) => {
+                        let due = match &plan.parts.when {
+                            When::Due { side, .. } if *side == Side::After => {
+                                Core::last_due(p, now)
+                            }
+                            _ => None,
+                        };
+                        plan.text_for(p, due.unwrap_or(Core::next_due(p.due_day, now)))
+                    }
+                    (None, None) => plan.message().to_string(),
                 }
             },
             people: plan.people().iter().map(|a| self.who(a, t)).collect(),
