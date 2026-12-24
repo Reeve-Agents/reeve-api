@@ -117,6 +117,11 @@ fn is_verb(low: &str) -> bool {
         || VERBS.contains(&low)
 }
 
+/// The verbs of the wishes themselves: posting, telling, sending, drafting.
+fn is_core_verb(low: &str) -> bool {
+    POST.contains(&low) || TELL.contains(&low) || SEND.contains(&low) || DRAFT.contains(&low)
+}
+
 fn small(low: &str) -> bool {
     SMALL.contains(&low)
 }
@@ -455,7 +460,13 @@ fn account(words: &str, post: bool) -> Option<Said> {
             let word = &t[i];
             let border = m[i] != Mark::No
                 || joiner(word)
-                || is_verb(&word.low)
+                || (if text.is_empty() {
+                    // At the start the common words that may be a verb or not ("open", "call")
+                    // are the owner's text.
+                    is_core_verb(&word.low)
+                } else {
+                    is_verb(&word.low)
+                })
                 || ME.contains(&word.low.as_str())
                 || has_digit(&word.low)
                 || word.end == ':'

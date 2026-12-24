@@ -415,6 +415,10 @@ impl Plan {
         if !validate(&rest, &self.facts(&[]), self.rules()).is_empty() {
             return Err(PlanError::Claim);
         }
+        // What the page may not say, in either language (BR-012).
+        if self.parts.whom == Whom::Page && !crate::claims::public(&rest).is_empty() {
+            return Err(PlanError::Claim);
+        }
         if matches!(&self.parts.whom, Whom::People { people } if people.is_empty()) {
             return Err(PlanError::NoPeople);
         }

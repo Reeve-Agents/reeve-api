@@ -124,6 +124,11 @@ fn why_broken(why: Broken) -> Both {
     }
 }
 
+/// A text for the page that says what the page may not say: right before it leaves, too.
+fn claims_on_the_page(plan: &Plan, text: &str) -> bool {
+    plan.parts.place == Place::Page && !crate::claims::public(text).is_empty()
+}
+
 impl Core {
     pub fn open(folder: &Path, options: Options) -> Result<Core, OpenError> {
         let Found {
@@ -770,7 +775,12 @@ impl Core {
         let mut gate = Gate::new(&facts);
         gate.rules = plan.rules();
         match gate.check(ledger, &self.scanner, &at, run_id, &item.text) {
-            Ok(()) if !self.names_somebody(plan, &item.text) => return Ok(true),
+            Ok(())
+                if !self.names_somebody(plan, &item.text)
+                    && !claims_on_the_page(plan, &item.text) =>
+            {
+                return Ok(true)
+            }
             // Held for the owner: the same text was refused before, by a program that ended there.
             Ok(()) | Err(GateError::Failed(_) | GateError::HeldForOwner) => {}
             Err(GateError::Guard(GuardError::RawPii(_))) => {
@@ -1323,6 +1333,58 @@ mod tests {
         drop(core);
         let _ = std::fs::remove_dir_all(&folder);
     }
+    /// Right before a post leaves, the page's own rules are looked at once more: a text that was
+    /// approved before a rule, or by a program that ended there, does not go.
+    #[test]
+    fn a_post_with_a_claim_does_not_leave() {
+        let folder = std::env::temp_dir().join(format!("reeve-claim-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        let mut core = Core::open(
+            &folder,
+            Options {
+                practice: false,
+                clock: Box::new(|| Some(1_800_842_400)),
+                proposer: Box::new(crate::tell::Rules),
+                rounds: 2,
+                channel: Channel::practice(),
+            },
+        )
+        .unwrap();
+        let setup = crate::api::Setup {
+            business_name: "Kost Contoh".into(),
+            language: Tongue::En,
+            owner_code: "482915".into(),
+        };
+        core.change(|c, _| c.set_up(&setup)).unwrap();
+        let words = crate::api::Tell {
+            words: "post fresh bread every monday".into(),
+            pasted: None,
+        };
+        core.change(|c, _| c.tell_reeve(&words)).unwrap();
+        let telling = core.state.telling.clone().unwrap();
+        let plan = core.plan_of_telling(&telling).unwrap().unwrap();
+        let item = |text: &str| Item {
+            to: crate::parts::PAGE.into(),
+            about: vec!["2027-01-25".into()],
+            amounts: Vec::new(),
+            text: text.into(),
+        };
+        let now = 1_800_842_400;
+        for (text, leaves) in [
+            (
+                "Fresh bread. Come and see us! (Made with AI assistance)",
+                true,
+            ),
+            ("Fresh bread, 20% off! (Made with AI assistance)", false),
+            ("Roti terbaik di kota! (Dibuat dengan bantuan AI)", false),
+        ] {
+            let said = core.passes(&plan, "run-1", now, &item(text)).unwrap();
+            assert_eq!(said, leaves, "{text}");
+        }
+        drop(core);
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
     /// The words of the receipts are checked by `tests/names.rs`. This is for the one it misses:
     /// a receipt that is refused stops the message it is about and nothing else.
     #[test]

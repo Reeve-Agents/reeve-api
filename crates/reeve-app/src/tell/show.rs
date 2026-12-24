@@ -118,6 +118,23 @@ impl Cannot {
                     )
                 )
             }
+            Cannot::PageClaim(claims) => {
+                let said: Vec<&str> = claims.iter().map(|c| c.words(t == Tongue::Id)).collect();
+                format!(
+                    "{} {} {}",
+                    pick(
+                        t,
+                        "A post on your page may not promise or say:",
+                        "Unggahan di halaman Anda tidak boleh menjanjikan atau menyebut:"
+                    ),
+                    said.join(", "),
+                    pick(
+                        t,
+                        "Reeve cannot check that. Nothing was set up. Write it again without it.",
+                        "Reeve tidak bisa memeriksanya. Belum ada yang disiapkan. Tulis lagi tanpa itu."
+                    )
+                )
+            }
             Cannot::Repeat => format!(
                 "{} {} {}",
                 parts::Misfit::RepeatToPeople.message(l),

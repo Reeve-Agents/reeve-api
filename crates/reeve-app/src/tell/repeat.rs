@@ -676,6 +676,11 @@ fn page_post(request: &Request, tokens: &[String], again: When2) -> Reading {
     let Some(got) = said::post(request.words()) else {
         return Reading::Cannot(Cannot::Unclear);
     };
+    // What the page may not say is refused at the words, also when it stands in what was not used.
+    let claims = crate::claims::public(request.words());
+    if !claims.is_empty() && !request.dictated() {
+        return Reading::Cannot(Cannot::PageClaim(claims));
+    }
     if let Some(ask) = doubt(&got, said, true, request.dictated()) {
         return ask;
     }

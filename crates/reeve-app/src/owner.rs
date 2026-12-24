@@ -607,8 +607,8 @@ impl Core {
             if claim {
                 why = pick(
                     t,
-                    "A post on your page may not name an amount, a discount, a link or a claim that Reeve cannot check. Write it again without it.",
-                    "Unggahan di halaman Anda tidak boleh menyebut jumlah, diskon, tautan, atau klaim yang tidak bisa diperiksa Reeve. Tulis lagi tanpa itu.",
+                    "A post on your page may not name an amount, a discount, a percentage, something free with a purchase, a link, or say that it is the best or number one: Reeve cannot check that. Write it again without it.",
+                    "Unggahan di halaman Anda tidak boleh menyebut jumlah, diskon, persentase, sesuatu yang gratis dengan pembelian, tautan, atau bilang yang terbaik atau nomor satu: Reeve tidak bisa memeriksanya. Tulis lagi tanpa itu.",
                 )
                 .to_string();
             }

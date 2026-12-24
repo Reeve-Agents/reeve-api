@@ -68,8 +68,8 @@ fn a_text_after_the_day_and_a_colon_is_the_text_letter_for_letter() {
             "Fresh bread is here, order now! (Made with AI assistance)",
         ),
         (
-            "post on my page every Friday at 9am: Open late tonight, Sari-style cakes, two for one!",
-            "Open late tonight, Sari-style cakes, two for one! (Made with AI assistance)",
+            "post on my page every Friday at 9am: Open late tonight, Sari-style cakes, come and see!",
+            "Open late tonight, Sari-style cakes, come and see! (Made with AI assistance)",
         ),
         // Quotation marks, before or after the day.
         (

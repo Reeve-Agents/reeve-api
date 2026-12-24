@@ -572,7 +572,8 @@ fn judge_text(
     };
     // What only the owner reads is checked for its amounts and its label.
     let rules: Option<&[&str]> = (plan.parts.place == Place::Inbox).then_some(&["R10", "R15"]);
-    if text.contains(['{', '}']) || !validate(text, &facts, rules).is_empty() {
+    let on_the_page = plan.parts.place == Place::Page && !crate::claims::public(text).is_empty();
+    if text.contains(['{', '}']) || !validate(text, &facts, rules).is_empty() || on_the_page {
         found.insert(CLAIM);
     }
 }
