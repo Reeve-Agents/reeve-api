@@ -10,6 +10,10 @@ All notable changes to reeve-api. Format: [Keep a Changelog](https://keepachange
 ## [Unreleased]
 
 ### Added
+- **Nothing leaves without a permission**: Reeve sends nothing it starts by itself to somebody without a written permission, and the day says why. One STOP counts for every entry with the same number. The first message to a new address names the business and says how to stop (`T-PL-966`, `T-CN-956`).
+- **Supplier bills can be paid off in the books**: mark a bill as paid in parts, take a mark back within ten minutes, see what is due this week with a limit that only warns, and say yes to the list with the owner code. Reeve pays nothing. No screen yet (`T-DP-970`, `T-CT-970`).
+- The program can lock itself and open with the owner code; pausing always works without it. It is switched on together with its screen (`T-PL-967`).
+- The shapes of the locked backup are fixed, so that its screens can be built (`T-PL-964`).
 - **Supplier bills, first part**: paste a bill and Reeve reads it, adds it up, and says when the sum is off, when a price went up from 10%, when an amount is far from the usual, and when the same bill comes again. The list is kept with receipts. No screen yet, and Reeve pays nothing (`T-CN-970`, `T-CN-971`, `T-PL-970`).
 - Design of the locked backup and of a restore that cannot send twice (`T-PL-964`, `T-PL-965`, `KEP-35`). Not built yet.
 - A text dictated after the day and a colon, or between quotation marks, is posted letter for letter; words that were not used come back with one press (`T-WF-956`).
@@ -46,6 +50,8 @@ All notable changes to reeve-api. Format: [Keep a Changelog](https://keepachange
 - The old made-up day of the owner app and its page (`T-PL-961`).
 
 ### Fixed
+- A public post may not promise a discount, a percentage, something free with a purchase or "the best", in English and Indonesian alike (`BR-012`, `T-WF-956`).
+- A reminder is no longer lost when the channel is changed there and back twice on one day (`T-WF-961`).
 - **Answers by itself stay inside their rules**: money written in words, a promise, a question about somebody's own order and an answer during a pause always ask the owner. What was on its way comes back as a question after a complaint, also when it had to be tried again (`T-VF-955`, 68 planted defects).
 - A post that cannot be set up says why (`T-WF-956`).
 - When Reeve asks for a list, it waits until the owner says the list is complete; before, a pay draft could be made for the first employee only (`T-UX-957`).
