@@ -407,8 +407,12 @@ impl Core {
         self.state.telling = Some(Telling {
             id: format!("tell-{}", self.state.tellings),
             words: words.to_string(),
+            // What it needs was there already. A list that was empty is filled until "go on".
+            listed: match &reading {
+                Reading::Parts { parts, .. } => self.lacks(parts, true).is_none(),
+                _ => !self.state.people.is_empty(),
+            },
             reading,
-            listed: !self.state.people.is_empty(),
             change: Change::default(),
             replace: None,
         });
@@ -476,7 +480,7 @@ impl Core {
         let low = matches!(parts.when, When::Low { .. });
         let mut of = self.rows(rows.list).iter();
         let there = of.any(|r| rows.has(&r.id) && (!low || r.limit.is_some()));
-        (!there).then_some(Some(rows.list))
+        (!there || !listed).then_some(Some(rows.list))
     }
 
     /// The owner's changes, each only where the plan has such a thing.

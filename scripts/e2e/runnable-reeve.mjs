@@ -1042,16 +1042,14 @@ async function walkKinds(world) {
     if ((await get(world, "/page")).posts.length) fail("something is on the page before the first Monday");
   });
 
-  await step("a pay draft needs the list with the pay first; with one row the proposal is there, more rows are added on the lists screen", async () => {
+  await step("a pay draft needs the list with the pay first; the list is filled there, row after row, until the owner goes on", async () => {
     await wish(world, words.pay);
     await page.waitKept("add-pay-name");
     await addRow(world, "pay", PAY[0]);
-    await page.waitKept("tell-yes");
-    await world.nav("lists");
+    await page.waitKept("tell-go-on");
     await addRow(world, "pay", PAY[1]);
     const total = (await get(world, "/lists")).lists.find((l) => l.id === "pay").total_text;
-    await world.nav("today");
-    await page.click("to-tell");
+    await page.click("tell-go-on");
     await page.waitKept("tell-yes");
     const p = (await get(world, "/tell")).current.proposal;
     if (!p.draft) fail("the pay draft is not marked as a draft");
@@ -1064,11 +1062,9 @@ async function walkKinds(world) {
     await wish(world, words.stock);
     await page.waitKept("add-stock-name");
     await addRow(world, "stock", { name: rows.flour, number: 8, unit: "kg", limit: 10 });
-    await page.waitKept("tell-yes");
-    await world.nav("lists");
+    await page.waitKept("tell-go-on");
     await addRow(world, "stock", { name: rows.sugar, number: 20, unit: "kg", limit: 5 });
-    await world.nav("today");
-    await page.click("to-tell");
+    await page.click("tell-go-on");
     await page.waitKept("tell-yes");
     await snap(world, "3-stock-proposal");
     await approveWish(world);

@@ -23,14 +23,15 @@ const leaving = (c, l) =>
     refusal(c, `undo-${l.id}`),
     button(c, `undo-${l.id}`, c.w.takeBack, () => c.send(`undo-${l.id}`, `/undo/${encodeURIComponent(l.id)}`, {})));
 
-function automation(c, a) {
+/** `above`: the press to ask again stands with what was sent today, and is not said twice. */
+function automation(c, a, above) {
   const change = (action) => () => c.send(a.id, `/automations/${encodeURIComponent(a.id)}`, { action });
   return h("article", { class: "card" },
     h("p", { class: "label" }, a.state_text),
     h("h2", {}, a.name),
     h("ul", {}, a.does.map((line) => h("li", {}, line))),
     a.next_run && h("p", {}, h("b", {}, `${c.w.next} `), a.next_run.text),
-    asking(c, a.trust, `back-${a.id}`, `/automations/${encodeURIComponent(a.id)}`, a.name),
+    asking(c, a.trust && { ...a.trust, can_step_back: a.trust.can_step_back && !above }, `back-${a.id}`, `/automations/${encodeURIComponent(a.id)}`, a.name),
     a.not_included.length > 0 && a.state === "on" && [
       h("p", { class: "quiet" }, `${c.w.addedLater} ${a.not_included.length}`),
       button(c, `include-${a.id}`, c.w.include, change("include_everyone")),
@@ -60,12 +61,23 @@ function pause(c) {
   ];
 }
 
+/** Something went, or waits to go, without a question today. */
+const wentAlone = (data) => (data.by_itself || []).length > 0 || data.leaving_soon.some((l) => l.by_itself);
+
+/** What happened: the newest ten in sight, the rest behind one press. */
+const happened = (c, rows) =>
+  h("section", { class: "stack" },
+    h("h2", { class: "label" }, c.w.happened),
+    lines(rows.slice(0, 10)),
+    rows.length > 10 && h("details", { "data-keep": "earlier-happened" },
+      h("summary", {}, c.w.showEarlier.replace("{n}", rows.length - 10)),
+      lines(rows.slice(10))));
+
 /** What went out today without a question, with the press that makes Reeve ask again. */
 function byItself(c, data) {
   const sent = data.by_itself || [];
   // A message still in its ten minutes counts: it is the moment to take it back.
-  const waiting = data.leaving_soon.some((l) => l.by_itself);
-  if (!sent.length && !waiting) return null;
+  if (!wentAlone(data)) return null;
   return h("section", { class: "stack" },
     // While nothing has left yet, "did this by itself" would head an empty list: the press alone.
     sent.length > 0 && [h("h2", { class: "label" }, c.w.byItself), lines(sent)],
@@ -99,9 +111,9 @@ export function today(data, telling, c, { ready, rest } = {}) {
     h("section", { class: "stack" },
       h("h2", { class: "label" }, w.running),
       data.automations.length === 0 && h("p", {}, w.nothingRuns),
-      data.automations.map((a) => automation(c, a)),
+      data.automations.map((a) => automation(c, a, wentAlone(data))),
       data.automations.length > 0 && !busy && !rest && h("a", { class: "btn", href: "#tell", "data-keep": "tell-new" }, w.tellMore)),
-    data.activity.length > 0 && h("section", { class: "stack" }, h("h2", { class: "label" }, w.happened), lines(data.activity)),
+    data.activity.length > 0 && happened(c, data.activity),
     h("a", { class: "btn", href: "#answers", "data-keep": "to-answers" }, w.answersTitle),
     status.mode !== "paused" && pause(c));
 }

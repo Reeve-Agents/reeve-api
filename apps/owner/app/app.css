@@ -108,8 +108,10 @@ input[type="text"], input[type="number"], input[type="time"] { width: 100%; min-
 .row-of { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .row-of button[aria-pressed="true"] { color: var(--on-accent); background: var(--label); }
 .kept-lines { white-space: pre-wrap; }
+/* A sum or a phone number is read in one piece. */
+.figure { white-space: nowrap; }
 /* Old and new words: beside each other when there is room, one under the other on a phone. */
-.compare { grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); }
+.compare { grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr)); }
 .days { display: grid; gap: 0.25rem; margin: 0; padding: 0; border: 0; }
 h3 { margin: 0; font-size: 1.125rem; font-weight: 800; }
 .said-by-us, .said-by-them { display: grid; gap: 0.25rem; }

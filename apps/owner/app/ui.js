@@ -6,7 +6,17 @@ export function h(tag, attrs, ...children) {
   return { tag, attrs: attrs || {}, children: kept };
 }
 
-export function draw(node, doc = document) {
+// Sums ("Rp2,500,000", "1.500.000") and phone numbers. A line may break around one, never inside.
+const FIGURE = /((?:Rp\s?)?\d{1,3}(?:[.,]\d{3})+|\d{4}-\d{4}-\d{2,})/;
+export const pieces = (text) => String(text).split(FIGURE);
+
+function words(text, doc) {
+  const all = pieces(text);
+  if (all.length === 1) return [doc.createTextNode(all[0])];
+  return all.map((part, i) => (i % 2 === 0 ? doc.createTextNode(part) : draw(h("span", { class: "figure" }, part), doc, true)));
+}
+
+export function draw(node, doc = document, whole = false) {
   if (typeof node !== "object") return doc.createTextNode(String(node));
   const element = doc.createElement(node.tag);
   for (const [name, value] of Object.entries(node.attrs)) {
@@ -14,7 +24,9 @@ export function draw(node, doc = document) {
     if (typeof value === "function") element.addEventListener(name.slice(2), value);
     else element.setAttribute(name, value === true ? "" : String(value));
   }
-  element.append(...node.children.map((child) => draw(child, doc)));
+  // An option holds words only.
+  const plain = whole || node.tag === "option";
+  element.append(...node.children.flatMap((child) => (typeof child === "object" || plain ? [draw(child, doc)] : words(child, doc))));
   return element;
 }
 
