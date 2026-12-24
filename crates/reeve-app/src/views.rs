@@ -139,9 +139,12 @@ impl Core {
     }
 
     pub fn tell_now(&self, t: Tongue) -> TellNow {
+        let current = self.telling_view(t);
         TellNow {
             revision: self.state.revision,
-            current: self.telling_view(t),
+            // While a sentence is in hand, the second wish is said in its notes.
+            rest: self.state.rest.clone().filter(|_| current.is_none()),
+            current,
         }
     }
 

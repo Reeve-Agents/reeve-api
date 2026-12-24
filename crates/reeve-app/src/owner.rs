@@ -338,6 +338,7 @@ impl Core {
             &stock,
         );
         self.state.tellings += 1;
+        self.state.rest = None;
         self.state.telling = Some(Telling {
             id: format!("tell-{}", self.state.tellings),
             words: words.to_string(),
@@ -347,6 +348,22 @@ impl Core {
             replace: None,
         });
         Ok(())
+    }
+
+    /// Puts the sentence in hand away. A second wish in it stays, to be sent with one press.
+    pub(crate) fn settle_telling(&mut self) {
+        let Some(telling) = self.state.telling.take() else {
+            return;
+        };
+        let notes = match telling.reading {
+            Reading::Draft(draft) => draft.notes,
+            Reading::Parts { notes, .. } => notes,
+            Reading::Cannot(_) => return,
+        };
+        self.state.rest = notes.into_iter().find_map(|note| match note {
+            Note::SecondWish { left } => Some(left),
+            _ => None,
+        });
     }
 
     /// What the words came to, for everyone on the list. `None` while something is missing.
@@ -510,7 +527,7 @@ impl Core {
             if let Some(n) = waits {
                 self.not_yet_from_owner(n, now)?;
             }
-            self.state.telling = None;
+            self.settle_telling();
             return Ok(());
         }
         if waits.is_some() {

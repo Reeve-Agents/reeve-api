@@ -107,6 +107,7 @@ fn answer(core: &mut Core, call: &Call) -> Result<Reply, No> {
         (Method::Get, "page", None) => return Ok(Reply::json(200, &core.page_view(t))),
         (Method::Get, "home", None) => return Ok(Reply::json(200, &core.home(t))),
         (Method::Get, "tell", None) => return Ok(Reply::json(200, &core.tell_now(t))),
+        (Method::Get, "ready", None) => return Ok(Reply::json(200, &crate::ready::sentences(t))),
         (Method::Get, "decisions", None) => return Ok(Reply::json(200, &core.decisions(t))),
         (Method::Post, "setup", None) => {
             let setup: Setup = read(call)?;
