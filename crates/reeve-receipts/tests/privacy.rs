@@ -250,3 +250,31 @@ fn scanning_stored_entries_finds_a_leak_that_got_in_another_way() {
         )]
     );
 }
+
+#[test]
+fn a_name_with_other_spacing_is_the_same_name() {
+    // T-VF-943: a draft that spaces a real name oddly must not slip past the scanner.
+    for text in [
+        "Sari  Contoh",
+        "sari   contoh",
+        "SARI\tCONTOH",
+        "Sari\nContoh",
+        " Sari\u{a0}Contoh ",
+        "Hello Sari  Contoh, hi",
+    ] {
+        assert!(
+            scanner().scan_str(text).contains(&PiiKind::Name),
+            "{text:?}"
+        );
+    }
+    // A name inside another word, or two different words, is still not a name.
+    for text in ["Sariku Contoh", "Sari Contohan", "Sari and Contoh"] {
+        assert!(
+            !scanner().scan_str(text).contains(&PiiKind::Name),
+            "{text:?}"
+        );
+    }
+    // The same for a name that was registered with odd spacing.
+    let odd = PiiScanner::new(["  Budi   Contoh "]);
+    assert!(odd.scan_str("budi contoh").contains(&PiiKind::Name));
+}

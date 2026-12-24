@@ -220,7 +220,8 @@ fn labelled(answer: &SavedAnswer) -> String {
         Lang::English => AI_LABEL_EN,
         Lang::Indonesian => AI_LABEL,
     };
-    if answer.text.contains(label) {
+    // The owner's own capital letters count: "Made with AI assistance" is the label too.
+    if answer.text.to_lowercase().contains(&label.to_lowercase()) {
         answer.text.clone()
     } else {
         format!("{} {label}", answer.text)
