@@ -2,7 +2,7 @@
 
 Row: T-VF-944 (F-VF-01, F-DP-04, F-DP-05, F-DP-09). One defect at a time was planted in the code that INC-4 built, the tests were run, and the file was put back. A defect that no test turns red is a gap, and a gap fails the audit.
 
-**Result: 210 defects planted, 202 caught, 8 equivalent (no change anyone can see), 0 gaps left.** The first run left 21 defects alive. Each got a test (21 new tests in all); the defect then turned that test red. Three planted texts did not compile or were badly made (`files-15`, `sheet-17`, `take-08`) and were written again; the table counts the rewritten ones.
+**Result: 232 defects planted, 224 caught, 8 equivalent (no change anyone can see), 0 gaps left.** The first run left 21 defects alive. Each got a test (21 new tests in all); the defect then turned that test red. Three planted texts did not compile or were badly made (`files-15`, `sheet-17`, `take-08`) and were written again; the table counts the rewritten ones.
 
 ## How it was done
 
@@ -81,7 +81,7 @@ T-DP-944, T-DP-946, T-DP-948, T-DP-950, T-DP-951, T-DP-956 (the first version), 
 
 ## Not covered
 
-- The suites T-VF-940, T-VF-941 and T-VF-942 are written and each turns red for the defects of its area (`INC-4-auditor-suites.md`). T-VF-943 (message validation) is still to be written.
+- The suites T-VF-940, T-VF-941, T-VF-942 and T-VF-943 are written and each turns red for the defects of its area (`INC-4-auditor-suites.md`). T-VF-943 (message validation) is written and turns red for the 22 defects of its area (`vp-`, `vd-`, `vl-`, `vn-`, `vq-`).
 - `reeve-app` (the program of INC-4R): only the three ways pasted and second-wish words could reach a plan are planted (`ha-01` to `ha-03`). The screens in `apps/owner` are walked in a browser by `scripts/e2e/runnable-reeve.mjs` (`e2e-` list).
 - Quote sending (`quote_send`, T-DP-947) and the form of a stock watch (`stock_watch`) were read, not planted.
 - A defect inside a test helper is not planted: the tests are the checker.
