@@ -396,6 +396,59 @@ fn there_and_back_on_one_day_loses_nothing() {
     assert_eq!(sent(&p), before + 3);
 }
 
+/// There and back again and again on one day, with a yes and a card each time: the reminder of that
+/// day is asked every time, and goes once.
+#[test]
+fn there_and_back_many_times_on_one_day_asks_every_time() {
+    let mut p = waiting("a run by itself");
+    let before = sent(&p);
+    for n in 0..5 {
+        let channel = if n % 2 == 0 {
+            other()
+        } else {
+            Channel::practice()
+        };
+        p.restart_by(channel);
+        p.tick();
+        assert_eq!(yes_to_all(&p, "approve_automation"), 1, "{n}");
+        p.tick();
+        let card = card(&p, "send_messages").unwrap_or_else(|| panic!("{n}: nothing is asked"));
+        assert_eq!(card["messages"].as_array().unwrap().len(), 3, "{n}");
+        // Once with the messages on their way, too.
+        if n == 2 {
+            p.decide(&card, json!({"answer": "send"}));
+        }
+        assert_eq!(sent(&p), before, "{n}");
+    }
+    let card = card(&p, "send_messages").unwrap();
+    p.decide(&card, json!({"answer": "send"}));
+    after(&p, 601);
+    after(&p, 86_400);
+    assert_eq!(sent(&p), before + 3);
+}
+
+/// While no automation is on there is nobody to answer, and what a kind of question earned stands
+/// still. It starts at zero all the same.
+#[test]
+fn a_kind_of_question_starts_at_zero_while_no_automation_is_on() {
+    let mut p = start(Channel::practice());
+    let id = p.get("/home")["automations"][0]["id"].clone();
+    let path = format!("/automations/{}", id.as_str().unwrap());
+    p.post(&path, json!({"action": "stop"}));
+    for channel in [other(), Channel::practice()] {
+        p.restart_by(channel);
+        p.tick();
+    }
+    assert!(p.open().is_empty(), "{:#?}", p.open());
+    let words = "remind my tenants three days before the rent is due";
+    let told = p.post("/tell", json!({"words": words, "pasted": null}));
+    let path = format!("/tell/{}", told["id"].as_str().unwrap());
+    p.post(&path, json!({"this_is_it": true}));
+    assert_eq!(yes_to_all(&p, "approve_automation"), 1);
+    assert_eq!((&*levels(&p)[1], counts(&p)[1]), ("asks", 0));
+    assert!(asks(&p, "K02").is_some());
+}
+
 /// Every state that was on the disk while this happens, with the number of receipts it knows.
 fn kept_on_the_way(p: &mut Program, act: impl FnOnce(&mut Program)) -> Vec<(usize, Vec<u8>)> {
     let path = p.folder.join("state.json");

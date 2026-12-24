@@ -752,7 +752,8 @@ impl Core {
             .outbox
             .items()
             .iter()
-            .filter(|i| i.due_at > now)
+            // One that was taken back a moment ago waits for nothing.
+            .filter(|i| i.due_at > now && i.status != ItemStatus::Undone)
             .map(|i| &i.parts);
         let mut open = cards.chain(waiting_out);
         // A new version that replaces the one before takes those messages back with its yes.

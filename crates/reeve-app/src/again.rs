@@ -112,10 +112,36 @@ impl Core {
         match a.fresh.iter().position(same) {
             Some(i) => {
                 a.fresh.remove(i);
-                format!("{about}-v{}", &version.hash[..8.min(version.hash.len())])
+                let first = format!("{about}-v{}", &version.hash[..8.min(version.hash.len())]);
+                // The same version can come back on the same day, for example by the channel it had
+                // before. Then this ending is spent too.
+                let endings = (2..100).map(|n| format!("{first}-{n}"));
+                let mut all = std::iter::once(first.clone()).chain(endings);
+                all.find(|about| !self.ended_by_business(plan, version, alias, about))
+                    .unwrap_or(first)
             }
             None => about.to_string(),
         }
+    }
+
+    /// This message was asked before, and ended because something in the business changed.
+    fn ended_by_business(&self, plan: &Plan, version: &Version, alias: &str, about: &str) -> bool {
+        let parts = KeyParts {
+            workflow_id: plan.id.clone(),
+            version_hash: version.hash.clone(),
+            tenant_alias: alias.into(),
+            action_class: plan.class(),
+            // No part of this key, but it has to look like a day.
+            due_slot: wib_day(self.now().unwrap_or_default()).0.to_string(),
+        };
+        let Ok(key) = IdempotencyKey::derive_for_order(&parts, about) else {
+            return false;
+        };
+        let taken_back = |e: &reeve_receipts::Entry| {
+            let text = |k: &str| e.fields().get(k).and_then(|v| v.as_str());
+            text("event") == Some("outbox_undone") && text("operation_id") == Some(key.as_str())
+        };
+        self.business_closed(&key) || self.receipts_known().iter().any(taken_back)
     }
 
     /// The run of the day for this plan, as the lists say it today.

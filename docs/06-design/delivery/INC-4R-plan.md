@@ -374,7 +374,7 @@ A program that ends in the middle does it again and loses nothing. `Core::everyt
 
 The second practice channel that proves it exists only in `tests/channel.rs`.
 
-Open: a business has one channel for all customers at a time, not one for each person. Changing there and back twice on one day can leave a reminder of that day unasked, because the key of its card is spent.
+Open: a business has one channel for all customers at a time, not one for each person.
 
 ## The window locks (KEP-34, T-PL-967)
 
@@ -394,7 +394,7 @@ The first half of point 7 above. The program is locked, not the picture: while i
 
 Examples: `lock.json`, `lock-locked.json`, `lock-open.json`, `lock-now.json`, `lock-minutes.json`, `error-locked.json`. Until the screens can open it (T-UX-963), only `reeve --lock` locks; the row for the screens moves `with_lock()` into `start::open_house` and takes the option away.
 
-**A forgotten code.** There is no way back today. `LockView.forgotten` says so, for the moment the code is made and under "Forgot your code?".
+**A forgotten code.** There is no way back today. Decided (KEP-35): the recovery code of the backup (T-PL-964) opens it and sets a new owner code, and everything earned goes back to asking; that is the one route that will be let through beside these. `LockView.forgotten` says so, for the moment the code is made and under "Forgot your code?".
 
 Open: the files can be read on the disk by whoever runs programs as the owner (the second half of point 7, with the keychain). A stopped Reeve writes nothing, so there a new start gives five new tries.
 
