@@ -1,7 +1,7 @@
 //! The decision inbox (T-CN-952, T-PL-956): what waits for the owner, and what their answer does.
 //! Also what a customer writes, because that is where most questions come from.
 
-use crate::answers::Class;
+use crate::answers::{Class, Saved};
 use crate::api::{
     Bubble, Choice, Closed as ClosedView, Customer, Decide, Decision, DecisionKind, Decisions,
     Draft, ErrorCode, Fact, From, Person as Who, Tongue,
@@ -172,7 +172,7 @@ fn offers(text: &str) -> &'static [Offer; 2] {
 }
 
 /// The two answers in the customers' language.
-fn suggestions(text: &str, language: Tongue) -> [String; 2] {
+pub(crate) fn suggestions(text: &str, language: Tongue) -> [String; 2] {
     let [first, second] = offers(text);
     [first, second].map(|o| with_label(pick(language, o.text.0, o.text.1), language))
 }
@@ -193,12 +193,14 @@ pub(crate) fn with_label(text: &str, language: Tongue) -> String {
     format!("{} {label}", text.trim())
 }
 
-/// Whether the first answer on a card is what the owner answered before.
+/// Whether the first answer on a card is what the owner answered before, and in which words.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Kept {
     No,
     Right(String, Class),
-    /// It was, but something in it changed since, or the owner changed or removed it.
+    /// It is, with what is so now. The owner has not seen these words before, so they prove nothing.
+    New(String),
+    /// It was, but nobody can say what is right now.
     NotRight,
 }
 
@@ -236,7 +238,7 @@ impl Core {
         event.signature = sign(self.state.chat_key.as_bytes(), &event);
         let language = self.language();
         let facts = self.reply_facts(self.person(&said.alias).map(|p| p.amount));
-        let offers = self.two_answers(&said.text, &facts);
+        let offers = self.two_answers(None, &said.text, &facts);
         let memory = BusinessMemory::new(Vec::new());
         let nothing_approved = sha256_hex(b"customer-replies");
         let shop = Shop {
@@ -330,11 +332,17 @@ impl Core {
     }
 
     /// The two answers offered for a question. When the owner answered the same one before, that
-    /// answer is the first.
-    fn two_answers(&self, text: &str, facts: &Facts) -> [String; 2] {
+    /// answer is the first, with what is so now. `own` are other words of theirs for this one.
+    pub(crate) fn two_answers(
+        &self,
+        own: Option<&Saved>,
+        text: &str,
+        facts: &Facts,
+    ) -> [String; 2] {
         let usual = suggestions(text, self.language());
-        let kept = self.answer_from_before(text, facts);
-        let kept = kept.map(|a| with_label(&a.answer, self.language()));
+        let kept = own.or_else(|| self.same_question(text));
+        let kept = kept.and_then(|a| self.words_now(a, facts));
+        let kept = kept.map(|words| with_label(&words, self.language()));
         match kept {
             Some(kept) if !usual.contains(&kept) => {
                 let [first, _] = usual;
@@ -350,19 +358,29 @@ impl Core {
         let Some((offered, _)) = self.day.questions.offer_of(question) else {
             return Kept::No;
         };
+        let own = self.state.answers.reopened.get(question);
+        let own = own.and_then(Option::as_ref);
         let usual = [Tongue::En, Tongue::Id].map(|t| suggestions(text, t));
-        if usual.iter().any(|two| two[0] == offered[0]) {
+        if own.is_none() && usual.iter().any(|two| two[0] == offered[0]) {
             return Kept::No;
         }
+        let Some(kept) = own.or_else(|| self.same_question(text)) else {
+            return Kept::NotRight;
+        };
         let facts = self
             .asked_in(question)
             .and_then(|said| self.person(&said.alias))
             .map(|p| p.amount);
-        match self.answer_from_before(text, &self.reply_facts(facts)) {
-            Some(a) if with_label(&a.answer, self.language()) == offered[0] => {
-                Kept::Right(a.answer.clone(), a.class)
-            }
-            _ => Kept::NotRight,
+        let Some(now) = self.words_now(kept, &self.reply_facts(facts)) else {
+            return Kept::NotRight;
+        };
+        let seen = own.is_none()
+            && !self.outdated(kept)
+            && with_label(&kept.answer, self.language()) == offered[0];
+        if seen {
+            Kept::Right(now, kept.class)
+        } else {
+            Kept::New(now)
         }
     }
 
@@ -488,6 +506,7 @@ impl Core {
     }
 
     fn close_question(&mut self, id: &str, answer: Both, now: u64) {
+        self.state.answers.reopened.remove(id);
         let name = self
             .asked_in(id)
             .map(|s| self.name_of(&s.alias))
@@ -664,7 +683,11 @@ impl Core {
         if self.open_notes().any(|n| n.id == id) {
             return self.answer_note(id, said, now);
         }
-        if let Some(question) = id.strip_prefix("ask-") {
+        // The card of a question: the question, and after a dash which words it showed.
+        let card = id
+            .strip_prefix("ask-")
+            .map(|c| c.split_once('-').unwrap_or((c, "")));
+        if let Some((question, _)) = card {
             if self.day.questions.open_ids().contains(&question) {
                 if self.behind_stop_question(question) {
                     return Err(No::changed([
@@ -672,7 +695,7 @@ impl Core {
                         "Jawab dulu pertanyaan tentang berhenti.",
                     ]));
                 }
-                return self.answer_customer(question, said, now);
+                return self.answer_customer(question, id, said, now);
             }
         }
         if let Some(q) = self.stop_questions().iter().find(|q| stop_id(q) == id) {
@@ -684,7 +707,8 @@ impl Core {
                 return self.answer_unsure(&key, said, now);
             }
         }
-        if self.state.closed.iter().any(|c| c.id == id) {
+        let base = card.map_or_else(|| id.to_string(), |(question, _)| format!("ask-{question}"));
+        if self.state.closed.iter().any(|c| c.id == base) {
             return Err(No::changed([
                 "This was already answered.",
                 "Ini sudah dijawab.",
@@ -838,7 +862,14 @@ impl Core {
             going += usize::from(self.answer_card(key, now, Answer::SendIt)?);
         }
         for (key, _) in &no {
+            // An answer that Reeve gave by itself: nobody asked the owner the question yet.
+            let card = self.day.approvals.pending().iter().find(|p| p.key == *key);
+            let reply = card.and_then(|p| self.reply_of(&p.parts, &p.run_id, &p.text));
+            let reply = reply.filter(|r| self.day.questions.message_of(r.question()).is_none());
             self.answer_card(key, now, Answer::DontSend)?;
+            if let Some(reply) = reply {
+                self.open_again(reply.without_words(), now)?;
+            }
         }
         let words = say::run(on_page);
         let (sent, all) = (going, yes.len() + no.len());
@@ -1063,7 +1094,22 @@ impl Core {
         }
     }
 
-    fn answer_customer(&mut self, question: &str, said: &Decide, now: u64) -> Result<Both, No> {
+    /// The name of the card. Words that changed since it was made give it another name, so that a
+    /// press on a screen from before the change never sends words that the screen did not show.
+    fn ask_id(question: &str, kept: &Kept) -> String {
+        match kept {
+            Kept::New(now) => format!("ask-{question}-{}", &sha256_hex(now.as_bytes())[..8]),
+            _ => format!("ask-{question}"),
+        }
+    }
+
+    fn answer_customer(
+        &mut self,
+        question: &str,
+        card: &str,
+        said: &Decide,
+        now: u64,
+    ) -> Result<Both, No> {
         let asked = self.asked_in(question).cloned().ok_or_else(No::not_here)?;
         if said.answer == "no_reply" {
             let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
@@ -1082,14 +1128,18 @@ impl Core {
             ));
         }
         let kept = self.kept_answer(question, &asked.text);
-        if said.answer == "first" && kept == Kept::NotRight {
+        let seen = card == Core::ask_id(question, &kept);
+        if said.answer == "first" && (kept == Kept::NotRight || !seen) {
             return Err(No::changed([
                 "Something in that answer changed, so it is not used. Please look at it first.",
                 "Ada yang berubah di jawaban itu, jadi tidak dipakai. Mohon dilihat dulu.",
             ]));
         }
         let (pick_, label) = match said.answer.as_str() {
-            "first" => (Pick::First, None),
+            "first" => match &kept {
+                Kept::New(now) => (Pick::Own(with_label(now, self.language())), None),
+                _ => (Pick::First, None),
+            },
             "second" => (Pick::Second, None),
             "own_words" => {
                 let text = said.text.as_deref().unwrap_or("").trim();
@@ -1155,7 +1205,12 @@ impl Core {
             subject: "answer",
             recipient: "customer",
         };
-        let asked_key = self.submit_once(now, &submit, &run_id)?;
+        // An answer to a question that opened again is another message than the one that ended.
+        let about = match self.times_reopened(question) {
+            0 => run_id.clone(),
+            n => format!("{run_id}-again-{n}"),
+        };
+        let asked_key = self.submit_once(now, &submit, &about)?;
         if let Kept::Right(_, class) = &kept {
             let who = Whose::Answers(*class);
             if said.answer == "first" {
@@ -1167,8 +1222,11 @@ impl Core {
         }
         match (&label, &kept) {
             (Some(own), _) => self.keep_answer(&asked.text, own, now)?,
-            (None, Kept::Right(answer, _)) if said.answer == "first" => {
-                self.keep_answer(&asked.text, answer, now)?;
+            // Pressed under these words, so the owner has looked at them.
+            (None, Kept::Right(words, _) | Kept::New(words))
+                if said.answer == "first" && self.same_question(&asked.text).is_some() =>
+            {
+                self.keep_answer(&asked.text, words, now)?;
             }
             _ => {}
         }
@@ -1545,6 +1603,14 @@ impl Core {
                     ("first", "Answer this again", "Jawab ini lagi"),
                     ("second", first.0, first.1),
                 ],
+                Kept::New(_) => vec![
+                    (
+                        "first",
+                        "Answer with these words",
+                        "Jawab dengan kata-kata ini",
+                    ),
+                    ("second", first.0, first.1),
+                ],
                 // Not offered before the owner has looked at it.
                 Kept::NotRight => vec![("second", first.0, first.1)],
             };
@@ -1552,7 +1618,7 @@ impl Core {
         };
         let before = self.before(&asked.alias, &asked.id);
         Some(Decision {
-            id: format!("ask-{id}"),
+            id: Core::ask_id(id, &kept),
             kind: DecisionKind::CustomerAsks,
             question: asks_question(&name).get(lang(t)).into(),
             about: Vec::new(),
@@ -1564,13 +1630,37 @@ impl Core {
                 suggestions: match blocked {
                     Some(_) => Vec::new(),
                     // The two keep their places; the one that is not right is not shown.
-                    None if kept == Kept::NotRight => vec![String::new(), texts[1].clone()],
-                    None => texts.to_vec(),
+                    None => match &kept {
+                        Kept::NotRight => vec![String::new(), texts[1].clone()],
+                        Kept::New(now) => {
+                            vec![with_label(now, self.language()), texts[1].clone()]
+                        }
+                        _ => texts.to_vec(),
+                    },
                 },
                 from_before: blocked.is_none() && matches!(kept, Kept::Right(..)),
             }),
             reason: match &blocked {
                 Some(why) => why.get(lang(t)).into(),
+                None if self.state.answers.reopened.contains_key(id) => match kept {
+                    Kept::New(_) | Kept::Right(..) => pick(
+                        t,
+                        "The answer to this did not leave, so the question is open again. The first button has your words with what is so now.",
+                        "Jawaban untuk ini tidak jadi terkirim, jadi pertanyaannya terbuka lagi. Tombol pertama berisi kata-kata Anda dengan keadaan sekarang.",
+                    ),
+                    _ => pick(
+                        t,
+                        "The answer to this did not leave, so the question is open again.",
+                        "Jawaban untuk ini tidak jadi terkirim, jadi pertanyaannya terbuka lagi.",
+                    ),
+                }
+                .into(),
+                None if matches!(kept, Kept::New(_)) => pick(
+                    t,
+                    "You answered the same question before, and something in it changed. The first button has your words with what is so now.",
+                    "Anda pernah menjawab pertanyaan yang sama, dan ada yang berubah di dalamnya. Tombol pertama berisi kata-kata Anda dengan keadaan sekarang.",
+                )
+                .into(),
                 None if matches!(kept, Kept::Right(..)) => pick(
                     t,
                     "You answered the same question before. The first button is that answer, in your words.",

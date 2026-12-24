@@ -298,6 +298,17 @@ fn a_changed_fact_stops_the_answer_at_once() {
     p.post("/facts/fact-1", json!({"value": "09:00 sampai 17:00"}));
     after(&p, 601);
     assert_eq!(last(&p, "K02").0, "customer");
+    // Whoever asked still waits: the question that Reeve had answered comes to the owner.
+    let open = p.open();
+    let card = open.iter().find(|c| c["kind"] == "customer_asks").unwrap();
+    assert_eq!(card["customer"]["person"]["alias"], "K02");
+    assert_eq!(card["customer"]["wrote"], HOURS);
+    let first = card["customer"]["suggestions"][0].as_str().unwrap();
+    assert!(
+        first.starts_with("Kami buka 09:00 sampai 17:00."),
+        "{first}"
+    );
+    p.decide(card, json!({"answer": "no_reply"}));
     let card = asks(&p, "K03", HOURS).unwrap();
     assert_eq!(card["customer"]["from_before"], false);
     p.decide(&card, json!({"answer": "no_reply"}));
@@ -307,6 +318,57 @@ fn a_changed_fact_stops_the_answer_at_once() {
     p.post("/answers/answer-1", json!({"remove": true}));
     after(&p, 601);
     assert_eq!(last(&p, "K03").0, "customer");
+    // Open again, without the words that the owner removed.
+    let card = p.only("customer_asks");
+    assert_eq!(card["customer"]["person"]["alias"], "K03");
+    assert!(!card["customer"]["suggestions"]
+        .to_string()
+        .contains("Kami buka"));
+}
+
+/// The new words on the first button: one press answers the customer and makes the kept answer right
+/// again. Words that the owner had not seen before prove nothing, so they do not count.
+#[test]
+fn the_new_words_are_the_first_button_and_one_press_is_enough() {
+    let p = trusted();
+    assert_eq!(asks(&p, "K02", HOURS), None);
+    p.post("/facts/fact-1", json!({"value": "09:00 sampai 17:00"}));
+    let card = p
+        .open()
+        .into_iter()
+        .find(|c| c["kind"] == "customer_asks")
+        .unwrap();
+    p.decide(&card, json!({"answer": "first"}));
+    assert!(p.open().is_empty(), "the look at the answer is done too");
+    after(&p, 601);
+    after(&p, 1);
+    let got: Vec<_> = p.thread("K02");
+    let (_, said) = got.last().unwrap();
+    assert!(said.starts_with("Kami buka 09:00 sampai 17:00."), "{said}");
+    let trust = class(&p, "hours");
+    assert_eq!(
+        (&trust["level"], &trust["clean"]),
+        (&json!("by_itself"), &json!(0))
+    );
+    assert_eq!(asks(&p, "K03", HOURS), None);
+    after(&p, 601);
+    assert!(last(&p, "K03").1.starts_with("Kami buka 09:00"));
+}
+
+/// An answer that became a question is refused: the owner never saw what the customer asked.
+#[test]
+fn no_to_an_answer_of_reeve_opens_the_question() {
+    let p = trusted();
+    assert_eq!(asks(&p, "K02", HOURS), None);
+    p.post("/answer-classes/hours", json!({"action": "ask_again"}));
+    p.decide(&p.only("send_messages"), json!({"answer": "dont_send"}));
+    let card = p.only("customer_asks");
+    p.decide(
+        &card,
+        json!({"answer": "own_words", "text": "Setiap hari buka."}),
+    );
+    after(&p, 601);
+    assert!(last(&p, "K02").1.starts_with("Setiap hari buka."));
 }
 
 #[test]

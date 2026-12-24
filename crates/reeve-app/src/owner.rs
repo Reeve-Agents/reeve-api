@@ -13,6 +13,7 @@ use crate::owner_code::{ChoiceError, OwnerCode};
 use crate::parts::{ListId, Parts, Place, Side, What, When, Whom, PAGE};
 use crate::plan::{Both, Person, Plan, PlanError, FORMAT};
 use crate::plan_check::{version, NoVersion, SUITE};
+use crate::reopen::Reply;
 use crate::say;
 use crate::state::{Automation, No, Settings, Telling, Version, Waiting};
 use crate::tell::{days_phrase, read_with, Draft, Kind, Missing, Note, Reading, KINDS};
@@ -1021,6 +1022,8 @@ impl Core {
         let whose = self.who_ran(&run);
         let alone = whose.iter().any(|w| self.level_of(w) > Level::Ask);
         self.setback(&whose, &run, RunOutcome::Undo, now)?;
+        // They take these words back, not the question.
+        let reply = self.reply_in(&item).map(Reply::without_words);
         self.end_message(&item, "undo", now)?;
         self.back_to_asking(now)?;
         let name = self.names(&alias);
@@ -1031,6 +1034,10 @@ impl Core {
                 id: format!("Anda membatalkan pesan ke {}", name.id),
             },
         );
+        let reopened = match reply {
+            Some(reply) => self.open_again(reply, now)?,
+            None => false,
+        };
         if alias == PAGE {
             return Ok(Both::new(
                 "Taken back. Nothing is posted.",
@@ -1039,13 +1046,20 @@ impl Core {
         }
         let name = name.en;
         let (en, id) = if alone { ASKS_AGAIN } else { ("", "") };
+        let (gets, dapat) = if reopened {
+            (
+                format!("The question of {name} is open again."),
+                format!("Pertanyaan {name} terbuka lagi."),
+            )
+        } else {
+            (
+                format!("{name} gets nothing."),
+                format!("{name} tidak menerima apa pun."),
+            )
+        };
         Ok(Both {
-            en: format!("Taken back. {name} gets nothing. {en}")
-                .trim()
-                .into(),
-            id: format!("Dibatalkan. {name} tidak menerima apa pun. {id}")
-                .trim()
-                .into(),
+            en: format!("Taken back. {gets} {en}").trim().into(),
+            id: format!("Dibatalkan. {dapat} {id}").trim().into(),
         })
     }
 

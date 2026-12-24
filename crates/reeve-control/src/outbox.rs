@@ -821,15 +821,18 @@ pub enum Ended {
     SwitchedOff,
     /// The customer asked to stop.
     ContactStopped,
+    /// It was an answer, and something in it is not so any more.
+    AnswerChanged,
 }
 
 impl Ended {
-    pub const ALL: [Ended; 5] = [
+    pub const ALL: [Ended; 6] = [
         Ended::Unanswered,
         Ended::Paid,
         Ended::OffList,
         Ended::SwitchedOff,
         Ended::ContactStopped,
+        Ended::AnswerChanged,
     ];
 
     /// The action in the receipt.
@@ -840,6 +843,7 @@ impl Ended {
             Ended::OffList => "message_off_list",
             Ended::SwitchedOff => "message_switched_off",
             Ended::ContactStopped => "message_contact_stopped",
+            Ended::AnswerChanged => "message_answer_changed",
         }
     }
 }

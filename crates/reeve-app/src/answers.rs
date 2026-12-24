@@ -16,17 +16,22 @@ use crate::api::{
 };
 use crate::core::{Core, ANSWER_SECS};
 use crate::decide::{choices, with_label};
+use crate::leaving::Over;
 use crate::parts::OWNER;
 use crate::plan::Both;
 use crate::plan_check::SUITE;
+use crate::reopen::{Reply, REPLY};
 use crate::state::{Closed, No, Trusted};
 use crate::trust::{earns, Earner, Who, BY_ITSELF, CLASS};
 use crate::words::{clock, lang, moment, pick};
 use reeve_api::requests::wib_timestamp;
 use reeve_control::dispatch::MOCK_CHANNEL;
 use reeve_control::limits::Level;
-use reeve_control::outbox::{class_name, ItemStatus, KeyParts, OutboxItem, UNDO_WINDOW_SECS};
-use reeve_control::outbox_gate::Submit;
+use reeve_control::outbox::{
+    class_name, Ended, ItemStatus, KeyParts, OutboxItem, UNDO_WINDOW_SECS,
+};
+use reeve_control::outbox_gate::{Answer, PendingApproval, Submit};
+use reeve_control::owner_question::question_id;
 use reeve_control::reply_routing::{
     route_text, BusinessMemory, OwnerReason, ReplyPolicy, ReplyStanding, Route,
 };
@@ -282,6 +287,9 @@ pub struct AnswerBook {
     pub fact_ids: u32,
     /// What helps to count, for each kind on its own.
     pub trust: BTreeMap<Class, Trusted>,
+    /// The questions that opened again, with the owner's words for them when those are not among the
+    /// answers ([`crate::reopen`]). Only while they are open.
+    pub reopened: BTreeMap<String, Option<Saved>>,
 }
 
 /// Words that never go out by themselves: money, a time to come, a promise.
@@ -456,7 +464,7 @@ impl AnswerBook {
             .collect()
     }
 
-    fn facts_in(&self, answer: &str) -> Vec<KeptFact> {
+    pub(crate) fn facts_in(&self, answer: &str) -> Vec<KeptFact> {
         let all = self.facts.iter();
         all.filter(|f| !places_of(answer, &f.value).is_empty())
             .cloned()
@@ -464,7 +472,7 @@ impl AnswerBook {
     }
 
     /// The same answer with what is so now. `None`: there is no safe way to write it.
-    fn rewritten(&self, a: &Saved) -> Option<String> {
+    pub(crate) fn rewritten(&self, a: &Saved) -> Option<String> {
         let changed = self.changed(a);
         if changed.is_empty() {
             return None;
@@ -540,15 +548,19 @@ impl Core {
         }
     }
 
-    /// The answer the owner gave to this question before, when it may be offered to this customer.
-    pub(crate) fn answer_from_before(&self, question: &str, facts: &Facts) -> Option<&Saved> {
+    /// The answer the owner gave to this question before, also when it is not right any more.
+    pub(crate) fn same_question(&self, question: &str) -> Option<&Saved> {
         if !is_common(question) {
             return None;
         }
         let words = words_that_matter(question);
-        let all = self.state.answers.answers.iter();
-        let mut fits = all.filter(|a| !words.is_empty() && a.words == words);
-        let one = fits.next()?;
+        let mut all = self.state.answers.answers.iter();
+        all.find(|a| !words.is_empty() && a.words == words)
+    }
+
+    /// The answer the owner gave to this question before, when it may be offered to this customer.
+    pub(crate) fn answer_from_before(&self, question: &str, facts: &Facts) -> Option<&Saved> {
+        let one = self.same_question(question)?;
         (!self.outdated(one) && passes(&with_label(&one.answer, self.language()), facts))
             .then_some(one)
     }
@@ -1022,7 +1034,7 @@ impl Core {
     ) -> Result<(), No> {
         let who = Who::Answers(class);
         let earner = self.earner(&who).ok_or_else(No::stopped)?;
-        let run_id = format!("reply-{}", &sha256_hex(event.as_bytes())[..16]);
+        let run_id = format!("{REPLY}{}", question_id(event));
         let facts = self.reply_facts(self.person(alias).map(|p| p.amount));
         let language = lang(self.language());
         let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
@@ -1160,33 +1172,43 @@ impl Core {
         Ok(Both::new("Noted.", "Dicatat."))
     }
 
-    /// An answer on its way that says a fact which changes now is not right any more. It is ended at
-    /// once, so it does not matter what the owner does with the kept answer after that.
-    fn stop_answers_with(&mut self, value: &str, now: u64) -> Result<(), No> {
-        let reply = |i: &&OutboxItem| {
-            let about = i.order_ref.as_deref().unwrap_or("");
-            i.status == ItemStatus::Staged && about.starts_with("reply-")
+    /// An answer that says a fact which changes now is not right any more, on its way or on a card.
+    /// It is ended at once, so it does not matter what the owner does with the kept answer after
+    /// that. Returns the questions, to open them again once the fact is changed.
+    fn stop_answers_with(&mut self, value: &str, now: u64) -> Result<Vec<Reply>, No> {
+        let says_it = |about: &Option<String>, text: &str| {
+            let about = about.as_deref().unwrap_or("");
+            about.starts_with(REPLY) && !places_of(text, value).is_empty()
         };
-        let waiting = self.day.outbox.items().iter().filter(reply);
-        let wrong: Vec<OutboxItem> = waiting
-            .filter(|i| !places_of(&i.text, value).is_empty())
+        let cards: Vec<PendingApproval> = self
+            .day
+            .approvals
+            .pending()
+            .iter()
+            .filter(|p| says_it(&p.order_ref, &p.text))
             .cloned()
             .collect();
-        for item in wrong {
-            self.end_message(&item, "changed", now)?;
-            let name = self.name_of(&item.parts.tenant_alias);
-            self.tell_once(
-                now,
-                format!("over:{}", item.key.as_str()),
-                Both {
-                    en: format!("Your answer to {name} was not sent: a fact in it changed."),
-                    id: format!(
-                        "Jawaban Anda ke {name} tidak dikirim: ada fakta di dalamnya yang berubah."
-                    ),
-                },
-            );
+        let waiting: Vec<OutboxItem> = self
+            .day
+            .outbox
+            .items()
+            .iter()
+            .filter(|i| i.status == ItemStatus::Staged && says_it(&i.order_ref, &i.text))
+            .cloned()
+            .collect();
+        let mut replies = Vec::new();
+        for card in cards {
+            replies.extend(self.reply_of(&card.parts, &card.run_id, &card.text));
+            let why = Both::new("A fact in it changed", "Ada fakta di dalamnya yang berubah");
+            let how = Answer::Ended(Ended::AnswerChanged);
+            self.close_runs(&[card.key], now, why, how)?;
         }
-        Ok(())
+        for item in waiting {
+            replies.extend(self.reply_in(&item));
+            self.end_message(&item, Over::Answer.code(), now)?;
+            self.tell_over(&item, Over::Answer, now);
+        }
+        Ok(replies)
     }
 
     pub fn change_fact(&mut self, id: &str, new: &ChangeFact, now: u64) -> Result<Both, No> {
@@ -1194,7 +1216,7 @@ impl Core {
         let n = self.state.answers.facts.iter().position(|f| f.id == id);
         let n = n.ok_or_else(No::not_here)?;
         let before = self.open_looks().count();
-        self.stop_answers_with(&self.state.answers.facts[n].value.clone(), now)?;
+        let ended = self.stop_answers_with(&self.state.answers.facts[n].value.clone(), now)?;
         let (action, text, done) = match (&new.value, new.remove) {
             (Some(value), false) => {
                 Core::check_fact(None, value)?;
@@ -1218,6 +1240,9 @@ impl Core {
         };
         self.answer_receipt(id, &text, action, now)?;
         self.look_at_answers(now);
+        for reply in ended {
+            self.open_again(reply, now)?;
+        }
         Ok(match self.open_looks().count().saturating_sub(before) {
             0 => done,
             1 => Both {
