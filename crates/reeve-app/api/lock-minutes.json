@@ -1,0 +1,18 @@
+{
+  "method": "POST",
+  "path": "/api/v1/lock",
+  "request": {
+    "action": "minutes",
+    "owner_code": null,
+    "minutes": 5
+  },
+  "status": 200,
+  "en": {
+    "revision": 7,
+    "message": "Reeve locks after 5 minutes without a press."
+  },
+  "id": {
+    "revision": 7,
+    "message": "Reeve mengunci setelah 5 menit tanpa ditekan."
+  }
+}

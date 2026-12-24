@@ -4,10 +4,11 @@
 use crate::api::{
     AddBill, AddFact, AddPerson, AddRow, AddressChange, AgreeAll, ChangeAnswer, ChangeAutomation,
     ChangeClass, ChangeFact, ChangePerson, ChangeRow, Decide, Done, ErrorCode, LanguageChoice,
-    Pause, PeopleLines, PersonDone, Problem, ReadBill, Refusal, RowDone, Say, Setup, Skip, Tell,
-    TellAnswer, Tongue,
+    LockCall, Pause, PeopleLines, PersonDone, Problem, ReadBill, Refusal, RowDone, Say, Setup,
+    Skip, Tell, TellAnswer, Tongue,
 };
 use crate::core::Core;
+use crate::lock::shut;
 use crate::parts::ListId;
 use crate::plan::Both;
 use crate::screens::Screens;
@@ -23,6 +24,46 @@ pub struct House {
     screens: Screens,
 }
 
+/// Every route: its first word, and if something follows it. What is not here does not exist, so a
+/// test that goes through this list has seen all of them.
+pub const ROUTES: &[(Method, &str, bool)] = &[
+    (Method::Get, "status", false),
+    (Method::Get, "lock", false),
+    (Method::Get, "home", false),
+    (Method::Get, "tell", false),
+    (Method::Get, "ready", false),
+    (Method::Get, "people", false),
+    (Method::Get, "lists", false),
+    (Method::Get, "answers", false),
+    (Method::Get, "page", false),
+    (Method::Get, "bills", false),
+    (Method::Get, "decisions", false),
+    (Method::Get, "chat", false),
+    (Method::Get, "receipts", false),
+    (Method::Post, "setup", false),
+    (Method::Post, "language", false),
+    (Method::Post, "lock", false),
+    (Method::Post, "tell", false),
+    (Method::Post, "tell", true),
+    (Method::Post, "people", false),
+    (Method::Post, "people", true),
+    (Method::Post, "people-lines", false),
+    (Method::Post, "people-agreed", false),
+    (Method::Post, "lists", true),
+    (Method::Post, "answers", true),
+    (Method::Post, "answer-classes", true),
+    (Method::Post, "facts", false),
+    (Method::Post, "facts", true),
+    (Method::Post, "bills", false),
+    (Method::Post, "bills", true),
+    (Method::Post, "decisions", true),
+    (Method::Post, "automations", true),
+    (Method::Post, "chat", true),
+    (Method::Post, "undo", true),
+    (Method::Post, "pause", false),
+    (Method::Post, "practice", true),
+];
+
 /// The core stays usable after a panic in one call: the disk has the last whole state.
 fn enter(core: &Mutex<Core>) -> MutexGuard<'_, Core> {
     core.lock().unwrap_or_else(PoisonError::into_inner)
@@ -34,6 +75,13 @@ impl House {
             core: Arc::new(Mutex::new(core)),
             screens,
         }
+    }
+
+    /// Locks now, and after some minutes without a press (T-PL-967). For a program whose screens can
+    /// open it again.
+    pub fn with_lock(self) -> House {
+        enter(&self.core).use_lock();
+        self
     }
 
     /// One look at the clock.
@@ -113,9 +161,18 @@ fn answer(core: &mut Core, call: &Call) -> Result<Reply, No> {
     let t = call.lang;
     let mut parts = call.path.trim_matches('/').splitn(2, '/');
     let (room, id) = (parts.next().unwrap_or(""), parts.next());
+    if !ROUTES.contains(&(call.method, room, id.is_some())) {
+        return Err(No::not_here());
+    }
     let ok = |core: &mut Core, step: Result<Both, No>| step.map(|m| done(core, &m, t));
     match (call.method, room, id) {
         (Method::Get, "status", None) => return Ok(Reply::json(200, &core.status(Some(t)))),
+        (Method::Get, "lock", None) => return Ok(Reply::json(200, &core.lock_view(t))),
+        (Method::Post, "lock", None) => {
+            let said: LockCall = read(call)?;
+            let step = core.lock_call(&said);
+            return ok(core, step);
+        }
         (Method::Get, "chat", None) => return Ok(Reply::json(200, &core.chat_view(t))),
         (Method::Get, "receipts", None) => return Ok(Reply::json(200, &core.receipts(t))),
         (Method::Get, "people", None) => return Ok(Reply::json(200, &core.people(t))),
@@ -315,6 +372,9 @@ fn answer(core: &mut Core, call: &Call) -> Result<Reply, No> {
 impl Rooms for House {
     fn answer(&self, call: &Call) -> Reply {
         let mut core = enter(&self.core);
+        if let Some(no) = shut(&mut core, call) {
+            return refuse(&no, call.lang);
+        }
         answer(&mut core, call).unwrap_or_else(|no| refuse(&no, call.lang))
     }
 

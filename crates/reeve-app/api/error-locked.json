@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/api/v1/home",
+  "status": 423,
+  "en": {
+    "error": {
+      "code": "locked",
+      "message": "Reeve is locked.",
+      "next_step": "Open it with your owner code."
+    }
+  },
+  "id": {
+    "error": {
+      "code": "locked",
+      "message": "Reeve terkunci.",
+      "next_step": "Buka dengan kode pemilik Anda."
+    }
+  }
+}

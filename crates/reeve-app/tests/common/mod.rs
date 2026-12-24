@@ -27,6 +27,7 @@ pub struct Program {
     messages: usize,
     reads: Option<fn(&str) -> Reading>,
     channel: Channel,
+    lock: bool,
 }
 
 /// Stands for the rules or a model that know every kind.
@@ -56,6 +57,7 @@ impl Program {
             messages: 0,
             reads,
             channel: Channel::practice(),
+            lock: false,
         };
         p.start();
         p
@@ -77,7 +79,8 @@ impl Program {
             },
         )
         .unwrap();
-        self.house = Some(House::new(core, Screens::default()));
+        let house = House::new(core, Screens::default());
+        self.house = Some(if self.lock { house.with_lock() } else { house });
     }
 
     /// The program ends without a word, and starts again.
@@ -89,6 +92,12 @@ impl Program {
     /// The program starts again, and messages to customers travel by this channel from now on.
     pub fn restart_by(&mut self, channel: Channel) {
         self.channel = channel;
+        self.restart();
+    }
+
+    /// The program starts again, with a lock from now on.
+    pub fn restart_locked(&mut self) {
+        self.lock = true;
         self.restart();
     }
 

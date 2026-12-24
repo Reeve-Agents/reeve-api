@@ -121,6 +121,12 @@ impl OwnerCode {
         }
     }
 
+    /// How many seconds no try is taken, after too many wrong ones.
+    pub fn closed_for(&self, now: u64) -> Option<u64> {
+        let left = self.closed_until?.saturating_sub(now).min(CLOSED_SECS);
+        (left > 0).then_some(left)
+    }
+
     /// One try. `now` is the real time. Save this value before anything else happens, whatever
     /// the answer is.
     pub fn check(&mut self, code: &str, now: u64) -> Result<Present, CodeError> {

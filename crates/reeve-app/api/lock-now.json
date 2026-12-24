@@ -1,0 +1,18 @@
+{
+  "method": "POST",
+  "path": "/api/v1/lock",
+  "request": {
+    "action": "lock",
+    "owner_code": null,
+    "minutes": null
+  },
+  "status": 200,
+  "en": {
+    "revision": 7,
+    "message": "Reeve is locked. Your automations go on."
+  },
+  "id": {
+    "revision": 7,
+    "message": "Reeve terkunci. Otomatisasi Anda tetap berjalan."
+  }
+}
