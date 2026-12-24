@@ -89,6 +89,24 @@ pub struct Person {
     pub since: Option<String>,
 }
 
+impl Plan {
+    /// The first due date this person would be reminded about, but was not yet on the list for:
+    /// it was before they were added, so Reeve starts with the next one.
+    pub fn before_they_came(&self, p: &Person, now: u64) -> Option<Date> {
+        let When::Due { days, side, .. } = &self.parts.when else {
+            return None;
+        };
+        let since = p.since.as_ref()?;
+        (0..=31).find_map(|ahead| {
+            let day = wib_day(now + ahead * 86_400).0;
+            let due = due_for(p.due_day, day, *days, *side)?;
+            let text = due.to_string();
+            let came_after = text < *since && p.amount > 0 && !p.paid.contains(&text);
+            came_after.then_some(due)
+        })
+    }
+}
+
 impl Person {
     fn owes(&self, due: Date) -> bool {
         let due = due.to_string();

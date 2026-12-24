@@ -645,13 +645,25 @@ impl Core {
                 );
                 return Ok(());
             }
-            self.tell(
-                at,
-                Both {
+            // What goes to the owner or the page says what waits for them, not that it "started".
+            let line = match plan.parts.place {
+                Place::Chat => Both {
                     en: format!("{} started", plan.parts.name.en),
                     id: format!("{} dimulai", plan.parts.name.id),
                 },
-            );
+                Place::Inbox => Both {
+                    en: format!("{}: a note waits for you", plan.parts.name.en),
+                    id: format!("{}: ada catatan menunggu Anda", plan.parts.name.id),
+                },
+                Place::Page => Both {
+                    en: format!("{}: a post waits for your yes", plan.parts.name.en),
+                    id: format!(
+                        "{}: ada unggahan menunggu persetujuan Anda",
+                        plan.parts.name.id
+                    ),
+                },
+            };
+            self.tell(at, line);
         }
         let mut going = Vec::new();
         for item in items {

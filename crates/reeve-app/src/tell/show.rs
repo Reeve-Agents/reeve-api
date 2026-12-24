@@ -92,16 +92,17 @@ impl Cannot {
                 instead(t)
             ),
             Cannot::Repeat => format!(
-                "{} {}",
+                "{} {} {}",
                 parts::Misfit::RepeatToPeople.message(l),
+                pick(t, "Nothing was set up.", "Belum ada yang disiapkan."),
                 instead(t)
             ),
             Cannot::MovesMoney => format!(
                 "{} {}",
                 pick(
                     t,
-                    "Reeve never moves money. Nothing was set up. I can remind people to pay, and the payment itself stays with you and your customer.",
-                    "Reeve tidak pernah memindahkan uang. Belum ada yang disiapkan. Saya bisa mengingatkan orang untuk membayar, dan pembayarannya tetap antara Anda dan pelanggan."
+                    "Reeve never moves money, to anyone. Nothing was set up. I can remind people to pay, and every payment itself stays with you.",
+                    "Reeve tidak pernah memindahkan uang, kepada siapa pun. Belum ada yang disiapkan. Saya bisa mengingatkan orang untuk membayar, dan setiap pembayaran tetap Anda yang melakukan."
                 ),
                 instead(t)
             ),
