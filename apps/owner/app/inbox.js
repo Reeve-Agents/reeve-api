@@ -1,5 +1,6 @@
 // The decision inbox (T-UX-942): what waits for the owner, one question in front at a time.
 import { h } from "./ui.js";
+import { askHow } from "./consent.js";
 
 // Someone else is waiting, or something may have gone wrong: those come first.
 const FIRST = ["customer_asks", "not_sure_it_arrived"];
@@ -63,6 +64,34 @@ const compare = (d) =>
 const toPage = (m) => m.to.alias === "page";
 const toCustomer = (m) => !toPage(m) && m.to.alias !== "owner";
 
+// The number it goes to, or in words that they get nothing yet.
+const address = (d, alias) => {
+  const one = d.reach?.find((r) => r.alias === alias);
+  return one && h("p", { class: one.agreed ? "quiet" : "attend" }, one.text);
+};
+
+/**
+ * Who gets it: the list on an approval (a card of messages says it beside each message), the words a
+ * new number also gets, and one press for everyone who has no permission yet.
+ */
+function reach(d, view, w, actions) {
+  const all = d.reach || [];
+  const without = all.filter((r) => !r.agreed).map((r) => r.alias);
+  const listed = d.messages.length === 0 && all.length > 0;
+  if (!listed && !without.length && !d.first_words) return null;
+  const said = (how, words) => actions.send(d.id, "/people-agreed", { aliases: without, how, words });
+  const box = { w, locked: view.locked, value: actions.value, refuse: actions.refuse };
+  return h("div", { class: "field" },
+    listed && [
+      h("p", { class: "label" }, w.whoGets),
+      h("ul", { class: "plain" }, all.map((r) => h("li", { class: r.agreed ? "line" : "line attend" }, h("b", {}, r.name), h("small", {}, r.text)))),
+    ],
+    d.first_words && [h("p", {}, w.firstWords), h("p", { class: "bubble kept-lines" }, d.first_words)],
+    without.length > 0 && h("details", { "data-keep": `agree-${d.id}` },
+      h("summary", {}, w.theyAllAgreed),
+      askHow(box, `agree-${d.id}`, d.id, said)));
+}
+
 // Many messages scroll in their own box, so the buttons under them stay close.
 const messages = (d, w) =>
   h("ul", d.messages.length > 2 ? { class: "plain many", tabindex: "0", "aria-label": w.kind.send_messages, "data-keep": `all-${d.id}` } : { class: "plain" }, d.messages.map((m) =>
@@ -70,6 +99,7 @@ const messages = (d, w) =>
       toCustomer(m) && h("label", { class: "tick" },
         h("input", { type: "checkbox", checked: true, "data-keep": `send-${d.id}-${m.to.alias}`, "data-leave": m.to.alias }),
         `${w.sendTo} ${m.to.name}`),
+      toCustomer(m) && address(d, m.to.alias),
       toPage(m) && h("p", { class: "label" }, w.onPage),
       h("p", { class: "bubble kept-lines" }, m.text))));
 
@@ -115,6 +145,7 @@ function card(d, view, w, actions) {
     d.customer && customer(d.customer, w),
     front.length > 0 && (again(d) ? h("div", { class: "attend" }, brief(front, w)) : brief(front, w)),
     d.messages.length > 0 && (d.kind === "look_at_answer" ? compare(d) : messages(d, w)),
+    reach(d, view, w, actions),
     d.needs_code && h("div", { class: "field" },
       h("label", { for: `code-${d.id}` }, w.code),
       h("input", { id: `code-${d.id}`, type: "password", inputmode: "numeric", autocomplete: "off", "data-keep": `code-${d.id}`, "aria-describedby": "not-passkey" })),

@@ -49,7 +49,7 @@ export function mount(root, node) {
   for (const e of root.querySelectorAll("[data-keep]")) {
     const old = before.get(e.dataset.keep);
     if (old && e.type === "checkbox") e.checked = old.checked;
-    else if (old && (e.tagName === "INPUT" || e.tagName === "TEXTAREA")) e.value = old.value;
+    else if (old && ["INPUT", "TEXTAREA", "SELECT"].includes(e.tagName)) e.value = old.value;
     else if (old && e.tagName === "DETAILS") e.open = old.open;
     if (e.dataset.keep === focus) same = e;
   }
