@@ -25,8 +25,9 @@ use crate::plan::{Both, Plan};
 use crate::state::{No, Telling, Version};
 use crate::tell::Kind;
 use crate::words::{both, pick};
-use reeve_control::outbox::{ItemStatus, KeyParts};
+use reeve_control::outbox::{IdempotencyKey, ItemStatus, KeyParts};
 use reeve_control::schedule::wib_day;
+use reeve_control::send_record::{send_trail, SendState};
 use serde::{Deserialize, Serialize};
 
 /// What the owner answered to the question.
@@ -598,5 +599,37 @@ impl Core {
                 .pending()
                 .iter()
                 .any(|p| other(&p.parts, &p.order_ref))
+            || self.in_todays_receipts(plan, alias, about, &today)
+    }
+
+    /// The same, from the receipts: what left before the program started again is not on the desks
+    /// any more (T-VF-951).
+    fn in_todays_receipts(&self, plan: &Plan, alias: &str, about: &str, today: &str) -> bool {
+        let Some(ledger) = self.ledger.as_ref() else {
+            return false;
+        };
+        let others = self.state.automations.iter().map(|a| &a.id);
+        let mut others = others.filter(|id| kind_of(id) == kind_of(&plan.id) && **id != plan.id);
+        others.any(|id| {
+            let parts = KeyParts {
+                workflow_id: id.clone(),
+                // Not part of the key of a message about one thing.
+                version_hash: "0".repeat(64),
+                tenant_alias: alias.to_string(),
+                action_class: plan.class(),
+                due_slot: today.to_string(),
+            };
+            let Ok(key) = IdempotencyKey::derive_for_order(&parts, about) else {
+                return false;
+            };
+            let staged_today = ledger.store().known().iter().any(|e| {
+                let text = |k: &str| e.fields().get(k).and_then(|v| v.as_str());
+                text("event") == Some("outbox_staged")
+                    && text("operation_id") == Some(key.as_str())
+                    && text("at").is_some_and(|at| at.starts_with(today))
+            });
+            let state = staged_today.then(|| send_trail(ledger, &key)).flatten();
+            state.is_some_and(|t| !matches!(t.state, SendState::Undone | SendState::Failed))
+        })
     }
 }

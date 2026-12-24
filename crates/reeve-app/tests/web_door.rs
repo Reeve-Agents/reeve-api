@@ -98,6 +98,14 @@ fn without_the_key_or_from_another_website_nothing_is_answered() {
     };
     assert_eq!(refused(""), 401);
     assert_eq!(refused(&other_key), 401);
+    // Not a part of the key either, and not the key with more after it.
+    for near in [
+        &h.key[..1],
+        &h.key[..h.key.len() - 1],
+        &format!("{}0", h.key),
+    ] {
+        assert_eq!(refused(&format!("X-Reeve-Key: {near}\r\n")), 401);
+    }
     assert_eq!(refused(&format!("{}{other_key}", h.key())), 401);
     for from in [
         "Origin: https://example.com\r\n",
