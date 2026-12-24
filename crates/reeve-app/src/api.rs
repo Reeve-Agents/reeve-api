@@ -115,6 +115,9 @@ pub struct Status {
     /// The clock can skip ahead, and every screen says that this is practice.
     pub practice_clock: bool,
     pub open_decisions: u32,
+    /// Seconds until Reeve locks when nothing is pressed (T-PL-967). It goes down without a new
+    /// `revision`. `null` before the first start.
+    pub locks_in: Option<u64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -151,6 +154,8 @@ pub struct LockView {
     pub choices: Vec<LockAfter>,
     /// Said instead of the field for the code after five wrong ones.
     pub wait: Option<String>,
+    /// The same in seconds, to count down.
+    pub wait_secs: Option<u64>,
     /// What a forgotten code means. Said where the code is made, and under "Forgot your code?".
     pub forgotten: String,
 }

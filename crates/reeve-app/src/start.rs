@@ -2,7 +2,7 @@
 //! way and say the same words when they cannot.
 
 use crate::chat::Channel;
-use crate::core::{Core, Options};
+use crate::core::{Clock, Core, Options};
 use crate::owner_code::ROUNDS;
 use crate::plan::Both;
 use crate::rooms::House;
@@ -15,12 +15,24 @@ use std::time::{SystemTime, UNIX_EPOCH};
 /// Opens or makes the folder. `practice` asks for a clock that can skip ahead. The `Err` is for the
 /// owner to read.
 pub fn open_house(folder: &Path, practice: bool, screens: Screens) -> Result<House, Both> {
+    open_house_at(folder, practice, screens, Box::new(computer_clock))
+}
+
+pub fn computer_clock() -> Option<u64> {
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).ok()?;
+    Some(now.as_secs())
+}
+
+/// The same with another clock, for the walks in a browser.
+pub fn open_house_at(
+    folder: &Path,
+    practice: bool,
+    screens: Screens,
+    clock: Clock,
+) -> Result<House, Both> {
     let options = Options {
         practice,
-        clock: Box::new(|| {
-            let now = SystemTime::now().duration_since(UNIX_EPOCH).ok()?;
-            Some(now.as_secs())
-        }),
+        clock,
         proposer: Box::new(Rules),
         rounds: ROUNDS,
         channel: Channel::practice(),
@@ -41,5 +53,6 @@ pub fn open_house(folder: &Path, practice: bool, screens: Screens) -> Result<Hou
             "Folder ini dibuat tanpa jam latihan. Pakai folder lain untuk berlatih.",
         ));
     }
-    Ok(House::new(core, screens))
+    // Whoever opens Reeve shows that they are the owner, also for practice (KEP-34).
+    Ok(House::new(core, screens).with_lock())
 }

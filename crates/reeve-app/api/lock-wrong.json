@@ -1,0 +1,24 @@
+{
+  "method": "POST",
+  "path": "/api/v1/lock",
+  "request": {
+    "action": "open",
+    "owner_code": "111111",
+    "minutes": null
+  },
+  "status": 403,
+  "en": {
+    "error": {
+      "code": "code_wrong",
+      "message": "That is not your owner code.",
+      "next_step": "Try again. Tries left: 4."
+    }
+  },
+  "id": {
+    "error": {
+      "code": "code_wrong",
+      "message": "Itu bukan kode pemilik Anda.",
+      "next_step": "Coba lagi. Sisa percobaan: 4."
+    }
+  }
+}

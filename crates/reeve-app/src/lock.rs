@@ -31,7 +31,7 @@ const CORRECTED_SECS: u64 = 60;
 /// Kept in memory only, so every start is locked.
 #[derive(Debug, Default)]
 pub(crate) struct Lock {
-    /// The screens can open it.
+    /// Off only in tests of other things.
     used: bool,
     /// The last press or key, by the real clock. `None`: locked.
     pressed: Option<u64>,
@@ -102,6 +102,13 @@ impl Core {
         self.lock.pressed = self.real_now();
     }
 
+    /// Seconds until it locks. `None`: it is locked, or there is nothing to lock.
+    pub(crate) fn locks_in(&self) -> Option<u64> {
+        self.state.setup.as_ref().filter(|_| self.lock.used)?;
+        let end = self.lock.pressed? + u64::from(self.lock_minutes()) * 60;
+        Some(end.saturating_sub(self.real_now()?))
+    }
+
     pub(crate) fn lock_view(&mut self, t: Tongue) -> LockView {
         let locked = self.is_locked();
         let minutes = self.lock_minutes();
@@ -115,11 +122,7 @@ impl Core {
             mode: self.mode(),
             language: self.language(),
             chosen_language: self.state.screen_language,
-            locks_in: self
-                .lock
-                .pressed
-                .filter(|_| self.lock.used && !locked)
-                .map(|at| (at + u64::from(minutes) * 60).saturating_sub(now)),
+            locks_in: self.locks_in().filter(|_| !locked),
             minutes,
             choices: CHOICES
                 .map(|minutes| LockAfter {
@@ -135,10 +138,11 @@ impl Core {
                 )
                 .replace("{n}", &secs.div_ceil(60).to_string())
             }),
+            wait_secs: wait,
             forgotten: pick(
                 t,
-                "Nobody can look this code up or make a new one, also not the makers of Reeve. Without it you cannot open Reeve or approve anything. Write it down and keep it in a safe place, not next to this computer.",
-                "Tidak ada yang bisa melihat kode ini atau membuat yang baru, juga bukan pembuat Reeve. Tanpa kode ini Anda tidak bisa membuka Reeve atau menyetujui apa pun. Tulis dan simpan di tempat aman, bukan di dekat komputer ini.",
+                "There is no way back yet: nobody can look your code up, also not the makers of Reeve. What you approved goes on running, and you can still pause everything. Write the code down and keep it in a safe place, not next to this computer.",
+                "Belum ada jalan kembali: tidak ada yang bisa melihat kode Anda, juga bukan pembuat Reeve. Yang sudah Anda setujui tetap berjalan, dan Anda masih bisa menjeda semuanya. Tulis kodenya dan simpan di tempat aman, bukan di dekat komputer ini.",
             )
             .into(),
         }

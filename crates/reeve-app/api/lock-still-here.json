@@ -1,0 +1,18 @@
+{
+  "method": "POST",
+  "path": "/api/v1/lock",
+  "request": {
+    "action": "still_here",
+    "owner_code": null,
+    "minutes": null
+  },
+  "status": 200,
+  "en": {
+    "revision": 7,
+    "message": ""
+  },
+  "id": {
+    "revision": 7,
+    "message": ""
+  }
+}

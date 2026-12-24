@@ -1,34 +1,32 @@
 //! `reeve`: one program on one computer (INC-4R).
 
+use reeve_app::core::Clock;
 use reeve_app::examples::Examples;
 use reeve_app::screens::Screens;
-use reeve_app::start::open_house;
+use reeve_app::start::{computer_clock, open_house_at};
 use reeve_app::web::Door;
 use std::io::Write;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-const HELP: &str =
-    "reeve [--workspace <folder>] [--practice] [--port <port>] [--screens <folder>] [--lock]
+const HELP: &str = "reeve [--workspace <folder>] [--practice] [--port <port>] [--screens <folder>]
 reeve --examples [--port <port>] [--screens <folder>]
 
   --workspace <folder>  where Reeve keeps everything; without it, the folder Reeve in your home
   --practice            make a new workspace with a clock that can skip ahead, to try things
   --port <port>         use this port on this computer; a free one is taken without it
   --screens <folder>    read the screens from this folder at each call, to build them
-  --lock                open with the owner code, and lock after some minutes without a press
   --examples            show the screens with example data; nothing is kept
 ";
 
 fn main() {
     let mut args = std::env::args().skip(1);
     let (mut port, mut screens, mut examples) = (0, Screens::default(), false);
-    let (mut folder, mut practice, mut lock) = (None, false, false);
+    let (mut folder, mut practice) = (None, false);
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--examples" => examples = true,
             "--practice" => practice = true,
-            "--lock" => lock = true,
             "--workspace" => match args.next() {
                 Some(path) if !path.is_empty() => folder = Some(PathBuf::from(path)),
                 _ => stop("--workspace needs a folder"),
@@ -50,20 +48,37 @@ fn main() {
     }
     if examples {
         let door = open_door(port);
-        door.serve(Arc::new(Examples { screens }));
+        door.serve(Arc::new(Examples::new(screens)));
         return;
     }
     let folder = folder
         .or_else(|| std::env::home_dir().map(|home| home.join("Reeve")))
         .unwrap_or_else(|| stop("tell me where to keep things with --workspace"));
-    let house = match open_house(&folder, practice, screens) {
-        Ok(house) if lock => house.with_lock(),
+    let house = match open_house_at(&folder, practice, screens, clock()) {
         Ok(house) => house,
         Err(why) => end(&why.en),
     };
     let door = open_door(port);
     house.start_clock();
     door.serve(Arc::new(house));
+}
+
+#[cfg(not(debug_assertions))]
+fn clock() -> Clock {
+    Box::new(computer_clock)
+}
+
+/// Only in a program built for development: the browser walks cannot wait a quarter of an hour, so
+/// they write into a file how many seconds the clock of the computer is ahead.
+#[cfg(debug_assertions)]
+fn clock() -> Clock {
+    let Some(ahead) = std::env::var_os("REEVE_WALK_CLOCK") else {
+        return Box::new(computer_clock);
+    };
+    Box::new(move || {
+        let ahead = std::fs::read_to_string(&ahead).unwrap_or_default();
+        Some(computer_clock()? + ahead.trim().parse::<u64>().unwrap_or(0))
+    })
 }
 
 fn open_door(port: u16) -> Door {

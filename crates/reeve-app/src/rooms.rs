@@ -77,8 +77,8 @@ impl House {
         }
     }
 
-    /// Locks now, and after some minutes without a press (T-PL-967). For a program whose screens can
-    /// open it again.
+    /// Locks now, and after some minutes without a press (T-PL-967). Every program the owner starts
+    /// has it ([`crate::start`]); only tests go without.
     pub fn with_lock(self) -> House {
         enter(&self.core).use_lock();
         self

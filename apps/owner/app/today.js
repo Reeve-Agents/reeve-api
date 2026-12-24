@@ -2,6 +2,7 @@
 import { h } from "./ui.js";
 import { box } from "./tell.js";
 import { asking } from "./answers.js";
+import { lockNow } from "./lock.js";
 
 const button = (c, keep, label, act, main) =>
   h("button", { type: "button", class: main ? "btn btn-main" : "btn", "data-keep": keep, disabled: c.locked, onclick: act }, label);
@@ -115,5 +116,6 @@ export function today(data, telling, c, { ready, rest } = {}) {
       data.automations.length > 0 && !busy && !rest && h("a", { class: "btn", href: "#tell", "data-keep": "tell-new" }, w.tellMore)),
     data.activity.length > 0 && happened(c, data.activity),
     h("a", { class: "btn", href: "#answers", "data-keep": "to-answers" }, w.answersTitle),
-    status.mode !== "paused" && pause(c));
+    status.mode !== "paused" && pause(c),
+    lockNow(c));
 }
