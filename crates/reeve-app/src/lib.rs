@@ -15,6 +15,7 @@ pub mod answers;
 pub mod api;
 pub mod backup;
 pub mod backup_file;
+pub mod backup_write;
 pub mod bills;
 pub mod bulk;
 mod channel;
