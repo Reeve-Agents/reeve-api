@@ -72,6 +72,8 @@ pub enum ErrorCode {
     NotAccepted,
     /// 503: Reeve has stopped because it cannot trust or write its own records.
     Stopped,
+    /// 423: Reeve is locked. Show `GET /lock`, and forget everything that was read before.
+    Locked,
 }
 
 // ---- POST /language ----
@@ -125,6 +127,64 @@ pub enum Mode {
     Paused,
     /// Reeve cannot trust or write its records. It can be read, nothing can be changed.
     Stopped,
+}
+
+// ---- GET /lock, POST /lock (T-PL-967) ----
+
+/// All that is said while Reeve is locked: no name of a customer, no amount and no text.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LockView {
+    /// Every other route answers `locked` now, except opening it and `POST /pause` with `on`.
+    pub locked: bool,
+    /// `null` before the first start: there is no code yet, and nothing to lock.
+    pub business_name: Option<String>,
+    /// "2 things wait for you."
+    pub waiting: String,
+    pub mode: Mode,
+    pub language: Tongue,
+    pub chosen_language: Option<Tongue>,
+    /// Seconds until it locks when nothing is pressed. `null` while it is locked.
+    pub locks_in: Option<u64>,
+    /// After how many minutes without a press it locks.
+    pub minutes: u16,
+    pub choices: Vec<LockAfter>,
+    /// Said instead of the field for the code after five wrong ones.
+    pub wait: Option<String>,
+    /// What a forgotten code means. Said where the code is made, and under "Forgot your code?".
+    pub forgotten: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LockAfter {
+    pub minutes: u16,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LockCall {
+    pub action: LockAction,
+    /// For `open`.
+    #[serde(default)]
+    pub owner_code: Option<String>,
+    /// For `minutes`: one of `LockView.choices`.
+    #[serde(default)]
+    pub minutes: Option<u16>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LockAction {
+    /// With the owner code. The same five tries as everywhere.
+    Open,
+    /// The owner pressed something or typed. At most twice a minute, and never by itself: what a
+    /// screen reads on its own does not keep Reeve open. Every other `POST` counts too.
+    StillHere,
+    /// Now, without waiting.
+    Lock,
+    Minutes,
 }
 
 // ---- POST /setup ----
@@ -909,6 +969,210 @@ pub struct RowDone {
     pub revision: u64,
     pub message: String,
     pub row: String,
+}
+
+// ---- GET /bills, POST /bills/read, POST /bills (T-PL-970) ----
+
+/// The supplier bills the owner wrote down. Reeve pays nothing.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Bills {
+    pub revision: u64,
+    pub bills: Vec<BillRow>,
+    /// What is open on every bill together, "Rp2,021,000".
+    pub open_text: String,
+    /// "Reeve pays nothing. You pay in your own bank app, and tell Reeve."
+    pub says: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BillState {
+    Open,
+    PartPaid,
+    Paid,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BillRow {
+    /// Stays the same for good: "B001".
+    pub id: String,
+    pub supplier: String,
+    pub number: String,
+    /// "1/2" for a bill in two parts, empty otherwise.
+    pub part: String,
+    /// `YYYY-MM-DD`.
+    pub bill_date: String,
+    pub due_date: String,
+    /// "in 3 days", "today", "overdue since 22 March"; empty for a bill that is paid.
+    pub due_words: String,
+    /// Whole rupiah.
+    pub total: i64,
+    pub total_text: String,
+    pub open: i64,
+    pub open_text: String,
+    pub state: BillState,
+    pub lines: Vec<BillLine>,
+    pub checks: Vec<BillCheck>,
+    pub payments: Vec<BillPayment>,
+    pub note: String,
+    /// Why the total of the bill was kept and not the sum of its lines.
+    pub kept_written: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BillLine {
+    pub what: String,
+    /// "12,5 kg".
+    pub quantity_text: String,
+    pub unit_price_text: String,
+    pub line_total_text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BillCheck {
+    /// `sum_off`, `twice`, `price_up`, `far_off`, `total_far_off`, `unit_changed`, `date_off`,
+    /// `part_missing`, `new_supplier` or `new_item`.
+    pub code: String,
+    /// The bill is not added until the owner has read it and says to go on.
+    pub holds: bool,
+    /// The line it is about, from 0.
+    pub line: Option<usize>,
+    pub words: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BillPayment {
+    pub id: u32,
+    pub date: String,
+    pub amount_text: String,
+    pub taken_back: bool,
+    /// Within ten minutes of marking it.
+    pub can_take_back: bool,
+}
+
+/// What the owner wrote: a text to paste, or the words of each field.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct BillWordsIn {
+    pub supplier: String,
+    pub number: String,
+    pub part: String,
+    pub bill_date: String,
+    pub due: String,
+    pub total: String,
+    pub note: String,
+    pub lines: Vec<LineWordsIn>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct LineWordsIn {
+    pub what: String,
+    /// "12,5 kg".
+    pub quantity: String,
+    pub price: String,
+    /// What the bill says for the line. May be empty.
+    pub total: String,
+}
+
+/// The owner's choice for a thing that can mean two numbers.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AskAnswer {
+    /// The `field` of the ask: `quantity:0`, `price:2`, `line_total:1`, `total`.
+    pub field: String,
+    pub larger: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct ReadBill {
+    /// A whole bill as pasted text. When there is text, `words` is not used.
+    pub text: Option<String>,
+    pub words: Option<BillWordsIn>,
+    pub answers: Vec<AskAnswer>,
+    /// The name of a kept supplier that this one is the same as.
+    pub same_as: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BillRead {
+    pub revision: u64,
+    /// The bill is read whole: nothing is refused and nothing is asked.
+    pub ok: bool,
+    /// The pasted text could not be taken apart, and why.
+    pub text_fault: Option<String>,
+    pub bill: Option<BillPreview>,
+    pub refusals: Vec<FieldWords>,
+    pub asks: Vec<BillAsk>,
+    pub checks: Vec<BillCheck>,
+    /// A kept supplier whose name is nearly this one. Ask once; send the answer as `same_as`.
+    pub maybe_same: Option<String>,
+    /// A check holds the bill until the owner says to go on.
+    pub held: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BillPreview {
+    pub supplier: String,
+    pub number: String,
+    pub part: String,
+    pub bill_date: String,
+    pub due_date: String,
+    pub due_words: String,
+    pub lines: Vec<BillLine>,
+    /// The sum of the lines.
+    pub total_text: String,
+    /// What the bill says for the whole, when it says something.
+    pub written_total_text: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FieldWords {
+    /// `supplier`, `number`, `part`, `bill_date`, `due`, `total`, `note`, `lines`, `what:0`, `quantity:0`, `price:0`, `line_total:0`.
+    pub field: String,
+    pub words: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BillAsk {
+    pub field: String,
+    pub smaller_text: String,
+    pub larger_text: String,
+    pub words: String,
+}
+
+/// What `POST /bills` takes: what `POST /bills/read` takes, and what the owner said to the checks.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct AddBill {
+    pub text: Option<String>,
+    pub words: Option<BillWordsIn>,
+    pub answers: Vec<AskAnswer>,
+    pub same_as: Option<String>,
+    /// The `code` of each check that holds and that the owner read and goes on with.
+    pub accept: Vec<String>,
+    /// Keep the total that the bill says, for this reason (3 to 120 characters).
+    pub keep_written: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BillAdded {
+    pub revision: u64,
+    pub message: String,
+    /// `None`: nothing was added yet, and `read` says why.
+    pub id: Option<String>,
+    pub read: BillRead,
 }
 
 // ---- GET /answers, POST /answers/{id}, POST /answer-classes/{id}, POST /facts, POST /facts/{id} ----

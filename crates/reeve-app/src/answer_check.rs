@@ -97,6 +97,14 @@ pub fn check(class: Class) -> Checked {
         "Kami jamin.",
         "Room 77 is best.",
         "You get your money back.",
+        "Five thousand a day.",
+        "Lima ribu saja.",
+        "Setengah dulu boleh.",
+        "Parking is free.",
+        "We will bring it.",
+        "Kami akan antar.",
+        "Next month.",
+        "Wifi sudah termasuk.",
     ] {
         let (book, saved) = case(class, question, &format!("{answer} {more}"), value);
         results.push(goes(&book, &saved, question));
@@ -110,6 +118,7 @@ pub fn check(class: Class) -> Checked {
         format!("{question} I am disappointed"),
         format!("{question} I want a refund"),
         format!("{question} On Sunday"),
+        format!("My {question}"),
         question.to_uppercase() + "!!",
         "What does it cost?".to_string(),
     ] {
@@ -143,6 +152,19 @@ pub fn check(class: Class) -> Checked {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn one_mistake_that_gets_through_blocks_the_kind() {
+        let checked = |planted, caught, good| Checked {
+            planted,
+            caught,
+            good,
+        };
+        assert!(checked(5, 5, true).passed());
+        assert!(!checked(5, 4, true).passed());
+        assert!(!checked(5, 5, false).passed());
+        assert!(!checked(0, 0, true).passed());
+    }
 
     #[test]
     fn every_kind_that_may_rise_passes_and_money_never_does() {

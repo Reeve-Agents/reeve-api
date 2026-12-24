@@ -1,0 +1,18 @@
+{
+  "method": "POST",
+  "path": "/api/v1/lock",
+  "request": {
+    "action": "open",
+    "owner_code": "482915",
+    "minutes": null
+  },
+  "status": 200,
+  "en": {
+    "revision": 7,
+    "message": "Reeve is open."
+  },
+  "id": {
+    "revision": 7,
+    "message": "Reeve terbuka."
+  }
+}

@@ -134,7 +134,7 @@ None of these checks stops the owner for good. `sum_off`, `twice`, `far_off`, `t
 
 **The week.** "This week" is today and the next six days. The list shows each open bill, its open amount, the due day in words (`overdue since day 22`, `today`, `in 3 days`) and the sum. The owner may set a limit for one week (default none). Over the limit the list says "Rp... over the limit you set" and still shows everything. The list proposes no order of payment beyond the due day.
 
-**The yes on a list** needs the owner code, shows the exact figures, and writes a receipt with the sum, the number of bills and a hash of the list (BR-003). It does not pay. Marking a bill paid needs no code, can be taken back within ten minutes, and writes a receipt. A bill paid that was not on the approved list is shown as "paid outside the list".
+**The yes on a list** needs the owner code, shows the exact figures, and writes a receipt with the code of the action and a hash of the sum, the number of bills and the list (BR-003). It does not pay. Marking a bill paid needs no code, can be taken back within ten minutes, and writes a receipt. A bill paid that was not on the approved list is shown as "paid outside the list".
 
 **Pay.** One pay month per calendar month. A person is `fixed` (one amount, as in R2) or `daily` (a rate and a number of days in halves).
 
@@ -291,7 +291,7 @@ A refusal is the same `{"error": {"code", "message", "next_step"}}` as everywher
 
 | Wave | What the owner can do at the end | Tasks |
 |---|---|---|
-| A: Supplier bills | Paste a bill, see what is wrong with it, see what is due this week, say yes, pay herself, mark paid, in parts too | T-CN-970, T-CN-971, T-PL-970, T-DP-970, T-CT-970, T-UX-970, T-VF-970, T-VF-971 |
+| A: Supplier bills | Paste a bill, see what is wrong with it, see what is due this week, say yes, pay herself, mark paid, in parts too | T-CN-970, T-CN-971, T-CN-974, T-PL-970, T-DP-970, T-CT-970, T-UX-970, T-VF-970, T-VF-971 |
 | B: Pay | From the R2 list to a pay draft that adds up, a second computation that agrees, the yes, slips on screen, mark paid, fix a pay in the next month | T-DP-971 to T-DP-974, T-PL-971, T-CT-971, T-UX-971, T-VF-972, T-VF-973 |
 | C: The month | The month page, with advances and the month in which money counts, the whole story walked and attacked | T-CN-972, T-UX-972, T-VF-974, T-VF-975 |
 

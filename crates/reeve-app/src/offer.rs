@@ -199,7 +199,13 @@ impl Core {
 
     fn refuse_offer(&mut self, who: &Who, now: u64) -> Result<(), No> {
         let earner = self.earner(who).ok_or_else(No::not_here)?;
-        let ledger = self.ledger.as_mut().ok_or_else(|| No::stopped())?;
+        // The card of a yes that the program did not finish: a no takes that yes back, or the
+        // card would come again with every new receipt.
+        if self.half_a_yes(&earner.hash) {
+            let run = format!("keep-asking-{now}");
+            self.setback(std::slice::from_ref(who), &run, RunOutcome::AskAgain, now)?;
+        }
+        let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
         keep_asking(
             ledger,
             &self.scanner,
