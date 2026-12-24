@@ -308,7 +308,10 @@ impl Core {
 
     pub(crate) fn know_names(&mut self) {
         let names = self.state.people.iter().chain(&self.state.gone);
-        let names = names.map(|p| p.name.as_str());
+        let names = names.flat_map(|p| {
+            let address = [p.phone.as_deref(), p.email.as_deref()];
+            std::iter::once(p.name.as_str()).chain(address.into_iter().flatten())
+        });
         let names = names.chain(self.state.lists.names.iter().map(String::as_str));
         // One that looks like a word of the receipts would stop every receipt. It is refused when
         // it is added; a list from before that rule may still have one.

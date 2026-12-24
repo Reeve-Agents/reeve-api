@@ -136,3 +136,26 @@ fn at_most_two_hundred_lines_at_once() {
     assert_eq!(done["added"], 200);
     assert_eq!(names(&p).len(), 201);
 }
+
+#[test]
+fn a_number_and_an_email_on_a_line_are_kept_and_stay_out_of_the_receipts() {
+    let mut p = Program::new(true);
+    p.set_up();
+    let text = "Budi Contoh, 5, 1.500.000, +62 812 0000 0011, Budi@Contoh.Example\nRina Umpama, 12, 0812-0000-0012\nTono Contoh, 3, 1,5jt";
+    let done = p.post(
+        "/people-lines",
+        json!({"text": text, "chosen": {}, "add": true}),
+    );
+    assert_eq!(done["added"], 2, "{done}");
+    assert_eq!(done["lines"][1]["state"], "unreadable");
+    assert_eq!(done["lines"][2]["amount"], 1_500_000);
+    p.restart();
+    let people = p.get("/people")["people"].clone();
+    assert_eq!(people[0]["phone"], "0812-0000-0011");
+    assert_eq!(people[0]["email"], "budi@contoh.example");
+    assert_eq!(people[0]["agreed"], serde_json::Value::Null);
+    let receipts = p.get("/receipts").to_string();
+    for part in ["0812", "62812", "contoh.example"] {
+        assert!(!receipts.contains(part), "{part} {receipts}");
+    }
+}

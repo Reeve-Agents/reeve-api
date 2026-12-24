@@ -2,9 +2,10 @@
 //! answers in the shapes of [`crate::api`].
 
 use crate::api::{
-    AddFact, AddPerson, AddRow, ChangeAnswer, ChangeAutomation, ChangeClass, ChangeFact,
-    ChangePerson, ChangeRow, Decide, Done, ErrorCode, LanguageChoice, Pause, PeopleLines,
-    PersonDone, Problem, Refusal, RowDone, Say, Setup, Skip, Tell, TellAnswer, Tongue,
+    AddFact, AddPerson, AddRow, AddressChange, AgreeAll, ChangeAnswer, ChangeAutomation,
+    ChangeClass, ChangeFact, ChangePerson, ChangeRow, Decide, Done, ErrorCode, LanguageChoice,
+    Pause, PeopleLines, PersonDone, Problem, Refusal, RowDone, Say, Setup, Skip, Tell, TellAnswer,
+    Tongue,
 };
 use crate::core::Core;
 use crate::parts::ListId;
@@ -56,15 +57,19 @@ impl House {
     }
 }
 
-/// Addresses and permission have their shapes and not yet their program (T-PL-966).
-fn not_yet(sent: bool) -> Result<(), No> {
-    if !sent {
-        return Ok(());
+/// A change of person that needs a look first: an address that is there would change.
+fn unseen(
+    core: &Core,
+    call: &Call,
+    alias: &str,
+    t: Tongue,
+) -> Result<Option<Vec<AddressChange>>, No> {
+    let new: ChangePerson = read(call)?;
+    if new.seen || new.remove {
+        return Ok(None);
     }
-    Err(No::not_accepted([
-        "Reeve does not keep addresses or permission yet.",
-        "Reeve belum menyimpan alamat atau persetujuan.",
-    ]))
+    let check = core.address_check(alias, &new, t)?;
+    Ok((!check.is_empty()).then_some(check))
 }
 
 fn read<T: DeserializeOwned>(call: &Call) -> Result<T, No> {
@@ -163,7 +168,6 @@ fn answer(core: &mut Core, call: &Call) -> Result<Reply, No> {
         }
         (Method::Post, "people-lines", None) => {
             let said: PeopleLines = read(call)?;
-            not_yet(said.agreed.is_some())?;
             let mut all = if said.add {
                 core.change(|c, now| c.add_people(&said, now, t))?
             } else {
@@ -172,17 +176,36 @@ fn answer(core: &mut Core, call: &Call) -> Result<Reply, No> {
             all.revision = core.status(None).revision;
             Ok(Reply::json(200, &all))
         }
+        (Method::Post, "people-agreed", None) => {
+            let said: AgreeAll = read(call)?;
+            let step = core.change(|c, now| c.agree_all(&said, now));
+            ok(core, step)
+        }
+        // An address that would change is shown back first, and nothing is changed.
+        (Method::Post, "people", Some(alias)) if unseen(core, call, alias, t)?.is_some() => {
+            let check = unseen(core, call, alias, t)?.unwrap_or_default();
+            let message = Both::new(
+                "Look at the old and the new one, then save. Nothing is changed yet.",
+                "Lihat yang lama dan yang baru, lalu simpan. Belum ada yang diubah.",
+            );
+            Ok(Reply::json(
+                200,
+                &PersonDone {
+                    revision: core.status(None).revision,
+                    message: message.get(lang(t)).into(),
+                    alias: alias.into(),
+                    check,
+                },
+            ))
+        }
         (Method::Post, "people", id) => {
             let (message, alias) = match id {
                 None => {
                     let new: AddPerson = read(call)?;
-                    not_yet(new.phone.is_some() || new.email.is_some() || new.agreed.is_some())?;
                     core.change(|c, now| c.add_person(&new, now))?
                 }
                 Some(alias) => {
                     let new: ChangePerson = read(call)?;
-                    let address = new.phone.is_some() || new.email.is_some();
-                    not_yet(address || new.agreed.is_some() || new.not_agreed)?;
                     core.change(|c, now| c.change_person(alias, &new, now))?
                 }
             };

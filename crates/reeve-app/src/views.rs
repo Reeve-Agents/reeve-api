@@ -1,10 +1,11 @@
 //! What the screens read (T-PL-956). Nothing here changes anything.
 
 use crate::api::{
-    Agreed, Automation as Row, AutomationState, Chat, Home, Leaving, Line as LineView, Mode, Page,
-    People, PersonRow, Post, Receipt, Receipts, Status, TellNow, Thread, Tongue,
+    Agreed, AgreedHow, Automation as Row, AutomationState, Chat, Home, Leaving, Line as LineView,
+    Mode, Page, People, PersonRow, Post, Receipt, Receipts, Status, TellNow, Thread, Tongue,
 };
 use crate::core::Core;
+use crate::plan::Agreement;
 use crate::say;
 use crate::state::Line;
 use crate::words::{day, lang, moment, pick, start_of};
@@ -14,16 +15,26 @@ use reeve_control::schedule::wib_day;
 use reeve_receipts::{verify, Entry};
 use std::collections::BTreeSet;
 
-fn permission_text(agreed: bool, t: Tongue) -> String {
-    let (en, id) = if agreed {
-        ("Agreed to get messages.", "Sudah setuju menerima pesan.")
-    } else {
-        (
+fn permission_text(agreed: Option<&Agreement>, t: Tongue) -> String {
+    let Some(a) = agreed else {
+        return pick(
+            t,
             "No permission written down yet.",
             "Belum ada persetujuan tercatat.",
         )
+        .into();
     };
-    pick(t, en, id).into()
+    let how = match a.how {
+        AgreedHow::WroteFirst => pick(t, "they wrote first", "mereka yang menulis duluan"),
+        AgreedHow::Contract => pick(t, "it is in the contract", "ada di kontrak"),
+        AgreedHow::SaidSo => pick(t, "they said so", "mereka bilang setuju"),
+        AgreedHow::Other => a.words.as_deref().unwrap_or_default(),
+    };
+    let since = day(a.at, t).text;
+    match t {
+        Tongue::En => format!("Agreed: {how}. Written down {since}."),
+        Tongue::Id => format!("Setuju: {how}. Dicatat {since}."),
+    }
 }
 
 impl Core {
@@ -174,14 +185,14 @@ impl Core {
             last_due: Core::last_due(p, now).map(|d| day(start_of(d), t)),
             last_paid: Core::last_due(p, now).is_some_and(|d| p.paid.contains(&d.to_string())),
             stopped: self.has_stopped(&p.alias, now),
-            phone: p.phone.clone(),
+            phone: p.phone.as_deref().map(crate::address::shown),
             email: p.email.clone(),
             agreed: p.agreed.as_ref().map(|a| Agreed {
                 how: a.how,
                 words: a.words.clone(),
                 since: moment(a.at, t),
             }),
-            permission_text: permission_text(p.agreed.is_some(), t),
+            permission_text: permission_text(p.agreed.as_ref(), t),
             shared_text: None,
         };
         People {
@@ -462,6 +473,14 @@ fn in_words(e: &Entry, t: Tongue) -> String {
             ),
             "fact_changed" => ("You changed a fact", "Anda mengubah satu fakta"),
             "fact_removed" => ("You removed a fact", "Anda menghapus satu fakta"),
+            "permission_written" => (
+                "You wrote down that somebody agreed to messages",
+                "Anda mencatat bahwa seseorang setuju menerima pesan",
+            ),
+            "permission_taken_back" => (
+                "You took a permission back",
+                "Anda mencabut satu persetujuan",
+            ),
             "message_declined" => ("You said no to a message", "Anda menolak satu pesan"),
             "message_unanswered" => (
                 "A message was not sent: nobody answered for 24 hours",

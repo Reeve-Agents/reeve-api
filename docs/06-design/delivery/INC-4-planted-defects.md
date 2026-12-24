@@ -2,7 +2,7 @@
 
 Row: T-VF-944 (F-VF-01, F-DP-04, F-DP-05, F-DP-09). One defect at a time was planted in the code that INC-4 built, the tests were run, and the file was put back. A defect that no test turns red is a gap, and a gap fails the audit.
 
-**Result: 232 defects planted, 224 caught, 8 equivalent (no change anyone can see), 0 gaps left.** The first run left 21 defects alive. Each got a test (21 new tests in all); the defect then turned that test red. Three planted texts did not compile or were badly made (`files-15`, `sheet-17`, `take-08`) and were written again; the table counts the rewritten ones.
+**Result: 239 defects planted, 231 caught, 8 equivalent (no change anyone can see), 0 gaps left.** The first run left 21 defects alive. Each got a test (21 new tests in all); the defect then turned that test red. Three planted texts did not compile or were badly made (`files-15`, `sheet-17`, `take-08`) and were written again; the table counts the rewritten ones.
 
 ## How it was done
 
@@ -32,6 +32,7 @@ Row: T-VF-944 (F-VF-01, F-DP-04, F-DP-05, F-DP-09). One defect at a time was pla
 | Permission suite `inc4_permission_suite` (customers, orders, memory, files, scope) | T-VF-942 | 14 | 14 | 0 | 0 |
 | Repeat-event suite `inc4_replay_suite` (lead, order, booking, question, sale) | T-VF-941 | 6 | 4 | 0 | 2 |
 | The whole path in a browser (`reeve` program, `scripts/e2e/runnable-reeve.mjs`) | T-VF-950 | 10 | 9 | 0 | 1 |
+| The walks in a browser: the three new kinds, the first run by itself (`walk-kinds`, `walk-runs`) | T-VF-952, T-VF-954 | 7 | 7 | 0 | 0 |
 
 The four suites T-VF-940 to T-VF-943 are not on `main` yet. Until they are, the area rows above plant in the code each suite will check. When a suite lands, run its tests against the defects of its area; every defect of the area must turn it red, or the suite has a gap.
 

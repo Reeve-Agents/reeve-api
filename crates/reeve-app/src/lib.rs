@@ -8,12 +8,14 @@
 // function that is passed by its name would give the line of the standard library instead.
 #![allow(clippy::redundant_closure)]
 
+pub mod address;
 pub mod again;
 pub mod answer_check;
 pub mod answers;
 pub mod api;
 pub mod bulk;
 pub mod chat;
+pub mod contact;
 pub mod core;
 pub mod decide;
 pub mod examples;
