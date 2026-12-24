@@ -358,6 +358,9 @@ fn anything_wrong_brings_the_asking_back() {
                 p.decide(card.unwrap(), json!({"answer": "send"}));
                 after(&p, 601);
                 assert_eq!(last(&p, "K03").0, "business", "{what}");
+                // The next one is a question from the start, not an answer on its way.
+                assert!(asks(&p, "K01", HOURS).is_some(), "{what}");
+                assert!(leaving(&p).is_empty(), "{what}");
             });
         }
     });

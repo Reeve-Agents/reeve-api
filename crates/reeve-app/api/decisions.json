@@ -36,7 +36,7 @@
         "kind": "approve_automation",
         "question": "Approve this automation?",
         "reason": "It does what you wrote, and it asks you again before every run.",
-        "impact": "The first run is on Friday 29 January, 08:00.",
+        "impact": "The first run is on Friday 26 February, 08:00.",
         "risk": "A wrong amount or day in your list would be in the draft you see before it is sent.",
         "explain": "Reeve looks at your list each morning and prepares the reminders of that day. It can only reach the people named here, with this text.",
         "options": [
@@ -413,7 +413,7 @@
         "kind": "approve_automation",
         "question": "Setujui otomatisasi ini?",
         "reason": "Ini sesuai yang Anda tulis, dan Reeve bertanya lagi sebelum setiap pengiriman.",
-        "impact": "Pengiriman pertama Jumat 29 Januari, 08:00.",
+        "impact": "Pengiriman pertama Jumat 26 Februari, 08:00.",
         "risk": "Jumlah atau tanggal yang salah di daftar Anda akan muncul di rancangan yang Anda lihat sebelum dikirim.",
         "explain": "Reeve melihat daftar Anda setiap pagi dan menyiapkan pengingat hari itu. Reeve hanya bisa menghubungi orang yang disebut di sini, dengan teks ini.",
         "options": [
