@@ -440,6 +440,7 @@ impl Core {
                 None => id.to_string(),
             }
         };
+        let on = |id: &String| self.automation(id).is_some_and(|a| a.runs().is_some());
         let mut out = Vec::new();
         if !w.replaces.is_empty() {
             let names: Vec<String> = w.replaces.iter().map(|id| describe(id)).collect();
@@ -449,11 +450,15 @@ impl Core {
                 format!(
                     "{}. {}",
                     names.join(", "),
-                    pick(
-                        t,
-                        "It runs until your yes and stops in the same moment.",
-                        "Itu berjalan sampai persetujuan Anda dan berhenti pada saat yang sama."
-                    )
+                    if w.replaces.iter().any(on) {
+                        pick(
+                            t,
+                            "It runs until your yes and stops in the same moment.",
+                            "Itu berjalan sampai persetujuan Anda dan berhenti pada saat yang sama.",
+                        )
+                    } else {
+                        pick(t, "It is off already.", "Itu sudah tidak aktif.")
+                    }
                 ),
             ));
             let left = self.not_left(&w.replaces, &w.version.hash);

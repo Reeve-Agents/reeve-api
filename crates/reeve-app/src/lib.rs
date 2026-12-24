@@ -14,6 +14,7 @@ pub mod answer_check;
 pub mod answers;
 pub mod api;
 pub mod bulk;
+mod channel;
 pub mod chat;
 pub mod contact;
 pub mod core;
