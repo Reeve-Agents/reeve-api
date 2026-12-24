@@ -652,7 +652,7 @@ impl Core {
         let message = if let Some(amount) = new.pay {
             let open = kept.open();
             let amount = i64::try_from(amount).unwrap_or(i64::MAX);
-            if amount < 1 || amount > MAX_AMOUNT {
+            if !(1..=MAX_AMOUNT).contains(&amount) {
                 return Err(No::not_accepted([
                     "A payment is at least Rp1.",
                     "Pembayaran paling sedikit Rp1.",
