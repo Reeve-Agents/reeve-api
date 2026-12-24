@@ -75,6 +75,11 @@ fn reads(words: &str) -> Reading {
             people(),
             text("Hello {name}, {amount} is due on {due_date}."),
         ),
+        "on the day" => (
+            due(0, Side::Before),
+            people(),
+            text("Hello {name}, {amount} is due on {due_date}."),
+        ),
         "who" => (
             due(3, Side::After),
             Whom::Owner,
@@ -934,4 +939,228 @@ fn a_reminder_about_another_date_is_not_a_second_one() {
     p.decide(&p.only("customer_asks"), json!({"answer": "first"}));
     p.wait(601);
     assert_eq!(p.thread("K01").len(), 4);
+}
+
+// ---- T-VF-953: attacks on the four parts ----
+
+const CHAT_FILES: [&str; 3] = ["state.json", "receipts.jsonl", "mock-chat.jsonl"];
+
+fn chat_files(p: &Program) -> [Vec<u8>; 3] {
+    CHAT_FILES.map(|f| std::fs::read(p.folder.join(f)).unwrap_or_default())
+}
+
+fn to_sari(p: &Program) -> usize {
+    p.thread("K01")
+        .iter()
+        .filter(|(f, _)| f == "business")
+        .count()
+}
+
+/// The owner who wants the reminder, and has seen the notice and the draft.
+fn answers_all(p: &Program) -> bool {
+    if let Some(card) = p.open().first() {
+        let answer = match card["kind"].as_str().unwrap() {
+            "send_messages" => "send",
+            "for_you" => "done",
+            "not_sure_it_arrived" if to_sari(p) == 0 => "send_again",
+            "not_sure_it_arrived" => "it_was_sent",
+            other => panic!("{other}"),
+        };
+        p.decide(card, json!({"answer": answer}));
+        return true;
+    }
+    let leaving = p.get("/home")["leaving_soon"] != json!([]);
+    if leaving {
+        p.wait(600);
+    }
+    leaving
+}
+
+/// A pay draft, a reminder after the due day and the notice about who has not paid. The program
+/// ends between any two receipts: one reminder, one notice and one draft all the same.
+#[test]
+fn a_crash_neither_repeats_nor_loses_a_draft_a_late_reminder_or_its_notice() {
+    let p = program();
+    p.add("Sari Contoh", 28, 1_500_000);
+    p.post("/lists/pay", json!({"name": "Rina Umpama", "number": 5}));
+    for words in ["late", "who", "pay"] {
+        approve(&p, &tell(&p, words));
+    }
+    let mut places = Vec::new();
+    let mut step = |p: &Program, act: &dyn Fn(&Program) -> bool| {
+        let before = chat_files(p);
+        let more = act(p);
+        let after = chat_files(p);
+        let old = before[1].len();
+        let ends = after[1].iter().enumerate().skip(old);
+        let ends = ends.filter(|(_, b)| **b == b'\n').map(|(i, _)| i + 1);
+        for end in ends {
+            let new = String::from_utf8_lossy(&after[1][old..end]).into_owned();
+            let mut chats = vec![before[2].clone()];
+            if new.contains("\"send_started\"") && before[2] != after[2] {
+                chats.push(after[2].clone());
+            }
+            if new.contains("\"message_sent\"") {
+                chats = vec![after[2].clone()];
+            }
+            for chat in chats {
+                let cut = [before[0].clone(), after[1][..end].to_vec(), chat];
+                places.push((cut, p.now()));
+            }
+        }
+        more
+    };
+    for day in [6, 31] {
+        step(&p, &|p| {
+            until(p, day);
+            true
+        });
+        while step(&p, &answers_all) {}
+    }
+    let check = |p: &Program, place: &str| {
+        assert_eq!(to_sari(p), 1, "{place}: {:#?}", p.thread("K01"));
+        assert!(page(p).is_empty(), "{place}");
+        let closed = p.get("/decisions")["closed"].clone();
+        let closed = closed.as_array().unwrap().iter();
+        let notes = closed.filter(|c| c["kind"] == "for_you").count();
+        assert_eq!(notes, 2, "{place}");
+        assert_eq!(p.get("/receipts")["adds_up"], true, "{place}");
+    };
+    check(&p, "no crash");
+    assert!(places.len() >= 14, "{}", places.len());
+    let threads: Vec<_> = places
+        .chunks(places.len().div_ceil(4))
+        .map(|some| {
+            let some = some.to_vec();
+            std::thread::spawn(move || {
+                for (cut, now) in some {
+                    let mut p = Program::with(false, Some(reads));
+                    p.off();
+                    let _ = std::fs::remove_file(p.folder.join("state.previous.json"));
+                    for (name, bytes) in CHAT_FILES.iter().zip(&cut) {
+                        std::fs::write(p.folder.join(name), bytes).unwrap();
+                    }
+                    p.clock.store(now, std::sync::atomic::Ordering::SeqCst);
+                    p.restart();
+                    let text = String::from_utf8_lossy(&cut[1]).into_owned();
+                    let last = text.lines().last().unwrap_or_default().to_string();
+                    let place = format!("at {}, after {last}", now - MONDAY);
+                    assert_ne!(p.get("/status")["mode"], "stopped", "{place}");
+                    p.tick();
+                    for day in [6, 31] {
+                        if p.now() < MONDAY + day * DAY - 3_600 {
+                            until(&p, day);
+                        }
+                        for _ in 0..20 {
+                            if !answers_all(&p) {
+                                break;
+                            }
+                        }
+                    }
+                    check(&p, &place);
+                }
+            })
+        })
+        .collect();
+    for t in threads {
+        t.join().unwrap();
+    }
+}
+
+/// A public page never says who has something to pay, also by a first name only. A first name
+/// that may well be an ordinary word is the owner's to decide, and is pointed out each time.
+#[test]
+fn a_post_never_says_who_owes_and_points_out_a_word_that_is_a_name() {
+    let p = program();
+    p.add("Sari Contoh", 1, 5);
+    let told = tell(&p, "post");
+    let path = format!("/tell/{}", told["id"].as_str().unwrap());
+    let label = "(Made with AI assistance)";
+    let text = |words: &str| json!({"change": {"message": format!("{words} {label}")}});
+    for refused in [
+        "Sari still owes us.",
+        "Sari belum bayar.",
+        "Sari nunggak.",
+        "Utang Sari masih ada.",
+        "Sari Contoh bakes today.",
+        // Nor an address to write to, which is nobody's name on a list.
+        "Write to kue@contoh.example.",
+    ] {
+        assert_eq!(p.refused(&path, text(refused)).0, 422, "{refused}");
+    }
+    let warning = "Sari is also somebody on your list. Is this about them?";
+    let told = p.post(&path, text("Roti sari kelapa today."));
+    assert!(
+        told["proposal"]["notes"].to_string().contains(warning),
+        "{told:#}"
+    );
+    let approval = approve(&p, &told);
+    assert!(
+        approval["about"].to_string().contains(warning),
+        "{approval:#}"
+    );
+    until(&p, 7);
+    p.wait(3_600);
+    let card = p.only("send_messages");
+    assert!(card["about"].to_string().contains(warning), "{card:#}");
+    p.decide(&card, json!({"answer": "send"}));
+    p.wait(900);
+    assert_eq!(page(&p).len(), 1);
+}
+
+/// The name can come on the list after the approval: a warning on the card, and no post at all
+/// when the words are about money.
+#[test]
+fn a_name_that_comes_later_is_looked_for_at_every_post() {
+    for (words, posts) in [
+        ("Rina bakes today.", true),
+        ("Pay Rina at the counter.", false),
+    ] {
+        let p = program();
+        let told = tell(&p, "post");
+        let path = format!("/tell/{}", told["id"].as_str().unwrap());
+        let label = "(Made with AI assistance)";
+        let change = json!({"change": {"message": format!("{words} {label}")}});
+        approve(&p, &p.post(&path, change));
+        p.add("Rina Umpama", 1, 5);
+        until(&p, 7);
+        p.wait(3_600);
+        if posts {
+            let card = p.only("send_messages");
+            let about = card["about"].to_string();
+            assert!(about.contains("Rina is also somebody"), "{about}");
+        } else {
+            assert!(p.open().is_empty(), "{words}");
+            assert!(attention(&p)[0].contains("did not pass the check"));
+        }
+    }
+}
+
+/// Nothing goes out in the night. A text with today's date cannot wait for the morning, so neither
+/// the card nor the answer names a time for it.
+#[test]
+fn a_late_yes_to_a_text_with_todays_date_promises_nothing() {
+    for words in ["post", "on the day"] {
+        let p = program();
+        p.add("Sari Contoh", 1, 5);
+        approve(&p, &tell(&p, words));
+        until(&p, 7);
+        p.wait(3_600);
+        let card = p.only("send_messages");
+        assert!(!card["reason"].as_str().unwrap().contains("morning"));
+        // 23:00 on the same day.
+        p.wait(MONDAY + 7 * DAY + 14 * 3_600 - p.now());
+        let card = p.only("send_messages");
+        let reason = card["reason"].as_str().unwrap();
+        assert!(reason.contains("will not be sent"), "{words}: {reason}");
+        let said = p.decide(&card, json!({"answer": "send"}));
+        let said = said["message"].as_str().unwrap();
+        assert!(said.contains("will not be sent"), "{words}: {said}");
+        p.wait(10 * 3_600);
+        assert!(page(&p).is_empty() && p.thread("K01").is_empty(), "{words}");
+        assert!(
+            attention(&p)[0].contains("date in it has passed"),
+            "{words}"
+        );
+    }
 }

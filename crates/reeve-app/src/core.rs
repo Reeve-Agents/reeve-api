@@ -130,6 +130,20 @@ fn claims_on_the_page(plan: &Plan, text: &str) -> bool {
     plan.parts.place == Place::Page && !crate::claims::public(text).is_empty()
 }
 
+/// Words about money that is owed or paid. Beside one word of a name, a post says who owes.
+fn about_debt(text: &str) -> bool {
+    const WHOLE: &str = "owe owes owed owing debt debts unpaid overdue arrears pay pays paid \
+        payment payments bill bills invoice invoices due deposit installment installments tempo \
+        denda kasbon";
+    // Also inside a longer word: "membayar", "hutang", "nunggak", "tagihan".
+    const STEMS: [&str; 6] = ["bayar", "utang", "unggak", "tagih", "lunas", "cicil"];
+    let text = text.to_lowercase();
+    let mut words = text.split(|c: char| !c.is_alphanumeric());
+    words.any(|word| {
+        WHOLE.split_whitespace().any(|w| w == word) || STEMS.iter().any(|s| word.contains(s))
+    })
+}
+
 impl Core {
     pub fn open(folder: &Path, options: Options) -> Result<Core, OpenError> {
         let Found {
@@ -826,9 +840,36 @@ impl Core {
         );
     }
 
-    /// A public text with the name of somebody on a list in it.
+    /// A public text with the name of somebody on a list in it: a whole name, or one word of a
+    /// name beside words about money that is owed or paid.
     pub(crate) fn names_somebody(&self, plan: &Plan, text: &str) -> bool {
-        plan.parts.place == Place::Page && !self.scanner.scan_str(text).is_empty()
+        plan.parts.place == Place::Page
+            && (!self.scanner.scan_str(text).is_empty()
+                // Looked for in the owner's own words only: a day that is filled in may be "May".
+                || about_debt(plan.message()) && self.name_word_in(plan.message()).is_some())
+    }
+
+    /// One word of a name alone may well be an ordinary word, as in "roti sari kelapa". The owner
+    /// is told, and decides: a post always asks.
+    pub(crate) fn may_mean_somebody(&self, plan: &Plan, t: Tongue) -> Option<String> {
+        if plan.parts.place != Place::Page {
+            return None;
+        }
+        let word = self.name_word_in(plan.message())?;
+        let says = pick(
+            t,
+            "{word} is also somebody on your list. Is this about them?",
+            "{word} juga nama di daftar Anda. Apakah ini tentang mereka?",
+        );
+        Some(says.replace("{word}", &word))
+    }
+
+    /// The plan of the automation this run is of.
+    pub(crate) fn plan_of_run(&self, run: &str) -> Option<(Plan, u64)> {
+        self.state.automations.iter().find_map(|a| {
+            let at = run.strip_prefix(&format!("tick-{}-", a.id))?;
+            Some((a.runs()?.plan()?, at.parse().ok()?))
+        })
     }
 
     /// False: this person already has today's reminder, so there is no message in this run.
