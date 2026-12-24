@@ -80,6 +80,7 @@ fn label(note: &Note) -> &'static str {
         Note::TextFromWords => "text",
         Note::AllRowsWatched { .. } => "rows",
         Note::SecondWish { .. } => "second",
+        Note::Unused { .. } => "unused",
     }
 }
 

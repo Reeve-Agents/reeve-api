@@ -12,9 +12,10 @@
 //! are never made up beyond the owner's own words: no number, no price, no link.
 
 use super::read::{
-    after_due, days_before, has_any, number, time_of, tokens_of, Cannot, Hm, Later, Note, Reading,
+    after_due, days_before, has_any, time_of, tokens_of, Cannot, Doubt, Hm, Later, Note, Reading,
     Request,
 };
+use super::said::{self, Left, Said};
 use crate::parts::{ListId, Parts, Place, Rows, Weekday, What, When, Whom, WEEK};
 use crate::plan::Both;
 use reeve_verify::Lang;
@@ -80,7 +81,7 @@ const DUE_THING: &[&str] = &[
     "membership",
 ];
 
-const POST: &[&str] = &[
+pub(super) const POST: &[&str] = &[
     "put",
     "pasang",
     "taruh",
@@ -96,7 +97,7 @@ const POST: &[&str] = &[
     "bagikan",
 ];
 
-const SEND: &[&str] = &["send", "kirim", "broadcast", "blast", "kirimkan", "message"];
+pub(super) const SEND: &[&str] = &["send", "kirim", "broadcast", "blast", "kirimkan", "message"];
 
 const PEOPLE: &[&str] = &[
     "customer",
@@ -122,7 +123,7 @@ const PAY: &[&str] = &[
     "salary", "salaries", "payroll", "wages", "gaji", "upah", "honor", "payslip", "pay",
 ];
 
-const DRAFT: &[&str] = &[
+pub(super) const DRAFT: &[&str] = &[
     "draft",
     "draf",
     "prepare",
@@ -133,8 +134,8 @@ const DRAFT: &[&str] = &[
 ];
 
 /// Words that tell Reeve who gets it: the owner, as the object of a verb.
-const ME: &[&str] = &["me", "aku", "saya", "gue", "gw", "myself"];
-const TELL: &[&str] = &[
+pub(super) const ME: &[&str] = &["me", "aku", "saya", "gue", "gw", "myself"];
+pub(super) const TELL: &[&str] = &[
     "remind",
     "reminder",
     "tell",
@@ -180,7 +181,7 @@ const ANY: &[&str] = &[
 ];
 
 /// Words that are not the subject of the text: verbs, places and the words about when.
-const STOP: &[&str] = &[
+pub(super) const STOP: &[&str] = &[
     "a", "an", "the", "my", "our", "your", "me", "i", "to", "for", "on", "in", "at", "of", "and",
     "every", "each", "week", "weekly", "month", "monthly", "day", "daily", "post", "posting",
     "page", "tell", "remind", "reminder", "please", "can", "you", "that", "is", "are", "ingatkan",
@@ -231,7 +232,7 @@ fn read_words(request: &Request, tokens: &[String], lower: &str) -> Option<Readi
         }
         return Some(match again {
             None => Reading::Cannot(Cannot::NoWhen),
-            Some(again) => page_post(request, tokens, lower, again),
+            Some(again) => page_post(request, tokens, again),
         });
     }
     if has_any(tokens, PAY) && has_any(tokens, DRAFT) && !people {
@@ -245,7 +246,7 @@ fn read_words(request: &Request, tokens: &[String], lower: &str) -> Option<Readi
         return Some(Reading::Cannot(Cannot::Repeat));
     }
     match (to_me, again) {
-        (true, Some(again)) => Some(owner_notice(request, tokens, lower, again)),
+        (true, Some(again)) => Some(owner_notice(request, tokens, again)),
         _ => None,
     }
 }
@@ -270,8 +271,9 @@ struct Wish {
     recurs: bool,
 }
 
-const JOINERS: &[&str] = &[
+pub(super) const JOINERS: &[&str] = &[
     "and", "then", "also", "plus", "dan", "terus", "lalu", "sekalian", "serta", "kemudian", "&",
+    "sama", "sambil",
 ];
 
 fn is_to_me(tokens: &[String]) -> bool {
@@ -480,7 +482,7 @@ fn recurrence(tokens: &[String]) -> Option<When2> {
     None
 }
 
-fn weekday(t: &str) -> Option<Weekday> {
+pub(super) fn weekday(t: &str) -> Option<Weekday> {
     Some(match t {
         "monday" | "mon" | "senin" => Weekday::Mon,
         "tuesday" | "tue" | "tues" | "selasa" => Weekday::Tue,
@@ -523,49 +525,6 @@ fn label(lang: Lang) -> &'static str {
         Lang::English => "(Made with AI assistance)",
         Lang::Indonesian => "(Dibuat dengan bantuan AI)",
     }
-}
-
-/// The owner's own words about the subject: from the first word that matters to the last, with
-/// what is between them left as it is ("count the cash", "cek kas dan stok"). The verbs, the day,
-/// the time and the words that speak to "me" are not part of it. No word with a digit: Reeve never
-/// makes up a number.
-fn subject(words: &str) -> String {
-    let list: Vec<(String, String)> = words
-        .split_whitespace()
-        .map(|w| {
-            let bare = w.trim_matches(|c: char| !c.is_alphanumeric());
-            (bare.to_string(), bare.to_lowercase())
-        })
-        .filter(|(bare, _)| !bare.is_empty())
-        .collect();
-    let weekday_word =
-        |low: &str| weekday(low).is_some() || weekday(low.trim_end_matches('s')).is_some();
-    let gone = |low: &str| {
-        weekday_word(low)
-            || TELL.contains(&low)
-            || ME.contains(&low)
-            || POST.contains(&low)
-            || low.chars().any(|c| c.is_ascii_digit())
-            || number(low).is_some()
-            || matches!(
-                low,
-                "every" | "each" | "tiap" | "setiap" | "weekly" | "daily"
-            )
-    };
-    let edge = |low: &str| gone(low) || STOP.contains(&low);
-    let (Some(first), Some(last)) = (
-        list.iter().position(|(_, low)| !edge(low)),
-        list.iter().rposition(|(_, low)| !edge(low)),
-    ) else {
-        return String::new();
-    };
-    let mut out: Vec<String> = list[first..=last]
-        .iter()
-        .filter(|(_, low)| !gone(low))
-        .map(|(bare, _)| bare.to_lowercase())
-        .collect();
-    out.truncate(12);
-    out.join(" ")
 }
 
 fn capital(text: &str) -> String {
@@ -653,24 +612,71 @@ fn both_of(en: &str, id: &str) -> Both {
     Both::new(en, id)
 }
 
-fn page_post(request: &Request, tokens: &[String], lower: &str, again: When2) -> Reading {
+/// The most words a post may have before Reeve asks what it should say.
+const MOST_WORDS: usize = 12;
+
+/// When a post or a notice cannot be set up from the words as they are: a second day or date is
+/// left over, or the text of the post is empty or too long to be sure of. Nothing is set up, and
+/// the owner gets the best guess as a sentence to press.
+fn doubt(got: &Said, lang: Lang, post: bool) -> Option<Reading> {
+    let phrase = |own: Vec<String>| {
+        if own.is_empty() && post {
+            let from_left = got.guess_text.clone();
+            if from_left.is_empty() {
+                pick(
+                    lang,
+                    "something new at our shop",
+                    "ada yang baru di toko kami",
+                )
+            } else {
+                from_left
+            }
+        } else {
+            own.join(" ")
+        }
+    };
+    let (why, own) = match (&got.left, got.text.len()) {
+        (Left::TwoDays, _) => (Doubt::TwoDays, got.text.clone()),
+        (_, 0) if post => (Doubt::Empty, Vec::new()),
+        (_, k) if k > MOST_WORDS => (Doubt::Long, got.text[..MOST_WORDS].to_vec()),
+        _ => return None,
+    };
+    Some(Reading::Cannot(Cannot::AskText {
+        why,
+        guess: got.sentence(&phrase(own)),
+    }))
+}
+
+/// What was left over, as a note: a wish of its own, or words that were not used.
+fn left_note(left: &Left) -> Option<Note> {
+    match left {
+        Left::Wish(left) => Some(Note::SecondWish { left: left.clone() }),
+        Left::Words(words) => Some(Note::Unused {
+            words: words.clone(),
+        }),
+        Left::Nothing | Left::TwoDays => None,
+    }
+}
+
+fn page_post(request: &Request, tokens: &[String], again: When2) -> Reading {
     let lang = request.lang();
     let said = words_lang(tokens, lang);
-    let mut notes = vec![Note::TextFromWords];
-    let minute = minute(lower, &mut notes);
-    let topic = subject(request.words());
-    let message = match topic.is_empty() {
-        true => pick(
-            said,
-            "There is something new at our shop. Come and see us!",
-            "Ada yang baru di toko kami. Mampir dan lihat sendiri!",
-        ),
-        false => format!(
-            "{}. {}",
-            capital(&topic),
-            pick(said, "Come and see us!", "Mampir dan lihat sendiri!")
-        ),
+    let Some(got) = said::post(request.words()) else {
+        return Reading::Cannot(Cannot::Unclear);
     };
+    if let Some(ask) = doubt(&got, said, true) {
+        return ask;
+    }
+    // The day is the one the words of this wish say, and not one from the words left over.
+    let again = recurrence(&tokens_of(&got.when())).unwrap_or(again);
+    let mut notes = vec![Note::TextFromWords];
+    notes.extend(left_note(&got.left));
+    let minute = minute(&got.when().to_lowercase(), &mut notes);
+    let message = format!(
+        "{}. {}",
+        capital(&got.text.join(" ")),
+        pick(said, "Come and see us!", "Mampir dan lihat sendiri!")
+    );
     Reading::Parts {
         parts: Parts {
             name: both_of("Posts on your page", "Unggahan di halaman Anda"),
@@ -686,12 +692,21 @@ fn page_post(request: &Request, tokens: &[String], lower: &str, again: When2) ->
     }
 }
 
-fn owner_notice(request: &Request, tokens: &[String], lower: &str, again: When2) -> Reading {
+fn owner_notice(request: &Request, tokens: &[String], again: When2) -> Reading {
     let lang = request.lang();
     let said = words_lang(tokens, lang);
+    let Some(got) = said::notice(request.words()) else {
+        return Reading::Cannot(Cannot::Unclear);
+    };
+    if let Some(ask) = doubt(&got, said, false) {
+        return ask;
+    }
+    // The day is the one the words of this wish say, and not one from the words left over.
+    let again = recurrence(&tokens_of(&got.when())).unwrap_or(again);
     let mut notes = vec![Note::TextFromWords];
-    let minute = minute(lower, &mut notes);
-    let topic = subject(request.words());
+    notes.extend(left_note(&got.left));
+    let minute = minute(&got.when().to_lowercase(), &mut notes);
+    let topic = got.text.join(" ");
     let message = match topic.is_empty() {
         true => pick(
             said,
