@@ -53,6 +53,8 @@ All examples are invented. Every slice uses English and Indonesian owner screens
 
 ## INC-5: Money and people drafts
 
+[Plan](INC-5-plan.md) and [backlog](INC-5-backlog.md).
+
 - **Owner example:** A bakery owner checks a helper pay draft and a supplier bill.
 - **Scope:** F-CN-05, F-CN-07, F-DP-08, F-CT-06; BP-5, BP-5.1, BP-5.2, BP-6, BP-6.2, BP-6.3, BP-15, BP-15.2.
 - **Exit criteria:** Mock payment rails only; owner approval before any pay action; count 50 clean money runs before any proposed autonomy and preserve stronger approvals.
