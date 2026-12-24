@@ -268,7 +268,7 @@
           },
           {
             "label": "What stays",
-            "text": "Only these people, this text and this time. A new person, another amount, or somebody who wrote something still asks you."
+            "text": "Only these people, this text and this time; anything else still asks you."
           },
           {
             "label": "Taking it back",
@@ -278,7 +278,7 @@
         "reason": "You said yes to all of the last 20 runs, and nobody complained.",
         "impact": "You are asked less. Every message is still on your day and has a receipt.",
         "risk": "If a payment is not marked, a reminder goes out that is not needed, unless you take it back in time.",
-        "explain": "Reeve counts the runs from its receipts. A changed automation, an undo, a no or a stop starts the count again.",
+        "explain": "Reeve counts the runs from its receipts. A changed automation, an undo, a no or a stop starts the count again. A new person, another amount, or somebody who wrote something is always a question.",
         "options": [
           {
             "answer": "keep_asking",
@@ -296,7 +296,7 @@
           "text": "Saturday 30 January, 10:00"
         },
         "if_silent": "It keeps asking you.",
-        "undo": "You can take it back at any time."
+        "undo": "You can take it back at any time, without a code."
       },
       {
         "messages": [
@@ -645,7 +645,7 @@
           },
           {
             "label": "Yang tetap",
-            "text": "Hanya orang, teks, dan jam ini. Orang baru, jumlah yang berbeda, atau orang yang baru menulis tetap ditanyakan."
+            "text": "Hanya orang, teks, dan jam ini; selain itu tetap ditanyakan."
           },
           {
             "label": "Membatalkan",
@@ -655,7 +655,7 @@
         "reason": "Anda menyetujui semua dari 20 kali jalan terakhir, dan tidak ada yang mengeluh.",
         "impact": "Anda lebih jarang ditanya. Setiap pesan tetap ada di hari Anda dan punya catatan.",
         "risk": "Jika pembayaran belum ditandai, pengingat yang tidak perlu bisa terkirim, kecuali Anda membatalkannya tepat waktu.",
-        "explain": "Reeve menghitung dari catatannya. Otomatisasi yang diubah, pembatalan, penolakan, atau permintaan berhenti memulai hitungan dari awal.",
+        "explain": "Reeve menghitung dari catatannya. Otomatisasi yang diubah, pembatalan, penolakan, atau permintaan berhenti memulai hitungan dari awal. Orang baru, jumlah yang berbeda, atau orang yang baru menulis selalu ditanyakan.",
         "options": [
           {
             "answer": "keep_asking",
@@ -673,7 +673,7 @@
           "text": "Sabtu 30 Januari, 10:00"
         },
         "if_silent": "Reeve tetap bertanya.",
-        "undo": "Anda bisa membatalkannya kapan saja."
+        "undo": "Anda bisa membatalkannya kapan saja, tanpa kode."
       },
       {
         "messages": [

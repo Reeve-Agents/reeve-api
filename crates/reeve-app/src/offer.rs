@@ -71,12 +71,12 @@ const RUNS: Words = Words {
                         "Pesan yang biasa terkirim sendiri, sepuluh menit setelah terlihat di hari Anda.",
                     ),
     stays: (
-                        "Only these people, this text and this time. A new person, another amount, or somebody who wrote something still asks you.",
-                        "Hanya orang, teks, dan jam ini. Orang baru, jumlah yang berbeda, atau orang yang baru menulis tetap ditanyakan.",
+                        "Only these people, this text and this time; anything else still asks you.",
+                        "Hanya orang, teks, dan jam ini; selain itu tetap ditanyakan.",
                     ),
     back: (
-                        "One press on your day, no code. Reeve goes back to asking by itself when you take a message back or say no, or when a customer complains or stops.",
-                        "Satu tombol di hari Anda, tanpa kode. Reeve kembali bertanya sendiri saat Anda membatalkan atau menolak pesan, atau saat pelanggan mengeluh atau berhenti.",
+                        "One press on your day takes it back, and so does your no or undo, or a customer who complains or says stop.",
+                        "Satu tombol di hari Anda membatalkannya, begitu juga saat Anda menolak atau membatalkan pesan, atau pelanggan mengeluh atau minta berhenti.",
                     ),
     reason: (
         "You said yes to every message of the last {n} runs, and nobody complained.",
@@ -87,8 +87,8 @@ const RUNS: Words = Words {
         "Jika pembayaran belum ditandai, pengingat yang tidak perlu bisa terkirim, kecuali Anda membatalkannya tepat waktu.",
     ),
     explain: (
-        "Reeve counts the runs from its receipts. A changed automation, an undo, a no or a stop starts the count again.",
-        "Reeve menghitung dari catatannya. Otomatisasi yang diubah, pembatalan, penolakan, atau permintaan berhenti memulai hitungan dari awal.",
+        "Reeve counts the runs from its receipts. A changed automation, an undo, a no or a stop starts the count again. A new person, another amount, or somebody who wrote something is always a question.",
+        "Reeve menghitung dari catatannya. Otomatisasi yang diubah, pembatalan, penolakan, atau permintaan berhenti memulai hitungan dari awal. Orang baru, jumlah yang berbeda, atau orang yang baru menulis selalu ditanyakan.",
     ),
 };
 
@@ -98,12 +98,12 @@ const ANSWERS: Words = Words {
         "Jika ada yang menanyakan hal ini lagi, jawaban Anda terkirim sendiri, sepuluh menit setelah terlihat di hari Anda.",
     ),
     stays: (
-        "Only your own answers, only to the people on your list now, and only while your facts say the same. A price, a date, two questions at once or an unhappy customer still asks you.",
-        "Hanya jawaban Anda sendiri, hanya untuk orang yang sekarang ada di daftar, dan hanya selama fakta Anda masih sama. Harga, tanggal, dua pertanyaan sekaligus, atau pelanggan yang tidak senang tetap ditanyakan.",
+        "Only your own answers, to the people on your list now, while your facts say the same; anything else still asks you.",
+        "Hanya jawaban Anda sendiri, untuk orang yang sekarang ada di daftar, selama fakta Anda masih sama; selain itu tetap ditanyakan.",
     ),
     back: (
-        "One press under your answers, no code. Reeve goes back to asking by itself when you take an answer back or give another one, or when a customer complains or stops.",
-        "Satu tombol di daftar jawaban Anda, tanpa kode. Reeve kembali bertanya sendiri saat Anda membatalkan atau mengganti jawaban, atau saat pelanggan mengeluh atau berhenti.",
+        "One press under your answers takes it back, and so does your undo or another answer, or a customer who complains or says stop.",
+        "Satu tombol di daftar jawaban Anda membatalkannya, begitu juga saat Anda membatalkan atau mengganti jawaban, atau pelanggan mengeluh atau minta berhenti.",
     ),
     reason: (
         "You chose your earlier answer {n} times without changing it, and nobody complained.",
@@ -114,8 +114,8 @@ const ANSWERS: Words = Words {
         "Jika ada yang berubah dan fakta Anda belum diperbarui, pelanggan menerima jawaban lama, kecuali Anda membatalkannya tepat waktu.",
     ),
     explain: (
-        "Reeve only repeats your words to the same question. Each kind of question is counted on its own, from the receipts.",
-        "Reeve hanya mengulang kata-kata Anda untuk pertanyaan yang sama. Setiap jenis pertanyaan dihitung sendiri, dari catatannya.",
+        "Reeve only repeats your words to the same question. Each kind of question is counted on its own, from the receipts. A price, a date, two questions at once or an unhappy customer is always a question.",
+        "Reeve hanya mengulang kata-kata Anda untuk pertanyaan yang sama. Setiap jenis pertanyaan dihitung sendiri, dari catatannya. Harga, tanggal, dua pertanyaan sekaligus, atau pelanggan yang tidak senang selalu ditanyakan.",
     ),
 };
 
@@ -460,8 +460,8 @@ impl Core {
             deadline: moment(at + OFFER_SECS, t),
             if_silent: say("It keeps asking you.", "Reeve tetap bertanya."),
             undo: say(
-                "You can take it back at any time.",
-                "Anda bisa membatalkannya kapan saja.",
+                "You can take it back at any time, without a code.",
+                "Anda bisa membatalkannya kapan saja, tanpa kode.",
             ),
         })
     }
