@@ -436,7 +436,12 @@ pub fn read_bill(words: &BillWords, answers: &[Answer], today: Date) -> Reading 
     if part.is_none() {
         refusals.push((Refusal::Unreadable(Field::Part), Field::Part));
     }
-    let bill_date = read_date(&words.bill_date, today, Lean::Back);
+    // A bill with no date on it was written today.
+    let bill_date = if words.bill_date.trim().is_empty() {
+        Some(today)
+    } else {
+        read_date(&words.bill_date, today, Lean::Back)
+    };
     if bill_date.is_none() {
         refusals.push((Refusal::Unreadable(Field::BillDate), Field::BillDate));
     }
