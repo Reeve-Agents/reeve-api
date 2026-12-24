@@ -69,6 +69,15 @@ pub enum ErrorCode {
     Stopped,
 }
 
+// ---- POST /language ----
+
+/// The language the owner pressed on a screen.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LanguageChoice {
+    pub language: Tongue,
+}
+
 /// What every changing call answers besides its own result: read the page again when `revision`
 /// is not the one you have.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -92,6 +101,9 @@ pub struct Status {
     pub notices: Vec<String>,
     pub business_name: Option<String>,
     pub language: Tongue,
+    /// The language pressed last on a screen, kept over a restart. `null` when none was. The texts
+    /// to customers keep the business's language.
+    pub chosen_language: Option<Tongue>,
     pub now: When,
     /// The clock can skip ahead, and every screen says that this is practice.
     pub practice_clock: bool,

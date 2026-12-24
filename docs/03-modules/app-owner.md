@@ -28,7 +28,7 @@ flowchart LR
 ## Data
 The program keeps everything in the chosen folder. The app keeps the first-start answer, and the language if one was pressed there, in its settings folder (`first-start.json`) and, on a Mac, a lock and a socket so only one app runs. The window keeps nothing on disk (`incognito`), the key least of all. No service worker or PWA manifest.
 
-The language, in this order: what the owner pressed, the business's saved language, the computer's (Indonesian or else English). A press on the start window reaches the screens behind the `#` of the address, also in a later run while there is no business yet. A press on the switch inside the screens holds until the window is closed.
+The language, in this order: what the owner pressed, the business's saved language, the computer's (Indonesian or else English). A press on the start window reaches the screens behind the `#` of the address, also in a later run while there is no business yet. A press on the switch inside the screens is kept by the program with the business (`POST /language`, `chosen_language` in the status), so it is still there after the window is closed and on a new port. It changes the screens only: what goes to customers keeps the business's language.
 
 Under the empty box stand sentences that are known to work (`GET /ready`, `crates/reeve-app/src/ready.rs`); a press only fills the box. A second wish in one sentence is kept in `GET /tell` as `rest` until the owner says something else.
 

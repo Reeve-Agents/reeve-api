@@ -22,7 +22,11 @@ function takeKey() {
   if (!given.get("key")) return;
   sessionStorage.setItem("reeve-key", given.get("key"));
   const pressed = given.get("lang");
-  if (pressed === "en" || pressed === "id") localStorage.setItem("reeve-lang", pressed);
+  if (pressed === "en" || pressed === "id") {
+    localStorage.setItem("reeve-lang", pressed);
+    // The program keeps it too, as soon as it can be asked.
+    sessionStorage.setItem("reeve-keep-lang", pressed);
+  }
   if (given.get("first")) sessionStorage.setItem("reeve-first-lang", given.get("first"));
   history.replaceState(null, "", location.pathname);
 }
@@ -64,6 +68,10 @@ async function call(path, body) {
   return { ok: answer.ok, data: await answer.json() };
 }
 
+// The window's own store is lost when it closes (and the port changes), so the program keeps the
+// press. Where it cannot write, the press still holds for this window.
+const keepLanguage = (language) => call("/language", { language }).catch(() => {});
+
 /** Asks for the small status, and reads the page again only when something changed. */
 async function look(again) {
   const name = route();
@@ -74,8 +82,14 @@ async function look(again) {
     state.error = status.ok ? null : status.data.error;
     if (!status.ok) return render();
     state.status = status.data;
+    const toKeep = sessionStorage.getItem("reeve-keep-lang");
+    if (toKeep) {
+      sessionStorage.removeItem("reeve-keep-lang");
+      await keepLanguage(toKeep);
+    }
     const own = languageFor({
       pressed: localStorage.getItem("reeve-lang"),
+      chosen: status.data.chosen_language,
       mode: status.data.mode,
       saved: status.data.language,
       first: sessionStorage.getItem("reeve-first-lang"),
@@ -199,6 +213,7 @@ const actions = {
   language(lang) {
     state.lang = lang;
     localStorage.setItem("reeve-lang", lang);
+    keepLanguage(lang);
     said.textContent = "";
     state.problem = null;
     look(true);

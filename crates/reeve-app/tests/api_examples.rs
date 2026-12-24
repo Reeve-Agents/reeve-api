@@ -39,6 +39,7 @@ fn every_example_has_the_shape_of_its_route() {
     let seen = &mut BTreeSet::new();
     answer::<Status>(seen, "status");
     both::<Setup, Done>(seen, "setup");
+    both::<LanguageChoice, Done>(seen, "language");
     answer::<Home>(seen, "home");
     answer::<TellNow>(seen, "tell-now");
     answer::<ReadySentences>(seen, "ready");

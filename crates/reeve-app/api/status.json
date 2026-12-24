@@ -9,6 +9,7 @@
     "notices": [],
     "business_name": "Kost Contoh",
     "language": "en",
+    "chosen_language": null,
     "now": {
       "at": 1801188400,
       "text": "Friday 29 January, 09:06"
@@ -22,6 +23,7 @@
     "notices": [],
     "business_name": "Kost Contoh",
     "language": "id",
+    "chosen_language": null,
     "now": {
       "at": 1801188400,
       "text": "Jumat 29 Januari, 09:06"
