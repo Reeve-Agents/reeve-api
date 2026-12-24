@@ -17,6 +17,7 @@ pub mod bills;
 pub mod bulk;
 mod channel;
 pub mod chat;
+pub mod claims;
 pub mod contact;
 pub mod core;
 pub mod decide;

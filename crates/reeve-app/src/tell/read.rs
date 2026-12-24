@@ -252,6 +252,8 @@ pub enum Cannot {
     /// Two wishes in one, and the first says nothing of its own about when: which one is meant
     /// cannot be told safely.
     TwoWishes,
+    /// The words for a post say what the page may not say (BR-012). Nothing was set up.
+    PageClaim(Vec<crate::claims::Claim>),
     /// What the post should say is empty, too long to be sure of, or two days or dates are named
     /// for one thing. Nothing was set up; `guess` is a sentence that would be read cleanly.
     AskText { why: Doubt, guess: String },

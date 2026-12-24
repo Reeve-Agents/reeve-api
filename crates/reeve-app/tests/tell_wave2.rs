@@ -635,7 +635,7 @@ fn the_same_wish_said_many_ways_is_the_same_plan() {
         ("put a promo on my page every Wednesday", Is::Post),
         ("publish our menu on the page every Saturday", Is::Post),
         ("unggah promo kue ke halaman tiap hari sabtu", Is::Post),
-        ("tiap hari jumat pasang info diskon di halaman", Is::Post),
+        ("tiap hari jumat pasang info menu baru di halaman", Is::Post),
         (
             "post a new offer on my page on the 1st of every month",
             Is::Post,
