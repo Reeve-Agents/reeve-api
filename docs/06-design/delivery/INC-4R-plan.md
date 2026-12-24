@@ -320,6 +320,20 @@ Today every customer is invented and every chat is the mock chat. This is what I
 
 **The first real week.** One shop that knows it is a test, ten customers who said yes to it, everything asks each time, at most twenty messages a day, and Hans reads every one of them. Only when nobody got a message twice, too late, or without permission does the next shop follow.
 
+## An address and a permission for each person (KEP-32)
+
+Rows T-PL-966, T-CN-956 and T-UX-962. All in practice mode. The shapes are in `crates/reeve-app/src/api.rs` and the examples in `crates/reeve-app/api/`; the saved fields are on `plan::Person`.
+
+1. **Address.** A person can have a phone number and an email. "0812-0000-0011", "+62 812 0000 0011" and "62812..." are one number, kept as `+62812...` and shown as people know it; other countries with "+". Checked for form only. Optional while nothing real can be sent. A changed address takes effect only after the owner has seen old and new beside each other (`PersonDone.check`, then the same change with `seen`).
+2. **Permission.** "Agreed", with how (they wrote first, it is in the contract, they said so, own words) and when it was written down, or "not yet". Everybody starts at "not yet". Without it nothing that Reeve starts leaves; an answer to somebody who wrote may still go. Only the owner writes it, never a customer's text or a pasted line.
+3. **Not a burden.** "Add several" asks once for the whole list. The card that approves an automation and the card that sends name who gets nothing yet (`Decision.reach`), with one press "They all agreed" and one question how (`POST /people-agreed`). A workspace from before has everybody at "not yet", and the next run asks instead of going silent.
+4. **One person, one stop.** The same number or email on two entries is one person for STOP. A STOP is stronger than a permission, and a later permission does not lift it.
+5. **The first message to a new address** names the business and says how to stop. The card shows those words letter for letter (`Decision.first_words`), and they are part of what is approved.
+6. **Where it is kept.** In the state only: in no receipt, log, file name or error. A receipt says that a permission was written down or taken back, with the person's code.
+7. **Pasted lines** may carry a phone and an email as a fourth and fifth thing, in either order. An amount is never taken for a phone or the other way round.
+
+The check before a send is one more reason in `leaving.rs`, beside the others, and no second place.
+
 ## Who builds what
 
 | Worker | Work | Starts from |
