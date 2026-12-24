@@ -546,14 +546,14 @@ impl Core {
             for id in taking {
                 let own_id = id == own;
                 let running = running.clone().unwrap_or_default();
-                self.take_back_as(
+                self.take_back(
                     now,
                     move |p, _| p.workflow_id == id && (!own_id || p.version_hash != running),
                     both(|t| {
                         pick(t, "Replaced by a newer one", "Diganti oleh yang lebih baru")
                             .to_string()
                     }),
-                    true,
+                    crate::leaving::Back::Replaced,
                 )?;
             }
             let a = &self.state.automations[n];

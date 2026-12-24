@@ -6,7 +6,9 @@ use crate::api::{
     Tell, TellAnswer, TellStep, Telling as TellingView, Tongue,
 };
 use crate::core::Core;
+use crate::leaving::Back;
 use crate::names::is_own_word;
+use crate::offer::ASKS_AGAIN;
 use crate::owner_code::{ChoiceError, OwnerCode};
 use crate::parts::{ListId, Parts, Place, Side, What, When, Whom, PAGE};
 use crate::plan::{Both, Person, Plan, PlanError, FORMAT};
@@ -19,6 +21,7 @@ use reeve_api::requests::wib_timestamp;
 use reeve_control::autonomy::RunOutcome;
 use reeve_control::contact_stop::may_contact;
 use reeve_control::global_pause::{pause, resume, PasskeyRecord};
+use reeve_control::limits::Level;
 use reeve_control::outbox::ItemStatus;
 use reeve_control::role::Role;
 use reeve_control::schedule::{due_date, wib_day, Date};
@@ -211,6 +214,7 @@ impl Core {
                 now,
                 |p, _| p.tenant_alias == alias,
                 Both::new("Taken off the list", "Dihapus dari daftar"),
+                Back::LeftList,
             )?;
             self.state.people.remove(n);
             let name = person.name.clone();
@@ -271,6 +275,7 @@ impl Core {
                         && rest.is_some_and(|r| r.is_empty() || r.starts_with('-'))
                 },
                 Both::new("Marked as paid", "Ditandai lunas"),
+                Back::Paid,
             )?;
             person.paid.insert(due);
             message = Both::new(
@@ -912,8 +917,9 @@ impl Core {
         match action {
             AutomationAction::Stop => {
                 let why = Both::new("The automation was stopped", "Otomatisasi dihentikan");
-                let back = self.take_back(now, |p, _| p.workflow_id == id, why.clone())?
-                    + self.drop_notes(id, &why, now)?;
+                let back =
+                    self.take_back(now, |p, _| p.workflow_id == id, why.clone(), Back::Off)?
+                        + self.drop_notes(id, &why, now)?;
                 // The word on the version holds at the sending gate too, also after a restart.
                 self.decline_without_code(&version.hash, now)?;
                 self.state.automations[n].stopped = true;
@@ -1007,6 +1013,7 @@ impl Core {
         // First, so that a program that ends here asks more and not less.
         let run = self.run_of_message(&item).unwrap_or_default();
         let whose = self.who_ran(&run);
+        let alone = whose.iter().any(|w| self.level_of(w) > Level::Ask);
         self.setback(&whose, &run, RunOutcome::Undo, now)?;
         self.end_message(&item, "undo", now)?;
         self.back_to_asking(now)?;
@@ -1025,9 +1032,14 @@ impl Core {
             ));
         }
         let name = name.en;
+        let (en, id) = if alone { ASKS_AGAIN } else { ("", "") };
         Ok(Both {
-            en: format!("Taken back. {name} gets nothing."),
-            id: format!("Dibatalkan. {name} tidak menerima apa pun."),
+            en: format!("Taken back. {name} gets nothing. {en}")
+                .trim()
+                .into(),
+            id: format!("Dibatalkan. {name} tidak menerima apa pun. {id}")
+                .trim()
+                .into(),
         })
     }
 

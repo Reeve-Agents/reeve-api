@@ -197,9 +197,13 @@ Decided as KEP-30. The rules are BR-001, BR-002, KEP-12, KEP-21 and KEP-22, and 
 
 **The offer.** One card (`more_trust`) at 20: what changes, what stays, how to take it back. Only the owner answers it, with the owner code. It stays open for a week. "Keep asking" starts the count again, so the next offer comes after 20 more clean runs, not earlier. Silence is not a no: the card closes, the count stays, and the next clean run brings the offer again. A shop with one due day a month needs 20 months for 20 runs, and one missed week may not cost it that. Nothing in the program can set the number below 20.
 
+**One place for the rule.** The number is `PROMOTE_AFTER_APPROVED_RUNS` in `limits.rs`; every other name for it points there. What counts as one is `proof` in `autonomy.rs`, today one for each run, however many messages it had. The words for it on the screen are `COUNTED` in `offer.rs`.
+
 **By itself** still means: only the approved scope, on the day ten minutes before it leaves, a receipt for each message, and one press (`ask_again`, no code) to go back to asking. What waits in its ten minutes at that press comes back as a card. Anything that sets the count to zero also ends the level, at once.
 
 **The receipts decide.** The count and the level are read from the receipts, never from the state file. If the program stops between the owner's yes and the new scope, it asks: the lower one of the two always wins.
+
+**A receipt says what happened.** Only a no of the owner is written down as one. A card that closes because nobody answered, the person paid or left the list, the automation stopped or the customer wrote STOP has a receipt that says so, and holds like a no. "Ask me each time again" and another answer than the one from before have their own words too.
 
 **Never by itself:** a post on the page. A text for the owner only has nothing to ask, so it has no count.
 

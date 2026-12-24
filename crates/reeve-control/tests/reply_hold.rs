@@ -171,7 +171,6 @@ fn br_001_the_default_is_option_a_with_the_message_number() {
             needed: MESSAGE_CLEAN_RUNS
         }
     );
-    assert_eq!(MESSAGE_CLEAN_RUNS, 20);
 }
 
 #[test]

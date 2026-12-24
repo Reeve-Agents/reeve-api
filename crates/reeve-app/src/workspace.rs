@@ -121,6 +121,8 @@ pub struct Found<T> {
     pub ledger: Result<Ledger<Receipts>, Broken>,
     /// `None` on a first start, or when no state can be read.
     pub state: Option<T>,
+    /// How many receipts there were when the state was saved.
+    pub receipts: usize,
     pub notices: Vec<Notice>,
 }
 
@@ -288,6 +290,7 @@ impl Workspace {
         Ok(Found {
             workspace,
             ledger,
+            receipts: state.as_ref().map_or(0, |(label, _)| label.receipts),
             state: state.map(|(_, state)| state),
             notices,
         })

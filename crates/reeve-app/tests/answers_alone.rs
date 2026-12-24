@@ -4,10 +4,12 @@
 mod common;
 
 use common::{Program, CODE};
+use reeve_control::autonomy::MESSAGE_CLEAN_RUNS;
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::OnceLock;
 
+const NEEDED: usize = MESSAGE_CLEAN_RUNS as usize;
 const HOURS: &str = "Buka jam berapa?";
 const OPEN: &str = "Kami buka 08:00 sampai 17:00.";
 const PLACE: &str = "Alamatnya di mana?";
@@ -104,7 +106,7 @@ fn almost() -> Program {
         let p = program();
         teach(&p, HOURS, OPEN);
         teach(&p, PLACE, "Kami di Jalan Contoh 5, sebelah pasar.");
-        for n in 0..19 {
+        for n in 1..NEEDED {
             again(&p, n, HOURS);
             assert_eq!(offer(&p), None, "after {n}");
         }
@@ -227,7 +229,7 @@ fn a_price_a_date_or_a_promise_never_goes_by_itself() {
             s.spawn(move || {
                 let p = program();
                 teach(&p, question, answer);
-                for n in 0..21 {
+                for n in 0..=NEEDED {
                     again(&p, n, question);
                 }
                 let rises = !matches!(kind, "price" | "bill" | "other");
@@ -345,6 +347,8 @@ fn anything_wrong_brings_the_asking_back() {
                     "{what}"
                 );
                 assert!(leaving(&p).is_empty(), "{what}");
+                let said = p.get("/receipts").to_string();
+                assert!(!said.contains("You said no"), "{what}: {said}");
                 after(&p, 1_000);
                 assert_eq!(
                     last(&p, "K03").0,
@@ -380,6 +384,10 @@ fn another_answer_starts_the_count_again() {
         after(&p, 601);
         after(&p, 1);
         assert_eq!(class(&p, "hours")["clean"], left, "{answer}");
+        let said = p.get("/receipts").to_string();
+        let other = said.contains("You gave another answer than the one from before");
+        assert_eq!(other, left == 0, "{answer}");
+        assert!(!said.contains("You said no"), "{answer}: {said}");
     }
 }
 

@@ -297,12 +297,12 @@ fn in_words(e: &Entry, t: Tongue) -> String {
         }
         "approval" => match (text("rulebook_id"), text("outcome")) {
             (reeve_control::autonomy::RULEBOOK, "") => (
-                "You let an automation send the usual ones by itself",
-                "Anda mengizinkan satu otomatisasi mengirim yang biasa sendiri",
+                "You let Reeve send the usual ones without asking",
+                "Anda mengizinkan Reeve mengirim yang biasa tanpa bertanya",
             ),
             (reeve_control::autonomy::RULEBOOK, _) => (
-                "An automation keeps asking you, and its count starts again",
-                "Satu otomatisasi tetap bertanya, dan hitungannya mulai lagi",
+                "You said: keep asking me. The count starts again",
+                "Anda memilih tetap ditanya. Hitungannya mulai lagi",
             ),
             (crate::offer::RULEBOOK, _) => (
                 "You approved answering one kind of question",
@@ -358,21 +358,33 @@ fn in_words(e: &Entry, t: Tongue) -> String {
             (event, _) => (event, event),
         },
         "decision" => match text("action") {
+            "auto_run" if text("run_id").starts_with("reply-") => (
+                "An answer went well and counts",
+                "Satu jawaban berjalan baik dan dihitung",
+            ),
             "auto_run" => (
                 "A run went well and counts",
                 "Satu pengiriman berjalan baik dan dihitung",
             ),
             "override" => (
-                "You said no to a message, so the count of clean runs starts again",
-                "Anda menolak satu pesan, jadi hitungan jalan bersih mulai lagi",
+                "You said no to a message, so the count starts again",
+                "Anda menolak satu pesan, jadi hitungannya mulai lagi",
             ),
             "complaint" => (
-                "A customer objected, so the count of clean runs starts again",
-                "Pelanggan keberatan, jadi hitungan jalan bersih mulai lagi",
+                "A customer objected, so the count starts again",
+                "Pelanggan keberatan, jadi hitungannya mulai lagi",
             ),
             "undo" => (
-                "You took a message back, so the count of clean runs starts again",
-                "Anda membatalkan satu pesan, jadi hitungan jalan bersih mulai lagi",
+                "You took a message back, so the count starts again",
+                "Anda membatalkan satu pesan, jadi hitungannya mulai lagi",
+            ),
+            "ask_again" => (
+                "You want to be asked each time again, so the count starts again",
+                "Anda mau ditanya setiap kali lagi, jadi hitungannya mulai lagi",
+            ),
+            "other_answer" => (
+                "You gave another answer than the one from before, so the count starts again",
+                "Anda memberi jawaban lain dari yang sebelumnya, jadi hitungannya mulai lagi",
             ),
             "contact_stopped" => ("A customer wrote STOP", "Pelanggan menulis STOP"),
             "contact_unsure" => (
@@ -429,6 +441,15 @@ fn in_words(e: &Entry, t: Tongue) -> String {
             "fact_changed" => ("You changed a fact", "Anda mengubah satu fakta"),
             "fact_removed" => ("You removed a fact", "Anda menghapus satu fakta"),
             "message_declined" => ("You said no to a message", "Anda menolak satu pesan"),
+            "message_unanswered" => (
+                "A message was not sent: nobody answered for 24 hours",
+                "Satu pesan tidak dikirim: tidak ada jawaban selama 24 jam",
+            ),
+            a if a.starts_with("message_")
+                && crate::leaving::in_words(&a["message_".len()..]).is_some() =>
+            {
+                crate::leaving::in_words(&a["message_".len()..]).unwrap_or_default()
+            }
             "question_asked" => ("A question went to you", "Satu pertanyaan dikirim ke Anda"),
             "question_declined_24h" => (
                 "A question had no answer for 24 hours",

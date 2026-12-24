@@ -388,7 +388,17 @@ impl Core {
             let Some(earner) = self.earner(who) else {
                 continue;
             };
+            let alone = self.level_of(who) > Level::Ask;
             self.record(who, &earner, run, outcome, now)?;
+            if alone {
+                self.tell(
+                    now,
+                    Both {
+                        en: format!("{}: Reeve asks you each time again", earner.name.en),
+                        id: format!("{}: Reeve kembali bertanya setiap kali", earner.name.id),
+                    },
+                );
+            }
             if let Who::Automation(_) = who {
                 // The scope of the first yes, which only covers asking. It was approved then.
                 self.book.load(earner.scope);
@@ -437,8 +447,8 @@ impl Core {
     }
 
     /// What was on its way without a question, from something that has to ask again, becomes a
-    /// question. Runs before anything leaves.
-    pub(crate) fn back_to_asking(&mut self, now: u64) -> Result<(), No> {
+    /// question. Runs before anything leaves. Returns how many.
+    pub(crate) fn back_to_asking(&mut self, now: u64) -> Result<usize, No> {
         let waiting: Vec<OutboxItem> = self
             .day
             .outbox
@@ -453,10 +463,10 @@ impl Core {
             })
             .cloned()
             .collect();
-        for item in waiting {
-            self.ask_again(&item, ASK, "ask_again", now)?;
+        for item in &waiting {
+            self.ask_again(item, ASK, "ask_again", now)?;
         }
-        Ok(())
+        Ok(waiting.len())
     }
 
     /// The name of what sent this without a question.

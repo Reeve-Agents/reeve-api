@@ -9,8 +9,8 @@ use common::restart::{check_restarts, Accepted, RestartWorld};
 use reeve_control::dispatch::MockConnector;
 use reeve_control::limits::{ActionClass, Level};
 use reeve_control::outbox::{
-    audit_items, AuditProblem, IdempotencyKey, ItemStatus, KeyParts, Origin, Outbox, OutboxError,
-    OutboxItem, Queued, StageRequest, UNDO_WINDOW_SECS,
+    audit_items, AuditProblem, Ended, IdempotencyKey, ItemStatus, KeyParts, Origin, Outbox,
+    OutboxError, OutboxItem, Queued, StageRequest, UNDO_WINDOW_SECS,
 };
 use reeve_control::outbox_gate::{
     approve_card, check_approve_card, check_window_payload, effective_level, route, window_payload,
@@ -878,6 +878,54 @@ fn an_open_card_stops_the_same_order_from_counting_down() {
         Err(OutboxError::Declined)
     ));
     assert_eq!(staged_receipts(&w.ledger), 0);
+}
+
+/// A card closed for another reason holds like a "no", also after a restart, but no receipt says that
+/// the owner said no.
+#[test]
+fn a_card_closed_without_a_no_says_why_and_holds() {
+    for why in Ended::ALL {
+        let mut w = world();
+        let req = submit(
+            ActionClass::OutboundMessage,
+            Level::Ask,
+            false,
+            Lang::English,
+        );
+        let ask = |w: &mut World| {
+            let (at, desk) = (Some(NOW), &mut AskDesk::new());
+            desk.submit_for_order(
+                &mut w.outbox,
+                &mut w.ledger,
+                &scanner(),
+                at,
+                &req,
+                "order-1",
+            )
+        };
+        let Ok(Submitted::Asked(key)) = w.desk.submit_for_order(
+            &mut w.outbox,
+            &mut w.ledger,
+            &scanner(),
+            Some(NOW),
+            &req,
+            "order-1",
+        ) else {
+            panic!("expected a question");
+        };
+        assert!(matches!(
+            w.answer(&key, Answer::Ended(why), NOW + 1),
+            Ok(Answered::NotSent)
+        ));
+        assert!(matches!(ask(&mut w), Err(OutboxError::Declined)), "{why:?}");
+        let said = |action: &str| {
+            let stored = &w.ledger.store().stored;
+            stored
+                .iter()
+                .any(|e| e.fields().get("action").and_then(|v| v.as_str()) == Some(action))
+        };
+        assert!(said(why.action()) && !said("message_declined"), "{why:?}");
+    }
 }
 
 #[test]
