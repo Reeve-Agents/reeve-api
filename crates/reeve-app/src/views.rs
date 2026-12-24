@@ -9,7 +9,8 @@ use crate::say;
 use crate::state::Line;
 use crate::words::{day, lang, moment, pick, start_of};
 use reeve_control::cost_card::rupiah;
-use reeve_control::outbox::ItemStatus;
+use reeve_control::outbox::{ItemStatus, Origin};
+use reeve_control::schedule::wib_day;
 use reeve_receipts::{verify, Entry};
 use std::collections::BTreeSet;
 
@@ -74,7 +75,10 @@ impl Core {
                     }
                 }
                 .into(),
-                does: say::does(&plan, t),
+                does: match self.level(a) {
+                    reeve_control::limits::Level::Ask => say::does(&plan, t),
+                    _ => say::does_by_itself(&plan, t),
+                },
                 next_run: on
                     .then(|| self.next_shown(&plan, now))
                     .flatten()
@@ -101,6 +105,11 @@ impl Core {
                 .map(|l| line(l, t))
                 .collect()
         };
+        let today = wib_day(now).0;
+        let alone = self.state.lines.iter().rev();
+        let alone = alone
+            .filter(|l| l.by_itself && wib_day(l.at).0 == today)
+            .map(|l| line(l, t));
         let mut leaving: Vec<Leaving> = self
             .day
             .outbox
@@ -113,7 +122,7 @@ impl Core {
                 to: self.who(&i.parts.tenant_alias, t),
                 text: i.text.clone(),
                 leaves: moment(i.due_at, t),
-                by_itself: false,
+                by_itself: matches!(i.origin, Origin::Auto(_)),
             })
             .collect();
         leaving.sort_by_key(|l| l.leaves.at);
@@ -125,7 +134,7 @@ impl Core {
             attention: lines(true),
             activity: lines(false),
             leaving_soon: leaving,
-            by_itself: Vec::new(),
+            by_itself: alone.collect(),
         }
     }
 
@@ -284,6 +293,14 @@ fn in_words(e: &Entry, t: Tongue) -> String {
             .replace("{c}", &number("caught").to_string())
         }
         "approval" => match (text("rulebook_id"), text("outcome")) {
+            (reeve_control::autonomy::RULEBOOK, "") => (
+                "You let an automation send the usual ones by itself",
+                "Anda mengizinkan satu otomatisasi mengirim yang biasa sendiri",
+            ),
+            (reeve_control::autonomy::RULEBOOK, _) => (
+                "An automation keeps asking you, and its count starts again",
+                "Satu otomatisasi tetap bertanya, dan hitungannya mulai lagi",
+            ),
             ("global_pause", _) => ("You switched Reeve on again", "Anda menyalakan Reeve lagi"),
             (crate::decide::RULEBOOK, "declined") => (
                 "An automation was not approved, or stopped",
@@ -307,6 +324,10 @@ fn in_words(e: &Entry, t: Tongue) -> String {
             ("validator_failed", _) => (
                 "A text did not pass the check",
                 "Satu teks tidak lolos pemeriksaan",
+            ),
+            ("outbox_staged", "by_itself") => (
+                "A usual message waits ten minutes and then leaves by itself",
+                "Satu pesan yang biasa menunggu sepuluh menit lalu terkirim sendiri",
             ),
             ("outbox_staged", _) => (
                 "You said yes: a message waits ten minutes",
