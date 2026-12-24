@@ -154,6 +154,19 @@ mod tests {
     use super::*;
 
     #[test]
+    fn one_mistake_that_gets_through_blocks_the_kind() {
+        let checked = |planted, caught, good| Checked {
+            planted,
+            caught,
+            good,
+        };
+        assert!(checked(5, 5, true).passed());
+        assert!(!checked(5, 4, true).passed());
+        assert!(!checked(5, 5, false).passed());
+        assert!(!checked(0, 0, true).passed());
+    }
+
+    #[test]
     fn every_kind_that_may_rise_passes_and_money_never_does() {
         for class in Class::rising() {
             let checked = check(class);

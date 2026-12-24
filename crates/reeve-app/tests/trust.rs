@@ -1132,3 +1132,78 @@ fn a_crash_while_going_back_to_asking_neither_sends_nor_loses() {
         }
     });
 }
+
+/// Words that only may mean stop: until the owner has said what they meant, nothing for that person
+/// is put on its way by itself. It is a question, like anything open.
+#[test]
+fn somebody_whose_words_may_mean_stop_is_a_question() {
+    let mut p = five_at_once();
+    p.says("K01", "tolong berhenti kirim");
+    let leaving = next_run(&p);
+    assert_eq!(leaving.len(), 4, "{leaving:#?}");
+    assert!(leaving.iter().all(|l| l["to"]["alias"] != "K01"));
+}
+
+/// Nobody knows if the last message to K01 arrived, and the owner has not said. The next one to
+/// them is a question.
+#[test]
+fn somebody_with_an_unsure_message_is_a_question() {
+    let p = five_at_once();
+    assert_eq!(next_run(&p).len(), 5);
+    let before = files(&p);
+    p.clock.fetch_add(601, std::sync::atomic::Ordering::SeqCst);
+    p.tick();
+    let after = files(&p);
+    let receipts = String::from_utf8(after[1].clone()).unwrap();
+    let mut end = before[1].len();
+    for line in receipts[end..].split_inclusive('\n') {
+        end += line.len();
+        if line.contains("send_started") {
+            break;
+        }
+    }
+    // The program ended after it began to send, and before it knew.
+    let cut = [
+        before[0].clone(),
+        after[1][..end].to_vec(),
+        before[2].clone(),
+    ];
+    let q = put(&cut, p.now());
+    q.tick();
+    let unsure = q
+        .open()
+        .into_iter()
+        .find(|c| c["kind"] == "not_sure_it_arrived");
+    let unsure = unsure.expect("asked about it");
+    let alias = unsure["customer"]["person"]["alias"].clone();
+    let alias = alias.as_str().unwrap_or("K01").to_string();
+    // The other four leave; then the next month comes.
+    for _ in 0..4 {
+        q.clock.fetch_add(601, std::sync::atomic::Ordering::SeqCst);
+        q.tick();
+    }
+    let leaving = next_run(&q);
+    assert_eq!(leaving.len(), 4, "{leaving:#?}");
+    assert!(leaving.iter().all(|l| l["to"]["alias"] != alias.as_str()));
+    // A week has passed, so that run is over. A message that was only started was not sent.
+    assert_eq!(clean(&q), 0, "the run with the unsure one");
+}
+
+/// A yes to all of it, and one message ends before it leaves: that run does not count.
+#[test]
+fn a_run_with_a_message_that_was_not_sent_does_not_count() {
+    let p = program();
+    clean_run(&p);
+    let card = next_card(&p);
+    let alias = card["messages"][0]["to"]["alias"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    p.decide(&card, json!({"answer": "send"}));
+    p.post(&format!("/people/{alias}"), json!({"paid": true}));
+    skip(&p);
+    assert!(p.thread(&alias).is_empty());
+    assert_eq!(clean(&p), 1);
+    clean_run(&p);
+    assert_eq!(clean(&p), 2);
+}
