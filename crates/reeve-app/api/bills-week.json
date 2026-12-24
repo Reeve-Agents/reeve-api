@@ -1,0 +1,74 @@
+{
+  "method": "GET",
+  "path": "/api/v1/bills/week",
+  "request": null,
+  "status": 200,
+  "en": {
+    "approved": false,
+    "items": [
+      {
+        "bill": "B002",
+        "due_date": "2027-03-17",
+        "due_words": "tomorrow",
+        "number": "M-0412",
+        "open": 1671000,
+        "open_text": "Rp1,671,000",
+        "overdue": false,
+        "supplier": "Toko Makmur"
+      },
+      {
+        "bill": "B003",
+        "due_date": "2027-03-22",
+        "due_words": "in 6 days",
+        "number": "J-88",
+        "open": 350000,
+        "open_text": "Rp350,000",
+        "overdue": false,
+        "supplier": "Pak Joko"
+      }
+    ],
+    "limit": 2000000,
+    "limit_text": "Rp2,000,000",
+    "over_limit_text": "Rp21,000 over the limit you set.",
+    "revision": 7,
+    "says": "Reeve pays nothing. You pay, and tell Reeve.",
+    "total": 2021000,
+    "total_text": "Rp2,021,000",
+    "week_from": "2027-03-16",
+    "week_to": "2027-03-22"
+  },
+  "id": {
+    "approved": false,
+    "items": [
+      {
+        "bill": "B002",
+        "due_date": "2027-03-17",
+        "due_words": "besok",
+        "number": "M-0412",
+        "open": 1671000,
+        "open_text": "Rp1.671.000",
+        "overdue": false,
+        "supplier": "Toko Makmur"
+      },
+      {
+        "bill": "B003",
+        "due_date": "2027-03-22",
+        "due_words": "6 hari lagi",
+        "number": "J-88",
+        "open": 350000,
+        "open_text": "Rp350.000",
+        "overdue": false,
+        "supplier": "Pak Joko"
+      }
+    ],
+    "limit": 2000000,
+    "limit_text": "Rp2.000.000",
+    "over_limit_text": "Rp21.000 di atas batas yang Anda tentukan.",
+    "revision": 7,
+    "says": "Reeve tidak membayar apa pun. Anda membayar, lalu memberi tahu Reeve.",
+    "total": 2021000,
+    "total_text": "Rp2.021.000",
+    "week_from": "2027-03-16",
+    "week_to": "2027-03-22"
+  }
+}

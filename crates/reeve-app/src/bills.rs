@@ -7,14 +7,16 @@
 //! Plan: `docs/06-design/delivery/INC-5-plan.md`.
 
 use crate::api::{
-    AddBill, BillAdded, BillAsk, BillCheck, BillLine, BillPayment, BillPreview, BillRead, BillRow,
-    BillState, BillWordsIn, Bills, FieldWords, ReadBill, Tongue,
+    AddBill, BillAdded, BillAsk, BillCheck, BillDone, BillLine, BillPayment, BillPreview, BillRead,
+    BillRow, BillState, BillWordsIn, Bills, BillsWeek, ChangeBill, FieldWords, ReadBill, Tongue,
+    WeekItem, WeekLimit,
 };
 use crate::core::Core;
-use crate::plan::month_word;
+use crate::plan::{month_word, Both};
 use crate::state::No;
 use crate::words::{lang, pick};
 use reeve_api::requests::wib_timestamp;
+use reeve_control::bill_check::Code;
 use reeve_control::bill_check::{
     check_bill, check_words, maybe_same_supplier, same_name, same_supplier, Check, Kept,
 };
@@ -92,6 +94,8 @@ pub struct BillBook {
     pub suppliers: Vec<(String, String)>,
     /// Pairs of names that the owner said are one supplier.
     pub same: Vec<(String, String)>,
+    /// The most the owner wants to pay in one week. Only a warning.
+    pub week_limit: Option<i64>,
 }
 
 fn field_name(f: Field) -> String {
@@ -515,9 +519,7 @@ impl Core {
         let go_on = |c: &Check| {
             !c.code.holds()
                 || req.accept.iter().any(|a| a == c.code.name())
-                || (reason.is_some()
-                    && c.code == reeve_control::bill_check::Code::SumOff
-                    && c.line.is_none())
+                || (reason.is_some() && c.code == Code::SumOff && c.line.is_none())
         };
         if looked.checks.iter().any(|c| !go_on(c)) {
             return Ok(not(
@@ -607,5 +609,225 @@ fn ask_row(a: &Ask, l: reeve_verify::Lang, t: Tongue) -> BillAsk {
         smaller_text: show(a.smaller),
         larger_text: show(a.larger),
         words: ask_words(a, l),
+    }
+}
+
+// ---- marking paid, the week (T-DP-970) ----
+
+impl Core {
+    fn bill_at(&self, id: &str) -> Result<usize, No> {
+        self.state
+            .bills
+            .bills
+            .iter()
+            .position(|k| k.id == id)
+            .ok_or_else(No::not_here)
+    }
+
+    /// One thing the owner did with a bill: marked a payment, took it back, wrote a note or took the
+    /// bill off the list.
+    pub fn bill_change(
+        &mut self,
+        id: &str,
+        new: &ChangeBill,
+        t: Tongue,
+        now: u64,
+    ) -> Result<BillDone, No> {
+        self.must_be_set_up()?;
+        let n = self.bill_at(id)?;
+        let said = [
+            new.pay.is_some(),
+            new.take_back.is_some(),
+            new.note.is_some(),
+            new.remove,
+        ];
+        if said.into_iter().filter(|s| *s).count() != 1 {
+            return Err(No::not_accepted([
+                "Say one thing at a time: a payment, a payment to take back, a note, or remove.",
+                "Katakan satu hal sekali: pembayaran, pembayaran yang dibatalkan, catatan, atau hapus.",
+            ]));
+        }
+        let kept = self.state.bills.bills[n].clone();
+        let code = kept.supplier_code.clone();
+        let message = if let Some(amount) = new.pay {
+            let open = kept.open();
+            let amount = i64::try_from(amount).unwrap_or(i64::MAX);
+            if !(1..=MAX_AMOUNT).contains(&amount) {
+                return Err(No::not_accepted([
+                    "A payment is at least Rp1.",
+                    "Pembayaran paling sedikit Rp1.",
+                ]));
+            }
+            if amount > open {
+                let words = [
+                    format!("Only {} is open.", money(open, Tongue::En)),
+                    format!("Hanya {} yang masih terbuka.", money(open, Tongue::Id)),
+                ];
+                return Err(No::not_accepted([&words[0], &words[1]]));
+            }
+            let pay_id = kept.payments.iter().map(|p| p.id).max().unwrap_or(0) + 1;
+            let left = open - amount;
+            let figures = format!("{id}|{code}|{pay_id}|{amount}|{left}");
+            self.bill_receipt(id, &code, &figures, "bill_paid", now)?;
+            self.state.bills.bills[n].payments.push(Payment {
+                id: pay_id,
+                at: now,
+                day: wib_day(now).0,
+                amount,
+                taken_back: false,
+            });
+            both_money(
+                |t| match left {
+                    0 => format!("Marked as paid: {}. The bill is paid.", money(amount, t)),
+                    _ => format!(
+                        "Marked as paid: {}. {} is still open.",
+                        money(amount, t),
+                        money(left, t)
+                    ),
+                },
+                |t| match left {
+                    0 => format!("Ditandai lunas: {}. Tagihan lunas.", money(amount, t)),
+                    _ => format!(
+                        "Ditandai dibayar: {}. {} masih terbuka.",
+                        money(amount, t),
+                        money(left, t)
+                    ),
+                },
+            )
+        } else if let Some(pay_id) = new.take_back {
+            let p = kept
+                .payments
+                .iter()
+                .find(|p| p.id == pay_id)
+                .ok_or_else(No::not_here)?;
+            if p.taken_back {
+                return Err(No::not_accepted([
+                    "This payment was already taken back.",
+                    "Pembayaran ini sudah dibatalkan.",
+                ]));
+            }
+            if now >= p.at + UNDO_SECS {
+                return Err(No::not_accepted([
+                    "A payment can be taken back only in the ten minutes after you marked it.",
+                    "Pembayaran hanya bisa dibatalkan dalam sepuluh menit setelah Anda menandainya.",
+                ]));
+            }
+            let figures = format!("{id}|{code}|{pay_id}|{}", p.amount);
+            self.bill_receipt(id, &code, &figures, "bill_unpaid", now)?;
+            if let Some(p) = self.state.bills.bills[n]
+                .payments
+                .iter_mut()
+                .find(|p| p.id == pay_id)
+            {
+                p.taken_back = true;
+            }
+            Both::new("The mark is taken back.", "Tanda dibatalkan.")
+        } else if let Some(note) = &new.note {
+            let note = note.split_whitespace().collect::<Vec<_>>().join(" ");
+            if note.chars().count() > 200 || reeve_control::supplier_bill::other_currency(&note) {
+                return Err(No::not_accepted([
+                    "A note has at most 200 characters and is in rupiah.",
+                    "Catatan paling banyak 200 huruf dan dalam rupiah.",
+                ]));
+            }
+            self.state.bills.bills[n].bill.note = note;
+            Both::new("Note changed.", "Catatan diubah.")
+        } else {
+            if kept.paid() > 0 {
+                return Err(No::not_accepted([
+                    "A bill with a payment cannot be taken off the list. Take the payment back first, if it was a mistake.",
+                    "Tagihan yang sudah ada pembayarannya tidak bisa dihapus. Batalkan pembayarannya dulu jika itu salah.",
+                ]));
+            }
+            let figures = format!("{id}|{code}|{}", kept.total());
+            self.bill_receipt(id, &code, &figures, "bill_removed", now)?;
+            self.state.bills.bills.remove(n);
+            Both::new("The bill is off the list.", "Tagihan dihapus dari daftar.")
+        };
+        Ok(BillDone {
+            revision: self.state.revision,
+            message: message.get(lang(t)).into(),
+            id: id.to_string(),
+        })
+    }
+
+    /// What is due today and in the six days after it, and what is overdue.
+    pub fn bills_week(&self, t: Tongue) -> Result<BillsWeek, No> {
+        let now = self.now().ok_or_else(No::stopped)?;
+        let today = wib_day(now).0;
+        let to = reeve_control::schedule::civil_from_days(days_from_civil(today) + 6);
+        let mut items: Vec<WeekItem> = self
+            .state
+            .bills
+            .bills
+            .iter()
+            .filter(|k| k.open() > 0 && k.bill.due_date <= to)
+            .map(|k| WeekItem {
+                bill: k.id.clone(),
+                supplier: k.bill.supplier.clone(),
+                number: k.bill.number.clone(),
+                open: k.open(),
+                open_text: money(k.open(), t),
+                due_date: k.bill.due_date.to_string(),
+                due_words: due_words(k.bill.due_date, today, t),
+                overdue: k.bill.due_date < today,
+            })
+            .collect();
+        items.sort_by(|a, b| (&a.due_date, &a.bill).cmp(&(&b.due_date, &b.bill)));
+        let total: i64 = items.iter().map(|i| i.open).sum();
+        let limit = self.state.bills.week_limit;
+        let over = limit.filter(|l| total > *l).map(|l| {
+            let by = money(total - l, t);
+            match t {
+                Tongue::En => format!("{by} over the limit you set."),
+                Tongue::Id => format!("{by} di atas batas yang Anda tentukan."),
+            }
+        });
+        Ok(BillsWeek {
+            revision: self.state.revision,
+            week_from: today.to_string(),
+            week_to: to.to_string(),
+            items,
+            total,
+            total_text: money(total, t),
+            limit,
+            limit_text: limit.map(|l| money(l, t)),
+            over_limit_text: over,
+            approved: false,
+            says: pick(
+                t,
+                "Reeve pays nothing. You pay, and tell Reeve.",
+                "Reeve tidak membayar apa pun. Anda membayar, lalu memberi tahu Reeve.",
+            )
+            .into(),
+        })
+    }
+
+    /// The most the owner wants to pay in one week. Only a warning; nothing is held by it.
+    pub fn set_week_limit(&mut self, new: &WeekLimit) -> Result<Both, No> {
+        self.must_be_set_up()?;
+        let limit = match new.limit {
+            None => None,
+            Some(l) => Some(
+                i64::try_from(l)
+                    .ok()
+                    .filter(|l| (1..=MAX_AMOUNT).contains(l))
+                    .ok_or_else(|| {
+                        No::not_accepted(["A limit is at least Rp1.", "Batas paling sedikit Rp1."])
+                    })?,
+            ),
+        };
+        self.state.bills.week_limit = limit;
+        Ok(match limit {
+            Some(_) => Both::new("The limit is set.", "Batas disimpan."),
+            None => Both::new("The limit is gone.", "Batas dihapus."),
+        })
+    }
+}
+
+fn both_money(en: impl Fn(Tongue) -> String, id: impl Fn(Tongue) -> String) -> Both {
+    Both {
+        en: en(Tongue::En),
+        id: id(Tongue::Id),
     }
 }

@@ -1,0 +1,18 @@
+{
+  "method": "POST",
+  "path": "/api/v1/bills/B003",
+  "request": {
+    "pay": 200000
+  },
+  "status": 200,
+  "en": {
+    "id": "B003",
+    "message": "Marked as paid: Rp200,000. Rp150,000 is still open.",
+    "revision": 7
+  },
+  "id": {
+    "id": "B003",
+    "message": "Ditandai dibayar: Rp200.000. Rp150.000 masih terbuka.",
+    "revision": 7
+  }
+}
