@@ -806,6 +806,8 @@ const DECLINE_AGENT: &str = "reeve-outbox";
 const DECLINE_ACTION: &str = "message_declined";
 const ASKED_ACTION: &str = "message_asked";
 const CANCELLED_ACTION: &str = "order_cancelled";
+/// A card taken back because a newer version took its place. Not a "no".
+pub const REPLACED_ACTION: &str = "message_replaced";
 
 /// Writes down the owner's "Don't send" for one key, so it holds after a restart. The receipt
 /// carries a code and the key only.
@@ -824,6 +826,15 @@ pub(crate) fn declined_in_ledger<S: Store>(
     key: &IdempotencyKey,
 ) -> Result<bool, OutboxError> {
     marked_in_ledger(ledger, key, DECLINE_ACTION)
+}
+
+/// True when the owner said "Don't send" to the message of this key, by hand or by letting the card
+/// run out. A card taken back because it was replaced is not that.
+pub fn owner_said_no<S: Store>(
+    ledger: &Ledger<S>,
+    key: &IdempotencyKey,
+) -> Result<bool, OutboxError> {
+    declined_in_ledger(ledger, key)
 }
 
 /// Writes down that the owner was asked about this key. A restart forgets the open card, and

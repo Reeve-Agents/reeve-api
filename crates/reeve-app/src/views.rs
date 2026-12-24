@@ -354,6 +354,10 @@ fn in_words(e: &Entry, t: Tongue) -> String {
                 "Anda selesai dengan satu catatan",
             ),
             "note_closed" => ("A note was closed", "Satu catatan ditutup"),
+            "message_replaced" => (
+                "A message was taken back: a newer version took its place",
+                "Satu pesan ditarik kembali: versi yang lebih baru menggantikannya",
+            ),
             "message_declined" => ("You said no to a message", "Anda menolak satu pesan"),
             "question_asked" => ("A question went to you", "Satu pertanyaan dikirim ke Anda"),
             "question_declined_24h" => (

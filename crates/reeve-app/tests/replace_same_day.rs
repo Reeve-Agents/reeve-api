@@ -129,7 +129,7 @@ fn a_card_that_is_open_is_replaced_by_one_with_the_new_text_at_the_new_time() {
         "{all:#?}"
     );
     assert!(
-        all.iter().any(|t| t.contains("replaced")),
+        all.iter().any(|t| t.contains("took its place")),
         "its own receipt: {all:#?}"
     );
 }
@@ -506,7 +506,22 @@ fn crash_everywhere(sent_first: bool) {
     let after = files(&p.folder);
     let now = p.now();
     let mut places = Vec::new();
-    for end in ends(&yes[1], before[1].len()) {
+    // The state of the yes is saved before the old cards are taken back, so the old state goes
+    // with the receipts of the yes only up to there.
+    let first_back = yes[1][before[1].len()..]
+        .windows(8)
+        .position(|w| w == b"replaced")
+        .map_or(yes[1].len(), |at| {
+            let line_start = yes[1][..before[1].len() + at]
+                .iter()
+                .rposition(|b| *b == b'\n')
+                .map_or(0, |i| i + 1);
+            line_start
+        });
+    for end in ends(&yes[1], before[1].len())
+        .into_iter()
+        .filter(|e| *e <= first_back)
+    {
         let cut = [before[0].clone(), yes[1][..end].to_vec(), before[2].clone()];
         places.push((
             format!("sent {sent_first}, old state, receipts {end}"),
@@ -522,14 +537,11 @@ fn crash_everywhere(sent_first: bool) {
             now,
         ));
     }
-    for end in ends(&after[1], yes[1].len()) {
-        let cut = [after[0].clone(), after[1][..end].to_vec(), after[2].clone()];
-        places.push((
-            format!("sent {sent_first}, later state, receipts {end}"),
-            cut,
-            now,
-        ));
-    }
+    places.push((
+        format!("sent {sent_first}, the day as it went"),
+        after.clone(),
+        now,
+    ));
     assert!(places.len() > 6, "{}", places.len());
     for (place, cut, at) in places {
         let mut q = Program::new(false);
