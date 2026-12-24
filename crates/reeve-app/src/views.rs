@@ -161,6 +161,7 @@ impl Core {
             activity: lines(false),
             leaving_soon: leaving,
             by_itself: alone.collect(),
+            bills_due: self.bills_due_card(t),
         }
     }
 
@@ -447,6 +448,10 @@ fn in_words(e: &Entry, t: Tongue) -> String {
             "bill_removed" => (
                 "You took a supplier bill off the list",
                 "Anda menghapus satu tagihan pemasok dari daftar",
+            ),
+            "week_approved" => (
+                "You said yes to the list of bills to pay this week",
+                "Anda menyetujui daftar tagihan yang dibayar minggu ini",
             ),
             "bill_added" => (
                 "You wrote down a supplier bill",

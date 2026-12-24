@@ -7,9 +7,9 @@
 //! Plan: `docs/06-design/delivery/INC-5-plan.md`.
 
 use crate::api::{
-    AddBill, BillAdded, BillAsk, BillCheck, BillDone, BillLine, BillPayment, BillPreview, BillRead,
-    BillRow, BillState, BillWordsIn, Bills, BillsWeek, ChangeBill, FieldWords, ReadBill, Tongue,
-    WeekItem, WeekLimit,
+    AddBill, ApproveWeek, BillAdded, BillAsk, BillCheck, BillDone, BillLine, BillPayment,
+    BillPreview, BillRead, BillRow, BillState, BillWordsIn, Bills, BillsDue, BillsWeek, ChangeBill,
+    FieldWords, ReadBill, Tongue, WeekItem, WeekLimit,
 };
 use crate::core::Core;
 use crate::plan::{month_word, Both};
@@ -60,6 +60,9 @@ pub struct Payment {
     pub day: Date,
     pub amount: i64,
     pub taken_back: bool,
+    /// Marked while a list was approved for this week and this bill was not on it.
+    #[serde(default)]
+    pub outside_list: bool,
 }
 
 impl KeptBill {
@@ -96,6 +99,19 @@ pub struct BillBook {
     pub same: Vec<(String, String)>,
     /// The most the owner wants to pay in one week. Only a warning.
     pub week_limit: Option<i64>,
+    /// The last list of the week that the owner said yes to.
+    pub approved: Option<ApprovedWeek>,
+}
+
+/// The list the owner said yes to: what it was, so that a change shows.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ApprovedWeek {
+    pub hash: String,
+    pub bills: Vec<String>,
+    pub from: Date,
+    pub to: Date,
+    pub at: u64,
 }
 
 fn field_name(f: Field) -> String {
@@ -293,6 +309,7 @@ impl Core {
                                 amount_text: money(p.amount, t),
                                 taken_back: p.taken_back,
                                 can_take_back: !p.taken_back && now < p.at + UNDO_SECS,
+                                outside_list: p.outside_list,
                             })
                             .collect(),
                         note: k.bill.note.clone(),
@@ -440,7 +457,7 @@ impl Core {
     fn bill_receipt(
         &mut self,
         id: &str,
-        code: &str,
+        code: Option<&str>,
         figures: &str,
         action: &str,
         now: u64,
@@ -456,7 +473,7 @@ impl Core {
             trace_hash: sha256_hex(figures.as_bytes()),
             action: Some(action.into()),
             action_class: Some(MONEY_CLASS.into()),
-            subject: Some(code.into()),
+            subject: code.map(Into::into),
         });
         append_checked(ledger, &self.scanner, &body)
             .map(|_| ())
@@ -567,7 +584,7 @@ impl Core {
             bill.lines.len(),
             looked.checks.len()
         );
-        self.bill_receipt(&id, &code, &figures, "bill_added", now)?;
+        self.bill_receipt(&id, Some(&code), &figures, "bill_added", now)?;
         let accepted = looked
             .checks
             .iter()
@@ -668,13 +685,19 @@ impl Core {
             let pay_id = kept.payments.iter().map(|p| p.id).max().unwrap_or(0) + 1;
             let left = open - amount;
             let figures = format!("{id}|{code}|{pay_id}|{amount}|{left}");
-            self.bill_receipt(id, &code, &figures, "bill_paid", now)?;
+            self.bill_receipt(id, Some(&code), &figures, "bill_paid", now)?;
+            let day = wib_day(now).0;
+            let outside_list =
+                self.state.bills.approved.as_ref().is_some_and(|a| {
+                    a.from <= day && day <= a.to && !a.bills.iter().any(|b| b == id)
+                });
             self.state.bills.bills[n].payments.push(Payment {
                 id: pay_id,
                 at: now,
-                day: wib_day(now).0,
+                day,
                 amount,
                 taken_back: false,
+                outside_list,
             });
             both_money(
                 |t| match left {
@@ -713,7 +736,7 @@ impl Core {
                 ]));
             }
             let figures = format!("{id}|{code}|{pay_id}|{}", p.amount);
-            self.bill_receipt(id, &code, &figures, "bill_unpaid", now)?;
+            self.bill_receipt(id, Some(&code), &figures, "bill_unpaid", now)?;
             if let Some(p) = self.state.bills.bills[n]
                 .payments
                 .iter_mut()
@@ -740,7 +763,7 @@ impl Core {
                 ]));
             }
             let figures = format!("{id}|{code}|{}", kept.total());
-            self.bill_receipt(id, &code, &figures, "bill_removed", now)?;
+            self.bill_receipt(id, Some(&code), &figures, "bill_removed", now)?;
             self.state.bills.bills.remove(n);
             Both::new("The bill is off the list.", "Tagihan dihapus dari daftar.")
         };
@@ -783,8 +806,16 @@ impl Core {
                 Tongue::Id => format!("{by} di atas batas yang Anda tentukan."),
             }
         });
+        let list_hash = week_hash(&items, today, to);
+        let approved = self
+            .state
+            .bills
+            .approved
+            .as_ref()
+            .is_some_and(|a| a.hash == list_hash);
         Ok(BillsWeek {
             revision: self.state.revision,
+            list_hash,
             week_from: today.to_string(),
             week_to: to.to_string(),
             items,
@@ -793,7 +824,7 @@ impl Core {
             limit,
             limit_text: limit.map(|l| money(l, t)),
             over_limit_text: over,
-            approved: false,
+            approved,
             says: pick(
                 t,
                 "Reeve pays nothing. You pay, and tell Reeve.",
@@ -829,5 +860,112 @@ fn both_money(en: impl Fn(Tongue) -> String, id: impl Fn(Tongue) -> String) -> B
     Both {
         en: en(Tongue::En),
         id: id(Tongue::Id),
+    }
+}
+
+/// A short hash of what a list holds, so that a change of any of it is a different list.
+fn week_hash(items: &[WeekItem], from: Date, to: Date) -> String {
+    let text: Vec<String> = items
+        .iter()
+        .map(|i| format!("{}:{}:{}", i.bill, i.open, i.due_date))
+        .collect();
+    short_id(
+        &sha256_hex(format!("{from}|{to}|{}", text.join(",")).as_bytes()),
+        16,
+    )
+}
+
+impl Core {
+    /// The yes to the list of the week, with the owner code. It pays nothing.
+    pub fn bills_week_approve(
+        &mut self,
+        said: &ApproveWeek,
+        t: Tongue,
+        now: u64,
+    ) -> Result<Both, No> {
+        self.must_be_set_up()?;
+        let week = self.bills_week(t)?;
+        if week.items.is_empty() {
+            return Err(No::not_accepted([
+                "Nothing is due this week, so there is nothing to say yes to.",
+                "Tidak ada yang jatuh tempo minggu ini, jadi tidak ada yang perlu disetujui.",
+            ]));
+        }
+        if said.list_hash != week.list_hash {
+            return Err(No::changed([
+                "The list changed while you looked at it. Please look at it again.",
+                "Daftarnya berubah saat Anda melihatnya. Mohon lihat lagi.",
+            ]));
+        }
+        if week.approved {
+            return Ok(Both::new(
+                "You already said yes to this list.",
+                "Anda sudah menyetujui daftar ini.",
+            ));
+        }
+        self.check_code(said.owner_code.as_deref())?;
+        let today = wib_day(now).0;
+        let to = reeve_control::schedule::civil_from_days(days_from_civil(today) + 6);
+        let figures = format!("{}|{}|{}", week.list_hash, week.items.len(), week.total);
+        self.bill_receipt(&week.list_hash, None, &figures, "week_approved", now)?;
+        self.state.bills.approved = Some(ApprovedWeek {
+            hash: week.list_hash.clone(),
+            bills: week.items.iter().map(|i| i.bill.clone()).collect(),
+            from: today,
+            to,
+            at: now,
+        });
+        let (en, id) = (self.bills_week(Tongue::En)?, self.bills_week(Tongue::Id)?);
+        Ok(Both {
+            en: format!(
+                "Yes, written down: {} for {} bills. Reeve pays nothing. You pay, and tell Reeve.",
+                en.total_text,
+                en.items.len()
+            ),
+            id: format!(
+                "Disetujui: {} untuk {} tagihan. Reeve tidak membayar apa pun. Anda membayar, lalu memberi tahu Reeve.",
+                id.total_text,
+                id.items.len()
+            ),
+        })
+    }
+
+    /// The card of the home screen: on Mondays, and when a bill is due in three days or is late.
+    pub fn bills_due_card(&self, t: Tongue) -> Option<BillsDue> {
+        let now = self.now()?;
+        let week = self.bills_week(t).ok()?;
+        let today = wib_day(now).0;
+        let soon = reeve_control::schedule::civil_from_days(days_from_civil(today) + 3);
+        let monday = (now + 7 * 3_600) / 86_400 % 7 == 4;
+        let near = self
+            .state
+            .bills
+            .bills
+            .iter()
+            .any(|k| k.open() > 0 && k.bill.due_date <= soon);
+        if week.items.is_empty() || !(monday || near) {
+            return None;
+        }
+        let n = week.items.len();
+        let to = reeve_control::schedule::civil_from_days(days_from_civil(today) + 6);
+        let by = format!("{} {}", to.day, month_word(to.month, lang(t)));
+        let text = match t {
+            Tongue::En => format!(
+                "{n} {} due by {by}, {} together. Reeve pays nothing: you pay, and tell it.",
+                if n == 1 { "bill is" } else { "bills are" },
+                week.total_text
+            ),
+            Tongue::Id => format!(
+                "{n} tagihan jatuh tempo sampai {by}, total {}. Reeve tidak membayar apa pun: Anda membayar, lalu memberi tahu Reeve.",
+                week.total_text
+            ),
+        };
+        Some(BillsDue {
+            text,
+            count: n,
+            total_text: week.total_text,
+            overdue: week.items.iter().filter(|i| i.overdue).count(),
+            approved: week.approved,
+        })
     }
 }
