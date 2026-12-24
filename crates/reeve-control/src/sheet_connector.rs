@@ -47,6 +47,7 @@ use reeve_connectors::consent_store::{CredentialRef, FakePermissionStore};
 use reeve_connectors::credential_boundary::ConnectorCredentials;
 use reeve_connectors::vault::{SecretVault, VaultHoldReason};
 use reeve_receipts::sha256_hex;
+use reeve_receipts::short_id;
 use reeve_verify::sanitize::{tag_untrusted, Pattern};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -1247,12 +1248,12 @@ fn write_id_for(sheet: &str, changes: &[CellChange], rows: &Rows) -> String {
     for (row, cells) in rows {
         text.push_str(&format!("{row}\u{1e}{}\u{1f}", cells.join("\u{1e}")));
     }
-    format!("w-{}", &sha256_hex(text.as_bytes())[..16])
+    format!("w-{}", short_id(&sha256_hex(text.as_bytes()), 16))
 }
 
 fn doc_write_id_for(document: &str, old: &str, new: &str) -> String {
     let text = format!("{document}\u{1f}{old}\u{1f}{new}");
-    format!("d-{}", &sha256_hex(text.as_bytes())[..16])
+    format!("d-{}", short_id(&sha256_hex(text.as_bytes()), 16))
 }
 
 impl<V: SecretVault> SheetConnector<'_, V> {

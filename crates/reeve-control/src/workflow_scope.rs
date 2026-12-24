@@ -56,7 +56,7 @@ use crate::p2_defs::{Choice, OnSilence, P2Template, Undo};
 use crate::role::Role;
 use reeve_api::requests::wib_timestamp;
 use reeve_receipts::{
-    append_checked, canonical_json, sha256_hex, verify, Body, Entry, GuardError, Ledger,
+    append_checked, canonical_json, sha256_hex, short_id, verify, Body, Entry, GuardError, Ledger,
     OperationBody, OperationEvent, PiiScanner, Store,
 };
 use reeve_verify::{decisions_for, verify_version_audit, Lang, OwnerDecision, VersionAuditError};
@@ -716,7 +716,7 @@ impl ScopeBook {
         let key = format!(
             "{id}:{}:{}",
             codes.join("+"),
-            &sha256_hex(detail.as_bytes())[..12]
+            short_id(&sha256_hex(detail.as_bytes()), 12)
         );
         let subject = self
             .scopes

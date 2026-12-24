@@ -33,6 +33,7 @@ use reeve_control::schedule::wib_day;
 use reeve_control::stop_question::{self, StopAnswer, StopAnswerError, StopQuestion};
 use reeve_control::unknown_answer::{answer_trail, AnswerTrail, Reply, UnknownAnswer};
 use reeve_receipts::sha256_hex;
+use reeve_receipts::short_id;
 use reeve_verify::ledger_bridge::{append_decision, DecisionRecord};
 use reeve_verify::validator::{Facts, AI_LABEL, AI_LABEL_EN};
 use reeve_verify::{Gate, OwnerDecision};
@@ -50,7 +51,7 @@ const NAME_IN_THE_WAY: [&str; 2] = [
 ];
 
 pub fn run_decision(run_id: &str) -> String {
-    format!("run-{}", &sha256_hex(run_id.as_bytes())[..16])
+    format!("run-{}", short_id(&sha256_hex(run_id.as_bytes()), 16))
 }
 
 pub(crate) fn approve_id(a: &Automation, w: &Waiting) -> String {
@@ -71,7 +72,7 @@ fn asks_question(name: &str) -> Both {
 /// With the time of their words in it: newer words are another question.
 fn stop_id(q: &StopQuestion) -> String {
     let what = format!("{}\n{}", q.aliases.join(","), q.asked_at);
-    format!("stop-{}", &sha256_hex(what.as_bytes())[..16])
+    format!("stop-{}", short_id(&sha256_hex(what.as_bytes()), 16))
 }
 
 fn unsure_question(name: &Both) -> Both {

@@ -36,8 +36,8 @@ use reeve_connectors::{
     validate_request, ActionKind, ConsentAction, ConsentRequest, FakePermissionStore,
 };
 use reeve_receipts::{
-    append_checked, canonical_json, sha256_hex, Body, Ledger, OperationBody, OperationEvent,
-    PiiScanner, Store,
+    append_checked, canonical_json, sha256_hex, short_id, Body, Ledger, OperationBody,
+    OperationEvent, PiiScanner, Store,
 };
 use reeve_verify::{
     prepare_external_payload, tag_untrusted, ExternalPseudonymiser, ExternalRequest, HoldReason,
@@ -490,7 +490,7 @@ impl<S: Store> FilesBoundary<'_, S> {
         );
         let body = Body::Operation(OperationBody {
             at: wib_timestamp(now as i64),
-            operation_id: format!("files-{}", &hash[..16]),
+            operation_id: format!("files-{}", short_id(&hash, 16)),
             rail: RAIL.to_string(),
             event,
             tenant: None,

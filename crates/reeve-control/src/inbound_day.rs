@@ -31,7 +31,7 @@ use crate::reply_routing::{
 };
 use crate::stop_question::StopDesk;
 use reeve_api::requests::wib_timestamp;
-use reeve_receipts::{sha256_hex, Ledger, PiiScanner, Store};
+use reeve_receipts::{sha256_hex, short_id, Ledger, PiiScanner, Store};
 use reeve_verify::validator::Facts;
 use reeve_verify::{Gate, GateError as CheckError, Lang};
 use std::collections::BTreeMap;
@@ -153,7 +153,7 @@ impl Day {
             .cloned()
             .unwrap_or_else(|| {
                 let hash = sha256_hex(format!("{source}\n{sender}").as_bytes());
-                format!("c-{}", &hash[..12])
+                format!("c-{}", short_id(&hash, 12))
             })
     }
 

@@ -20,7 +20,7 @@
 //! a subscription notice or a marketing post.
 
 use reeve_api::requests::wib_timestamp;
-use reeve_receipts::{verify, Entry, Ledger, PiiScanner, Store};
+use reeve_receipts::{short_id, verify, Entry, Ledger, PiiScanner, Store};
 use reeve_verify::ledger_bridge::{decisions_for, BridgeError, OwnerDecision};
 use reeve_verify::{BoundAudit, Gate, GateError, Lang, MockChat, VersionAuditError};
 use serde::{Deserialize, Serialize};
@@ -452,7 +452,7 @@ impl ApprovalHolds {
                 }
             })?;
             let text = reminder_text(&hold);
-            let run_id = format!("reminder-{}", &hold.version_hash[..12]);
+            let run_id = format!("reminder-{}", short_id(&hold.version_hash, 12));
             gate.check(ledger, scanner, &stamp, &run_id, &text)
                 .map_err(HoldError::Reminder)?;
             chat.deliver(ledger, &run_id, &text)

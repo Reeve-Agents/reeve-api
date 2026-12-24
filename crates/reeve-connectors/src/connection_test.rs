@@ -14,6 +14,7 @@ use crate::mock_registry::Mode;
 use crate::open_standard::Pinned;
 use reeve_receipts::body::{Body, OperationBody, OperationEvent};
 use reeve_receipts::sha256_hex;
+use reeve_receipts::short_id;
 use reeve_workflow::copy::Locale;
 
 /// Longest test item Reeve accepts, in characters.
@@ -225,7 +226,7 @@ impl Connection {
         let (event, r#ref) = match self {
             Connection::Connected { digest, .. } => (
                 OperationEvent::MessageLogged,
-                format!("connection_ok:{tool_id}:{}", &digest[..16]),
+                format!("connection_ok:{tool_id}:{}", short_id(digest, 16)),
             ),
             Connection::Held { why, .. } => (
                 OperationEvent::ExceptionRaised,

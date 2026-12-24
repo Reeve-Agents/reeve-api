@@ -59,7 +59,7 @@ use reeve_connectors::smtp_wire::{
     EmailAddress, EmailMessage, SmtpAnswer, SmtpError, SmtpLogin, SmtpRequest, SmtpTransport,
 };
 use reeve_connectors::vault::SecretVault;
-use reeve_receipts::{sha256_hex, Store};
+use reeve_receipts::{sha256_hex, short_id, Store};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
@@ -471,7 +471,7 @@ impl<'v, V: SecretVault, T: SmtpTransport> OwnerEmailConnector<'v, V, T> {
             }
             .to_string(),
             // The same person, whichever alias they are on file under; never the address.
-            sender: format!("em-{}", &sha256_hex(from.as_str().as_bytes())[..16]),
+            sender: format!("em-{}", short_id(&sha256_hex(from.as_str().as_bytes()), 16)),
             at: mail.received_at,
             body: body.to_string(),
             signature: String::new(),
