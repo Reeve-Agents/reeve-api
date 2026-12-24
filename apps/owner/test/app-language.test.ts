@@ -17,12 +17,19 @@ const settle = () => new Promise((done) => setTimeout(done, 0));
 const { languageFor } = await load("setup.js");
 
 describe("the order of the language", () => {
-  const nothing = { pressed: null, mode: "setup", saved: "id", first: null, computer: "de-DE" };
+  const nothing = { pressed: null, chosen: null, mode: "setup", saved: "id", first: null, computer: "de-DE" };
 
   it("takes what the owner pressed before everything", () => {
     for (const mode of ["setup", "running"]) {
       expect(languageFor({ ...nothing, mode, pressed: "id", saved: "en", first: "en", computer: "en-US" })).toBe("id");
       expect(languageFor({ ...nothing, mode, pressed: "en", saved: "id", first: "id", computer: "id-ID" })).toBe("en");
+    }
+  });
+
+  it("then the last press the program kept, before any saved language", () => {
+    for (const mode of ["setup", "running"]) {
+      expect(languageFor({ ...nothing, mode, chosen: "id", saved: "en", first: "en", computer: "en-US" })).toBe("id");
+      expect(languageFor({ ...nothing, mode, pressed: "en", chosen: "id" })).toBe("en");
     }
   });
 
@@ -109,13 +116,19 @@ async function startWindow(computer: string, presses: string[]) {
   return calls[0] as { kind: string; language?: string };
 }
 
+let lastPage: Element;
+
 /** The program's screens at this address, on a computer with this language. */
-async function screens(fragment: string, computer: string, status: object) {
+async function screens(fragment: string, computer: string, status: object, posted: unknown[] = []) {
   const root = new Element();
   const said = new Element();
   const store = () => {
     const kept = new Map<string, string>();
-    return { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) };
+    return {
+      getItem: (k: string) => kept.get(k) ?? null,
+      setItem: (k: string, v: string) => void kept.set(k, v),
+      removeItem: (k: string) => void kept.delete(k),
+    };
   };
   const location = { hash: fragment, pathname: "/" };
   vi.stubGlobal("document", {
@@ -135,10 +148,14 @@ async function screens(fragment: string, computer: string, status: object) {
   vi.stubGlobal("setInterval", () => 0);
   // The status as given; the day, which a running business reads next, from the frozen examples.
   const day = (url: string) => example(url.includes("/home") ? "home" : "tell-now").en;
-  vi.stubGlobal("fetch", async (url: string) => ({ ok: true, json: async () => (url.includes("/status") ? status : day(url)) }));
+  vi.stubGlobal("fetch", async (url: string, asked?: { method: string; body?: string }) => {
+    if (asked?.method === "POST") posted.push([url.split("?")[0], JSON.parse(asked.body!)]);
+    return { ok: true, json: async () => (url.includes("/status") ? status : day(url)) };
+  });
   vi.resetModules();
   await load("app.js");
   for (let i = 0; i < 5; i++) await settle();
+  lastPage = root;
   return root.text();
 }
 
@@ -167,6 +184,22 @@ describe("from the start window into the program", () => {
     expect(asked).toEqual({ kind: "practice" });
     expect(await screens("#key=k", "en-ID", empty)).toContain("Start Reeve");
     expect(await screens("#key=k", "id-ID", empty)).toContain("Mulai Reeve");
+  });
+
+  it("has the program keep a press on the switch, so it is there after closing", async () => {
+    const running = { ...example("status").en, language: "en", chosen_language: null };
+    const posted: unknown[] = [];
+    await screens("#key=k", "en-US", running, posted);
+    expect(posted).toEqual([]);
+    lastPage.button("Bahasa ID").click();
+    for (let i = 0; i < 5; i++) await settle();
+    expect(posted).toEqual([["/api/v1/language", { language: "id" }]]);
+    // The next window: nothing kept in the page, the program says what was pressed.
+    expect(await screens("#key=k", "en-US", { ...running, chosen_language: "id" })).toContain("English");
+    // A press on the start window is kept the same way.
+    const fromStart: unknown[] = [];
+    await screens("#key=k&lang=id", "en-US", running, fromStart);
+    expect(fromStart).toEqual([["/api/v1/language", { language: "id" }]]);
   });
 
   it("speaks the business's language once there is one, unless the owner pressed just now", async () => {

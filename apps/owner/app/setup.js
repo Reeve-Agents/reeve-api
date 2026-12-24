@@ -3,12 +3,13 @@ import { h } from "./ui.js";
 
 /**
  * The language to show. The order: what the owner pressed, then the business's saved language, then
- * the computer's, then English. `pressed` is a press on a screen of this window. `first` is a press
- * on the app's start window in an earlier run, which counts until there is a business: its saved
- * language was chosen later.
+ * the computer's, then English. `pressed` is a press on a screen of this window, `chosen` the last
+ * press the program kept from any window. `first` is a press on the app's start window in an earlier
+ * run, which counts until there is a business: its saved language was chosen later.
  */
-export function languageFor({ pressed, mode, saved, first, computer }) {
+export function languageFor({ pressed, chosen, mode, saved, first, computer }) {
   if (pressed === "en" || pressed === "id") return pressed;
+  if (chosen === "en" || chosen === "id") return chosen;
   if (mode !== "setup") return saved;
   if (first === "en" || first === "id") return first;
   return String(computer || "").toLowerCase().startsWith("id") ? "id" : "en";

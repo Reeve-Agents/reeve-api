@@ -1,0 +1,16 @@
+{
+  "method": "POST",
+  "path": "/api/v1/language",
+  "request": {
+    "language": "id"
+  },
+  "status": 200,
+  "en": {
+    "revision": 8,
+    "message": ""
+  },
+  "id": {
+    "revision": 9,
+    "message": ""
+  }
+}

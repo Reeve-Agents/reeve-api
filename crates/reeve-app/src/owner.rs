@@ -83,6 +83,12 @@ impl Core {
         ))
     }
 
+    /// The language the owner pressed on a screen. A setting of the screens only: what goes to
+    /// customers keeps the business's language.
+    pub(crate) fn keep_screen_language(&mut self, t: Tongue) {
+        self.state.screen_language = Some(t);
+    }
+
     // ---- people (T-PL-954) ----
 
     pub(crate) fn check_name(&self, name: &str) -> Result<String, No> {
