@@ -818,3 +818,13 @@ fn an_answer_ended_by_a_changed_fact_stays_ended() {
     after(&p, 601);
     assert_eq!(last(&p, "K02").0, "customer");
 }
+
+/// An answer that names a customer is not kept, so nobody else is ever offered it.
+#[test]
+fn an_answer_that_names_a_customer_is_not_kept() {
+    let p = program();
+    teach(&p, HOURS, "Sari Contoh sudah tahu, buka pagi.");
+    assert_eq!(p.get("/answers")["classes"], json!([]));
+    let card = asks(&p, "K02", HOURS).unwrap();
+    assert_eq!(card["customer"]["from_before"], false);
+}
