@@ -24,6 +24,8 @@ const factSets: Record<string, ValidatorFacts> = {
     max_length: 600,
   },
   tight: { prices: [], allowed_domains: [], max_length: 40 },
+  // A price that stands in the list as 0 is a listed price like any other.
+  free: { prices: [0], allowed_domains: [], max_length: 600 },
 };
 
 interface Case {
@@ -77,7 +79,9 @@ function cases(): Case[] {
   add("price k", `Deposit Rp500k.${ok}`);
   add("price wrong twice", `Rp1.000.000 atau Rp3.000.000.${ok}`);
   add("price list from catalog and original", `Rp2.000.000 dan Rp750.000.${ok}`, "proven");
-  add("price zero is ignored", `Biaya Rp0.${ok}`);
+  add("price zero is held, it is not in the list", `Biaya Rp0.${ok}`);
+  add("price zero in juta is held too", `Biaya 0 juta.${ok}`);
+  add("price zero that is listed as zero passes", `Biaya Rp0.${ok}`, "free");
   add("price digits without rp or unit are ignored", `Kamar 12345 tersedia.${ok}`);
 
   // Label and length (rules 15 and 19).

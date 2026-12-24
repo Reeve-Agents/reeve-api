@@ -113,7 +113,8 @@ pub fn rupiah_in(text: &str) -> Vec<f64> {
             raw.replacen(',', ".", 1).parse::<f64>().map(|v| v * times)
         };
         if let Ok(n) = n {
-            if n.is_finite() && n > 0.0 {
+            // Zero is an amount too: "Rp0" is a price, and it is held like any price that is not listed.
+            if n.is_finite() && n >= 0.0 {
                 out.push(n.round());
             }
         }

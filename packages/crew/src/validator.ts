@@ -63,7 +63,8 @@ export function rupiahIn(text: string): number[] {
     let n: number;
     if (unit) n = Number(raw.replace(",", ".")) * (unit.startsWith("j") ? 1_000_000 : 1_000);
     else n = Number(raw.replace(/[.,]/g, ""));
-    if (Number.isFinite(n) && n > 0) out.push(Math.round(n));
+    // Zero is an amount too: "Rp0" is a price, and it is held like any price that is not listed.
+    if (Number.isFinite(n) && n >= 0) out.push(Math.round(n));
   }
   return out;
 }
