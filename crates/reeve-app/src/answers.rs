@@ -382,6 +382,7 @@ pub(crate) fn fit_to_go(class: Class, question: &str, a: &Saved, book: &AnswerBo
         [Class::Price, Class::Bill]
             .iter()
             .any(|c| c.words().contains(&w.as_str()))
+            || written_as_money(w)
     };
     amounts_in(&a.answer).is_empty()
         && !all_words(&a.answer).iter().any(money)
@@ -424,6 +425,16 @@ pub(crate) fn words_that_matter(text: &str) -> BTreeSet<String> {
         .filter(|w| !SMALL.split_whitespace().any(|s| s == *w))
         .map(str::to_string)
         .collect()
+}
+
+/// "Rp5", "5k", "20rb", "2jt", and thousands: "5000", and the "000" of "5.000".
+fn written_as_money(word: &str) -> bool {
+    let digits = |t: &str| !t.is_empty() && t.chars().all(|c| c.is_ascii_digit());
+    word.ends_with("000")
+        || word.strip_prefix("rp").is_some_and(digits)
+        || ["k", "rb", "jt"]
+            .iter()
+            .any(|unit| word.strip_suffix(unit).is_some_and(digits))
 }
 
 /// "Is my order ready?" and "pesanan saya sudah ready?" are about their own things. What was true

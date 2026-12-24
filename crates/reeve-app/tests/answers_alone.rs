@@ -599,22 +599,31 @@ fn money_in_words_a_promise_and_a_question_of_their_own_never_go_by_themselves()
     });
 }
 
-/// A fact in words that is money is a price all the same.
+/// A fact that is money is a price all the same, however it is written.
 #[test]
 fn a_price_kept_as_a_fact_never_goes_by_itself() {
-    let p = program();
-    p.post(
-        "/facts",
-        json!({"name": "Parkir", "value": "lima ribu sehari"}),
-    );
-    teach(&p, "Ada parkir?", "Ada, lima ribu sehari.");
-    for n in 0..20 {
-        again(&p, n, "Ada parkir?");
-    }
-    yes(&p);
-    p.post("/practice/skip", json!({"to": "day"}));
-    assert!(asks(&p, "K02", "Ada parkir?").is_some());
-    assert!(leaving(&p).is_empty());
+    std::thread::scope(|sc| {
+        for price in [
+            "lima ribu sehari",
+            "Rp5.000 sehari",
+            "5.000 sehari",
+            "5k sehari",
+        ] {
+            sc.spawn(move || {
+                let p = program();
+                p.post("/facts", json!({"name": "Parkir", "value": price}));
+                let answer = format!("Ada, {price}.");
+                teach(&p, "Ada parkir?", &answer);
+                for n in 0..20 {
+                    again(&p, n, "Ada parkir?");
+                }
+                yes(&p);
+                p.post("/practice/skip", json!({"to": "day"}));
+                assert!(asks(&p, "K02", "Ada parkir?").is_some(), "{price}");
+                assert!(leaving(&p).is_empty(), "{price}");
+            });
+        }
+    });
 }
 
 /// A first name is a name: nobody hears about another customer without a question.
@@ -796,4 +805,16 @@ fn a_crash_while_an_answer_becomes_a_question_again_does_not_send_it() {
             });
         }
     });
+}
+
+/// A fact changed and changed back within the ten minutes: the answer that was on its way is not
+/// picked up again behind the owner's back.
+#[test]
+fn an_answer_ended_by_a_changed_fact_stays_ended() {
+    let p = trusted();
+    assert_eq!(asks(&p, "K02", HOURS), None);
+    p.post("/facts/fact-1", json!({"value": "09:00 sampai 17:00"}));
+    p.post("/facts/fact-1", json!({"value": "08:00 sampai 17:00"}));
+    after(&p, 601);
+    assert_eq!(last(&p, "K02").0, "customer");
 }
