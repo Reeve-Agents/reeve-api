@@ -7,6 +7,7 @@
 
 use crate::address::{self, shown};
 use crate::api::{AmountChoice, LineState, PeopleLines, PeopleRead, ReadLine, Tongue};
+use crate::contact::consent;
 use crate::core::Core;
 use crate::owner::{plain_line, MAX_AMOUNT, MAX_NAME, MAX_PEOPLE};
 use crate::pasted_line::{parts, read_amount, read_day, Amount, Fault, Line};
@@ -227,14 +228,14 @@ impl Core {
         t: Tongue,
     ) -> Result<PeopleRead, No> {
         let mut read = self.read_people(said, t)?;
+        // The one answer for the whole paste, checked before anybody is written down.
+        let agreed = consent(said.agreed.as_ref(), now)?;
         for line in read.lines.iter().filter(|l| l.state == LineState::Good) {
             // Everything was checked while reading; nothing below can refuse.
             if let (Some(name), Some(day), Some(amount)) = (&line.name, line.due_day, line.amount) {
                 let alias = self.put_on_list(name.clone(), day, amount, now);
-                if let Some(person) = self.state.people.iter_mut().find(|p| p.alias == alias) {
-                    person.phone = line.phone.as_deref().and_then(address::phone);
-                    person.email = line.email.clone();
-                }
+                let phone = line.phone.as_deref().and_then(address::phone);
+                self.write_contact(&alias, phone, line.email.clone(), agreed.clone(), now)?;
                 read.added += 1;
             }
         }

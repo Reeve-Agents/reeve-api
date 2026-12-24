@@ -5,13 +5,14 @@ use crate::api::{
     AddPerson, AutomationAction, Change, ChangePerson, ErrorCode, Proposal, ScheduleKind, Setup,
     Tell, TellAnswer, TellStep, Telling as TellingView, Tongue,
 };
+use crate::contact::{consent, email_of, phone_of};
 use crate::core::Core;
 use crate::leaving::Back;
 use crate::names::is_own_word;
 use crate::offer::ASKS_AGAIN;
 use crate::owner_code::{ChoiceError, OwnerCode};
 use crate::parts::{ListId, Parts, Place, Side, What, When, Whom, PAGE};
-use crate::plan::{Both, Person, Plan, PlanError, FORMAT};
+use crate::plan::{Agreement, Both, Person, Plan, PlanError, FORMAT};
 use crate::plan_check::{version, NoVersion, SUITE};
 use crate::reopen::Reply;
 use crate::say;
@@ -141,6 +142,9 @@ impl Core {
         let name = self.check_name(&new.name)?;
         let due_day = Core::check_due(new.due_day)?;
         let amount = Core::check_amount(new.amount)?;
+        let phone = phone_of(new.phone.as_deref().unwrap_or_default())?;
+        let email = email_of(new.email.as_deref().unwrap_or_default())?;
+        let agreed = consent(new.agreed.as_ref(), now)?;
         if self.state.people.len() >= MAX_PEOPLE {
             return Err(No::not_accepted([
                 "The list is full: this version holds 500 people.",
@@ -148,6 +152,7 @@ impl Core {
             ]));
         }
         let alias = self.put_on_list(name.clone(), due_day, amount, now);
+        self.write_contact(&alias, phone, email, agreed, now)?;
         let more = if self.state.automations.iter().any(|a| a.runs().is_some()) {
             [
                 " They are not in an approved automation yet.",
@@ -161,6 +166,26 @@ impl Core {
             id: format!("{name} masuk daftar.{}", more[1]),
         };
         Ok((message, alias))
+    }
+
+    /// What is known about reaching somebody who was just put on the list.
+    pub(crate) fn write_contact(
+        &mut self,
+        alias: &str,
+        phone: Option<String>,
+        email: Option<String>,
+        agreed: Option<Agreement>,
+        now: u64,
+    ) -> Result<(), No> {
+        let given = agreed.is_some();
+        if let Some(person) = self.state.people.iter_mut().find(|p| p.alias == alias) {
+            (person.phone, person.email, person.agreed) = (phone, email, agreed);
+        }
+        self.know_names();
+        if given {
+            self.permission_receipt(alias, true, now)?;
+        }
+        Ok(())
     }
 
     /// Writes a person who passed every check onto the list and gives them their code.
@@ -259,13 +284,22 @@ impl Core {
         if let Some(amount) = new.amount {
             person.amount = Core::check_amount(amount)?;
         }
+        // An address that was there changes only after the owner saw old and new.
+        let check = self.address_check(alias, new, Tongue::En)?;
+        if !check.is_empty() && !new.seen {
+            return Err(No::changed([
+                "Look at the old and the new address first, then save.",
+                "Lihat alamat lama dan baru dulu, lalu simpan.",
+            ]));
+        }
+        let permission = Core::change_contact(&mut person, new, now)?;
         let old = &self.state.people[n];
         let in_the_text =
             (&person.name, person.due_day, person.amount) != (&old.name, old.due_day, old.amount);
-        if in_the_text && self.waits_for(alias, now) {
+        if (in_the_text || !check.is_empty()) && self.waits_for(alias, now) {
             return Err(No::changed([
-                "A message to this person is waiting, with the old name, day or amount in it. Answer it or take it back first.",
-                "Satu pesan untuk orang ini masih menunggu, dengan nama, tanggal, atau jumlah yang lama. Jawab atau batalkan dulu.",
+                "A message to this person is waiting, with the old name, day, amount or address. Answer it or take it back first.",
+                "Satu pesan untuk orang ini masih menunggu, dengan nama, tanggal, jumlah, atau alamat yang lama. Jawab atau batalkan dulu.",
             ]));
         }
         let mut message = Both::new("Changed.", "Diubah.");
@@ -308,6 +342,9 @@ impl Core {
         }
         self.state.people[n] = person;
         self.know_names();
+        if let Some(given) = permission {
+            self.permission_receipt(alias, given, now)?;
+        }
         Ok((message, alias.to_string()))
     }
 
