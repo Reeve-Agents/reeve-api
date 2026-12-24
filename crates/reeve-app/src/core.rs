@@ -14,6 +14,7 @@ use crate::names::is_own_word;
 use crate::parts::{Place, When, OWNER, PAGE};
 use crate::plan::{Both, Item, Person, Plan, World};
 use crate::plan_check::SUITE;
+use crate::reopen::Reply;
 use crate::state::{Automation, Closed, Line, No, State};
 use crate::tell::Proposer;
 use crate::words::{both, lang, moment, pick, start_of};
@@ -24,7 +25,9 @@ use reeve_control::global_pause::{pause_state, PauseState};
 use reeve_control::inbound_day::Day;
 use reeve_control::inbound_gate::{InboundGate, RateLimit};
 use reeve_control::limits::Level;
-use reeve_control::outbox::{class_name, Ended, IdempotencyKey, ItemStatus, KeyParts, OutboxError};
+use reeve_control::outbox::{
+    class_name, Ended, IdempotencyKey, ItemStatus, KeyParts, OutboxError, OutboxItem,
+};
 use reeve_control::outbox_gate::{Answer, DeskError, Submit, Submitted};
 use reeve_control::run_start::{self, RunStarter, Tick, WorkflowRecord, WorkflowState};
 use reeve_control::saved_work::{bring_back, SavedWork};
@@ -35,7 +38,7 @@ use reeve_control::workflow_scope::{book_at_start, RunPlan, ScopeBook};
 use reeve_receipts::{
     append_checked, Body, GuardError, Ledger, LifecycleBody, LifecycleEvent, PiiScanner,
 };
-use reeve_verify::{Gate, GateError};
+use reeve_verify::{decisions_for, Gate, GateError, OwnerDecision};
 use reeve_workflow::triggers::Trigger;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -279,9 +282,23 @@ impl Core {
                 ),
             );
         }
+        self.stop_what_was_stopped();
         match now {
             Some(now) => self.finish_cut_off(now),
             None => Ok(()),
+        }
+    }
+
+    /// The owner stopped it, and the program ended before that was saved. The receipts win: it sends
+    /// nothing any more, so it may not be shown as on.
+    fn stop_what_was_stopped(&mut self) {
+        let Some(ledger) = &self.ledger else { return };
+        let known = ledger.store().known();
+        for a in &mut self.state.automations {
+            let last = a.runs().map(|v| decisions_for(known, &v.hash));
+            if let Some(Some((_, OwnerDecision::Declined))) = last.map(|mut all| all.pop()) {
+                a.stopped = true;
+            }
         }
     }
 
@@ -879,7 +896,7 @@ impl Core {
 
     /// Closes these cards without sending, and writes one closed decision for each run. `how` is what
     /// the receipts say.
-    fn close_runs(
+    pub(crate) fn close_runs(
         &mut self,
         keys: &[IdempotencyKey],
         now: u64,
@@ -959,30 +976,30 @@ impl Core {
         back: Back,
     ) -> Result<usize, No> {
         let replaced = back == Back::Replaced;
-        let cards: Vec<IdempotencyKey> = self
-            .day
-            .approvals
-            .pending()
-            .iter()
-            .filter(|p| mine(&p.parts, p.order_ref.as_deref().unwrap_or("")))
-            .map(|p| p.key.clone())
-            .collect();
+        let cards = self.day.approvals.pending().iter();
+        let cards = cards.filter(|p| mine(&p.parts, p.order_ref.as_deref().unwrap_or("")));
+        let (cards, mut replies): (Vec<IdempotencyKey>, Vec<Option<Reply>>) = cards
+            .map(|p| (p.key.clone(), self.reply_of(&p.parts, &p.run_id, &p.text)))
+            .unzip();
         self.close_runs(&cards, now, why, back.card())?;
-        let waiting: Vec<IdempotencyKey> = self
+        let waiting: Vec<OutboxItem> = self
             .day
             .outbox
             .items()
             .iter()
             .filter(|i| i.status == ItemStatus::Staged && (replaced || now < i.due_at))
             .filter(|i| mine(&i.parts, i.order_ref.as_deref().unwrap_or("")))
-            .map(|i| i.key.clone())
+            .cloned()
             .collect();
-        let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
-        for key in &waiting {
-            self.day
-                .outbox
-                .withdraw(ledger, &self.scanner, now, key, back.code())
-                .map_err(|_| No::stopped())?;
+        for item in &waiting {
+            replies.push(self.reply_in(item));
+            self.end_message(item, back.code(), now)?;
+        }
+        // Nobody writes to somebody who said stop, or who is off the list.
+        if !matches!(back, Back::Stopped | Back::LeftList) {
+            for reply in replies.into_iter().flatten() {
+                self.open_again(reply, now)?;
+            }
         }
         Ok(cards.len() + waiting.len())
     }

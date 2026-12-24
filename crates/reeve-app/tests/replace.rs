@@ -460,8 +460,14 @@ fn crash_everywhere(others: usize) {
     assert_eq!(running(&p).len(), 1);
     let now = p.now() - 900;
     let mut places = Vec::new();
-    // Before the state was saved: the old state, with the receipts as far as they got.
-    for end in ends(&yes[1], before[1].len()) {
+    // Before the state was saved: the old state, with the receipts as far as they got. The "no" for
+    // the old versions is written after that state is saved, so it is never beside the old one.
+    let no = |end: &usize| {
+        let new = String::from_utf8_lossy(&yes[1][before[1].len()..*end]);
+        new.contains("\"outcome\":\"declined\"")
+    };
+    let old = ends(&yes[1], before[1].len());
+    for end in old.into_iter().filter(|end| !no(end)) {
         let cut = [before[0].clone(), yes[1][..end].to_vec(), before[2].clone()];
         places.push((
             format!("{others} others, old state, receipts {end}"),

@@ -452,6 +452,10 @@ fn in_words(e: &Entry, t: Tongue) -> String {
                 crate::leaving::in_words(&a["message_".len()..]).unwrap_or_default()
             }
             "question_asked" => ("A question went to you", "Satu pertanyaan dikirim ke Anda"),
+            "question_reopened" => (
+                "A question is open again: its answer did not leave",
+                "Satu pertanyaan terbuka lagi: jawabannya tidak jadi terkirim",
+            ),
             "question_declined_24h" => (
                 "A question had no answer for 24 hours",
                 "Satu pertanyaan tidak dijawab 24 jam",

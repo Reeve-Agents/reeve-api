@@ -23,6 +23,7 @@ pub mod parts;
 pub mod plan;
 pub mod plan_check;
 pub mod ready;
+mod reopen;
 pub mod replace;
 pub mod rooms;
 pub mod say;
