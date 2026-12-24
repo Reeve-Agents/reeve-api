@@ -100,10 +100,13 @@ describe("how much Reeve asks (T-UX-958)", () => {
     home.by_itself = [];
     const screen = today(home, null, context()) as Node;
     expect(text(screen)).toContain(WORDS.en.notAsked);
-    expect(text(screen)).toContain(WORDS.en.byItself);
     expect(kept(screen, `undo-${home.leaving_soon[0].id}`)).toBeDefined();
+    // Nothing has left yet: no heading over an empty list, and the press to be asked again is there.
+    expect(text(screen)).not.toContain(WORDS.en.byItself);
+    const back = home.automations.find((a: any) => a.trust?.can_step_back);
+    expect(kept(screen, `today-${back.id}`)).toBeDefined();
     home.leaving_soon[0].by_itself = false;
-    expect(text(today(home, null, context()) as Node)).not.toContain(WORDS.en.byItself);
+    expect(kept(today(home, null, context()) as Node, `today-${back.id}`)).toBeUndefined();
   });
 
   it("offers it with what changes, what stays and how to take it back, and no costs nothing", () => {
