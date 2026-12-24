@@ -339,6 +339,9 @@ pub(super) struct Said {
     pub left: Left,
     /// What the text could be, when it is empty.
     pub guess_text: String,
+    /// The words that were not used stand right behind the text, in one piece: they can be put
+    /// back where they were.
+    pub adjacent: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -554,12 +557,17 @@ fn account(words: &str, post: bool) -> Option<Said> {
         }
         _ => String::new(),
     };
+    let adjacent = matches!(left, Left::Words(_))
+        && text.last().is_some_and(|&last| {
+            open.first() == Some(&(last + 1)) && open.windows(2).all(|w| w[1] == w[0] + 1)
+        });
     Some(Said {
         verb: joined(&t, &(v..verb_end).collect::<Vec<_>>()),
         text: text.iter().map(|&k| t[k].bare.to_lowercase()).collect(),
         when: joined(&t, &when),
         left,
         guess_text,
+        adjacent,
     })
 }
 
@@ -589,4 +597,12 @@ impl Said {
             .collect::<Vec<_>>()
             .join(" ")
     }
+}
+
+/// Words that say only a verb for posting and a day, and nothing about what to post: the part of a
+/// dictated sentence that comes before the text.
+pub(super) fn only_the_day(words: &str) -> bool {
+    post(words).is_some_and(|said| {
+        said.text.is_empty() && said.left == Left::Nothing && !said.when.is_empty()
+    })
 }

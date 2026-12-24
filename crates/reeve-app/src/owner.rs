@@ -441,9 +441,42 @@ impl Core {
     }
 
     /// What the words came to, for everyone on the list. `None` while something is missing.
+    /// What the words came to, as it is now. Words that named an item while the stock list was empty
+    /// are read again once the list has rows, so that the item they named is the one that is
+    /// watched, and not every row.
+    fn reading_now<'a>(&self, telling: &'a Telling) -> std::borrow::Cow<'a, Reading> {
+        use std::borrow::Cow;
+        let unresolved = matches!(
+            &telling.reading,
+            Reading::Parts { parts, notes }
+                if matches!(&parts.when, When::Low { rows } if rows.only.is_empty())
+                    && notes.contains(&Note::AllRowsWatched { named: true })
+        );
+        if !unresolved || self.state.lists.stock.is_empty() {
+            return Cow::Borrowed(&telling.reading);
+        }
+        let stock: Vec<(String, String)> = (self.state.lists.stock.iter())
+            .map(|r| (r.id.clone(), r.name.clone()))
+            .collect();
+        let again = read_with(
+            self.proposer.as_ref(),
+            &telling.words,
+            None,
+            lang(self.language()),
+            &stock,
+        );
+        match &again {
+            Reading::Parts { parts, .. } if matches!(parts.when, When::Low { .. }) => {
+                Cow::Owned(again)
+            }
+            _ => Cow::Borrowed(&telling.reading),
+        }
+    }
+
     fn first_plan(&self, telling: &Telling) -> Option<Plan> {
         let everyone = || self.state.people.iter().map(|p| p.alias.clone()).collect();
-        let (id, parts) = match &telling.reading {
+        let reading = self.reading_now(telling);
+        let (id, parts) = match &*reading {
             Reading::Draft(draft) => draft.parts(self.language(), everyone())?,
             Reading::Parts { parts, .. } => {
                 let mut parts = parts.clone();
@@ -557,6 +590,30 @@ impl Core {
             ]));
         }
         Ok(Some(plan))
+    }
+
+    /// Why words that are not for people cannot be made into a plan, in plain words, or `None`.
+    fn why_not(&self, telling: &Telling, t: Tongue) -> Option<String> {
+        let nothing = pick(t, "Nothing was set up.", "Belum ada yang disiapkan.");
+        let Err(no) = self.plan_of_telling(telling) else {
+            return None;
+        };
+        let mut why = no.message.get(lang(t)).to_string();
+        // The words of a claim are for a reminder; a post on the page has its own.
+        if let Some(mut plan) = self.first_plan(telling) {
+            let claim = self.apply(&mut plan, &telling.change).is_ok()
+                && plan.parts.whom == Whom::Page
+                && plan.check().err() == Some(PlanError::Claim);
+            if claim {
+                why = pick(
+                    t,
+                    "A post on your page may not name an amount, a discount, a link or a claim that Reeve cannot check. Write it again without it.",
+                    "Unggahan di halaman Anda tidak boleh menyebut jumlah, diskon, tautan, atau klaim yang tidak bisa diperiksa Reeve. Tulis lagi tanpa itu.",
+                )
+                .to_string();
+            }
+        }
+        Some(format!("{why} {nothing}"))
     }
 
     pub(crate) fn is_from(&self, a: &Automation, telling: &str) -> bool {
@@ -801,7 +858,8 @@ impl Core {
             decision: None,
             list: None,
         };
-        let (question, notes) = match &telling.reading {
+        let reading = self.reading_now(telling);
+        let (question, notes) = match &*reading {
             Reading::Draft(draft) => (draft.question(t), &draft.notes),
             Reading::Parts { notes, .. } => (None, notes),
             Reading::Cannot(why) => {
@@ -820,7 +878,7 @@ impl Core {
             None => self.plan_of_telling(telling).ok().flatten(),
         };
         let Some(plan) = plan else {
-            if let Reading::Parts { parts, .. } = &telling.reading {
+            if let Reading::Parts { parts, .. } = &*reading {
                 if let Some(Some(list)) = self.lacks(parts, telling.listed) {
                     view.step = TellStep::NeedsList;
                     view.list = Some(list);
@@ -838,6 +896,15 @@ impl Core {
                     }
                     .into();
                     return Some(view);
+                }
+            }
+            // A post or a notice has nobody to add. If it cannot be set up, the reason is the answer.
+            if let Reading::Parts { parts, .. } = &*reading {
+                if !matches!(parts.whom, Whom::People { .. }) {
+                    if let Some(why) = self.why_not(telling, t) {
+                        view.message = why;
+                        return Some(view);
+                    }
                 }
             }
             view.step = TellStep::NeedsPeople;
@@ -872,7 +939,8 @@ impl Core {
                 return Some(view);
             }
         }
-        view.proposal = Some(self.proposal(&plan, notes, t));
+        let texted = telling.change.message.is_some();
+        view.proposal = Some(self.proposal(&plan, notes, texted, t));
         match waiting.and_then(|a| a.waiting.as_ref().map(|w| crate::decide::approve_id(a, w))) {
             Some(card) => {
                 view.step = TellStep::WaitingForYes;
@@ -913,9 +981,30 @@ impl Core {
         }
     }
 
-    fn proposal(&self, plan: &Plan, notes: &[Note], t: Tongue) -> Proposal {
+    fn proposal(&self, plan: &Plan, notes: &[Note], texted: bool, t: Tongue) -> Proposal {
         let now = self.now().unwrap_or_default();
         let first = plan.people().iter().find_map(|a| self.person(a));
+        // Once the owner has changed the text, what was said about the old one is not true any more.
+        let notes: Vec<&Note> = notes
+            .iter()
+            .filter(|n| !(texted && matches!(n, Note::Unused { .. } | Note::TextAsSaid)))
+            .collect();
+        let offers: Vec<crate::api::TextOffer> = notes
+            .iter()
+            .filter_map(|n| match n {
+                Note::Unused {
+                    words,
+                    with: Some(with),
+                } if with.as_str() != plan.message() => Some(crate::api::TextOffer {
+                    label: format!(
+                        "{} {words}",
+                        pick(t, "Use these words too:", "Pakai kata-kata ini juga:")
+                    ),
+                    message: with.clone(),
+                }),
+                _ => None,
+            })
+            .collect();
         let mut notes: Vec<String> = notes.iter().map(|n| n.text(t)).collect();
         let schedule = plan.parts.when.schedule(plan.parts.minute, t);
         notes.extend(self.rival_notes(plan, t));
@@ -982,6 +1071,7 @@ impl Core {
             place: plan.parts.place,
             draft: matches!(plan.parts.what, What::Draft { .. }),
             fields: plan.parts.places().iter().map(|p| p.to_string()).collect(),
+            offers,
         }
     }
 
