@@ -963,7 +963,7 @@ impl Core {
     }
 
     /// Why no answer can go to this customer now.
-    fn cannot_write(&self, alias: &str, now: u64) -> Option<Both> {
+    pub(crate) fn cannot_write(&self, alias: &str, now: u64) -> Option<Both> {
         if self.may_have_stopped(alias) {
             return Some(Both::new(
                 "Their words may mean stop. Answer that question first.",

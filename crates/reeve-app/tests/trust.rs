@@ -998,3 +998,212 @@ fn somebody_who_never_got_a_message_is_a_question() {
     }
     panic!("no question");
 }
+
+// ---- T-VF-955: attacks on the trust in automations ----
+
+/// The chat could not be written, so what goes by itself waits for another try. A complaint or
+/// "ask me again" in between makes it a question like the rest.
+#[test]
+fn what_has_to_be_tried_again_does_not_go_by_itself_after_a_complaint() {
+    std::thread::scope(|s| {
+        for what in ["complaint", "ask again"] {
+            s.spawn(move || {
+                let mut p = five_at_once();
+                assert_eq!(next_run(&p).len(), 5);
+                let before = messages(&p);
+                let chat = p.folder.join("mock-chat.jsonl");
+                let mode = |bits: u32| {
+                    use std::os::unix::fs::PermissionsExt;
+                    std::fs::set_permissions(&chat, std::fs::Permissions::from_mode(bits)).unwrap();
+                };
+                mode(0o444);
+                p.clock.fetch_add(601, std::sync::atomic::Ordering::SeqCst);
+                p.tick();
+                mode(0o644);
+                assert_eq!(messages(&p), before, "the first try failed");
+                match what {
+                    "complaint" => _ = p.says("K01", "I am disappointed with this"),
+                    _ => assert_eq!(ask_again(&p).0, 200),
+                }
+                p.clock.fetch_add(601, std::sync::atomic::Ordering::SeqCst);
+                p.tick();
+                assert_eq!(messages(&p), before, "{what}: left without a question");
+                let card = p.open().into_iter().find(|c| c["kind"] == "send_messages");
+                p.decide(&card.unwrap(), json!({"answer": "send"}));
+                p.clock.fetch_add(601, std::sync::atomic::Ordering::SeqCst);
+                p.tick();
+                assert_eq!(messages(&p), before + 5, "{what}");
+            });
+        }
+    });
+}
+
+/// The program ended between the owner's yes in the receipts and the new scope. The card comes
+/// again; a "keep asking me" on it is the end of it.
+#[test]
+fn keep_asking_after_half_a_yes_is_the_end_of_it() {
+    let p = almost();
+    clean_run(&p);
+    let before = files(&p);
+    yes(&p);
+    let after = files(&p);
+    let receipts = String::from_utf8(after[1].clone()).unwrap();
+    let mut end = before[1].len();
+    for line in receipts[end..].split_inclusive('\n') {
+        end += line.len();
+        if line.contains("ask_if_unusual") {
+            break;
+        }
+    }
+    assert!(end < after[1].len(), "the scope comes after the yes");
+    let cut = [
+        before[0].clone(),
+        after[1][..end].to_vec(),
+        before[2].clone(),
+    ];
+    let q = put(&cut, p.now());
+    q.tick();
+    assert_eq!(level(&q), "asks");
+    let card = offer(&q).expect("asked again");
+    q.decide(&card, json!({"answer": "keep_asking"}));
+    q.tick();
+    assert_eq!(
+        (offer(&q), level(&q).as_str(), clean(&q)),
+        (None, "asks", 0)
+    );
+    clean_run(&q);
+    assert_eq!((offer(&q), clean(&q)), (None, 1));
+}
+
+/// The program ends after every receipt of a complaint, and of "ask me again", while five messages
+/// are on their way by themselves. Afterwards none leaves without a question, and none is lost.
+#[test]
+fn a_crash_while_going_back_to_asking_neither_sends_nor_loses() {
+    let mut p = five_at_once();
+    assert_eq!(next_run(&p).len(), 5);
+    let before = messages(&p);
+    let start = files(&p);
+    let mut places = Vec::new();
+    for what in ["complaint", "ask again"] {
+        let mut q = put(&start, p.now());
+        match what {
+            "complaint" => _ = q.says("K01", "I am disappointed with this"),
+            _ => assert_eq!(ask_again(&q).0, 200),
+        }
+        let after = files(&q);
+        for end in start[1].len()..after[1].len() {
+            if after[1][end] == b'\n' {
+                // The words of the customer were in the chat before anything was done with them.
+                let cut = [
+                    start[0].clone(),
+                    after[1][..=end].to_vec(),
+                    after[2].clone(),
+                ];
+                places.push((what, end, cut, q.now()));
+            }
+        }
+    }
+    p.off();
+    assert!(places.len() >= 12, "{}", places.len());
+    std::thread::scope(|s| {
+        for (what, end, cut, now) in places {
+            s.spawn(move || {
+                let q = put(&cut, now);
+                assert_ne!(q.get("/status")["mode"], "stopped", "{what} {end}");
+                q.clock.fetch_add(601, std::sync::atomic::Ordering::SeqCst);
+                q.tick();
+                q.tick();
+                assert_eq!(level(&q), "asks", "{what} {end}");
+                assert_eq!(
+                    messages(&q),
+                    before,
+                    "{what} {end}: left without a question"
+                );
+                for card in q.open() {
+                    if card["kind"] == "send_messages" {
+                        q.decide(&card, json!({"answer": "send"}));
+                    }
+                }
+                q.clock.fetch_add(601, std::sync::atomic::Ordering::SeqCst);
+                q.tick();
+                assert_eq!(messages(&q), before + 5, "{what} {end}");
+                assert_eq!(q.get("/receipts")["adds_up"], true);
+            });
+        }
+    });
+}
+
+/// Words that only may mean stop: until the owner has said what they meant, nothing for that person
+/// is put on its way by itself. It is a question, like anything open.
+#[test]
+fn somebody_whose_words_may_mean_stop_is_a_question() {
+    let mut p = five_at_once();
+    p.says("K01", "tolong berhenti kirim");
+    let leaving = next_run(&p);
+    assert_eq!(leaving.len(), 4, "{leaving:#?}");
+    assert!(leaving.iter().all(|l| l["to"]["alias"] != "K01"));
+}
+
+/// Nobody knows if the last message to K01 arrived, and the owner has not said. The next one to
+/// them is a question.
+#[test]
+fn somebody_with_an_unsure_message_is_a_question() {
+    let p = five_at_once();
+    assert_eq!(next_run(&p).len(), 5);
+    let before = files(&p);
+    p.clock.fetch_add(601, std::sync::atomic::Ordering::SeqCst);
+    p.tick();
+    let after = files(&p);
+    let receipts = String::from_utf8(after[1].clone()).unwrap();
+    let mut end = before[1].len();
+    for line in receipts[end..].split_inclusive('\n') {
+        end += line.len();
+        if line.contains("send_started") {
+            break;
+        }
+    }
+    // The program ended after it began to send, and before it knew.
+    let cut = [
+        before[0].clone(),
+        after[1][..end].to_vec(),
+        before[2].clone(),
+    ];
+    let q = put(&cut, p.now());
+    q.tick();
+    let unsure = q
+        .open()
+        .into_iter()
+        .find(|c| c["kind"] == "not_sure_it_arrived");
+    let unsure = unsure.expect("asked about it");
+    let alias = unsure["customer"]["person"]["alias"].clone();
+    let alias = alias.as_str().unwrap_or("K01").to_string();
+    // The other four leave; then the next month comes.
+    for _ in 0..4 {
+        q.clock.fetch_add(601, std::sync::atomic::Ordering::SeqCst);
+        q.tick();
+    }
+    let leaving = next_run(&q);
+    assert_eq!(leaving.len(), 4, "{leaving:#?}");
+    assert!(leaving.iter().all(|l| l["to"]["alias"] != alias.as_str()));
+    // A week has passed, so that run is over. A message that was only started was not sent.
+    assert_eq!(clean(&q), 0, "the run with the unsure one");
+}
+
+/// A yes to all of it, and one message ends before it leaves: that run does not count.
+#[test]
+fn a_run_with_a_message_that_was_not_sent_does_not_count() {
+    let p = program();
+    clean_run(&p);
+    let card = next_card(&p);
+    let alias = card["messages"][0]["to"]["alias"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    p.decide(&card, json!({"answer": "send"}));
+    p.post(&format!("/people/{alias}"), json!({"paid": true}));
+    skip(&p);
+    assert!(p.thread(&alias).is_empty());
+    assert_eq!(clean(&p), 1);
+    clean_run(&p);
+    assert_eq!(clean(&p), 2);
+}

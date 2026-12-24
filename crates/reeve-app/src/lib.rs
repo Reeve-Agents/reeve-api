@@ -13,6 +13,7 @@ pub mod again;
 pub mod answer_check;
 pub mod answers;
 pub mod api;
+pub mod bills;
 pub mod bulk;
 mod channel;
 pub mod chat;

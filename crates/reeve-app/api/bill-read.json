@@ -1,0 +1,126 @@
+{
+  "method": "POST",
+  "path": "/api/v1/bills/read",
+  "request": {
+    "text": "Supplier: Toko Makmur\nNumber: M-0412\nDate: 2027-03-03\nDue: 2027-03-17\nFlour; 4 sack; 350.000; 1.400.000\nSugar; 10 kg; 17.500\nYeast; 2 pack; 48.000\nTotal: 1.671.000"
+  },
+  "status": 200,
+  "en": {
+    "asks": [],
+    "bill": {
+      "bill_date": "2027-03-03",
+      "due_date": "2027-03-17",
+      "due_words": "tomorrow",
+      "lines": [
+        {
+          "line_total_text": "Rp1,400,000",
+          "quantity_text": "4 sack",
+          "unit_price_text": "Rp350,000",
+          "what": "Flour"
+        },
+        {
+          "line_total_text": "Rp175,000",
+          "quantity_text": "10 kg",
+          "unit_price_text": "Rp17,500",
+          "what": "Sugar"
+        },
+        {
+          "line_total_text": "Rp96,000",
+          "quantity_text": "2 pack",
+          "unit_price_text": "Rp48,000",
+          "what": "Yeast"
+        }
+      ],
+      "number": "M-0412",
+      "part": "",
+      "supplier": "Toko Makmur",
+      "total_text": "Rp1,671,000",
+      "written_total_text": "Rp1,671,000"
+    },
+    "checks": [
+      {
+        "code": "price_up",
+        "holds": false,
+        "line": 0,
+        "words": "Flour is Rp40,000 more per sack than on bill M-0391 (Rp310,000), up 12.9%."
+      },
+      {
+        "code": "new_item",
+        "holds": false,
+        "line": 1,
+        "words": "Sugar is new for this supplier, so the price is not compared."
+      },
+      {
+        "code": "new_item",
+        "holds": false,
+        "line": 2,
+        "words": "Yeast is new for this supplier, so the price is not compared."
+      }
+    ],
+    "held": false,
+    "maybe_same": null,
+    "ok": true,
+    "refusals": [],
+    "revision": 3,
+    "text_fault": null
+  },
+  "id": {
+    "asks": [],
+    "bill": {
+      "bill_date": "2027-03-03",
+      "due_date": "2027-03-17",
+      "due_words": "besok",
+      "lines": [
+        {
+          "line_total_text": "Rp1.400.000",
+          "quantity_text": "4 sack",
+          "unit_price_text": "Rp350.000",
+          "what": "Flour"
+        },
+        {
+          "line_total_text": "Rp175.000",
+          "quantity_text": "10 kg",
+          "unit_price_text": "Rp17.500",
+          "what": "Sugar"
+        },
+        {
+          "line_total_text": "Rp96.000",
+          "quantity_text": "2 pack",
+          "unit_price_text": "Rp48.000",
+          "what": "Yeast"
+        }
+      ],
+      "number": "M-0412",
+      "part": "",
+      "supplier": "Toko Makmur",
+      "total_text": "Rp1.671.000",
+      "written_total_text": "Rp1.671.000"
+    },
+    "checks": [
+      {
+        "code": "price_up",
+        "holds": false,
+        "line": 0,
+        "words": "Flour naik Rp40.000 per sack dari tagihan M-0391 (Rp310.000), naik 12,9%."
+      },
+      {
+        "code": "new_item",
+        "holds": false,
+        "line": 1,
+        "words": "Sugar baru untuk pemasok ini, jadi harganya tidak dibandingkan."
+      },
+      {
+        "code": "new_item",
+        "holds": false,
+        "line": 2,
+        "words": "Yeast baru untuk pemasok ini, jadi harganya tidak dibandingkan."
+      }
+    ],
+    "held": false,
+    "maybe_same": null,
+    "ok": true,
+    "refusals": [],
+    "revision": 3,
+    "text_fault": null
+  }
+}

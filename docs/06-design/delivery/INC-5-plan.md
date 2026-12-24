@@ -134,7 +134,7 @@ None of these checks stops the owner for good. `sum_off`, `twice`, `far_off`, `t
 
 **The week.** "This week" is today and the next six days. The list shows each open bill, its open amount, the due day in words (`overdue since day 22`, `today`, `in 3 days`) and the sum. The owner may set a limit for one week (default none). Over the limit the list says "Rp... over the limit you set" and still shows everything. The list proposes no order of payment beyond the due day.
 
-**The yes on a list** needs the owner code, shows the exact figures, and writes a receipt with the sum, the number of bills and a hash of the list (BR-003). It does not pay. Marking a bill paid needs no code, can be taken back within ten minutes, and writes a receipt. A bill paid that was not on the approved list is shown as "paid outside the list".
+**The yes on a list** needs the owner code, shows the exact figures, and writes a receipt with the code of the action and a hash of the sum, the number of bills and the list (BR-003). It does not pay. Marking a bill paid needs no code, can be taken back within ten minutes, and writes a receipt. A bill paid that was not on the approved list is shown as "paid outside the list".
 
 **Pay.** One pay month per calendar month. A person is `fixed` (one amount, as in R2) or `daily` (a rate and a number of days in halves).
 
