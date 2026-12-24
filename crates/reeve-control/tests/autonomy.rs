@@ -6,9 +6,10 @@
 //! Each test name starts with `br_001` so the business-rule check can tie it to BR-001.
 
 use reeve_control::autonomy::{
-    after_setback, class_code, clean_runs, keep_asking, level_now, promote, promotion_card,
-    record_run, standing, standing_line, AutonomyError, Policy, Recorded, RunOutcome, Standing,
-    Thresholds, MESSAGE_CLEAN_RUNS, MONEY_CLEAN_RUNS,
+    after_setback, class_code, clean_answers, clean_runs, keep_asking, level_now, promote,
+    promote_answers, promotion_card, record_answer, record_run, standing, standing_line,
+    AutonomyError, Policy, Recorded, RunOutcome, Standing, Thresholds, MESSAGE_CLEAN_RUNS,
+    MONEY_CLEAN_RUNS,
 };
 use reeve_control::clarify::explain_label;
 use reeve_control::global_pause::PasskeyRecord;
@@ -923,4 +924,98 @@ fn br_001_keep_asking_starts_the_count_again_and_raises_nothing() {
         assert!(keep_asking(&mut l, &scanner(), now, by, version, class).is_err());
     }
     assert_eq!(l.store().entries().unwrap().len(), before);
+}
+
+/// T-CN-955: answers are counted without a yes to the whole kind, because each one had its own. The
+/// kind rises only with the owner's yes, on the owner's passkey, and a fresh count.
+#[test]
+fn br_001_answers_count_before_the_yes_and_rise_only_for_the_owner() {
+    let class = ActionClass::OutboundMessage;
+    let v = ver(7);
+    let policy = Policy::default();
+    let mut l: TestLedger = Ledger::open(MemoryStore::default()).unwrap();
+    let answer = |l: &mut TestLedger, n: usize, out| {
+        let run = format!("reply-{n}");
+        record_answer(
+            l,
+            &scanner(),
+            Some(NOW),
+            SUITE,
+            "answers-hours",
+            &v,
+            &run,
+            out,
+        )
+    };
+    let count = |l: &TestLedger| clean_answers(&l.store().entries().unwrap(), &v, class);
+    let unchecked = answer(&mut l, 0, RunOutcome::Clean);
+    assert!(matches!(unchecked, Err(AutonomyError::NotChecked)));
+    audit(&mut l, &v, SUITE);
+    for n in 0..19 {
+        assert_eq!(
+            answer(&mut l, n, RunOutcome::Clean).unwrap(),
+            Recorded::Written
+        );
+    }
+    let twice = answer(&mut l, 3, RunOutcome::Clean).unwrap();
+    assert_eq!((twice, count(&l)), (Recorded::AlreadyCounted, 19));
+    let up = |l: &mut TestLedger, role, passkey| {
+        promote_answers(l, &scanner(), Some(NOW), role, passkey, SUITE, &v, &policy)
+    };
+    decide(&mut l, &v, OwnerDecision::Approved);
+    let early = up(&mut l, Role::Owner, Some(PASSKEY));
+    let not_yet = Standing::NotYet { have: 19, need: 20 };
+    assert!(matches!(early, Err(AutonomyError::NotReady(s)) if s == not_yet));
+    // The yes to the kind does not start the count again.
+    answer(&mut l, 19, RunOutcome::Clean).unwrap();
+    assert_eq!(count(&l), 20);
+    assert!(matches!(
+        up(&mut l, Role::Manager, Some(PASSKEY)),
+        Err(AutonomyError::WrongRole)
+    ));
+    assert!(matches!(
+        up(&mut l, Role::Owner, None),
+        Err(AutonomyError::NoPasskey)
+    ));
+    assert_eq!(
+        up(&mut l, Role::Owner, Some(PASSKEY)).unwrap(),
+        Level::AskIfUnusual
+    );
+    let level = |l: &TestLedger| level_now(&l.store().entries().unwrap(), &v, class);
+    assert_eq!((level(&l), count(&l)), (Level::AskIfUnusual, 0));
+    assert!(
+        up(&mut l, Role::Owner, Some(PASSKEY)).is_err(),
+        "no second step"
+    );
+    answer(&mut l, 20, RunOutcome::Undo).unwrap();
+    assert_eq!(level(&l), Level::Ask);
+    // Without the owner's yes to the kind twenty are not enough either.
+    let w = ver(8);
+    audit(&mut l, &w, SUITE);
+    for n in 0..20 {
+        let run = format!("reply-{n}");
+        let clean = RunOutcome::Clean;
+        record_answer(
+            &mut l,
+            &scanner(),
+            Some(NOW),
+            SUITE,
+            "answers-place",
+            &w,
+            &run,
+            clean,
+        )
+        .unwrap();
+    }
+    let no = promote_answers(
+        &mut l,
+        &scanner(),
+        Some(NOW),
+        Role::Owner,
+        Some(PASSKEY),
+        SUITE,
+        &w,
+        &policy,
+    );
+    assert!(matches!(no, Err(AutonomyError::NotApproved)));
 }

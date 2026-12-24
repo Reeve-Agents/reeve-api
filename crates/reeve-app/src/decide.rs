@@ -1,6 +1,7 @@
 //! The decision inbox (T-CN-952, T-PL-956): what waits for the owner, and what their answer does.
 //! Also what a customer writes, because that is where most questions come from.
 
+use crate::answers::Class;
 use crate::api::{
     Bubble, Choice, Closed as ClosedView, Customer, Decide, Decision, DecisionKind, Decisions,
     Draft, ErrorCode, Fact, From, Person as Who, Tongue,
@@ -12,6 +13,7 @@ use crate::parts::{OWNER, PAGE};
 use crate::plan::Both;
 use crate::say::{self, nothing_soon, run_question};
 use crate::state::{Automation, Closed, No, Waiting};
+use crate::trust::Who as Whose;
 use crate::words::{both, clock, lang, moment, pick};
 use reeve_api::requests::wib_timestamp;
 use reeve_control::autonomy::RunOutcome;
@@ -39,7 +41,7 @@ use std::collections::BTreeMap;
 pub const RULEBOOK: &str = "automation";
 /// Written on an answer that needs no code, such as "not yet" and "stop".
 pub(crate) const NO_CODE: &str = "owner-app-no-code";
-pub(crate) const NOBODY: &str = "no-answer-in-24-hours";
+const NOBODY: &str = "no-answer-in-24-hours";
 const FREE: &str = "Rp0";
 const NAME_IN_THE_WAY: [&str; 2] = [
     "This stopped because of a name on your lists. Your day says whose message it is.",
@@ -194,7 +196,7 @@ pub(crate) fn with_label(text: &str, language: Tongue) -> String {
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Kept {
     No,
-    Right(String),
+    Right(String, Class),
     /// It was, but something in it changed since, or the owner changed or removed it.
     NotRight,
 }
@@ -261,8 +263,17 @@ impl Core {
             return Ok(());
         }
         if crate::trust::objects(&said.text) {
-            let whose = self.automations_of(&said.alias);
+            let whose = self.who_writes_to(&said.alias);
             self.setback(&whose, &event.event_id, RunOutcome::Complaint, now)?;
+        }
+        // The owner gave this answer often enough, and said that Reeve may give it (T-CN-955).
+        if let Some(answer) = self.may_answer(&said.alias, &said.text, now) {
+            let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
+            self.day
+                .gate
+                .admit(ledger, &self.scanner, Some(now), &event)
+                .map_err(|_| No::stopped())?;
+            return self.answer_alone(&said.alias, &event.event_id, answer, now);
         }
         let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
         let stopped_before = stopped_messages(ledger).map_or(0, |all| all.len());
@@ -348,7 +359,7 @@ impl Core {
             .map(|p| p.amount);
         match self.answer_from_before(text, &self.reply_facts(facts)) {
             Some(a) if with_label(&a.answer, self.language()) == offered[0] => {
-                Kept::Right(a.answer.clone())
+                Kept::Right(a.answer.clone(), a.class)
             }
             _ => Kept::NotRight,
         }
@@ -637,8 +648,8 @@ impl Core {
         if !cards.is_empty() {
             return self.answer_run(id, cards, said, now);
         }
-        if let Some((n, _)) = self.open_offers().into_iter().find(|(_, o)| o == id) {
-            return self.answer_offer(n, said, now);
+        if let Some((who, _)) = self.open_offers().into_iter().find(|(_, o)| o == id) {
+            return self.answer_offer(&who, said, now);
         }
         let look = self.open_looks().find(|(_, look)| look == id);
         if let Some((n, _)) = look {
@@ -813,7 +824,7 @@ impl Core {
             .partition(|(_, to)| send && !said.leave_out.contains(to));
         if let Some((key, _)) = no.first() {
             let run = self.run_of(key).0;
-            let whose = self.automation_of_run(&run);
+            let whose = self.who_ran(&run);
             self.setback(&whose, &run, RunOutcome::Override, now)?;
         }
         let mut going = 0;
@@ -947,8 +958,8 @@ impl Core {
             }
         };
         if answer == StopAnswer::Stop {
-            let whose = q.aliases.iter().flat_map(|a| self.automations_of(a));
-            let whose: Vec<String> = whose.collect();
+            let whose = q.aliases.iter().flat_map(|a| self.who_writes_to(a));
+            let whose: Vec<Whose> = whose.collect();
             self.setback(&whose, &stop_id(q), RunOutcome::Complaint, now)?;
         }
         let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
@@ -1139,10 +1150,19 @@ impl Core {
             recipient: "customer",
         };
         let asked_key = self.submit_once(now, &submit, &run_id)?;
-        match (&label, kept) {
+        if let Kept::Right(_, class) = &kept {
+            let who = Whose::Answers(*class);
+            if said.answer == "first" {
+                self.note_message(&who, &run_id, (asked.alias.clone(), Vec::new()), None, now);
+            } else {
+                // Not what Reeve would have said.
+                self.setback(&[who], &run_id, RunOutcome::Override, now)?;
+            }
+        }
+        match (&label, &kept) {
             (Some(own), _) => self.keep_answer(&asked.text, own, now)?,
-            (None, Kept::Right(answer)) if said.answer == "first" => {
-                self.keep_answer(&asked.text, &answer, now)?;
+            (None, Kept::Right(answer, _)) if said.answer == "first" => {
+                self.keep_answer(&asked.text, answer, now)?;
             }
             _ => {}
         }
@@ -1327,7 +1347,7 @@ impl Core {
         );
         open.extend(self.open_notes().map(|n| self.note_card(n, t)));
         let offers = self.open_offers().into_iter();
-        open.extend(offers.filter_map(|(n, _)| self.offer_card(n, t)));
+        open.extend(offers.filter_map(|(who, _)| self.offer_card(&who, t)));
         open.extend(self.open_looks().filter_map(|(n, _)| self.look_card(n, t)));
         open.sort_by_key(|d| d.deadline.at);
         let closed = self.state.closed.iter().rev().take(20).map(|c| ClosedView {
@@ -1515,7 +1535,7 @@ impl Core {
             let none = ("no_reply", "No answer needed", "Tidak perlu dijawab");
             let two = match &kept {
                 Kept::No => vec![("first", first.0, first.1), ("second", second.0, second.1)],
-                Kept::Right(_) => vec![
+                Kept::Right(..) => vec![
                     ("first", "Answer this again", "Jawab ini lagi"),
                     ("second", first.0, first.1),
                 ],
@@ -1541,11 +1561,11 @@ impl Core {
                     None if kept == Kept::NotRight => vec![String::new(), texts[1].clone()],
                     None => texts.to_vec(),
                 },
-                from_before: blocked.is_none() && matches!(kept, Kept::Right(_)),
+                from_before: blocked.is_none() && matches!(kept, Kept::Right(..)),
             }),
             reason: match &blocked {
                 Some(why) => why.get(lang(t)).into(),
-                None if matches!(kept, Kept::Right(_)) => pick(
+                None if matches!(kept, Kept::Right(..)) => pick(
                     t,
                     "You answered the same question before. The first button is that answer, in your words.",
                     "Anda pernah menjawab pertanyaan yang sama. Tombol pertama adalah jawaban itu, dengan kata-kata Anda.",

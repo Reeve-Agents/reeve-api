@@ -363,11 +363,14 @@ fn approved_at(entries: &[Entry], version: &str) -> Option<i64> {
 /// Clean runs counted from the ledger for this version and class: after the owner's yes, after the
 /// last override, complaint, undo or move up, each run id once.
 pub fn clean_runs(entries: &[Entry], version: &str, class: ActionClass) -> u32 {
-    let Some(yes) = approved_at(entries, version) else {
-        return 0;
-    };
+    let yes = approved_at(entries, version);
+    yes.map_or(0, |yes| counted_after(entries, version, class, yes))
+}
+
+/// The clean ones after this place in the ledger, each run id once.
+fn counted_after(entries: &[Entry], version: &str, class: ActionClass, from: i64) -> u32 {
     let code = class_code(class);
-    let mut start = yes;
+    let mut start = from;
     for (seq, _, action) in outcomes(entries, version, code) {
         if matches!(action, OVERRIDE | COMPLAINT | UNDO) {
             start = start.max(seq);
@@ -427,6 +430,93 @@ pub fn level_now(entries: &[Entry], version: &str, class: ActionClass) -> Level 
     level
 }
 
+/// Clean answers of one kind of question (T-CN-955): like [`clean_runs`], for something the owner
+/// never approved as a whole, because each answer had their yes. So it does not wait for a yes to
+/// the version; the check of the version is still needed to write one down ([`record_answer`]).
+pub fn clean_answers(entries: &[Entry], version: &str, class: ActionClass) -> u32 {
+    counted_after(entries, version, class, -1)
+}
+
+/// Writes one outcome of an answer. A clean one only for a version with a passing audit, and once
+/// for each run id. Bad news is always written.
+#[allow(clippy::too_many_arguments)]
+pub fn record_answer<S: Store>(
+    ledger: &mut Ledger<S>,
+    scanner: &PiiScanner,
+    now: Option<u64>,
+    suite_version: &str,
+    kind_id: &str,
+    version: &str,
+    run_id: &str,
+    outcome: RunOutcome,
+) -> Result<Recorded, AutonomyError> {
+    let class = ActionClass::OutboundMessage;
+    write_outcome(
+        ledger,
+        scanner,
+        now,
+        suite_version,
+        kind_id,
+        version,
+        run_id,
+        class,
+        outcome,
+        false,
+    )
+}
+
+/// Lets one kind of answer rise one level, on the owner's own passkey. A manager may not: these are
+/// words in the owner's name. The owner's yes to the version has to be written first; the count is
+/// taken again from the ledger, whatever the caller believed.
+#[allow(clippy::too_many_arguments)]
+pub fn promote_answers<S: Store>(
+    ledger: &mut Ledger<S>,
+    scanner: &PiiScanner,
+    now: Option<u64>,
+    role: Role,
+    passkey: Option<PasskeyRecord<'_>>,
+    suite_version: &str,
+    version: &str,
+    policy: &Policy,
+) -> Result<Level, AutonomyError> {
+    let class = ActionClass::OutboundMessage;
+    if role != Role::Owner {
+        return Err(AutonomyError::WrongRole);
+    }
+    let now = now.ok_or(AutonomyError::ClockUnavailable)?;
+    let record = passkey
+        .filter(|p| credential_ok(p.credential_id))
+        .ok_or(AutonomyError::NoPasskey)?;
+    let entries = ledger
+        .store()
+        .entries()
+        .map_err(|_| AutonomyError::NotChecked)?;
+    if verify(&entries).is_err() || verify_version_audit(&entries, version, suite_version).is_err()
+    {
+        return Err(AutonomyError::NotChecked);
+    }
+    if approved_at(&entries, version).is_none() {
+        return Err(AutonomyError::NotApproved);
+    }
+    let need = policy.thresholds.needed(class).unwrap_or(u32::MAX);
+    let have = clean_answers(&entries, version, class);
+    if level_now(&entries, version, class) != Level::Ask || have < need {
+        return Err(AutonomyError::NotReady(Standing::NotYet { have, need }));
+    }
+    let to = Level::AskIfUnusual;
+    let key = level_key(version, class_code(class), to);
+    let body = Body::Approval {
+        at: wib_timestamp(now as i64),
+        rulebook_id: RULEBOOK.to_string(),
+        receipt_hash: sha256_hex(key.as_bytes()),
+        credential_id: record.credential_id.to_string(),
+        settlement_key: Some(key),
+        outcome: None,
+    };
+    append_checked(ledger, scanner, &body).map_err(AutonomyError::Receipt)?;
+    Ok(to)
+}
+
 /// Where this class stands for this version. Counted from the ledger only. Fails closed: a ledger
 /// that cannot be read or verified reads as "not checked".
 pub fn standing<S: Store>(
@@ -478,6 +568,33 @@ pub fn record_run<S: Store>(
     class: ActionClass,
     outcome: RunOutcome,
 ) -> Result<Recorded, AutonomyError> {
+    write_outcome(
+        ledger,
+        scanner,
+        now,
+        suite_version,
+        workflow_id,
+        version,
+        run_id,
+        class,
+        outcome,
+        true,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn write_outcome<S: Store>(
+    ledger: &mut Ledger<S>,
+    scanner: &PiiScanner,
+    now: Option<u64>,
+    suite_version: &str,
+    workflow_id: &str,
+    version: &str,
+    run_id: &str,
+    class: ActionClass,
+    outcome: RunOutcome,
+    needs_yes: bool,
+) -> Result<Recorded, AutonomyError> {
     let now = now.ok_or(AutonomyError::ClockUnavailable)?;
     if !is_hash(version) || run_id.trim().is_empty() || workflow_id.trim().is_empty() {
         return Err(AutonomyError::BadInput);
@@ -493,10 +610,11 @@ pub fn record_run<S: Store>(
         {
             return Err(AutonomyError::NotChecked);
         }
-        if approved_at(&entries, version).is_none() {
+        let yes = approved_at(&entries, version);
+        if needs_yes && yes.is_none() {
             return Err(AutonomyError::NotApproved);
         }
-        let start = approved_at(&entries, version).unwrap_or(0);
+        let start = if needs_yes { yes.unwrap_or(0) } else { -1 };
         if outcomes(&entries, version, code)
             .any(|(seq, run, action)| seq > start && run == run_id && action == CLEAN)
         {

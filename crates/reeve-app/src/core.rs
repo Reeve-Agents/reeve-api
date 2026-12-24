@@ -686,7 +686,8 @@ impl Core {
                 let to = (item.to.clone(), item.amounts.clone());
                 let how = (level, unusual.is_some());
                 if self.ask_to_send(plan, version, &run_id, now, item, how)? {
-                    self.note_message(&plan.id, &run_id, to, unusual, now);
+                    let who = crate::trust::Who::Automation(plan.id.clone());
+                    self.note_message(&who, &run_id, to, unusual, now);
                 }
             }
         }
@@ -870,7 +871,7 @@ impl Core {
             Both::new("No answer in 24 hours", "Tidak dijawab dalam 24 jam"),
         )?;
         self.close_late_versions(now)?;
-        self.close_late_offers(now)?;
+        self.close_late_offers(now);
         self.close_late_questions(now)
     }
 

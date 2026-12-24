@@ -2,9 +2,9 @@
 //! answers in the shapes of [`crate::api`].
 
 use crate::api::{
-    AddFact, AddPerson, AddRow, ChangeAnswer, ChangeAutomation, ChangeFact, ChangePerson,
-    ChangeRow, Decide, Done, ErrorCode, Pause, PersonDone, Problem, Refusal, RowDone, Say, Setup,
-    Skip, Tell, TellAnswer, Tongue,
+    AddFact, AddPerson, AddRow, ChangeAnswer, ChangeAutomation, ChangeClass, ChangeFact,
+    ChangePerson, ChangeRow, Decide, Done, ErrorCode, Pause, PersonDone, Problem, Refusal, RowDone,
+    Say, Setup, Skip, Tell, TellAnswer, Tongue,
 };
 use crate::core::Core;
 use crate::parts::ListId;
@@ -189,6 +189,11 @@ fn answer(core: &mut Core, call: &Call) -> Result<Reply, No> {
         (Method::Post, "answers", Some(id)) => {
             let new: ChangeAnswer = read(call)?;
             let step = core.change(|c, now| c.change_answer(id, &new, now));
+            ok(core, step)
+        }
+        (Method::Post, "answer-classes", Some(id)) => {
+            let new: ChangeClass = read(call)?;
+            let step = core.change(|c, now| c.change_class(id, &new, now));
             ok(core, step)
         }
         (Method::Post, "facts", None) => {

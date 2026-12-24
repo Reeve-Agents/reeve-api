@@ -11,6 +11,8 @@ use crate::core::Core;
 use crate::parts::{Side, When, PAGE};
 use crate::plan::{Both, Plan, World};
 use crate::state::No;
+use crate::trust::Who;
+use crate::words::lang;
 use reeve_control::limits::Level;
 use reeve_control::outbox::{ItemStatus, KeyParts, OutboxItem};
 use reeve_control::outbox_gate::Submit;
@@ -229,6 +231,13 @@ impl Core {
                 return Some(Over::Stopped);
             }
         }
+        if let Who::Answers(class) = Who::of_workflow(&item.parts.workflow_id) {
+            let same = self.earner(&Who::Answers(class));
+            if same.is_none_or(|e| e.hash != item.parts.version_hash) {
+                return Some(Over::Off);
+            }
+            return (!self.answer_still_right(class, &item.text)).then_some(Over::Changed);
+        }
         // Whatever cannot be read here counts as over: nothing leaves on a guess.
         let runs = self.automation(&item.parts.workflow_id);
         let version = runs.and_then(|a| a.runs());
@@ -328,9 +337,9 @@ impl Core {
         // A message that is asked a second time keeps one mark, with the newest day.
         let about = about.split(mark).next().unwrap_or(about);
         let plan = self.automation(&item.parts.workflow_id);
-        let plan = plan
-            .and_then(|a| a.runs()?.plan())
-            .ok_or_else(No::stopped)?;
+        let plan = plan.and_then(|a| a.runs()?.plan());
+        // An answer has no plan; it is in the language of the business.
+        let language = plan.map_or_else(|| lang(self.language()), |p| p.language);
         let submit = Submit {
             run_id: &run_id,
             parts: KeyParts {
@@ -341,7 +350,7 @@ impl Core {
             supplied_key: None,
             level: Level::Ask,
             unusual: false,
-            lang: plan.language,
+            lang: language,
             subject: "message",
             recipient: "customer",
         };

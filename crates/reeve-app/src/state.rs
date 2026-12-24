@@ -128,6 +128,8 @@ pub struct Trusted {
     pub most: u32,
     /// Since when the offer to ask less is open.
     pub offered: Option<u64>,
+    /// Nobody answered it for a week. The next clean run brings it again.
+    pub silent: bool,
 }
 
 /// Why a message is not like the ones before it, and so a question (BR-001).

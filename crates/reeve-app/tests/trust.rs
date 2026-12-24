@@ -494,7 +494,8 @@ fn nineteen_is_not_enough_twenty_is_offered_and_only_the_code_says_yes() {
     let card = offer(&p).unwrap();
     assert_eq!(card["needs_code"], true);
     assert_eq!(card["about"].as_array().unwrap().len(), 3);
-    assert_eq!(trusts(&p)[0]["text"], "20 of 20 clean runs");
+    let offered = "clean runs. Reeve has an offer for you in your decisions.";
+    assert_eq!(trusts(&p)[0]["text"], format!("20 {offered}"));
     let path = format!("/decisions/{}", card["id"].as_str().unwrap());
     for body in [
         json!({"answer": "approve"}),
@@ -689,31 +690,55 @@ fn anything_wrong_brings_the_asking_back() {
 }
 
 #[test]
-fn no_and_silence_keep_asking_and_the_offer_comes_after_twenty_more() {
-    for silent in [false, true] {
-        let p = almost();
+fn a_no_starts_the_count_again_and_the_offer_comes_after_twenty_more() {
+    let p = almost();
+    clean_run(&p);
+    let card = offer(&p).unwrap();
+    p.decide(&card, json!({"answer": "keep_asking"}));
+    assert_eq!(
+        (offer(&p), level(&p).as_str(), clean(&p)),
+        (None, "asks", 0)
+    );
+    assert_eq!(trusts(&p)[0]["text"], "0 of 20 clean runs");
+    for _ in 0..19 {
         clean_run(&p);
-        let card = offer(&p).unwrap();
-        if silent {
-            // Runs go on meanwhile; a week without an answer is a no.
-            for _ in 0..7 {
-                p.post("/practice/skip", json!({"to": "day"}));
-            }
-            p.tick();
-        } else {
-            p.decide(&card, json!({"answer": "keep_asking"}));
-        }
         assert_eq!(offer(&p), None);
-        assert_eq!(level(&p), "asks");
-        let start = clean(&p);
-        assert_eq!(start, 0);
-        for _ in 0..19 {
-            clean_run(&p);
-            assert_eq!(offer(&p), None);
-        }
-        clean_run(&p);
-        assert!(offer(&p).is_some());
     }
+    clean_run(&p);
+    assert!(offer(&p).is_some());
+}
+
+/// A shop with one due day needs twenty months for twenty runs: a week without an answer may not
+/// cost it the count. The offer closes, and the next clean run brings it again.
+#[test]
+fn silence_keeps_the_asking_and_the_count() {
+    let mut p = almost();
+    clean_run(&p);
+    let line = |p: &Program| trusts(p)[0]["text"].as_str().unwrap().to_string();
+    let first = offer(&p).unwrap();
+    let said = "clean runs. Reeve has an offer for you in your decisions.";
+    assert_eq!(line(&p), format!("20 {said}"));
+    for _ in 0..7 {
+        p.post("/practice/skip", json!({"to": "day"}));
+    }
+    p.restart();
+    p.tick();
+    assert_eq!(
+        (offer(&p), level(&p).as_str(), clean(&p)),
+        (None, "asks", 20)
+    );
+    assert_eq!(
+        line(&p),
+        "At least 20 clean ones. Reeve still asks you each time."
+    );
+    let path = format!("/decisions/{}", first["id"].as_str().unwrap());
+    p.refused(&path, json!({"answer": "approve", "owner_code": CODE}));
+    clean_run(&p);
+    // Never "21 of 20".
+    assert_eq!(line(&p), format!("21 {said}"));
+    assert_ne!(offer(&p).unwrap()["id"], first["id"]);
+    yes(&p);
+    assert_eq!(level(&p), "by_itself");
 }
 
 /// A complaint or a change while the offer is open takes it away.

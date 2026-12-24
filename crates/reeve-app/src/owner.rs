@@ -936,7 +936,9 @@ impl Core {
                     },
                 })
             }
-            AutomationAction::AskAgain => self.ask_from_now_on(n, now),
+            AutomationAction::AskAgain => {
+                self.ask_from_now_on(&crate::trust::Who::Automation(id.into()), now)
+            }
             AutomationAction::IncludeEveryone => {
                 let mut plan = version.plan().ok_or_else(No::not_here)?;
                 let everyone: BTreeSet<String> =
@@ -1004,7 +1006,7 @@ impl Core {
         let item = item.clone();
         // First, so that a program that ends here asks more and not less.
         let run = self.run_of_message(&item).unwrap_or_default();
-        let whose = self.automation_of_run(&run);
+        let whose = self.who_ran(&run);
         self.setback(&whose, &run, RunOutcome::Undo, now)?;
         self.end_message(&item, "undo", now)?;
         self.back_to_asking(now)?;

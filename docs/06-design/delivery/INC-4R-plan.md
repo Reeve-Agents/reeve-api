@@ -195,7 +195,7 @@ Decided as KEP-30. The rules are BR-001, BR-002, KEP-12, KEP-21 and KEP-22, and 
 | **Usual** | This version has sent to this person before, with the same amount; nothing this person wrote is open; and the run is not larger than the largest clean one |
 | **Unusual** | Everything else. These messages come as a card; the usual ones in the same run do not wait for them |
 
-**The offer.** One card (`more_trust`) at 20: what changes, what stays, how to take it back. Only the owner answers it, with the owner code. It stays open for a week. "Keep asking" and silence change nothing about how much it asks; the count starts again, so the next offer comes after 20 more clean runs, not earlier. Nothing in the program can set the number below 20.
+**The offer.** One card (`more_trust`) at 20: what changes, what stays, how to take it back. Only the owner answers it, with the owner code. It stays open for a week. "Keep asking" starts the count again, so the next offer comes after 20 more clean runs, not earlier. Silence is not a no: the card closes, the count stays, and the next clean run brings the offer again. A shop with one due day a month needs 20 months for 20 runs, and one missed week may not cost it that. Nothing in the program can set the number below 20.
 
 **By itself** still means: only the approved scope, on the day ten minutes before it leaves, a receipt for each message, and one press (`ask_again`, no code) to go back to asking. What waits in its ten minutes at that press comes back as a card. Anything that sets the count to zero also ends the level, at once.
 
@@ -211,6 +211,8 @@ Decided as KEP-30. The rules are BR-001, BR-002, KEP-12, KEP-21 and KEP-22, and 
 | Price, a bill, anything with an amount, a date or a promise, anything Reeve cannot place | Never |
 
 A message with two questions, an order to Reeve, a refund, a complaint or angry words is never a common question. It goes to the owner, also when the rest of it is one.
+
+A clean answer is one the owner took from before, unchanged, and that was sent. Another answer, "I will look at it", an undo, a STOP or a complaint of somebody who got one starts the count of that kind again. Before a kind counts at all, its rule is checked with planted mistakes (`answer_check.rs`), and the check is in the receipts. By itself then means: the people who were on the list at the yes, each kind of question at most once a day for each of them, nothing else of theirs open, ten minutes, and one more look at the facts when it leaves. A new person, or another language of the business, needs a new offer.
 
 **Facts.** A fact is one thing the business says about itself, such as "Opening hours: 08:00 to 17:00". When it changes, every answer that says the old value is put aside until the owner has looked (`look_at_answer`). The prices on the people list work the same way: an amount in an answer that no list knows any more puts it aside. It is found by comparing each time the answer could be used, so it does not matter how the fact changed, and changing it back makes the answer right again. An answer that is already on its way when its fact changes is not sent. A question or an answer with the name of somebody on a list in it is never kept.
 
