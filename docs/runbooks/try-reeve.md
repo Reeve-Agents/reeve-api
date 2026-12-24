@@ -17,7 +17,7 @@ After the build, double-click `Reeve.app` in Finder. It needs no terminal, addre
 ## A five minute walk
 
 1. Choose **Try it with a practice clock**.
-2. Type a business name and an owner code of six digits or more, twice. Press **Start Reeve**.
+2. Type a business name and an owner code of six digits or more, twice. Press **Start Reeve**. Remember the code: from now on it also opens Reeve.
 3. Under "What should Reeve do for you?" type `remind my tenants three days before the rent is due` and press **Tell Reeve**.
 4. Add two people: a name (`Tenant A`, `Tenant B`), the day of the month their rent is due (pick a day more than three days from today) and the amount. Press **That is everyone, go on**. With many people, open **Add several** and paste one line each (name, day, amount).
 5. Read the example message. Press **Yes, this is what I mean**, then **Open the approval**.
@@ -26,7 +26,16 @@ After the build, double-click `Reeve.app` in Finder. It needs no terminal, addre
 8. Press **Send**. You have ten minutes to take it back; **Next event** jumps over them.
 9. Open **Chat**, write something as the customer and press **Send as the customer**.
 10. Open **Decisions**, choose an answer. Skip once more and read it in **Chat**.
-11. Open **Receipts** to see every step. Close the window: everything is there the next time.
+11. Open **Receipts** to see every step. Close the window: everything is there the next time, once you have opened Reeve with your code.
+
+## The lock
+
+Reeve is locked each time it starts, and after 15 minutes without a press or a key. Type your owner code and press Enter. What you approved goes on while it is locked, and what you were typing is still there afterwards.
+
+- **Lock it when you walk away:** **Lock now** at the bottom of **Today**.
+- **Another time than 15 minutes:** **Lock**, behind **More** on a narrow window: 5, 15 or 60 minutes.
+- **Five wrong codes:** wait five minutes. The window counts down.
+- **The code is forgotten:** there is no way back yet. In practice, start the practice over (below).
 
 ## Where it keeps things
 
