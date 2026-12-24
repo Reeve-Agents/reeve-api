@@ -938,7 +938,7 @@ impl Core {
             }
         }
         let texted = telling.change.message.is_some();
-        view.proposal = Some(self.proposal(&plan, &notes, texted, t));
+        view.proposal = Some(self.proposal(&plan, notes, texted, t));
         match waiting.and_then(|a| a.waiting.as_ref().map(|w| crate::decide::approve_id(a, w))) {
             Some(card) => {
                 view.step = TellStep::WaitingForYes;
