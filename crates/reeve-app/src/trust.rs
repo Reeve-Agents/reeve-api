@@ -413,6 +413,21 @@ impl Core {
         Ok(())
     }
 
+    /// Everything that earned trust, or was on the way to it, starts at zero and asks each time: when
+    /// a copy of the business was put back, and when messages travel by another way. What was on its
+    /// way without a question becomes one.
+    pub(crate) fn everything_asks_again(&mut self, now: u64) -> Result<(), No> {
+        let mut all = self.everyone_who_earns();
+        all.retain(|who| {
+            let open = self.trust_of(who).is_some_and(|t| !t.runs.is_empty());
+            self.earner(who)
+                .is_some_and(|e| open || self.half_a_yes(&e.hash) || self.clean(who, &e.hash) > 0)
+        });
+        let run = format!("ask-again-{now}");
+        self.setback(&all, &run, RunOutcome::AskAgain, now)?;
+        self.back_to_asking(now).map(|_| ())
+    }
+
     /// Whatever writes to this person: the automations they are in, and the kinds of question they
     /// got an answer to.
     pub(crate) fn who_writes_to(&self, alias: &str) -> Vec<Who> {

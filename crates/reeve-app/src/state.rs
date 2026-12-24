@@ -32,6 +32,10 @@ pub struct State {
     /// When messages may leave. A value of this business, without a screen for it yet (T-PL-963).
     #[serde(default)]
     pub hours: crate::hours::Hours,
+    /// By which way messages to customers travelled last. `None`: the practice chat. Everything the
+    /// owner approved and everything that was counted is for this one ([`crate::channel`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channel: Option<String>,
     pub automations: Vec<Automation>,
     /// What waits in the inbox for the owner to read.
     #[serde(default)]

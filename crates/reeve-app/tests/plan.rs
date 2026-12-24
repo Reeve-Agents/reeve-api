@@ -23,6 +23,7 @@ fn plan(id: &str, when: When, whom: Whom, what: What) -> Plan {
             whom,
             what,
         },
+        by: None,
     }
 }
 
@@ -517,7 +518,8 @@ fn a_version_holds_the_whole_plan_and_every_change_is_another_version() {
     // The time of the check is not part of it.
     let later = version(&plan, None, "2027-01-16T01:00:00.000Z").unwrap().0;
     assert_eq!(later.hash(), frozen.hash());
-    let changes: [fn(&mut Plan); 7] = [
+    let changes: [fn(&mut Plan); 8] = [
+        |p| *p = p.sent_by("mock-two"),
         |p| set_days(p, 4),
         |p| p.parts.minute = 9 * 60,
         |p| say(p, &p.message().replace("Halo", "Hai")),
@@ -532,6 +534,43 @@ fn a_version_holds_the_whole_plan_and_every_change_is_another_version() {
         let (other, _) = version(&other, Some(frozen.hash().into()), AT).unwrap();
         assert_ne!(other.hash(), frozen.hash(), "change {n}");
         assert_eq!(other.parent(), Some(frozen.hash()));
+    }
+}
+
+/// T-WF-961: another way to the customers is another version, and the practice chat is the version it
+/// always was.
+#[test]
+fn the_way_to_the_customers_is_part_of_the_version() {
+    let plan = rent();
+    let old = serde_json::to_value(&plan).unwrap();
+    assert!(old.get("by").is_none(), "{old}");
+    let other = plan.sent_by("mock-two");
+    assert_eq!(other.channel(), "mock-two");
+    assert_eq!(other.sent_by("mock"), plan);
+    let scope = other.scope(&"1".repeat(64));
+    assert_eq!(scope.channels, BTreeSet::from(["mock-two".into()]));
+    let version = |p: &Plan| version(p, None, AT).unwrap().0;
+    let tools = |p: &Plan| version(p).bundle().tools.clone();
+    assert_ne!(tools(&other), tools(&plan));
+    assert_eq!(plan_of(&version(&other)), Some(other));
+    // One way has one spelling, and it is not one of the owner's own places.
+    for by in ["mock", "mock-page", "owner-inbox", "", "Mock Two"] {
+        let wrong = Plan {
+            by: Some(by.into()),
+            ..plan.clone()
+        };
+        assert_eq!(wrong.check(), Err(PlanError::Id), "{by}");
+    }
+    // The page and the inbox have only their own.
+    for plan in others() {
+        if plan.people().is_empty() {
+            assert_eq!(plan.sent_by("mock-two"), plan);
+            let wrong = Plan {
+                by: Some("mock-two".into()),
+                ..plan
+            };
+            assert_eq!(wrong.check(), Err(PlanError::Id));
+        }
     }
 }
 

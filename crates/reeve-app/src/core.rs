@@ -8,7 +8,7 @@
 //! state and the receipts, and nothing starts or leaves until a write works again.
 
 use crate::api::{ErrorCode, From, Mode, Tongue};
-use crate::chat::MockChat;
+use crate::chat::{Channel, MockChat};
 use crate::leaving::Back;
 use crate::names::is_own_word;
 use crate::parts::{Place, When, OWNER, PAGE};
@@ -63,6 +63,8 @@ pub struct Options {
     pub proposer: Box<dyn Proposer + Send>,
     /// [`crate::owner_code::ROUNDS`], or fewer in tests.
     pub rounds: u32,
+    /// By which way messages to customers travel.
+    pub channel: Channel,
 }
 
 pub struct Core {
@@ -81,6 +83,7 @@ pub struct Core {
     pub(crate) scanner: PiiScanner,
     pub(crate) proposer: Box<dyn Proposer + Send>,
     pub(crate) rounds: u32,
+    pub(crate) channel: Channel,
     clock: Clock,
     /// Why nothing may be written, for good.
     pub(crate) broken: Option<Both>,
@@ -127,7 +130,7 @@ impl Core {
             state,
             notices,
         } = Workspace::open::<State>(folder)?;
-        let chat = MockChat::open(folder).map_err(OpenError::Folder)?;
+        let chat = MockChat::open_as(folder, options.channel.id).map_err(OpenError::Folder)?;
         let page = MockChat::open_page(folder).map_err(OpenError::Folder)?;
         let (ledger, broken) = match ledger {
             Ok(ledger) => (Some(ledger), None),
@@ -139,6 +142,7 @@ impl Core {
             None => State {
                 chat_key: hex(&random::<32>()?),
                 practice: options.practice.then_some(0),
+                channel: crate::channel::kept(options.channel.id),
                 ..State::default()
             },
         };
@@ -169,6 +173,7 @@ impl Core {
             scanner: PiiScanner::new(Vec::<String>::new()),
             proposer: options.proposer,
             rounds: options.rounds,
+            channel: options.channel,
             clock: options.clock,
             broken,
             trouble: false,
@@ -353,6 +358,11 @@ impl Core {
         if self.trouble && !self.recover() {
             return Err(No::stopped());
         }
+        let followed = self.follow_the_channel(now).and_then(|()| self.save());
+        if followed.is_err() {
+            self.fall_back();
+            return Err(No::stopped());
+        }
         let done = step(self, now);
         let stopped = matches!(&done, Err(no) if no.code == ErrorCode::Stopped);
         if stopped || self.save().is_err() {
@@ -449,6 +459,7 @@ impl Core {
     }
 
     fn work(&mut self, now: u64) -> Result<(), No> {
+        self.follow_the_channel(now)?;
         self.listen(now)?;
         self.close_unanswered(now)?;
         if self.paused() {
@@ -1260,6 +1271,7 @@ mod tests {
                 clock: Box::new(|| Some(1_800_842_400)),
                 proposer: Box::new(crate::tell::Rules),
                 rounds: 2,
+                channel: Channel::practice(),
             },
         )
         .unwrap();
@@ -1314,6 +1326,7 @@ mod tests {
                 clock: Box::new(|| Some(NOW.load(Ordering::SeqCst))),
                 proposer: Box::new(crate::tell::Rules),
                 rounds: 2,
+                channel: Channel::practice(),
             };
             let mut core = Core::open(&folder, options).unwrap();
             let setup = crate::api::Setup {

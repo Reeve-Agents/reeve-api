@@ -13,7 +13,7 @@ use crate::parts::{Side, When, PAGE};
 use crate::plan::{Both, Plan, World};
 use crate::reopen::{Reply, REPLY};
 use crate::state::No;
-use crate::trust::Who;
+use crate::trust::{Who, ASK};
 use crate::words::lang;
 use reeve_control::limits::Level;
 use reeve_control::outbox::{
@@ -280,11 +280,14 @@ impl Core {
                 if let Some(reply) = reply {
                     self.open_again(reply, now)?;
                 }
-            } else if code == "next_day" {
+            } else if let Some(mark) = [("next_day", LATE), ("ask_again", ASK)]
+                .into_iter()
+                .find_map(|(why, mark)| (why == code).then_some(mark))
+            {
                 // It may have stopped being true since.
                 match self.over(&item, now) {
                     Some(why) => self.tell_over(&item, why, now),
-                    None => self.ask_again(&item, LATE, "next_day", now)?,
+                    None => self.ask_again(&item, mark, &code, now)?,
                 }
             }
         }

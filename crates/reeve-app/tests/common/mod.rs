@@ -2,6 +2,7 @@
 #![allow(dead_code)]
 
 use reeve_app::api::Tongue;
+use reeve_app::chat::Channel;
 use reeve_app::core::{Core, Options};
 use reeve_app::rooms::House;
 use reeve_app::screens::Screens;
@@ -25,6 +26,7 @@ pub struct Program {
     practice: bool,
     messages: usize,
     reads: Option<fn(&str) -> Reading>,
+    channel: Channel,
 }
 
 /// Stands for the rules or a model that know every kind.
@@ -53,6 +55,7 @@ impl Program {
             practice,
             messages: 0,
             reads,
+            channel: Channel::practice(),
         };
         p.start();
         p
@@ -70,6 +73,7 @@ impl Program {
                     None => Box::new(Rules),
                 },
                 rounds: 2,
+                channel: self.channel.clone(),
             },
         )
         .unwrap();
@@ -80,6 +84,12 @@ impl Program {
     pub fn restart(&mut self) {
         self.house = None;
         self.start();
+    }
+
+    /// The program starts again, and messages to customers travel by this channel from now on.
+    pub fn restart_by(&mut self, channel: Channel) {
+        self.channel = channel;
+        self.restart();
     }
 
     /// The program is off.

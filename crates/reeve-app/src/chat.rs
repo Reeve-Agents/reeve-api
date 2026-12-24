@@ -8,7 +8,7 @@
 
 use crate::api::From;
 use crate::parts::{OWNER, PAGE};
-use crate::plan::PAGE_CHANNEL;
+use crate::plan::{Both, PAGE_CHANNEL};
 use reeve_control::dispatch::{Connector, Outgoing, SendFailure, MOCK_CHANNEL};
 use serde::{Deserialize, Serialize};
 use std::fs::{self, OpenOptions};
@@ -17,6 +17,25 @@ use std::path::{Path, PathBuf};
 
 pub const FILE: &str = "mock-chat.jsonl";
 pub const PAGE_FILE: &str = "mock-page.jsonl";
+
+/// By which way messages to customers travel. It is part of what the owner approves and of what is
+/// counted (T-WF-961, [`crate::channel`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Channel {
+    /// In the versions, the scopes and the receipts. Small letters, digits and `-`.
+    pub id: &'static str,
+    /// For the owner, inside a sentence.
+    pub name: Both,
+}
+
+impl Channel {
+    pub fn practice() -> Channel {
+        Channel {
+            id: MOCK_CHANNEL,
+            name: Both::new("the practice chat", "obrolan latihan"),
+        }
+    }
+}
 
 /// One message, by one side.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -46,7 +65,12 @@ impl MockChat {
     /// Reads the chat back. A line that was cut off was never confirmed to anyone and is dropped.
     /// A line in the middle that cannot be read is an error: something changed the file.
     pub fn open(folder: &Path) -> io::Result<MockChat> {
-        MockChat::read(folder.join(FILE), MOCK_CHANNEL)
+        MockChat::open_as(folder, MOCK_CHANNEL)
+    }
+
+    /// The same chat, reached by another way.
+    pub fn open_as(folder: &Path, channel: &'static str) -> io::Result<MockChat> {
+        MockChat::read(folder.join(FILE), channel)
     }
 
     /// The practice page.
@@ -114,7 +138,7 @@ impl Connector for MockChat {
         match alias {
             OWNER => false,
             PAGE => self.channel == PAGE_CHANNEL,
-            _ => self.channel == MOCK_CHANNEL,
+            _ => self.channel != PAGE_CHANNEL,
         }
     }
 

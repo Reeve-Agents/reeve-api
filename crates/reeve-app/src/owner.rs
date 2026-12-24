@@ -458,6 +458,7 @@ impl Core {
             id,
             language: lang(self.language()),
             parts,
+            by: None,
         })
     }
 
@@ -720,6 +721,7 @@ impl Core {
             .automation(&plan.id)
             .and_then(|a| a.approved.as_ref())
             .map(|v| v.hash.clone());
+        let plan = &plan.sent_by(self.channel.id);
         // The check wants UTC: the same moment, seven hours earlier on the clock.
         let utc = wib_timestamp(now as i64 - 7 * 3_600);
         let (frozen, checked) =

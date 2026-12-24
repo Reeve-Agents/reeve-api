@@ -69,6 +69,10 @@ pub struct Plan {
     /// The language of the text.
     pub language: Lang,
     pub parts: Parts,
+    /// By which way it reaches customers (T-WF-961). `None`: the practice chat, or it goes to nobody
+    /// but the page or the owner.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
 }
 
 /// One person on the owner's list.
@@ -358,6 +362,15 @@ impl Plan {
         {
             return Err(PlanError::Id);
         }
+        // One way has one spelling: the version is made from it.
+        if self.by.as_ref().is_some_and(|by| {
+            self.parts.place != Place::Chat
+                || !(1..=40).contains(&by.len())
+                || !by.chars().all(slug)
+                || [MOCK_CHANNEL, PAGE_CHANNEL, INBOX_CHANNEL].contains(&by.as_str())
+        }) {
+            return Err(PlanError::Id);
+        }
         let mut words = vec![&self.parts.name.en, &self.parts.name.id];
         if let When::Due { thing, .. } = &self.parts.when {
             words.extend([&thing.en, &thing.id]);
@@ -552,12 +565,19 @@ impl Plan {
     }
 
     /// Where it goes, as the receipts and the scope name it.
-    pub fn channel(&self) -> &'static str {
+    pub fn channel(&self) -> &str {
         match self.parts.place {
-            Place::Chat => MOCK_CHANNEL,
+            Place::Chat => self.by.as_deref().unwrap_or(MOCK_CHANNEL),
             Place::Page => PAGE_CHANNEL,
             Place::Inbox => INBOX_CHANNEL,
         }
+    }
+
+    /// The same plan, for this way to customers. The page and the inbox have only their own.
+    pub fn sent_by(&self, channel: &str) -> Plan {
+        let to_customers = self.parts.place == Place::Chat;
+        let by = (to_customers && channel != MOCK_CHANNEL).then(|| channel.to_string());
+        Plan { by, ..self.clone() }
     }
 
     /// What its one step is: a text that leaves, or one prepared for the owner.

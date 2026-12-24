@@ -354,6 +354,27 @@ Whatever Reeve starts leaves between 08:00 and 20:00 in Jakarta: messages to cus
 
 Open: the two other time zones of Indonesia (WITA and WIT), holidays, and a screen for the two times.
 
+## Trust counts for one channel (T-WF-961)
+
+What the owner approved, and what Reeve may do by itself, is for the way the messages travel now. The channel is part of the version of an automation (`Plan::by`) and of the version of a kind of question, and the approved scope names it, so the sending gate refuses a message by any other. The practice chat keeps the versions it always had. The rule is in one file, `channel.rs`.
+
+When the program starts with another channel than the last time, this happens first, also in a pause:
+
+| What | What happens to it |
+|---|---|
+| Everything that earned trust, or was on the way to it | Starts at zero and asks each time. It is in the receipts, so it also holds after going back |
+| Messages and cards that wait for customers | Taken back: the yes was for the channel before |
+| The question of a customer whose answer had not left | Opens again |
+| A reminder that had not left | Asked again by the new version on the same day, once |
+| Each automation that writes to customers | Stops. The same one by the new channel waits for a yes with the owner code; the card says "Goes through: ..." |
+| Posts, and notes for the owner alone | Nothing changes |
+
+A program that ends in the middle does it again and loses nothing. `Core::everything_asks_again` in `trust.rs` does the first row alone; it is for a restored copy too (T-PL-965).
+
+The second practice channel that proves it exists only in `tests/channel.rs`.
+
+Open: a business has one channel for all customers at a time, not one for each person. Changing there and back twice on one day can leave a reminder of that day unasked, because the key of its card is spent.
+
 ## Who builds what
 
 | Worker | Work | Starts from |

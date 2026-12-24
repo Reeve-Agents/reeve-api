@@ -109,9 +109,13 @@ impl Class {
     }
 
     /// What the owner says yes to: this kind, in this language, by the rules of [`fit_to_go`]. The
-    /// answers themselves are not in it, because each had the owner's yes when it was written.
-    fn version(self, language: Tongue) -> String {
-        let what = format!("answers 1\n{}\n{}", self.id(), pick(language, "en", "id"));
+    /// answers themselves are not in it, because each had the owner's yes when it was written. By
+    /// another way to the customers it is another version (T-WF-961).
+    fn version(self, language: Tongue, channel: &str) -> String {
+        let mut what = format!("answers 1\n{}\n{}", self.id(), pick(language, "en", "id"));
+        if channel != MOCK_CHANNEL {
+            what += &format!("\n{channel}");
+        }
         sha256_hex(what.as_bytes())
     }
 
@@ -944,7 +948,7 @@ impl Core {
         if !class.rises() || people.is_empty() {
             return None;
         }
-        let hash = class.version(self.language());
+        let hash = class.version(self.language(), self.channel_now());
         let people: Vec<&str> = people.iter().map(String::as_str).collect();
         Some(Earner {
             id: class.workflow(),
@@ -953,7 +957,7 @@ impl Core {
                 "answers",
                 &hash,
                 &[class_name(CLASS)],
-                &[MOCK_CHANNEL],
+                &[self.channel_now()],
                 &people,
                 ScopeLimits {
                     // One answer, and once more when the owner sends an unsure one again.

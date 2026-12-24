@@ -869,7 +869,14 @@ pub enum NoVersion {
 /// The one tool a run of this plan uses. It is part of the version.
 fn tool_of(plan: &Plan) -> Option<ToolSpec> {
     let (id, description, scope) = match plan.parts.place {
-        Place::Chat => return mock_registry::tool(mock_registry::WRITE_TOOL),
+        Place::Chat => {
+            let mut tool = mock_registry::tool(mock_registry::WRITE_TOOL)?;
+            if let Some(by) = &plan.by {
+                tool.id = format!("{by}.send_message");
+                tool.scope = format!("{by}:write");
+            }
+            return Some(tool);
+        }
         Place::Page => (
             "mock_page.put_post",
             "Put one post on the practice page. Writes to its own file only.",
