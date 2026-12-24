@@ -29,8 +29,8 @@ takeKey();
  * is reached from another screen and has no link of its own.
  */
 const SCREENS = {
-  today: { read: ["/home", "/tell"], view: ([home, telling], c) => today(home, telling.current, c) },
-  tell: { read: ["/tell", "/people", "/lists"], hidden: true, view: ([telling, list, numbers], c) => tell(telling.current, list.people, c, numbers.lists) },
+  today: { read: ["/home", "/tell", "/ready"], view: ([home, telling, start], c) => today(home, telling.current, c, { ready: start.sentences, rest: telling.rest }) },
+  tell: { read: ["/tell", "/people", "/lists", "/ready"], hidden: true, view: ([telling, list, numbers, start], c) => tell(telling.current, list.people, c, numbers.lists, { ready: start.sentences, rest: telling.rest }) },
   decisions: { read: ["/decisions"], view: ([data], c) => inbox(data, c, c.w, c) },
   chat: { read: ["/chat"], view: ([data], c) => chat(data, c) },
   people: { read: ["/people"], view: ([data], c) => people(data, c) },
@@ -103,6 +103,13 @@ const kept = (name) => root.querySelector(`[data-keep="${CSS.escape(name)}"]`);
 const actions = {
   value: (name) => kept(name)?.value,
   checked: (name) => kept(name)?.checked === true,
+  /** Puts words in a box and the cursor after them. Nothing is sent. */
+  fill(name, value) {
+    const field = kept(name);
+    if (!field) return;
+    field.value = value;
+    field.focus();
+  },
   go(name) {
     location.hash = name;
   },

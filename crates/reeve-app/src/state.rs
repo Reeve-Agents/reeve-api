@@ -31,6 +31,9 @@ pub struct State {
     #[serde(default)]
     pub notes: Vec<Note>,
     pub telling: Option<Telling>,
+    /// The words of a second wish, kept once the first is approved or dropped (T-UX-960).
+    #[serde(default)]
+    pub rest: Option<String>,
     pub tellings: u32,
     pub lines: Vec<Line>,
     pub closed: Vec<Closed>,

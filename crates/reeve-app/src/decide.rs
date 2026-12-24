@@ -711,7 +711,7 @@ impl Core {
         a.looked_until = now;
         a.trust = crate::state::Trusted::default();
         if self.state.telling.as_ref().map(|t| &t.id) == waiting.telling.as_ref() {
-            self.state.telling = None;
+            self.settle_telling();
         }
         self.tell(
             now,

@@ -18,6 +18,7 @@ pub mod owner_code;
 pub mod parts;
 pub mod plan;
 pub mod plan_check;
+pub mod ready;
 pub mod replace;
 pub mod rooms;
 pub mod say;
