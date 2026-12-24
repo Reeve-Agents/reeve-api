@@ -20,6 +20,7 @@
 
 use crate::api::{Choice, Fact, Question, Tongue};
 use crate::core::Core;
+use crate::hours::hhmm;
 use crate::parts::{Rows, What, When, Whom};
 use crate::plan::{Both, Plan};
 use crate::state::{No, Telling, Version};
@@ -136,10 +137,6 @@ fn both_come(to_people: bool, t: Tongue) -> &'static str {
     } else {
         pick(t, "Both come.", "Keduanya datang.")
     }
-}
-
-fn hhmm(minute: u16) -> String {
-    format!("{:02}:{:02}", minute / 60, minute % 60)
 }
 
 /// An automation of the same kind that runs, or waits for its yes, for some of the same people.

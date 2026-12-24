@@ -23,13 +23,11 @@ use crate::plan_check::SUITE;
 use crate::reopen::{Reply, REPLY};
 use crate::state::{Closed, No, Trusted};
 use crate::trust::{earns, Earner, Who, BY_ITSELF, CLASS};
-use crate::words::{clock, lang, moment, pick};
+use crate::words::{lang, moment, pick};
 use reeve_api::requests::wib_timestamp;
 use reeve_control::dispatch::MOCK_CHANNEL;
 use reeve_control::limits::Level;
-use reeve_control::outbox::{
-    class_name, Ended, ItemStatus, KeyParts, OutboxItem, UNDO_WINDOW_SECS,
-};
+use reeve_control::outbox::{class_name, Ended, ItemStatus, KeyParts, OutboxItem};
 use reeve_control::outbox_gate::{Answer, PendingApproval, Submit};
 use reeve_control::owner_question::question_id;
 use reeve_control::reply_routing::{
@@ -1069,12 +1067,18 @@ impl Core {
         self.submit_once(now, &submit, &run_id)?;
         self.note_message(&who, &run_id, (alias.into(), Vec::new()), None, now);
         let (name, what) = (self.name_of(alias), class.name());
-        let at = clock(now + UNDO_WINDOW_SECS);
+        let at = Core::leaves_words(self.leaves_when(now), now);
         self.tell(
             now,
             Both {
-                en: format!("{name} asked something you answered before ({}). Your answer goes out at {at}.", what.en),
-                id: format!("{name} menanyakan hal yang pernah Anda jawab ({}). Jawaban Anda terkirim pukul {at}.", what.id),
+                en: format!(
+                    "{name} asked something you answered before ({}). Your answer goes out {}.",
+                    what.en, at.en
+                ),
+                id: format!(
+                    "{name} menanyakan hal yang pernah Anda jawab ({}). Jawaban Anda terkirim {}.",
+                    what.id, at.id
+                ),
             },
         );
         Ok(())

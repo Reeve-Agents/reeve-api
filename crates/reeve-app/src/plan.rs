@@ -234,6 +234,7 @@ impl PlanError {
                 "Otomatisasi ini belum punya nama yang bisa dipakai.",
             ),
             PlanError::Parts(why) => return why.message(lang),
+            // The hours for customers are the business's own: `hours.rs`.
             PlanError::Time => (
                 "Reeve sends nothing before 08:00. Please choose a time from 08:00.",
                 "Reeve tidak mengirim apa pun sebelum pukul 08:00. Pilih waktu mulai 08:00.",

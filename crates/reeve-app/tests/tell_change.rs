@@ -52,6 +52,8 @@ fn a_wrong_change_is_refused_and_changes_nothing() {
             json!({"message": format!("{} (Made with AI assistance)", "x".repeat(700))}),
         ),
         ("before 08:00", json!({"time": "07:59"})),
+        ("a minute too late", json!({"time": "19:51"})),
+        ("in the night", json!({"time": "23:59"})),
         ("a time that is not a time", json!({"time": "24:00"})),
         ("a time written loosely", json!({"time": "8:30"})),
         ("more than 28 days", json!({"days_before": 29})),
@@ -107,7 +109,7 @@ fn a_right_change_gives_another_proposal_and_another_version() {
         json!({"days_before": 0}),
         json!({"days_before": 28}),
         json!({"time": "08:00"}),
-        json!({"time": "23:59"}),
+        json!({"time": "19:50"}),
     ] {
         p.post(&path, json!({"change": ok}));
     }

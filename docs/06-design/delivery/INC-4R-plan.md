@@ -334,6 +334,26 @@ Rows T-PL-966, T-CN-956 and T-UX-962. All in practice mode. The shapes are in `c
 
 The check before a send is one more reason in `leaving.rs`, beside the others, and no second place.
 
+## Nothing in the night (KEP-32, T-PL-963)
+
+Whatever Reeve starts leaves between 08:00 and 20:00 in Jakarta: messages to customers, posts, and answers that go by themselves. The rule is in one file, `hours.rs`; the two times are a value of each business (`State::hours`), without a screen for it yet.
+
+| What | When it leaves |
+|---|---|
+| Queued inside the hours, also at 20:00 exactly | After its ten minutes. 20:15 is the end of that, for a computer that was busy |
+| The owner says yes in the night | When the hours open again. The card says so before the yes and the answer says so after it. Until then it is on the day and can be taken back, and it is looked at once more before it leaves |
+| Held by a pause, a program that was off, or "did they ask to stop?", until the hours are over | Not any more. Its day is over (KEP-31), so the owner is asked again at once, and that yes is for the morning |
+| A run that only starts in the night because the program was off | It asks, also when the usual ones go by themselves |
+| The owner's own answer to somebody who wrote | At any hour |
+| An answer by itself, to a question in the night | In the morning. The day says so |
+| A note or a draft for the owner alone | Not a message to a customer: as before, from 08:00 |
+
+**A yes in the night counts for the morning** and is not asked again. An owner who has time only in the evening would otherwise be asked every evening, and nothing would ever leave.
+
+**Setting one up.** A time outside is a question before the proposal, with the nearest good time first. The latest start is 19:50, so that the ten minutes end inside the hours. One from before this rule that runs in the night asks once for a better time, with the owner code like every new version; until that yes the old one goes on, and its messages wait for the morning.
+
+Open: the two other time zones of Indonesia (WITA and WIT), holidays, and a screen for the two times.
+
 ## Who builds what
 
 | Worker | Work | Starts from |

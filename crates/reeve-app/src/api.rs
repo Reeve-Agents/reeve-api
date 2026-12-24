@@ -274,7 +274,7 @@ pub struct Change {
     pub weekdays: Option<Vec<Weekday>>,
     /// For [`ScheduleKind::EachMonth`].
     pub month_day: Option<u8>,
-    /// `HH:MM`, not before 08:00.
+    /// `HH:MM`, not before 08:00. For customers and the page also not after 19:50.
     pub time: Option<String>,
     pub message: Option<String>,
     /// The whole list of aliases it should reach.

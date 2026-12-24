@@ -12,6 +12,7 @@ use crate::leaving::Back;
 use crate::owner_code::{CodeError, Present};
 use crate::parts::{OWNER, PAGE};
 use crate::plan::Both;
+use crate::reopen::REPLY;
 use crate::say::{self, nothing_soon, run_question};
 use crate::state::{Automation, Closed, No, Waiting};
 use crate::trust::Who as Whose;
@@ -788,6 +789,7 @@ impl Core {
         a.approved = Some(waiting.version);
         a.waiting = None;
         a.stopped = false;
+        a.time_asked = false;
         a.looked_until = now;
         a.trust = crate::state::Trusted::default();
         if self.state.telling.as_ref().map(|t| &t.id) == waiting.telling.as_ref() {
@@ -899,22 +901,29 @@ impl Core {
         if self.paused() {
             return Ok(paused_yes());
         }
-        let at = clock(now + UNDO_WINDOW_SECS);
+        let due = yes.iter().filter_map(|(key, _)| self.day.outbox.get(key));
+        let due = due.map(|i| i.due_at).max();
+        let at = Core::leaves_words(due.unwrap_or(now + UNDO_WINDOW_SECS), now);
         if on_page {
             return Ok(Both {
-                en: format!("The post goes on your page at {at}. You can take it back until then."),
-                id: format!("Unggahan akan tampil di halaman Anda pukul {at}. Anda bisa membatalkannya sampai saat itu."),
+                en: format!("The post goes on your page {}. You can take it back until then.", at.en),
+                id: format!("Unggahan akan tampil di halaman Anda {}. Anda bisa membatalkannya sampai saat itu.", at.id),
             });
         }
         Ok(Both {
             en: match sent {
-                1 => format!("1 message will go out at {at}. You can take it back until then."),
-                n => {
-                    format!("{n} messages will go out at {at}. You can take them back until then.")
-                }
+                1 => format!(
+                    "1 message will go out {}. You can take it back until then.",
+                    at.en
+                ),
+                n => format!(
+                    "{n} messages will go out {}. You can take them back until then.",
+                    at.en
+                ),
             },
             id: format!(
-                "{sent} pesan akan terkirim pukul {at}. Anda bisa membatalkannya sampai saat itu."
+                "{sent} pesan akan terkirim {}. Anda bisa membatalkannya sampai saat itu.",
+                at.id
             ),
         })
     }
@@ -1324,6 +1333,25 @@ impl Core {
                 },
             )
             .map_err(|_| No::stopped())?;
+        self.wait_for_the_morning();
+        let again = self.day.outbox.items().iter();
+        let again = again.filter(|i| i.resend_of.as_ref() == Some(key));
+        let done = match (answer, again.map(|i| i.due_at).max()) {
+            (UnknownAnswer::SendItAgain, Some(due)) if due > now + UNDO_WINDOW_SECS => {
+                let at = Core::leaves_words(due, now);
+                Both {
+                    en: format!(
+                        "It will go out again {}. You can take it back until then.",
+                        at.en
+                    ),
+                    id: format!(
+                        "Akan dikirim lagi {}. Anda bisa membatalkannya sampai saat itu.",
+                        at.id
+                    ),
+                }
+            }
+            _ => done,
+        };
         self.close(Closed {
             id: format!("unsure-{}", key.as_str()),
             kind: DecisionKind::NotSureItArrived,
@@ -1462,30 +1490,32 @@ impl Core {
         let names: Vec<String> = plan.people().iter().map(name).collect();
         let words = say::approval(plan.parts.place, &names.join(", "));
         let first = self.next_run(&plan, now);
+        let mut about = Vec::from_iter(self.time_line(&a.id, &plan, t));
+        about.extend([
+            fact(
+                "What it does",
+                "Yang dilakukan",
+                say::what_it_does(&plan, t),
+            ),
+            fact("For", "Untuk", words.readers.get(lang(t)).into()),
+            fact("Text", "Teks", plan.message().to_string()),
+            fact(
+                "Checked",
+                "Diperiksa",
+                pick(
+                    t,
+                    "A separate checker planted {p} mistakes and found {c}.",
+                    "Pemeriksa terpisah menanam {p} kesalahan dan menemukan {c}.",
+                )
+                .replace("{p}", &w.planted.to_string())
+                .replace("{c}", &w.caught.to_string()),
+            ),
+        ]);
         Some(Decision {
             id: approve_id(a, w),
             kind: DecisionKind::ApproveAutomation,
             question: approve_question().get(lang(t)).into(),
-            about: vec![
-                fact(
-                    "What it does",
-                    "Yang dilakukan",
-                    say::what_it_does(&plan, t),
-                ),
-                fact("For", "Untuk", words.readers.get(lang(t)).into()),
-                fact("Text", "Teks", plan.message().to_string()),
-                fact(
-                    "Checked",
-                    "Diperiksa",
-                    pick(
-                        t,
-                        "A separate checker planted {p} mistakes and found {c}.",
-                        "Pemeriksa terpisah menanam {p} kesalahan dan menemukan {c}.",
-                    )
-                    .replace("{p}", &w.planted.to_string())
-                    .replace("{c}", &w.caught.to_string()),
-                ),
-            ],
+            about,
             messages: Vec::new(),
             reach: Vec::new(),
             first_words: None,
@@ -1527,6 +1557,20 @@ impl Core {
         let first = cards.first().map_or("", |c| c.parts.tenant_alias.as_str());
         let words = say::run(first == PAGE);
         let say = |(en, id): (&str, &str)| pick(t, en, id).to_string();
+        // An answer to a customer goes at any hour.
+        let night = (!run.starts_with(REPLY))
+            .then(|| self.night_words(t))
+            .flatten();
+        let undo = match night {
+            Some(_) => (
+                "You can take it back until then.",
+                "Anda bisa membatalkannya sampai saat itu.",
+            ),
+            None => (
+                "You have ten minutes to take it back.",
+                "Anda punya sepuluh menit untuk membatalkannya.",
+            ),
+        };
         Decision {
             id: run_decision(run),
             kind: DecisionKind::SendMessages,
@@ -1542,8 +1586,8 @@ impl Core {
                 })
                 .collect(),
             customer: None,
-            reason: say(words.reason),
-            impact: say(words.impact),
+            reason: night.clone().unwrap_or_else(|| say(words.reason)),
+            impact: night.unwrap_or_else(|| say(words.impact)),
             risk: say(words.risk),
             cost: FREE.into(),
             explain: say(words.explain),
@@ -1558,12 +1602,7 @@ impl Core {
             can_write: false,
             deadline: moment(asked + ANSWER_SECS, t),
             if_silent: say(words.silent),
-            undo: pick(
-                t,
-                "You have ten minutes to take it back.",
-                "Anda punya sepuluh menit untuk membatalkannya.",
-            )
-            .into(),
+            undo: say(undo),
         }
     }
 
