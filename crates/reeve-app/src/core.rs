@@ -828,7 +828,11 @@ impl Core {
 
     /// A public text with the name of somebody on a list in it.
     pub(crate) fn names_somebody(&self, plan: &Plan, text: &str) -> bool {
-        plan.parts.place == Place::Page && !self.scanner.scan_str(text).is_empty()
+        plan.parts.place == Place::Page
+            && (!self.scanner.scan_str(text).is_empty()
+                // A first name says who it is just as well. Looked for in the owner's own words
+                // only: a day that is filled in may be "May" or "June".
+                || self.names_a_part(plan.message()))
     }
 
     /// False: this person already has today's reminder, so there is no message in this run.

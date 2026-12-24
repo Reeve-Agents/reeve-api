@@ -1143,8 +1143,8 @@ impl Core {
     }
 
     /// One word of a name on the lists, such as a first name, is a name too. Keeping and offering
-    /// such an answer is the owner's choice; sending it unasked is not.
-    fn names_a_part(&self, answer: &str) -> bool {
+    /// such an answer is the owner's choice; sending it unasked is not, and no post carries it.
+    pub(crate) fn names_a_part(&self, answer: &str) -> bool {
         let people = self.state.people.iter().chain(&self.state.gone);
         let names = people.map(|p| &p.name).chain(&self.state.lists.names);
         let small = |w: &String| SMALL.split_whitespace().any(|s| s == w);

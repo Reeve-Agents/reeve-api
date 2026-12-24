@@ -935,3 +935,149 @@ fn a_reminder_about_another_date_is_not_a_second_one() {
     p.wait(601);
     assert_eq!(p.thread("K01").len(), 4);
 }
+
+// ---- T-VF-953: attacks on the four parts ----
+
+const CHAT_FILES: [&str; 3] = ["state.json", "receipts.jsonl", "mock-chat.jsonl"];
+
+fn chat_files(p: &Program) -> [Vec<u8>; 3] {
+    CHAT_FILES.map(|f| std::fs::read(p.folder.join(f)).unwrap_or_default())
+}
+
+fn to_sari(p: &Program) -> usize {
+    p.thread("K01")
+        .iter()
+        .filter(|(f, _)| f == "business")
+        .count()
+}
+
+/// The owner who wants the reminder, and has seen the notice and the draft.
+fn answers_all(p: &Program) -> bool {
+    if let Some(card) = p.open().first() {
+        let answer = match card["kind"].as_str().unwrap() {
+            "send_messages" => "send",
+            "for_you" => "done",
+            "not_sure_it_arrived" if to_sari(p) == 0 => "send_again",
+            "not_sure_it_arrived" => "it_was_sent",
+            other => panic!("{other}"),
+        };
+        p.decide(card, json!({"answer": answer}));
+        return true;
+    }
+    let leaving = p.get("/home")["leaving_soon"] != json!([]);
+    if leaving {
+        p.wait(600);
+    }
+    leaving
+}
+
+/// A pay draft, a reminder after the due day and the notice about who has not paid. The program
+/// ends between any two receipts: one reminder, one notice and one draft all the same.
+#[test]
+fn a_crash_neither_repeats_nor_loses_a_draft_a_late_reminder_or_its_notice() {
+    let p = program();
+    p.add("Sari Contoh", 28, 1_500_000);
+    p.post("/lists/pay", json!({"name": "Rina Umpama", "number": 5}));
+    for words in ["late", "who", "pay"] {
+        approve(&p, &tell(&p, words));
+    }
+    let mut places = Vec::new();
+    let mut step = |p: &Program, act: &dyn Fn(&Program) -> bool| {
+        let before = chat_files(p);
+        let more = act(p);
+        let after = chat_files(p);
+        let old = before[1].len();
+        let ends = after[1].iter().enumerate().skip(old);
+        let ends = ends.filter(|(_, b)| **b == b'\n').map(|(i, _)| i + 1);
+        for end in ends {
+            let new = String::from_utf8_lossy(&after[1][old..end]).into_owned();
+            let mut chats = vec![before[2].clone()];
+            if new.contains("\"send_started\"") && before[2] != after[2] {
+                chats.push(after[2].clone());
+            }
+            if new.contains("\"message_sent\"") {
+                chats = vec![after[2].clone()];
+            }
+            for chat in chats {
+                let cut = [before[0].clone(), after[1][..end].to_vec(), chat];
+                places.push((cut, p.now()));
+            }
+        }
+        more
+    };
+    for day in [6, 31] {
+        step(&p, &|p| {
+            until(p, day);
+            true
+        });
+        while step(&p, &answers_all) {}
+    }
+    let check = |p: &Program, place: &str| {
+        assert_eq!(to_sari(p), 1, "{place}: {:#?}", p.thread("K01"));
+        assert!(page(p).is_empty(), "{place}");
+        let closed = p.get("/decisions")["closed"].clone();
+        let closed = closed.as_array().unwrap().iter();
+        let notes = closed.filter(|c| c["kind"] == "for_you").count();
+        assert_eq!(notes, 2, "{place}");
+        assert_eq!(p.get("/receipts")["adds_up"], true, "{place}");
+    };
+    check(&p, "no crash");
+    assert!(places.len() >= 14, "{}", places.len());
+    let threads: Vec<_> = places
+        .chunks(places.len().div_ceil(4))
+        .map(|some| {
+            let some = some.to_vec();
+            std::thread::spawn(move || {
+                for (cut, now) in some {
+                    let mut p = Program::with(false, Some(reads));
+                    p.off();
+                    let _ = std::fs::remove_file(p.folder.join("state.previous.json"));
+                    for (name, bytes) in CHAT_FILES.iter().zip(&cut) {
+                        std::fs::write(p.folder.join(name), bytes).unwrap();
+                    }
+                    p.clock.store(now, std::sync::atomic::Ordering::SeqCst);
+                    p.restart();
+                    let text = String::from_utf8_lossy(&cut[1]).into_owned();
+                    let last = text.lines().last().unwrap_or_default().to_string();
+                    let place = format!("at {}, after {last}", now - MONDAY);
+                    assert_ne!(p.get("/status")["mode"], "stopped", "{place}");
+                    p.tick();
+                    for day in [6, 31] {
+                        if p.now() < MONDAY + day * DAY - 3_600 {
+                            until(&p, day);
+                        }
+                        for _ in 0..20 {
+                            if !answers_all(&p) {
+                                break;
+                            }
+                        }
+                    }
+                    check(&p, &place);
+                }
+            })
+        })
+        .collect();
+    for t in threads {
+        t.join().unwrap();
+    }
+}
+
+/// A public page never says who has something to pay, also by a first name only.
+#[test]
+fn a_post_never_names_somebody_by_a_first_name() {
+    let p = program();
+    p.add("Sari Contoh", 1, 5);
+    let told = tell(&p, "post");
+    let path = format!("/tell/{}", told["id"].as_str().unwrap());
+    let label = "(Made with AI assistance)";
+    let named = json!({"change": {"message": format!("Sari still owes us. {label}")}});
+    assert_eq!(p.refused(&path, named).0, 422);
+    let text = json!({"change": {"message": format!("Rina bakes today. {label}")}});
+    let told = p.post(&path, text);
+    approve(&p, &told);
+    // The name comes on the list only after the approval.
+    p.add("Rina Umpama", 1, 5);
+    until(&p, 7);
+    assert!(p.open().is_empty());
+    assert!(attention(&p)[0].contains("did not pass the check"));
+}
