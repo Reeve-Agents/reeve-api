@@ -252,6 +252,9 @@ fn nearest(month: u32, day: u32, today: Date, lean: Lean) -> Option<Date> {
 /// year beyond "the nearest one on the right side of today".
 pub fn read_date(words: &str, today: Date, lean: Lean) -> Option<Date> {
     let s = words.trim().to_lowercase();
+    if s == "today" || s == "hari ini" {
+        return Some(today);
+    }
     let parts: Vec<&str> = s
         .split(|c: char| c == '/' || c == '-' || c == '.' || c.is_whitespace() || c == ',')
         .filter(|p| !p.is_empty())
@@ -353,6 +356,9 @@ pub struct Bill {
     pub total: i64,
     pub written_total: Option<i64>,
     pub note: String,
+    /// The owner said it was paid when the bill was written down: a cash purchase.
+    #[serde(default)]
+    pub paid_now: bool,
 }
 
 /// A thing that can mean two numbers. The owner says which.
@@ -371,6 +377,8 @@ pub struct Reading {
     pub bill: Option<Bill>,
     pub refusals: Vec<(Refusal, Field)>,
     pub asks: Vec<Ask>,
+    /// The due day was left out: ask "When do you pay this?" (already paid, today, or a date).
+    pub due_question: bool,
 }
 
 fn pick(lang: Lang, en: &str, id: &str) -> String {
@@ -395,11 +403,28 @@ fn answer_for(answers: &[Answer], field: Field) -> Option<bool> {
 }
 
 /// Reads a bill from what the owner typed. `answers` carry the choices for earlier asks.
+/// What the owner writes for a bill that was paid when it was bought.
+const PAID_WORDS: [&str; 9] = [
+    "paid",
+    "already paid",
+    "cash",
+    "lunas",
+    "sudah dibayar",
+    "sudah bayar",
+    "dibayar",
+    "tunai",
+    "sudah lunas",
+];
+
 pub fn read_bill(words: &BillWords, answers: &[Answer], today: Date) -> Reading {
     let mut refusals: Vec<(Refusal, Field)> = Vec::new();
     let mut asks: Vec<Ask> = Vec::new();
     let supplier = within(&words.supplier, Field::Supplier, MAX_NAME, &mut refusals);
-    let number = within(&words.number, Field::Number, MAX_NUMBER, &mut refusals);
+    // A small supplier may write no number: then the same bill is found by supplier, total and date.
+    let number = clean(&words.number);
+    if number.chars().count() > MAX_NUMBER {
+        refusals.push((Refusal::TooLong(Field::Number), Field::Number));
+    }
     let note = clean(&words.note);
     if note.chars().count() > MAX_NOTE {
         refusals.push((Refusal::TooLong(Field::Note), Field::Note));
@@ -415,8 +440,15 @@ pub fn read_bill(words: &BillWords, answers: &[Answer], today: Date) -> Reading 
     if bill_date.is_none() {
         refusals.push((Refusal::Unreadable(Field::BillDate), Field::BillDate));
     }
-    let due = read_date(&words.due, today, Lean::Forward);
-    if due.is_none() {
+    let due_words = words.due.trim().to_lowercase();
+    let due_question = due_words.is_empty();
+    let paid_now = PAID_WORDS.contains(&due_words.as_str());
+    let due = if paid_now {
+        bill_date
+    } else {
+        read_date(&words.due, today, Lean::Forward)
+    };
+    if due.is_none() && !due_question {
         refusals.push((Refusal::Unreadable(Field::Due), Field::Due));
     }
     if let (Some(b), Some(d)) = (bill_date, due) {
@@ -459,7 +491,10 @@ pub fn read_bill(words: &BillWords, answers: &[Answer], today: Date) -> Reading 
             Err(r) => refusals.push((r, Field::Total)),
         }
     }
-    let bill = (refusals.is_empty() && asks.is_empty() && lines.len() == words.lines.len())
+    let bill = (refusals.is_empty()
+        && asks.is_empty()
+        && !due_question
+        && lines.len() == words.lines.len())
         .then(|| {
             let (part_n, part_of) = part?;
             Some(Bill {
@@ -473,6 +508,7 @@ pub fn read_bill(words: &BillWords, answers: &[Answer], today: Date) -> Reading 
                 total: sum,
                 written_total,
                 note,
+                paid_now,
             })
         })
         .flatten();
@@ -480,6 +516,7 @@ pub fn read_bill(words: &BillWords, answers: &[Answer], today: Date) -> Reading 
         bill,
         refusals,
         asks,
+        due_question,
     }
 }
 
@@ -597,46 +634,105 @@ fn read_line(
 }
 
 /// What the owner reads about a refusal.
+/// The name of a field, so that every sentence says where it is about.
+pub fn field_label(f: Field, lang: Lang) -> String {
+    let (en, id) = match f {
+        Field::Supplier => ("The supplier name".to_string(), "Nama pemasok".to_string()),
+        Field::Number => ("The bill number".to_string(), "Nomor tagihan".to_string()),
+        Field::Part => ("The part".to_string(), "Bagian".to_string()),
+        Field::BillDate => ("The bill date".to_string(), "Tanggal tagihan".to_string()),
+        Field::Due => ("The due date".to_string(), "Tanggal jatuh tempo".to_string()),
+        Field::Total => ("The total".to_string(), "Total".to_string()),
+        Field::Note => ("The note".to_string(), "Catatan".to_string()),
+        Field::Lines => ("The lines".to_string(), "Baris-baris".to_string()),
+        Field::What(i) => (
+            format!("Line {}, the item", i + 1),
+            format!("Baris {}, nama barang", i + 1),
+        ),
+        Field::Quantity(i) => (
+            format!("Line {}, the quantity", i + 1),
+            format!("Baris {}, jumlah", i + 1),
+        ),
+        Field::Price(i) => (
+            format!("Line {}, the price", i + 1),
+            format!("Baris {}, harga", i + 1),
+        ),
+        Field::LineTotal(i) => (
+            format!("Line {}, the line total", i + 1),
+            format!("Baris {}, total baris", i + 1),
+        ),
+    };
+    pick(lang, &en, &id)
+}
+
+/// What the owner reads about a refusal. It starts with the name of the field.
 pub fn refusal_words(r: Refusal, lang: Lang) -> String {
     let p = |en: &str, id: &str| pick(lang, en, id);
+    let at = |f: Field| field_label(f, lang);
     match r {
-        Refusal::Empty(_) => p("This is empty. Please write it.", "Ini kosong. Mohon diisi."),
-        Refusal::TooLong(_) => p(
-            "This is too long. Please keep it short.",
-            "Ini terlalu panjang. Mohon dipersingkat.",
+        Refusal::Empty(f) => format!("{} {}", at(f), p("is empty. Please write it.", "kosong. Mohon diisi.")),
+        Refusal::TooLong(f) => format!(
+            "{} {}",
+            at(f),
+            p("is too long. Please keep it short.", "terlalu panjang. Mohon dipersingkat.")
         ),
-        Refusal::NotRupiah(_) => p(
-            "This bill is not in rupiah. Reeve works only in rupiah. Write what you will pay, in rupiah, and say in a note that you changed it.",
-            "Tagihan ini bukan dalam rupiah. Reeve hanya memakai rupiah. Tulis yang akan Anda bayar, dalam rupiah, dan beri catatan bahwa Anda mengubahnya.",
+        Refusal::NotRupiah(f) => format!(
+            "{}: {}",
+            at(f),
+            p(
+                "this is not in rupiah. Reeve works only in rupiah. Write what you will pay, in rupiah, and say in a note that you changed it.",
+                "ini bukan dalam rupiah. Reeve hanya memakai rupiah. Tulis yang akan Anda bayar, dalam rupiah, dan beri catatan bahwa Anda mengubahnya.",
+            )
         ),
-        Refusal::Fraction(_) => p(
-            "A price must be in whole rupiah. Write it without the fraction, or write the total of the line.",
-            "Harga harus dalam rupiah penuh. Tulis tanpa pecahan, atau tulis total barisnya.",
+        Refusal::Fraction(f) => format!(
+            "{}: {}",
+            at(f),
+            p(
+                "a price must be in whole rupiah. Write it without the fraction, or write the total of the line.",
+                "harga harus dalam rupiah penuh. Tulis tanpa pecahan, atau tulis total barisnya.",
+            )
         ),
-        Refusal::Unreadable(_) => p(
-            "Reeve cannot read this. Please write it another way.",
-            "Reeve tidak bisa membaca ini. Mohon tulis dengan cara lain.",
+        Refusal::Unreadable(f) => format!(
+            "{}: {}",
+            at(f),
+            p(
+                "Reeve cannot read this. Please write it another way.",
+                "Reeve tidak bisa membaca ini. Mohon tulis dengan cara lain.",
+            )
         ),
-        Refusal::TooSmall(Field::Quantity(_)) => p(
-            "A quantity is at least 0,001.",
-            "Jumlah paling sedikit 0,001.",
+        Refusal::TooSmall(f @ Field::Quantity(_)) => format!(
+            "{}: {}",
+            at(f),
+            p("a quantity is at least 0,001.", "jumlah paling sedikit 0,001.")
         ),
-        Refusal::TooSmall(_) => p("A price is at least Rp1.", "Harga paling sedikit Rp1."),
-        Refusal::TooBig(Field::Quantity(_)) => p(
-            "This quantity is more than Reeve can keep.",
-            "Jumlah ini lebih dari yang bisa disimpan Reeve.",
+        Refusal::TooSmall(f) => format!(
+            "{}: {}",
+            at(f),
+            p("an amount is at least Rp1.", "jumlah uang paling sedikit Rp1.")
         ),
-        Refusal::TooBig(_) => p(
-            "This is more than Reeve can keep (Rp100.000.000.000).",
-            "Ini lebih dari yang bisa disimpan Reeve (Rp100.000.000.000).",
+        Refusal::TooBig(f @ Field::Quantity(_)) => format!(
+            "{}: {}",
+            at(f),
+            p(
+                "this quantity is more than Reeve can keep.",
+                "jumlah ini lebih dari yang bisa disimpan Reeve.",
+            )
+        ),
+        Refusal::TooBig(f) => format!(
+            "{}: {}",
+            at(f),
+            p(
+                "this is more than Reeve can keep (Rp100.000.000.000).",
+                "ini lebih dari yang bisa disimpan Reeve (Rp100.000.000.000).",
+            )
         ),
         Refusal::NoLines => p(
-            "The bill has no lines. Add at least one.",
-            "Tagihan belum punya baris. Tambahkan satu.",
+            "The lines: the bill has no lines. Add at least one.",
+            "Baris-baris: tagihan belum punya baris. Tambahkan satu.",
         ),
         Refusal::TooManyLines => p(
-            "A bill can have at most 40 lines. Split it in two parts.",
-            "Satu tagihan paling banyak 40 baris. Bagi menjadi dua bagian.",
+            "The lines: a bill can have at most 40. Split it in two parts.",
+            "Baris-baris: satu tagihan paling banyak 40. Bagi menjadi dua bagian.",
         ),
         Refusal::DueBeforeBill => p(
             "The due date is before the bill date.",
@@ -644,9 +740,18 @@ pub fn refusal_words(r: Refusal, lang: Lang) -> String {
         ),
         Refusal::DueTooFar => p(
             "The due date is more than 400 days after the bill date.",
-            "Jatuh tempo lebih dari 400 hari setelah tanggal tagihan.",
+            "Tanggal jatuh tempo lebih dari 400 hari setelah tanggal tagihan.",
         ),
     }
+}
+
+/// The question the owner is asked when the due day was left out.
+pub fn due_question_words(lang: Lang) -> String {
+    pick(
+        lang,
+        "The due date: when do you pay this? Write already paid, today, or a date.",
+        "Tanggal jatuh tempo: kapan Anda membayar ini? Tulis sudah dibayar, hari ini, atau tanggalnya.",
+    )
 }
 
 /// The question about a thing that can mean two numbers.
@@ -665,10 +770,11 @@ pub fn ask_words(a: &Ask, lang: Lang) -> String {
         }
     };
     let (s, l) = (show(a.smaller), show(a.larger));
+    let at = field_label(a.field, lang);
     pick(
         lang,
-        &format!("Is this {s} or {l}?"),
-        &format!("Apakah ini {s} atau {l}?"),
+        &format!("{at}: is this {s} or {l}?"),
+        &format!("{at}: apakah ini {s} atau {l}?"),
     )
 }
 
