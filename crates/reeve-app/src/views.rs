@@ -174,7 +174,7 @@ impl Core {
             last_due: Core::last_due(p, now).map(|d| day(start_of(d), t)),
             last_paid: Core::last_due(p, now).is_some_and(|d| p.paid.contains(&d.to_string())),
             stopped: self.has_stopped(&p.alias, now),
-            phone: p.phone.clone(),
+            phone: p.phone.as_deref().map(crate::address::shown),
             email: p.email.clone(),
             agreed: p.agreed.as_ref().map(|a| Agreed {
                 how: a.how,
