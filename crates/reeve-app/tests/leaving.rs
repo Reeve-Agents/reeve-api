@@ -203,6 +203,11 @@ fn check(hold: Hold, what: &str, reason: &str) {
                 .contains("could not leave on its day"));
             p.decide(card, json!({"answer": "send"}));
             after(&p);
+            if hold.long() == 20 * HOUR {
+                // It is four in the morning: this yes is for eight o'clock.
+                assert_eq!(got(&p, "K02"), 0, "{place}: in the night");
+                p.wait(4 * HOUR);
+            }
         }
     }
     let sari = usize::from(what == "nothing" && !past);
@@ -261,18 +266,15 @@ fn whatever_held_it_only_what_is_still_true_leaves() {
     });
 }
 
-/// A yes holds until the end of the day on which the message was to leave, in Jakarta.
+/// A yes holds until the end of the day on which the message was to leave. That is when the hours for
+/// messages are over, with a quarter of an hour for what was queued just before.
 #[test]
 fn a_yes_ends_with_the_day_the_message_was_to_leave_on() {
-    let midnight = FRIDAY + 16 * HOUR;
-    let p = held(Hold::Pause(midnight - 1 - FRIDAY), "nothing").unwrap();
-    assert_eq!(
-        (got(&p, "K01"), got(&p, "K02")),
-        (1, 1),
-        "one second before"
-    );
-    let p = held(Hold::Pause(midnight - FRIDAY), "nothing").unwrap();
-    assert_eq!((got(&p, "K01"), got(&p, "K02")), (0, 0), "at midnight");
+    let end = 12 * HOUR + 900;
+    let p = held(Hold::Pause(end), "nothing").unwrap();
+    assert_eq!((got(&p, "K01"), got(&p, "K02")), (1, 1), "at 20:15");
+    let p = held(Hold::Pause(end + 1), "nothing").unwrap();
+    assert_eq!((got(&p, "K01"), got(&p, "K02")), (0, 0), "one second later");
     let card = p.only("send_messages");
     assert_eq!(card["messages"].as_array().unwrap().len(), 2);
     // Held once more: the second yes is for the second day, and the third for the third.
@@ -284,17 +286,21 @@ fn a_yes_ends_with_the_day_the_message_was_to_leave_on() {
     let card = p.only("send_messages");
     p.decide(&card, json!({"answer": "send"}));
     p.wait(601);
+    assert_eq!((got(&p, "K01"), got(&p, "K02")), (0, 0), "in the night");
+    p.wait(12 * HOUR);
     assert_eq!((got(&p, "K01"), got(&p, "K02")), (1, 1));
 }
 
-/// The day counts on which it was to leave, not the day of the yes.
+/// The day counts on which it was to leave, not the day of the yes: this one was for the morning.
 #[test]
-fn a_yes_just_before_midnight_leaves_just_after_it() {
+fn a_yes_just_before_midnight_leaves_in_the_morning() {
     let p = Program::new(false);
     p.approved(&[("Sari Contoh", 1, 5)]);
     p.wait(FRIDAY + 16 * HOUR - 300 - p.now());
     p.decide(&p.only("send_messages"), json!({"answer": "send"}));
     p.wait(601);
+    assert_eq!(got(&p, "K01"), 0);
+    p.wait(8 * HOUR);
     assert_eq!(got(&p, "K01"), 1);
     assert!(p.open().is_empty());
 }

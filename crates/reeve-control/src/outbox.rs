@@ -508,6 +508,16 @@ impl Outbox {
             .collect()
     }
 
+    /// Lets a message wait longer than its ten minutes, for example for the morning. Never shorter.
+    /// This is not in the receipt or in the saved work: whoever knows the reason says it again after
+    /// a restart.
+    pub fn wait_until(&mut self, key: &IdempotencyKey, at: u64) {
+        let mut waiting = self.items.iter_mut();
+        if let Some(i) = waiting.find(|i| &i.key == key && i.status == ItemStatus::Staged) {
+            i.due_at = i.due_at.max(at);
+        }
+    }
+
     /// Stage a validated message once. `now` is Unix seconds, `None` when the clock is not
     /// available (nothing is staged then).
     pub fn stage<S: Store>(

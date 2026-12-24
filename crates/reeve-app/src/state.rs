@@ -29,6 +29,9 @@ pub struct State {
     /// What the owner answered before, and what the business says about itself.
     #[serde(default)]
     pub answers: crate::answers::AnswerBook,
+    /// When messages may leave. A value of this business, without a screen for it yet (T-PL-963).
+    #[serde(default)]
+    pub hours: crate::hours::Hours,
     pub automations: Vec<Automation>,
     /// What waits in the inbox for the owner to read.
     #[serde(default)]
@@ -117,6 +120,9 @@ pub struct Automation {
     pub taking: Vec<String>,
     #[serde(default)]
     pub trust: Trusted,
+    /// The owner was asked for another time, because this one runs in the night (T-PL-963).
+    #[serde(default)]
+    pub time_asked: bool,
 }
 
 /// What helps to count the clean runs of the approved version (T-WF-958). The count itself is in

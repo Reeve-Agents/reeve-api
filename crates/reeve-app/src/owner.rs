@@ -607,7 +607,17 @@ impl Core {
             ]));
         }
         let mut next = telling.clone();
-        if let Some(answer) = &said.answer {
+        let time = self.plan_of_telling(&telling).ok().flatten();
+        let time = time.and_then(|plan| self.time_question(&plan, Tongue::En));
+        if let (Some(answer), Some(question)) = (&said.answer, &time) {
+            if !question.options.iter().any(|o| o.answer == *answer) {
+                return Err(No::not_accepted([
+                    "That is not one of the answers.",
+                    "Itu bukan salah satu jawabannya.",
+                ]));
+            }
+            next.change.time = Some(answer.clone());
+        } else if let Some(answer) = &said.answer {
             match &mut next.reading {
                 Reading::Draft(draft) if draft.question(Tongue::En).is_some() => {
                     fill_in(draft, answer)?;
@@ -671,6 +681,9 @@ impl Core {
             };
             let before = self.rival_ids(&telling)?;
             let plan = self.plan_of_telling(&next)?;
+            if let (Some(_), Some(plan)) = (&change.time, &plan) {
+                self.fits_the_hours(plan)?;
+            }
             // Another list may double other automations: then the owner is asked again.
             if plan.is_some() && before != self.rival_ids(&next)? {
                 next.replace = None;
@@ -680,6 +693,7 @@ impl Core {
             let plan = self
                 .plan_of_telling(&next)?
                 .ok_or_else(|| No::changed(["There is no proposal yet.", "Belum ada usulan."]))?;
+            self.fits_the_hours(&plan)?;
             let rivals = self.rivals(&plan, &next.id);
             if !rivals.is_empty() && next.replace.is_none() {
                 return Err(No::changed([
@@ -757,6 +771,7 @@ impl Core {
                 looked_until: now,
                 told: BTreeSet::new(),
                 trust: Default::default(),
+                time_asked: false,
             }),
         }
         Ok(())
@@ -836,6 +851,12 @@ impl Core {
             .into();
             return Some(view);
         };
+        if let (None, Some(question)) = (waiting, self.time_question(&plan, t)) {
+            view.step = TellStep::Question;
+            view.message = pick(t, "One question first.", "Satu pertanyaan dulu.").into();
+            view.question = Some(question);
+            return Some(view);
+        }
         if waiting.is_none() && telling.replace.is_none() {
             let rivals = self.rivals(&plan, &telling.id);
             if !rivals.is_empty() {
