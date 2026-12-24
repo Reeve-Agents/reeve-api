@@ -29,8 +29,8 @@ use crate::reply_routing::{words, BusinessMemory, Fact, Route, Topic};
 use crate::role::Role;
 use reeve_api::requests::wib_timestamp;
 use reeve_receipts::{
-    append_checked, canonical_json, sha256_hex, Body, DecisionBody, GuardError, Ledger, PiiScanner,
-    Store,
+    append_checked, canonical_json, sha256_hex, short_id, Body, DecisionBody, GuardError, Ledger,
+    PiiScanner, Store,
 };
 use reeve_verify::validator::{passes, Facts, AI_LABELS};
 use reeve_verify::Lang;
@@ -231,6 +231,19 @@ fn keywords_of(question: &str) -> Vec<String> {
     keep.into_iter().map(|i| all[i].clone()).collect()
 }
 
+/// The id of the question about one message.
+pub fn question_id(message_id: &str) -> String {
+    short_id(&sha256_hex(message_id.as_bytes()), 16)
+}
+
+fn two_that_fit(two: [&str; 2], facts: &Facts) -> Result<[String; 2], QuestionError> {
+    let [a, b] = two.map(str::trim);
+    if a.is_empty() || b.is_empty() || a == b || !passes(a, facts) || !passes(b, facts) {
+        return Err(QuestionError::BadSuggestion);
+    }
+    Ok([a.to_string(), b.to_string()])
+}
+
 fn shown(s: &str) -> String {
     s.chars().take(MAX_SHOWN).collect()
 }
@@ -326,15 +339,11 @@ impl QuestionDesk {
         if !matches!(route, Route::ToOwner { .. }) {
             return Err(QuestionError::NotUnusual);
         }
-        let id = sha256_hex(message_id.as_bytes())[..16].to_string();
+        let id = question_id(message_id);
         if message_id.trim().is_empty() || self.items.iter().any(|p| p.id == id) {
             return Err(QuestionError::AlreadyAsked);
         }
-        let a = suggestions[0].trim();
-        let b = suggestions[1].trim();
-        if a.is_empty() || b.is_empty() || a == b || !passes(a, facts) || !passes(b, facts) {
-            return Err(QuestionError::BadSuggestion);
-        }
+        let suggestions = two_that_fit(suggestions, facts)?;
         let holding = holding_with_time(lang);
         if !passes(&holding, facts) {
             return Err(QuestionError::BadSuggestion);
@@ -351,7 +360,7 @@ impl QuestionDesk {
                 .rev()
                 .map(|h| shown(h))
                 .collect(),
-            suggestions: [a.to_string(), b.to_string()],
+            suggestions,
             deadline,
         };
         self.items.push(Pending {
@@ -364,6 +373,49 @@ impl QuestionDesk {
             state: State::Open,
         });
         Ok(Asked { holding, card })
+    }
+
+    /// Opens a question again whose answer never left, or one that got an answer without a question
+    /// to the owner. It waits 24 hours, as if it came in now. One that a person closed, or that nobody
+    /// answered in time, stays closed.
+    #[allow(clippy::too_many_arguments)]
+    pub fn open_again<S: Store>(
+        &mut self,
+        ledger: &mut Ledger<S>,
+        scanner: &PiiScanner,
+        now: Option<u64>,
+        message_id: &str,
+        question: &str,
+        suggestions: [&str; 2],
+        facts: &Facts,
+    ) -> Result<(), QuestionError> {
+        let now = now.ok_or(QuestionError::ClockUnavailable)?;
+        if message_id.trim().is_empty() {
+            return Err(QuestionError::NotWaiting);
+        }
+        let suggestions = two_that_fit(suggestions, facts)?;
+        let id = question_id(message_id);
+        let known = self.items.iter().position(|p| p.id == id);
+        match known.map(|n| &self.items[n].state) {
+            None | Some(State::Answered { .. }) => {}
+            Some(State::Open) => return Err(QuestionError::AlreadyAsked),
+            Some(State::Settled | State::Declined) => return Err(QuestionError::NotWaiting),
+        }
+        note(ledger, scanner, now, &id, "question_reopened")?;
+        let open = Pending {
+            id,
+            message_id: message_id.to_string(),
+            question: question.to_string(),
+            keywords: keywords_of(question),
+            suggestions,
+            deadline: now + DEADLINE_SECS,
+            state: State::Open,
+        };
+        match known {
+            Some(n) => self.items[n] = open,
+            None => self.items.push(open),
+        }
+        Ok(())
     }
 
     /// Decline every open question whose 24 hours have passed. Returns how many.

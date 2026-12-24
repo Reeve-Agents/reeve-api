@@ -99,7 +99,8 @@ describe("tell Reeve (T-UX-951)", () => {
 
 describe("people (T-UX-951)", () => {
   it("reads rupiah with separators and refuses the rest", () => {
-    const { request } = example("people-add");
+    // The screen does not send an address or a permission yet (T-UX-962).
+    const { phone, email, agreed, ...request } = example("people-add").request;
     expect(personBody({ name: request.name, day: "1", amount: "1.400.000" })).toEqual({ body: request });
     expect(personBody({ name: "Rina Umpama", day: "1", amount: "1,400,000" })).toEqual({ body: request });
     for (const amount of ["", "1.5", "-5", "12abc", "0"]) {

@@ -15,6 +15,7 @@ macro_rules! examples {
 const EXAMPLES: &[(&str, &str)] = examples![
     "status",
     "setup",
+    "language",
     "home",
     "tell-now",
     "ready",
@@ -28,6 +29,8 @@ const EXAMPLES: &[(&str, &str)] = examples![
     "people",
     "people-add",
     "people-change",
+    "people-agreed",
+    "people-lines",
     "lists",
     "lists-add",
     "lists-change",
@@ -68,6 +71,8 @@ fn name_of(call: &Call) -> Option<&'static str> {
         (Method::Get, "tell", true) => "tell-now",
         (Method::Get, "ready", true) => "ready",
         (Method::Get, "people", true) => "people",
+        (Method::Post, "people-lines", true) => "people-lines",
+        (Method::Post, "people-agreed", true) => "people-agreed",
         (Method::Get, "lists", true) => "lists",
         (Method::Get, "page", true) => "page",
         (Method::Get, "answers", true) => "answers",
@@ -79,6 +84,7 @@ fn name_of(call: &Call) -> Option<&'static str> {
         (Method::Get, "chat", true) => "chat",
         (Method::Get, "receipts", true) => "receipts",
         (Method::Post, "setup", true) => "setup",
+        (Method::Post, "language", true) => "language",
         // The owner's words pick the example, so that each kind can be tried.
         (Method::Post, "tell", true) if said.contains("customers") => "tell-question",
         (Method::Post, "tell", true) if said.contains("post") => "tell-post-question",

@@ -135,6 +135,7 @@ const OWN: &[&str] = &[
     "switched",
     "tick",
     "tomorrow",
+    "unanswered",
     "undo",
     "undone",
     "unknown",

@@ -11,6 +11,7 @@
 //!   must not open it.
 
 use hmac::{Hmac, Mac};
+use reeve_receipts::short_id;
 use serde::{Deserialize, Serialize};
 use sha2::Sha256;
 
@@ -102,7 +103,7 @@ impl OwnerCode {
         }
         let (salt, id) = random.split_at(16);
         Ok(OwnerCode {
-            credential_id: format!("owner-code-{}", hex(&id[..6])),
+            credential_id: format!("owner-code-{}", short_id(&hex(&id[..6]), 12)),
             salt: hex(salt),
             rounds,
             hash: hash(code, hex(salt).as_bytes(), rounds),

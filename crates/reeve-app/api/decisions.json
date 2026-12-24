@@ -56,7 +56,31 @@
           "text": "Friday 29 January, 22:00"
         },
         "if_silent": "Nothing runs.",
-        "undo": "You can stop it at any time."
+        "undo": "You can stop it at any time.",
+        "reach": [
+          {
+            "alias": "K01",
+            "name": "Sari Contoh",
+            "address": "0812-0000-0011",
+            "agreed": true,
+            "text": "0812-0000-0011"
+          },
+          {
+            "alias": "K02",
+            "name": "Budi Contoh",
+            "address": null,
+            "agreed": false,
+            "text": "Gets nothing yet: no permission written down."
+          },
+          {
+            "alias": "K03",
+            "name": "Rina Umpama",
+            "address": null,
+            "agreed": false,
+            "text": "Gets nothing yet: no permission written down."
+          }
+        ],
+        "first_words": "This is Kost Contoh. Reply STOP if you do not want more messages."
       },
       {
         "about": [],
@@ -104,7 +128,24 @@
           "text": "Saturday 30 January, 08:00"
         },
         "if_silent": "Nothing is sent.",
-        "undo": "You have ten minutes to take them back."
+        "undo": "You have ten minutes to take them back.",
+        "reach": [
+          {
+            "alias": "K01",
+            "name": "Sari Contoh",
+            "address": "0812-0000-0011",
+            "agreed": true,
+            "text": "0812-0000-0011"
+          },
+          {
+            "alias": "K02",
+            "name": "Budi Contoh",
+            "address": null,
+            "agreed": false,
+            "text": "Gets nothing yet: no permission written down."
+          }
+        ],
+        "first_words": "This is Kost Contoh. Reply STOP if you do not want more messages."
       },
       {
         "about": [],
@@ -168,7 +209,9 @@
           "text": "Saturday 30 January, 09:00"
         },
         "if_silent": "Nothing is sent.",
-        "undo": "You have ten minutes to take it back."
+        "undo": "You have ten minutes to take it back.",
+        "reach": [],
+        "first_words": null
       },
       {
         "about": [],
@@ -209,7 +252,9 @@
           "text": "Saturday 30 January, 08:00"
         },
         "if_silent": "You are told again tomorrow, three times at most.",
-        "undo": "There is nothing to take back."
+        "undo": "There is nothing to take back.",
+        "reach": [],
+        "first_words": null
       },
       {
         "about": [],
@@ -250,7 +295,17 @@
           "text": "Saturday 30 January, 09:00"
         },
         "if_silent": "Nothing is posted.",
-        "undo": "You have ten minutes to take it back."
+        "undo": "You have ten minutes to take it back.",
+        "reach": [
+          {
+            "alias": "page",
+            "name": "Your page",
+            "address": "0812-0000-0011",
+            "agreed": true,
+            "text": "0812-0000-0011"
+          }
+        ],
+        "first_words": "This is Kost Contoh. Reply STOP if you do not want more messages."
       },
       {
         "messages": [],
@@ -296,7 +351,9 @@
           "text": "Saturday 30 January, 10:00"
         },
         "if_silent": "It keeps asking you.",
-        "undo": "You can take it back at any time, without a code."
+        "undo": "You can take it back at any time, without a code.",
+        "reach": [],
+        "first_words": null
       },
       {
         "messages": [
@@ -363,7 +420,9 @@
           "text": "Saturday 30 January, 11:00"
         },
         "if_silent": "The answer is not used.",
-        "undo": "You can change it at any time."
+        "undo": "You can change it at any time.",
+        "reach": [],
+        "first_words": null
       }
     ],
     "closed": [
@@ -433,7 +492,31 @@
           "text": "Jumat 29 Januari, 22:00"
         },
         "if_silent": "Tidak ada yang berjalan.",
-        "undo": "Anda bisa menghentikannya kapan saja."
+        "undo": "Anda bisa menghentikannya kapan saja.",
+        "reach": [
+          {
+            "alias": "K01",
+            "name": "Sari Contoh",
+            "address": "0812-0000-0011",
+            "agreed": true,
+            "text": "0812-0000-0011"
+          },
+          {
+            "alias": "K02",
+            "name": "Budi Contoh",
+            "address": null,
+            "agreed": false,
+            "text": "Belum dikirimi: belum ada persetujuan tercatat."
+          },
+          {
+            "alias": "K03",
+            "name": "Rina Umpama",
+            "address": null,
+            "agreed": false,
+            "text": "Belum dikirimi: belum ada persetujuan tercatat."
+          }
+        ],
+        "first_words": "Ini dari Kost Contoh. Balas STOP kalau tidak mau dikirimi lagi."
       },
       {
         "about": [],
@@ -481,7 +564,24 @@
           "text": "Sabtu 30 Januari, 08:00"
         },
         "if_silent": "Tidak ada yang dikirim.",
-        "undo": "Anda punya sepuluh menit untuk membatalkannya."
+        "undo": "Anda punya sepuluh menit untuk membatalkannya.",
+        "reach": [
+          {
+            "alias": "K01",
+            "name": "Sari Contoh",
+            "address": "0812-0000-0011",
+            "agreed": true,
+            "text": "0812-0000-0011"
+          },
+          {
+            "alias": "K02",
+            "name": "Budi Contoh",
+            "address": null,
+            "agreed": false,
+            "text": "Belum dikirimi: belum ada persetujuan tercatat."
+          }
+        ],
+        "first_words": "Ini dari Kost Contoh. Balas STOP kalau tidak mau dikirimi lagi."
       },
       {
         "about": [],
@@ -545,7 +645,9 @@
           "text": "Sabtu 30 Januari, 09:00"
         },
         "if_silent": "Tidak ada yang dikirim.",
-        "undo": "Anda punya sepuluh menit untuk membatalkannya."
+        "undo": "Anda punya sepuluh menit untuk membatalkannya.",
+        "reach": [],
+        "first_words": null
       },
       {
         "about": [],
@@ -586,7 +688,9 @@
           "text": "Sabtu 30 Januari, 08:00"
         },
         "if_silent": "Anda diingatkan lagi besok, paling banyak tiga kali.",
-        "undo": "Tidak ada yang perlu dibatalkan."
+        "undo": "Tidak ada yang perlu dibatalkan.",
+        "reach": [],
+        "first_words": null
       },
       {
         "about": [],
@@ -627,7 +731,17 @@
           "text": "Sabtu 30 Januari, 09:00"
         },
         "if_silent": "Tidak ada yang dipasang.",
-        "undo": "Anda punya sepuluh menit untuk membatalkannya."
+        "undo": "Anda punya sepuluh menit untuk membatalkannya.",
+        "reach": [
+          {
+            "alias": "page",
+            "name": "Halaman Anda",
+            "address": "0812-0000-0011",
+            "agreed": true,
+            "text": "0812-0000-0011"
+          }
+        ],
+        "first_words": "Ini dari Kost Contoh. Balas STOP kalau tidak mau dikirimi lagi."
       },
       {
         "messages": [],
@@ -673,7 +787,9 @@
           "text": "Sabtu 30 Januari, 10:00"
         },
         "if_silent": "Reeve tetap bertanya.",
-        "undo": "Anda bisa membatalkannya kapan saja, tanpa kode."
+        "undo": "Anda bisa membatalkannya kapan saja, tanpa kode.",
+        "reach": [],
+        "first_words": null
       },
       {
         "messages": [
@@ -740,7 +856,9 @@
           "text": "Sabtu 30 Januari, 11:00"
         },
         "if_silent": "Jawaban ini tidak dipakai.",
-        "undo": "Anda bisa mengubahnya kapan saja."
+        "undo": "Anda bisa mengubahnya kapan saja.",
+        "reach": [],
+        "first_words": null
       }
     ],
     "closed": [

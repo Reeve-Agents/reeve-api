@@ -10,7 +10,7 @@ use crate::plan::{Both, Item, Plan};
 use crate::state::{Closed, No, Note};
 use crate::words::{both, lang, moment, pick};
 use reeve_api::requests::wib_timestamp;
-use reeve_receipts::{append_checked, sha256_hex, Body, DecisionBody};
+use reeve_receipts::{append_checked, sha256_hex, short_id, Body, DecisionBody};
 
 /// A text nobody answers comes again the next day, and is shown this often at most.
 const SHOWN_AT_MOST: u8 = 3;
@@ -70,7 +70,7 @@ impl Core {
         now: u64,
         item: Item,
     ) -> Result<(), No> {
-        let id = format!("note-{}", &sha256_hex(run_id.as_bytes())[..16]);
+        let id = format!("note-{}", short_id(&sha256_hex(run_id.as_bytes()), 16));
         let trail = self.note_trail(&id);
         let over = ["note_done", "note_closed"];
         if self.state.notes.iter().any(|n| n.id == id)
@@ -304,6 +304,8 @@ impl Core {
             kind: DecisionKind::ForYou,
             question: question(note).get(lang(t)).into(),
             about: Vec::new(),
+            reach: Vec::new(),
+            first_words: None,
             messages: vec![Draft {
                 to: self.who(OWNER, t),
                 text: note.text.clone(),

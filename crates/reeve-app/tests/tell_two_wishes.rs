@@ -217,8 +217,10 @@ fn a_part_with_no_verb_of_its_own_stays_with_the_wish_before_it() {
     assert!(text.starts_with("Promo kue."), "{text}");
     let (_, text) = one("ingatkan aku tiap jumat buat cek kas dan stok");
     assert!(text.starts_with("Pengingat: cek kas dan stok."), "{text}");
+    // The text of a post stops at a joiner: what follows is never in it, and is named.
     let (_, text) = one("tiap senin posting promo kue dan roti");
-    assert!(text.starts_with("Promo kue dan roti."), "{text}");
+    assert!(text.starts_with("Promo kue."), "{text}");
+    assert!(!text.contains("roti"), "{text}");
     let (when, _) = one("post our cake promo on my page every Monday and Thursday");
     assert_eq!(days(when), [Weekday::Mon, Weekday::Thu].into());
     let (_, text) = one("remind me every Friday to count the cash and the stock");
@@ -227,7 +229,8 @@ fn a_part_with_no_verb_of_its_own_stays_with_the_wish_before_it() {
         "{text}"
     );
     let (_, text) = one("every Monday post cakes and bread on my page");
-    assert!(text.starts_with("Cakes and bread."), "{text}");
+    assert!(text.starts_with("Cakes."), "{text}");
+    assert!(!text.contains("bread"), "{text}");
     let (when, _) = one("post a promo on my page every Monday, Thursday and Friday");
     assert_eq!(days(when).len(), 3);
     // Two things that run low are one wish.

@@ -6,29 +6,34 @@ use crate::api::{
     Tell, TellAnswer, TellStep, Telling as TellingView, Tongue,
 };
 use crate::core::Core;
+use crate::leaving::Back;
 use crate::names::is_own_word;
+use crate::offer::ASKS_AGAIN;
 use crate::owner_code::{ChoiceError, OwnerCode};
 use crate::parts::{ListId, Parts, Place, Side, What, When, Whom, PAGE};
 use crate::plan::{Both, Person, Plan, PlanError, FORMAT};
 use crate::plan_check::{version, NoVersion, SUITE};
+use crate::reopen::Reply;
 use crate::say;
 use crate::state::{Automation, No, Settings, Telling, Version, Waiting};
-use crate::tell::{days_phrase, read_with, Draft, Kind, Missing, Note, Reading, KINDS};
+use crate::tell::{days_phrase, read_with, Cannot, Draft, Kind, Missing, Note, Reading, KINDS};
 use crate::words::{both, lang, minutes, moment, pick, start_of};
 use reeve_api::requests::wib_timestamp;
 use reeve_control::autonomy::RunOutcome;
 use reeve_control::contact_stop::may_contact;
 use reeve_control::global_pause::{pause, resume, PasskeyRecord};
+use reeve_control::limits::Level;
 use reeve_control::outbox::ItemStatus;
 use reeve_control::role::Role;
 use reeve_control::schedule::{due_date, wib_day, Date};
+use reeve_receipts::short_id;
 use reeve_receipts::PiiScanner;
 use reeve_verify::ledger_bridge::{append_audit, AuditResult};
 use std::collections::BTreeSet;
 
 pub(crate) const MAX_NAME: usize = 60;
 const MAX_WORDS: usize = 2_000;
-const MAX_PEOPLE: usize = 500;
+pub(crate) const MAX_PEOPLE: usize = 500;
 const NO_QUESTION: [&str; 2] = [
     "There is no open question.",
     "Tidak ada pertanyaan terbuka.",
@@ -81,6 +86,12 @@ impl Core {
             "Reeve is ready. It starts empty.",
             "Reeve siap. Mulai dari kosong.",
         ))
+    }
+
+    /// The language the owner pressed on a screen. A setting of the screens only: what goes to
+    /// customers keeps the business's language.
+    pub(crate) fn keep_screen_language(&mut self, t: Tongue) {
+        self.state.screen_language = Some(t);
     }
 
     // ---- people (T-PL-954) ----
@@ -136,20 +147,7 @@ impl Core {
                 "Daftar penuh: versi ini memuat 500 orang.",
             ]));
         }
-        // Counts everyone who ever was on the list, so a code is never given twice.
-        let number = self.state.people.len() + self.state.gone.len() + 1;
-        let alias = format!("K{number:02}");
-        self.state.people.push(Person {
-            alias: alias.clone(),
-            name: name.clone(),
-            due_day,
-            amount,
-            paid: BTreeSet::new(),
-            since: Some(wib_day(now).0.to_string()),
-        });
-        self.know_names();
-        self.day
-            .know_sender(crate::core::CHAT_SOURCE, &alias, &alias);
+        let alias = self.put_on_list(name.clone(), due_day, amount, now);
         let more = if self.state.automations.iter().any(|a| a.runs().is_some()) {
             [
                 " They are not in an approved automation yet.",
@@ -163,6 +161,34 @@ impl Core {
             id: format!("{name} masuk daftar.{}", more[1]),
         };
         Ok((message, alias))
+    }
+
+    /// Writes a person who passed every check onto the list and gives them their code.
+    pub(crate) fn put_on_list(
+        &mut self,
+        name: String,
+        due_day: u8,
+        amount: u64,
+        now: u64,
+    ) -> String {
+        // Counts everyone who ever was on the list, so a code is never given twice.
+        let number = self.state.people.len() + self.state.gone.len() + 1;
+        let alias = format!("K{number:02}");
+        self.state.people.push(Person {
+            phone: None,
+            email: None,
+            agreed: None,
+            alias: alias.clone(),
+            name,
+            due_day,
+            amount,
+            paid: BTreeSet::new(),
+            since: Some(wib_day(now).0.to_string()),
+        });
+        self.know_names();
+        self.day
+            .know_sender(crate::core::CHAT_SOURCE, &alias, &alias);
+        alias
     }
 
     /// The due date the owner means when they say "paid": today's, or the next one.
@@ -211,6 +237,7 @@ impl Core {
                 now,
                 |p, _| p.tenant_alias == alias,
                 Both::new("Taken off the list", "Dihapus dari daftar"),
+                Back::LeftList,
             )?;
             self.state.people.remove(n);
             let name = person.name.clone();
@@ -271,6 +298,7 @@ impl Core {
                         && rest.is_some_and(|r| r.is_empty() || r.starts_with('-'))
                 },
                 Both::new("Marked as paid", "Ditandai lunas"),
+                Back::Paid,
             )?;
             person.paid.insert(due);
             message = Both::new(
@@ -358,6 +386,11 @@ impl Core {
         let notes = match telling.reading {
             Reading::Draft(draft) => draft.notes,
             Reading::Parts { notes, .. } => notes,
+            // The best guess of what to say is one press away.
+            Reading::Cannot(Cannot::AskText { guess, .. }) => {
+                self.state.rest = Some(guess);
+                return;
+            }
             Reading::Cannot(_) => return,
         };
         self.state.rest = notes.into_iter().find_map(|note| match note {
@@ -652,7 +685,7 @@ impl Core {
             &self.scanner,
             &AuditResult {
                 at: &wib_timestamp(now as i64),
-                run_id: &format!("check-{}", &frozen.hash()[..12]),
+                run_id: &format!("check-{}", short_id(frozen.hash(), 12)),
                 version_hash: frozen.hash(),
                 passed: true,
                 score: 100,
@@ -912,8 +945,9 @@ impl Core {
         match action {
             AutomationAction::Stop => {
                 let why = Both::new("The automation was stopped", "Otomatisasi dihentikan");
-                let back = self.take_back(now, |p, _| p.workflow_id == id, why.clone())?
-                    + self.drop_notes(id, &why, now)?;
+                let back =
+                    self.take_back(now, |p, _| p.workflow_id == id, why.clone(), Back::Off)?
+                        + self.drop_notes(id, &why, now)?;
                 // The word on the version holds at the sending gate too, also after a restart.
                 self.decline_without_code(&version.hash, now)?;
                 self.state.automations[n].stopped = true;
@@ -1007,7 +1041,10 @@ impl Core {
         // First, so that a program that ends here asks more and not less.
         let run = self.run_of_message(&item).unwrap_or_default();
         let whose = self.who_ran(&run);
+        let alone = whose.iter().any(|w| self.level_of(w) > Level::Ask);
         self.setback(&whose, &run, RunOutcome::Undo, now)?;
+        // They take these words back, not the question.
+        let reply = self.reply_in(&item).map(Reply::without_words);
         self.end_message(&item, "undo", now)?;
         self.back_to_asking(now)?;
         let name = self.names(&alias);
@@ -1018,6 +1055,10 @@ impl Core {
                 id: format!("Anda membatalkan pesan ke {}", name.id),
             },
         );
+        let reopened = match reply {
+            Some(reply) => self.open_again(reply, now)?,
+            None => false,
+        };
         if alias == PAGE {
             return Ok(Both::new(
                 "Taken back. Nothing is posted.",
@@ -1025,9 +1066,21 @@ impl Core {
             ));
         }
         let name = name.en;
+        let (en, id) = if alone { ASKS_AGAIN } else { ("", "") };
+        let (gets, dapat) = if reopened {
+            (
+                format!("The question of {name} is open again."),
+                format!("Pertanyaan {name} terbuka lagi."),
+            )
+        } else {
+            (
+                format!("{name} gets nothing."),
+                format!("{name} tidak menerima apa pun."),
+            )
+        };
         Ok(Both {
-            en: format!("Taken back. {name} gets nothing."),
-            id: format!("Dibatalkan. {name} tidak menerima apa pun."),
+            en: format!("Taken back. {gets} {en}").trim().into(),
+            id: format!("Dibatalkan. {dapat} {id}").trim().into(),
         })
     }
 

@@ -21,7 +21,9 @@
 use crate::clarify::explain_label;
 use crate::p2_defs::{check, Choice, OnSilence, P2Template, Undo, JARGON};
 use reeve_api::requests::wib_timestamp;
-use reeve_receipts::{append_checked, sha256_hex, Body, DecisionBody, Ledger, PiiScanner, Store};
+use reeve_receipts::{
+    append_checked, sha256_hex, short_id, Body, DecisionBody, Ledger, PiiScanner, Store,
+};
 use reeve_verify::Lang;
 
 /// The owner has 24 hours to answer, the same as the approval deadline.
@@ -262,7 +264,7 @@ fn receipt<S: Store>(
             workspace: "owner".to_string(),
             run_id: format!(
                 "confirm-{}",
-                &sha256_hex(target.version_hash.as_bytes())[..12]
+                short_id(&sha256_hex(target.version_hash.as_bytes()), 12)
             ),
             agent: WRITER.to_string(),
             conversation_id: target.rulebook_id.clone(),

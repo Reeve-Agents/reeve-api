@@ -806,6 +806,51 @@ pub(crate) fn staged_in_ledger<S: Store>(
 
 const DECLINE_AGENT: &str = "reeve-outbox";
 const DECLINE_ACTION: &str = "message_declined";
+
+/// Why a card was closed without the owner's "Don't send". The message does not leave and its key is
+/// spent, exactly as after a "no"; only the receipt says what happened instead.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ended {
+    /// Nobody answered in time.
+    Unanswered,
+    /// It was about something that is paid.
+    Paid,
+    /// The person is not on the list any more.
+    OffList,
+    /// What made it was stopped.
+    SwitchedOff,
+    /// The customer asked to stop.
+    ContactStopped,
+    /// It was an answer, and something in it is not so any more.
+    AnswerChanged,
+}
+
+impl Ended {
+    pub const ALL: [Ended; 6] = [
+        Ended::Unanswered,
+        Ended::Paid,
+        Ended::OffList,
+        Ended::SwitchedOff,
+        Ended::ContactStopped,
+        Ended::AnswerChanged,
+    ];
+
+    /// The action in the receipt.
+    pub fn action(self) -> &'static str {
+        match self {
+            Ended::Unanswered => "message_unanswered",
+            Ended::Paid => "message_paid",
+            Ended::OffList => "message_off_list",
+            Ended::SwitchedOff => "message_switched_off",
+            Ended::ContactStopped => "message_contact_stopped",
+            Ended::AnswerChanged => "message_answer_changed",
+        }
+    }
+}
+
+fn spends_the_key(action: &str) -> bool {
+    action == DECLINE_ACTION || Ended::ALL.iter().any(|e| e.action() == action)
+}
 const ASKED_ACTION: &str = "message_asked";
 const CANCELLED_ACTION: &str = "order_cancelled";
 /// A card taken back because a newer version took its place. Not a "no".
@@ -822,16 +867,17 @@ pub(crate) fn record_decline<S: Store>(
     record_mark(ledger, scanner, now, key, DECLINE_ACTION)
 }
 
-/// True when the owner said "Don't send" to this key (see [`record_decline`]).
+/// True when the owner said "Don't send" to this key (see [`record_decline`]), or its card was closed
+/// for another reason that holds for good ([`Ended`]).
 pub(crate) fn declined_in_ledger<S: Store>(
     ledger: &Ledger<S>,
     key: &IdempotencyKey,
 ) -> Result<bool, OutboxError> {
-    marked_in_ledger(ledger, key, DECLINE_ACTION)
+    marked_as(ledger, key, spends_the_key)
 }
 
-/// True when the owner said "Don't send" to the message of this key, by hand or by letting the card
-/// run out. A card taken back because it was replaced is not that.
+/// True when the message of this key is over for good: the owner's "Don't send", or one of the
+/// reasons in [`Ended`]. A card taken back because it was replaced is not that.
 pub fn owner_said_no<S: Store>(
     ledger: &Ledger<S>,
     key: &IdempotencyKey,
@@ -891,7 +937,7 @@ pub(crate) fn record_other_mark<S: Store>(
 
 /// Every key the owner said "Don't send" to, read in one pass (see [`record_decline`]).
 pub(crate) fn declined_keys<S: Store>(ledger: &Ledger<S>) -> Result<BTreeSet<String>, OutboxError> {
-    marked_keys(ledger, DECLINE_ACTION)
+    keys_marked(ledger, spends_the_key)
 }
 
 /// Every key marked with `action` by [`record_other_mark`], read in one pass. A ledger that cannot
@@ -899,6 +945,13 @@ pub(crate) fn declined_keys<S: Store>(ledger: &Ledger<S>) -> Result<BTreeSet<Str
 pub(crate) fn marked_keys<S: Store>(
     ledger: &Ledger<S>,
     action: &str,
+) -> Result<BTreeSet<String>, OutboxError> {
+    keys_marked(ledger, |a| a == action)
+}
+
+fn keys_marked<S: Store>(
+    ledger: &Ledger<S>,
+    fits: impl Fn(&str) -> bool,
 ) -> Result<BTreeSet<String>, OutboxError> {
     let entries = ledger
         .store()
@@ -911,7 +964,7 @@ pub(crate) fn marked_keys<S: Store>(
             let text_of = |k: &str| f.get(k).and_then(|v| v.as_str());
             (text_of("kind") == Some("decision")
                 && text_of("agent") == Some(DECLINE_AGENT)
-                && text_of("action") == Some(action))
+                && text_of("action").is_some_and(&fits))
             .then(|| text_of("conversation_id").map(str::to_string))
             .flatten()
         })
@@ -947,6 +1000,14 @@ fn marked_in_ledger<S: Store>(
     key: &IdempotencyKey,
     action: &str,
 ) -> Result<bool, OutboxError> {
+    marked_as(ledger, key, |a| a == action)
+}
+
+fn marked_as<S: Store>(
+    ledger: &Ledger<S>,
+    key: &IdempotencyKey,
+    fits: impl Fn(&str) -> bool,
+) -> Result<bool, OutboxError> {
     let entries = ledger
         .store()
         .entries()
@@ -956,7 +1017,7 @@ fn marked_in_ledger<S: Store>(
         let text_of = |k: &str| f.get(k).and_then(|v| v.as_str());
         text_of("kind") == Some("decision")
             && text_of("agent") == Some(DECLINE_AGENT)
-            && text_of("action") == Some(action)
+            && text_of("action").is_some_and(&fits)
             && text_of("conversation_id") == Some(key.as_str())
     }))
 }

@@ -40,8 +40,8 @@ use reeve_connectors::{
     validate_request, ActionKind, ConsentAction, ConsentRequest, CredentialRef, FakePermissionStore,
 };
 use reeve_receipts::{
-    append_checked, canonical_json, sha256_hex, Body, Ledger, OperationBody, OperationEvent,
-    PiiScanner, Store,
+    append_checked, canonical_json, sha256_hex, short_id, Body, Ledger, OperationBody,
+    OperationEvent, PiiScanner, Store,
 };
 use reeve_verify::sanitize::one_line;
 use reeve_verify::Lang;
@@ -420,7 +420,7 @@ impl SharedList {
             scanner,
             &Body::Operation(OperationBody {
                 at: wib_timestamp(now_i64),
-                operation_id: format!("list-block-{}", &hash[..16]),
+                operation_id: format!("list-block-{}", short_id(&hash, 16)),
                 rail: RAIL.to_string(),
                 event: OperationEvent::Blocked,
                 tenant: None,

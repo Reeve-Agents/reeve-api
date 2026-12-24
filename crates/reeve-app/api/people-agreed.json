@@ -1,0 +1,21 @@
+{
+  "method": "POST",
+  "path": "/api/v1/people-agreed",
+  "request": {
+    "aliases": [
+      "K02",
+      "K03"
+    ],
+    "how": "contract",
+    "words": null
+  },
+  "status": 200,
+  "en": {
+    "revision": 5,
+    "message": "Written down for 2 people."
+  },
+  "id": {
+    "revision": 5,
+    "message": "Dicatat untuk 2 orang."
+  }
+}

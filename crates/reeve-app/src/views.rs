@@ -1,8 +1,8 @@
 //! What the screens read (T-PL-956). Nothing here changes anything.
 
 use crate::api::{
-    Automation as Row, AutomationState, Chat, Home, Leaving, Line as LineView, Mode, Page, People,
-    PersonRow, Post, Receipt, Receipts, Status, TellNow, Thread, Tongue,
+    Agreed, Automation as Row, AutomationState, Chat, Home, Leaving, Line as LineView, Mode, Page,
+    People, PersonRow, Post, Receipt, Receipts, Status, TellNow, Thread, Tongue,
 };
 use crate::core::Core;
 use crate::say;
@@ -13,6 +13,18 @@ use reeve_control::outbox::{ItemStatus, Origin};
 use reeve_control::schedule::wib_day;
 use reeve_receipts::{verify, Entry};
 use std::collections::BTreeSet;
+
+fn permission_text(agreed: bool, t: Tongue) -> String {
+    let (en, id) = if agreed {
+        ("Agreed to get messages.", "Sudah setuju menerima pesan.")
+    } else {
+        (
+            "No permission written down yet.",
+            "Belum ada persetujuan tercatat.",
+        )
+    };
+    pick(t, en, id).into()
+}
 
 impl Core {
     pub fn status(&self, t: Option<Tongue>) -> Status {
@@ -34,6 +46,7 @@ impl Core {
             notices,
             business_name: self.state.setup.as_ref().map(|s| s.business_name.clone()),
             language,
+            chosen_language: self.state.screen_language,
             now: moment(self.now().unwrap_or_default(), t),
             practice_clock: self.state.practice.is_some(),
             open_decisions: self.open_decisions() as u32,
@@ -161,6 +174,15 @@ impl Core {
             last_due: Core::last_due(p, now).map(|d| day(start_of(d), t)),
             last_paid: Core::last_due(p, now).is_some_and(|d| p.paid.contains(&d.to_string())),
             stopped: self.has_stopped(&p.alias, now),
+            phone: p.phone.clone(),
+            email: p.email.clone(),
+            agreed: p.agreed.as_ref().map(|a| Agreed {
+                how: a.how,
+                words: a.words.clone(),
+                since: moment(a.at, t),
+            }),
+            permission_text: permission_text(p.agreed.is_some(), t),
+            shared_text: None,
         };
         People {
             revision: self.state.revision,
@@ -297,12 +319,12 @@ fn in_words(e: &Entry, t: Tongue) -> String {
         }
         "approval" => match (text("rulebook_id"), text("outcome")) {
             (reeve_control::autonomy::RULEBOOK, "") => (
-                "You let an automation send the usual ones by itself",
-                "Anda mengizinkan satu otomatisasi mengirim yang biasa sendiri",
+                "You let Reeve send the usual ones without asking",
+                "Anda mengizinkan Reeve mengirim yang biasa tanpa bertanya",
             ),
             (reeve_control::autonomy::RULEBOOK, _) => (
-                "An automation keeps asking you, and its count starts again",
-                "Satu otomatisasi tetap bertanya, dan hitungannya mulai lagi",
+                "You said: keep asking me. The count starts again",
+                "Anda memilih tetap ditanya. Hitungannya mulai lagi",
             ),
             (crate::offer::RULEBOOK, _) => (
                 "You approved answering one kind of question",
@@ -358,21 +380,33 @@ fn in_words(e: &Entry, t: Tongue) -> String {
             (event, _) => (event, event),
         },
         "decision" => match text("action") {
+            "auto_run" if text("run_id").starts_with("reply-") => (
+                "An answer went well and counts",
+                "Satu jawaban berjalan baik dan dihitung",
+            ),
             "auto_run" => (
                 "A run went well and counts",
                 "Satu pengiriman berjalan baik dan dihitung",
             ),
             "override" => (
-                "You said no to a message, so the count of clean runs starts again",
-                "Anda menolak satu pesan, jadi hitungan jalan bersih mulai lagi",
+                "You said no to a message, so the count starts again",
+                "Anda menolak satu pesan, jadi hitungannya mulai lagi",
             ),
             "complaint" => (
-                "A customer objected, so the count of clean runs starts again",
-                "Pelanggan keberatan, jadi hitungan jalan bersih mulai lagi",
+                "A customer objected, so the count starts again",
+                "Pelanggan keberatan, jadi hitungannya mulai lagi",
             ),
             "undo" => (
-                "You took a message back, so the count of clean runs starts again",
-                "Anda membatalkan satu pesan, jadi hitungan jalan bersih mulai lagi",
+                "You took a message back, so the count starts again",
+                "Anda membatalkan satu pesan, jadi hitungannya mulai lagi",
+            ),
+            "ask_again" => (
+                "You want to be asked each time again, so the count starts again",
+                "Anda mau ditanya setiap kali lagi, jadi hitungannya mulai lagi",
+            ),
+            "other_answer" => (
+                "You gave another answer than the one from before, so the count starts again",
+                "Anda memberi jawaban lain dari yang sebelumnya, jadi hitungannya mulai lagi",
             ),
             "contact_stopped" => ("A customer wrote STOP", "Pelanggan menulis STOP"),
             "contact_unsure" => (
@@ -429,7 +463,20 @@ fn in_words(e: &Entry, t: Tongue) -> String {
             "fact_changed" => ("You changed a fact", "Anda mengubah satu fakta"),
             "fact_removed" => ("You removed a fact", "Anda menghapus satu fakta"),
             "message_declined" => ("You said no to a message", "Anda menolak satu pesan"),
+            "message_unanswered" => (
+                "A message was not sent: nobody answered for 24 hours",
+                "Satu pesan tidak dikirim: tidak ada jawaban selama 24 jam",
+            ),
+            a if a.starts_with("message_")
+                && crate::leaving::in_words(&a["message_".len()..]).is_some() =>
+            {
+                crate::leaving::in_words(&a["message_".len()..]).unwrap_or_default()
+            }
             "question_asked" => ("A question went to you", "Satu pertanyaan dikirim ke Anda"),
+            "question_reopened" => (
+                "A question is open again: its answer did not leave",
+                "Satu pertanyaan terbuka lagi: jawabannya tidak jadi terkirim",
+            ),
             "question_declined_24h" => (
                 "A question had no answer for 24 hours",
                 "Satu pertanyaan tidak dijawab 24 jam",

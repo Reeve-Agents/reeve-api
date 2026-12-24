@@ -22,7 +22,11 @@ function takeKey() {
   if (!given.get("key")) return;
   sessionStorage.setItem("reeve-key", given.get("key"));
   const pressed = given.get("lang");
-  if (pressed === "en" || pressed === "id") localStorage.setItem("reeve-lang", pressed);
+  if (pressed === "en" || pressed === "id") {
+    localStorage.setItem("reeve-lang", pressed);
+    // The program keeps it too, as soon as it can be asked.
+    sessionStorage.setItem("reeve-keep-lang", pressed);
+  }
   if (given.get("first")) sessionStorage.setItem("reeve-first-lang", given.get("first"));
   history.replaceState(null, "", location.pathname);
 }
@@ -50,7 +54,7 @@ const root = document.getElementById("app");
 const said = document.getElementById("said");
 const saved = localStorage.getItem("reeve-lang");
 const route = () => (Object.hasOwn(SCREENS, location.hash.slice(1)) ? location.hash.slice(1) : "today");
-const state = { lang: saved === "id" ? "id" : "en", status: null, data: null, of: null, error: null, offline: false, more: false, chosen: null, writing: null, problem: null, busy: false };
+const state = { lang: saved === "id" ? "id" : "en", status: null, data: null, of: null, error: null, offline: false, more: false, chosen: null, writing: null, problem: null, several: null, busy: false };
 
 async function call(path, body) {
   const answer = await fetch(`/api/v1${path}?lang=${state.lang}`, {
@@ -64,6 +68,10 @@ async function call(path, body) {
   return { ok: answer.ok, data: await answer.json() };
 }
 
+// The window's own store is lost when it closes (and the port changes), so the program keeps the
+// press. Where it cannot write, the press still holds for this window.
+const keepLanguage = (language) => call("/language", { language }).catch(() => {});
+
 /** Asks for the small status, and reads the page again only when something changed. */
 async function look(again) {
   const name = route();
@@ -74,8 +82,14 @@ async function look(again) {
     state.error = status.ok ? null : status.data.error;
     if (!status.ok) return render();
     state.status = status.data;
+    const toKeep = sessionStorage.getItem("reeve-keep-lang");
+    if (toKeep) {
+      sessionStorage.removeItem("reeve-keep-lang");
+      await keepLanguage(toKeep);
+    }
     const own = languageFor({
       pressed: localStorage.getItem("reeve-lang"),
+      chosen: status.data.chosen_language,
       mode: status.data.mode,
       saved: status.data.language,
       first: sessionStorage.getItem("reeve-first-lang"),
@@ -114,7 +128,7 @@ const actions = {
     const field = kept(name);
     if (!field) return;
     field.value = value;
-    field.focus();
+    if (value) field.focus();
   },
   go(name) {
     location.hash = name;
@@ -142,21 +156,30 @@ const actions = {
     render();
     if (field) kept(field)?.focus();
   },
-  /** `id` says which part of the screen shows a refusal. `secrets` are fields to empty after. */
+  /** What Reeve read from a paste of people, kept for the screen until another press. */
+  keepSeveral(value) {
+    state.several = value;
+    render();
+  },
+  /**
+   * `id` says which part of the screen shows a refusal. `secrets` are fields to empty after. Gives
+   * back what the program answered, or `false`.
+   */
   async send(id, path, body, secrets = []) {
     state.problem = null;
     state.busy = true;
     said.textContent = "";
     render();
-    let ok = false;
+    let got = false;
     try {
       const done = await call(path, body);
       // An owner code is not kept in the page, right or wrong.
       for (const name of secrets) if (kept(name)) kept(name).value = "";
-      ok = done.ok;
+      got = done.ok && done.data;
       // What Reeve says while being told something is on that screen already: it is still read
       // out, but not shown a second time.
-      said.classList.toggle("unseen", path.startsWith("/tell"));
+      // The same for a list of people: what Reeve read, and what it added, is on the screen.
+      said.classList.toggle("unseen", path.startsWith("/tell") || path === "/people-lines");
       if (done.ok) said.textContent = done.data.message || "";
       else state.problem = { id, text: `${done.data.error.message} ${done.data.error.next_step}` };
     } catch (_lost) {
@@ -166,8 +189,8 @@ const actions = {
     await look(true);
     render();
     // A refused owner code: stay in its field, so the next try is one step away.
-    if (!ok && secrets.length) kept(secrets[0])?.focus();
-    return ok;
+    if (!got && secrets.length) kept(secrets[0])?.focus();
+    return got;
   },
   async answer(decision, answer) {
     const code = `code-${decision.id}`;
@@ -199,6 +222,9 @@ const actions = {
   language(lang) {
     state.lang = lang;
     localStorage.setItem("reeve-lang", lang);
+    keepLanguage(lang);
+    // Its lines are in the old language. The box keeps what was pasted.
+    state.several = null;
     said.textContent = "";
     state.problem = null;
     look(true);
@@ -218,6 +244,7 @@ function render() {
     chosen: state.chosen,
     writing: state.writing,
     problem: state.problem,
+    several: state.several,
     locked: state.busy || state.offline || status?.mode === "stopped",
   };
   let screen;
@@ -251,7 +278,7 @@ function render() {
 // Another screen: forget what belonged to the last one, and put a reader at its start.
 addEventListener("hashchange", async () => {
   takeKey();
-  Object.assign(state, { more: false, problem: null, chosen: state.opening || null, opening: null, writing: null, of: null });
+  Object.assign(state, { more: false, problem: null, several: null, chosen: state.opening || null, opening: null, writing: null, of: null });
   render();
   await look(true);
   root.querySelector("h1")?.focus();

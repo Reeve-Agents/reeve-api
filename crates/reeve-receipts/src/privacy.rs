@@ -147,6 +147,20 @@ impl PiiScanner {
     }
 }
 
+/// The first `n` characters of a hash, for an id in a receipt. By chance they can be digits and
+/// nothing else, and look like a phone, identity or card number: [`append_checked`] would refuse that
+/// receipt each time. Then the first digit is written as a letter that no hash has (`0` is `g`, `9` is
+/// `p`). Every other id stays as it always was.
+pub fn short_id(hash: &str, n: usize) -> String {
+    let id: String = hash.chars().take(n).collect();
+    match id.bytes().next() {
+        Some(first) if first.is_ascii_digit() && number_kinds(&id) != (false, false, false) => {
+            format!("{}{}", char::from(b'g' + first - b'0'), &id[1..])
+        }
+        _ => id,
+    }
+}
+
 /// Words with one plain space between them, so "Ani  Contoh", "Ani\tContoh" and a line break inside
 /// a name are the name all the same.
 fn one_space(s: &str) -> String {

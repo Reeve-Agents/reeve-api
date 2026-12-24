@@ -35,8 +35,8 @@ use crate::outbox::{
 use crate::role::Role;
 use reeve_api::requests::wib_timestamp;
 use reeve_receipts::{
-    append_checked, canonical_json, sha256_hex, Body, DecisionBody, GuardError, Ledger, PiiScanner,
-    Store,
+    append_checked, canonical_json, sha256_hex, short_id, Body, DecisionBody, GuardError, Ledger,
+    PiiScanner, Store,
 };
 use reeve_verify::ledger_bridge::{append_decision, decisions_for, BridgeError, DecisionRecord};
 use reeve_verify::validator::Facts;
@@ -655,7 +655,7 @@ fn note<S: Store>(
         workspace: WORKSPACE.to_string(),
         run_id: run_id.to_string(),
         agent: AGENT.to_string(),
-        conversation_id: sha256_hex(parts.tenant_alias.as_bytes())[..16].to_string(),
+        conversation_id: short_id(&sha256_hex(parts.tenant_alias.as_bytes()), 16),
         trace_hash: trace,
         action: Some(action.to_string()),
         action_class: Some(class_code(ActionClass::OutboundMessage).to_string()),

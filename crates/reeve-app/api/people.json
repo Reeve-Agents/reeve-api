@@ -22,7 +22,19 @@
           "at": 1798736400,
           "text": "Friday 1 January"
         },
-        "last_paid": true
+        "last_paid": true,
+        "phone": "0812-0000-0011",
+        "email": "sari@contoh.example",
+        "agreed": {
+          "how": "contract",
+          "words": null,
+          "since": {
+            "at": 1799686800,
+            "text": "Friday 1 January, 09:00"
+          }
+        },
+        "permission_text": "Agreed to get messages.",
+        "shared_text": null
       },
       {
         "alias": "K02",
@@ -37,7 +49,12 @@
         "paid": true,
         "stopped": false,
         "last_due": null,
-        "last_paid": false
+        "last_paid": false,
+        "phone": null,
+        "email": null,
+        "agreed": null,
+        "permission_text": "No permission written down yet.",
+        "shared_text": null
       },
       {
         "alias": "K03",
@@ -52,7 +69,12 @@
         "paid": false,
         "stopped": true,
         "last_due": null,
-        "last_paid": false
+        "last_paid": false,
+        "phone": null,
+        "email": null,
+        "agreed": null,
+        "permission_text": "No permission written down yet.",
+        "shared_text": null
       }
     ]
   },
@@ -75,7 +97,19 @@
           "at": 1798736400,
           "text": "Jumat 1 Januari"
         },
-        "last_paid": true
+        "last_paid": true,
+        "phone": "0812-0000-0011",
+        "email": "sari@contoh.example",
+        "agreed": {
+          "how": "contract",
+          "words": null,
+          "since": {
+            "at": 1799686800,
+            "text": "Jumat 1 Januari, 09.00"
+          }
+        },
+        "permission_text": "Sudah setuju menerima pesan.",
+        "shared_text": null
       },
       {
         "alias": "K02",
@@ -90,7 +124,12 @@
         "paid": true,
         "stopped": false,
         "last_due": null,
-        "last_paid": false
+        "last_paid": false,
+        "phone": null,
+        "email": null,
+        "agreed": null,
+        "permission_text": "Belum ada persetujuan tercatat.",
+        "shared_text": null
       },
       {
         "alias": "K03",
@@ -105,7 +144,12 @@
         "paid": false,
         "stopped": true,
         "last_due": null,
-        "last_paid": false
+        "last_paid": false,
+        "phone": null,
+        "email": null,
+        "agreed": null,
+        "permission_text": "Belum ada persetujuan tercatat.",
+        "shared_text": null
       }
     ]
   }

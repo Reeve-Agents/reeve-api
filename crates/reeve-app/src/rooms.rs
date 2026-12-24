@@ -3,8 +3,8 @@
 
 use crate::api::{
     AddFact, AddPerson, AddRow, ChangeAnswer, ChangeAutomation, ChangeClass, ChangeFact,
-    ChangePerson, ChangeRow, Decide, Done, ErrorCode, Pause, PersonDone, Problem, Refusal, RowDone,
-    Say, Setup, Skip, Tell, TellAnswer, Tongue,
+    ChangePerson, ChangeRow, Decide, Done, ErrorCode, LanguageChoice, Pause, PeopleLines,
+    PersonDone, Problem, Refusal, RowDone, Say, Setup, Skip, Tell, TellAnswer, Tongue,
 };
 use crate::core::Core;
 use crate::parts::ListId;
@@ -54,6 +54,17 @@ impl House {
             std::thread::sleep(Duration::from_secs(1));
         });
     }
+}
+
+/// Addresses and permission have their shapes and not yet their program (T-PL-966).
+fn not_yet(sent: bool) -> Result<(), No> {
+    if !sent {
+        return Ok(());
+    }
+    Err(No::not_accepted([
+        "Reeve does not keep addresses or permission yet.",
+        "Reeve belum menyimpan alamat atau persetujuan.",
+    ]))
 }
 
 fn read<T: DeserializeOwned>(call: &Call) -> Result<T, No> {
@@ -109,6 +120,14 @@ fn answer(core: &mut Core, call: &Call) -> Result<Reply, No> {
         (Method::Get, "tell", None) => return Ok(Reply::json(200, &core.tell_now(t))),
         (Method::Get, "ready", None) => return Ok(Reply::json(200, &crate::ready::sentences(t))),
         (Method::Get, "decisions", None) => return Ok(Reply::json(200, &core.decisions(t))),
+        (Method::Post, "language", None) => {
+            let said: LanguageChoice = read(call)?;
+            let step = core.change(|c, _| {
+                c.keep_screen_language(said.language);
+                Ok(Both::new("", ""))
+            });
+            return ok(core, step);
+        }
         (Method::Post, "setup", None) => {
             let setup: Setup = read(call)?;
             let step = core.change(|c, _| c.set_up(&setup));
@@ -141,14 +160,28 @@ fn answer(core: &mut Core, call: &Call) -> Result<Reply, No> {
             });
             view.map(|v| Reply::json(200, &v)).ok_or_else(No::not_here)
         }
+        (Method::Post, "people-lines", None) => {
+            let said: PeopleLines = read(call)?;
+            not_yet(said.agreed.is_some())?;
+            let mut all = if said.add {
+                core.change(|c, now| c.add_people(&said, now, t))?
+            } else {
+                core.read_people(&said, t)?
+            };
+            all.revision = core.status(None).revision;
+            Ok(Reply::json(200, &all))
+        }
         (Method::Post, "people", id) => {
             let (message, alias) = match id {
                 None => {
                     let new: AddPerson = read(call)?;
+                    not_yet(new.phone.is_some() || new.email.is_some() || new.agreed.is_some())?;
                     core.change(|c, now| c.add_person(&new, now))?
                 }
                 Some(alias) => {
                     let new: ChangePerson = read(call)?;
+                    let address = new.phone.is_some() || new.email.is_some();
+                    not_yet(address || new.agreed.is_some() || new.not_agreed)?;
                     core.change(|c, now| c.change_person(alias, &new, now))?
                 }
             };
@@ -158,6 +191,7 @@ fn answer(core: &mut Core, call: &Call) -> Result<Reply, No> {
                     revision: core.status(None).revision,
                     message: message.get(lang(t)).into(),
                     alias,
+                    check: Vec::new(),
                 },
             ))
         }

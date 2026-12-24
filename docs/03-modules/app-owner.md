@@ -28,9 +28,11 @@ flowchart LR
 ## Data
 The program keeps everything in the chosen folder. The app keeps the first-start answer, and the language if one was pressed there, in its settings folder (`first-start.json`) and, on a Mac, a lock and a socket so only one app runs. The window keeps nothing on disk (`incognito`), the key least of all. No service worker or PWA manifest.
 
-The language, in this order: what the owner pressed, the business's saved language, the computer's (Indonesian or else English). A press on the start window reaches the screens behind the `#` of the address, also in a later run while there is no business yet. A press on the switch inside the screens holds until the window is closed.
+The language, in this order: what the owner pressed, the business's saved language, the computer's (Indonesian or else English). A press on the start window reaches the screens behind the `#` of the address, also in a later run while there is no business yet. A press on the switch inside the screens is kept by the program with the business (`POST /language`, `chosen_language` in the status), so it is still there after the window is closed and on a new port. It changes the screens only: what goes to customers keeps the business's language.
 
 Under the empty box stand sentences that are known to work (`GET /ready`, `crates/reeve-app/src/ready.rs`); a press only fills the box. A second wish in one sentence is kept in `GET /tell` as `rest` until the owner says something else.
+
+Many people can come in one paste (`POST /people-lines`, `bulk.rs`; one line is read in `pasted_line.rs`). `add: false` only reads and says per line what would happen; `add: true` writes every good line in one save. The text is data: a line is read by the place of its three things, never by what it says. An amount that can be two numbers is asked about (`chosen`). On the screen this is **Add several** (`apps/owner/app/several.js`), in People and where Reeve asks who it is for; what was shown is what gets added.
 
 ## Config
 No secrets and no environment settings. `REEVE_TIMING=1` prints the moment a page has loaded, for measuring the start time.

@@ -4,10 +4,12 @@
 mod common;
 
 use common::{Program, CODE};
+use reeve_control::autonomy::MESSAGE_CLEAN_RUNS;
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::OnceLock;
 
+const NEEDED: usize = MESSAGE_CLEAN_RUNS as usize;
 const HOURS: &str = "Buka jam berapa?";
 const OPEN: &str = "Kami buka 08:00 sampai 17:00.";
 const PLACE: &str = "Alamatnya di mana?";
@@ -104,7 +106,7 @@ fn almost() -> Program {
         let p = program();
         teach(&p, HOURS, OPEN);
         teach(&p, PLACE, "Kami di Jalan Contoh 5, sebelah pasar.");
-        for n in 0..19 {
+        for n in 1..NEEDED {
             again(&p, n, HOURS);
             assert_eq!(offer(&p), None, "after {n}");
         }
@@ -227,7 +229,7 @@ fn a_price_a_date_or_a_promise_never_goes_by_itself() {
             s.spawn(move || {
                 let p = program();
                 teach(&p, question, answer);
-                for n in 0..21 {
+                for n in 0..=NEEDED {
                     again(&p, n, question);
                 }
                 let rises = !matches!(kind, "price" | "bill" | "other");
@@ -296,6 +298,17 @@ fn a_changed_fact_stops_the_answer_at_once() {
     p.post("/facts/fact-1", json!({"value": "09:00 sampai 17:00"}));
     after(&p, 601);
     assert_eq!(last(&p, "K02").0, "customer");
+    // Whoever asked still waits: the question that Reeve had answered comes to the owner.
+    let open = p.open();
+    let card = open.iter().find(|c| c["kind"] == "customer_asks").unwrap();
+    assert_eq!(card["customer"]["person"]["alias"], "K02");
+    assert_eq!(card["customer"]["wrote"], HOURS);
+    let first = card["customer"]["suggestions"][0].as_str().unwrap();
+    assert!(
+        first.starts_with("Kami buka 09:00 sampai 17:00."),
+        "{first}"
+    );
+    p.decide(card, json!({"answer": "no_reply"}));
     let card = asks(&p, "K03", HOURS).unwrap();
     assert_eq!(card["customer"]["from_before"], false);
     p.decide(&card, json!({"answer": "no_reply"}));
@@ -305,6 +318,57 @@ fn a_changed_fact_stops_the_answer_at_once() {
     p.post("/answers/answer-1", json!({"remove": true}));
     after(&p, 601);
     assert_eq!(last(&p, "K03").0, "customer");
+    // Open again, without the words that the owner removed.
+    let card = p.only("customer_asks");
+    assert_eq!(card["customer"]["person"]["alias"], "K03");
+    assert!(!card["customer"]["suggestions"]
+        .to_string()
+        .contains("Kami buka"));
+}
+
+/// The new words on the first button: one press answers the customer and makes the kept answer right
+/// again. Words that the owner had not seen before prove nothing, so they do not count.
+#[test]
+fn the_new_words_are_the_first_button_and_one_press_is_enough() {
+    let p = trusted();
+    assert_eq!(asks(&p, "K02", HOURS), None);
+    p.post("/facts/fact-1", json!({"value": "09:00 sampai 17:00"}));
+    let card = p
+        .open()
+        .into_iter()
+        .find(|c| c["kind"] == "customer_asks")
+        .unwrap();
+    p.decide(&card, json!({"answer": "first"}));
+    assert!(p.open().is_empty(), "the look at the answer is done too");
+    after(&p, 601);
+    after(&p, 1);
+    let got: Vec<_> = p.thread("K02");
+    let (_, said) = got.last().unwrap();
+    assert!(said.starts_with("Kami buka 09:00 sampai 17:00."), "{said}");
+    let trust = class(&p, "hours");
+    assert_eq!(
+        (&trust["level"], &trust["clean"]),
+        (&json!("by_itself"), &json!(0))
+    );
+    assert_eq!(asks(&p, "K03", HOURS), None);
+    after(&p, 601);
+    assert!(last(&p, "K03").1.starts_with("Kami buka 09:00"));
+}
+
+/// An answer that became a question is refused: the owner never saw what the customer asked.
+#[test]
+fn no_to_an_answer_of_reeve_opens_the_question() {
+    let p = trusted();
+    assert_eq!(asks(&p, "K02", HOURS), None);
+    p.post("/answer-classes/hours", json!({"action": "ask_again"}));
+    p.decide(&p.only("send_messages"), json!({"answer": "dont_send"}));
+    let card = p.only("customer_asks");
+    p.decide(
+        &card,
+        json!({"answer": "own_words", "text": "Setiap hari buka."}),
+    );
+    after(&p, 601);
+    assert!(last(&p, "K02").1.starts_with("Setiap hari buka."));
 }
 
 #[test]
@@ -345,6 +409,8 @@ fn anything_wrong_brings_the_asking_back() {
                     "{what}"
                 );
                 assert!(leaving(&p).is_empty(), "{what}");
+                let said = p.get("/receipts").to_string();
+                assert!(!said.contains("You said no"), "{what}: {said}");
                 after(&p, 1_000);
                 assert_eq!(
                     last(&p, "K03").0,
@@ -380,6 +446,10 @@ fn another_answer_starts_the_count_again() {
         after(&p, 601);
         after(&p, 1);
         assert_eq!(class(&p, "hours")["clean"], left, "{answer}");
+        let said = p.get("/receipts").to_string();
+        let other = said.contains("You gave another answer than the one from before");
+        assert_eq!(other, left == 0, "{answer}");
+        assert!(!said.contains("You said no"), "{answer}: {said}");
     }
 }
 

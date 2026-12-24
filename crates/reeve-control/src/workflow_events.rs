@@ -34,8 +34,8 @@ use crate::order_record::OrderSource;
 use crate::run_start::WorkflowState;
 use reeve_api::requests::wib_timestamp;
 use reeve_receipts::{
-    append_checked, canonical_json, sha256_hex, Body, DecisionBody, GuardError, Ledger, PiiScanner,
-    Store,
+    append_checked, canonical_json, sha256_hex, short_id, Body, DecisionBody, GuardError, Ledger,
+    PiiScanner, Store,
 };
 use reeve_verify::Lang;
 use reeve_workflow::triggers::Trigger;
@@ -354,7 +354,7 @@ impl EventHub {
         why: PersonHold,
     ) -> Result<Delivered, HubError> {
         let at = now.unwrap_or_default();
-        let source_hash = sha256_hex(a.source().as_bytes())[..16].to_string();
+        let source_hash = short_id(&sha256_hex(a.source().as_bytes()), 16);
         let trace = sha256_hex(
             canonical_json(&json!({
                 "source": a.source(),
@@ -368,7 +368,7 @@ impl EventHub {
         let body = Body::Decision(DecisionBody {
             at: wib_timestamp(at as i64),
             workspace: WORKSPACE.to_string(),
-            run_id: format!("route-{}", &trace[..16]),
+            run_id: format!("route-{}", short_id(&trace, 16)),
             agent: AGENT.to_string(),
             conversation_id: source_hash.clone(),
             trace_hash: trace,

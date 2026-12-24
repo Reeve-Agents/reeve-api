@@ -2,17 +2,31 @@
   "method": "POST",
   "path": "/api/v1/people/K02",
   "request": {
-    "paid": true
+    "phone": "0812-0000-0013"
   },
   "status": 200,
   "en": {
     "revision": 9,
-    "message": "Marked as paid. No reminder for this date.",
-    "alias": "K02"
+    "message": "Look at the old and the new one, then save. Nothing is changed yet.",
+    "alias": "K02",
+    "check": [
+      {
+        "label": "Phone",
+        "before": "0812-0000-0011",
+        "after": "0812-0000-0013"
+      }
+    ]
   },
   "id": {
     "revision": 9,
-    "message": "Ditandai lunas. Tidak ada pengingat untuk tanggal ini.",
-    "alias": "K02"
+    "message": "Lihat yang lama dan yang baru, lalu simpan. Belum ada yang diubah.",
+    "alias": "K02",
+    "check": [
+      {
+        "label": "Telepon",
+        "before": "0812-0000-0011",
+        "after": "0812-0000-0013"
+      }
+    ]
   }
 }

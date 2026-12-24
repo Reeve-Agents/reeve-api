@@ -10,12 +10,15 @@
 use crate::core::Core;
 use crate::parts::{Side, When, PAGE};
 use crate::plan::{Both, Plan, World};
+use crate::reopen::{Reply, REPLY};
 use crate::state::No;
 use crate::trust::Who;
 use crate::words::lang;
 use reeve_control::limits::Level;
-use reeve_control::outbox::{ItemStatus, KeyParts, OutboxItem};
-use reeve_control::outbox_gate::Submit;
+use reeve_control::outbox::{
+    Ended, IdempotencyKey, ItemStatus, KeyParts, OutboxItem, REPLACED_ACTION,
+};
+use reeve_control::outbox_gate::{Answer, Submit};
 use reeve_control::schedule::wib_day;
 use reeve_control::send_record::{send_trail, SendState};
 use std::collections::BTreeSet;
@@ -23,9 +26,45 @@ use std::collections::BTreeSet;
 /// In what a message is about, when it is asked again because its day is over.
 pub(crate) const LATE: &str = "-late-";
 
+/// Why something that waits is taken back, other than by the owner's "no" or undo.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Back {
+    Replaced,
+    Paid,
+    LeftList,
+    Off,
+    Stopped,
+}
+
+impl Back {
+    /// The code in the receipt of a message in its ten minutes.
+    pub(crate) fn code(self) -> &'static str {
+        match self {
+            Back::Replaced => "replaced",
+            Back::Paid => Over::Paid.code(),
+            Back::LeftList => Over::LeftList.code(),
+            Back::Off => Over::Off.code(),
+            Back::Stopped => Over::Stopped.code(),
+        }
+    }
+
+    /// How a card is closed for it.
+    pub(crate) fn card(self) -> Answer {
+        Answer::Ended(match self {
+            Back::Replaced => return Answer::Replaced,
+            Back::Paid => Ended::Paid,
+            Back::LeftList => Ended::OffList,
+            Back::Off => Ended::SwitchedOff,
+            Back::Stopped => Ended::ContactStopped,
+        })
+    }
+}
+
 /// Why a message is not sent any more.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Over {
+    /// It was an answer, and the answer or a fact in it is not so any more.
+    Answer,
     Off,
     Paid,
     LeftList,
@@ -38,13 +77,23 @@ pub(crate) enum Over {
 impl Over {
     fn of_code(code: &str) -> Option<Over> {
         use Over::{Changed, LeftList, Named, Off, Paid, Past, Stopped};
-        let all = [Off, Paid, LeftList, Changed, Stopped, Past, Named];
+        let all = [
+            Over::Answer,
+            Off,
+            Paid,
+            LeftList,
+            Changed,
+            Stopped,
+            Past,
+            Named,
+        ];
         all.into_iter().find(|why| why.code() == code)
     }
 
     /// The code in the receipt.
-    fn code(self) -> &'static str {
+    pub(crate) fn code(self) -> &'static str {
         match self {
+            Over::Answer => "answer_changed",
             Over::Off => "switched_off",
             Over::Paid => "paid",
             Over::LeftList => "off_list",
@@ -57,6 +106,10 @@ impl Over {
 
     fn words(self) -> (&'static str, &'static str) {
         match self {
+            Over::Answer => (
+                "the answer or a fact in it has changed",
+                "jawabannya atau fakta di dalamnya sudah berubah",
+            ),
             Over::Off => (
                 "its automation was stopped or changed",
                 "otomatisasinya dihentikan atau diubah",
@@ -86,6 +139,10 @@ impl Over {
 /// The code of a receipt for a message that ended here, in plain words.
 pub(crate) fn in_words(code: &str) -> Option<(&'static str, &'static str)> {
     Some(match code {
+        "answer_changed" => (
+            "An answer was not sent: the answer or a fact in it has changed",
+            "Satu jawaban tidak dikirim: jawabannya atau fakta di dalamnya sudah berubah",
+        ),
         "switched_off" => (
             "A message was not sent: its automation was stopped or changed",
             "Satu pesan tidak dikirim: otomatisasinya dihentikan atau diubah",
@@ -157,8 +214,10 @@ impl Core {
                 continue;
             }
             if let Some(why) = self.over(&item, now) {
+                let reply = self.reply_in(&item);
                 self.end_message(&item, why.code(), now)?;
                 self.tell_over(&item, why, now);
+                self.answer_over(reply, why, now)?;
             } else if wib_day(now).0.to_string() > wib_day(item.due_at).0.to_string() {
                 self.ask_again(&item, LATE, "next_day", now)?;
             }
@@ -166,7 +225,21 @@ impl Core {
         Ok(())
     }
 
-    fn tell_over(&mut self, item: &OutboxItem, why: Over, now: u64) {
+    /// What waited here was an answer: whoever asked still waits.
+    fn answer_over(&mut self, reply: Option<Reply>, why: Over, now: u64) -> Result<(), No> {
+        let Some(reply) = reply else { return Ok(()) };
+        self.open_again(
+            match why {
+                // What the owner changed or removed is not offered again.
+                Over::Answer => reply.without_words(),
+                _ => reply,
+            },
+            now,
+        )
+        .map(|_| ())
+    }
+
+    pub(crate) fn tell_over(&mut self, item: &OutboxItem, why: Over, now: u64) {
         let name = self.names(&item.parts.tenant_alias);
         let (en, id) = why.words();
         self.tell_once(
@@ -195,8 +268,14 @@ impl Core {
             let Some(code) = self.ended_for(&item) else {
                 continue;
             };
+            let reply = self.reply_in(&item);
             if let Some(why) = Over::of_code(&code) {
                 self.tell_over(&item, why, now);
+                self.answer_over(reply, why, now)?;
+            } else if ["undo", "replaced"].contains(&code.as_str()) {
+                if let Some(reply) = reply {
+                    self.open_again(reply, now)?;
+                }
             } else if code == "next_day" {
                 // It may have stopped being true since.
                 match self.over(&item, now) {
@@ -205,12 +284,36 @@ impl Core {
                 }
             }
         }
+        // The same for an answer that was on a card.
+        let cards = self.state.work.open_cards();
+        let cards = cards.filter(|(key, ..)| {
+            let open = self.day.approvals.pending();
+            let queued = self.day.outbox.get(key).is_some();
+            !queued && !open.iter().any(|p| p.key == *key) && self.business_closed(key)
+        });
+        let replies: Vec<Reply> = cards
+            .filter_map(|(_, run, parts, text)| self.reply_of(&parts?, run, text))
+            .collect();
+        for reply in replies {
+            self.open_again(reply, now)?;
+        }
         Ok(())
+    }
+
+    /// Whether this card was closed by a change in the business, and not by an answer or its end.
+    fn business_closed(&self, key: &IdempotencyKey) -> bool {
+        let last = self.receipts_known().iter().rev().find_map(|e| {
+            let text = |k: &str| e.fields().get(k).and_then(|v| v.as_str());
+            (text("conversation_id") == Some(key.as_str())).then(|| text("action"))
+        });
+        let by = [Ended::AnswerChanged, Ended::SwitchedOff].map(Ended::action);
+        let by = [by[0], by[1], REPLACED_ACTION];
+        last.flatten().is_some_and(|action| by.contains(&action))
     }
 
     /// Why a message was ended, as its receipt says.
     fn ended_for(&self, item: &OutboxItem) -> Option<String> {
-        let known = self.ledger.as_ref()?.store().known();
+        let known = self.receipts_known();
         known.iter().rev().find_map(|e| {
             let text = |k: &str| e.fields().get(k).and_then(|v| v.as_str());
             (text("event") == Some("outbox_undone")
@@ -236,7 +339,7 @@ impl Core {
             if same.is_none_or(|e| e.hash != item.parts.version_hash) {
                 return Some(Over::Off);
             }
-            return (!self.answer_still_right(class, &item.text)).then_some(Over::Changed);
+            return (!self.answer_still_right(class, &item.text)).then_some(Over::Answer);
         }
         // Whatever cannot be read here counts as over: nothing leaves on a guess.
         let runs = self.automation(&item.parts.workflow_id);
@@ -247,7 +350,7 @@ impl Core {
             return Some(Over::Off);
         };
         // The owner's own answer to a customer: there is no list it was made from.
-        if run.starts_with("reply-") {
+        if run.starts_with(REPLY) {
             return None;
         }
         let at = run.strip_prefix(&format!("tick-{}-", plan.id));

@@ -137,6 +137,8 @@ pub enum Note {
     AllRowsWatched { named: bool },
     /// The words hold more than one wish. Only the first was set up; this is what was left.
     SecondWish { left: String },
+    /// Words that were not used: they are not part of the text, and the owner is told which.
+    Unused { words: String },
 }
 
 /// A draft in progress. It has no way to start anything.
@@ -235,6 +237,20 @@ pub enum Cannot {
     /// Two wishes in one, and the first says nothing of its own about when: which one is meant
     /// cannot be told safely.
     TwoWishes,
+    /// What the post should say is empty, too long to be sure of, or two days or dates are named
+    /// for one thing. Nothing was set up; `guess` is a sentence that would be read cleanly.
+    AskText { why: Doubt, guess: String },
+}
+
+/// Why Reeve asks what a post or a notice should say.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Doubt {
+    /// Nothing is said about what the post should say.
+    Empty,
+    /// More words than Reeve trusts for a post.
+    Long,
+    /// A second day or date, with nothing of its own to go with it.
+    TwoDays,
 }
 
 /// The kinds of work Reeve knows about and cannot run yet.

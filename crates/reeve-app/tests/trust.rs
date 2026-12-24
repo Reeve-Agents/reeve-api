@@ -3,6 +3,7 @@
 mod common;
 
 use common::{Program, CODE};
+use reeve_control::autonomy::MESSAGE_CLEAN_RUNS as NEEDED;
 use serde_json::{json, Value};
 use std::sync::OnceLock;
 
@@ -63,6 +64,13 @@ fn told(p: &Program, words: &str) -> String {
         .as_str()
         .unwrap_or_else(|| panic!("{told:#}"))
         .into()
+}
+
+fn receipts(p: &Program) -> Vec<String> {
+    let view = p.get("/receipts");
+    let all = view["receipts"].as_array().unwrap().iter();
+    all.map(|r| r["text"].as_str().unwrap().to_string())
+        .collect()
 }
 
 fn say_yes(p: &Program, id: &str) {
@@ -196,10 +204,25 @@ fn what_starts_the_count_again_and_what_does_not() {
                 p.restart();
                 p.tick();
                 assert_eq!(clean(&p), left, "{what}, after a restart");
-                let receipts = p.get("/receipts");
-                for r in receipts["receipts"].as_array().unwrap() {
-                    assert!(!r["text"].as_str().unwrap().contains('_'), "{r}");
-                }
+                let said = receipts(&p);
+                assert!(!said.iter().any(|r| r.contains('_')), "{said:#?}");
+                // Only a no of the owner is written down as one.
+                let no = said
+                    .iter()
+                    .any(|r| r.starts_with("You said no to a message"));
+                assert_eq!(no, ["no", "leave out"].contains(&what), "{what}: {said:#?}");
+                let happened = match what {
+                    "no answer" => "nobody answered for 24 hours",
+                    "paid" => "not sent: it was already paid",
+                    "removed" => "not sent: the person is off the list",
+                    "STOP" | "yes, stop" => "not sent: the customer wrote STOP",
+                    "undo" => "You took a message back",
+                    _ => return,
+                };
+                assert!(
+                    said.iter().any(|r| r.contains(happened)),
+                    "{what}: {said:#?}"
+                );
             });
         }
     });
@@ -413,7 +436,7 @@ fn almost() -> Program {
             clean_run(&p);
             assert_eq!(offer(&p), None, "after {n}");
         }
-        assert_eq!(clean(&p), 19);
+        assert_eq!(clean(&p), u64::from(NEEDED) - 1);
         (files(&p), p.now())
     });
     put(made, *now)
@@ -426,7 +449,7 @@ fn five_at_once() -> Program {
         let p = Program::new(true);
         let people: Vec<(&str, u8, u64)> = NAMES.iter().map(|n| (*n, 1, 5)).collect();
         p.approved(&people);
-        for _ in 0..20 {
+        for _ in 0..NEEDED {
             clean_run(&p);
         }
         yes(&p);
@@ -542,7 +565,7 @@ fn after_the_yes_the_usual_ones_go_by_themselves_with_ten_minutes_and_a_receipt(
     assert_eq!((messages(&p), sent_alone(&p)), (before + 1, 1));
     let receipts = p.get("/receipts").to_string();
     assert!(receipts.contains("A usual message waits ten minutes and then leaves by itself"));
-    assert!(receipts.contains("You let an automation send the usual ones by itself"));
+    assert!(receipts.contains("You let Reeve send the usual ones without asking"));
     assert!(!receipts.contains("ask_if"));
     // The list is about today only.
     p.post("/practice/skip", json!({"to": "day"}));
@@ -634,6 +657,16 @@ fn the_usual_ones_of_a_run_do_not_wait_for_the_unusual_one() {
     assert!(p.open().is_empty());
 }
 
+/// Nothing was on its way: the answer does not say that something waits.
+#[test]
+fn asking_again_with_nothing_on_its_way_says_only_that() {
+    let p = five_at_once();
+    let (code, said) = ask_again(&p);
+    assert_eq!(code, 200);
+    assert_eq!(said["message"], "Reeve asks you each time again.");
+    assert_eq!(p.get("/home")["leaving_soon"], json!([]));
+}
+
 /// An undo, a no, a STOP, a complaint and the press on the day: asking again, at once, and what was on
 /// its way becomes a question.
 #[test]
@@ -650,12 +683,23 @@ fn anything_wrong_brings_the_asking_back() {
                 match what {
                     "undo" => {
                         let mine = leaving.iter().find(|l| l["to"]["alias"] == "K01").unwrap();
-                        p.post(
-                            &format!("/undo/{}", mine["id"].as_str().unwrap()),
-                            json!({}),
-                        );
+                        let id = mine["id"].as_str().unwrap();
+                        let (_, said) = p.call_post(&format!("/undo/{id}"), json!({}));
+                        let said = said["message"].as_str().unwrap();
+                        assert!(said.ends_with("Reeve asks you each time again."), "{said}");
                     }
-                    "ask again" => assert_eq!(ask_again(&p).0, 200),
+                    "ask again" => {
+                        let (code, said) = ask_again(&p);
+                        assert_eq!(code, 200);
+                        assert!(said["message"].as_str().unwrap().contains("on its way"));
+                        let said = receipts(&p);
+                        assert!(
+                            said.iter()
+                                .any(|r| r.starts_with("You want to be asked each time again")),
+                            "{said:#?}"
+                        );
+                        assert!(!said.iter().any(|r| r.contains("You said no")), "{said:#?}");
+                    }
                     "complaint" => _ = p.says("K01", "I am disappointed with this"),
                     "STOP" => _ = p.says("K01", "STOP"),
                     "no" => _ = p.decide(&p.only("send_messages"), json!({"answer": "dont_send"})),
@@ -666,6 +710,8 @@ fn anything_wrong_brings_the_asking_back() {
                 assert_eq!(clean(&p), 0, "{what}");
                 let home = p.get("/home");
                 assert_eq!(home["leaving_soon"], json!([]), "{what}");
+                let line = ": Reeve asks you each time again";
+                assert_eq!(home.to_string().matches(line).count(), 1, "{what}");
                 p.restart();
                 p.clock
                     .fetch_add(3_600, std::sync::atomic::Ordering::SeqCst);
@@ -700,7 +746,7 @@ fn a_no_starts_the_count_again_and_the_offer_comes_after_twenty_more() {
         (None, "asks", 0)
     );
     assert_eq!(trusts(&p)[0]["text"], "0 of 20 clean runs");
-    for _ in 0..19 {
+    for _ in 1..NEEDED {
         clean_run(&p);
         assert_eq!(offer(&p), None);
     }
@@ -870,7 +916,7 @@ fn a_crash_after_any_receipt_never_gives_more_freedom() {
 #[test]
 fn somebody_who_never_got_a_message_is_a_question() {
     let p = program();
-    for _ in 0..20 {
+    for _ in 0..NEEDED {
         p.post("/people/K05", json!({"paid": true}));
         clean_run(&p);
     }
