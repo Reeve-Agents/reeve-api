@@ -301,6 +301,10 @@ fn in_words(e: &Entry, t: Tongue) -> String {
                 "An automation keeps asking you, and its count starts again",
                 "Satu otomatisasi tetap bertanya, dan hitungannya mulai lagi",
             ),
+            (crate::offer::RULEBOOK, _) => (
+                "You approved answering one kind of question",
+                "Anda menyetujui jawaban untuk satu jenis pertanyaan",
+            ),
             ("global_pause", _) => ("You switched Reeve on again", "Anda menyalakan Reeve lagi"),
             (crate::decide::RULEBOOK, "declined") => (
                 "An automation was not approved, or stopped",

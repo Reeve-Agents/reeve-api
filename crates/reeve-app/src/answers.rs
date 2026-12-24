@@ -11,26 +11,34 @@
 //! something changed: an answer that is not right any more is not offered until the owner has looked.
 
 use crate::api::{
-    AddFact, AnswerClass, AnswerState, Answers, ChangeAnswer, ChangeFact, Decide, Decision,
-    DecisionKind, Draft, Fact as Line, KnownFact, SavedAnswer, Tongue, Trust, TrustLevel,
+    AddFact, AnswerClass, AnswerState, Answers, ChangeAnswer, ChangeClass, ChangeFact, ClassAction,
+    Decide, Decision, DecisionKind, Draft, Fact as Line, KnownFact, SavedAnswer, Tongue,
 };
 use crate::core::{Core, ANSWER_SECS};
 use crate::decide::{choices, with_label};
 use crate::parts::OWNER;
 use crate::plan::Both;
-use crate::state::{Closed, No};
-use crate::words::{lang, moment, pick};
+use crate::plan_check::SUITE;
+use crate::state::{Closed, No, Trusted};
+use crate::trust::{earns, Earner, Who, BY_ITSELF, CLASS};
+use crate::words::{clock, lang, moment, pick};
 use reeve_api::requests::wib_timestamp;
-use reeve_control::outbox::{ItemStatus, OutboxItem};
+use reeve_control::dispatch::MOCK_CHANNEL;
+use reeve_control::limits::Level;
+use reeve_control::outbox::{class_name, ItemStatus, KeyParts, OutboxItem, UNDO_WINDOW_SECS};
+use reeve_control::outbox_gate::Submit;
 use reeve_control::reply_routing::{
     route_text, BusinessMemory, OwnerReason, ReplyPolicy, ReplyStanding, Route,
 };
+use reeve_control::schedule::wib_day;
+use reeve_control::workflow_scope::{ApprovedScope, ScopeLimits};
 use reeve_receipts::{append_checked, sha256_hex, Body, DecisionBody};
+use reeve_verify::ledger_bridge::{append_audit, AuditResult};
 use reeve_verify::sanitize::tag_untrusted;
 use reeve_verify::validator::{passes, rupiah_in, Facts};
-use reeve_verify::Lang;
+use reeve_verify::{verify_version_audit, Gate, Lang};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 const DAY: u64 = 86_400;
 /// More than this and the one that was given least makes room.
@@ -73,6 +81,35 @@ impl Class {
             Class::Bill => "bill",
             Class::Other => "other",
         }
+    }
+
+    /// The kinds Reeve may answer by itself one day. Money never, and what it cannot place neither.
+    pub(crate) fn rising() -> impl Iterator<Item = Class> {
+        CLASSES.into_iter().filter(|c| c.rises())
+    }
+
+    fn rises(self) -> bool {
+        !matches!(self, Class::Price | Class::Bill | Class::Other)
+    }
+
+    /// The name of this kind in the receipts, the scope and the outbox.
+    pub(crate) fn workflow(self) -> String {
+        format!("answers-{}", self.id())
+    }
+
+    pub(crate) fn of_workflow(id: &str) -> Option<Class> {
+        CLASSES.into_iter().find(|c| c.workflow() == id)
+    }
+
+    pub(crate) fn of_id(id: &str) -> Option<Class> {
+        CLASSES.into_iter().find(|c| c.id() == id)
+    }
+
+    /// What the owner says yes to: this kind, in this language, by the rules of [`fit_to_go`]. The
+    /// answers themselves are not in it, because each had the owner's yes when it was written.
+    fn version(self, language: Tongue) -> String {
+        let what = format!("answers 1\n{}\n{}", self.id(), pick(language, "en", "id"));
+        sha256_hex(what.as_bytes())
     }
 
     pub(crate) fn name(self) -> Both {
@@ -243,6 +280,39 @@ pub struct AnswerBook {
     /// How many ids were given, so that none is given twice.
     pub answer_ids: u32,
     pub fact_ids: u32,
+    /// What helps to count, for each kind on its own.
+    pub trust: BTreeMap<Class, Trusted>,
+}
+
+/// Words that never go out by themselves: money, a time to come, a promise.
+const NEVER: &str = "back tomorrow today tonight soon later next yesterday promise promised \
+    guarantee guaranteed sure besok lusa kemarin nanti segera janji pasti jamin dijamin garansi \
+    monday tuesday wednesday thursday friday saturday sunday senin selasa rabu kamis jumat sabtu \
+    minggu january february march april may june july august september october november december \
+    januari februari maret mei juni juli agustus oktober desember refund kembali gratis free";
+
+/// Whether this answer may go to this question by itself. The same question, one of a kind that may
+/// rise, and nothing in the answer but words and facts that are still so. Asked for each message,
+/// and checked with planted mistakes ([`crate::answer_check`]) before a kind can earn anything.
+pub(crate) fn fit_to_go(class: Class, question: &str, a: &Saved, book: &AnswerBook) -> bool {
+    let kind = class.rises() && a.class == class && Class::of(question) == class;
+    let same = is_common(question) && words_that_matter(question) == a.words;
+    if !kind || !same || !book.changed(a).is_empty() {
+        return false;
+    }
+    // What the facts say is theirs. The rest may not name a figure, money, a time or a promise.
+    let rest = a.says.iter().fold(a.answer.clone(), |text, fact| {
+        put_in(&text, &fact.value, " ")
+    });
+    let words = all_words(&rest);
+    let never = |w: &String| {
+        w.chars().any(char::is_numeric)
+            || NEVER.split_whitespace().any(|n| n == w)
+            || [Class::Price, Class::Bill]
+                .iter()
+                .any(|c| c.words().contains(&w.as_str()))
+    };
+    amounts_in(&a.answer).is_empty() && !words.iter().any(never)
 }
 
 fn all_words(text: &str) -> Vec<String> {
@@ -819,7 +889,7 @@ impl Core {
             (!answers.is_empty()).then(|| AnswerClass {
                 id: class.id().into(),
                 name: class.name().get(lang(t)).into(),
-                trust: self.class_trust(class, t),
+                trust: self.trust_line(&Who::Answers(class), t),
                 answers,
             })
         });
@@ -844,14 +914,171 @@ impl Core {
         }
     }
 
-    /// Every answer goes through the owner for now (T-CN-955 comes next).
-    fn class_trust(&self, _class: Class, t: Tongue) -> Trust {
-        Trust {
-            level: TrustLevel::AlwaysAsks,
-            clean: 0,
-            needed: 20,
-            text: pick(t, "Always asks", "Selalu bertanya").into(),
-            can_step_back: false,
+    // ---- by itself (T-CN-955) ----
+
+    /// This kind of question as something that earns trust. The scope covers the people of the
+    /// automations that are on now, and nobody else.
+    pub(crate) fn answers_earner(&self, class: Class) -> Option<Earner> {
+        let on = self
+            .state
+            .automations
+            .iter()
+            .filter_map(|a| a.runs()?.plan());
+        let people: BTreeSet<String> = on
+            .filter(earns)
+            .flat_map(|p| p.people().iter().cloned().collect::<Vec<_>>())
+            .filter(|alias| self.person(alias).is_some())
+            .collect();
+        if !class.rises() || people.is_empty() {
+            return None;
+        }
+        let hash = class.version(self.language());
+        let people: Vec<&str> = people.iter().map(String::as_str).collect();
+        Some(Earner {
+            id: class.workflow(),
+            scope: ApprovedScope::new(
+                &class.workflow(),
+                "answers",
+                &hash,
+                &[class_name(CLASS)],
+                &[MOCK_CHANNEL],
+                &people,
+                ScopeLimits {
+                    // One answer, and once more when the owner sends an unsure one again.
+                    max_messages: 2,
+                    max_amount: 0,
+                    max_level: Level::Ask,
+                },
+            ),
+            hash,
+            name: class.name(),
+        })
+    }
+
+    /// A kind earns something only after its rule was checked with planted mistakes. The check is
+    /// made once for each version and is in the receipts. False: it missed one.
+    pub(crate) fn answers_checked(
+        &mut self,
+        class: Class,
+        hash: &str,
+        now: u64,
+    ) -> Result<bool, No> {
+        let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
+        if verify_version_audit(ledger.store().known(), hash, SUITE).is_ok() {
+            return Ok(true);
+        }
+        let checked = crate::answer_check::check(class);
+        if !checked.passed() {
+            return Ok(false);
+        }
+        append_audit(
+            ledger,
+            &self.scanner,
+            &AuditResult {
+                at: &wib_timestamp(now as i64),
+                run_id: &format!("check-{}", &hash[..12]),
+                version_hash: hash,
+                passed: true,
+                score: 100,
+                counts: Some((checked.planted, checked.caught)),
+                suite_version: Some(SUITE),
+            },
+        )
+        .map(|_| true)
+        .map_err(|_| No::stopped())
+    }
+
+    /// The kind and the text, when Reeve may answer this customer without a question.
+    pub(crate) fn may_answer(&self, alias: &str, text: &str, now: u64) -> Option<(Class, String)> {
+        let facts = self.reply_facts(self.person(alias)?.amount.into());
+        let a = self.answer_from_before(text, &facts)?;
+        let who = Who::Answers(a.class);
+        let earner = self.earner(&who)?;
+        let covered = self.book.scope_for(&earner.id);
+        let covered = covered.is_some_and(|s| s.recipients.contains(alias));
+        let today = wib_day(now).0.to_string();
+        // Somebody who asks the same again did not get what they need.
+        let before = self.day.outbox.items().iter().any(|i| {
+            i.parts.tenant_alias == alias
+                && i.parts.workflow_id == earner.id
+                && i.parts.due_slot == today
+        });
+        let calm = !self.has_stopped(alias, now) && !self.something_open(alias);
+        (self.level_of(&who) == BY_ITSELF
+            && covered
+            && calm
+            && !before
+            && fit_to_go(a.class, text, a, &self.state.answers))
+        .then(|| (a.class, with_label(&a.answer, self.language())))
+    }
+
+    /// Puts an answer in its ten minutes without a question.
+    pub(crate) fn answer_alone(
+        &mut self,
+        alias: &str,
+        event: &str,
+        (class, text): (Class, String),
+        now: u64,
+    ) -> Result<(), No> {
+        let who = Who::Answers(class);
+        let earner = self.earner(&who).ok_or_else(No::stopped)?;
+        let run_id = format!("reply-{}", &sha256_hex(event.as_bytes())[..16]);
+        let facts = self.reply_facts(self.person(alias).map(|p| p.amount));
+        let language = lang(self.language());
+        let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
+        Gate::new(&facts)
+            .check(
+                ledger,
+                &self.scanner,
+                &wib_timestamp(now as i64),
+                &run_id,
+                &text,
+            )
+            .map_err(|_| No::stopped())?;
+        let submit = Submit {
+            run_id: &run_id,
+            parts: KeyParts {
+                workflow_id: earner.id,
+                version_hash: earner.hash,
+                tenant_alias: alias.into(),
+                action_class: CLASS,
+                due_slot: wib_day(now).0.to_string(),
+            },
+            text: &text,
+            supplied_key: None,
+            level: BY_ITSELF,
+            unusual: false,
+            lang: language,
+            subject: "answer",
+            recipient: "customer",
+        };
+        self.submit_once(now, &submit, &run_id)?;
+        self.note_message(&who, &run_id, (alias.into(), Vec::new()), None, now);
+        let (name, what) = (self.name_of(alias), class.name());
+        let at = clock(now + UNDO_WINDOW_SECS);
+        self.tell(
+            now,
+            Both {
+                en: format!("{name} asked something you answered before ({}). Your answer goes out at {at}.", what.en),
+                id: format!("{name} menanyakan hal yang pernah Anda jawab ({}). Jawaban Anda terkirim pukul {at}.", what.id),
+            },
+        );
+        Ok(())
+    }
+
+    /// An answer that goes by itself is looked at once more when it leaves.
+    pub(crate) fn answer_still_right(&self, class: Class, text: &str) -> bool {
+        let mut all = self.state.answers.answers.iter();
+        all.any(|a| {
+            a.class == class && !self.outdated(a) && with_label(&a.answer, self.language()) == text
+        })
+    }
+
+    pub fn change_class(&mut self, id: &str, new: &ChangeClass, now: u64) -> Result<Both, No> {
+        self.must_be_set_up()?;
+        let class = Class::of_id(id).ok_or_else(No::not_here)?;
+        match new.action {
+            ClassAction::AskAgain => self.ask_from_now_on(&Who::Answers(class), now),
         }
     }
 

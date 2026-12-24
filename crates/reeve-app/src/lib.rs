@@ -4,6 +4,7 @@
 //! clock, the owner code, the web door and the mock chat. The plan is
 //! `docs/06-design/delivery/INC-4R-plan.md`.
 
+pub mod answer_check;
 pub mod answers;
 pub mod api;
 pub mod chat;
@@ -14,6 +15,7 @@ mod leaving;
 pub mod lists;
 pub mod names;
 pub mod notes;
+mod offer;
 pub mod owner;
 pub mod owner_code;
 pub mod parts;

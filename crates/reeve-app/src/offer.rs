@@ -1,0 +1,450 @@
+//! The one offer Reeve makes when something earned it (KEP-30, T-WF-959, T-CN-955): what changes, what
+//! stays, how to take it back. Only the owner code says yes, and only for this version.
+
+use crate::api::{Decide, Decision, DecisionKind, Fact, Tongue, Trust, TrustLevel};
+use crate::core::Core;
+use crate::decide::{choices, NOBODY, NO_CODE};
+use crate::parts::Place;
+use crate::plan::Both;
+use crate::plan_check::SUITE;
+use crate::state::{Automation, Closed, No};
+use crate::trust::{earns, needed, Earner, Who, BY_ITSELF, CLASS};
+use crate::words::{both, lang, moment, pick};
+use reeve_api::requests::wib_timestamp;
+use reeve_control::autonomy::{
+    keep_asking, promote, promote_answers, AutonomyError, Policy, RunOutcome,
+};
+use reeve_control::global_pause::PasskeyRecord;
+use reeve_control::limits::Level;
+use reeve_control::role::Role;
+use reeve_verify::ledger_bridge::{append_decision, DecisionRecord};
+use reeve_verify::OwnerDecision;
+
+/// An offer waits this long. No answer keeps the asking.
+const OFFER_SECS: u64 = 7 * 24 * 3_600;
+/// The rulebook name on the owner's yes to a kind of question.
+pub const RULEBOOK: &str = "answers";
+
+fn offer_id(earner: &Earner, at: u64) -> String {
+    format!("trust-{}-{at}", earner.id)
+}
+
+fn offer_question(who: &Who, name: &Both) -> Both {
+    let n = needed();
+    match who {
+        Who::Automation(_) => Both {
+            en: format!(
+                "{} ran cleanly {n} times. May it send the usual ones without asking?",
+                name.en
+            ),
+            id: format!(
+                "{} sudah {n} kali jalan bersih. Boleh mengirim yang biasa tanpa bertanya?",
+                name.id
+            ),
+        },
+        Who::Answers(_) => Both {
+            en: format!(
+                "{}: you gave the same answers {n} times. May Reeve give them without asking?",
+                name.en
+            ),
+            id: format!(
+                "{}: Anda {n} kali memberi jawaban yang sama. Boleh Reeve menjawabnya tanpa bertanya?",
+                name.id
+            ),
+        },
+    }
+}
+
+/// What the card says, for each who can earn it.
+struct Words {
+    changes: (&'static str, &'static str),
+    stays: (&'static str, &'static str),
+    back: (&'static str, &'static str),
+    reason: (&'static str, &'static str),
+    risk: (&'static str, &'static str),
+    explain: (&'static str, &'static str),
+}
+
+const RUNS: Words = Words {
+    changes: (
+                        "The usual messages go out by themselves, ten minutes after you can see them on your day.",
+                        "Pesan yang biasa terkirim sendiri, sepuluh menit setelah terlihat di hari Anda.",
+                    ),
+    stays: (
+                        "Only these people, this text and this time. A new person, another amount, or somebody who wrote something still asks you.",
+                        "Hanya orang, teks, dan jam ini. Orang baru, jumlah yang berbeda, atau orang yang baru menulis tetap ditanyakan.",
+                    ),
+    back: (
+                        "One press on your day, no code. Reeve goes back to asking by itself when you take a message back or say no, or when a customer complains or stops.",
+                        "Satu tombol di hari Anda, tanpa kode. Reeve kembali bertanya sendiri saat Anda membatalkan atau menolak pesan, atau saat pelanggan mengeluh atau berhenti.",
+                    ),
+    reason: (
+        "You said yes to every message of the last {n} runs, and nobody complained.",
+        "Anda menyetujui semua pesan dari {n} kali jalan terakhir, dan tidak ada yang mengeluh.",
+    ),
+    risk: (
+        "If a payment is not marked, a reminder goes out that is not needed, unless you take it back in time.",
+        "Jika pembayaran belum ditandai, pengingat yang tidak perlu bisa terkirim, kecuali Anda membatalkannya tepat waktu.",
+    ),
+    explain: (
+        "Reeve counts the runs from its receipts. A changed automation, an undo, a no or a stop starts the count again.",
+        "Reeve menghitung dari catatannya. Otomatisasi yang diubah, pembatalan, penolakan, atau permintaan berhenti memulai hitungan dari awal.",
+    ),
+};
+
+const ANSWERS: Words = Words {
+    changes: (
+        "When somebody asks one of these questions again, your answer goes out by itself, ten minutes after you can see it on your day.",
+        "Jika ada yang menanyakan hal ini lagi, jawaban Anda terkirim sendiri, sepuluh menit setelah terlihat di hari Anda.",
+    ),
+    stays: (
+        "Only your own answers, only to the people on your list now, and only while your facts say the same. A price, a date, two questions at once or an unhappy customer still asks you.",
+        "Hanya jawaban Anda sendiri, hanya untuk orang yang sekarang ada di daftar, dan hanya selama fakta Anda masih sama. Harga, tanggal, dua pertanyaan sekaligus, atau pelanggan yang tidak senang tetap ditanyakan.",
+    ),
+    back: (
+        "One press under your answers, no code. Reeve goes back to asking by itself when you take an answer back or give another one, or when a customer complains or stops.",
+        "Satu tombol di daftar jawaban Anda, tanpa kode. Reeve kembali bertanya sendiri saat Anda membatalkan atau mengganti jawaban, atau saat pelanggan mengeluh atau berhenti.",
+    ),
+    reason: (
+        "You chose your earlier answer {n} times without changing it, and nobody complained.",
+        "Anda memilih jawaban sebelumnya {n} kali tanpa mengubahnya, dan tidak ada yang mengeluh.",
+    ),
+    risk: (
+        "If something changed and your facts do not say so yet, a customer gets an old answer, unless you take it back in time.",
+        "Jika ada yang berubah dan fakta Anda belum diperbarui, pelanggan menerima jawaban lama, kecuali Anda membatalkannya tepat waktu.",
+    ),
+    explain: (
+        "Reeve only repeats your words to the same question. Each kind of question is counted on its own, from the receipts.",
+        "Reeve hanya mengulang kata-kata Anda untuk pertanyaan yang sama. Setiap jenis pertanyaan dihitung sendiri, dari catatannya.",
+    ),
+};
+
+impl Words {
+    fn of(who: &Who) -> &'static Words {
+        match who {
+            Who::Automation(_) => &RUNS,
+            Who::Answers(_) => &ANSWERS,
+        }
+    }
+}
+
+impl Core {
+    /// The open offers: whose, and the id of the card.
+    pub(crate) fn open_offers(&self) -> Vec<(Who, String)> {
+        let all = self.everyone_who_earns().into_iter();
+        all.filter_map(|who| {
+            let at = self.trust_of(&who)?.offered?;
+            let id = offer_id(&self.earner(&who)?, at);
+            Some((who, id))
+        })
+        .collect()
+    }
+
+    fn offered_at(&self, who: &Who) -> Option<u64> {
+        self.trust_of(who)?.offered
+    }
+
+    pub(crate) fn offer_deadlines(&self) -> Vec<u64> {
+        let open = self.open_offers().into_iter();
+        open.filter_map(|(who, _)| self.offered_at(&who))
+            .map(|at| at + OFFER_SECS)
+            .collect()
+    }
+
+    pub(crate) fn close_late_offers(&mut self, now: u64) -> Result<(), No> {
+        for (who, _) in self.open_offers() {
+            if self
+                .offered_at(&who)
+                .is_some_and(|at| now >= at + OFFER_SECS)
+            {
+                let answer = Both::new("No answer in a week", "Tidak dijawab dalam seminggu");
+                self.refuse_offer(&who, NOBODY, answer, now)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn close_offer(&mut self, who: &Who, earner: &Earner, answer: Both, now: u64) {
+        let closed = Closed {
+            id: offer_id(earner, self.offered_at(who).unwrap_or(now)),
+            kind: DecisionKind::MoreTrust,
+            question: offer_question(who, &earner.name),
+            answer,
+            at: now,
+            receipt: self.last_receipt(),
+        };
+        self.close(closed);
+        if let Some(trust) = self.trust_mut(who) {
+            trust.offered = None;
+        }
+    }
+
+    fn refuse_offer(&mut self, who: &Who, by: &str, answer: Both, now: u64) -> Result<(), No> {
+        let earner = self.earner(who).ok_or_else(No::not_here)?;
+        let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
+        keep_asking(ledger, &self.scanner, Some(now), by, &earner.hash, CLASS)
+            .map_err(|_| No::stopped())?;
+        self.close_offer(who, &earner, answer, now);
+        Ok(())
+    }
+
+    pub(crate) fn answer_offer(&mut self, who: &Who, said: &Decide, now: u64) -> Result<Both, No> {
+        match said.answer.as_str() {
+            "approve" => self.trust_more(who, said.owner_code.as_deref(), now),
+            "keep_asking" => {
+                let label = Both::new("Keep asking me", "Tetap tanya saya");
+                self.refuse_offer(who, NO_CODE, label, now)?;
+                Ok(Both::new(
+                    "It keeps asking you. The count starts again.",
+                    "Tetap bertanya kepada Anda. Hitungannya mulai lagi.",
+                ))
+            }
+            _ => Err(No::not_accepted([
+                "That is not one of the answers.",
+                "Itu bukan salah satu jawabannya.",
+            ])),
+        }
+    }
+
+    fn trust_more(&mut self, who: &Who, code: Option<&str>, now: u64) -> Result<Both, No> {
+        let earner = self.earner(who).ok_or_else(No::not_here)?;
+        if !self.may_offer(who) {
+            return Err(No::changed([
+                "Something changed since this offer, so it is not open any more.",
+                "Ada yang berubah sejak tawaran ini, jadi tidak terbuka lagi.",
+            ]));
+        }
+        let owner = self.check_code(code)?;
+        let passkey = || {
+            Some(PasskeyRecord {
+                credential_id: owner.credential_id(),
+            })
+        };
+        let half = self.half_a_yes(&earner.hash);
+        let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
+        let (scanner, at, hash) = (&self.scanner, Some(now), earner.hash.as_str());
+        let stopped = |_: AutonomyError| No::stopped();
+        if !half {
+            // Counts once more from the receipts, whatever the card said.
+            let policy = Policy::default();
+            match who {
+                Who::Automation(_) => promote(
+                    ledger,
+                    scanner,
+                    at,
+                    Role::Owner,
+                    passkey(),
+                    SUITE,
+                    hash,
+                    CLASS,
+                    Level::Ask,
+                    &policy,
+                )
+                .map_err(stopped)?,
+                Who::Answers(_) => {
+                    // The first yes to this kind as a whole: until now each answer had its own.
+                    append_decision(
+                        ledger,
+                        scanner,
+                        &DecisionRecord {
+                            at: &wib_timestamp(now as i64),
+                            rulebook_id: RULEBOOK,
+                            version_hash: hash,
+                            credential_id: owner.credential_id(),
+                            decision: OwnerDecision::Approved,
+                        },
+                    )
+                    .map_err(|_| No::stopped())?;
+                    promote_answers(
+                        ledger,
+                        scanner,
+                        at,
+                        Role::Owner,
+                        passkey(),
+                        SUITE,
+                        hash,
+                        &policy,
+                    )
+                    .map_err(stopped)?
+                }
+            };
+        }
+        // The scope last: a program that ends in between still asks.
+        let mut scope = earner.scope.clone();
+        scope.limits.max_level = BY_ITSELF;
+        self.book
+            .approve(ledger, scanner, at, Role::Owner, passkey(), scope)
+            .map_err(|_| No::stopped())?;
+        let label = Both::new("Yes, the usual ones", "Ya, yang biasa");
+        self.close_offer(who, &earner, label, now);
+        self.tell(
+            now,
+            Both {
+                en: format!("{}: the usual ones may go by themselves", earner.name.en),
+                id: format!("{}: yang biasa boleh terkirim sendiri", earner.name.id),
+            },
+        );
+        let next = match who {
+            Who::Automation(id) => {
+                let plan = self.automation(id).and_then(|a| a.runs()?.plan());
+                plan.and_then(|p| self.next_run(&p, now))
+            }
+            Who::Answers(_) => None,
+        };
+        Ok(both(|t| {
+            let say = pick(
+                t,
+                "The usual ones go out by themselves from now on, ten minutes after you can see them.",
+                "Mulai sekarang yang biasa terkirim sendiri, sepuluh menit setelah terlihat oleh Anda.",
+            );
+            match next {
+                Some(at) => format!(
+                    "{say} {} {}.",
+                    pick(t, "Next:", "Berikutnya:"),
+                    moment(at, t).text
+                ),
+                None => say.into(),
+            }
+        }))
+    }
+
+    /// The owner's one press. No code: asking more is always allowed.
+    pub(crate) fn ask_from_now_on(&mut self, who: &Who, now: u64) -> Result<Both, No> {
+        let earner = self.earner(who);
+        let (Some(earner), true) = (earner, self.level_of(who) > Level::Ask) else {
+            return Err(No::changed([
+                "Reeve already asks you about this each time.",
+                "Reeve memang selalu bertanya dulu untuk ini.",
+            ]));
+        };
+        let whose = std::slice::from_ref(who);
+        self.setback(
+            whose,
+            &format!("ask-again-{now}"),
+            RunOutcome::Override,
+            now,
+        )?;
+        self.back_to_asking(now)?;
+        self.tell(
+            now,
+            Both {
+                en: format!("{}: Reeve asks you each time again", earner.name.en),
+                id: format!("{}: Reeve kembali bertanya setiap kali", earner.name.id),
+            },
+        );
+        Ok(Both::new(
+            "Reeve asks you each time again. What was on its way waits in your decision inbox.",
+            "Reeve kembali bertanya setiap kali. Yang sedang menunggu ada di kotak keputusan Anda.",
+        ))
+    }
+
+    // ---- showing it ----
+
+    /// How much an automation asks, for the day. `None`: there is nothing to ask.
+    pub(crate) fn trust_view(&self, a: &Automation, t: Tongue) -> Option<Trust> {
+        let plan = a.runs()?.plan()?;
+        if plan.parts.place == Place::Inbox {
+            return None;
+        }
+        if !earns(&plan) {
+            return Some(always_asks(t));
+        }
+        Some(self.trust_line(&Who::Automation(a.id.clone()), t))
+    }
+
+    pub(crate) fn trust_line(&self, who: &Who, t: Tongue) -> Trust {
+        let Some(earner) = self.earner(who) else {
+            return always_asks(t);
+        };
+        let (clean, needed) = (self.clean(who, &earner.hash), needed());
+        let alone = self.level_of(who) > Level::Ask;
+        let text = match (who, alone) {
+            (Who::Automation(_), true) => (
+                "Runs by itself, unusual ones still ask".to_string(),
+                "Jalan sendiri, yang tidak biasa tetap bertanya".to_string(),
+            ),
+            (Who::Answers(_), true) => (
+                "Answers by itself, unusual ones still ask".into(),
+                "Menjawab sendiri, yang tidak biasa tetap bertanya".into(),
+            ),
+            (Who::Automation(_), false) => (
+                format!("{clean} of {needed} clean runs"),
+                format!("{clean} dari {needed} kali jalan bersih"),
+            ),
+            (Who::Answers(_), false) => (
+                format!("{clean} of {needed} times the same answer"),
+                format!("{clean} dari {needed} kali jawaban yang sama"),
+            ),
+        };
+        Trust {
+            level: if alone {
+                TrustLevel::ByItself
+            } else {
+                TrustLevel::Asks
+            },
+            clean,
+            needed,
+            text: pick(t, &text.0, &text.1).to_string(),
+            can_step_back: alone,
+        }
+    }
+
+    pub(crate) fn offer_card(&self, who: &Who, t: Tongue) -> Option<Decision> {
+        let at = self.trust_of(who)?.offered?;
+        let earner = self.earner(who)?;
+        let words = Words::of(who);
+        let fact = |label: (&str, &str), text: (&str, &str)| Fact {
+            label: pick(t, label.0, label.1).into(),
+            text: pick(t, text.0, text.1).into(),
+        };
+        let say = |en: &str, id: &str| pick(t, en, id).to_string();
+        // Keep asking is what silence gives, so it never looks like the only safe button; the
+        // recommended one is first, as on every card.
+        let options = choices(
+            t,
+            &[
+                ("approve", "Yes, the usual ones", "Ya, yang biasa"),
+                ("keep_asking", "Keep asking me", "Tetap tanya saya"),
+            ],
+        );
+        Some(Decision {
+            id: offer_id(&earner, at),
+            kind: DecisionKind::MoreTrust,
+            question: offer_question(who, &earner.name).get(lang(t)).into(),
+            about: vec![
+                fact(("What changes", "Yang berubah"), words.changes),
+                fact(("What stays", "Yang tetap"), words.stays),
+                fact(("Taking it back", "Membatalkan"), words.back),
+            ],
+            messages: Vec::new(),
+            customer: None,
+            reason: say(words.reason.0, words.reason.1).replace("{n}", &needed().to_string()),
+            impact: say(
+                "You are asked less. Every message is still on your day and has a receipt.",
+                "Anda lebih jarang ditanya. Setiap pesan tetap ada di hari Anda dan punya catatan.",
+            ),
+            risk: say(words.risk.0, words.risk.1),
+            cost: "Rp0".into(),
+            explain: say(words.explain.0, words.explain.1),
+            options,
+            needs_code: true,
+            can_write: false,
+            deadline: moment(at + OFFER_SECS, t),
+            if_silent: say("It keeps asking you.", "Reeve tetap bertanya."),
+            undo: say(
+                "You can take it back at any time.",
+                "Anda bisa membatalkannya kapan saja.",
+            ),
+        })
+    }
+}
+
+pub(crate) fn always_asks(t: Tongue) -> Trust {
+    Trust {
+        level: TrustLevel::AlwaysAsks,
+        clean: 0,
+        needed: needed(),
+        text: pick(t, "Always asks", "Selalu bertanya").into(),
+        can_step_back: false,
+    }
+}
