@@ -35,7 +35,7 @@ pub struct State {
     pub notes: Vec<Note>,
     pub telling: Option<Telling>,
     /// The language the owner pressed on a screen. Only the screens use it.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub screen_language: Option<Tongue>,
     /// The words of a second wish, kept once the first is approved or dropped (T-UX-960).
     #[serde(default)]
