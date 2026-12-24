@@ -38,8 +38,8 @@ use std::collections::BTreeMap;
 /// The rulebook name on the owner's answers about a version.
 pub const RULEBOOK: &str = "automation";
 /// Written on an answer that needs no code, such as "not yet" and "stop".
-const NO_CODE: &str = "owner-app-no-code";
-const NOBODY: &str = "no-answer-in-24-hours";
+pub(crate) const NO_CODE: &str = "owner-app-no-code";
+pub(crate) const NOBODY: &str = "no-answer-in-24-hours";
 const FREE: &str = "Rp0";
 const NAME_IN_THE_WAY: [&str; 2] = [
     "This stopped because of a name on your lists. Your day says whose message it is.",
@@ -360,7 +360,7 @@ impl Core {
     }
 
     /// The open questions about words of these customers.
-    fn questions_about(&self, aliases: &[String]) -> Vec<String> {
+    pub(crate) fn questions_about(&self, aliases: &[String]) -> Vec<String> {
         let open = self.day.questions.open_ids();
         open.into_iter()
             .filter(|id| {
@@ -602,6 +602,9 @@ impl Core {
             .collect();
         if !cards.is_empty() {
             return self.answer_run(id, cards, said, now);
+        }
+        if let Some((n, _)) = self.open_offers().into_iter().find(|(_, o)| o == id) {
+            return self.answer_offer(n, said, now);
         }
         if self.open_notes().any(|n| n.id == id) {
             return self.answer_note(id, said, now);
@@ -1220,6 +1223,7 @@ impl Core {
             + self.stop_questions().len()
             + self.open_unsure().len()
             + self.open_notes().count()
+            + self.open_offers().len()
     }
 
     pub(crate) fn who(&self, alias: &str, t: Tongue) -> Who {
@@ -1269,6 +1273,8 @@ impl Core {
                 .map(|key| self.unsure_card(key, t)),
         );
         open.extend(self.open_notes().map(|n| self.note_card(n, t)));
+        let offers = self.open_offers().into_iter();
+        open.extend(offers.filter_map(|(n, _)| self.offer_card(n, t)));
         open.sort_by_key(|d| d.deadline.at);
         let closed = self.state.closed.iter().rev().take(20).map(|c| ClosedView {
             id: c.id.clone(),
@@ -1382,7 +1388,7 @@ impl Core {
             id: run_decision(run),
             kind: DecisionKind::SendMessages,
             question: run_question(first, cards.len()).get(lang(t)).into(),
-            about: self.why_again(cards, t),
+            about: self.why_asked(run, cards, t),
             messages: cards
                 .iter()
                 .map(|c| Draft {
@@ -1416,22 +1422,29 @@ impl Core {
         }
     }
 
-    /// Why a card comes a second time.
-    fn why_again(&self, cards: &[&PendingApproval], t: Tongue) -> Vec<Fact> {
-        let late = |c: &&&PendingApproval| {
+    /// Why a card comes a second time, or comes at all when the others went by themselves.
+    fn why_asked(&self, run: &str, cards: &[&PendingApproval], t: Tongue) -> Vec<Fact> {
+        let why = |c: &&PendingApproval| {
             let about = c.order_ref.as_deref().unwrap_or("");
-            about.contains(crate::leaving::LATE)
+            let words = if about.contains(crate::leaving::LATE) {
+                (
+                    "This could not leave on its day, so Reeve asks you again.",
+                    "Ini tidak sempat terkirim pada harinya, jadi Reeve bertanya lagi.",
+                )
+            } else if about.contains(crate::trust::ASK) {
+                (
+                    "This was on its way by itself. Reeve asks you before each message again.",
+                    "Ini tadinya akan terkirim sendiri. Sekarang Reeve bertanya lagi untuk setiap pesan.",
+                )
+            } else {
+                self.why_unusual(run, &c.parts.tenant_alias)?.words()
+            };
+            Some(Fact {
+                label: self.who(&c.parts.tenant_alias, t).name,
+                text: pick(t, words.0, words.1).into(),
+            })
         };
-        let late = cards.iter().filter(late).map(|c| Fact {
-            label: self.who(&c.parts.tenant_alias, t).name,
-            text: pick(
-                t,
-                "This could not leave on its day, so Reeve asks you again.",
-                "Ini tidak sempat terkirim pada harinya, jadi Reeve bertanya lagi.",
-            )
-            .into(),
-        });
-        late.collect()
+        cards.iter().filter_map(why).collect()
     }
 
     fn customer_card(&self, id: &str, t: Tongue) -> Option<Decision> {

@@ -896,11 +896,7 @@ impl Core {
                     },
                 })
             }
-            // Nothing runs by itself before the next slice of KEP-30.
-            AutomationAction::AskAgain => Err(No::changed([
-                "This automation already asks you each time.",
-                "Otomatisasi ini memang selalu bertanya dulu.",
-            ])),
+            AutomationAction::AskAgain => self.ask_from_now_on(n, now),
             AutomationAction::IncludeEveryone => {
                 let mut plan = version.plan().ok_or_else(No::not_here)?;
                 let everyone: BTreeSet<String> =
@@ -971,6 +967,7 @@ impl Core {
         let whose = self.automation_of_run(&run);
         self.setback(&whose, &run, RunOutcome::Undo, now)?;
         self.end_message(&item, "undo", now)?;
+        self.back_to_asking(now)?;
         let name = self.names(&alias);
         self.tell(
             now,

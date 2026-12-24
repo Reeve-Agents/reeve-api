@@ -110,6 +110,10 @@ pub(crate) fn in_words(code: &str) -> Option<(&'static str, &'static str)> {
             "A message was taken back: a newer version took its place",
             "Satu pesan ditarik kembali: versi yang lebih baru menggantikannya",
         ),
+        "ask_again" => (
+            "A message on its way by itself became a question to you",
+            "Satu pesan yang akan terkirim sendiri menjadi pertanyaan untuk Anda",
+        ),
         "next_day" => (
             "A message could not leave on its day, so Reeve asks you again",
             "Satu pesan tidak sempat terkirim pada harinya, jadi Reeve bertanya lagi",
