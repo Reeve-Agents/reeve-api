@@ -114,6 +114,8 @@ impl Core {
             state: LineState::Unreadable,
             name: None,
             due_day: None,
+            phone: None,
+            email: None,
             amount: None,
             amount_text: None,
             problem: None,

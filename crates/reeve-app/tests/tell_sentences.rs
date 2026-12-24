@@ -519,6 +519,11 @@ fn row(alias: &str, due_day: u8, next_due_at: u64, paid: bool, stopped: bool) ->
         last_due: None,
         last_paid: false,
         stopped,
+        phone: None,
+        email: None,
+        agreed: None,
+        permission_text: "No permission written down yet.".into(),
+        shared_text: None,
     }
 }
 

@@ -132,6 +132,9 @@ fn set_people(p: &mut Plan, aliases: &[&str]) {
 
 fn person(alias: &str, name: &str, due_day: u8, amount: u64) -> Person {
     Person {
+        phone: None,
+        email: None,
+        agreed: None,
         alias: alias.into(),
         name: name.into(),
         due_day,

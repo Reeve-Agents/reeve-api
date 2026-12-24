@@ -1062,6 +1062,8 @@ impl Core {
             question: card.question,
             about: Vec::new(),
             messages: Vec::new(),
+            reach: Vec::new(),
+            first_words: None,
             customer: Some(Customer {
                 person: self.who(alias, t),
                 wrote: q.words.clone().unwrap_or_default(),
@@ -1484,6 +1486,8 @@ impl Core {
                 ),
             ],
             messages: Vec::new(),
+            reach: Vec::new(),
+            first_words: None,
             customer: None,
             reason: words.reason.get(lang(t)).into(),
             impact: match first {
@@ -1527,6 +1531,8 @@ impl Core {
             kind: DecisionKind::SendMessages,
             question: run_question(first, cards.len()).get(lang(t)).into(),
             about: self.why_asked(run, cards, t),
+            reach: Vec::new(),
+            first_words: None,
             messages: cards
                 .iter()
                 .map(|c| Draft {
@@ -1623,6 +1629,8 @@ impl Core {
             question: asks_question(&name).get(lang(t)).into(),
             about: Vec::new(),
             messages: Vec::new(),
+            reach: Vec::new(),
+            first_words: None,
             customer: Some(Customer {
                 person: self.who(&asked.alias, t),
                 wrote: asked.text.clone(),
@@ -1705,6 +1713,8 @@ impl Core {
             kind: DecisionKind::NotSureItArrived,
             question: unsure_question(&self.names(&alias)).get(lang(t)).into(),
             about: Vec::new(),
+            reach: Vec::new(),
+            first_words: None,
             messages: item
                 .map(|i| Draft {
                     to: self.who(&alias, t),

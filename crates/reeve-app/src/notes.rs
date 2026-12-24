@@ -304,6 +304,8 @@ impl Core {
             kind: DecisionKind::ForYou,
             question: question(note).get(lang(t)).into(),
             about: Vec::new(),
+            reach: Vec::new(),
+            first_words: None,
             messages: vec![Draft {
                 to: self.who(OWNER, t),
                 text: note.text.clone(),

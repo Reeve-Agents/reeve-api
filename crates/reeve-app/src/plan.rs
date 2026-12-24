@@ -87,6 +87,26 @@ pub struct Person {
     /// a list from before this was kept.
     #[serde(default)]
     pub since: Option<String>,
+    /// With the country, as "+6281200000011" (T-PL-966). In the state only: in no receipt, log,
+    /// file name or error.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phone: Option<String>,
+    /// In small letters.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub email: Option<String>,
+    /// How and when they agreed to get messages. `None`: not yet, and nothing Reeve starts leaves.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agreed: Option<Agreement>,
+}
+
+/// What the owner wrote down about a permission.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Agreement {
+    pub how: crate::api::AgreedHow,
+    pub words: Option<String>,
+    /// When it was written down.
+    pub at: u64,
 }
 
 impl Plan {

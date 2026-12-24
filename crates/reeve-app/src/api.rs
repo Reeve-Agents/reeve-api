@@ -437,6 +437,60 @@ pub struct PersonRow {
     pub last_paid: bool,
     /// The customer wrote STOP. Reeve sends them nothing until they write START.
     pub stopped: bool,
+    /// In the form people know ("0812-0000-0011", or with "+" from another country).
+    pub phone: Option<String>,
+    pub email: Option<String>,
+    /// How and when they agreed to get messages. `null`: not yet.
+    pub agreed: Option<Agreed>,
+    /// The same in words, always filled.
+    pub permission_text: String,
+    /// Set when another entry has the same number or address: one STOP stops both.
+    pub shared_text: Option<String>,
+}
+
+// ---- Address and permission (T-PL-966, KEP-32) ----
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AgreedHow {
+    /// They wrote to the business first.
+    WroteFirst,
+    /// It is in the contract.
+    Contract,
+    /// They said so.
+    SaidSo,
+    /// In the owner's own words.
+    Other,
+}
+
+/// What the owner says about how somebody agreed. Only the owner writes it, never a customer's
+/// text or a pasted line.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Consent {
+    pub how: AgreedHow,
+    /// Needed for `other`, not used for the rest.
+    pub words: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Agreed {
+    pub how: AgreedHow,
+    pub words: Option<String>,
+    /// When the owner wrote it down.
+    pub since: When,
+}
+
+// ---- POST /people-agreed ----
+
+/// "They all agreed": one press and one question how, for many people at once.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AgreeAll {
+    pub aliases: Vec<String>,
+    pub how: AgreedHow,
+    pub words: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -447,6 +501,11 @@ pub struct AddPerson {
     pub due_day: u8,
     /// Whole rupiah.
     pub amount: u64,
+    /// Optional while nothing real can be sent. Checked for its form only.
+    pub phone: Option<String>,
+    pub email: Option<String>,
+    /// Left out: not yet.
+    pub agreed: Option<Consent>,
 }
 
 /// What is `null` stays as it is.
@@ -461,6 +520,15 @@ pub struct ChangePerson {
     /// About the due date in [`PersonRow::last_due`].
     pub last_paid: Option<bool>,
     pub remove: bool,
+    /// An empty text takes the number off.
+    pub phone: Option<String>,
+    pub email: Option<String>,
+    pub agreed: Option<Consent>,
+    /// Takes the permission back.
+    pub not_agreed: bool,
+    /// The owner has seen the old and the new address beside each other. Without it a changed
+    /// address is only shown back in [`PersonDone::check`].
+    pub seen: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -469,6 +537,18 @@ pub struct PersonDone {
     pub revision: u64,
     pub message: String,
     pub alias: String,
+    /// Not empty: nothing was changed yet. Show these and send the same change with `seen`.
+    pub check: Vec<AddressChange>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AddressChange {
+    /// "Phone" or "Email", in the owner's language.
+    pub label: String,
+    pub before: String,
+    /// Empty when the address is taken off.
+    pub after: String,
 }
 
 // ---- POST /people-lines ----
@@ -482,6 +562,8 @@ pub struct PeopleLines {
     pub chosen: BTreeMap<u32, u64>,
     /// `false`: only read and show. `true`: add the good lines, all in one step.
     pub add: bool,
+    /// Asked once for the whole paste, for the people it adds. Left out: not yet.
+    pub agreed: Option<Consent>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -513,6 +595,9 @@ pub struct ReadLine {
     pub problem: Option<String>,
     /// Set at `ask`: the two ways the amount can be read.
     pub choices: Vec<AmountChoice>,
+    /// A fourth or fifth thing on the line, in either order.
+    pub phone: Option<String>,
+    pub email: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -558,6 +643,12 @@ pub struct Decision {
     pub about: Vec<Fact>,
     /// The exact texts that leave after a yes. Empty for other kinds.
     pub messages: Vec<Draft>,
+    /// Who it goes to, with the address and whether they may get it. Set on the card that approves
+    /// an automation and on a card that sends; empty elsewhere.
+    pub reach: Vec<Reach>,
+    /// The words the first message to a new address carries too, letter for letter. They are part
+    /// of what is approved.
+    pub first_words: Option<String>,
     /// Set when a customer wrote something.
     pub customer: Option<Customer>,
     pub reason: String,
@@ -612,6 +703,19 @@ pub struct Fact {
 #[serde(deny_unknown_fields)]
 pub struct Draft {
     pub to: Person,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Reach {
+    pub alias: String,
+    pub name: String,
+    /// The number, or the email when there is no number. `null` when there is neither.
+    pub address: Option<String>,
+    /// `false`: nothing Reeve starts reaches them. "They all agreed" sends these aliases.
+    pub agreed: bool,
+    /// The line to show, in words: not by colour alone.
     pub text: String,
 }
 
