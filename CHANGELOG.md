@@ -10,6 +10,11 @@ All notable changes to reeve-api. Format: [Keep a Changelog](https://keepachange
 ## [Unreleased]
 
 ### Added
+- **Trust counts for one channel**: what the owner allowed in the practice chat does not carry over to another channel. There everything starts at zero and asks again, and the approval card says what a message goes through (`T-WF-961`, `KEP-32`).
+- People keep a phone number, an email and how each one agreed to get messages; a changed address is shown old and new before it is saved (`T-UX-962`).
+- Rules that read the amount, quantity, date and part of a supplier bill, from the same reader of amounts as the people list (`T-CN-970`).
+- Plan and backlog of INC-5: supplier bills, pay and the month page (`KEP-33`). No money moves in it.
+- Decision `KEP-34`: the window of Reeve locks after 15 minutes without use and opens with the owner code (`T-PL-967`, `T-UX-963`). Not built yet.
 - **Nothing in the night**: whatever Reeve starts leaves between 08:00 and 20:00 WIB. A time outside is asked about when the automation is set up, a yes given in the night counts for the morning, and what a pause held into the night is asked again. The owner's own answer goes at any hour (`T-PL-963`, `KEP-32`).
 - The program can keep a phone number, an email and a permission for each person; the screens follow (`T-PL-966`).
 - Browser walks from the first words to the first run by itself, in both languages, at desktop and phone width (`T-VF-952`, `T-VF-954`).
@@ -38,6 +43,8 @@ All notable changes to reeve-api. Format: [Keep a Changelog](https://keepachange
 - The old made-up day of the owner app and its page (`T-PL-961`).
 
 ### Fixed
+- When Reeve asks for a list, it waits until the owner says the list is complete; before, a pay draft could be made for the first employee only (`T-UX-957`).
+- A stop because the records could not be written now says where and why, and an old owner code id can no longer stop approvals (`T-PL-951`).
 - **Reeve could stop for good because of its own ids**: an id made from a hash could look like a phone number, and the privacy check then refused the same receipt forever (`T-PL-951`).
 - "Rp0" is read as a price: it is held unless the price list has it as 0, in the Rust core and on the server (`T-VF-943`).
 - A customer's question opens again by itself when its answer did not leave, with the owner's words and today's facts on the first button (`T-CN-955`).
