@@ -1537,6 +1537,8 @@ impl Core {
             fact("For", "Untuk", words.readers.get(lang(t)).into()),
         ]);
         about.extend(self.channel_line(&plan, t));
+        let warn = self.may_mean_somebody(&plan, t);
+        about.extend(warn.map(|w| fact("Check", "Periksa", w)));
         about.extend([
             fact("Text", "Teks", plan.message().to_string()),
             fact(
@@ -1623,7 +1625,11 @@ impl Core {
             id: run_decision(run),
             kind: DecisionKind::SendMessages,
             question: run_question(first, cards.len()).get(lang(t)).into(),
-            about: self.why_asked(run, cards, t),
+            about: self
+                .why_asked(run, cards, t)
+                .into_iter()
+                .chain(self.name_warning(run, t))
+                .collect(),
             reach: self.reach(cards.iter().map(|c| &c.parts.tenant_alias), t),
             first_words: None,
             messages: cards
@@ -1655,6 +1661,15 @@ impl Core {
     }
 
     /// Why a card comes a second time, or comes at all when the others went by themselves.
+    /// On the card of a post with a word that is also a name.
+    fn name_warning(&self, run: &str, t: Tongue) -> Option<Fact> {
+        let (plan, _) = self.plan_of_run(run)?;
+        Some(Fact {
+            label: pick(t, "Check", "Periksa").into(),
+            text: self.may_mean_somebody(&plan, t)?,
+        })
+    }
+
     fn why_asked(&self, run: &str, cards: &[&PendingApproval], t: Tongue) -> Vec<Fact> {
         let why = |c: &&PendingApproval| {
             let about = c.order_ref.as_deref().unwrap_or("");

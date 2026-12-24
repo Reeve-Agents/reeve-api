@@ -1067,27 +1067,73 @@ fn a_crash_neither_repeats_nor_loses_a_draft_a_late_reminder_or_its_notice() {
     }
 }
 
-/// A public page never says who has something to pay, also by a first name only.
+/// A public page never says who has something to pay, also by a first name only. A first name
+/// that may well be an ordinary word is the owner's to decide, and is pointed out each time.
 #[test]
-fn a_post_never_names_somebody_by_a_first_name() {
+fn a_post_never_says_who_owes_and_points_out_a_word_that_is_a_name() {
     let p = program();
     p.add("Sari Contoh", 1, 5);
     let told = tell(&p, "post");
     let path = format!("/tell/{}", told["id"].as_str().unwrap());
     let label = "(Made with AI assistance)";
-    let named = json!({"change": {"message": format!("Sari still owes us. {label}")}});
-    assert_eq!(p.refused(&path, named).0, 422);
-    // Nor an address to write to, which is nobody's name on a list.
-    let mail = json!({"change": {"message": format!("Write to kue@contoh.example. {label}")}});
-    assert_eq!(p.refused(&path, mail).0, 422);
-    let text = json!({"change": {"message": format!("Rina bakes today. {label}")}});
-    let told = p.post(&path, text);
-    approve(&p, &told);
-    // The name comes on the list only after the approval.
-    p.add("Rina Umpama", 1, 5);
+    let text = |words: &str| json!({"change": {"message": format!("{words} {label}")}});
+    for refused in [
+        "Sari still owes us.",
+        "Sari belum bayar.",
+        "Sari nunggak.",
+        "Utang Sari masih ada.",
+        "Sari Contoh bakes today.",
+        // Nor an address to write to, which is nobody's name on a list.
+        "Write to kue@contoh.example.",
+    ] {
+        assert_eq!(p.refused(&path, text(refused)).0, 422, "{refused}");
+    }
+    let warning = "Sari is also somebody on your list. Is this about them?";
+    let told = p.post(&path, text("Roti sari kelapa today."));
+    assert!(
+        told["proposal"]["notes"].to_string().contains(warning),
+        "{told:#}"
+    );
+    let approval = approve(&p, &told);
+    assert!(
+        approval["about"].to_string().contains(warning),
+        "{approval:#}"
+    );
     until(&p, 7);
-    assert!(p.open().is_empty());
-    assert!(attention(&p)[0].contains("did not pass the check"));
+    p.wait(3_600);
+    let card = p.only("send_messages");
+    assert!(card["about"].to_string().contains(warning), "{card:#}");
+    p.decide(&card, json!({"answer": "send"}));
+    p.wait(900);
+    assert_eq!(page(&p).len(), 1);
+}
+
+/// The name can come on the list after the approval: a warning on the card, and no post at all
+/// when the words are about money.
+#[test]
+fn a_name_that_comes_later_is_looked_for_at_every_post() {
+    for (words, posts) in [
+        ("Rina bakes today.", true),
+        ("Pay Rina at the counter.", false),
+    ] {
+        let p = program();
+        let told = tell(&p, "post");
+        let path = format!("/tell/{}", told["id"].as_str().unwrap());
+        let label = "(Made with AI assistance)";
+        let change = json!({"change": {"message": format!("{words} {label}")}});
+        approve(&p, &p.post(&path, change));
+        p.add("Rina Umpama", 1, 5);
+        until(&p, 7);
+        p.wait(3_600);
+        if posts {
+            let card = p.only("send_messages");
+            let about = card["about"].to_string();
+            assert!(about.contains("Rina is also somebody"), "{about}");
+        } else {
+            assert!(p.open().is_empty(), "{words}");
+            assert!(attention(&p)[0].contains("did not pass the check"));
+        }
+    }
 }
 
 /// Nothing goes out in the night. A text with today's date cannot wait for the morning, so neither

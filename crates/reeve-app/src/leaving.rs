@@ -442,11 +442,7 @@ impl Core {
     /// For a yes now to what a run asks: nothing goes out in the night, and by the time it may,
     /// its date has passed. Then the card must not name a time (T-VF-953).
     pub(crate) fn too_late_by_then(&self, run: &str, about: Option<&str>, now: u64) -> bool {
-        let of_run = self.state.automations.iter().find_map(|a| {
-            let at = run.strip_prefix(&format!("tick-{}-", a.id))?;
-            Some((a.runs()?.plan()?, at.parse().ok()?))
-        });
-        let Some((plan, at)) = of_run else {
+        let Some((plan, at)) = self.plan_of_run(run) else {
             return false;
         };
         let due = about.and_then(|a| a.strip_prefix("due-")?.get(..10));

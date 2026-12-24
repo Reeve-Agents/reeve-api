@@ -181,7 +181,9 @@ fn has_email(s: &str) -> bool {
         }
         let has_local = at > 0 && local(chars[at - 1]);
         let rest: String = chars[at + 1..].iter().take_while(|&&c| domain(c)).collect();
-        // A dot inside the domain, then at least two letters after the last dot.
+        // A dot inside the domain, then at least two letters after the last dot. The full stop of
+        // the sentence around it is not part of the address.
+        let rest = rest.trim_end_matches(['.', '-']);
         let tld_ok = rest.rsplit_once('.').is_some_and(|(host, tld)| {
             !host.is_empty() && tld.chars().filter(|c| c.is_alphabetic()).count() >= 2
         });
