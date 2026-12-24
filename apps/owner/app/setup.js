@@ -1,6 +1,19 @@
 // The first start (T-UX-950): the business's name, the language and the owner code.
 import { h } from "./ui.js";
 
+/**
+ * The language to show. The order: what the owner pressed, then the business's saved language, then
+ * the computer's, then English. `pressed` is a press on a screen of this window. `first` is a press
+ * on the app's start window in an earlier run, which counts until there is a business: its saved
+ * language was chosen later.
+ */
+export function languageFor({ pressed, mode, saved, first, computer }) {
+  if (pressed === "en" || pressed === "id") return pressed;
+  if (mode !== "setup") return saved;
+  if (first === "en" || first === "id") return first;
+  return String(computer || "").toLowerCase().startsWith("id") ? "id" : "en";
+}
+
 /** What to send, or which of the screen's words says what is still missing. */
 export function setupBody(language, form) {
   const name = (form.name || "").trim();

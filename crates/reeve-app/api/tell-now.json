@@ -15,7 +15,8 @@
       "proposal": null,
       "decision": null,
       "list": null
-    }
+    },
+    "rest": null
   },
   "id": {
     "revision": 7,
@@ -29,6 +30,7 @@
       "proposal": null,
       "decision": null,
       "list": null
-    }
+    },
+    "rest": null
   }
 }

@@ -294,6 +294,19 @@ pub struct TellNow {
     pub revision: u64,
     /// `null` when there is nothing open: show the empty box.
     pub current: Option<Telling>,
+    /// The words of a second wish in the last sentence, once the first is approved or dropped.
+    /// The screen offers them as one button that fills the box. `null` when there are none.
+    pub rest: Option<String>,
+}
+
+// ---- GET /ready ----
+
+/// Sentences that are known to work, in the owner's language. The screen offers them under the
+/// empty box; a press only fills the box.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReadySentences {
+    pub sentences: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

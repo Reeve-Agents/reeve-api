@@ -75,7 +75,7 @@ function byItself(c, data) {
     ]));
 }
 
-export function today(data, telling, c) {
+export function today(data, telling, c, { ready, rest } = {}) {
   const { w, status } = c;
   const open = status.open_decisions;
   // What was dropped or cannot be done is over: the owner may say something else.
@@ -88,8 +88,8 @@ export function today(data, telling, c) {
     open > 0 && h("a", { class: "btn btn-main", href: "#decisions", "data-keep": "to-decisions" }, `${w.answerNow} (${open})`),
     busy &&
       h("a", { class: "btn", href: "#tell", "data-keep": "to-tell" }, `${w.goOnWith} ${telling.words}`),
-    // With nothing running yet, the one box is what the day is about.
-    data.automations.length === 0 && !busy && box(c, "h2"),
+    // With nothing running yet, the one box is what the day is about. A second wish brings it back.
+    (data.automations.length === 0 || rest) && !busy && box(c, "h2", { ready, rest, open: data.automations.length === 0 }),
     data.leaving_soon.length > 0 && h("section", { class: "stack" },
       h("h2", { class: "label" }, w.aboutToLeave),
       h("ul", { class: "plain" }, data.leaving_soon.map((l) => leaving(c, l)))),
@@ -100,7 +100,7 @@ export function today(data, telling, c) {
       h("h2", { class: "label" }, w.running),
       data.automations.length === 0 && h("p", {}, w.nothingRuns),
       data.automations.map((a) => automation(c, a)),
-      data.automations.length > 0 && !busy && h("a", { class: "btn", href: "#tell", "data-keep": "tell-new" }, w.tellMore)),
+      data.automations.length > 0 && !busy && !rest && h("a", { class: "btn", href: "#tell", "data-keep": "tell-new" }, w.tellMore)),
     data.activity.length > 0 && h("section", { class: "stack" }, h("h2", { class: "label" }, w.happened), lines(data.activity)),
     h("a", { class: "btn", href: "#answers", "data-keep": "to-answers" }, w.answersTitle),
     status.mode !== "paused" && pause(c));

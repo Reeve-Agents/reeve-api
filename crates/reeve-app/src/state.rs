@@ -26,11 +26,17 @@ pub struct State {
     pub gone: Vec<Person>,
     #[serde(default)]
     pub lists: NumberLists,
+    /// What the owner answered before, and what the business says about itself.
+    #[serde(default)]
+    pub answers: crate::answers::AnswerBook,
     pub automations: Vec<Automation>,
     /// What waits in the inbox for the owner to read.
     #[serde(default)]
     pub notes: Vec<Note>,
     pub telling: Option<Telling>,
+    /// The words of a second wish, kept once the first is approved or dropped (T-UX-960).
+    #[serde(default)]
+    pub rest: Option<String>,
     pub tellings: u32,
     pub lines: Vec<Line>,
     pub closed: Vec<Closed>,
@@ -103,6 +109,22 @@ pub struct Automation {
 #[serde(deny_unknown_fields, default)]
 pub struct Trusted {
     pub runs: Vec<OpenRun>,
+    /// The amounts in the last message each person got. Somebody who is not in here is new.
+    pub sent: BTreeMap<String, Vec<u64>>,
+    /// The most messages a clean run had.
+    pub most: u32,
+    /// Since when the offer to ask less is open.
+    pub offered: Option<u64>,
+}
+
+/// Why a message is not like the ones before it, and so a question (BR-001).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Unusual {
+    New,
+    Amount,
+    Open,
+    More,
 }
 
 /// A run with messages that are not all over yet.
@@ -113,6 +135,8 @@ pub struct OpenRun {
     pub at: u64,
     /// Who gets a message, with the amounts in it.
     pub to: BTreeMap<String, Vec<u64>>,
+    /// Who is a question, and why, when the others went by themselves.
+    pub why: BTreeMap<String, Unusual>,
     /// Something went wrong meanwhile, so it does not count.
     pub spoiled: bool,
 }
@@ -185,6 +209,9 @@ pub struct Line {
     pub attention: bool,
     /// What it is about, so that one thing is told once.
     pub about: Option<String>,
+    /// Sent without a question.
+    #[serde(default)]
+    pub by_itself: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

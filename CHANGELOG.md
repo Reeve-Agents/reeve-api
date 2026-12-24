@@ -10,8 +10,8 @@ All notable changes to reeve-api. Format: [Keep a Changelog](https://keepachange
 ## [Unreleased]
 
 ### Added
-- "Tell Reeve" reads four more kinds of wish in English and Indonesian: a reminder after the due day, a post on the page on certain days, a pay draft or a notice for the owner, and "tell me when stock runs low" (`T-WF-956`, `T-WF-957`). Two repeating wishes in one sentence are still read as one; that is being repaired.
-- Screens for a Reeve that earns more freedom: how often it asks, the offer to ask less with a clear way back, and saved answers and facts (`KEP-30`, `T-UX-958`, `T-UX-959`). The rules are frozen; the program does not fill these screens yet.
+- "Tell Reeve" reads four more kinds of wish in English and Indonesian: a reminder after the due day, a post on the page on certain days, a pay draft or a notice for the owner, and "tell me when stock runs low" (`T-WF-956`, `T-WF-957`). Two wishes in one sentence are set up one at a time and the second is named. Words Reeve does not understand can still end up in the text of a post; the owner sees it before the yes, and it is being repaired.
+- **Reeve earns trust** (`KEP-30`, `T-WF-958` to `T-WF-960`, `T-UX-958`, `T-UX-959`): the day shows how many runs of a reminder went well in a row. After 20 it offers to send the usual ones by itself; only the owner code says yes, and the card shows the limits and the way back first. Another amount, a new person or somebody with an open question still asks. One press, an undo, a no, a STOP or a complaint brings the asking back at once. Public posts always ask. Practice only. The screens for saved answers and facts are there; the program does not fill them yet.
 - A lead, an order, a booking form, a question and a sale that arrive again and again stay one record and at most one message, checked with planted defects (`T-VF-941`).
 - Reeve opens as a Mac app: double-click, choose practice or business, and the real program runs inside it (`T-PL-961`). See `docs/runbooks/try-reeve.md`.
 - More kinds of automation run on a practice workspace: posts on certain days, drafts for the owner, low-stock notices and reminders after the due day, with their screens, lists and practice page (`KEP-29`, `T-WF-954`, `T-WF-955`, `T-PL-958` to `T-PL-960`, `T-CN-953`, `T-UX-955` to `T-UX-957`).
@@ -30,6 +30,9 @@ All notable changes to reeve-api. Format: [Keep a Changelog](https://keepachange
 - The old made-up day of the owner app and its page (`T-PL-961`).
 
 ### Fixed
+- Every message is looked at once more right before it leaves: who has paid, wrote STOP, or got another amount or day gets nothing, with the reason on the day. A message that missed its day is asked again (`T-PL-955`, `KEP-31`).
+- A message held by a pause can still be taken back, a yes during a pause promises no time, and a late booking reminder or quote follow-up is no longer sent (`T-VF-951`).
+- On a phone or a small window the decision and its buttons are on the first screen; Lists, Page and Receipts moved under More. Cards that come a second time and messages that were not sent are easy to see (`T-UX-958`).
 - A customer merged in after the owner's yes to erase is no longer erased with them; the owner is asked about that one (`T-DP-945`).
 - A quote that waited is checked again before it goes, and a burst of booking forms is turned away to be sent again instead of kept in memory (`T-DP-947`, `T-CN-950`).
 - "Replace or keep both" is asked for posts, drafts and notices too, and a reminder about another due date is no longer held back (`T-WF-953`).

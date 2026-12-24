@@ -360,6 +360,7 @@ impl Core {
             receipt,
             attention: false,
             about: None,
+            by_itself: false,
         });
     }
 
@@ -379,6 +380,7 @@ impl Core {
             receipt: None,
             attention: true,
             about: Some(about),
+            by_itself: false,
         });
     }
 
@@ -428,8 +430,10 @@ impl Core {
             return Ok(());
         }
         self.settle_replaced(now)?;
+        self.back_to_asking(now)?;
         self.start_runs(now)?;
         self.bring_again(now)?;
+        self.look_at_answers(now);
         // The cards are on the disk before anything leaves.
         self.save()?;
         self.send(now)?;
@@ -568,6 +572,9 @@ impl Core {
         items: Vec<Item>,
     ) -> Result<(), No> {
         let run_id = format!("tick-{}-{at}", plan.id);
+        let level = self
+            .automation(&plan.id)
+            .map_or(Level::Ask, |a| self.level(a));
         let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
         let started = ledger.store().known().iter().any(|e| {
             let is = |k: &str, v: &str| e.fields().get(k).and_then(|x| x.as_str()) == Some(v);
@@ -606,7 +613,7 @@ impl Core {
                             recipients: items.iter().map(|i| i.to.clone()).collect(),
                             messages: items.len() as u32,
                             amount: 0,
-                            level: Level::Ask,
+                            level,
                         },
                     ),
                 )
@@ -639,16 +646,25 @@ impl Core {
                 },
             );
         }
+        let mut going = Vec::new();
         for item in items {
-            if !self.passes(plan, &run_id, now, &item)? {
-                continue;
+            if self.passes(plan, &run_id, now, &item)? {
+                going.push(item);
             }
+        }
+        let many = going.len();
+        for item in going {
             if plan.parts.place == Place::Inbox {
                 self.bring(plan, &run_id, now, item)?;
             } else {
+                // Reeve sends the usual ones by itself, once the owner has said so.
+                let unusual = (level > Level::Ask)
+                    .then(|| self.unusual(plan, &item, many))
+                    .flatten();
                 let to = (item.to.clone(), item.amounts.clone());
-                if self.ask_to_send(plan, version, &run_id, now, item)? {
-                    self.note_message(&plan.id, &run_id, to, now);
+                let how = (level, unusual.is_some());
+                if self.ask_to_send(plan, version, &run_id, now, item, how)? {
+                    self.note_message(&plan.id, &run_id, to, unusual, now);
                 }
             }
         }
@@ -731,6 +747,7 @@ impl Core {
         run_id: &str,
         now: u64,
         item: Item,
+        (level, unusual): (Level, bool),
     ) -> Result<bool, No> {
         // Nobody gets two reminders of one kind on one day, from two versions or two automations.
         if plan.people().contains(&item.to)
@@ -758,8 +775,8 @@ impl Core {
             },
             text: &item.text,
             supplied_key: None,
-            level: Level::Ask,
-            unusual: false,
+            level,
+            unusual,
             lang: plan.language,
             subject: "message",
             recipient: "customer",
@@ -830,6 +847,7 @@ impl Core {
             Both::new("No answer in 24 hours", "Tidak dijawab dalam 24 jam"),
         )?;
         self.close_late_versions(now)?;
+        self.close_late_offers(now)?;
         self.close_late_questions(now)
     }
 
@@ -978,13 +996,21 @@ impl Core {
             let name = self.names(&alias);
             match &sent.outcome {
                 Outcome::Accepted => {
+                    let alone = self.sent_by_itself(&sent.key);
+                    let what = alone.as_ref().map_or_else(
+                        || Both::new("", ""),
+                        |what| both(|t| format!(": {}", what.get(lang(t)))),
+                    );
                     self.tell(
                         now,
                         Both {
-                            en: format!("Sent to {}", name.en),
-                            id: format!("Terkirim ke {}", name.id),
+                            en: format!("Sent to {}{}", name.en, what.en),
+                            id: format!("Terkirim ke {}{}", name.id, what.id),
                         },
                     );
+                    if let (Some(line), Some(_)) = (self.state.lines.last_mut(), alone) {
+                        line.by_itself = true;
+                    }
                     self.point_at_receipt(&sent.key);
                 }
                 Outcome::NotDelivered(_) => self.tell_once(
@@ -1083,6 +1109,8 @@ impl Core {
             .chain(cards)
             .chain(versions)
             .chain(self.question_deadlines())
+            .chain(self.offer_deadlines())
+            .chain(self.look_moments())
             .chain(self.note_moments())
             .filter(|at| *at > now)
             .min()

@@ -45,8 +45,8 @@ use crate::p2_defs::{Choice, OnSilence, P2Template, Undo};
 use crate::role::Role;
 use reeve_api::requests::wib_timestamp;
 use reeve_receipts::{
-    append_checked, canonical_json, sha256_hex, verify, Body, DecisionBody, Entry, GuardError,
-    Ledger, PiiScanner, Store,
+    append_checked, canonical_json, sha256_hex, verify, ApprovalOutcome, Body, DecisionBody, Entry,
+    GuardError, Ledger, PiiScanner, Store,
 };
 use reeve_verify::{decisions_for, verify_version_audit, Lang, OwnerDecision};
 use serde_json::json;
@@ -391,6 +391,42 @@ pub fn clean_runs(entries: &[Entry], version: &str, class: ActionClass) -> u32 {
     u32::try_from(runs.len()).unwrap_or(u32::MAX)
 }
 
+/// The level this version stands on, from the receipts alone. After the owner's yes to the version
+/// it is "ask". Each step the owner allowed ([`promote`]) is one up, each override, complaint or undo
+/// one down (BR-002). A step that does not follow from the level before it counts for nothing.
+pub fn level_now(entries: &[Entry], version: &str, class: ActionClass) -> Level {
+    let Some(yes) = approved_at(entries, version) else {
+        return Level::Ask;
+    };
+    let code = class_code(class);
+    let mut level = Level::Ask;
+    for e in entries.iter().filter(|e| e.seq().is_some_and(|s| s > yes)) {
+        match text_of(e, "kind") {
+            Some("approval") => {
+                let to = one_higher(level);
+                let given = e.fields().get("outcome").is_none()
+                    && text_of(e, "credential_id").is_some_and(|c| !c.is_empty());
+                if given
+                    && text_of(e, "rulebook_id") == Some(RULEBOOK)
+                    && text_of(e, "settlement_key") == Some(&level_key(version, code, to))
+                {
+                    level = to;
+                }
+            }
+            Some("decision")
+                if text_of(e, "agent") == Some(AGENT)
+                    && text_of(e, "conversation_id") == Some(version)
+                    && text_of(e, "action_class") == Some(code)
+                    && matches!(text_of(e, "action"), Some(OVERRIDE | COMPLAINT | UNDO)) =>
+            {
+                level = after_setback(level);
+            }
+            _ => {}
+        }
+    }
+    level
+}
+
 /// Where this class stands for this version. Counted from the ledger only. Fails closed: a ledger
 /// that cannot be read or verified reads as "not checked".
 pub fn standing<S: Store>(
@@ -532,6 +568,42 @@ pub fn promote<S: Store>(
     };
     append_checked(ledger, scanner, &body).map_err(AutonomyError::Receipt)?;
     Ok(to)
+}
+
+/// Writes down that the owner did not take the offer: the level stays, and the count for the next
+/// offer starts again. Asking more is always allowed, so this needs no passkey. `by` says who or what
+/// answered.
+pub fn keep_asking<S: Store>(
+    ledger: &mut Ledger<S>,
+    scanner: &PiiScanner,
+    now: Option<u64>,
+    by: &str,
+    version: &str,
+    class: ActionClass,
+) -> Result<(), AutonomyError> {
+    let now = now.ok_or(AutonomyError::ClockUnavailable)?;
+    if !is_hash(version) || by.trim().is_empty() {
+        return Err(AutonomyError::BadInput);
+    }
+    let level = level_now(
+        &ledger
+            .store()
+            .entries()
+            .map_err(|_| AutonomyError::NotChecked)?,
+        version,
+        class,
+    );
+    let key = level_key(version, class_code(class), one_higher(level));
+    let body = Body::Approval {
+        at: wib_timestamp(now as i64),
+        rulebook_id: RULEBOOK.to_string(),
+        receipt_hash: sha256_hex(key.as_bytes()),
+        credential_id: by.to_string(),
+        settlement_key: Some(key),
+        outcome: Some(ApprovalOutcome::Declined),
+    };
+    append_checked(ledger, scanner, &body).map_err(AutonomyError::Receipt)?;
+    Ok(())
 }
 
 /// The level after an override, a complaint or an undo: one lower at once (BR-002).

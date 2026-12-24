@@ -70,6 +70,25 @@ pub(crate) fn does(plan: &Plan, t: Tongue) -> Vec<String> {
     lines
 }
 
+/// The same once it may send the usual ones by itself (KEP-30).
+pub(crate) fn does_by_itself(plan: &Plan, t: Tongue) -> Vec<String> {
+    let mut lines = vec![what_it_does(plan, t)];
+    lines.extend(list(
+        t,
+        &[
+            (
+                "Sends the usual ones by itself and asks about the rest",
+                "Mengirim yang biasa sendiri dan bertanya untuk sisanya",
+            ),
+            (
+                "Shows you every answer",
+                "Menunjukkan setiap balasan kepada Anda",
+            ),
+        ],
+    ));
+    lines
+}
+
 pub(crate) fn does_alone(plan: &Plan, t: Tongue) -> Vec<String> {
     let look = match (&plan.parts.when, &plan.parts.what) {
         (_, What::Draft { .. }) => (

@@ -38,8 +38,8 @@ use std::collections::BTreeMap;
 /// The rulebook name on the owner's answers about a version.
 pub const RULEBOOK: &str = "automation";
 /// Written on an answer that needs no code, such as "not yet" and "stop".
-const NO_CODE: &str = "owner-app-no-code";
-const NOBODY: &str = "no-answer-in-24-hours";
+pub(crate) const NO_CODE: &str = "owner-app-no-code";
+pub(crate) const NOBODY: &str = "no-answer-in-24-hours";
 const FREE: &str = "Rp0";
 const NAME_IN_THE_WAY: [&str; 2] = [
     "This stopped because of a name on your lists. Your day says whose message it is.",
@@ -174,7 +174,7 @@ fn suggestions(text: &str, language: Tongue) -> [String; 2] {
     [first, second].map(|o| with_label(pick(language, o.text.0, o.text.1), language))
 }
 
-fn with_label(text: &str, language: Tongue) -> String {
+pub(crate) fn with_label(text: &str, language: Tongue) -> String {
     let lower = text.to_lowercase();
     if [AI_LABEL, AI_LABEL_EN]
         .iter()
@@ -190,15 +190,13 @@ fn with_label(text: &str, language: Tongue) -> String {
     format!("{} {label}", text.trim())
 }
 
-fn facts(amount: Option<u64>) -> Facts {
-    Facts {
-        prices: amount
-            .and_then(|a| i64::try_from(a).ok())
-            .into_iter()
-            .collect(),
-        max_length: 1_000,
-        ..Facts::default()
-    }
+/// Whether the first answer on a card is what the owner answered before.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Kept {
+    No,
+    Right(String),
+    /// It was, but something in it changed since, or the owner changed or removed it.
+    NotRight,
 }
 
 /// Which automation may carry an answer to this customer.
@@ -234,10 +232,9 @@ impl Core {
         };
         event.signature = sign(self.state.chat_key.as_bytes(), &event);
         let language = self.language();
-        let amount = self.person(&said.alias).map(|p| p.amount);
-        let offers = suggestions(&said.text, language);
+        let facts = self.reply_facts(self.person(&said.alias).map(|p| p.amount));
+        let offers = self.two_answers(&said.text, &facts);
         let memory = BusinessMemory::new(Vec::new());
-        let facts = facts(amount);
         let nothing_approved = sha256_hex(b"customer-replies");
         let shop = Shop {
             workflow_id: "customer-replies",
@@ -320,6 +317,43 @@ impl Core {
         Ok(())
     }
 
+    /// The two answers offered for a question. When the owner answered the same one before, that
+    /// answer is the first.
+    fn two_answers(&self, text: &str, facts: &Facts) -> [String; 2] {
+        let usual = suggestions(text, self.language());
+        let kept = self.answer_from_before(text, facts);
+        let kept = kept.map(|a| with_label(&a.answer, self.language()));
+        match kept {
+            Some(kept) if !usual.contains(&kept) => {
+                let [first, _] = usual;
+                [kept, first]
+            }
+            _ => usual,
+        }
+    }
+
+    /// Whether the first answer offered for an open question is one of the owner's, and if it is
+    /// still right. The card was made when the question came in; a fact can change after that.
+    fn kept_answer(&self, question: &str, text: &str) -> Kept {
+        let Some((offered, _)) = self.day.questions.offer_of(question) else {
+            return Kept::No;
+        };
+        let usual = [Tongue::En, Tongue::Id].map(|t| suggestions(text, t));
+        if usual.iter().any(|two| two[0] == offered[0]) {
+            return Kept::No;
+        }
+        let facts = self
+            .asked_in(question)
+            .and_then(|said| self.person(&said.alias))
+            .map(|p| p.amount);
+        match self.answer_from_before(text, &self.reply_facts(facts)) {
+            Some(a) if with_label(&a.answer, self.language()) == offered[0] => {
+                Kept::Right(a.answer.clone())
+            }
+            _ => Kept::NotRight,
+        }
+    }
+
     /// The chat line a question came from.
     fn asked_in(&self, question: &str) -> Option<&Said> {
         let id = self.day.questions.message_of(question)?;
@@ -360,7 +394,7 @@ impl Core {
     }
 
     /// The open questions about words of these customers.
-    fn questions_about(&self, aliases: &[String]) -> Vec<String> {
+    pub(crate) fn questions_about(&self, aliases: &[String]) -> Vec<String> {
         let open = self.day.questions.open_ids();
         open.into_iter()
             .filter(|id| {
@@ -603,6 +637,13 @@ impl Core {
         if !cards.is_empty() {
             return self.answer_run(id, cards, said, now);
         }
+        if let Some((n, _)) = self.open_offers().into_iter().find(|(_, o)| o == id) {
+            return self.answer_offer(n, said, now);
+        }
+        let look = self.open_looks().find(|(_, look)| look == id);
+        if let Some((n, _)) = look {
+            return self.answer_look(n, said, now);
+        }
         if self.open_notes().any(|n| n.id == id) {
             return self.answer_note(id, said, now);
         }
@@ -708,7 +749,7 @@ impl Core {
         a.looked_until = now;
         a.trust = crate::state::Trusted::default();
         if self.state.telling.as_ref().map(|t| &t.id) == waiting.telling.as_ref() {
-            self.state.telling = None;
+            self.settle_telling();
         }
         self.tell(
             now,
@@ -1020,6 +1061,13 @@ impl Core {
                 "Ditutup. Tidak ada yang dikirim.",
             ));
         }
+        let kept = self.kept_answer(question, &asked.text);
+        if said.answer == "first" && kept == Kept::NotRight {
+            return Err(No::changed([
+                "Something in that answer changed, so it is not used. Please look at it first.",
+                "Ada yang berubah di jawaban itu, jadi tidak dipakai. Mohon dilihat dulu.",
+            ]));
+        }
         let (pick_, label) = match said.answer.as_str() {
             "first" => (Pick::First, None),
             "second" => (Pick::Second, None),
@@ -1050,7 +1098,7 @@ impl Core {
             });
         }
         let carrier = self.carrier(&asked.alias).ok_or_else(No::not_here)?;
-        let facts = facts(self.person(&asked.alias).map(|p| p.amount));
+        let facts = self.reply_facts(self.person(&asked.alias).map(|p| p.amount));
         let language = lang(self.language());
         let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
         let answered = self
@@ -1088,6 +1136,13 @@ impl Core {
             recipient: "customer",
         };
         let asked_key = self.submit_once(now, &submit, &run_id)?;
+        match (&label, kept) {
+            (Some(own), _) => self.keep_answer(&asked.text, own, now)?,
+            (None, Kept::Right(answer)) if said.answer == "first" => {
+                self.keep_answer(&asked.text, &answer, now)?;
+            }
+            _ => {}
+        }
         self.close_question(
             question,
             label.map_or_else(
@@ -1217,6 +1272,8 @@ impl Core {
             + self.stop_questions().len()
             + self.open_unsure().len()
             + self.open_notes().count()
+            + self.open_offers().len()
+            + self.open_looks().count()
     }
 
     pub(crate) fn who(&self, alias: &str, t: Tongue) -> Who {
@@ -1266,6 +1323,9 @@ impl Core {
                 .map(|key| self.unsure_card(key, t)),
         );
         open.extend(self.open_notes().map(|n| self.note_card(n, t)));
+        let offers = self.open_offers().into_iter();
+        open.extend(offers.filter_map(|(n, _)| self.offer_card(n, t)));
+        open.extend(self.open_looks().filter_map(|(n, _)| self.look_card(n, t)));
         open.sort_by_key(|d| d.deadline.at);
         let closed = self.state.closed.iter().rev().take(20).map(|c| ClosedView {
             id: c.id.clone(),
@@ -1379,7 +1439,7 @@ impl Core {
             id: run_decision(run),
             kind: DecisionKind::SendMessages,
             question: run_question(first, cards.len()).get(lang(t)).into(),
-            about: self.why_again(cards, t),
+            about: self.why_asked(run, cards, t),
             messages: cards
                 .iter()
                 .map(|c| Draft {
@@ -1413,22 +1473,29 @@ impl Core {
         }
     }
 
-    /// Why a card comes a second time.
-    fn why_again(&self, cards: &[&PendingApproval], t: Tongue) -> Vec<Fact> {
-        let late = |c: &&&PendingApproval| {
+    /// Why a card comes a second time, or comes at all when the others went by themselves.
+    fn why_asked(&self, run: &str, cards: &[&PendingApproval], t: Tongue) -> Vec<Fact> {
+        let why = |c: &&PendingApproval| {
             let about = c.order_ref.as_deref().unwrap_or("");
-            about.contains(crate::leaving::LATE)
+            let words = if about.contains(crate::leaving::LATE) {
+                (
+                    "This could not leave on its day, so Reeve asks you again.",
+                    "Ini tidak sempat terkirim pada harinya, jadi Reeve bertanya lagi.",
+                )
+            } else if about.contains(crate::trust::ASK) {
+                (
+                    "This was on its way by itself. Reeve asks you before each message again.",
+                    "Ini tadinya akan terkirim sendiri. Sekarang Reeve bertanya lagi untuk setiap pesan.",
+                )
+            } else {
+                self.why_unusual(run, &c.parts.tenant_alias)?.words()
+            };
+            Some(Fact {
+                label: self.who(&c.parts.tenant_alias, t).name,
+                text: pick(t, words.0, words.1).into(),
+            })
         };
-        let late = cards.iter().filter(late).map(|c| Fact {
-            label: self.who(&c.parts.tenant_alias, t).name,
-            text: pick(
-                t,
-                "This could not leave on its day, so Reeve asks you again.",
-                "Ini tidak sempat terkirim pada harinya, jadi Reeve bertanya lagi.",
-            )
-            .into(),
-        });
-        late.collect()
+        cards.iter().filter_map(why).collect()
     }
 
     fn customer_card(&self, id: &str, t: Tongue) -> Option<Decision> {
@@ -1436,19 +1503,23 @@ impl Core {
         let (texts, deadline) = self.day.questions.offer_of(id)?;
         let name = self.name_of(&asked.alias);
         let blocked = self.cannot_write(&asked.alias, self.now().unwrap_or_default());
+        let kept = self.kept_answer(id, &asked.text);
         let options = if blocked.is_some() {
             choices(t, &[("no_reply", "Close it", "Tutup")])
         } else {
             let [first, second] = offers(&asked.text).each_ref().map(|o| o.button);
-            choices(
-                t,
-                &[
-                    ("first", first.0, first.1),
-                    ("second", second.0, second.1),
-                    ("own_words", "Write my own answer", "Tulis jawaban sendiri"),
-                    ("no_reply", "No answer needed", "Tidak perlu dijawab"),
+            let own = ("own_words", "Write my own answer", "Tulis jawaban sendiri");
+            let none = ("no_reply", "No answer needed", "Tidak perlu dijawab");
+            let two = match &kept {
+                Kept::No => vec![("first", first.0, first.1), ("second", second.0, second.1)],
+                Kept::Right(_) => vec![
+                    ("first", "Answer this again", "Jawab ini lagi"),
+                    ("second", first.0, first.1),
                 ],
-            )
+                // Not offered before the owner has looked at it.
+                Kept::NotRight => vec![("second", first.0, first.1)],
+            };
+            choices(t, &[two, vec![own, none]].concat())
         };
         let before = self.before(&asked.alias, &asked.id);
         Some(Decision {
@@ -1463,12 +1534,20 @@ impl Core {
                 before: before.into_iter().map(|s| Core::bubble(s, t)).collect(),
                 suggestions: match blocked {
                     Some(_) => Vec::new(),
+                    // The two keep their places; the one that is not right is not shown.
+                    None if kept == Kept::NotRight => vec![String::new(), texts[1].clone()],
                     None => texts.to_vec(),
                 },
-                from_before: false,
+                from_before: blocked.is_none() && matches!(kept, Kept::Right(_)),
             }),
             reason: match &blocked {
                 Some(why) => why.get(lang(t)).into(),
+                None if matches!(kept, Kept::Right(_)) => pick(
+                    t,
+                    "You answered the same question before. The first button is that answer, in your words.",
+                    "Anda pernah menjawab pertanyaan yang sama. Tombol pertama adalah jawaban itu, dengan kata-kata Anda.",
+                )
+                .into(),
                 None => pick(
                     t,
                     "Reeve does not answer customers by itself. This is yours to say.",
