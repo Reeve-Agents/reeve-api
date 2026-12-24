@@ -291,7 +291,7 @@ A refusal is the same `{"error": {"code", "message", "next_step"}}` as everywher
 
 | Wave | What the owner can do at the end | Tasks |
 |---|---|---|
-| A: Supplier bills | Paste a bill, see what is wrong with it, see what is due this week, say yes, pay herself, mark paid, in parts too | T-CN-970, T-CN-971, T-PL-970, T-DP-970, T-CT-970, T-UX-970, T-VF-970, T-VF-971 |
+| A: Supplier bills | Paste a bill, see what is wrong with it, see what is due this week, say yes, pay herself, mark paid, in parts too | T-CN-970, T-CN-971, T-CN-974, T-PL-970, T-DP-970, T-CT-970, T-UX-970, T-VF-970, T-VF-971 |
 | B: Pay | From the R2 list to a pay draft that adds up, a second computation that agrees, the yes, slips on screen, mark paid, fix a pay in the next month | T-DP-971 to T-DP-974, T-PL-971, T-CT-971, T-UX-971, T-VF-972, T-VF-973 |
 | C: The month | The month page, with advances and the month in which money counts, the whole story walked and attacked | T-CN-972, T-UX-972, T-VF-974, T-VF-975 |
 
