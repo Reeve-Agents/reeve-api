@@ -330,8 +330,8 @@ fn anything_wrong_brings_the_asking_back() {
                         assert_eq!(p.refused("/answer-classes/hours", ask.clone()).0, 409);
                         assert_eq!(p.refused("/answer-classes/none", ask).0, 404);
                     }
-                    "complaint" => _ = says(&p, "K02", "ini penipuan"),
-                    "STOP" => _ = says(&p, "K02", "STOP"),
+                    "complaint" => says(&p, "K02", "ini penipuan"),
+                    "STOP" => says(&p, "K02", "STOP"),
                     _ => {
                         says(&p, "K02", "STOP");
                         says(&p, "K02", "START");
