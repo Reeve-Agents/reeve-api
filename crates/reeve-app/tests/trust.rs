@@ -1074,3 +1074,61 @@ fn keep_asking_after_half_a_yes_is_the_end_of_it() {
     clean_run(&q);
     assert_eq!((offer(&q), clean(&q)), (None, 1));
 }
+
+/// The program ends after every receipt of a complaint, and of "ask me again", while five messages
+/// are on their way by themselves. Afterwards none leaves without a question, and none is lost.
+#[test]
+fn a_crash_while_going_back_to_asking_neither_sends_nor_loses() {
+    let mut p = five_at_once();
+    assert_eq!(next_run(&p).len(), 5);
+    let before = messages(&p);
+    let start = files(&p);
+    let mut places = Vec::new();
+    for what in ["complaint", "ask again"] {
+        let mut q = put(&start, p.now());
+        match what {
+            "complaint" => _ = q.says("K01", "I am disappointed with this"),
+            _ => assert_eq!(ask_again(&q).0, 200),
+        }
+        let after = files(&q);
+        for end in start[1].len()..after[1].len() {
+            if after[1][end] == b'\n' {
+                // The words of the customer were in the chat before anything was done with them.
+                let cut = [
+                    start[0].clone(),
+                    after[1][..=end].to_vec(),
+                    after[2].clone(),
+                ];
+                places.push((what, end, cut, q.now()));
+            }
+        }
+    }
+    p.off();
+    assert!(places.len() >= 12, "{}", places.len());
+    std::thread::scope(|s| {
+        for (what, end, cut, now) in places {
+            s.spawn(move || {
+                let q = put(&cut, now);
+                assert_ne!(q.get("/status")["mode"], "stopped", "{what} {end}");
+                q.clock.fetch_add(601, std::sync::atomic::Ordering::SeqCst);
+                q.tick();
+                q.tick();
+                assert_eq!(level(&q), "asks", "{what} {end}");
+                assert_eq!(
+                    messages(&q),
+                    before,
+                    "{what} {end}: left without a question"
+                );
+                for card in q.open() {
+                    if card["kind"] == "send_messages" {
+                        q.decide(&card, json!({"answer": "send"}));
+                    }
+                }
+                q.clock.fetch_add(601, std::sync::atomic::Ordering::SeqCst);
+                q.tick();
+                assert_eq!(messages(&q), before + 5, "{what} {end}");
+                assert_eq!(q.get("/receipts")["adds_up"], true);
+            });
+        }
+    });
+}

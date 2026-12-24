@@ -711,3 +711,89 @@ fn an_answer_that_has_to_be_tried_again_does_not_go_after_a_complaint() {
         );
     }
 }
+
+/// Reeve may not write to somebody who is in no automation any more, not even a trusted answer.
+#[test]
+fn somebody_who_is_in_no_automation_any_more_is_a_question() {
+    let p = Program::new(true);
+    p.approved(&[("Sari Contoh", 20, 5)]);
+    p.add("Budi Contoh", 20, 5);
+    p.post(
+        "/facts",
+        json!({"name": "Jam buka", "value": "08:00 sampai 17:00"}),
+    );
+    let words = "remind my tenants 3 days after the rent was due";
+    let told = p.post("/tell", json!({"words": words, "pasted": null}));
+    let path = format!("/tell/{}", told["id"].as_str().unwrap());
+    p.post(&path, json!({"this_is_it": true}));
+    let card = p.only("approve_automation");
+    p.decide(&card, json!({"answer": "approve", "owner_code": CODE}));
+    teach(&p, HOURS, OPEN);
+    for n in 0..20 {
+        again(&p, n % 2, HOURS);
+    }
+    yes(&p);
+    p.post("/practice/skip", json!({"to": "day"}));
+    // The one with both of them.
+    let home = p.get("/home");
+    let all = home["automations"].as_array().unwrap();
+    let path = format!("/automations/{}", all[1]["id"].as_str().unwrap());
+    p.post(&path, json!({"action": "stop"}));
+    let card = asks(&p, "K02", HOURS);
+    assert!(card.is_some() && leaving(&p).is_empty());
+    assert_eq!(asks(&p, "K01", HOURS), None);
+}
+
+/// The program ends after every receipt of a complaint and of "ask me again" while an answer is in
+/// its ten minutes.
+#[test]
+fn a_crash_while_an_answer_becomes_a_question_again_does_not_send_it() {
+    let p = trusted();
+    assert_eq!(asks(&p, "K03", HOURS), None);
+    let start = files(&p);
+    let mut places = Vec::new();
+    for what in ["complaint", "ask again"] {
+        let q = put(&start, p.now());
+        match what {
+            "complaint" => says(&q, "K03", "ini penipuan"),
+            _ => _ = q.post("/answer-classes/hours", json!({"action": "ask_again"})),
+        }
+        let after = files(&q);
+        for end in start[1].len()..after[1].len() {
+            if after[1][end] == b'\n' {
+                let cut = [
+                    start[0].clone(),
+                    after[1][..=end].to_vec(),
+                    after[2].clone(),
+                ];
+                places.push((what, end, cut, q.now()));
+            }
+        }
+    }
+    assert!(places.len() >= 6, "{}", places.len());
+    std::thread::scope(|s| {
+        for (what, end, cut, now) in places {
+            s.spawn(move || {
+                let q = put(&cut, now);
+                after(&q, 601);
+                after(&q, 1);
+                assert_eq!(class(&q, "hours")["level"], "asks", "{what} {end}");
+                assert_eq!(last(&q, "K03").0, "customer", "{what} {end}");
+                let open = q.open();
+                let card = open.iter().find(|c| {
+                    c["kind"] == "send_messages" && c["messages"].to_string().contains("K03")
+                });
+                let receipts = String::from_utf8_lossy(&files(&q)[1]).into_owned();
+                let card = card.unwrap_or_else(|| {
+                    panic!(
+                        "{what} {end}: no card {open:#?} {} {receipts}",
+                        q.get("/home")
+                    )
+                });
+                q.decide(card, json!({"answer": "send"}));
+                after(&q, 601);
+                assert_eq!(last(&q, "K03").0, "business", "{what} {end}");
+            });
+        }
+    });
+}

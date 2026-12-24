@@ -256,7 +256,7 @@ impl Core {
         );
     }
 
-    /// After a restart: what this check ended just before the program stopped. The receipts have
+    /// After a restart: what was ended just before the program stopped. The receipts have
     /// it, but the saved state may still show the message waiting, with no card and no line. So
     /// the owner is asked, or told, now (T-VF-951).
     pub(crate) fn finish_cut_off(&mut self, now: u64) -> Result<(), No> {
@@ -280,14 +280,20 @@ impl Core {
                 if let Some(reply) = reply {
                     self.open_again(reply, now)?;
                 }
-            } else if let Some(mark) = [("next_day", LATE), ("ask_again", ASK)]
-                .into_iter()
-                .find_map(|(why, mark)| (why == code).then_some(mark))
-            {
+            } else {
+                // It was on its way to becoming a question again.
+                let (mark, code) = match code.as_str() {
+                    "next_day" => (LATE, "next_day"),
+                    "ask_again" => (ASK, "ask_again"),
+                    _ => continue,
+                };
                 // It may have stopped being true since.
                 match self.over(&item, now) {
-                    Some(why) => self.tell_over(&item, why, now),
-                    None => self.ask_again(&item, mark, &code, now)?,
+                    Some(why) => {
+                        self.tell_over(&item, why, now);
+                        self.answer_over(reply, why, now)?;
+                    }
+                    None => self.ask_again(&item, mark, code, now)?,
                 }
             }
         }
