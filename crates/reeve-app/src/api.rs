@@ -449,6 +449,20 @@ pub struct Proposal {
     pub draft: bool,
     /// What the text may use, for example `{name}`. Other words between braces are refused.
     pub fields: Vec<String>,
+    /// One press that changes the text: words that were not used, put back where they stood. A press
+    /// sends `change.message` with the `message` of the offer; nothing is changed by itself.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub offers: Vec<TextOffer>,
+}
+
+/// A change of the text that the owner may press.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TextOffer {
+    /// "Use these words too: dan roti".
+    pub label: String,
+    /// The whole new text, with its AI line, as `change.message` takes it.
+    pub message: String,
 }
 
 /// When an automation runs. What does not belong to its `kind` is `null` or empty.

@@ -27,6 +27,8 @@ pub struct Request {
     lang: Lang,
     /// The rows of the stock list: code and name. For "tell me when flour is low".
     stock: Vec<(String, String)>,
+    /// The words are only the verb and the day of a post whose text the owner dictated.
+    dictated: bool,
 }
 
 impl Request {
@@ -42,6 +44,7 @@ impl Request {
             pasted_removed,
             lang,
             stock: Vec::new(),
+            dictated: false,
         })
     }
 
@@ -63,6 +66,11 @@ impl Request {
             owner,
             ..self.clone()
         })
+    }
+
+    /// The words are only the verb and the day of a post, and its text comes with them.
+    pub(super) fn dictated(&self) -> bool {
+        self.dictated
     }
 
     pub(super) fn stock(&self) -> &[(String, String)] {
@@ -138,7 +146,14 @@ pub enum Note {
     /// The words hold more than one wish. Only the first was set up; this is what was left.
     SecondWish { left: String },
     /// Words that were not used: they are not part of the text, and the owner is told which.
-    Unused { words: String },
+    /// `with` is the whole text of the post with these words put back where they stood.
+    Unused {
+        words: String,
+        #[serde(default)]
+        with: Option<String>,
+    },
+    /// The text of the post is the owner's own, letter for letter. Reeve added only the AI label.
+    TextAsSaid,
 }
 
 /// A draft in progress. It has no way to start anything.
@@ -278,6 +293,17 @@ pub struct Rules;
 impl Proposer for Rules {
     fn read(&self, request: &Request) -> Reading {
         let words = request.words();
+        // A text that is dictated ("every Monday: Fresh bread is here, order now!") is taken as
+        // it stands, before anything in it can be read as a wish, a day or a joiner.
+        if let Some(d) = repeat::dictated(words) {
+            if let Some(mut post) = request.with_words(&d.said) {
+                post.dictated = true;
+                let reading = self.read_one(&post);
+                if matches!(&reading, Reading::Parts { parts, .. } if parts.whom == Whom::Page) {
+                    return repeat::with_dictated(reading, &d, request);
+                }
+            }
+        }
         // Two wishes in one sentence: the first is set up from its own words, and the owner is told
         // what was left. Whatever is in the first is checked as if it was alone.
         match repeat::several(words) {

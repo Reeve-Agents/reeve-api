@@ -240,6 +240,7 @@ fn label(note: &Note) -> &'static str {
         Note::DayAssumed(_) => "day",
         Note::SecondWish { .. } => "second",
         Note::Unused { .. } => "unused",
+        Note::TextAsSaid => "as said",
         Note::EarlyTimeMoved => "early",
         Note::WishNotGranted => "wish",
         _ => "other",

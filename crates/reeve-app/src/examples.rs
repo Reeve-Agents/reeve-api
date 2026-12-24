@@ -29,6 +29,7 @@ const EXAMPLES: &[(&str, &str)] = examples![
     "tell-answer",
     "tell-post-question",
     "tell-post",
+    "tell-post-offer",
     "tell-draft",
     "tell-stock",
     "people",

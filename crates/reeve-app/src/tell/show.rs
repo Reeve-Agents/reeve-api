@@ -192,7 +192,12 @@ impl Note {
                     "Kata-kata Anda memuat lebih dari satu permintaan. Saya hanya menyiapkan yang pertama. Sampaikan lagi:",
                 )
             ),
-            Note::Unused { words } => format!(
+            Note::TextAsSaid => pick(
+                t,
+                "The text is yours, letter for letter. Reeve added only the line that says an AI helped.",
+                "Teksnya milik Anda, huruf demi huruf. Reeve hanya menambahkan baris yang menyebut bantuan AI.",
+            ),
+            Note::Unused { words, .. } => format!(
                 "{} \"{words}\". {}",
                 pick(t, "I did not use these words:", "Saya tidak memakai kata-kata ini:"),
                 pick(
@@ -428,6 +433,7 @@ impl Draft {
             fields: ["{name}", "{amount}", "{due_date}"]
                 .map(String::from)
                 .to_vec(),
+            offers: Vec::new(),
         })
     }
 }

@@ -53,6 +53,7 @@ fn every_example_has_the_shape_of_its_route() {
     answer::<ReadySentences>(seen, "ready");
     both::<Tell, Telling>(seen, "tell");
     both::<Tell, Telling>(seen, "tell-question");
+    both::<Tell, Telling>(seen, "tell-post-offer");
     both::<TellAnswer, Telling>(seen, "tell-answer");
     both::<Tell, Telling>(seen, "tell-post-question");
     both::<TellAnswer, Telling>(seen, "tell-post");

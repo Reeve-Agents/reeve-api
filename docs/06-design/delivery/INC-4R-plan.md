@@ -398,6 +398,84 @@ Examples: `lock.json`, `lock-locked.json`, `lock-open.json`, `lock-now.json`, `l
 
 Open: the files can be read on the disk by whoever runs programs as the owner (the second half of point 7, with the keychain). A stopped Reeve writes nothing, so there a new start gives five new tries.
 
+## Backup and restore (KEP-32, T-PL-964, T-PL-965)
+
+Rows T-PL-964 and T-PL-965, from point 3 of "Before a real customer". This is the design; nothing is built yet. All of it works with no account, no cost and no network: the owner picks a folder, and a cloud folder they already have is just a folder. The shapes will be in `crates/reeve-app/api/`, with examples, before the screens are built.
+
+### What is in the copy, and what is not
+
+One file holds what is needed to go on: `receipts.jsonl` as it is, `state.json` as it was last saved (with its first line), and in practice mode `mock-chat.jsonl`, because that file stands for the outside world. Inside is a small manifest: the number of receipts, the last receipt, the SHA-256 of the state, when the copy was taken, the generation (1, 2, 3 ...), and the lineage (a random number made at the first start, so that copies of one Reeve can be told from another).
+
+Not in it: `reeve.lock`, `state.previous.json`, half-written files, and **the recovery code**. The owner code is in the state only as its salted hash, as it is today. The key of the chat (`chat_key`) is in the state, so it is inside the locked file and nowhere else.
+
+The copy is made inside one step of the core, from the same memory that writes the state, so state and receipts are of the same moment. It changes nothing in the workspace except the line "last copy" in the state, which is saved after the file is complete.
+
+### How it is locked
+
+**Write with a public key, read with the code.** Reeve never keeps the code. At the first setup it makes a recovery code, 24 characters of an alphabet without look-alikes in six groups (120 bits from the system's random source), shows it once, and the owner types it back before the first copy is written: that is the one time it is checked. From the code a slow function (scrypt, 2^17, r 8, p 1, about a second on a small laptop) makes a 32-byte seed, and the seed makes an X25519 key pair. Only the **public** key is kept in the state, with the salt and the cost. Every copy is locked to that public key. So the computer can write copies all day and cannot read one; the code can read them, anywhere.
+
+**The format is `age`** (age-encryption.org/v1: X25519, HKDF, ChaCha20-Poly1305 in 64 KiB chunks), used through the `age` crate, which is the reference implementation of a public, reviewed format. We write no cipher and no mode of our own. The version of the format is in the first line of the file, and a developer can open a copy with the `age` tool and the key made from the code even if Reeve is gone. Our own part is the plain list of files and the manifest inside, with `format: 1` in it. A cut file fails the last chunk, a changed byte fails its chunk, and a wrong code gives a key that opens nothing: Reeve says "wrong code" when the header's key does not match, and "damaged" in every other case, and applies nothing in either.
+
+What is readable without the code: the file name (`reeve-backup-2027-01-25-0900-g12.age`: a date and a number), its size, and that it is an age file. Nothing else: no name, no number, no business name, no owner code.
+
+Needs: the crates `age` and `scrypt` (the second is already inside the first). Cargo must fetch them once, which is an installation, so it needs a yes before the code is written. If the answer is no, the fallback is `chacha20poly1305` plus `pbkdf2` that are in the local cache, with the same public-key idea made by hand: more of our own parts, so less good.
+
+### Where it may be kept
+
+In a folder the owner chooses, outside the workspace folder (a folder inside it is refused in words). A test file is written and read back when the folder is chosen. Reeve says plainly that a folder on the same disk does not help if the disk is the thing that is lost, and recommends a folder that a cloud service already syncs. Copies are written under a temporary name, synced, renamed, and the folder is synced; only then is "worked" written down. Stale temporary files are removed at the next start. Two computers writing into one folder never overwrite each other: the name holds the generation and the first eight characters of the instance id.
+
+`[AWAITING HANS: where backups may be kept, if a folder of a cloud service is allowed or a second disk is required]`. Until he says, any folder is allowed and the screen recommends the cloud folder.
+
+### How often, how old copies go, and what the day says
+
+- At least once a day (the first tick after 02:00 WIB), and after anything that matters (a yes, a STOP, a permission, a send) at most once an hour.
+- Kept: the last 24 hours as they are, one a day for 14 days, one a week for 8 weeks, one a month for 12 months. Reeve only deletes files that are its own (the name and the first line say so), never the newest, and never goes under three copies.
+- The day shows: when the last copy worked; after three days without one, one attention line with the reason in plain words (folder gone, disk full, no right to write) and one press to choose a folder again. A failure never stops the program: Reeve goes on without copies and says so each day.
+- Once a month the day asks the owner to type the code, to see that it still opens the newest copy. The program decrypts it in memory only, and says "it opens" or not.
+
+### When the code is lost
+
+Nobody can open the copies: not Reeve, not its makers. The screen says this **before** the first copy, in the same words as at the end, and the owner must type the code back. While the program still runs, "make a new code" makes a new key pair; copies from then on use it, the state keeps the public keys with their dates, and the screen says which copies need which code. If the code and the computer are both lost, the way out is to start again with an empty Reeve: the people can be pasted in again, the history is gone. The owner-code and the recovery code are two different things, and the screen says so.
+
+### Restore (T-PL-965)
+
+Restore goes into an **empty** Reeve only (`reeve restore --from <file> --into <new folder>`, later a screen). It reads the file, opens it with the code (the slow function runs here, once), checks the manifest, the receipt chain and the state label, and only then writes the folder; a failure at any point leaves nothing behind. Then, before the first tick:
+
+1. **Everything goes back to asking.** `Core::everything_asks_again(now)` in `trust.rs` (Worker 7): every automation and every kind of question that earned something goes back to zero and to asking, with receipts, and what was on its way by itself becomes a question. It runs inside the step that saves, before anything can leave. Counts of clean answers start again.
+2. **Nothing leaves until the owner has seen.** The restored folder starts paused with a card: "This is a copy from 25 January 09:00. Since then the old Reeve may have sent these:" followed by every message that was due between the time of the copy and now, for every automation that was approved in the copy, one line each (who, what, when it was due). Reeve cannot know which of them really left. For each line the owner says "it left" (it is marked as sent: never again), "it did not" (it asks as usual), or leaves it as it is, which means that it does not go. The card is answered once, and the pause is lifted only by that answer.
+3. **A STOP and a permission are never lost without a word.** What the copy knows stays: STOPs and permissions are in the receipts and the state. What came after the copy cannot be known (see below), so every person is marked "may have written STOP since 25 January 09:00", and nothing goes to that person until the owner has answered the one question for them (the stop question that exists today), or has said for all of them that nobody has stopped.
+4. **The old one is told.** The restored Reeve adds a new epoch: the lineage stays, the epoch goes up by one, and it writes a small marker `reeve-current` into the backup folder (lineage, epoch, instance, time, and an HMAC made with the chat key, so that nobody who only has the folder can write one). Every Reeve with backups on reads that marker at its start and each time it writes a copy. When it finds a higher epoch than its own, it is **retired**: it sends nothing, writes no copy, and says in words "Another Reeve took over on 26 January. This one sends nothing." A Reeve that cannot read the backup folder for more than a day asks the owner before it sends anything, because it cannot know.
+
+### What cannot be known without a server
+
+Said plainly on the restore card and in the doc:
+
+- **Whether the old computer is still running** and has sent something since the copy. Reeve can only list what it was due to send.
+- **What customers wrote to the old computer after the copy**: a STOP, "I paid", a complaint. For a real channel the sent list and the received list of the channel are the only truth (the receiver of point 2); until it exists, the owner is asked.
+- **Whether the old one will ever see the marker.** It learns only when it can read the backup folder: a laptop in a drawer, started later without the folder, knows nothing. The marker shortens the time to hours when the folder is synced, and cannot make it zero.
+- **A copy of the code in somebody else's hands.** The code is the key to everything in the copies.
+
+### Proof (the auditor check)
+
+All in practice mode, with a fake clock, invented names and the mock chat.
+
+1. A busy month (people, three automations, answers, STOPs, approvals, pauses, a crash or two), with copies taken at a random minute, restored at ages of one minute, an hour, a day, a week and a month, while the old Reeve **keeps running** in a second folder with the same backup folder. For each: nothing leaves from the restored one before the card is answered; after it, nobody gets the same message twice from the two together (counted by message key); a STOP that is in the copy still stops; a STOP written after the copy is held for the question; and the old one is retired within its next check.
+2. The file: cut at every offset (sampled), one byte changed in the header, in each chunk and in the last one, a wrong code, a code with one character changed, a file of another lineage, a file of an older format number: each is refused with the right word and writes nothing.
+3. The disk: full at each write of a copy (the old copies stay and are listed, "last worked" does not move, the reason is a fixed code), no right to write, the folder gone, the folder replaced by a file.
+4. The program ends at every write of a copy and of a restore (the same technique as `crash_points`): either the old set of copies or the old set and the new one, never half a file with our name; a restore either has all of its folder or none.
+5. The bytes: the file searched for every invented name, phone-like number, the business name, the owner code and the words "owner-code", "receipts" and "state": none is found. A second search of the folder of copies for the recovery code itself.
+6. The old folder started later: with the marker it is retired; without the marker (folder unreachable) it asks before it sends.
+
+### Routes and shapes (to freeze before the screens)
+
+`GET /backup` (state: never, working, late, failed; last worked; the folder; the copies by age; the key dates), `POST /backup/folder`, `POST /backup/code` (shows the new code once) and `POST /backup/code/checked` (the code typed back), `POST /backup/now`, `POST /backup/open-check` (the monthly check), and for restore `GET /restore` (the card above) and `POST /restore/seen`. A failure is a fixed code (`folder_gone`, `disk_full`, `no_right`, `wrong_code`, `damaged`, `other_lineage`, `too_new`), never a text of the owner.
+
+### Decided here, and how to undo it
+
+- Public-key writing with the code kept nowhere, instead of a password the program keeps: undo by keeping a password in the keychain (point 7), which makes a stolen laptop open its own copies.
+- `age` as the format: undo by writing a second reader; the manifest inside is ours and does not change.
+- Hourly copies after anything that matters: one line of the schedule.
+
 ## Who builds what
 
 | Worker | Work | Starts from |
