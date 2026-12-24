@@ -436,6 +436,18 @@ fn in_words(e: &Entry, t: Tongue) -> String {
                 "A message was shown to you first",
                 "Satu pesan ditunjukkan dulu ke Anda",
             ),
+            "bill_paid" => (
+                "You marked a supplier bill as paid",
+                "Anda menandai satu tagihan pemasok sebagai dibayar",
+            ),
+            "bill_unpaid" => (
+                "You took back the mark on a payment",
+                "Anda membatalkan satu tanda pembayaran",
+            ),
+            "bill_removed" => (
+                "You took a supplier bill off the list",
+                "Anda menghapus satu tagihan pemasok dari daftar",
+            ),
             "bill_added" => (
                 "You wrote down a supplier bill",
                 "Anda mencatat satu tagihan pemasok",

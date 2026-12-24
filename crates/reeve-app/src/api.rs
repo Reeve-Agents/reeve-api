@@ -1175,6 +1175,73 @@ pub struct BillAdded {
     pub read: BillRead,
 }
 
+// ---- POST /bills/{id}, GET /bills/week, POST /bills/week/limit (T-DP-970) ----
+
+/// One thing to do with a bill. Reeve only writes down what the owner did in their own bank app.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct ChangeBill {
+    /// Mark this many rupiah as paid, a part or all of what is open.
+    pub pay: Option<u64>,
+    /// Take back the mark of this payment, within ten minutes of making it.
+    pub take_back: Option<u32>,
+    /// Change the note of the bill. An empty note takes it away.
+    pub note: Option<String>,
+    /// Take the bill off the list. Not a bill that has a payment.
+    pub remove: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BillDone {
+    pub revision: u64,
+    pub message: String,
+    pub id: String,
+}
+
+/// What is due this week: today and the six days after it, and what is overdue.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BillsWeek {
+    pub revision: u64,
+    /// `YYYY-MM-DD`.
+    pub week_from: String,
+    pub week_to: String,
+    pub items: Vec<WeekItem>,
+    pub total: i64,
+    /// "Rp2,021,000".
+    pub total_text: String,
+    /// What the owner set as most to pay in one week. Only a warning.
+    pub limit: Option<i64>,
+    pub limit_text: Option<String>,
+    /// "Rp500,000 over the limit you set."
+    pub over_limit_text: Option<String>,
+    /// The owner said yes to exactly this list.
+    pub approved: bool,
+    /// "Reeve pays nothing. You pay, and tell Reeve."
+    pub says: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WeekItem {
+    pub bill: String,
+    pub supplier: String,
+    pub number: String,
+    pub open: i64,
+    pub open_text: String,
+    pub due_date: String,
+    pub due_words: String,
+    pub overdue: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WeekLimit {
+    /// `null` takes the limit away.
+    pub limit: Option<u64>,
+}
+
 // ---- GET /answers, POST /answers/{id}, POST /answer-classes/{id}, POST /facts, POST /facts/{id} ----
 
 /// What the owner has answered before, and what the business says about itself.
