@@ -1303,4 +1303,13 @@ mod tests {
             assert_eq!(Class::of(question), class, "{question}");
         }
     }
+
+    /// T-WF-961: another way to the customers is another version. The practice chat keeps the one
+    /// that is in the receipts of today.
+    #[test]
+    fn a_kind_is_another_version_by_another_channel() {
+        let here = Class::Hours.version(Tongue::En, MOCK_CHANNEL);
+        assert_eq!(here, sha256_hex(b"answers 1\nhours\nen"));
+        assert_ne!(here, Class::Hours.version(Tongue::En, "mock-two"));
+    }
 }

@@ -305,13 +305,13 @@ fn waiting(what: &str) -> Program {
 /// their message once, by the new channel, after a card.
 fn follow_up(p: &Program, what: &str, before: usize) {
     let started = lines(p).len();
-    if what.ends_with("pause") {
-        after(p, 700);
-        p.post("/pause", json!({"on": false, "owner_code": CODE}));
-    }
     after(p, 700);
     assert_eq!(sent(p), before, "{what}: left without a yes");
     assert_eq!(yes_to_all(p, "approve_automation"), 1, "{what}");
+    // The yes can come before the pause ends.
+    if what.ends_with("pause") {
+        p.post("/pause", json!({"on": false, "owner_code": CODE}));
+    }
     p.tick();
     let kind = if what.contains("answer") {
         "customer_asks"

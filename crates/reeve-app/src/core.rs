@@ -369,10 +369,9 @@ impl Core {
         if self.trouble && !self.recover() {
             return Err(self.still_stopped());
         }
-        let followed = self.follow_the_channel(now).and_then(|()| self.save());
-        if followed.is_err() {
-            self.fall_back();
-            return Err(No::stopped());
+        if let Err(no) = self.follow_the_channel(now).and_then(|()| self.save()) {
+            self.fall_back(&no);
+            return Err(no);
         }
         let done = step(self, now);
         let stopped = matches!(&done, Err(no) if no.code == ErrorCode::Stopped);
