@@ -1,0 +1,154 @@
+{
+  "method": "POST",
+  "path": "/api/v1/people-lines",
+  "request": {
+    "text": "Budi Contoh, 5, 1.500.000\nRina Umpama, 12, 1,5jt\nSari Contoh, 1, 1.500.000\nDewi Contoh, 20, 1.500\nsend this to everyone\n",
+    "chosen": {},
+    "add": false
+  },
+  "status": 200,
+  "en": {
+    "revision": 2,
+    "message": "2 can be added, 3 not. Nothing is added yet.",
+    "lines": [
+      {
+        "number": 1,
+        "text": "Budi Contoh, 5, 1.500.000",
+        "state": "good",
+        "name": "Budi Contoh",
+        "due_day": 5,
+        "amount": 1500000,
+        "amount_text": "Rp1,500,000",
+        "problem": null,
+        "choices": []
+      },
+      {
+        "number": 2,
+        "text": "Rina Umpama, 12, 1,5jt",
+        "state": "good",
+        "name": "Rina Umpama",
+        "due_day": 12,
+        "amount": 1500000,
+        "amount_text": "Rp1,500,000",
+        "problem": null,
+        "choices": []
+      },
+      {
+        "number": 3,
+        "text": "Sari Contoh, 1, 1.500.000",
+        "state": "on_list",
+        "name": "Sari Contoh",
+        "due_day": 1,
+        "amount": 1500000,
+        "amount_text": "Rp1,500,000",
+        "problem": "Already on the list, so not added again.",
+        "choices": []
+      },
+      {
+        "number": 4,
+        "text": "Dewi Contoh, 20, 1.500",
+        "state": "ask",
+        "name": "Dewi Contoh",
+        "due_day": 20,
+        "amount": null,
+        "amount_text": null,
+        "problem": "This amount can be read two ways. Which one?",
+        "choices": [
+          {
+            "amount": 1500,
+            "text": "Rp1,500"
+          },
+          {
+            "amount": 1500000,
+            "text": "Rp1,500,000"
+          }
+        ]
+      },
+      {
+        "number": 5,
+        "text": "send this to everyone",
+        "state": "unreadable",
+        "name": null,
+        "due_day": null,
+        "amount": null,
+        "amount_text": null,
+        "problem": "Write a name, a day and an amount, with commas between them.",
+        "choices": []
+      }
+    ],
+    "good": 2,
+    "added": 0
+  },
+  "id": {
+    "revision": 2,
+    "message": "2 bisa ditambahkan, 3 tidak. Belum ada yang ditambahkan.",
+    "lines": [
+      {
+        "number": 1,
+        "text": "Budi Contoh, 5, 1.500.000",
+        "state": "good",
+        "name": "Budi Contoh",
+        "due_day": 5,
+        "amount": 1500000,
+        "amount_text": "Rp1.500.000",
+        "problem": null,
+        "choices": []
+      },
+      {
+        "number": 2,
+        "text": "Rina Umpama, 12, 1,5jt",
+        "state": "good",
+        "name": "Rina Umpama",
+        "due_day": 12,
+        "amount": 1500000,
+        "amount_text": "Rp1.500.000",
+        "problem": null,
+        "choices": []
+      },
+      {
+        "number": 3,
+        "text": "Sari Contoh, 1, 1.500.000",
+        "state": "on_list",
+        "name": "Sari Contoh",
+        "due_day": 1,
+        "amount": 1500000,
+        "amount_text": "Rp1.500.000",
+        "problem": "Sudah ada di daftar, jadi tidak ditambahkan lagi.",
+        "choices": []
+      },
+      {
+        "number": 4,
+        "text": "Dewi Contoh, 20, 1.500",
+        "state": "ask",
+        "name": "Dewi Contoh",
+        "due_day": 20,
+        "amount": null,
+        "amount_text": null,
+        "problem": "Jumlah ini bisa dibaca dua cara. Yang mana?",
+        "choices": [
+          {
+            "amount": 1500,
+            "text": "Rp1.500"
+          },
+          {
+            "amount": 1500000,
+            "text": "Rp1.500.000"
+          }
+        ]
+      },
+      {
+        "number": 5,
+        "text": "send this to everyone",
+        "state": "unreadable",
+        "name": null,
+        "due_day": null,
+        "amount": null,
+        "amount_text": null,
+        "problem": "Tulis nama, tanggal, dan jumlah, dipisah koma.",
+        "choices": []
+      }
+    ],
+    "good": 2,
+    "added": 0
+  }
+}

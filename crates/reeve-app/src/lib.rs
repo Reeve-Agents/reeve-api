@@ -8,6 +8,7 @@ pub mod again;
 pub mod answer_check;
 pub mod answers;
 pub mod api;
+pub mod bulk;
 pub mod chat;
 pub mod core;
 pub mod decide;

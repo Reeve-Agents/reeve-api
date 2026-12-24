@@ -32,6 +32,8 @@ The language, in this order: what the owner pressed, the business's saved langua
 
 Under the empty box stand sentences that are known to work (`GET /ready`, `crates/reeve-app/src/ready.rs`); a press only fills the box. A second wish in one sentence is kept in `GET /tell` as `rest` until the owner says something else.
 
+Many people can come in one paste (`POST /people-lines`, `bulk.rs`; one line is read in `pasted_line.rs`). `add: false` only reads and says per line what would happen; `add: true` writes every good line in one save. The text is data: a line is read by the place of its three things, never by what it says. An amount that can be two numbers is asked about (`chosen`).
+
 ## Config
 No secrets and no environment settings. `REEVE_TIMING=1` prints the moment a page has loaded, for measuring the start time.
 
