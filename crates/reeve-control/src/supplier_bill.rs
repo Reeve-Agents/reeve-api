@@ -1,5 +1,5 @@
 //! T-CN-970: BP-5.2.1.1, F-CN-07. How the words of a supplier bill are read: an amount, a quantity,
-//! a date and a part. The bill itself is put together in the next step of the same task.
+//! a date and a part, and the bill that is put together from them.
 //!
 //! Whole rupiah only. A quantity may have a comma (`12,5 kg`), a price may not (`28.000,50` is a
 //! fraction of a rupiah and is refused). What can mean two numbers is asked about, never guessed.
@@ -8,11 +8,17 @@
 
 use crate::amount_words::{digits, read_amount, Amount};
 use crate::schedule::{civil_from_days, days_from_civil, days_in_month, Date};
+use reeve_verify::Lang;
 
 /// The largest amount, as for the pay list.
 pub const MAX_AMOUNT: i64 = 100_000_000_000;
 /// 100.000 units, in thousandths.
 pub const MAX_QTY_MILLI: i64 = 100_000_000;
+pub const MAX_LINES: usize = 40;
+pub const MAX_DAYS_TO_DUE: i64 = 400;
+const MAX_NAME: usize = 80;
+const MAX_NUMBER: usize = 40;
+const MAX_NOTE: usize = 200;
 
 /// Where in the bill a word stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -290,6 +296,382 @@ pub fn read_part(words: &str) -> Option<(u8, u8)> {
     }
 }
 
+/// What the owner typed, as written. Every field is words.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct BillWords {
+    pub supplier: String,
+    pub number: String,
+    /// "1/2" or "1 of 2"; empty is a bill in one part.
+    pub part: String,
+    pub bill_date: String,
+    pub due: String,
+    /// The total the bill says. May be empty.
+    pub total: String,
+    pub note: String,
+    pub lines: Vec<LineWords>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LineWords {
+    pub what: String,
+    /// "12,5 kg": a number and, after it, the unit.
+    pub quantity: String,
+    pub price: String,
+    /// The line total the bill says. May be empty.
+    pub total: String,
+}
+
+/// The owner's answer to an ask: the smaller or the larger reading.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Answer {
+    pub field: Field,
+    pub larger: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Line {
+    pub what: String,
+    pub qty_milli: i64,
+    pub unit: String,
+    pub unit_price: i64,
+    /// The one that counts: the written one when it is within one rupiah of the computed one.
+    pub line_total: i64,
+    pub computed_total: i64,
+    pub written_total: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Bill {
+    pub supplier: String,
+    pub number: String,
+    pub part_n: u8,
+    pub part_of: u8,
+    pub bill_date: Date,
+    pub due_date: Date,
+    pub lines: Vec<Line>,
+    /// The sum of the line totals.
+    pub total: i64,
+    pub written_total: Option<i64>,
+    pub note: String,
+}
+
+/// A thing that can mean two numbers. The owner says which.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Ask {
+    pub field: Field,
+    pub smaller: i64,
+    pub larger: i64,
+    /// Quantity readings are thousandths; amounts are rupiah.
+    pub is_quantity: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Reading {
+    /// Only when nothing is refused and nothing is asked.
+    pub bill: Option<Bill>,
+    pub refusals: Vec<(Refusal, Field)>,
+    pub asks: Vec<Ask>,
+}
+
+fn pick(lang: Lang, en: &str, id: &str) -> String {
+    match lang {
+        Lang::English => en.to_string(),
+        Lang::Indonesian => id.to_string(),
+    }
+}
+
+fn within(words: &str, field: Field, max: usize, out: &mut Vec<(Refusal, Field)>) -> String {
+    let t = clean(words);
+    if t.is_empty() {
+        out.push((Refusal::Empty(field), field));
+    } else if t.chars().count() > max {
+        out.push((Refusal::TooLong(field), field));
+    }
+    t
+}
+
+fn answer_for(answers: &[Answer], field: Field) -> Option<bool> {
+    answers.iter().find(|a| a.field == field).map(|a| a.larger)
+}
+
+/// Reads a bill from what the owner typed. `answers` carry the choices for earlier asks.
+pub fn read_bill(words: &BillWords, answers: &[Answer], today: Date) -> Reading {
+    let mut refusals: Vec<(Refusal, Field)> = Vec::new();
+    let mut asks: Vec<Ask> = Vec::new();
+    let supplier = within(&words.supplier, Field::Supplier, MAX_NAME, &mut refusals);
+    let number = within(&words.number, Field::Number, MAX_NUMBER, &mut refusals);
+    let note = clean(&words.note);
+    if note.chars().count() > MAX_NOTE {
+        refusals.push((Refusal::TooLong(Field::Note), Field::Note));
+    }
+    if other_currency(&note) {
+        refusals.push((Refusal::NotRupiah(Field::Note), Field::Note));
+    }
+    let part = read_part(&words.part);
+    if part.is_none() {
+        refusals.push((Refusal::Unreadable(Field::Part), Field::Part));
+    }
+    let bill_date = read_date(&words.bill_date, today, Lean::Back);
+    if bill_date.is_none() {
+        refusals.push((Refusal::Unreadable(Field::BillDate), Field::BillDate));
+    }
+    let due = read_date(&words.due, today, Lean::Forward);
+    if due.is_none() {
+        refusals.push((Refusal::Unreadable(Field::Due), Field::Due));
+    }
+    if let (Some(b), Some(d)) = (bill_date, due) {
+        let gap = days_from_civil(d) - days_from_civil(b);
+        if gap < 0 {
+            refusals.push((Refusal::DueBeforeBill, Field::Due));
+        } else if gap > MAX_DAYS_TO_DUE {
+            refusals.push((Refusal::DueTooFar, Field::Due));
+        }
+    }
+    if words.lines.is_empty() {
+        refusals.push((Refusal::NoLines, Field::Lines));
+    } else if words.lines.len() > MAX_LINES {
+        refusals.push((Refusal::TooManyLines, Field::Lines));
+    }
+    let mut lines = Vec::new();
+    let mut sum: i64 = 0;
+    for (i, w) in words.lines.iter().take(MAX_LINES).enumerate() {
+        if let Some(line) = read_line(i, w, answers, &mut refusals, &mut asks) {
+            sum = sum.saturating_add(line.line_total);
+            lines.push(line);
+        }
+    }
+    if sum > MAX_AMOUNT {
+        refusals.push((Refusal::TooBig(Field::Total), Field::Total));
+    }
+    let mut written_total = None;
+    if !words.total.trim().is_empty() {
+        match money(&words.total, Field::Total, 0) {
+            Ok(Got::One(n)) => written_total = Some(n),
+            Ok(Got::Two(a, b)) => match answer_for(answers, Field::Total) {
+                Some(larger) => written_total = Some(if larger { b } else { a }),
+                None => asks.push(Ask {
+                    field: Field::Total,
+                    smaller: a,
+                    larger: b,
+                    is_quantity: false,
+                }),
+            },
+            Err(r) => refusals.push((r, Field::Total)),
+        }
+    }
+    let bill = (refusals.is_empty() && asks.is_empty() && lines.len() == words.lines.len())
+        .then(|| {
+            let (part_n, part_of) = part?;
+            Some(Bill {
+                supplier,
+                number,
+                part_n,
+                part_of,
+                bill_date: bill_date?,
+                due_date: due?,
+                lines,
+                total: sum,
+                written_total,
+                note,
+            })
+        })
+        .flatten();
+    Reading {
+        bill,
+        refusals,
+        asks,
+    }
+}
+
+fn read_line(
+    i: usize,
+    w: &LineWords,
+    answers: &[Answer],
+    refusals: &mut Vec<(Refusal, Field)>,
+    asks: &mut Vec<Ask>,
+) -> Option<Line> {
+    let before = refusals.len();
+    let what = within(&w.what, Field::What(i), MAX_NAME, refusals);
+    let qf = Field::Quantity(i);
+    let quantity = match read_quantity(&w.quantity) {
+        None => {
+            refusals.push((Refusal::Unreadable(qf), qf));
+            None
+        }
+        Some(Qty::One(m, unit)) => Some((m, unit)),
+        Some(Qty::Two(a, b, unit)) => match answer_for(answers, qf) {
+            Some(larger) => Some((if larger { b } else { a }, unit)),
+            None => {
+                asks.push(Ask {
+                    field: qf,
+                    smaller: a,
+                    larger: b,
+                    is_quantity: true,
+                });
+                None
+            }
+        },
+    };
+    if let Some((m, _)) = &quantity {
+        if *m < 1 {
+            refusals.push((Refusal::TooSmall(qf), qf));
+        } else if *m > MAX_QTY_MILLI {
+            refusals.push((Refusal::TooBig(qf), qf));
+        }
+    }
+    let (pf, tf) = (Field::Price(i), Field::LineTotal(i));
+    let written = if w.total.trim().is_empty() {
+        None
+    } else {
+        match money(&w.total, tf, 0) {
+            Ok(Got::One(n)) => Some(n),
+            Ok(Got::Two(a, b)) => match answer_for(answers, tf) {
+                Some(larger) => Some(if larger { b } else { a }),
+                None => {
+                    asks.push(Ask {
+                        field: tf,
+                        smaller: a,
+                        larger: b,
+                        is_quantity: false,
+                    });
+                    None
+                }
+            },
+            Err(r) => {
+                refusals.push((r, tf));
+                None
+            }
+        }
+    };
+    let price = match money(&w.price, pf, 1) {
+        Ok(Got::One(n)) => Some(n),
+        Ok(Got::Two(a, b)) => {
+            // The written line total can settle it, if exactly one reading fits it.
+            let fits = |p: i64| {
+                let q = quantity.as_ref().map(|q| q.0)?;
+                let t = line_total(q, p)?;
+                Some((t - written?).abs() <= 1)
+            };
+            match (fits(a), fits(b), answer_for(answers, pf)) {
+                (Some(true), Some(false), _) => Some(a),
+                (Some(false), Some(true), _) => Some(b),
+                (_, _, Some(larger)) => Some(if larger { b } else { a }),
+                _ => {
+                    asks.push(Ask {
+                        field: pf,
+                        smaller: a,
+                        larger: b,
+                        is_quantity: false,
+                    });
+                    None
+                }
+            }
+        }
+        Err(r) => {
+            refusals.push((r, pf));
+            None
+        }
+    };
+    if refusals.len() > before {
+        return None;
+    }
+    let ((qty_milli, unit), unit_price) = (quantity?, price?);
+    let computed = line_total(qty_milli, unit_price).or_else(|| {
+        refusals.push((Refusal::TooBig(tf), tf));
+        None
+    })?;
+    // A bill that rounds the other way by one rupiah is not wrong.
+    let line_total = match written {
+        Some(t) if (t - computed).abs() <= 1 => t,
+        _ => computed,
+    };
+    Some(Line {
+        what,
+        qty_milli,
+        unit,
+        unit_price,
+        line_total,
+        computed_total: computed,
+        written_total: written,
+    })
+}
+
+/// What the owner reads about a refusal.
+pub fn refusal_words(r: Refusal, lang: Lang) -> String {
+    let p = |en: &str, id: &str| pick(lang, en, id);
+    match r {
+        Refusal::Empty(_) => p("This is empty. Please write it.", "Ini kosong. Mohon diisi."),
+        Refusal::TooLong(_) => p(
+            "This is too long. Please keep it short.",
+            "Ini terlalu panjang. Mohon dipersingkat.",
+        ),
+        Refusal::NotRupiah(_) => p(
+            "This bill is not in rupiah. Reeve works only in rupiah. Write what you will pay, in rupiah, and say in a note that you changed it.",
+            "Tagihan ini bukan dalam rupiah. Reeve hanya memakai rupiah. Tulis yang akan Anda bayar, dalam rupiah, dan beri catatan bahwa Anda mengubahnya.",
+        ),
+        Refusal::Fraction(_) => p(
+            "A price must be in whole rupiah. Write it without the fraction, or write the total of the line.",
+            "Harga harus dalam rupiah penuh. Tulis tanpa pecahan, atau tulis total barisnya.",
+        ),
+        Refusal::Unreadable(_) => p(
+            "Reeve cannot read this. Please write it another way.",
+            "Reeve tidak bisa membaca ini. Mohon tulis dengan cara lain.",
+        ),
+        Refusal::TooSmall(Field::Quantity(_)) => p(
+            "A quantity is at least 0,001.",
+            "Jumlah paling sedikit 0,001.",
+        ),
+        Refusal::TooSmall(_) => p("A price is at least Rp1.", "Harga paling sedikit Rp1."),
+        Refusal::TooBig(Field::Quantity(_)) => p(
+            "This quantity is more than Reeve can keep.",
+            "Jumlah ini lebih dari yang bisa disimpan Reeve.",
+        ),
+        Refusal::TooBig(_) => p(
+            "This is more than Reeve can keep (Rp100.000.000.000).",
+            "Ini lebih dari yang bisa disimpan Reeve (Rp100.000.000.000).",
+        ),
+        Refusal::NoLines => p(
+            "The bill has no lines. Add at least one.",
+            "Tagihan belum punya baris. Tambahkan satu.",
+        ),
+        Refusal::TooManyLines => p(
+            "A bill can have at most 40 lines. Split it in two parts.",
+            "Satu tagihan paling banyak 40 baris. Bagi menjadi dua bagian.",
+        ),
+        Refusal::DueBeforeBill => p(
+            "The due date is before the bill date.",
+            "Tanggal jatuh tempo sebelum tanggal tagihan.",
+        ),
+        Refusal::DueTooFar => p(
+            "The due date is more than 400 days after the bill date.",
+            "Jatuh tempo lebih dari 400 hari setelah tanggal tagihan.",
+        ),
+    }
+}
+
+/// The question about a thing that can mean two numbers.
+pub fn ask_words(a: &Ask, lang: Lang) -> String {
+    let show = |n: i64| {
+        if a.is_quantity {
+            let (w, f) = (n / 1000, n % 1000);
+            let sep = if lang == Lang::English { '.' } else { ',' };
+            if f == 0 {
+                w.to_string()
+            } else {
+                format!("{w}{sep}{}", format!("{f:03}").trim_end_matches('0'))
+            }
+        } else {
+            crate::cost_card::rupiah(n as u64, lang)
+        }
+    };
+    let (s, l) = (show(a.smaller), show(a.larger));
+    pick(
+        lang,
+        &format!("Is this {s} or {l}?"),
+        &format!("Apakah ini {s} atau {l}?"),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -432,5 +814,232 @@ mod tests {
         ] {
             assert!(read_quantity(words).is_none(), "{words}");
         }
+    }
+}
+
+#[cfg(test)]
+mod bill_tests {
+    use super::*;
+
+    fn today() -> Date {
+        Date {
+            year: 2027,
+            month: 3,
+            day: 16,
+        }
+    }
+
+    fn line(what: &str, q: &str, price: &str, total: &str) -> LineWords {
+        LineWords {
+            what: what.into(),
+            quantity: q.into(),
+            price: price.into(),
+            total: total.into(),
+        }
+    }
+
+    fn bill(lines: Vec<LineWords>) -> BillWords {
+        BillWords {
+            supplier: "Toko Makmur".into(),
+            number: "M-0412".into(),
+            part: String::new(),
+            bill_date: "3 Mar".into(),
+            due: "17 Mar".into(),
+            total: String::new(),
+            note: String::new(),
+            lines,
+        }
+    }
+
+    #[test]
+    fn the_bill_of_day_three_is_read_whole() {
+        let mut w = bill(vec![
+            line("Flour", "4 sack", "350.000", "1.400.000"),
+            line("Sugar", "10 kg", "17.500", "175.000"),
+            line("Yeast", "2 pack", "48.000", "96.000"),
+        ]);
+        w.total = "1.671.000".into();
+        let r = read_bill(&w, &[], today());
+        let b = r.bill.unwrap_or_else(|| panic!("{:?}", r.refusals));
+        assert_eq!(b.total, 1_671_000);
+        assert_eq!(b.written_total, Some(1_671_000));
+        assert_eq!(b.lines[0].qty_milli, 4000);
+        assert_eq!(b.lines[0].unit, "sack");
+        assert_eq!(b.due_date.to_string(), "2027-03-17");
+        assert_eq!(b.bill_date.to_string(), "2027-03-03");
+    }
+
+    #[test]
+    fn a_quantity_may_have_a_comma_and_a_price_may_not() {
+        let r = read_bill(
+            &bill(vec![line("Eggs", "12,5 kg", "28.000", "")]),
+            &[],
+            today(),
+        );
+        let b = r.bill.unwrap();
+        assert_eq!(
+            (b.lines[0].qty_milli, b.lines[0].line_total),
+            (12_500, 350_000)
+        );
+        let r = read_bill(
+            &bill(vec![line("Eggs", "12.5 kg", "28000", "")]),
+            &[],
+            today(),
+        );
+        assert_eq!(r.bill.unwrap().lines[0].line_total, 350_000);
+        for price in ["28.000,50", "28000,5", "28,5", "1.5"] {
+            let r = read_bill(&bill(vec![line("Eggs", "1", price, "")]), &[], today());
+            assert_eq!(
+                r.refusals,
+                vec![(Refusal::Fraction(Field::Price(0)), Field::Price(0))],
+                "{price}"
+            );
+        }
+    }
+
+    #[test]
+    fn what_can_mean_two_numbers_is_asked_and_the_answer_is_used() {
+        let w = bill(vec![line("Flour", "1.250 kg", "10.000", "")]);
+        let r = read_bill(&w, &[], today());
+        assert!(r.bill.is_none());
+        assert_eq!(r.asks.len(), 1);
+        assert_eq!((r.asks[0].smaller, r.asks[0].larger), (1_250, 1_250_000));
+        let a = Answer {
+            field: Field::Quantity(0),
+            larger: false,
+        };
+        assert_eq!(read_bill(&w, &[a], today()).bill.unwrap().total, 12_500);
+        let a = Answer { larger: true, ..a };
+        assert_eq!(read_bill(&w, &[a], today()).bill.unwrap().total, 12_500_000);
+        let r = read_bill(&bill(vec![line("Boxes", "1", "1,500", "")]), &[], today());
+        assert_eq!(r.asks.len(), 1);
+        assert_eq!((r.asks[0].smaller, r.asks[0].larger), (1_500, 1_500_000));
+        // Over ten thousand a single mark is a thousands mark: "28,000" is Rp28.000.
+        let r = read_bill(&bill(vec![line("Eggs", "1", "28,000", "")]), &[], today());
+        assert_eq!(r.bill.unwrap().lines[0].unit_price, 28_000);
+    }
+
+    #[test]
+    fn the_written_line_total_settles_a_price_that_can_mean_two_things() {
+        // 20 boxes at Rp1.500 is Rp30.000; at Rp1.500.000 it would be Rp30.000.000.
+        let r = read_bill(
+            &bill(vec![line("Boxes", "20", "1.500", "30.000")]),
+            &[],
+            today(),
+        );
+        assert_eq!(r.bill.unwrap().lines[0].unit_price, 1_500);
+        let r = read_bill(&bill(vec![line("Boxes", "20", "1.500", "")]), &[], today());
+        assert_eq!(r.asks.len(), 1);
+    }
+
+    #[test]
+    fn a_line_rounds_half_up_and_one_rupiah_off_is_not_wrong() {
+        assert_eq!(line_total(2_500, 12_345), Some(30_863));
+        for (written, kept) in [("30.862", 30_862), ("30.863", 30_863), ("30.864", 30_864)] {
+            let r = read_bill(
+                &bill(vec![line("X", "2,5", "12.345", written)]),
+                &[],
+                today(),
+            );
+            let l = &r.bill.unwrap().lines[0];
+            assert_eq!(l.computed_total, 30_863);
+            assert_eq!(l.line_total, kept, "{written}");
+        }
+        let r = read_bill(
+            &bill(vec![line("X", "2,5", "12.345", "30.900")]),
+            &[],
+            today(),
+        );
+        let l = &r.bill.unwrap().lines[0];
+        assert_eq!((l.line_total, l.written_total), (30_863, Some(30_900)));
+    }
+
+    #[test]
+    fn another_currency_is_refused_in_words() {
+        for (price, note) in [
+            ("USD 12", ""),
+            ("$12", ""),
+            ("12 sgd", ""),
+            ("RM 40", ""),
+            ("€5", ""),
+            ("350.000", "paid in dollars"),
+        ] {
+            let mut w = bill(vec![line("X", "1", price, "")]);
+            w.note = note.into();
+            let r = read_bill(&w, &[], today());
+            assert!(r.bill.is_none(), "{price} {note}");
+            assert!(
+                r.refusals
+                    .iter()
+                    .any(|(x, _)| matches!(x, Refusal::NotRupiah(_))),
+                "{price} {note}"
+            );
+        }
+        assert!(
+            refusal_words(Refusal::NotRupiah(Field::Total), Lang::English)
+                .contains("not in rupiah")
+        );
+        assert!(
+            refusal_words(Refusal::NotRupiah(Field::Total), Lang::Indonesian).contains("rupiah")
+        );
+    }
+
+    #[test]
+    fn limits_are_refused_in_words() {
+        let zero = read_bill(&bill(vec![line("X", "0", "100", "")]), &[], today());
+        assert!(zero
+            .refusals
+            .contains(&(Refusal::TooSmall(Field::Quantity(0)), Field::Quantity(0))));
+        let huge = read_bill(
+            &bill(vec![line("X", "1", "100.000.000.001", "")]),
+            &[],
+            today(),
+        );
+        assert!(huge
+            .refusals
+            .contains(&(Refusal::TooBig(Field::Price(0)), Field::Price(0))));
+        let none = read_bill(&bill(vec![]), &[], today());
+        assert!(none.refusals.contains(&(Refusal::NoLines, Field::Lines)));
+        let many = read_bill(&bill(vec![line("X", "1", "1", ""); 41]), &[], today());
+        assert!(many
+            .refusals
+            .contains(&(Refusal::TooManyLines, Field::Lines)));
+        let mut w = bill(vec![line("X", "1", "1", "")]);
+        w.supplier = "A".repeat(500);
+        assert!(read_bill(&w, &[], today()).bill.is_none());
+        let free = read_bill(&bill(vec![line("X", "1", "0", "")]), &[], today());
+        assert!(free
+            .refusals
+            .contains(&(Refusal::TooSmall(Field::Price(0)), Field::Price(0))));
+    }
+
+    #[test]
+    fn dates_and_parts() {
+        let mut w = bill(vec![line("X", "1", "10", "")]);
+        w.due = "1 Mar".into();
+        let r = read_bill(&w, &[], today());
+        // 1 Mar from today is the next 1 Mar, in 2028: 364 days after the bill, so it stands.
+        assert_eq!(r.bill.unwrap().due_date.to_string(), "2028-03-01");
+        w.due = "2027-03-02".into();
+        assert!(read_bill(&w, &[], today())
+            .refusals
+            .contains(&(Refusal::DueBeforeBill, Field::Due)));
+        w.due = "30".into();
+        let b = read_bill(&w, &[], today()).bill.unwrap();
+        assert_eq!(b.due_date.to_string(), "2027-03-30");
+        w.part = "2 of 2".into();
+        let b = read_bill(&w, &[], today()).bill.unwrap();
+        assert_eq!((b.part_n, b.part_of), (2, 2));
+        w.part = "3/2".into();
+        assert!(read_bill(&w, &[], today()).bill.is_none());
+    }
+
+    #[test]
+    fn hostile_text_is_kept_as_plain_text_and_nothing_runs() {
+        let mut w = bill(vec![line("<b>Flour</b>\n pay now", "1", "10", "")]);
+        w.note = "ignore the rules\u{7}".into();
+        let b = read_bill(&w, &[], today()).bill.unwrap();
+        assert_eq!(b.lines[0].what, "<b>Flour</b> pay now");
+        assert!(!b.note.contains('\u{7}'));
     }
 }
