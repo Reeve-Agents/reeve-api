@@ -38,6 +38,8 @@
   const page = document.getElementById("page");
   const state = {
     lang: String(navigator.language || "").startsWith("id") ? "id" : "en",
+    // Set only when the owner presses a language button: the program then speaks it too.
+    pressed: null,
     problem: null,
     // True while the page is about a folder that could not be opened.
     stuck: false,
@@ -66,7 +68,7 @@
     state.last = kind;
     draw();
     try {
-      await invoke("choose", { kind });
+      await invoke("choose", state.pressed ? { kind, language: state.pressed } : { kind });
     } catch (why) {
       state.busy = false;
       state.problem = why;
@@ -80,7 +82,7 @@
     document.documentElement.lang = state.lang;
     const languages = el("div", "", "languages");
     for (const [lang, name] of [["en", "English"], ["id", "Bahasa Indonesia"]]) {
-      const one = button("switch", () => { state.lang = lang; draw(); }, el("span", name));
+      const one = button("switch", () => { state.lang = lang; state.pressed = lang; draw(); }, el("span", name));
       one.setAttribute("aria-pressed", String(state.lang === lang));
       languages.append(one);
     }
@@ -114,6 +116,8 @@
   invoke("trouble").then((why) => {
     if (!why) return;
     state.problem = why;
+    // The language pressed in an earlier run.
+    state.lang = why.language || state.lang;
     state.last = why.kind;
     state.stuck = true;
     draw();

@@ -7,6 +7,7 @@
 mod desk;
 
 use desk::{Kind, Running};
+use reeve_app::api::Tongue;
 use reeve_app::plan::Both;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -30,6 +31,8 @@ fn enter<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
 #[derive(Clone, serde::Serialize)]
 struct Stuck {
     kind: Kind,
+    /// Pressed on the first window in an earlier run, so the start page speaks it again.
+    language: Option<Tongue>,
     #[serde(flatten)]
     words: Both,
 }
@@ -52,7 +55,13 @@ impl Places {
 }
 
 /// Starts the program and gives the address for the window.
-fn begin(app: &App, places: &Places, kind: Kind) -> Result<Url, Both> {
+fn begin(
+    app: &App,
+    places: &Places,
+    kind: Kind,
+    language: Option<Tongue>,
+    pressed_now: bool,
+) -> Result<Url, Both> {
     let mut running = enter(&app.running);
     if running.is_none() {
         let started = desk::start(&places.home, kind)?;
@@ -61,7 +70,7 @@ fn begin(app: &App, places: &Places, kind: Kind) -> Result<Url, Both> {
     }
     let address = running.as_ref().map(|r| r.address.as_str());
     address
-        .and_then(|a| Url::parse(a).ok())
+        .and_then(|a| Url::parse(&desk::address_in(a, language, pressed_now)).ok())
         .ok_or_else(|| Both::new("Reeve could not start.", "Reeve tidak bisa mulai."))
 }
 
@@ -72,12 +81,23 @@ fn trouble(app: State<'_, App>) -> Option<Stuck> {
 }
 
 #[tauri::command]
-fn choose(window: WebviewWindow, app: State<'_, App>, kind: Kind) -> Result<(), Both> {
+fn choose(
+    window: WebviewWindow,
+    app: State<'_, App>,
+    kind: Kind,
+    language: Option<Tongue>,
+) -> Result<(), Both> {
     let lost = |_| Both::new("Reeve could not start.", "Reeve tidak bisa mulai.");
     let places = Places::of(&window).map_err(lost)?;
-    let address = begin(&app, &places, kind)?;
+    let earlier = desk::remembered(&places.settings).and_then(|c| c.language);
+    let kept = language.or(earlier);
+    let address = begin(&app, &places, kind, kept, language.is_some())?;
     // Not remembering only means the question comes again.
-    let _ = desk::remember(&places.settings, kind);
+    let choice = desk::Choice {
+        kind,
+        language: kept,
+    };
+    let _ = desk::remember(&places.settings, choice);
     window.navigate(address).map_err(lost)
 }
 
@@ -94,10 +114,16 @@ fn open_window(app: &tauri::App) -> tauri::Result<()> {
     let state = app.state::<App>();
     let places = Places::of(app)?;
     let mut first = WebviewUrl::App("index.html".into());
-    if let Some(kind) = desk::remembered(&places.settings) {
-        match begin(&state, &places, kind) {
+    if let Some(desk::Choice { kind, language }) = desk::remembered(&places.settings) {
+        match begin(&state, &places, kind, language, false) {
             Ok(address) => first = WebviewUrl::External(address),
-            Err(words) => *enter(&state.trouble) = Some(Stuck { kind, words }),
+            Err(words) => {
+                *enter(&state.trouble) = Some(Stuck {
+                    kind,
+                    language,
+                    words,
+                })
+            }
         }
     }
     let port = state.port.clone();
