@@ -401,6 +401,13 @@ impl Alone {
     }
 }
 
+/// The answer without what the facts say.
+fn outside(answer: &str, says: &[KeptFact]) -> String {
+    says.iter().fold(answer.to_string(), |text, fact| {
+        put_in(&text, &fact.value, " ")
+    })
+}
+
 /// What this question and answer hold that never goes by itself. What the facts say is theirs: the
 /// rest may not name a figure, a time or a promise, and no part of it money.
 pub(crate) fn never_alone(question: &str, answer: &str, says: &[KeptFact]) -> Option<Alone> {
@@ -413,10 +420,7 @@ pub(crate) fn never_alone(question: &str, answer: &str, says: &[KeptFact]) -> Op
     if !amounts_in(answer).is_empty() || all_words(answer).iter().any(money) {
         return Some(Alone::Money);
     }
-    let rest = says.iter().fold(answer.to_string(), |text, fact| {
-        put_in(&text, &fact.value, " ")
-    });
-    let rest = all_words(&rest);
+    let rest = all_words(&outside(answer, says));
     let listed = |list: &str, w: &String| list.split_whitespace().any(|n| n == w);
     if rest.iter().any(|w| listed(LATER, w)) {
         return Some(Alone::Later);
@@ -1162,7 +1166,7 @@ impl Core {
             && covered
             && calm
             && !self.answered_today(&earner.id, alias, now)
-            && self.name_word_in(&a.answer).is_none()
+            && self.why_never(a).is_none()
             && fit_to_go(a.class, text, a, &self.state.answers))
         .then(|| (a.class, with_label(&a.answer, self.language())))
     }
@@ -1210,10 +1214,18 @@ impl Core {
         })
     }
 
-    /// Why this kept answer never goes by itself. `None`: it may, once the kind is allowed to.
+    /// Why this answer to this question never goes by itself. A word of a name in a fact, such as
+    /// a street, is the business's own; anywhere else it is somebody.
+    fn why_never_with(&self, question: &str, answer: &str, says: &[KeptFact]) -> Option<Alone> {
+        never_alone(question, answer, says).or_else(|| {
+            let named = self.name_word_in(&outside(answer, says));
+            named.map(|_| Alone::Name)
+        })
+    }
+
+    /// The same for a kept answer. `None`: it may, once the kind is allowed to.
     pub(crate) fn why_never(&self, a: &Saved) -> Option<Alone> {
-        never_alone(&a.question, &a.answer, &a.says)
-            .or_else(|| self.name_word_in(&a.answer).map(|_| Alone::Name))
+        self.why_never_with(&a.question, &a.answer, &a.says)
     }
 
     /// Why no kept answer of this kind could go by itself. `None`: one could, or there is none yet.
@@ -1228,8 +1240,7 @@ impl Core {
     /// step towards that.
     pub(crate) fn not_a_step(&mut self, class: Class, run_id: &str, question: &str, words: &str) {
         let says = self.state.answers.facts_in(words);
-        let never =
-            never_alone(question, words, &says).is_some() || self.name_word_in(words).is_some();
+        let never = self.why_never_with(question, words, &says).is_some();
         if let Some(trust) = self.trust_mut(&Who::Answers(class)) {
             for run in trust.runs.iter_mut().filter(|r| never && r.id == run_id) {
                 run.spoiled = true;
