@@ -495,23 +495,23 @@ pub fn read_bill(words: &BillWords, answers: &[Answer], today: Date) -> Reading 
         && asks.is_empty()
         && !due_question
         && lines.len() == words.lines.len())
-        .then(|| {
-            let (part_n, part_of) = part?;
-            Some(Bill {
-                supplier,
-                number,
-                part_n,
-                part_of,
-                bill_date: bill_date?,
-                due_date: due?,
-                lines,
-                total: sum,
-                written_total,
-                note,
-                paid_now,
-            })
+    .then(|| {
+        let (part_n, part_of) = part?;
+        Some(Bill {
+            supplier,
+            number,
+            part_n,
+            part_of,
+            bill_date: bill_date?,
+            due_date: due?,
+            lines,
+            total: sum,
+            written_total,
+            note,
+            paid_now,
         })
-        .flatten();
+    })
+    .flatten();
     Reading {
         bill,
         refusals,
@@ -641,7 +641,10 @@ pub fn field_label(f: Field, lang: Lang) -> String {
         Field::Number => ("The bill number".to_string(), "Nomor tagihan".to_string()),
         Field::Part => ("The part".to_string(), "Bagian".to_string()),
         Field::BillDate => ("The bill date".to_string(), "Tanggal tagihan".to_string()),
-        Field::Due => ("The due date".to_string(), "Tanggal jatuh tempo".to_string()),
+        Field::Due => (
+            "The due date".to_string(),
+            "Tanggal jatuh tempo".to_string(),
+        ),
         Field::Total => ("The total".to_string(), "Total".to_string()),
         Field::Note => ("The note".to_string(), "Catatan".to_string()),
         Field::Lines => ("The lines".to_string(), "Baris-baris".to_string()),
