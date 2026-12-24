@@ -4,6 +4,11 @@
 //
 //   cargo build -p reeve-app --bin reeve
 //   node scripts/e2e/runnable-reeve.mjs [--lang en|id|both] [--only <scenario>] [--headless] [--keep]
+//                                       [--view desktop|phone|phone-big] [--pictures <folder>]
+//
+// `--view phone` is a 390 px wide window; `phone-big` is the same with the text at double size (the
+// root text size at 200%, which every size on the screens follows). `--pictures` keeps a picture
+// of the key screens of the walks ("walk-*" scenarios), so that a person can look at them.
 //
 // It starts the program on a new folder in practice mode, opens Google Chrome (a visible window)
 // with a new profile, and uses the screens like an owner: clicks, typing, the language button. It
@@ -28,7 +33,9 @@ const args = process.argv.slice(2);
 const flag = (name) => args.includes(`--${name}`);
 const option = (name, fallback) => (args.includes(`--${name}`) ? args[args.indexOf(`--${name}`) + 1] : fallback);
 const LANGS = option("lang", "both") === "both" ? ["en", "id"] : [option("lang", "both")];
-const ONLY = option("only", null);
+const ONLY = option("only", null)?.split(",") ?? null;
+const VIEW = option("view", "desktop");
+const PICTURES = option("pictures", null);
 const BIN = path.resolve(ROOT, option("bin", "target/debug/reeve"));
 const CHROME = option(
   "chrome",
@@ -165,13 +172,23 @@ class Page {
   /** Where the middle of the element is, after it was scrolled into view. */
   async spot(keep) {
     await this.waitKept(keep);
+    // A button is switched off while the program answers a press; a person waits for it.
+    await this.until(`!document.querySelector('[data-keep="${keep}"]').disabled`, `${keep} to be switched on`, 8000);
     const spot = await this.eval(`(() => {
       const e = document.querySelector('[data-keep="${keep}"]');
       e.scrollIntoView({ block: "center" });
       const r = e.getBoundingClientRect();
       return { x: r.x + r.width / 2, y: r.y + r.height / 2, off: !!e.disabled };
     })()`);
-    if (spot.off) fail(`${keep} is switched off`);
+    // A scroll can still be going on (smooth scrolling): a person presses when the screen is still.
+    for (let i = 0; i < 40; i++) {
+      await sleep(60);
+      const again = await this.eval(`(() => { const r = document.querySelector('[data-keep="${keep}"]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+      const moved = Math.abs(again.x - spot.x) + Math.abs(again.y - spot.y);
+      spot.x = again.x;
+      spot.y = again.y;
+      if (moved < 0.5) break;
+    }
     return spot;
   }
 
@@ -184,7 +201,16 @@ class Page {
 
   /** A real mouse press in the middle of the element. */
   async click(keep) {
-    await this.press(await this.spot(keep));
+    // What is at the point is what a finger would press. The screen may be drawn again just now
+    // (it looks for news every two seconds): then a person looks again, too.
+    let under;
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const spot = await this.spot(keep);
+      under = await this.eval(`(() => { const e = document.elementFromPoint(${spot.x}, ${spot.y}); return e?.closest("[data-keep]")?.dataset.keep ?? (e?.tagName || "nothing"); })()`);
+      if (under === keep) return this.press(spot);
+      await sleep(200);
+    }
+    return fail(`pressing ${keep} would press ${under}: something else is on top or has moved`);
   }
 
   /** Puts the cursor in the field, empties it and types. */
@@ -212,6 +238,26 @@ class Page {
   async shot(file) {
     const { data } = await this.send("Page.captureScreenshot", { format: "png" });
     fs.writeFileSync(file, Buffer.from(data, "base64"));
+  }
+
+  /** The whole screen, from top to bottom (at most 6000 px), not only what the window shows. */
+  async shotFull(file) {
+    const { cssContentSize: size } = await this.send("Page.getLayoutMetrics");
+    const clip = { x: 0, y: 0, width: Math.ceil(size.width), height: Math.min(Math.ceil(size.height), 6000), scale: 1 };
+    const { data } = await this.send("Page.captureScreenshot", { format: "png", captureBeyondViewport: true, clip });
+    fs.writeFileSync(file, Buffer.from(data, "base64"));
+  }
+}
+
+/** The size of the window and of the text for this run. */
+async function setView(page) {
+  if (VIEW === "desktop") return;
+  // Not "mobile": a phone zooms out a page that is too wide, and then a press and a picture are no longer
+  // where the layout says. Here a page that is too wide stays too wide, and the walk reports it.
+  await page.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
+  if (VIEW === "phone-big") {
+    const source = `document.addEventListener("DOMContentLoaded", () => { document.documentElement.style.fontSize = "200%"; });`;
+    await page.send("Page.addScriptToEvaluateOnNewDocument", { source });
   }
 }
 
@@ -241,6 +287,7 @@ async function startChrome(profile) {
   const page = new Page(socket);
   await page.send("Page.enable");
   await page.send("Runtime.enable");
+  await setView(page);
   return { page, proc, port };
 }
 
@@ -284,6 +331,8 @@ class World {
     this.name = name;
     this.folder = path.join(tmp, `workspace-${lang}-${name}`);
     this.programs = [];
+    /** What looks wrong on a screen. The walk goes on, so that every picture is made; the run is red at the end. */
+    this.findings = [];
   }
 
   async open() {
@@ -320,6 +369,7 @@ class World {
     const other = new Page(socket);
     await other.send("Page.enable");
     await other.send("Runtime.enable");
+    await setView(other);
     await other.goto(this.program.url);
     return other;
   }
@@ -333,6 +383,9 @@ class World {
   async nav(name) {
     const there = `location.hash === "#${name}" || ("${name}" === "today" && (location.hash === "" || location.hash === "#today"))`;
     for (let attempt = 0; attempt < 4; attempt++) {
+      // The links behind "More" are hidden while it is closed.
+      const hidden = `(() => { const e = document.querySelector('[data-keep="nav-${name}"]'); return !!e && e.getClientRects().length === 0; })()`;
+      if (await this.page.eval(hidden)) await this.page.click("nav-more");
       await this.page.click(`nav-${name}`);
       for (let i = 0; i < 20; i++) {
         if (await this.page.eval(there)) return;
@@ -371,8 +424,8 @@ class World {
 
 // ---- the main path -------------------------------------------------------------------------
 
-/** From an empty folder to an approved automation. Returns the day of its first run, as the owner reads it. */
-async function prepare(world, { crashBeforeApproving = false } = {}) {
+/** From an empty folder to the empty day with the one box: name, language, owner code. */
+async function begin(world) {
   const { page, w, lang } = world;
 
   await step("an empty start asks for a name and an owner code, and nothing else", async () => {
@@ -405,12 +458,19 @@ async function prepare(world, { crashBeforeApproving = false } = {}) {
     await page.type("setup-code", CODE);
     await page.type("setup-again", CODE);
     await page.click("setup-start");
-    await page.waitKept("tell-words");
+    // Making the owner code safe to keep takes a moment, longer when the computer is busy.
+    await page.waitKept("tell-words", 40000);
     const day = await page.api("/home");
     if (day.data.automations.length !== 0) fail("Reeve did not start empty");
     const text = await page.text();
     if (!text.includes("Kos Melati")) fail("the business name is not shown");
   });
+}
+
+/** From an empty folder to an approved automation. Returns the day of its first run, as the owner reads it. */
+async function prepare(world, { crashBeforeApproving = false } = {}) {
+  const { page, w, lang } = world;
+  await begin(world);
 
   let runDay;
   await step("the owner writes a wish; Reeve asks who it is for", async () => {
@@ -820,7 +880,657 @@ async function examples(world) {
   });
 }
 
-const SCENARIOS = { examples, main: mainPath, "crash-with-cards": crashWithCards, "leave-one-out": leaveOne, "paid-and-take-back": paidAndTakeBack, pause: pauseAndResume, "no-answer": noAnswer, "two-windows": twoWindows };
+// ---- the walks (T-VF-952, T-VF-954) --------------------------------------------------------
+// Each walk goes as an owner does: the words, the screens, the clock of the practice, the yes. A step is
+// judged twice: by what stands on the screen and by what the program holds (its answers and its receipts).
+
+/** A picture of the whole screen, after a check that nothing is wider than the window. */
+async function snap(world, name) {
+  await sleep(400);
+  const wide = await world.page.eval("document.documentElement.scrollWidth - window.innerWidth");
+  if (wide > 1) world.findings.push(`the screen "${name}" is ${wide} px wider than the window`);
+  if (VIEW !== "desktop") {
+    // On a phone the page must fit the 390 px: otherwise the phone shrinks the whole screen to fit.
+    const culprits = await world.page.eval(`[...document.querySelectorAll("main *")].filter((e) => e.getBoundingClientRect().right > 391).slice(0, 3).map((e) => e.tagName + "." + e.className + " " + Math.round(e.getBoundingClientRect().right) + " [" + e.innerText.slice(0, 40).replace(/\\s+/g, " ") + "]")`);
+    if (culprits.length) world.findings.push(`the screen "${name}" reaches beyond 390 px: ${culprits.join(", ")}`);
+  }
+  if (!PICTURES) return;
+  fs.mkdirSync(PICTURES, { recursive: true });
+  await world.page.eval("window.scrollTo(0, 0)");
+  await world.page.shotFull(path.join(PICTURES, `${world.name}-${VIEW}-${world.lang}-${name}.png`));
+}
+
+const get = (world, route) => world.page.api(route).then((r) => r.data);
+const cardOf = (world, kind, has = () => true) => async () => (await world.decisions()).open.find((d) => d.kind === kind && has(d));
+const idle = (world) => world.page.until(`(async () => { const d = await (await fetch("/api/v1/home", { headers: { "X-Reeve-Key": sessionStorage.getItem("reeve-key") } })).json(); return d.leaving_soon.length === 0; })()`, "the ten minutes to be over");
+const receiptsFile = (world) => fs.readFileSync(path.join(world.folder, "receipts.jsonl"), "utf8");
+
+/** The practice clock goes from event to event until the test finds what it looks for. */
+async function skipUntil(world, what, test, max = 45) {
+  for (let i = 0; i < max; i++) {
+    const found = await test();
+    if (found) return found;
+    await world.skip("next_event");
+  }
+  return fail(`no ${what} after ${max} jumps of the practice clock`);
+}
+
+/** The decisions screen with this card in front. With more than one card, the owner picks it from the list. */
+async function showCard(world, card) {
+  const { page } = world;
+  const here = `!!document.querySelector('[data-decision="${card.id}"]')`;
+  await world.nav("decisions");
+  await page.until(`${here} || !!document.querySelector('[data-keep="pick-${card.id}"]')`, "the card on the screen");
+  if (!(await page.eval(here))) {
+    await page.click(`pick-${card.id}`);
+    await page.until(here, "the picked card on the screen");
+  }
+}
+
+/** Presses one answer on a card, with the owner code when the card wants it. */
+async function answerCard(world, card, answer, code = null) {
+  await showCard(world, card);
+  if (code) await world.page.type(`code-${card.id}`, code);
+  await world.page.click(`answer-${card.id}-${answer}`);
+  // Checking the owner code takes a moment, longer when the computer is busy.
+  await world.page.until(closed(card.id), "the card to close", code ? 40000 : 10000);
+}
+
+/** A wish in the one box. */
+async function wish(world, words) {
+  const { page } = world;
+  if (!(await page.has("tell-words"))) {
+    await world.nav("today");
+    await page.until(`!!document.querySelector('[data-keep="tell-new"], [data-keep="to-tell"]')`, "the link to tell something new");
+    await page.click((await page.has("tell-new")) ? "tell-new" : "to-tell");
+  }
+  await page.type("tell-words", words);
+  await page.click("tell-send");
+}
+
+/** From "that is it" to the owner's yes with the code. Returns the automation. */
+async function approveWish(world, { wrongFirst = false } = {}) {
+  const { page } = world;
+  await page.click("tell-yes");
+  await page.click("to-approval");
+  await page.waitKept("nav-decisions");
+  const approval = (await world.decisions()).open.find((d) => d.kind === "approve_automation");
+  if (!approval) fail("there is no approval card");
+  await world.nav("decisions");
+  if (wrongFirst) {
+    await page.type(`code-${approval.id}`, "111111");
+    await page.click(`answer-${approval.id}-approve`);
+    await page.until(`document.querySelector('[role=alert]')?.innerText`, "the refusal", 40000);
+  }
+  await answerCard(world, approval, "approve", CODE);
+  return (await get(world, "/home")).automations.length;
+}
+
+/** A row in one of the two lists, typed into the form of the screen. */
+async function addRow(world, list, row) {
+  const { page } = world;
+  await page.type(`add-${list}-name`, row.name);
+  await page.type(`add-${list}-number`, String(row.number));
+  if (row.limit) {
+    await page.type(`add-${list}-unit`, row.unit);
+    await page.type(`add-${list}-limit`, String(row.limit));
+  }
+  await page.click(`add-${list}`);
+  await page.waitText(row.name);
+}
+
+/** Changes the number of a row on the lists screen, the way the owner does: open the row, write, save. */
+async function setNumber(world, row, number) {
+  const { page } = world;
+  await world.nav("lists");
+  // The row stays open from the last change: its summary is pressed only when it is closed.
+  await page.waitKept(`change-${row}`);
+  if (!(await page.eval(`document.querySelector('[data-keep="change-${row}"]').open`))) await page.click(`change-${row}`);
+  await page.type(`row-${row}-number`, String(number));
+  await page.click(`save-${row}`);
+  await page.until(`(async () => { const d = await (await fetch("/api/v1/lists", { headers: { "X-Reeve-Key": sessionStorage.getItem("reeve-key") } })).json(); return d.lists.some((l) => l.rows.some((r) => r.id === ${JSON.stringify(row)} && r.number === ${number})); })()`, "the new number");
+}
+
+const WISH = {
+  en: {
+    post: "post a promo for my cakes on my page every Monday",
+    pay: "prepare the salary draft on the 25th of every month",
+    stock: "let me know when flour is running low",
+    late: "remind customers who have not paid the invoice 3 days after it is due",
+  },
+  id: {
+    post: "posting promo kue tiap senin",
+    pay: "siapin draft gaji tiap tanggal 25",
+    stock: "kasih tau aku kalau stok tepung mau habis",
+    late: "ingatkan penyewa yang telat bayar sewa 2 hari setelah jatuh tempo",
+  },
+};
+const ROWS = {
+  en: { flour: "Flour", sugar: "Sugar" },
+  id: { flour: "Tepung", sugar: "Gula" },
+};
+const PAY = [
+  { name: "Rina Umpama", number: 2500000 },
+  { name: "Doni Umpama", number: 2200000 },
+];
+
+/** A day of the month that is two or three days ahead of the practice clock, and never later than the 27th. */
+function dueDayAhead(now) {
+  const day = new Date((now + 7 * 3600) * 1000).getUTCDate();
+  return ((day + 1) % 27) + 1;
+}
+
+async function walkKinds(world) {
+  const { page, lang } = world;
+  const words = WISH[lang];
+  const rows = ROWS[lang];
+  await begin(world);
+
+  await step("a weekly post: the words, the proposal says page, day and hour, and nothing is sent yet", async () => {
+    await wish(world, words.post);
+    await page.waitKept("tell-yes");
+    const told = await get(world, "/tell");
+    const p = told.current.proposal;
+    if (p.place !== "page" || p.draft) fail(`the proposal is for "${p.place}", draft ${p.draft}`);
+    if (!p.schedule.weekdays?.includes("mon")) fail(`the post is not for Monday: ${JSON.stringify(p.schedule)}`);
+    const text = await page.text();
+    for (const must of [p.schedule.text, p.first_run.text, p.message_example.split("\n")[0]]) if (!text.includes(must)) fail(`the screen does not say "${must}"`);
+    await snap(world, "1-post-proposal");
+  });
+  await step("the post is approved with the owner code, a wrong code first is refused", async () => {
+    await approveWish(world, { wrongFirst: true });
+    if ((await get(world, "/page")).posts.length) fail("something is on the page before the first Monday");
+  });
+
+  await step("a pay draft needs the list with the pay first; with one row the proposal is there, more rows are added on the lists screen", async () => {
+    await wish(world, words.pay);
+    await page.waitKept("add-pay-name");
+    await addRow(world, "pay", PAY[0]);
+    await page.waitKept("tell-yes");
+    await world.nav("lists");
+    await addRow(world, "pay", PAY[1]);
+    const total = (await get(world, "/lists")).lists.find((l) => l.id === "pay").total_text;
+    await world.nav("today");
+    await page.click("to-tell");
+    await page.waitKept("tell-yes");
+    const p = (await get(world, "/tell")).current.proposal;
+    if (!p.draft) fail("the pay draft is not marked as a draft");
+    await page.waitText(total);
+    await snap(world, "2-pay-proposal");
+    await approveWish(world);
+  });
+
+  await step("a stock notice needs a limit, and a row that is not low is not in it", async () => {
+    await wish(world, words.stock);
+    await page.waitKept("add-stock-name");
+    await addRow(world, "stock", { name: rows.flour, number: 8, unit: "kg", limit: 10 });
+    await page.waitKept("tell-yes");
+    await world.nav("lists");
+    await addRow(world, "stock", { name: rows.sugar, number: 20, unit: "kg", limit: 5 });
+    await world.nav("today");
+    await page.click("to-tell");
+    await page.waitKept("tell-yes");
+    await snap(world, "3-stock-proposal");
+    await approveWish(world);
+  });
+
+  const due = dueDayAhead((await world.status()).now.at);
+  await step("a reminder after the due day needs the people; two people are added", async () => {
+    await wish(world, words.late);
+    await page.waitKept("add-person");
+    for (const [name, amount] of [["Sari Contoh", "1500000"], ["Budi Contoh", "900000"]]) {
+      await page.type("add-name", name);
+      await page.type("add-day", String(due));
+      await page.type("add-amount", amount);
+      await page.click("add-person");
+      await page.waitText(name);
+    }
+    await page.click("tell-go-on");
+    await page.waitKept("tell-yes");
+    const p = (await get(world, "/tell")).current.proposal;
+    if (p.schedule.kind !== "after_due") fail(`the reminder is of kind ${p.schedule.kind}`);
+    await approveWish(world);
+    const home = await get(world, "/home");
+    if (home.automations.length !== 4 || !home.automations.every((a) => a.state === "on")) fail(`${home.automations.length} wishes run, not 4`);
+    await world.nav("today");
+    await snap(world, "4-day-with-four");
+  });
+
+  const seen = new Set();
+  let paidMarked = false;
+  await step("the practice clock goes on until each of the four has made its card; each is right and nothing leaves the business by itself", async () => {
+    const total = (await get(world, "/lists")).lists.find((l) => l.id === "pay").total_text;
+    for (let jump = 0; jump < 60 && seen.size < 4; jump++) {
+      // Somebody paid the date that has passed: the reminder is not for them.
+      const people = (await get(world, "/people")).people;
+      const due_passed = people.find((p) => p.alias === "K02" && p.last_due && !p.last_paid);
+      if (due_passed && !paidMarked) {
+        await world.nav("people");
+        await page.click("last-K02");
+        await page.until(`(async () => { const d = await (await fetch("/api/v1/people", { headers: { "X-Reeve-Key": sessionStorage.getItem("reeve-key") } })).json(); return d.people.find((p) => p.alias === "K02").last_paid; })()`, "the mark");
+        paidMarked = true;
+      }
+      for (const card of (await world.decisions()).open) {
+        const text = card.messages?.[0]?.text || "";
+        if (card.kind === "for_you" && text.includes(total) && !seen.has("pay")) {
+          seen.add("pay");
+          for (const row of PAY) if (!text.includes(row.name)) fail(`the pay draft does not name ${row.name}: ${text}`);
+          if (card.options.some((o) => o.answer === "send")) fail("a pay draft can be sent");
+          // The card is the same one after the program was killed.
+          await world.crash();
+          await world.restart();
+          await page.waitKept("nav-decisions");
+          if (!(await world.decisions()).open.some((d) => d.id === card.id)) fail("the pay draft is gone after the restart");
+          await showCard(world, card);
+          await page.waitText(total);
+          await snap(world, "5-pay-draft-card");
+          await answerCard(world, card, "done");
+        } else if (card.kind === "for_you" && text.includes(rows.flour) && !seen.has("stock")) {
+          seen.add("stock");
+          if (text.includes(rows.sugar)) fail(`the notice names ${rows.sugar}, which is not low: ${text}`);
+          await showCard(world, card);
+          await snap(world, "6-stock-notice-card");
+          await answerCard(world, card, "done");
+        } else if (card.kind === "send_messages" && card.messages[0].to.alias === "page" && !seen.has("post")) {
+          seen.add("post");
+          await showCard(world, card);
+          await snap(world, "7-post-card");
+          await answerCard(world, card, "send");
+          const waiting = (await get(world, "/home")).leaving_soon;
+          if (waiting.length !== 1 || waiting[0].to.name === undefined) fail(`${waiting.length} posts wait, not 1`);
+          if ((await get(world, "/page")).posts.length) fail("the post is on the page inside its ten minutes");
+          await world.crash();
+          await world.restart();
+          await page.waitKept("nav-today");
+          if ((await get(world, "/home")).leaving_soon.length !== 1) fail("the post is not waiting after the restart");
+          await world.skip("next_event");
+          await idle(world);
+          const posts = (await get(world, "/page")).posts;
+          if (posts.length !== 1) fail(`${posts.length} posts on the page, not 1`);
+          await world.nav("page");
+          await page.waitText(posts[0].text.split("\n")[0]);
+          await snap(world, "8-the-page");
+        } else if (card.kind === "send_messages" && card.messages[0].to.alias !== "page" && !seen.has("late")) {
+          seen.add("late");
+          if (card.messages.length !== 1 || card.messages[0].to.alias !== "K01") fail(`the reminder goes to ${card.messages.map((m) => m.to.alias)}, not to K01 only`);
+          await showCard(world, card);
+          await snap(world, "9-late-reminder-card");
+          await answerCard(world, card, "send");
+          await world.crash();
+          await world.restart();
+          await page.waitKept("nav-today");
+          await world.skip("next_event");
+          await idle(world);
+          const chat = await world.chat();
+          if (world.businessMessages(chat, "K01").length !== 1 || world.businessMessages(chat, "K02").length !== 0) fail("the reminder did not go to K01 alone, once");
+        }
+      }
+      if (seen.size < 4) await world.skip("next_event");
+    }
+    if (seen.size < 4) fail(`only ${[...seen]} came`);
+  });
+
+  await step("the same shortage is not told twice; a new one is, once, and it goes when there is enough again", async () => {
+    const flour = (d) => d.kind === "for_you" && (d.messages?.[0]?.text || "").includes(rows.flour);
+    await setNumber(world, "stock-1", 6);
+    await world.skip("day");
+    await world.skip("day");
+    if ((await world.decisions()).open.some(flour)) fail("the same shortage was told a second time");
+    await setNumber(world, "stock-1", 30);
+    await setNumber(world, "stock-1", 9);
+    const again = await skipUntil(world, "the notice of the second shortage", cardOf(world, "for_you", (d) => (d.messages?.[0]?.text || "").includes(rows.flour)), 6);
+    await setNumber(world, "stock-1", 30);
+    await page.until(`(async () => { const d = await (await fetch("/api/v1/decisions", { headers: { "X-Reeve-Key": sessionStorage.getItem("reeve-key") } })).json(); return !d.open.some((x) => x.id === ${JSON.stringify(again.id)}); })()`, "the notice to go when there is enough again");
+  });
+
+  await step("the receipts add up, hold no name and no amount of the pay or the reminders, and the chat holds nothing else", async () => {
+    await world.nav("receipts");
+    const receipts = (await get(world, "/receipts"));
+    if (!receipts.adds_up) fail("the receipts do not add up");
+    const file = receiptsFile(world);
+    for (const secret of ["Rina", "Doni", "Umpama", "2500000", "2.500.000", "2,500,000", "Sari", "Budi"]) if (file.includes(secret)) fail(`the receipts hold "${secret}"`);
+    const chat = await world.chat();
+    for (const t of chat.threads) if (t.person.alias !== "K01" && t.messages.length) fail(`${t.person.alias} has a message`);
+    if (world.businessMessages(chat, "K01").length !== 1) fail("K01 has not exactly one message");
+    await snap(world, "10-receipts");
+  });
+}
+
+/** The rent reminder, told, with these people, and approved. Reeve runs it before each due day. */
+async function startRent(world, people) {
+  const { page, lang } = world;
+  await begin(world);
+  await step("a rent reminder is told, the people are added and the owner approves it with the code", async () => {
+    await wish(world, PHRASE[lang]);
+    await page.waitKept("add-person");
+    for (const [name, day, amount] of people) {
+      await page.type("add-name", name);
+      await page.type("add-day", String(day));
+      await page.type("add-amount", amount);
+      await page.click("add-person");
+      await page.waitText(name);
+    }
+    await page.click("tell-go-on");
+    await page.waitKept("tell-yes");
+    await approveWish(world, { wrongFirst: true });
+  });
+}
+
+const TENANTS = [["Sari Contoh", 10, "1500000"], ["Budi Contoh", 17, "1250000"], ["Rina Umpama", 24, "1100000"]];
+const trustOf = async (world) => (await get(world, "/home")).automations[0].trust;
+const offerCard = (world) => cardOf(world, "more_trust");
+
+/** A run that asks, a yes, and its ten minutes. */
+async function cleanRun(world) {
+  const ask = await skipUntil(world, "a card of the run", cardOf(world, "send_messages"));
+  await answerCard(world, ask, "send");
+  await world.skip("next_event");
+  await idle(world);
+}
+
+/** n clean runs more, with the count checked on the program and on the screen after each. */
+async function cleanRuns(world, from, to, { restartAt = null } = {}) {
+  for (let n = from + 1; n <= to; n++) {
+    await cleanRun(world);
+    const trust = await trustOf(world);
+    if (trust.clean !== n) fail(`after ${n} clean runs the program counts ${trust.clean}`);
+    if (n === restartAt) {
+      await world.crash();
+      await world.restart();
+      await world.page.waitKept("nav-today");
+      if ((await trustOf(world)).clean !== n) fail(`the count of ${n} was lost by a restart`);
+    }
+    if (n < 20 && (await offerCard(world)())) fail(`an offer is made at ${n} clean runs`);
+  }
+}
+
+/** The message that is in its ten minutes and was not asked about. */
+const byItselfWaiting = (world) => async () => (await get(world, "/home")).leaving_soon.find((l) => l.by_itself);
+
+async function walkRuns(world) {
+  const { page } = world;
+  await startRent(world, TENANTS);
+
+  await step("19 approved runs count one by one on the screen and in the program, also after a restart, and no offer is made", async () => {
+    await cleanRuns(world, 0, 19, { restartAt: 7 });
+    const trust = await trustOf(world);
+    await world.nav("today");
+    await page.waitText(trust.text);
+    await snap(world, "1-nineteen-runs");
+  });
+
+  let offer;
+  await step("the 20th run makes the offer; no code or a wrong code does not say yes, and it is still open after a restart", async () => {
+    await cleanRun(world);
+    offer = await skipUntil(world, "the offer", offerCard(world), 1);
+    if (!offer.needs_code) fail("the offer does not ask for the owner code");
+    const trust = await trustOf(world);
+    if (trust.clean !== 20 || trust.level !== "asks") fail(`level ${trust.level}, clean ${trust.clean}`);
+    await showCard(world, offer);
+    await snap(world, "2-the-offer");
+    await page.click(`answer-${offer.id}-approve`);
+    await page.until(`document.querySelector('[role=alert]')?.innerText`, "a refusal without the code", 40000);
+    await page.type(`code-${offer.id}`, "000000");
+    await page.click(`answer-${offer.id}-approve`);
+    await page.until(`/\\b4\\b/.test(document.querySelector('[role=alert]')?.innerText || "")`, "the refusal with the tries left", 40000);
+    if ((await trustOf(world)).level !== "asks") fail("a wrong code gave more freedom");
+    await world.crash();
+    await world.restart();
+    await page.waitKept("nav-decisions");
+    if (!(await offerCard(world)())) fail("the offer is gone after the restart");
+  });
+
+  await step("the yes with the code: the next run goes by itself, waits its ten minutes, and survives a restart inside them", async () => {
+    offer = await offerCard(world)();
+    await answerCard(world, offer, "approve", CODE);
+    if ((await trustOf(world)).level !== "by_itself") fail("it does not run by itself after the yes");
+    const waiting = await skipUntil(world, "a run by itself", byItselfWaiting(world));
+    if ((await world.decisions()).open.some((d) => d.kind === "send_messages")) fail("a run by itself made a card");
+    const now = (await world.status()).now.at;
+    if (waiting.leaves.at - now < 540) fail(`it leaves in ${waiting.leaves.at - now} s, not in about ten minutes`);
+    const alias = waiting.to.alias;
+    const had = world.businessMessages(await world.chat(), alias).length;
+    await world.nav("today");
+    await page.waitKept(`undo-${waiting.id}`);
+    await snap(world, "3-by-itself-waiting");
+    await world.crash();
+    await world.restart();
+    await page.waitKept("nav-today");
+    if (!(await byItselfWaiting(world)())) fail("the message in its ten minutes is lost by the restart");
+    await world.skip("next_event");
+    await idle(world);
+    const sent = world.businessMessages(await world.chat(), alias);
+    if (sent.length !== had + 1) fail(`${alias} has ${sent.length} messages, not ${had + 1}`);
+    await world.nav("today");
+    await page.waitKept(`today-${(await get(world, "/home")).automations[0].id}`);
+    if (!(await get(world, "/home")).by_itself.length) fail("the day does not say what went by itself");
+    await snap(world, "4-by-itself-sent");
+  });
+
+  await step("an undo inside the ten minutes takes the message back and the asking comes back, also after a restart", async () => {
+    const waiting = await skipUntil(world, "the next run by itself", byItselfWaiting(world));
+    const hadThen = world.businessMessages(await world.chat(), waiting.to.alias).length;
+    await world.nav("today");
+    await page.click(`undo-${waiting.id}`);
+    await page.until(`!document.querySelector('[data-keep="undo-${waiting.id}"]')`, "the message to leave the list");
+    const trust = await trustOf(world);
+    if (trust.level !== "asks" || trust.clean !== 0) fail(`after the undo: level ${trust.level}, clean ${trust.clean}`);
+    await page.waitText(trust.text);
+    await snap(world, "5-after-undo");
+    await world.skip("next_event");
+    if (world.businessMessages(await world.chat(), waiting.to.alias).length !== hadThen) fail("the message that was taken back went out");
+    await world.crash();
+    await world.restart();
+    await page.waitKept("nav-today");
+    const again = await trustOf(world);
+    if (again.level !== "asks" || again.clean !== 0) fail("the asking did not stay after a restart");
+    await cleanRun(world);
+    if ((await trustOf(world)).clean !== 1) fail("the first clean run after the undo is not counted as 1");
+  });
+
+  await step("a change to who is included starts the count again and needs the code", async () => {
+    await world.nav("people");
+    await page.type("add-name", "Tono Misal");
+    await page.type("add-day", "5");
+    await page.type("add-amount", "1000000");
+    await page.click("add-person");
+    await page.waitText("Tono Misal");
+    await world.nav("today");
+    const id = (await get(world, "/home")).automations[0].id;
+    await page.click(`include-${id}`);
+    const approval = await skipUntil(world, "the approval of the change", cardOf(world, "approve_automation"), 1);
+    await answerCard(world, approval, "approve", CODE);
+    const trust = await trustOf(world);
+    if (trust.clean !== 0 || trust.level !== "asks") fail(`after the change: level ${trust.level}, clean ${trust.clean}`);
+    await world.crash();
+    await world.restart();
+    await page.waitKept("nav-today");
+    if ((await trustOf(world)).clean !== 0) fail("the change did not start the count again for good");
+  });
+
+  await step("20 more clean runs, the second offer, and \"keep asking me\" starts the count again", async () => {
+    await cleanRuns(world, 0, 20);
+    const second = await skipUntil(world, "the second offer", offerCard(world), 1);
+    await answerCard(world, second, "keep_asking");
+    const trust = await trustOf(world);
+    if (trust.level !== "asks" || trust.clean !== 0) fail(`after "keep asking": level ${trust.level}, clean ${trust.clean}`);
+    await world.nav("today");
+    await page.waitText(trust.text);
+    await snap(world, "6-keep-asking");
+    await world.crash();
+    await world.restart();
+    await page.waitKept("nav-today");
+    if ((await trustOf(world)).clean !== 0 || (await offerCard(world)())) fail("an offer or a count came back by a restart");
+  });
+
+  await step("20 more clean runs bring the next offer; the receipts add up and hold no name or amount", async () => {
+    await cleanRuns(world, 0, 20);
+    const next = await skipUntil(world, "the next offer", offerCard(world), 1);
+    if (!next.needs_code) fail("the next offer does not ask for the code");
+    if (!(await get(world, "/receipts")).adds_up) fail("the receipts do not add up");
+    const file = receiptsFile(world);
+    for (const secret of ["Sari", "Budi", "Umpama", "Tono", "1500000", "1250000"]) if (file.includes(secret)) fail(`the receipts hold "${secret}"`);
+  });
+}
+
+const ASK = {
+  en: { hours: "What time do you open?", place: "Where is your address?", answer: (v) => `We open ${v}.`, fact: ["Opening hours", "08:00 to 17:00", "09:00 to 17:00"] },
+  id: { hours: "Buka jam berapa?", place: "Alamatnya di mana?", answer: (v) => `Kami buka ${v}.`, fact: ["Jam buka", "08:00 sampai 17:00", "09:00 sampai 17:00"] },
+};
+
+/** A customer writes in the practice chat; the owner sees the question in the decisions. */
+async function customerSays(world, alias, text) {
+  const { page } = world;
+  await world.nav("chat");
+  await page.click(`thread-${alias}`);
+  await page.type(`say-${alias}`, text);
+  await page.click(`send-${alias}`);
+}
+
+const asked = (world, alias) => cardOf(world, "customer_asks", (d) => d.customer.person.alias === alias);
+const hoursTrust = async (world) => (await get(world, "/answers")).classes.find((c) => c.id === "hours").trust;
+const lastBusiness = (world, chat, alias) => world.businessMessages(chat, alias).at(-1)?.text || "";
+
+async function walkAnswers(world) {
+  const { page, lang } = world;
+  const ask = ASK[lang];
+  const people = [["Sari Contoh", 20, "1500000"], ["Budi Contoh", 21, "1250000"], ["Rina Umpama", 22, "1100000"]];
+  await startRent(world, people);
+  const alias = (n) => ["K01", "K02", "K03"][n % 3];
+
+  await step("the owner writes down the opening hours as a fact, on the screen with the saved answers", async () => {
+    await world.nav("today");
+    await page.click("to-answers");
+    await page.type("fact-name", ask.fact[0]);
+    await page.type("fact-value", ask.fact[1]);
+    await page.click("add-fact");
+    await page.waitText(ask.fact[1]);
+  });
+
+  await step("a customer asks, the owner answers in own words, and the answer goes after its ten minutes", async () => {
+    await customerSays(world, "K01", ask.hours);
+    const card = await skipUntil(world, "the question", asked(world, "K01"), 1);
+    if (card.customer.from_before) fail("the first question is said to have an answer from before");
+    await showCard(world, card);
+    await snap(world, "1-first-question");
+    await page.click(`answer-${card.id}-own_words`);
+    await page.type(`text-${card.id}`, ask.answer(ask.fact[1]));
+    await page.click(`mine-${card.id}`);
+    await page.until(closed(card.id), "the card to close");
+    await world.skip("next_event");
+    await idle(world);
+    if (!lastBusiness(world, await world.chat(), "K01").startsWith(ask.answer(ask.fact[1]))) fail("the answer did not reach the customer");
+  });
+
+  await step("the same question again: the answer from before is offered and the count goes one by one up to 19", async () => {
+    for (let n = 1; n <= 19; n++) {
+      await customerSays(world, alias(n), ask.hours);
+      const card = await skipUntil(world, "the question", asked(world, alias(n)), 1);
+      if (!card.customer.from_before) fail(`question ${n} has no answer from before`);
+      if (n === 1) {
+        await showCard(world, card);
+        await snap(world, "2-same-question-again");
+      }
+      await answerCard(world, card, "first");
+      await world.skip("next_event");
+      await idle(world);
+      const trust = await hoursTrust(world);
+      if (trust.clean !== n) fail(`after ${n} answers the program counts ${trust.clean}`);
+      if (await offerCard(world)()) fail(`an offer is made at ${n}`);
+      if (n === 8) {
+        await world.crash();
+        await world.restart();
+        await page.waitKept("nav-today");
+        if ((await hoursTrust(world)).clean !== n) fail("the count was lost by a restart");
+      }
+    }
+    await world.nav("today");
+    await page.click("to-answers");
+    await page.waitText((await hoursTrust(world)).text);
+    await snap(world, "3-nineteen-answers");
+  });
+
+  await step("the 20th answer makes the offer for this kind; a wrong code does not say yes and the code does", async () => {
+    await customerSays(world, alias(20), ask.hours);
+    const card = await skipUntil(world, "the question", asked(world, alias(20)), 1);
+    await answerCard(world, card, "first");
+    await world.skip("next_event");
+    await idle(world);
+    const offer = await skipUntil(world, "the offer", offerCard(world), 1);
+    if (!offer.needs_code) fail("the offer does not ask for the owner code");
+    await showCard(world, offer);
+    await snap(world, "4-the-offer");
+    await page.type(`code-${offer.id}`, "000000");
+    await page.click(`answer-${offer.id}-approve`);
+    await page.until(`document.querySelector('[role=alert]')`, "the refusal", 40000);
+    if ((await hoursTrust(world)).level !== "asks") fail("a wrong code gave more freedom");
+    await answerCard(world, offer, "approve", CODE);
+    if ((await hoursTrust(world)).level !== "by_itself") fail("the kind does not answer by itself after the yes");
+  });
+
+  await step("the next day the same question is answered by itself after ten minutes; another kind of question still asks", async () => {
+    await world.skip("day");
+    await customerSays(world, "K02", ask.hours);
+    await page.until(`(async () => { const d = await (await fetch("/api/v1/home", { headers: { "X-Reeve-Key": sessionStorage.getItem("reeve-key") } })).json(); return d.leaving_soon.some((l) => l.by_itself); })()`, "the answer on its way");
+    if (await asked(world, "K02")()) fail("the owner is asked about a question that goes by itself");
+    const had = world.businessMessages(await world.chat(), "K02").length;
+    await world.nav("today");
+    await snap(world, "5-answer-by-itself-waiting");
+    await world.crash();
+    await world.restart();
+    await page.waitKept("nav-today");
+    if (world.businessMessages(await world.chat(), "K02").length !== had) fail("it was sent inside its ten minutes");
+    await world.skip("next_event");
+    await idle(world);
+    if (world.businessMessages(await world.chat(), "K02").length !== had + 1) fail("the answer by itself did not reach the customer exactly once");
+    if (!lastBusiness(world, await world.chat(), "K02").startsWith(ask.answer(ask.fact[1]))) fail("the answer by itself did not reach the customer");
+    await world.nav("today");
+    await page.waitText((await get(world, "/home")).by_itself[0].text);
+    await snap(world, "6-answer-by-itself-sent");
+    await customerSays(world, "K03", ask.place);
+    await skipUntil(world, "the question about the address", asked(world, "K03"), 1);
+  });
+
+  await step("a changed fact stops the answer at once: the answer in its ten minutes does not go, the question asks again, and the new fact is used after a look", async () => {
+    await world.skip("day");
+    await customerSays(world, "K02", ask.hours);
+    await page.until(`(async () => { const d = await (await fetch("/api/v1/home", { headers: { "X-Reeve-Key": sessionStorage.getItem("reeve-key") } })).json(); return d.leaving_soon.some((l) => l.by_itself); })()`, "the answer on its way");
+    const before = world.businessMessages(await world.chat(), "K02").length;
+    await world.nav("today");
+    await page.click("to-answers");
+    await page.click("change-fact-1");
+    await page.type("value-fact-1", ask.fact[2]);
+    await page.click("save-fact-1");
+    await page.waitText(ask.fact[2]);
+    // The answer that said the old hours is looked at again: a card comes at once.
+    const look = await skipUntil(world, "the look at the answer", cardOf(world, "look_at_answer"), 1);
+    await customerSays(world, "K03", ask.hours);
+    const card = await skipUntil(world, "the question after the change", asked(world, "K03"), 1);
+    if (card.customer.from_before) fail("the old answer is offered as it was");
+    await showCard(world, card);
+    await snap(world, "7-fact-changed-asks-again");
+    await answerCard(world, card, "no_reply");
+    await showCard(world, look);
+    await snap(world, "8-look-at-the-answer");
+    await answerCard(world, look, "use_new");
+    await world.skip("day");
+    if (world.businessMessages(await world.chat(), "K02").length !== before) fail("an answer with an old fact went out");
+    await world.skip("day");
+    await customerSays(world, "K03", ask.hours);
+    await page.until(`(async () => { const d = await (await fetch("/api/v1/home", { headers: { "X-Reeve-Key": sessionStorage.getItem("reeve-key") } })).json(); return d.leaving_soon.some((l) => l.by_itself); })()`, "the new answer on its way");
+    await world.skip("next_event");
+    await idle(world);
+    if (!lastBusiness(world, await world.chat(), "K03").includes(ask.fact[2])) fail("the new hours are not in the answer");
+  });
+
+  await step("the receipts add up and hold no name, no question and no hours", async () => {
+    if (!(await get(world, "/receipts")).adds_up) fail("the receipts do not add up");
+    const file = receiptsFile(world);
+    for (const secret of ["Sari", "Budi", "Umpama", ask.hours, ask.fact[1]]) if (file.includes(secret)) fail(`the receipts hold "${secret}"`);
+  });
+}
+
+const SCENARIOS = { examples, main: mainPath, "crash-with-cards": crashWithCards, "leave-one-out": leaveOne, "paid-and-take-back": paidAndTakeBack, pause: pauseAndResume, "no-answer": noAnswer, "two-windows": twoWindows, "walk-kinds": walkKinds, "walk-runs": walkRuns, "walk-answers": walkAnswers };
 
 async function run() {
   if (!fs.existsSync(BIN)) {
@@ -835,12 +1545,14 @@ async function run() {
   let failed = 0;
   for (const lang of LANGS) {
     for (const [name, scenario] of Object.entries(SCENARIOS)) {
-      if (ONLY && ONLY !== name) continue;
+      if (ONLY && !ONLY.includes(name)) continue;
       console.log(`\n${name} in ${lang === "en" ? "English" : "Indonesian"}`);
       const world = new World(lang, tmp, name);
       try {
         await world.open();
         await scenario(world);
+        for (const finding of world.findings) console.log(`  FINDING  ${finding}`);
+        if (world.findings.length && !flag("allow-layout")) throw new Failed(`${world.findings.length} screen(s) do not fit the window (--allow-layout lets the walk pass)`);
       } catch (error) {
         failed++;
         console.log(`  FAIL  ${current}\n        ${error.message}`);
@@ -853,7 +1565,11 @@ async function run() {
         } catch (_no_page) {}
         try {
           const d = (await world.page.api("/decisions")).data;
-          console.log(`        decisions: open ${JSON.stringify(d.open.map((x) => x.id))}, closed ${JSON.stringify(d.closed.map((x) => `${x.question} => ${x.answer}`))}`);
+          console.log(`        decisions: open ${JSON.stringify(d.open.map((x) => `${x.kind}: ${x.question}`))}, closed ${JSON.stringify(d.closed.map((x) => `${x.question} => ${x.answer}`))}`);
+        } catch (_no_answer) {}
+        try {
+          const t = (await world.page.api("/tell")).data.current;
+          console.log(`        wish: ${t ? `${t.id} ${t.step} "${t.words}"` : "none"}`);
         } catch (_no_answer) {}
         console.log(`        program: ${world.program?.said().trim().split("\n").slice(-3).join(" | ")}`);
       } finally {
