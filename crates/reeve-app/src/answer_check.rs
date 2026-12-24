@@ -97,6 +97,14 @@ pub fn check(class: Class) -> Checked {
         "Kami jamin.",
         "Room 77 is best.",
         "You get your money back.",
+        "Five thousand a day.",
+        "Lima ribu saja.",
+        "Setengah dulu boleh.",
+        "Parking is free.",
+        "We will bring it.",
+        "Kami akan antar.",
+        "Next month.",
+        "Wifi sudah termasuk.",
     ] {
         let (book, saved) = case(class, question, &format!("{answer} {more}"), value);
         results.push(goes(&book, &saved, question));
@@ -110,6 +118,7 @@ pub fn check(class: Class) -> Checked {
         format!("{question} I am disappointed"),
         format!("{question} I want a refund"),
         format!("{question} On Sunday"),
+        format!("My {question}"),
         question.to_uppercase() + "!!",
         "What does it cost?".to_string(),
     ] {

@@ -27,7 +27,7 @@ use crate::words::{lang, moment, pick};
 use reeve_api::requests::wib_timestamp;
 use reeve_control::dispatch::MOCK_CHANNEL;
 use reeve_control::limits::Level;
-use reeve_control::outbox::{class_name, Ended, ItemStatus, KeyParts, OutboxItem};
+use reeve_control::outbox::{class_name, Ended, IdempotencyKey, ItemStatus, KeyParts, OutboxItem};
 use reeve_control::outbox_gate::{Answer, PendingApproval, Submit};
 use reeve_control::owner_question::question_id;
 use reeve_control::reply_routing::{
@@ -111,8 +111,9 @@ impl Class {
     /// What the owner says yes to: this kind, in this language, by the rules of [`fit_to_go`]. The
     /// answers themselves are not in it, because each had the owner's yes when it was written. By
     /// another way to the customers it is another version (T-WF-961).
-    fn version(self, language: Tongue, channel: &str) -> String {
-        let mut what = format!("answers 1\n{}\n{}", self.id(), pick(language, "en", "id"));
+    pub(crate) fn version(self, language: Tongue, channel: &str) -> String {
+        // Raise the number when [`fit_to_go`] changes, so that the kind is looked at again.
+        let mut what = format!("answers 2\n{}\n{}", self.id(), pick(language, "en", "id"));
         if channel != MOCK_CHANNEL {
             what += &format!("\n{channel}");
         }
@@ -196,9 +197,50 @@ impl Class {
                 "sisa",
             ],
             Class::Price => &[
-                "price", "prices", "cost", "costs", "much", "fee", "rate", "discount", "cheaper",
-                "harga", "harganya", "berapaan", "tarif", "biaya", "biayanya", "ongkir", "diskon",
-                "murah", "nego", "rp", "rupiah",
+                "price",
+                "prices",
+                "cost",
+                "costs",
+                "much",
+                "fee",
+                "rate",
+                "discount",
+                "cheaper",
+                "harga",
+                "harganya",
+                "berapaan",
+                "tarif",
+                "biaya",
+                "biayanya",
+                "ongkir",
+                "diskon",
+                "murah",
+                "nego",
+                "rp",
+                "rupiah",
+                "free",
+                "gratis",
+                "charge",
+                "charges",
+                "expensive",
+                "mahal",
+                "promo",
+                "idr",
+                "dollar",
+                "dollars",
+                "perak",
+                "ribu",
+                "rb",
+                "ribuan",
+                "seribu",
+                "juta",
+                "jt",
+                "jutaan",
+                "sejuta",
+                "thousand",
+                "thousands",
+                "million",
+                "millions",
             ],
             Class::Bill => &[
                 "bill",
@@ -219,6 +261,20 @@ impl Class {
                 "denda",
                 "cicil",
                 "rekening",
+                "dp",
+                "half",
+                "setengah",
+                "separuh",
+                "installment",
+                "installments",
+                "cicilan",
+                "credit",
+                "kredit",
+                "cash",
+                "tunai",
+                "qris",
+                "utang",
+                "hutang",
             ],
             Class::Other => &[],
         }
@@ -294,12 +350,17 @@ pub struct AnswerBook {
     pub reopened: BTreeMap<String, Option<Saved>>,
 }
 
-/// Words that never go out by themselves: money, a time to come, a promise.
+/// Words that never go out by themselves: a figure in words, a time to come, a promise. Money words
+/// are those of prices and bills, and are refused in a fact too.
 const NEVER: &str = "back tomorrow today tonight soon later next yesterday promise promised \
     guarantee guaranteed sure besok lusa kemarin nanti segera janji pasti jamin dijamin garansi \
+    will shall akan ll gonna tmr tmrw bsk included termasuk week weeks month months year bulan \
+    tahun two three four five six seven eight nine ten eleven twelve twenty thirty forty fifty \
+    hundred hundreds dua tiga empat lima enam tujuh delapan sembilan sepuluh sebelas belas puluh \
+    ratus ratusan seratus \
     monday tuesday wednesday thursday friday saturday sunday senin selasa rabu kamis jumat sabtu \
     minggu january february march april may june july august september october november december \
-    januari februari maret mei juni juli agustus oktober desember refund kembali gratis free";
+    januari februari maret mei juni juli agustus oktober desember refund kembali";
 
 /// Whether this answer may go to this question by itself. The same question, one of a kind that may
 /// rise, and nothing in the answer but words and facts that are still so. Asked for each message,
@@ -307,6 +368,7 @@ const NEVER: &str = "back tomorrow today tonight soon later next yesterday promi
 pub(crate) fn fit_to_go(class: Class, question: &str, a: &Saved, book: &AnswerBook) -> bool {
     let kind = class.rises() && a.class == class && Class::of(question) == class;
     let same = is_common(question) && words_that_matter(question) == a.words;
+    let same = same && !about_their_own(question);
     if !kind || !same || !book.changed(a).is_empty() {
         return false;
     }
@@ -314,15 +376,16 @@ pub(crate) fn fit_to_go(class: Class, question: &str, a: &Saved, book: &AnswerBo
     let rest = a.says.iter().fold(a.answer.clone(), |text, fact| {
         put_in(&text, &fact.value, " ")
     });
-    let words = all_words(&rest);
-    let never = |w: &String| {
-        w.chars().any(char::is_numeric)
-            || NEVER.split_whitespace().any(|n| n == w)
-            || [Class::Price, Class::Bill]
-                .iter()
-                .any(|c| c.words().contains(&w.as_str()))
+    let never =
+        |w: &String| w.chars().any(char::is_numeric) || NEVER.split_whitespace().any(|n| n == w);
+    let money = |w: &String| {
+        [Class::Price, Class::Bill]
+            .iter()
+            .any(|c| c.words().contains(&w.as_str()))
     };
-    amounts_in(&a.answer).is_empty() && !words.iter().any(never)
+    amounts_in(&a.answer).is_empty()
+        && !all_words(&a.answer).iter().any(money)
+        && !all_words(&rest).iter().any(never)
 }
 
 fn all_words(text: &str) -> Vec<String> {
@@ -361,6 +424,23 @@ pub(crate) fn words_that_matter(text: &str) -> BTreeSet<String> {
         .filter(|w| !SMALL.split_whitespace().any(|s| s == *w))
         .map(str::to_string)
         .collect()
+}
+
+/// "Is my order ready?" and "pesanan saya sudah ready?" are about their own things. What was true
+/// for one customer is not true for the next, so no answer to it goes by itself.
+fn about_their_own(question: &str) -> bool {
+    let text = format!(" {} ", all_words(question).join(" "));
+    let text = GREETINGS.iter().fold(text, |text, greeting| {
+        text.replace(&format!(" {greeting} "), " ")
+    });
+    let words: Vec<&str> = text.split_whitespace().collect();
+    let small = |w: &str| SMALL.split_whitespace().any(|s| s == w);
+    words.iter().enumerate().any(|(n, w)| match *w {
+        "my" | "mine" => true,
+        // "Saya mau tanya" is politeness; "pesanan saya" is their order.
+        "saya" | "aku" | "gue" => n > 0 && !small(words[n - 1]),
+        _ => false,
+    })
 }
 
 /// A question another answer may be used for: one question, no order, no complaint, no refund.
@@ -1012,20 +1092,56 @@ impl Core {
         let earner = self.earner(&who)?;
         let covered = self.book.scope_for(&earner.id);
         let covered = covered.is_some_and(|s| s.recipients.contains(alias));
-        let today = wib_day(now).0.to_string();
-        // Somebody who asks the same again did not get what they need.
-        let before = self.day.outbox.items().iter().any(|i| {
-            i.parts.tenant_alias == alias
-                && i.parts.workflow_id == earner.id
-                && i.parts.due_slot == today
-        });
-        let calm = !self.has_stopped(alias, now) && !self.something_open(alias);
+        // Nothing is put on its way in a pause, and only to somebody the owner could answer too.
+        let calm = !self.paused()
+            && self.cannot_write(alias, now).is_none()
+            && !self.something_open(alias);
         (self.level_of(&who) == BY_ITSELF
             && covered
             && calm
-            && !before
+            && !self.answered_today(&earner.id, alias, now)
+            && !self.names_a_part(&a.answer)
             && fit_to_go(a.class, text, a, &self.state.answers))
         .then(|| (a.class, with_label(&a.answer, self.language())))
+    }
+
+    /// Somebody who asks the same again on one day did not get what they need. From the receipts:
+    /// what left before the program started again is not on the desks any more.
+    fn answered_today(&self, workflow: &str, alias: &str, now: u64) -> bool {
+        let Some(ledger) = self.ledger.as_ref() else {
+            return true;
+        };
+        let today = wib_day(now).0.to_string();
+        let parts = KeyParts {
+            workflow_id: workflow.into(),
+            // Not part of the key of a message about one thing.
+            version_hash: "0".repeat(64),
+            tenant_alias: alias.into(),
+            action_class: CLASS,
+            due_slot: today.clone(),
+        };
+        ledger.store().known().iter().any(|e| {
+            let text = |k: &str| e.fields().get(k).and_then(|v| v.as_str());
+            text("event") == Some("outbox_staged")
+                && text("at").is_some_and(|at| at.starts_with(&today))
+                && text("run_id").is_some_and(|run| {
+                    let key = IdempotencyKey::derive_for_order(&parts, run);
+                    key.is_ok_and(|key| text("operation_id") == Some(key.as_str()))
+                })
+        })
+    }
+
+    /// One word of a name on the lists, such as a first name, is a name too. Keeping and offering
+    /// such an answer is the owner's choice; sending it unasked is not.
+    fn names_a_part(&self, answer: &str) -> bool {
+        let people = self.state.people.iter().chain(&self.state.gone);
+        let names = people.map(|p| &p.name).chain(&self.state.lists.names);
+        let small = |w: &String| SMALL.split_whitespace().any(|s| s == w);
+        let parts: BTreeSet<String> = names
+            .flat_map(|name| all_words(name))
+            .filter(|w| w.chars().count() > 2 && !small(w))
+            .collect();
+        all_words(answer).iter().any(|w| parts.contains(w))
     }
 
     /// Puts an answer in its ten minutes without a question.
@@ -1309,7 +1425,7 @@ mod tests {
     #[test]
     fn a_kind_is_another_version_by_another_channel() {
         let here = Class::Hours.version(Tongue::En, MOCK_CHANNEL);
-        assert_eq!(here, sha256_hex(b"answers 1\nhours\nen"));
+        assert_eq!(here, sha256_hex(b"answers 2\nhours\nen"));
         assert_ne!(here, Class::Hours.version(Tongue::En, "mock-two"));
     }
 }

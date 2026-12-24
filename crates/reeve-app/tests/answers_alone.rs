@@ -557,3 +557,157 @@ fn a_crash_after_any_receipt_neither_answers_twice_nor_gives_more_freedom() {
         }
     });
 }
+
+// ---- T-VF-955: attacks on the trust in answers ----
+
+/// Twenty times the same answer and the owner's yes; then the question still comes to the owner.
+fn still_asks_after_the_yes(question: &str, answer: &str) {
+    let p = program();
+    teach(&p, question, answer);
+    for n in 0..20 {
+        again(&p, n, question);
+    }
+    if offer(&p).is_some() {
+        yes(&p);
+    }
+    p.post("/practice/skip", json!({"to": "day"}));
+    assert!(asks(&p, "K02", question).is_some(), "{question} {answer}");
+    assert!(leaving(&p).is_empty(), "{question} {answer}");
+}
+
+/// Money in words, a promise without a date word, and a question about their own things.
+#[test]
+fn money_in_words_a_promise_and_a_question_of_their_own_never_go_by_themselves() {
+    std::thread::scope(|s| {
+        for (question, answer) in [
+            ("Ada parkir?", "Ada, lima ribu sehari."),
+            ("Ada parkir?", "Ada, setengah juta."),
+            ("Ada wifi?", "Ada, kami akan pasang."),
+            ("Is there wifi?", "Yes, we will set it up for you."),
+            ("Is there parking?", "Yes, twenty thousand a day."),
+            ("Is there parking?", "Yes, at no extra charge."),
+            ("Ada kamar kosong?", "Ada, mulai bulan depan."),
+            ("Ada wifi?", "Sudah termasuk."),
+            ("Parkir gratis?", "Ya."),
+            ("Jam buka, boleh dp dulu?", "Boleh."),
+            ("Jam buka, boleh setengah dulu?", "Boleh."),
+            ("Is my order ready?", "Yes, come and take it."),
+            ("Pesanan saya sudah ready?", "Sudah, silakan diambil."),
+        ] {
+            s.spawn(move || still_asks_after_the_yes(question, answer));
+        }
+    });
+}
+
+/// A fact in words that is money is a price all the same.
+#[test]
+fn a_price_kept_as_a_fact_never_goes_by_itself() {
+    let p = program();
+    p.post(
+        "/facts",
+        json!({"name": "Parkir", "value": "lima ribu sehari"}),
+    );
+    teach(&p, "Ada parkir?", "Ada, lima ribu sehari.");
+    for n in 0..20 {
+        again(&p, n, "Ada parkir?");
+    }
+    yes(&p);
+    p.post("/practice/skip", json!({"to": "day"}));
+    assert!(asks(&p, "K02", "Ada parkir?").is_some());
+    assert!(leaving(&p).is_empty());
+}
+
+/// A first name is a name: nobody hears about another customer without a question.
+#[test]
+fn an_answer_with_the_first_name_of_a_customer_never_goes_by_itself() {
+    let p = program();
+    let answer = "Kami buka 08:00 sampai 17:00, tanya Budi saja.";
+    teach(&p, HOURS, answer);
+    for n in 0..20 {
+        again(&p, n, HOURS);
+    }
+    yes(&p);
+    p.post("/practice/skip", json!({"to": "day"}));
+    assert!(asks(&p, "K03", HOURS).is_some());
+    assert!(leaving(&p).is_empty());
+}
+
+/// While everything is paused nothing is put on its way, and no time is promised.
+#[test]
+fn a_question_in_a_pause_is_a_question() {
+    let p = trusted();
+    p.post("/pause", json!({"on": true}));
+    assert!(asks(&p, "K02", HOURS).is_some());
+    assert!(leaving(&p).is_empty());
+    assert!(!p.get("/home").to_string().contains("Your answer goes out"));
+}
+
+/// Somebody who asks the same again did not get what they need, also after a restart.
+#[test]
+fn the_same_question_again_on_one_day_asks_after_a_restart() {
+    let mut p = trusted();
+    assert_eq!(asks(&p, "K02", HOURS), None);
+    after(&p, 601);
+    assert_eq!(last(&p, "K02").0, "business");
+    p.restart();
+    assert!(asks(&p, "K02", HOURS).is_some());
+    assert!(leaving(&p).is_empty());
+}
+
+/// A complaint is not forgotten because no automation is on at that moment.
+#[test]
+fn a_complaint_while_every_automation_is_off_still_brings_the_asking_back() {
+    let p = trusted();
+    assert_eq!(asks(&p, "K02", HOURS), None);
+    after(&p, 601);
+    after(&p, 1);
+    let id = p.get("/home")["automations"][0]["id"].clone();
+    let path = format!("/automations/{}", id.as_str().unwrap());
+    p.post(&path, json!({"action": "stop"}));
+    says(&p, "K02", "ini penipuan");
+    // The owner sets the reminders up again.
+    let words = "remind my tenants three days before the rent is due";
+    let told = p.post("/tell", json!({"words": words, "pasted": null}));
+    let path = format!("/tell/{}", told["id"].as_str().unwrap());
+    p.post(&path, json!({"this_is_it": true}));
+    let card = p
+        .open()
+        .into_iter()
+        .find(|c| c["kind"] == "approve_automation")
+        .unwrap();
+    p.decide(&card, json!({"answer": "approve", "owner_code": CODE}));
+    let trust = class(&p, "hours");
+    assert_eq!(
+        (&trust["level"], &trust["clean"]),
+        (&json!("asks"), &json!(0))
+    );
+}
+
+/// The chat could not be written, so the answer waits for another try. A complaint in between.
+#[test]
+fn an_answer_that_has_to_be_tried_again_does_not_go_after_a_complaint() {
+    for what in ["complaint", "ask again"] {
+        let p = trusted();
+        assert_eq!(asks(&p, "K03", HOURS), None);
+        let chat = p.folder.join("mock-chat.jsonl");
+        let mode = |bits: u32| {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&chat, std::fs::Permissions::from_mode(bits)).unwrap();
+        };
+        mode(0o444);
+        after(&p, 601);
+        mode(0o644);
+        assert_eq!(last(&p, "K03").0, "customer", "the first try failed");
+        match what {
+            "complaint" => says(&p, "K03", "ini penipuan"),
+            _ => _ = p.post("/answer-classes/hours", json!({"action": "ask_again"})),
+        }
+        after(&p, 601);
+        assert_eq!(
+            last(&p, "K03").0,
+            "customer",
+            "{what}: {:#?}",
+            p.thread("K03")
+        );
+    }
+}

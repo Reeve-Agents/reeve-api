@@ -998,3 +998,79 @@ fn somebody_who_never_got_a_message_is_a_question() {
     }
     panic!("no question");
 }
+
+// ---- T-VF-955: attacks on the trust in automations ----
+
+/// The chat could not be written, so what goes by itself waits for another try. A complaint or
+/// "ask me again" in between makes it a question like the rest.
+#[test]
+fn what_has_to_be_tried_again_does_not_go_by_itself_after_a_complaint() {
+    std::thread::scope(|s| {
+        for what in ["complaint", "ask again"] {
+            s.spawn(move || {
+                let mut p = five_at_once();
+                assert_eq!(next_run(&p).len(), 5);
+                let before = messages(&p);
+                let chat = p.folder.join("mock-chat.jsonl");
+                let mode = |bits: u32| {
+                    use std::os::unix::fs::PermissionsExt;
+                    std::fs::set_permissions(&chat, std::fs::Permissions::from_mode(bits)).unwrap();
+                };
+                mode(0o444);
+                p.clock.fetch_add(601, std::sync::atomic::Ordering::SeqCst);
+                p.tick();
+                mode(0o644);
+                assert_eq!(messages(&p), before, "the first try failed");
+                match what {
+                    "complaint" => _ = p.says("K01", "I am disappointed with this"),
+                    _ => assert_eq!(ask_again(&p).0, 200),
+                }
+                p.clock.fetch_add(601, std::sync::atomic::Ordering::SeqCst);
+                p.tick();
+                assert_eq!(messages(&p), before, "{what}: left without a question");
+                let card = p.open().into_iter().find(|c| c["kind"] == "send_messages");
+                p.decide(&card.unwrap(), json!({"answer": "send"}));
+                p.clock.fetch_add(601, std::sync::atomic::Ordering::SeqCst);
+                p.tick();
+                assert_eq!(messages(&p), before + 5, "{what}");
+            });
+        }
+    });
+}
+
+/// The program ended between the owner's yes in the receipts and the new scope. The card comes
+/// again; a "keep asking me" on it is the end of it.
+#[test]
+fn keep_asking_after_half_a_yes_is_the_end_of_it() {
+    let p = almost();
+    clean_run(&p);
+    let before = files(&p);
+    yes(&p);
+    let after = files(&p);
+    let receipts = String::from_utf8(after[1].clone()).unwrap();
+    let mut end = before[1].len();
+    for line in receipts[end..].split_inclusive('\n') {
+        end += line.len();
+        if line.contains("ask_if_unusual") {
+            break;
+        }
+    }
+    assert!(end < after[1].len(), "the scope comes after the yes");
+    let cut = [
+        before[0].clone(),
+        after[1][..end].to_vec(),
+        before[2].clone(),
+    ];
+    let q = put(&cut, p.now());
+    q.tick();
+    assert_eq!(level(&q), "asks");
+    let card = offer(&q).expect("asked again");
+    q.decide(&card, json!({"answer": "keep_asking"}));
+    q.tick();
+    assert_eq!(
+        (offer(&q), level(&q).as_str(), clean(&q)),
+        (None, "asks", 0)
+    );
+    clean_run(&q);
+    assert_eq!((offer(&q), clean(&q)), (None, 1));
+}

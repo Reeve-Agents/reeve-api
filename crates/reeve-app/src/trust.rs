@@ -275,7 +275,8 @@ impl Core {
                 };
                 let clean = !run.spoiled && sent.len() == run.to.len() && !sent.is_empty();
                 if clean {
-                    self.record(&who, &earner, &run.id, RunOutcome::Clean, now)?;
+                    let (id, hash) = (&earner.id, &earner.hash);
+                    self.record(&who, id, hash, &run.id, RunOutcome::Clean, now)?;
                 }
                 let Some(trust) = self.trust_mut(&who) else {
                     continue;
@@ -347,19 +348,19 @@ impl Core {
     fn record(
         &mut self,
         who: &Who,
-        earner: &Earner,
+        id: &str,
+        hash: &str,
         run: &str,
         outcome: RunOutcome,
         now: u64,
     ) -> Result<(), No> {
         if let Who::Answers(class) = who {
-            if !self.answers_checked(*class, &earner.hash, now)? {
+            if !self.answers_checked(*class, hash, now)? {
                 return Ok(());
             }
         }
         let ledger = self.ledger.as_mut().ok_or_else(|| No::stopped())?;
         let (scanner, at) = (&self.scanner, Some(now));
-        let (id, hash) = (earner.id.as_str(), earner.hash.as_str());
         let done = match who {
             Who::Automation(_) => {
                 record_run(ledger, scanner, at, SUITE, id, hash, run, CLASS, outcome)
@@ -385,23 +386,34 @@ impl Core {
         now: u64,
     ) -> Result<(), No> {
         for who in whose {
-            let Some(earner) = self.earner(who) else {
-                continue;
-            };
             let alone = self.level_of(who) > Level::Ask;
-            self.record(who, &earner, run, outcome, now)?;
+            let (id, hash, name, scope) = match who {
+                Who::Automation(_) => {
+                    let Some(e) = self.earner(who) else {
+                        continue;
+                    };
+                    (e.id, e.hash, e.name, Some(e.scope))
+                }
+                // Also while no automation is on, so that there is nobody to answer: a complaint
+                // is not forgotten by the time there is again.
+                Who::Answers(class) => {
+                    let hash = class.version(self.language(), self.channel_now());
+                    (class.workflow(), hash, class.name(), None)
+                }
+            };
+            self.record(who, &id, &hash, run, outcome, now)?;
             if alone {
                 self.tell(
                     now,
                     Both {
-                        en: format!("{}: Reeve asks you each time again", earner.name.en),
-                        id: format!("{}: Reeve kembali bertanya setiap kali", earner.name.id),
+                        en: format!("{}: Reeve asks you each time again", name.en),
+                        id: format!("{}: Reeve kembali bertanya setiap kali", name.id),
                     },
                 );
             }
-            if let Who::Automation(_) = who {
-                // The scope of the first yes, which only covers asking. It was approved then.
-                self.book.load(earner.scope);
+            // The scope of the first yes, which only covers asking. It was approved then.
+            if let Some(scope) = scope {
+                self.book.load(scope);
             }
             if let Some(trust) = self.trust_mut(who) {
                 trust.offered = None;
@@ -469,7 +481,9 @@ impl Core {
             .outbox
             .items()
             .iter()
-            .filter(|i| i.status == ItemStatus::Staged && matches!(i.origin, Origin::Auto(_)))
+            // Also what could not be written to the chat and waits for another try.
+            .filter(|i| matches!(i.status, ItemStatus::Staged | ItemStatus::Failed))
+            .filter(|i| matches!(i.origin, Origin::Auto(_)))
             .filter(|i| {
                 let who = Who::of_workflow(&i.parts.workflow_id);
                 // One that is stopped or changed is ended where every message is looked at.
