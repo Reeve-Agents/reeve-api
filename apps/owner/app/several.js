@@ -1,6 +1,7 @@
 // Many people in one paste (T-UX-961): paste lines, see what Reeve read on each, then one press adds
 // the good ones. Nothing is added before that press.
 import { h } from "./ui.js";
+import { choose, chosen as consentChosen } from "./consent.js";
 
 const BOX = "several-text";
 
@@ -10,7 +11,8 @@ const button = (c, keep, label, act, kind = "btn") =>
 export function severalPeople(c) {
   const { w } = c;
   const got = c.several;
-  const call = (text, chosen, add) => c.send("several", "/people-lines", { text, chosen, add });
+  const call = (text, chosen, add, agreed) =>
+    c.send("several", "/people-lines", { text, chosen, add, ...(agreed ? { agreed } : {}) });
 
   const show = async (chosen = {}) => {
     const text = c.value(BOX) || "";
@@ -23,7 +25,9 @@ export function severalPeople(c) {
   const pick = (number, amount) => (changed() ? show() : show({ ...got.chosen, [number]: amount }));
   const add = async () => {
     if (changed()) return show();
-    const done = await call(got.text, got.chosen, true);
+    const said = consentChosen(c, "several-agreed");
+    if (said.missing) return c.refuse("several", said.missing);
+    const done = await call(got.text, got.chosen, true, said.agreed);
     if (!done) return;
     // What could not be added stays in the box, to be put right.
     const written = got.text.split("\n");
@@ -34,7 +38,7 @@ export function severalPeople(c) {
   };
 
   const line = (l) => l.state === "good"
-    ? h("li", { class: "line" }, h("b", {}, l.name), h("small", {}, `${w.dayShort} ${l.due_day} · ${l.amount_text}`))
+    ? h("li", { class: "line" }, h("b", {}, l.name), h("small", {}, [`${w.dayShort} ${l.due_day}`, l.amount_text, l.phone, l.email].filter(Boolean).join(" · ")))
     : h("li", { class: "line attend" },
       h("b", {}, `${w.lineNo} ${l.number}: ${l.text}`),
       h("small", {}, l.problem),
@@ -54,6 +58,7 @@ export function severalPeople(c) {
         got?.read && [
           h("p", {}, got.read.message),
           h("ul", { class: "plain" }, got.read.lines.map(line)),
+          got.read.good > 0 && choose(c, "several-agreed", w.agreedAllQ),
           got.read.good > 0 && button(c, "several-add", w.addGood.replace("{n}", got.read.good), add, "btn btn-main"),
         ])));
 }
