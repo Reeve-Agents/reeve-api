@@ -220,6 +220,8 @@ fn a_pay_draft_needs_a_list_adds_it_up_and_stays_with_the_owner() {
     assert_eq!(p.refused(&path, json!({"go_on": true})).0, 422);
     for (name, number) in [("Rina Umpama", 2_500_000), ("Doni Umpama", 2_200_000)] {
         p.post("/lists/pay", json!({"name": name, "number": number}));
+        // The list stays on the screen until the owner says that it is complete.
+        assert_eq!(p.get("/tell")["current"]["step"], "needs_list", "{name}");
     }
     let list = p.get("/lists")["lists"][1].clone();
     assert_eq!(list["total_text"], "Rp4,700,000");
