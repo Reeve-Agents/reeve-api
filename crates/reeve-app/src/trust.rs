@@ -281,6 +281,7 @@ impl Core {
                     continue;
                 };
                 if clean {
+                    trust.silent = false;
                     trust.most = trust.most.max(sent.len() as u32);
                 }
                 for alias in sent {
@@ -289,7 +290,8 @@ impl Core {
                 }
                 trust.runs.retain(|r| r.id != run.id);
             }
-            let offer = self.may_offer(&who);
+            let silent = self.trust_of(&who).is_some_and(|t| t.silent);
+            let offer = self.may_offer(&who) && !silent;
             if !offer && self.trust_of(&who).is_none() {
                 continue;
             }

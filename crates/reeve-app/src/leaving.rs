@@ -108,6 +108,10 @@ pub(crate) fn in_words(code: &str) -> Option<(&'static str, &'static str)> {
             "A post was not sent: it names somebody on your lists",
             "Satu unggahan tidak dikirim: teksnya menyebut orang di daftar Anda",
         ),
+        "replaced" => (
+            "A message was taken back: a newer version took its place",
+            "Satu pesan ditarik kembali: versi yang lebih baru menggantikannya",
+        ),
         "ask_again" => (
             "A message on its way by itself became a question to you",
             "Satu pesan yang akan terkirim sendiri menjadi pertanyaan untuk Anda",

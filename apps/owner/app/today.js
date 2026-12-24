@@ -67,8 +67,8 @@ function byItself(c, data) {
   const waiting = data.leaving_soon.some((l) => l.by_itself);
   if (!sent.length && !waiting) return null;
   return h("section", { class: "stack" },
-    h("h2", { class: "label" }, c.w.byItself),
-    sent.length > 0 && lines(sent),
+    // While nothing has left yet, "did this by itself" would head an empty list: the press alone.
+    sent.length > 0 && [h("h2", { class: "label" }, c.w.byItself), lines(sent)],
     data.automations.filter((a) => a.trust?.can_step_back).map((a) => [
       refusal(c, `today-${a.id}`),
       h("button", { type: "button", class: "btn", "data-keep": `today-${a.id}`, disabled: c.locked, onclick: () => c.send(`today-${a.id}`, `/automations/${encodeURIComponent(a.id)}`, { action: "ask_again" }) }, `${c.w.askAgain} ${a.name}`),

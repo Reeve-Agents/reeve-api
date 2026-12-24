@@ -3,7 +3,7 @@
 
 use crate::api::{Decide, Decision, DecisionKind, Fact, Tongue, Trust, TrustLevel};
 use crate::core::Core;
-use crate::decide::{choices, NOBODY, NO_CODE};
+use crate::decide::{choices, NO_CODE};
 use crate::parts::Place;
 use crate::plan::Both;
 use crate::plan_check::SUITE;
@@ -20,7 +20,7 @@ use reeve_control::role::Role;
 use reeve_verify::ledger_bridge::{append_decision, DecisionRecord};
 use reeve_verify::OwnerDecision;
 
-/// An offer waits this long. No answer keeps the asking.
+/// An offer waits this long. No answer keeps the asking, and the count.
 const OFFER_SECS: u64 = 7 * 24 * 3_600;
 /// The rulebook name on the owner's yes to a kind of question.
 pub const RULEBOOK: &str = "answers";
@@ -151,17 +151,23 @@ impl Core {
             .collect()
     }
 
-    pub(crate) fn close_late_offers(&mut self, now: u64) -> Result<(), No> {
+    pub(crate) fn close_late_offers(&mut self, now: u64) {
         for (who, _) in self.open_offers() {
             if self
                 .offered_at(&who)
                 .is_some_and(|at| now >= at + OFFER_SECS)
             {
                 let answer = Both::new("No answer in a week", "Tidak dijawab dalam seminggu");
-                self.refuse_offer(&who, NOBODY, answer, now)?;
+                let Some(earner) = self.earner(&who) else {
+                    continue;
+                };
+                // Not a no: the count stays, and the next clean run brings the offer again.
+                self.close_offer(&who, &earner, answer, now);
+                if let Some(trust) = self.trust_mut(&who) {
+                    trust.silent = true;
+                }
             }
         }
-        Ok(())
     }
 
     fn close_offer(&mut self, who: &Who, earner: &Earner, answer: Both, now: u64) {
@@ -179,12 +185,20 @@ impl Core {
         }
     }
 
-    fn refuse_offer(&mut self, who: &Who, by: &str, answer: Both, now: u64) -> Result<(), No> {
+    fn refuse_offer(&mut self, who: &Who, now: u64) -> Result<(), No> {
         let earner = self.earner(who).ok_or_else(No::not_here)?;
         let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
-        keep_asking(ledger, &self.scanner, Some(now), by, &earner.hash, CLASS)
-            .map_err(|_| No::stopped())?;
-        self.close_offer(who, &earner, answer, now);
+        keep_asking(
+            ledger,
+            &self.scanner,
+            Some(now),
+            NO_CODE,
+            &earner.hash,
+            CLASS,
+        )
+        .map_err(|_| No::stopped())?;
+        let label = Both::new("Keep asking me", "Tetap tanya saya");
+        self.close_offer(who, &earner, label, now);
         Ok(())
     }
 
@@ -192,8 +206,7 @@ impl Core {
         match said.answer.as_str() {
             "approve" => self.trust_more(who, said.owner_code.as_deref(), now),
             "keep_asking" => {
-                let label = Both::new("Keep asking me", "Tetap tanya saya");
-                self.refuse_offer(who, NO_CODE, label, now)?;
+                self.refuse_offer(who, now)?;
                 Ok(Both::new(
                     "It keeps asking you. The count starts again.",
                     "Tetap bertanya kepada Anda. Hitungannya mulai lagi.",
@@ -366,6 +379,21 @@ impl Core {
             (Who::Answers(_), true) => (
                 "Answers by itself, unusual ones still ask".into(),
                 "Menjawab sendiri, yang tidak biasa tetap bertanya".into(),
+            ),
+            // Nobody reads "21 of 20": from there on the line says what waits.
+            (_, false) if clean >= needed && self.offered_at(who).is_some() => {
+                let (en, id) = match who {
+                    Who::Automation(_) => ("clean runs", "kali jalan bersih"),
+                    Who::Answers(_) => ("times the same answer", "kali jawaban yang sama"),
+                };
+                (
+                    format!("{clean} {en}. Reeve has an offer for you in your decisions."),
+                    format!("{clean} {id}. Ada tawaran Reeve di keputusan Anda."),
+                )
+            }
+            (_, false) if clean >= needed => (
+                format!("At least {needed} clean ones. Reeve still asks you each time."),
+                format!("Sudah {needed} kali bersih atau lebih. Reeve tetap bertanya setiap kali."),
             ),
             (Who::Automation(_), false) => (
                 format!("{clean} of {needed} clean runs"),

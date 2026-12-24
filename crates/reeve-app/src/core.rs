@@ -468,7 +468,12 @@ impl Core {
     /// When this automation has something to do next.
     pub fn next_run(&self, plan: &Plan, after: u64) -> Option<u64> {
         let until = after + LOOK_AHEAD_DAYS * DAY;
-        self.moments(plan, after, until).first().map(|(at, _)| *at)
+        // Only a run that has something to ask: not one for what was sent or refused already.
+        let moments = self.moments(plan, after, until);
+        let real = moments
+            .into_iter()
+            .find(|(_, items)| items.iter().any(|i| !self.handled(plan, i, after)));
+        real.map(|(at, _)| at)
     }
 
     /// The next moment for the day and the proposal. What is low has no day of its own, so this is
@@ -523,6 +528,8 @@ impl Core {
             if moved {
                 self.state.automations[n].looked_until = now;
             }
+            // What the version before it had not finished, also when its own day is behind us.
+            self.catch_up(n, &plan, &version, now)?;
         }
         Ok(())
     }
@@ -563,7 +570,7 @@ impl Core {
 
     /// Starts one run: a receipt, then one card with every exact text. Doing it twice, after a
     /// program that ended half way, gives the same one card.
-    fn start(
+    pub(crate) fn start(
         &mut self,
         plan: &Plan,
         version: &crate::state::Version,
@@ -765,6 +772,8 @@ impl Core {
             );
             return Ok(false);
         }
+        // What was taken back inside its ten minutes has a spent key: the new one asks under its own.
+        let about = self.about_for(plan, version, &item.to, &item.about.join(","));
         let submit = Submit {
             run_id,
             parts: KeyParts {
@@ -783,8 +792,7 @@ impl Core {
             recipient: "customer",
         };
         // One text about one thing, for good: a "no" is not asked again.
-        self.submit_once(now, &submit, &item.about.join(","))
-            .map(|_| true)
+        self.submit_once(now, &submit, &about).map(|_| true)
     }
 
     /// Opens the card for one message, once for each `about`. `None`: it was answered or sent
@@ -848,7 +856,7 @@ impl Core {
             Both::new("No answer in 24 hours", "Tidak dijawab dalam 24 jam"),
         )?;
         self.close_late_versions(now)?;
-        self.close_late_offers(now)?;
+        self.close_late_offers(now);
         self.close_late_questions(now)
     }
 
@@ -859,10 +867,20 @@ impl Core {
         now: u64,
         answer: Both,
     ) -> Result<(), No> {
+        self.close_runs_as(keys, now, answer, Answer::DontSend)
+    }
+
+    fn close_runs_as(
+        &mut self,
+        keys: &[IdempotencyKey],
+        now: u64,
+        answer: Both,
+        how: Answer,
+    ) -> Result<(), No> {
         let mut runs: BTreeMap<String, (usize, String)> = BTreeMap::new();
         for key in keys {
             let (run, to) = self.run_of(key);
-            if !self.answer_card(key, now, Answer::DontSend)? {
+            if !self.answer_card(key, now, how)? {
                 continue;
             }
             let run = runs.entry(run).or_insert((0, to));
@@ -928,6 +946,19 @@ impl Core {
         mine: impl Fn(&KeyParts, &str) -> bool,
         why: Both,
     ) -> Result<usize, No> {
+        self.take_back_as(now, mine, why, false)
+    }
+
+    /// [`Core::take_back`], and with `replaced` for what a newer version takes the place of: its
+    /// receipts say "replaced", which is not the owner's "no", and a message that is held past its
+    /// ten minutes is taken back too.
+    pub(crate) fn take_back_as(
+        &mut self,
+        now: u64,
+        mine: impl Fn(&KeyParts, &str) -> bool,
+        why: Both,
+        replaced: bool,
+    ) -> Result<usize, No> {
         let cards: Vec<IdempotencyKey> = self
             .day
             .approvals
@@ -936,22 +967,34 @@ impl Core {
             .filter(|p| mine(&p.parts, p.order_ref.as_deref().unwrap_or("")))
             .map(|p| p.key.clone())
             .collect();
-        self.close_runs(&cards, now, why)?;
+        let how = if replaced {
+            Answer::Replaced
+        } else {
+            Answer::DontSend
+        };
+        self.close_runs_as(&cards, now, why, how)?;
         let waiting: Vec<IdempotencyKey> = self
             .day
             .outbox
             .items()
             .iter()
-            .filter(|i| i.status == ItemStatus::Staged && now < i.due_at)
+            .filter(|i| i.status == ItemStatus::Staged && (replaced || now < i.due_at))
             .filter(|i| mine(&i.parts, i.order_ref.as_deref().unwrap_or("")))
             .map(|i| i.key.clone())
             .collect();
         let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
         for key in &waiting {
-            self.day
-                .outbox
-                .undo(ledger, &self.scanner, Some(now), key, Level::Ask)
-                .map_err(|_| No::stopped())?;
+            if replaced {
+                self.day
+                    .outbox
+                    .withdraw(ledger, &self.scanner, now, key, "replaced")
+                    .map_err(|_| No::stopped())?;
+            } else {
+                self.day
+                    .outbox
+                    .undo(ledger, &self.scanner, Some(now), key, Level::Ask)
+                    .map_err(|_| No::stopped())?;
+            }
         }
         Ok(cards.len() + waiting.len())
     }

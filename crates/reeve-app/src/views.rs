@@ -406,6 +406,10 @@ fn in_words(e: &Entry, t: Tongue) -> String {
                 "Anda selesai dengan satu catatan",
             ),
             "note_closed" => ("A note was closed", "Satu catatan ditutup"),
+            "message_replaced" => (
+                "A message was taken back: a newer version took its place",
+                "Satu pesan ditarik kembali: versi yang lebih baru menggantikannya",
+            ),
             "answer_saved" => (
                 "An answer of yours was kept for the same question",
                 "Satu jawaban Anda disimpan untuk pertanyaan yang sama",

@@ -41,7 +41,7 @@ use std::collections::BTreeMap;
 pub const RULEBOOK: &str = "automation";
 /// Written on an answer that needs no code, such as "not yet" and "stop".
 pub(crate) const NO_CODE: &str = "owner-app-no-code";
-pub(crate) const NOBODY: &str = "no-answer-in-24-hours";
+const NOBODY: &str = "no-answer-in-24-hours";
 const FREE: &str = "Rp0";
 const NAME_IN_THE_WAY: [&str; 2] = [
     "This stopped because of a name on your lists. Your day says whose message it is.",
@@ -769,6 +769,9 @@ impl Core {
                 id: format!("Anda menyetujui {}", plan.parts.name.id),
             },
         );
+        // The yes is on the disk before anything of the old version is taken back.
+        self.save()?;
+        self.settle_replaced(now)?;
         Ok(both(|t| match first {
             Some(at) => format!(
                 "{} {}.",
