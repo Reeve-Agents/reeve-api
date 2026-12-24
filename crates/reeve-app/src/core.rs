@@ -287,6 +287,7 @@ impl Core {
             );
         }
         self.stop_what_was_stopped();
+        self.wait_for_the_morning();
         match now {
             Some(now) => self.finish_cut_off(now),
             None => Ok(()),
@@ -470,6 +471,7 @@ impl Core {
             return Ok(());
         }
         self.settle_replaced(now)?;
+        self.ask_for_better_times(now)?;
         self.back_to_asking(now)?;
         self.start_runs(now)?;
         self.bring_again(now)?;
@@ -619,9 +621,13 @@ impl Core {
         items: Vec<Item>,
     ) -> Result<(), No> {
         let run_id = format!("tick-{}-{at}", plan.id);
-        let level = self
-            .automation(&plan.id)
-            .map_or(Level::Ask, |a| self.level(a));
+        // A run that only starts in the night is late for its day: nothing of it goes by itself.
+        let level = match self.hours().open(now) {
+            true => self
+                .automation(&plan.id)
+                .map_or(Level::Ask, |a| self.level(a)),
+            false => Level::Ask,
+        };
         let ledger = self.ledger.as_mut().ok_or_else(|| No::stopped())?;
         let started = ledger.store().known().iter().any(|e| {
             let is = |k: &str, v: &str| e.fields().get(k).and_then(|x| x.as_str()) == Some(v);
@@ -882,6 +888,8 @@ impl Core {
                 Err(e) => return Err(No::stopped_by(&e)),
                 Ok(Submitted::Countdown(queued)) => queued.key().clone(),
             };
+            self.wait_for_the_morning();
+            let ledger = self.ledger.as_ref().ok_or_else(|| No::stopped())?;
             let lost = self.day.outbox.get(&key).is_none()
                 && send_trail(ledger, &key).map(|t| t.state) == Some(SendState::NotStarted);
             if !lost {
@@ -973,7 +981,10 @@ impl Core {
             answer,
         );
         match answered {
-            Ok(_) => Ok(true),
+            Ok(_) => {
+                self.wait_for_the_morning();
+                Ok(true)
+            }
             Err(DeskError::Outbox(OutboxError::Receipt(GuardError::RawPii(_)))) => {
                 self.name_in_the_way(&to, now);
                 Ok(false)

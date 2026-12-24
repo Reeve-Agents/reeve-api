@@ -19,6 +19,7 @@ pub mod contact;
 pub mod core;
 pub mod decide;
 pub mod examples;
+pub mod hours;
 mod leaving;
 pub mod lists;
 pub mod names;

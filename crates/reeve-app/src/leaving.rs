@@ -5,7 +5,8 @@
 //!
 //! What is no longer true ends as "not sent", with its reason on the day and in the receipts.
 //! What is still true but could not leave on its day is asked again: the owner's own words may say
-//! "today", and that is wrong the next day even when every date and amount still fits.
+//! "today", and that is wrong the next day even when every date and amount still fits. The day ends
+//! with the hours in which messages may leave ([`crate::hours`]).
 
 use crate::core::Core;
 use crate::parts::{Side, When, PAGE};
@@ -218,7 +219,10 @@ impl Core {
                 self.end_message(&item, why.code(), now)?;
                 self.tell_over(&item, why, now);
                 self.answer_over(reply, why, now)?;
-            } else if wib_day(now).0.to_string() > wib_day(item.due_at).0.to_string() {
+            } else if wib_day(now).0.to_string() > wib_day(item.due_at).0.to_string()
+                // In the night its day is over too, only not yet by the calendar.
+                || !(Core::any_hour(&item) || self.hours().may_leave(now))
+            {
                 self.ask_again(&item, LATE, "next_day", now)?;
             }
         }

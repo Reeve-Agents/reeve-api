@@ -453,6 +453,44 @@ fn another_answer_starts_the_count_again() {
     }
 }
 
+/// Somebody asks in the night: the answer waits for the morning, the day says so, and the owner can
+/// still take it back.
+#[test]
+fn in_the_night_an_answer_by_itself_waits_for_the_morning() {
+    for undo in [false, true] {
+        let mut p = trusted();
+        // `trusted` ends at some time of day: go on to half past ten in the evening.
+        let now = p.now() + 7 * 3_600;
+        let evening = now - now % 86_400 + 22 * 3_600 + 1_800 - 7 * 3_600;
+        p.clock.store(evening.max(p.now()), Ordering::SeqCst);
+        p.tick();
+        assert_eq!(asks(&p, "K02", HOURS), None);
+        let home = p.get("/home").to_string();
+        assert!(
+            home.contains("Your answer goes out in the morning, "),
+            "{home}"
+        );
+        p.restart();
+        after(&p, 3_600);
+        assert_eq!(last(&p, "K02").0, "customer");
+        let mine = leaving(&p);
+        assert!(mine[0]["leaves"]["text"]
+            .as_str()
+            .unwrap()
+            .ends_with("08:00"));
+        if undo {
+            let path = format!("/undo/{}", mine[0]["id"].as_str().unwrap());
+            p.post(&path, json!({}));
+            assert!(p.open().iter().any(|c| c["kind"] == "customer_asks"));
+            continue;
+        }
+        after(&p, 8 * 3_600 + 1_800 - 1);
+        assert_eq!(last(&p, "K02").0, "customer");
+        after(&p, 1);
+        assert!(last(&p, "K02").1.starts_with(OPEN));
+    }
+}
+
 /// The program ends after every receipt of the yes and of an answer by itself.
 #[test]
 fn a_crash_after_any_receipt_neither_answers_twice_nor_gives_more_freedom() {
