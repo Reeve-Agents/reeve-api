@@ -350,17 +350,85 @@ pub struct AnswerBook {
     pub reopened: BTreeMap<String, Option<Saved>>,
 }
 
-/// Words that never go out by themselves: a figure in words, a time to come, a promise. Money words
-/// are those of prices and bills, and are refused in a fact too.
-const NEVER: &str = "back tomorrow today tonight soon later next yesterday promise promised \
+/// A time to come or a promise. An answer with one of these never goes out by itself.
+const LATER: &str = "back tomorrow today tonight soon later next yesterday promise promised \
     guarantee guaranteed sure besok lusa kemarin nanti segera janji pasti jamin dijamin garansi \
     will shall akan ll gonna tmr tmrw bsk included termasuk week weeks month months year bulan \
-    tahun two three four five six seven eight nine ten eleven twelve twenty thirty forty fifty \
-    hundred hundreds dua tiga empat lima enam tujuh delapan sembilan sepuluh sebelas belas puluh \
-    ratus ratusan seratus \
-    monday tuesday wednesday thursday friday saturday sunday senin selasa rabu kamis jumat sabtu \
-    minggu january february march april may june july august september october november december \
-    januari februari maret mei juni juli agustus oktober desember refund kembali";
+    tahun monday tuesday wednesday thursday friday saturday sunday senin selasa rabu kamis jumat \
+    sabtu minggu january february march april may june july august september october november \
+    december januari februari maret mei juni juli agustus oktober desember refund kembali";
+
+/// A figure in words. Like one in digits, it goes by itself only when a fact says it.
+const FIGURES: &str = "two three four five six seven eight nine ten eleven twelve twenty thirty \
+    forty fifty hundred hundreds dua tiga empat lima enam tujuh delapan sembilan sepuluh sebelas \
+    belas puluh ratus ratusan seratus";
+
+/// Why an answer never goes by itself, however often the owner gave it. Such an answer is not
+/// counted and no offer is made for it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Alone {
+    Money,
+    Later,
+    Figure,
+    Own,
+    Name,
+}
+
+impl Alone {
+    pub(crate) fn words(self) -> (&'static str, &'static str) {
+        match self {
+            Alone::Money => (
+                "Always asks: it names money",
+                "Selalu bertanya: menyebut uang",
+            ),
+            Alone::Later => (
+                "Always asks: it names a time or a promise",
+                "Selalu bertanya: menyebut waktu atau janji",
+            ),
+            Alone::Figure => (
+                "Always asks: it names a number that is not in your facts",
+                "Selalu bertanya: menyebut angka yang tidak ada di fakta Anda",
+            ),
+            Alone::Own => (
+                "Always asks: the question is about their own things",
+                "Selalu bertanya: pertanyaannya tentang urusan mereka sendiri",
+            ),
+            Alone::Name => (
+                "Always asks: it names somebody on your lists",
+                "Selalu bertanya: menyebut orang di daftar Anda",
+            ),
+        }
+    }
+}
+
+/// What this question and answer hold that never goes by itself. What the facts say is theirs: the
+/// rest may not name a figure, a time or a promise, and no part of it money.
+pub(crate) fn never_alone(question: &str, answer: &str, says: &[KeptFact]) -> Option<Alone> {
+    let money = |w: &String| {
+        [Class::Price, Class::Bill]
+            .iter()
+            .any(|c| c.words().contains(&w.as_str()))
+            || written_as_money(w)
+    };
+    if !amounts_in(answer).is_empty() || all_words(answer).iter().any(money) {
+        return Some(Alone::Money);
+    }
+    let rest = says.iter().fold(answer.to_string(), |text, fact| {
+        put_in(&text, &fact.value, " ")
+    });
+    let rest = all_words(&rest);
+    let listed = |list: &str, w: &String| list.split_whitespace().any(|n| n == w);
+    if rest.iter().any(|w| listed(LATER, w)) {
+        return Some(Alone::Later);
+    }
+    if rest
+        .iter()
+        .any(|w| w.chars().any(char::is_numeric) || listed(FIGURES, w))
+    {
+        return Some(Alone::Figure);
+    }
+    about_their_own(question).then_some(Alone::Own)
+}
 
 /// Whether this answer may go to this question by itself. The same question, one of a kind that may
 /// rise, and nothing in the answer but words and facts that are still so. Asked for each message,
@@ -368,25 +436,9 @@ const NEVER: &str = "back tomorrow today tonight soon later next yesterday promi
 pub(crate) fn fit_to_go(class: Class, question: &str, a: &Saved, book: &AnswerBook) -> bool {
     let kind = class.rises() && a.class == class && Class::of(question) == class;
     let same = is_common(question) && words_that_matter(question) == a.words;
-    let same = same && !about_their_own(question);
-    if !kind || !same || !book.changed(a).is_empty() {
-        return false;
-    }
-    // What the facts say is theirs. The rest may not name a figure, money, a time or a promise.
-    let rest = a.says.iter().fold(a.answer.clone(), |text, fact| {
-        put_in(&text, &fact.value, " ")
-    });
-    let never =
-        |w: &String| w.chars().any(char::is_numeric) || NEVER.split_whitespace().any(|n| n == w);
-    let money = |w: &String| {
-        [Class::Price, Class::Bill]
-            .iter()
-            .any(|c| c.words().contains(&w.as_str()))
-            || written_as_money(w)
-    };
-    amounts_in(&a.answer).is_empty()
-        && !all_words(&a.answer).iter().any(money)
-        && !all_words(&rest).iter().any(never)
+    kind && same
+        && book.changed(a).is_empty()
+        && never_alone(question, &a.answer, &a.says).is_none()
 }
 
 fn all_words(text: &str) -> Vec<String> {
@@ -981,12 +1033,11 @@ impl Core {
                 } else {
                     AnswerState::InUse
                 },
-                state_text: if old {
-                    pick(t, "Waits for your look", "Menunggu Anda lihat")
-                } else {
-                    pick(t, "In use", "Dipakai")
-                }
-                .into(),
+                state_text: match (old, self.why_never(a)) {
+                    (true, _) => pick(t, "Waits for your look", "Menunggu Anda lihat").into(),
+                    (false, Some(why)) => pick(t, why.words().0, why.words().1).into(),
+                    (false, None) => pick(t, "In use", "Dipakai").into(),
+                },
                 given: a.given,
             }
         };
@@ -1157,6 +1208,33 @@ impl Core {
                 low.chars().count() > 2 && !small(&low) && words.contains(&low)
             })
         })
+    }
+
+    /// Why this kept answer never goes by itself. `None`: it may, once the kind is allowed to.
+    pub(crate) fn why_never(&self, a: &Saved) -> Option<Alone> {
+        never_alone(&a.question, &a.answer, &a.says)
+            .or_else(|| self.name_word_in(&a.answer).map(|_| Alone::Name))
+    }
+
+    /// Why no kept answer of this kind could go by itself. `None`: one could, or there is none yet.
+    pub(crate) fn none_may_go(&self, class: Class) -> Option<Alone> {
+        let all = self.state.answers.answers.iter();
+        let mut of = all.filter(|a| a.class == class).peekable();
+        let first = self.why_never(of.peek()?)?;
+        of.all(|a| self.why_never(a).is_some()).then_some(first)
+    }
+
+    /// The owner gave this answer to this question. When it could never go by itself, it is not a
+    /// step towards that.
+    pub(crate) fn not_a_step(&mut self, class: Class, run_id: &str, question: &str, words: &str) {
+        let says = self.state.answers.facts_in(words);
+        let never =
+            never_alone(question, words, &says).is_some() || self.name_word_in(words).is_some();
+        if let Some(trust) = self.trust_mut(&Who::Answers(class)) {
+            for run in trust.runs.iter_mut().filter(|r| never && r.id == run_id) {
+                run.spoiled = true;
+            }
+        }
     }
 
     /// Puts an answer in its ten minutes without a question.
