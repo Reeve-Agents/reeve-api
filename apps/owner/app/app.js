@@ -3,7 +3,7 @@
 import { h, mount } from "./ui.js";
 import { WORDS } from "./words.js";
 import { decide, inbox } from "./inbox.js";
-import { setup, setupBody } from "./setup.js";
+import { languageFor, setup, setupBody } from "./setup.js";
 import { today } from "./today.js";
 import { tell } from "./tell.js";
 import { people } from "./people.js";
@@ -15,11 +15,15 @@ import { answers } from "./answers.js";
 
 // The key comes behind the "#" of the address the program prints. It is kept for this tab and taken
 // out of the address, so it is not in the history and not in a shared link. It can also arrive in
-// a tab that is already open, after the program was started again.
+// a tab that is already open, after the program was started again. The app adds a language pressed
+// on its start window: `lang` when it was pressed just now, `first` when in an earlier run.
 function takeKey() {
-  const given = new URLSearchParams(location.hash.slice(1)).get("key");
-  if (!given) return;
-  sessionStorage.setItem("reeve-key", given);
+  const given = new URLSearchParams(location.hash.slice(1));
+  if (!given.get("key")) return;
+  sessionStorage.setItem("reeve-key", given.get("key"));
+  const pressed = given.get("lang");
+  if (pressed === "en" || pressed === "id") localStorage.setItem("reeve-lang", pressed);
+  if (given.get("first")) sessionStorage.setItem("reeve-first-lang", given.get("first"));
   history.replaceState(null, "", location.pathname);
 }
 takeKey();
@@ -29,8 +33,8 @@ takeKey();
  * is reached from another screen and has no link of its own.
  */
 const SCREENS = {
-  today: { read: ["/home", "/tell"], view: ([home, telling], c) => today(home, telling.current, c) },
-  tell: { read: ["/tell", "/people", "/lists"], hidden: true, view: ([telling, list, numbers], c) => tell(telling.current, list.people, c, numbers.lists) },
+  today: { read: ["/home", "/tell", "/ready"], view: ([home, telling, start], c) => today(home, telling.current, c, { ready: start.sentences, rest: telling.rest }) },
+  tell: { read: ["/tell", "/people", "/lists", "/ready"], hidden: true, view: ([telling, list, numbers, start], c) => tell(telling.current, list.people, c, numbers.lists, { ready: start.sentences, rest: telling.rest }) },
   decisions: { read: ["/decisions"], view: ([data], c) => inbox(data, c, c.w, c) },
   chat: { read: ["/chat"], view: ([data], c) => chat(data, c) },
   people: { read: ["/people"], view: ([data], c) => people(data, c) },
@@ -45,7 +49,6 @@ const SCREENS = {
 const root = document.getElementById("app");
 const said = document.getElementById("said");
 const saved = localStorage.getItem("reeve-lang");
-const computer = () => (String(navigator.language || "").toLowerCase().startsWith("id") ? "id" : "en");
 const route = () => (Object.hasOwn(SCREENS, location.hash.slice(1)) ? location.hash.slice(1) : "today");
 const state = { lang: saved === "id" ? "id" : "en", status: null, data: null, of: null, error: null, offline: false, more: false, chosen: null, writing: null, problem: null, busy: false };
 
@@ -71,13 +74,16 @@ async function look(again) {
     state.error = status.ok ? null : status.data.error;
     if (!status.ok) return render();
     state.status = status.data;
-    // No choice saved yet. Before there is a business, the computer's language decides; after that,
-    // the business's own.
-    const own = status.data.mode === "setup" ? computer() : status.data.language;
-    if (!localStorage.getItem("reeve-lang") && own !== state.lang) {
+    const own = languageFor({
+      pressed: localStorage.getItem("reeve-lang"),
+      mode: status.data.mode,
+      saved: status.data.language,
+      first: sessionStorage.getItem("reeve-first-lang"),
+      computer: navigator.language,
+    });
+    // Only a press is saved. What Reeve worked out by itself is worked out again each time.
+    if (own !== state.lang) {
       state.lang = own;
-      // While setting up, nothing is saved: only the owner's press on the button is a choice.
-      if (status.data.mode !== "setup") localStorage.setItem("reeve-lang", state.lang);
       return look(true);
     }
     if (!changed) return;
@@ -103,6 +109,13 @@ const kept = (name) => root.querySelector(`[data-keep="${CSS.escape(name)}"]`);
 const actions = {
   value: (name) => kept(name)?.value,
   checked: (name) => kept(name)?.checked === true,
+  /** Puts words in a box and the cursor after them. Nothing is sent. */
+  fill(name, value) {
+    const field = kept(name);
+    if (!field) return;
+    field.value = value;
+    field.focus();
+  },
   go(name) {
     location.hash = name;
   },

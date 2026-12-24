@@ -10,7 +10,7 @@ The owner's screens and the app around them. The screens are served by the progr
 
 ## Code location
 - Screens: `apps/owner/app/` (built into the program by `crates/reeve-app/src/screens.rs`)
-- On a phone or a narrow window (40em and less) the bar shows Today, Decisions, Chat, People and More; Lists, Page and Receipts are behind More. A decision card keeps the question, the facts, the text, the code and the buttons together; the rest comes after them, and how it was checked waits under Explain first. A card that comes a second time says "Asked again" and why; a message that was not sent stands under Needs attention on the day; neither is drawn like an error. The red box is only for something that was refused or cannot be done now.
+- On a phone or a narrow window (40em and less) the bar shows Today, Decisions, Chat, People and More; Lists, Page and Receipts are behind More. A decision card keeps the question, the facts, the text, the code and the buttons together; the rest comes after them, and how it was checked waits under Explain first. The offer to run by itself keeps what changes, what stays and how to take it back before the buttons; only the owner's history waits under Explain first. A card that comes a second time says "Asked again" and why; a message that was not sent stands under Needs attention on the day; neither is drawn like an error. The red box is only for something that was refused or cannot be done now.
 - Start page of the app: `apps/owner/start/`
 - App shell: `apps/owner/src-tauri/src/lib.rs`, `apps/owner/src-tauri/src/desk.rs`
 - Program start shared with the `reeve` command: `crates/reeve-app/src/start.rs`
@@ -26,7 +26,11 @@ flowchart LR
 ```
 
 ## Data
-The program keeps everything in the chosen folder. The app keeps the first-start answer in its settings folder (`first-start.json`) and, on a Mac, a lock and a socket so only one app runs. The window keeps nothing on disk (`incognito`), the key least of all. No service worker or PWA manifest.
+The program keeps everything in the chosen folder. The app keeps the first-start answer, and the language if one was pressed there, in its settings folder (`first-start.json`) and, on a Mac, a lock and a socket so only one app runs. The window keeps nothing on disk (`incognito`), the key least of all. No service worker or PWA manifest.
+
+The language, in this order: what the owner pressed, the business's saved language, the computer's (Indonesian or else English). A press on the start window reaches the screens behind the `#` of the address, also in a later run while there is no business yet. A press on the switch inside the screens holds until the window is closed.
+
+Under the empty box stand sentences that are known to work (`GET /ready`, `crates/reeve-app/src/ready.rs`); a press only fills the box. A second wish in one sentence is kept in `GET /tell` as `rest` until the owner says something else.
 
 ## Config
 No secrets and no environment settings. `REEVE_TIMING=1` prints the moment a page has loaded, for measuring the start time.

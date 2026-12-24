@@ -42,6 +42,8 @@ pub const KEY_PREFIX: &str = "idem_";
 /// The start of the reason on the `outbox_staged` receipt of a message sent again. The key of the
 /// earlier, unsure send follows it.
 pub const RESEND_REASON: &str = "resend_of:";
+/// The reason on the staged receipt of a message nobody was asked about.
+pub const BY_ITSELF_REASON: &str = "by_itself";
 /// Version tag mixed into the key. Changing how a key is built means a new tag.
 const KEY_TAG: &str = "reeve.outbox.key.v1";
 /// Version tag for the key of a message the owner asked to send again.
@@ -572,7 +574,7 @@ impl Outbox {
             run_id: req.run_id.into(),
             event: LifecycleEvent::OutboxStaged,
             operation_id: Some(key.0.clone()),
-            reason: None,
+            reason: matches!(req.origin, Origin::Auto(_)).then(|| BY_ITSELF_REASON.into()),
             receipt_hash: Some(text_hash.clone()),
         });
         append_checked(ledger, scanner, &body).map_err(OutboxError::Receipt)?;
