@@ -21,6 +21,8 @@ use std::str::FromStr;
 pub const FORMAT: u32 = 1;
 /// The cost of the slow function, as a power of two. Every file of a program that is not a test uses it.
 pub const PRODUCTION_COST: u8 = 17;
+/// What a program that is started by a test uses. Fast, and not safe for a real code.
+pub const TEST_COST: u8 = 4;
 const SALT: &[u8] = b"reeve-backup-v1";
 const ALPHABET: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 /// 24 characters of 5 bits.

@@ -180,7 +180,7 @@ fn answer(core: &mut Core, call: &Call) -> Result<Reply, No> {
         (Method::Get, "backup", None) => return Ok(Reply::json(200, &core.backup_view(t))),
         (Method::Post, "backup", None) => {
             let said: BackupCall = read(call)?;
-            let done = core.change(|c, _| c.backup_call(&said))?;
+            let done = core.change(|c, now| c.backup_call(&said, now))?;
             return Ok(Reply::json(200, &done));
         }
         (Method::Post, "recover", None) => {
