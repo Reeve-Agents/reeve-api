@@ -109,11 +109,11 @@ New code goes where the owner of the rule already is. The rules that decide go i
 | Quantity with a comma or a dot and one or two digits | It is a decimal. At most three decimals, kept as thousandths | `12,5 kg` is 12,500 thousandths; `12.5 kg` is the same |
 | Quantity with a dot or comma and exactly three digits | Asked, as `1.500` is in the people paste | `1.250 kg`: "1 thousand 250, or one and a quarter?" |
 | Price with a comma and one or two digits after it | A fraction of a rupiah: refused in words, never rounded | `Rp28.000,50`: "A price must be in whole rupiah. Write Rp28.000 or Rp28.001, or write the total of the line." |
-| Price with a comma and exactly three digits | Asked | `28,000`: "28 thousand, or 28 with fractions?" |
+| Price with one mark and exactly three digits after it, under Rp10.000 | Asked, unless the written line total fits only one reading. From Rp10.000 up the mark is a thousands mark. | `1.500`: "Rp1.500 or Rp1.500.000?"; with 20 boxes and a written line total of Rp30.000 it is Rp1.500; `28,000` is Rp28.000 |
 | Line total | quantity x price, divided by 1.000, rounded half up to the rupiah, for each line, never on the total | `2,5 kg x Rp12.345` is 30.862,5 and is Rp30.863 |
 | Total on the bill that differs by one rupiah on a line | Accepted, the written line total is kept and one rupiah is noted | The bill says Rp30.862 for the line above |
 | Written line total that differs by more | A mismatch: asked, see below | `10 kg x Rp28.000` written as Rp290.000 |
-| Total of the bill | The sum of the line totals. A written total that differs is a mismatch | Lines Rp310.000, written Rp320.000 |
+| Total of the bill | The sum of the line totals. A written total that differs by more than one rupiah is a mismatch | Lines Rp310.000, written Rp320.000 |
 | A bill in two parts | Parts have the same supplier and number and "part 1 of 2", "part 2 of 2". Each part is kept; parts of one number are not "the same bill twice". Part 2 of 2 without part 1 asks for part 1. | `M-0420 part 1 of 2` and `part 2 of 2` |
 | A bill paid in parts | The owner marks an amount paid. Open is the total minus all parts. More than open is refused. A paid part cannot be changed, only taken back within ten minutes. | Rp350.000 bill, Rp200.000 paid, Rp150.000 open; marking Rp200.000 again is refused: "only Rp150.000 is open" |
 | Another currency | Refused in words. Words, symbols and codes are looked for: `USD`, `SGD`, `RM`, `$`, `S$`, `EUR`, `€`, `US$`, a currency word in the note. | "This bill is not in rupiah. Reeve works only in rupiah. Write what you will pay, in rupiah, and say in a note that you changed it." |
@@ -124,13 +124,13 @@ New code goes where the owner of the rule already is. The rules that decide go i
 **Checks of a bill.** Each check gives a code and a sentence. The codes are `sum_off`, `twice`, `price_up`, `far_off`, `total_far_off`, `unit_changed`, `date_off`, `part_missing` and `not_rupiah`.
 
 - **Twice:** same supplier (case and spaces ignored), same number and part, or same date, same total and the same lines. The second one is not added; the owner can add it if it is really a second bill, by saying so.
-- **Price up:** the unit price of a line is 10% or more above the last price of the same item and unit from the same supplier. The compare is done on whole numbers (`new x 10.000 >= old x 11.000`), and the percentage on the screen is rounded down to one decimal. A price that went down by less than half is not mentioned.
-- **Far off:** a unit price at least twice, or at most half, of the last one; or a total at least three times the largest earlier bill of that supplier. It takes the place of "price up". These two limits are starting values, chosen by this plan and not by law or data. [AWAITING DATA: tune on the bills of the first real owners.]
+- **Price up** (says, does not hold): the unit price of a line is 10% or more above the last price of the same item and unit from the same supplier. The compare is done on whole numbers (`new x 10.000 >= old x 11.000`), and the percentage on the screen is rounded down to one decimal. A price that went down by less than half is not mentioned.
+- **Far off** (holds): a unit price at least twice, or at most half, of the last one; or a total at least three times the largest earlier bill of that supplier. It takes the place of "price up". These two limits are starting values, chosen by this plan and not by law or data. [AWAITING DATA: tune on the bills of the first real owners.]
 - **Unit changed:** the last price was per sack and this one per kg: no compare, and it says so.
 - **First time:** an item or supplier never seen before is said to be new, not wrong.
 - **Same supplier?** "Makmur" and "Toko Makmur" are different names. Reeve asks once whether they are the same supplier and keeps the answer.
 
-None of these checks stops the owner. A check holds a bill until the owner has read the sentence and pressed "add anyway", or retyped it. It is never added silently.
+None of these checks stops the owner for good. `sum_off`, `twice`, `far_off`, `total_far_off`, `date_off` and `part_missing` hold the bill until the owner has read the sentence and pressed "add anyway", or retyped it. `price_up`, `unit_changed`, `new_supplier` and `new_item` only say their sentence. A bill is never added silently.
 
 **The week.** "This week" is today and the next six days. The list shows each open bill, its open amount, the due day in words (`overdue since day 22`, `today`, `in 3 days`) and the sum. The owner may set a limit for one week (default none). Over the limit the list says "Rp... over the limit you set" and still shows everything. The list proposes no order of payment beyond the due day.
 

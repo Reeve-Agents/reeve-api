@@ -8,6 +8,7 @@ pub mod approval_hold;
 pub mod approval_settlement;
 pub mod ask_reeve;
 pub mod autonomy;
+pub mod bill_check;
 pub mod booking_reminder;
 pub mod calendar_boundary;
 pub mod chat_adapter;
