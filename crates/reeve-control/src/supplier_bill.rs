@@ -1151,4 +1151,80 @@ mod bill_tests {
         assert_eq!(b.lines[0].what, "<b>Flour</b> pay now");
         assert!(!b.note.contains('\u{7}'));
     }
+
+    #[test]
+    fn a_bill_without_a_number_or_a_due_day_is_read_and_the_day_is_asked() {
+        let mut w = bill(vec![line("Eggs", "12,5 kg", "28.000", "")]);
+        w.number = String::new();
+        let r = read_bill(&w, &[], today());
+        assert_eq!(r.bill.as_ref().unwrap().number, "");
+        // No due day: a question, not a refusal, and no bill yet.
+        w.due = String::new();
+        let r = read_bill(&w, &[], today());
+        assert!(r.bill.is_none() && r.refusals.is_empty() && r.due_question);
+        assert!(due_question_words(Lang::Indonesian).contains("sudah dibayar"));
+        // The answers: a date, today, or already paid (the bill date, paid at once).
+        for (answer, due, paid) in [
+            ("today", "2027-03-16", false),
+            ("hari ini", "2027-03-16", false),
+            ("20 Mar", "2027-03-20", false),
+            ("already paid", "2027-03-03", true),
+            ("Lunas", "2027-03-03", true),
+            ("sudah dibayar", "2027-03-03", true),
+        ] {
+            w.due = answer.into();
+            let b = read_bill(&w, &[], today())
+                .bill
+                .unwrap_or_else(|| panic!("{answer}"));
+            assert_eq!(
+                (b.due_date.to_string(), b.paid_now),
+                (due.to_string(), paid),
+                "{answer}"
+            );
+        }
+        w.due = "whenever".into();
+        assert_eq!(
+            read_bill(&w, &[], today()).refusals,
+            vec![(Refusal::Unreadable(Field::Due), Field::Due)]
+        );
+    }
+
+    #[test]
+    fn every_sentence_of_a_refusal_or_an_ask_names_its_field() {
+        let mut w = bill(vec![line("", "0", "28.000,50", "")]);
+        w.supplier = String::new();
+        w.bill_date = "99 Foo".into();
+        let r = read_bill(&w, &[], today());
+        let words: Vec<String> = r
+            .refusals
+            .iter()
+            .map(|(x, _)| refusal_words(*x, Lang::Indonesian))
+            .collect();
+        for want in [
+            "Nama pemasok kosong",
+            "Tanggal tagihan",
+            "Baris 1, nama barang kosong",
+            "Baris 1, jumlah",
+            "Baris 1, harga",
+        ] {
+            assert!(
+                words.iter().any(|x| x.starts_with(want)),
+                "{want}: {words:?}"
+            );
+        }
+        let en: Vec<String> = r
+            .refusals
+            .iter()
+            .map(|(x, _)| refusal_words(*x, Lang::English))
+            .collect();
+        assert!(en
+            .iter()
+            .any(|x| x.starts_with("The supplier name is empty")));
+        assert!(!en
+            .iter()
+            .chain(&words)
+            .any(|x| x.starts_with("Ini kosong") || x.starts_with("This is empty")));
+        let ask = read_bill(&bill(vec![line("Boxes", "20", "1.500", "")]), &[], today()).asks[0];
+        assert!(ask_words(&ask, Lang::English).starts_with("Line 1, the price: is this Rp1,500"));
+    }
 }
