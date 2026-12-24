@@ -1,0 +1,18 @@
+{
+  "method": "POST",
+  "path": "/api/v1/backup",
+  "request": {
+    "make_code": true
+  },
+  "status": 200,
+  "en": {
+    "revision": 42,
+    "message": "This is your recovery code. It is shown once. Write it down now, and keep it away from this computer. Nobody can open your copies without it.",
+    "code": "K7M2-9QXD-4RTA-BN6H-ZP3W-V8YC"
+  },
+  "id": {
+    "revision": 42,
+    "message": "Ini kode pemulihan Anda. Hanya ditampilkan sekali. Tulis sekarang, dan simpan jauh dari komputer ini. Tanpa kode ini tidak ada yang bisa membuka salinan Anda.",
+    "code": "K7M2-9QXD-4RTA-BN6H-ZP3W-V8YC"
+  }
+}

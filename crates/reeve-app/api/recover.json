@@ -1,0 +1,17 @@
+{
+  "method": "POST",
+  "path": "/api/v1/recover",
+  "request": {
+    "recovery_code": "K7M2-9QXD-4RTA-BN6H-ZP3W-V8YC",
+    "new_owner_code": "739104"
+  },
+  "status": 200,
+  "en": {
+    "revision": 43,
+    "message": "You have a new owner code. Everything that ran by itself asks you again. Open Reeve with the new code."
+  },
+  "id": {
+    "revision": 43,
+    "message": "Kode pemilik baru sudah dibuat. Semua yang tadinya jalan sendiri bertanya lagi. Buka Reeve dengan kode baru."
+  }
+}

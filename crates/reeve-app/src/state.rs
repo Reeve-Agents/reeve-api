@@ -29,6 +29,9 @@ pub struct State {
     /// The supplier bills the owner wrote down (T-PL-970).
     #[serde(default)]
     pub bills: crate::bills::BillBook,
+    /// The locked copies of the records (T-PL-964): where, with which keys, how it went. No secret.
+    #[serde(default)]
+    pub backup: crate::backup::BackupBook,
     /// What the owner answered before, and what the business says about itself.
     #[serde(default)]
     pub answers: crate::answers::AnswerBook,

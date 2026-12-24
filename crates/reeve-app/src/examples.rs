@@ -66,6 +66,10 @@ const EXAMPLES: &[(&str, &str)] = examples![
     "error",
     "error-stopped",
     "error-locked",
+    "backup",
+    "backup-late",
+    "backup-code",
+    "recover",
 ];
 
 pub struct Examples {
@@ -111,6 +115,13 @@ fn name_of(call: &Call) -> Option<&'static str> {
         (Method::Post, "setup", true) => "setup",
         (Method::Post, "language", true) => "language",
         (Method::Get, "lock", true) => "lock",
+        // The owner words pick the example: "make_code" shows the code once; "late" shows a copy that
+        // did not work.
+        (Method::Get, "backup", true) => "backup",
+        (Method::Post, "backup", true) if said.contains("make_code") => "backup-code",
+        (Method::Post, "backup", true) if said.contains("late") => "backup-late",
+        (Method::Post, "backup", true) => "backup-code",
+        (Method::Post, "recover", true) => "recover",
         (Method::Post, "lock", true) if said.contains("\"minutes\":5") => "lock-minutes",
         (Method::Post, "lock", true) if said.contains("\"lock\"") => "lock-now",
         (Method::Post, "lock", true) if said.contains("\"open\"") && !said.contains("482915") => {
