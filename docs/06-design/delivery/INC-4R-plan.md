@@ -197,9 +197,13 @@ Decided as KEP-30. The rules are BR-001, BR-002, KEP-12, KEP-21 and KEP-22, and 
 
 **The offer.** One card (`more_trust`) at 20: what changes, what stays, how to take it back. Only the owner answers it, with the owner code. It stays open for a week. "Keep asking" starts the count again, so the next offer comes after 20 more clean runs, not earlier. Silence is not a no: the card closes, the count stays, and the next clean run brings the offer again. A shop with one due day a month needs 20 months for 20 runs, and one missed week may not cost it that. Nothing in the program can set the number below 20.
 
+**One place for the rule.** The number is `PROMOTE_AFTER_APPROVED_RUNS` in `limits.rs`; every other name for it points there. What counts as one is `proof` in `autonomy.rs`, today one for each run, however many messages it had. The words for it on the screen are `COUNTED` in `offer.rs`.
+
 **By itself** still means: only the approved scope, on the day ten minutes before it leaves, a receipt for each message, and one press (`ask_again`, no code) to go back to asking. What waits in its ten minutes at that press comes back as a card. Anything that sets the count to zero also ends the level, at once.
 
 **The receipts decide.** The count and the level are read from the receipts, never from the state file. If the program stops between the owner's yes and the new scope, it asks: the lower one of the two always wins.
+
+**A receipt says what happened.** Only a no of the owner is written down as one. A card that closes because nobody answered, the person paid or left the list, the automation stopped or the customer wrote STOP has a receipt that says so, and holds like a no. "Ask me each time again" and another answer than the one from before have their own words too.
 
 **Never by itself:** a post on the page. A text for the owner only has nothing to ask, so it has no count.
 
@@ -214,7 +218,11 @@ A message with two questions, an order to Reeve, a refund, a complaint or angry 
 
 A clean answer is one the owner took from before, unchanged, and that was sent. Another answer, "I will look at it", an undo, a STOP or a complaint of somebody who got one starts the count of that kind again. Before a kind counts at all, its rule is checked with planted mistakes (`answer_check.rs`), and the check is in the receipts. By itself then means: the people who were on the list at the yes, each kind of question at most once a day for each of them, nothing else of theirs open, ten minutes, and one more look at the facts when it leaves. A new person, or another language of the business, needs a new offer.
 
-**Facts.** A fact is one thing the business says about itself, such as "Opening hours: 08:00 to 17:00". When it changes, every answer that says the old value is put aside until the owner has looked (`look_at_answer`). The prices on the people list work the same way: an amount in an answer that no list knows any more puts it aside. It is found by comparing each time the answer could be used, so it does not matter how the fact changed, and changing it back makes the answer right again. An answer that is already on its way when its fact changes is not sent. A question or an answer with the name of somebody on a list in it is never kept.
+**Facts.** A fact is one thing the business says about itself, such as "Opening hours: 08:00 to 17:00". When it changes, every answer that says the old value is put aside until the owner has looked (`look_at_answer`). The prices on the people list work the same way: an amount in an answer that no list knows any more puts it aside. It is found by comparing each time the answer could be used, so it does not matter how the fact changed, and changing it back makes the answer right again. An answer that is already on its way when its fact changes is not sent.
+
+**No customer is left without an answer because the business changed.** When an answer ends before it left, on its way or on a card, its question opens again by itself: after a changed fact, a stopped or replaced automation, an undo, or a no to an answer that Reeve gave by itself. The first button has the owner's words with what is so now, and pressing it counts as having looked at the kept answer. Those words are new, so they add nothing to the count of 20 and take nothing from it. After an undo or a removed fact the usual two answers are offered instead. It stays closed after a STOP, for somebody off the list, when the owner closed the question, and after a day without an answer (`reopen.rs`).
+
+A question or an answer with the name of somebody on a list in it is never kept.
 
 **Where a module says something else, these rules win:** `ReplyStanding` counts all replies of a version together, here each kind counts alone; the ceiling of `ActionClass` for messages is higher than "by itself, when it is usual"; the promotion card gives 60 minutes to take it back, here it is always possible; and a manager may promote in `Role`, here only the owner with the code.
 

@@ -599,6 +599,8 @@ fn br_001_an_override_a_complaint_or_an_undo_restarts_the_count() {
         RunOutcome::Override,
         RunOutcome::Complaint,
         RunOutcome::Undo,
+        RunOutcome::AskAgain,
+        RunOutcome::OtherAnswer,
     ] {
         let v = ver(1);
         let mut l = ready_ledger(&v);

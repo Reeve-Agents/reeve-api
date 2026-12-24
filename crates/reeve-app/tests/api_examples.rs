@@ -53,6 +53,7 @@ fn every_example_has_the_shape_of_its_route() {
     answer::<People>(seen, "people");
     both::<AddPerson, PersonDone>(seen, "people-add");
     both::<ChangePerson, PersonDone>(seen, "people-change");
+    both::<PeopleLines, PeopleRead>(seen, "people-lines");
     answer::<Lists>(seen, "lists");
     both::<AddRow, RowDone>(seen, "lists-add");
     both::<ChangeRow, RowDone>(seen, "lists-change");

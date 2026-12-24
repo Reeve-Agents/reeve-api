@@ -6,7 +6,7 @@
 //! Tests that prove the autonomy numbers start with `br_001`; those about the six allowed topics
 //! start with `br_013`.
 
-use reeve_control::autonomy::{record_run, RunOutcome, MESSAGE_CLEAN_RUNS};
+use reeve_control::autonomy::{record_run, RunOutcome};
 use reeve_control::inbound_gate::{sign, InboundEvent, InboundGate, RateLimit, Verdict};
 use reeve_control::limits::ActionClass;
 use reeve_control::reply_routing::{
@@ -385,7 +385,6 @@ fn br_001_the_stricter_setting_still_asks_for_every_reply() {
 
 #[test]
 fn br_001_option_a_needs_twenty_clean_runs_and_nineteen_are_not_enough() {
-    assert_eq!(MESSAGE_CLEAN_RUNS, 20);
     let a = ReplyPolicy::after_clean_runs(20);
     let ask = "Is there parking for a motorbike?";
 

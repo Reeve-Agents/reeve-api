@@ -3,8 +3,8 @@
 
 use crate::api::{
     AddFact, AddPerson, AddRow, ChangeAnswer, ChangeAutomation, ChangeClass, ChangeFact,
-    ChangePerson, ChangeRow, Decide, Done, ErrorCode, LanguageChoice, Pause, PersonDone, Problem,
-    Refusal, RowDone, Say, Setup, Skip, Tell, TellAnswer, Tongue,
+    ChangePerson, ChangeRow, Decide, Done, ErrorCode, LanguageChoice, Pause, PeopleLines,
+    PersonDone, Problem, Refusal, RowDone, Say, Setup, Skip, Tell, TellAnswer, Tongue,
 };
 use crate::core::Core;
 use crate::parts::ListId;
@@ -148,6 +148,16 @@ fn answer(core: &mut Core, call: &Call) -> Result<Reply, No> {
                 })
             });
             view.map(|v| Reply::json(200, &v)).ok_or_else(No::not_here)
+        }
+        (Method::Post, "people-lines", None) => {
+            let said: PeopleLines = read(call)?;
+            let mut all = if said.add {
+                core.change(|c, now| c.add_people(&said, now, t))?
+            } else {
+                core.read_people(&said, t)?
+            };
+            all.revision = core.status(None).revision;
+            Ok(Reply::json(200, &all))
         }
         (Method::Post, "people", id) => {
             let (message, alias) = match id {

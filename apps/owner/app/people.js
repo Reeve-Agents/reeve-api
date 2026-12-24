@@ -1,5 +1,6 @@
 // The people an automation is about (T-UX-951): add, change, mark as paid, take off the list.
 import { h } from "./ui.js";
+import { severalPeople } from "./several.js";
 
 /** What to send, or which of the screen's words says what is wrong. Amounts are whole rupiah. */
 export function personBody(form) {
@@ -69,5 +70,6 @@ export function people(data, c) {
     h("h1", { tabindex: "-1" }, c.w.screen.people),
     data.people.length === 0 && h("p", {}, c.w.nobodyYet),
     h("ul", { class: "plain" }, data.people.map((p) => row(c, p))),
-    addPerson(c));
+    addPerson(c),
+    severalPeople(c));
 }

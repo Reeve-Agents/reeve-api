@@ -27,8 +27,8 @@
 use crate::limits::{ActionClass, Level};
 use crate::outbox::{
     admit, asked_in_ledger, declined_in_ledger, record_asked, record_decline, record_other_mark,
-    staged_in_ledger, Approval, IdempotencyKey, ItemStatus, KeyParts, Origin, Outbox, OutboxError,
-    OutboxItem, Queued, StageRequest, REPLACED_ACTION, UNDO_WINDOW_SECS,
+    staged_in_ledger, Approval, Ended, IdempotencyKey, ItemStatus, KeyParts, Origin, Outbox,
+    OutboxError, OutboxItem, Queued, StageRequest, REPLACED_ACTION, UNDO_WINDOW_SECS,
 };
 use crate::p2_defs::{check, Choice, OnSilence, P2Template, Undo, JARGON};
 use reeve_receipts::{Ledger, PiiScanner, Store};
@@ -85,6 +85,8 @@ pub enum Answer {
     /// A newer version took its place. Not a "no": nothing is said about the owner's wish, and the
     /// same message may be asked again by the one that replaced it.
     Replaced,
+    /// Closed for another reason than the owner's "no". It holds like one, with its own receipt.
+    Ended(Ended),
 }
 
 /// Every answer, in the order the buttons appear.
@@ -101,6 +103,8 @@ impl Answer {
             (Answer::ExplainFirst, Lang::Indonesian) => "Jelaskan dulu",
             (Answer::Replaced, Lang::English) => "Replaced",
             (Answer::Replaced, Lang::Indonesian) => "Diganti",
+            (Answer::Ended(_), Lang::English) => "Closed",
+            (Answer::Ended(_), Lang::Indonesian) => "Ditutup",
         }
     }
 }
@@ -467,10 +471,14 @@ impl AskDesk {
                 self.say_declined(key);
                 Ok(Answered::NotSent)
             }
-            Answer::Replaced => {
-                // Its own receipt: it is not the owner's "no", and the key stays free.
+            Answer::Replaced | Answer::Ended(_) => {
+                // Its own receipt: it is not the owner's "no". After "replaced" the key stays free.
+                let action = match answer {
+                    Answer::Ended(why) => why.action(),
+                    _ => REPLACED_ACTION,
+                };
                 if self.pending[i].order_ref.is_some() {
-                    record_other_mark(ledger, scanner, now, key, REPLACED_ACTION)
+                    record_other_mark(ledger, scanner, now, key, action)
                         .map_err(DeskError::Outbox)?;
                 }
                 self.pending.remove(i);

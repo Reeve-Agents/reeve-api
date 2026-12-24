@@ -690,3 +690,54 @@ fn a_question_can_be_closed_without_an_answer_once_and_by_the_right_person() {
     assert!(matches!(late, Err(QuestionError::Expired)));
     assert!(desk.offer_of("nothing").is_none());
 }
+
+/// Only a question whose answer was given can open again, once at a time, with a new day to answer.
+#[test]
+fn a_question_opens_again_only_after_an_answer() {
+    let (mut l, sc) = (ledger(), scanner());
+    let mut desk = QuestionDesk::new();
+    let id = open(&mut desk, &mut l, "m-1");
+    let later = NOW + 3_600;
+    let again = |desk: &mut QuestionDesk, l: &mut Ledger<MemoryStore>, mid: &str, two| {
+        desk.open_again(l, &sc, Some(later), mid, QUESTION, two, &facts())
+    };
+    let two = [SUGGEST[1], SUGGEST[0]];
+    assert!(matches!(
+        again(&mut desk, &mut l, "m-1", two),
+        Err(QuestionError::AlreadyAsked)
+    ));
+    let give = |desk: &mut QuestionDesk, l: &mut Ledger<MemoryStore>| {
+        let (at, who) = (Some(later), Role::Owner);
+        desk.answer(
+            l,
+            &scanner(),
+            at,
+            &id,
+            who,
+            Choice::First,
+            &facts(),
+            Lang::Indonesian,
+        )
+    };
+    give(&mut desk, &mut l).unwrap();
+    assert!(matches!(
+        again(&mut desk, &mut l, "m-1", [two[0], two[0]]),
+        Err(QuestionError::BadSuggestion)
+    ));
+    assert!(desk.open_ids().is_empty());
+    again(&mut desk, &mut l, "m-1", two).unwrap();
+    assert_eq!(desk.open_ids(), [id.as_str()]);
+    let (offered, until) = desk.offer_of(&id).unwrap();
+    assert_eq!((offered[0].as_str(), until), (two[0], later + 24 * 3_600));
+    assert_eq!(give(&mut desk, &mut l).unwrap().reply, two[0]);
+    // One that a person closed stays closed, and one that was never asked opens.
+    again(&mut desk, &mut l, "m-1", two).unwrap();
+    desk.no_answer(&mut l, &sc, Some(later), &id, Role::Owner)
+        .unwrap();
+    assert!(matches!(
+        again(&mut desk, &mut l, "m-1", two),
+        Err(QuestionError::NotWaiting)
+    ));
+    again(&mut desk, &mut l, "m-2", two).unwrap();
+    assert_eq!(desk.open_ids().len(), 1);
+}

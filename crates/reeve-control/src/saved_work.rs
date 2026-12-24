@@ -123,6 +123,17 @@ pub struct Back {
 }
 
 impl SavedWork {
+    /// The cards that were open: the key, the run, who it is for and the text.
+    pub fn open_cards(
+        &self,
+    ) -> impl Iterator<Item = (IdempotencyKey, &str, Option<KeyParts>, &str)> {
+        let cards = self.cards.iter();
+        cards.map(|c| {
+            let key = IdempotencyKey(c.key.clone());
+            (key, c.run_id.as_str(), c.parts.back(), c.text.as_str())
+        })
+    }
+
     pub fn of(day: &Day) -> SavedWork {
         let text = |k: &IdempotencyKey| k.as_str().to_string();
         SavedWork {

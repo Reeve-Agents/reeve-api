@@ -184,7 +184,15 @@ fn a_changed_fact_puts_the_answer_aside_until_the_owner_has_looked() {
         let answer = format!("/decisions/{}", open["id"].as_str().unwrap());
         p.refused(&answer, json!({"answer": "first"}));
         let shown = p.open();
-        let again = shown.iter().find(|c| c["id"] == open["id"]).unwrap();
+        let ask = |alias: &str| {
+            let mut all = shown.iter().filter(|c| c["kind"] == "customer_asks");
+            all.find(|c| c["customer"]["person"]["alias"] == alias)
+        };
+        // The answer to the first customer had not left yet, so their question is open again.
+        p.decide(ask("K01").unwrap(), json!({"answer": "no_reply"}));
+        let again = ask("K02").unwrap();
+        // Another card: a press on the old one never sends words that it did not show.
+        assert_ne!(again["id"], open["id"]);
         assert!(!from_before(again));
         assert!(!again.to_string().contains("08:00"), "{again:#}");
         p.decide(again, json!({"answer": "second"}));
@@ -368,16 +376,20 @@ fn an_answer_on_its_way_stops_when_its_fact_changes() {
         }
         let path = format!("/facts/{hours}");
         p.post(&path, json!({"value": "09:00 sampai 17:00"}));
-        p.decide(&p.only("look_at_answer"), json!({"answer": "use_new"}));
+        let open = p.open();
+        let look = open.iter().find(|c| c["kind"] == "look_at_answer");
+        p.decide(look.unwrap(), json!({"answer": "use_new"}));
         if paused {
             p.post("/pause", json!({"on": false, "owner_code": common::CODE}));
         }
         p.wait(601);
         assert_eq!(p.thread("K01").len(), 1, "only their question");
+        let again = p.only("customer_asks");
+        assert_eq!(again["customer"]["person"]["alias"], "K01");
         assert_eq!(p.thread("K02").len(), 2, "the other answer is still right");
         assert!(p.get("/home")["attention"]
             .to_string()
-            .contains("a fact in it changed"));
+            .contains("a fact in it has changed"));
     }
 }
 

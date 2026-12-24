@@ -2,6 +2,7 @@
 // yes. Nothing here approves anything: the approval is a card in the decision inbox.
 import { h } from "./ui.js";
 import { addPerson } from "./people.js";
+import { severalPeople } from "./several.js";
 import { numberList } from "./lists.js";
 
 const button = (c, keep, label, act, kind = "btn") =>
@@ -66,6 +67,7 @@ function needsPeople(c, t, people, answer) {
     people.length > 0 && h("ul", { class: "plain" }, people.map((p) =>
       h("li", { class: "line" }, h("b", {}, p.name), h("small", {}, `${p.amount_text} · ${p.next_due.text}`)))),
     addPerson(c),
+    severalPeople(c),
     refusal(c),
     people.length > 0 && button(c, "tell-go-on", c.w.lookAgain, () => answer({ go_on: true }), "btn btn-main"),
   ];
