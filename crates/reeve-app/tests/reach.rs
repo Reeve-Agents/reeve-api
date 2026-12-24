@@ -114,7 +114,11 @@ fn the_first_message_to_a_number_says_who_writes_and_the_next_one_does_not() {
     let shown = card["messages"][0]["text"].as_str().unwrap().to_string();
     assert!(shown.ends_with(&format!("\n{FIRST}")), "{shown}");
     assert_eq!(card["reach"][0]["address"], "0812-0000-0011");
-    assert_eq!(send(&p, &card), [shown.clone()], "letter for letter");
+    assert_eq!(
+        send(&p, &card),
+        std::slice::from_ref(&shown),
+        "letter for letter"
+    );
     p.restart();
     let next = next_card(&p);
     let shown = next["messages"][0]["text"].as_str().unwrap();
