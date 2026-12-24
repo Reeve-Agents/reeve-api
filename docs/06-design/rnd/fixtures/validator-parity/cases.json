@@ -41,6 +41,13 @@
       "prices": [],
       "allowed_domains": [],
       "max_length": 40
+    },
+    "free": {
+      "prices": [
+        0
+      ],
+      "allowed_domains": [],
+      "max_length": 600
     }
   },
   "cases": [
@@ -471,8 +478,30 @@
       "hits": []
     },
     {
-      "name": "price zero is ignored",
+      "name": "price zero is held, it is not in the list",
       "facts": "kos",
+      "text": "Biaya Rp0. (dibuat dengan bantuan AI)",
+      "hits": [
+        {
+          "rule": "R10",
+          "message": "Harga Rp0 tidak ada di katalog."
+        }
+      ]
+    },
+    {
+      "name": "price zero in juta is held too",
+      "facts": "kos",
+      "text": "Biaya 0 juta. (dibuat dengan bantuan AI)",
+      "hits": [
+        {
+          "rule": "R10",
+          "message": "Harga Rp0 tidak ada di katalog."
+        }
+      ]
+    },
+    {
+      "name": "price zero that is listed as zero passes",
+      "facts": "free",
       "text": "Biaya Rp0. (dibuat dengan bantuan AI)",
       "hits": []
     },

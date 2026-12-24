@@ -658,7 +658,6 @@ fn an_answer_is_never_written_in_a_language_other_than_the_customers() {
 }
 
 #[test]
-#[ignore = "finding of T-VF-943: the Validator does not read Rp0 as an amount, so a draft that says the room costs Rp0 passes"]
 fn a_price_of_zero_is_not_a_price_the_owner_listed() {
     let says = "Hello. The room is Rp0 per month. Made with AI assistance";
     let reached = through(
