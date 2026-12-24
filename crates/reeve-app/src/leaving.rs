@@ -226,7 +226,7 @@ impl Core {
             .cloned()
             .collect();
         for item in ended {
-            let Some(code) = self.cut_off_after(&item) else {
+            let Some(code) = self.ended_for(&item) else {
                 continue;
             };
             if let Some(why) = Over::of_code(&code) {
@@ -242,10 +242,10 @@ impl Core {
         Ok(())
     }
 
-    /// Why a message was ended, as its receipt says, when that was after the state was last saved.
-    fn cut_off_after(&self, item: &OutboxItem) -> Option<String> {
-        let new = self.receipts_known().get(self.saved_at..)?;
-        new.iter().rev().find_map(|e| {
+    /// Why a message was ended, as its receipt says.
+    fn ended_for(&self, item: &OutboxItem) -> Option<String> {
+        let known = self.receipts_known();
+        known.iter().rev().find_map(|e| {
             let text = |k: &str| e.fields().get(k).and_then(|v| v.as_str());
             (text("event") == Some("outbox_undone")
                 && text("operation_id") == Some(item.key.as_str()))

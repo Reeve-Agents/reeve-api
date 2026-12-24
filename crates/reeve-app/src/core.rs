@@ -86,9 +86,6 @@ pub struct Core {
     pub(crate) notices: Vec<Both>,
     /// How many receipts there were when the runs were last counted.
     pub(crate) settled_at: usize,
-    /// How many receipts there were when the state was saved. What came after it was cut off when
-    /// the program ended.
-    pub(crate) saved_at: usize,
 }
 
 fn random<const N: usize>() -> Result<[u8; N], OpenError> {
@@ -125,7 +122,6 @@ impl Core {
             workspace,
             ledger,
             state,
-            receipts,
             notices,
         } = Workspace::open::<State>(folder)?;
         let chat = MockChat::open(folder).map_err(OpenError::Folder)?;
@@ -175,7 +171,6 @@ impl Core {
             trouble: false,
             notices,
             settled_at: 0,
-            saved_at: receipts,
         };
         // The receipts need a state beside them from the first one on.
         if first && core.ledger.is_some() {
@@ -229,7 +224,6 @@ impl Core {
     fn write_state(&mut self) -> std::io::Result<()> {
         let known = self.ledger.as_ref().map_or(&[][..], |l| l.store().known());
         self.workspace.save(&self.state, known)?;
-        self.saved_at = known.len();
         self.saved = self.state.clone();
         Ok(())
     }
