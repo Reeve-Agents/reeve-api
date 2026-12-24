@@ -758,6 +758,9 @@ impl Core {
                 id: format!("Anda menyetujui {}", plan.parts.name.id),
             },
         );
+        // The yes is on the disk before anything of the old version is taken back.
+        self.save()?;
+        self.settle_replaced(now)?;
         Ok(both(|t| match first {
             Some(at) => format!(
                 "{} {}.",

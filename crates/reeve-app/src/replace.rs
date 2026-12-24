@@ -477,17 +477,13 @@ impl Core {
                     })
                     .collect::<Vec<_>>()
                     .join("; ")
-                    + pick(
-                        t,
-                        ". Taken back means no: the new one does not ask again for the same due date, only for the next.",
-                        ". Ditarik kembali berarti tidak: yang baru tidak bertanya lagi untuk jatuh tempo yang sama, hanya untuk yang berikutnya.",
-                    )
             };
             out.push(fact(
                 "Taken back with your yes",
                 "Ditarik kembali dengan persetujuan Anda",
                 text,
             ));
+            out.extend(self.today_lines(w, t));
         }
         if !w.beside.is_empty() {
             let plan = w.version.plan();
@@ -511,18 +507,20 @@ impl Core {
         now: u64,
     ) -> Result<(), No> {
         let hash = waiting.version.hash.clone();
+        // What they had not finished is the new one's to do. The cards and messages themselves are
+        // taken back after this state is saved (`settle_replaced`): a program that ends in between
+        // finds the old version still on, or the new one on with the old cards still to be taken
+        // back, and never a message that was taken back for a version that is not on.
+        self.owe(own, &waiting.replaces, &hash);
+        if let Some(a) = self.state.automations.iter_mut().find(|a| a.id == own) {
+            for id in &waiting.replaces {
+                if !a.taking.contains(id) {
+                    a.taking.push(id.clone());
+                }
+            }
+        }
         for id in &waiting.replaces {
-            let ids = id.clone();
-            let version = hash.clone();
-            let own_id = own == id;
-            self.take_back(
-                now,
-                move |p, _| p.workflow_id == ids && (!own_id || p.version_hash != version),
-                both(|t| {
-                    pick(t, "Replaced by a newer one", "Diganti oleh yang lebih baru").to_string()
-                }),
-            )?;
-            if !own_id {
+            if id != own {
                 if let Some(a) = self.state.automations.iter_mut().find(|a| &a.id == id) {
                     a.stopped = true;
                     a.owes_decline = a.approved.is_some();
@@ -530,6 +528,7 @@ impl Core {
                 }
             }
         }
+        let _ = now;
         Ok(())
     }
 
@@ -537,6 +536,25 @@ impl Core {
     /// saved. Safe to repeat.
     pub(crate) fn settle_replaced(&mut self, now: u64) -> Result<(), No> {
         for n in 0..self.state.automations.len() {
+            let taking = std::mem::take(&mut self.state.automations[n].taking);
+            let running = self.state.automations[n]
+                .approved
+                .as_ref()
+                .map(|v| v.hash.clone());
+            let own = self.state.automations[n].id.clone();
+            for id in taking {
+                let own_id = id == own;
+                let running = running.clone().unwrap_or_default();
+                self.take_back_as(
+                    now,
+                    move |p, _| p.workflow_id == id && (!own_id || p.version_hash != running),
+                    both(|t| {
+                        pick(t, "Replaced by a newer one", "Diganti oleh yang lebih baru")
+                            .to_string()
+                    }),
+                    true,
+                )?;
+            }
             let a = &self.state.automations[n];
             if !a.owes_decline {
                 continue;

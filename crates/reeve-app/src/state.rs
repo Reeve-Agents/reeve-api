@@ -99,6 +99,19 @@ pub struct Automation {
     /// The shortages it has told.
     #[serde(default)]
     pub told: BTreeSet<String>,
+    /// What the version before it had not finished when this one took its place: whom it still
+    /// owes a message about which due date. Taken up once, at the first look at or after its time
+    /// of day, also when the day of its own schedule is behind us.
+    #[serde(default)]
+    pub owed: Vec<Owed>,
+    /// What was taken back inside its ten minutes: the key of that message is spent, so the one
+    /// that replaces it asks under another.
+    #[serde(default)]
+    pub fresh: Vec<Owed>,
+    /// The automations (and this one, for its earlier versions) whose cards and waiting messages
+    /// are still to be taken back, now that the state which replaces them is saved.
+    #[serde(default)]
+    pub taking: Vec<String>,
     #[serde(default)]
     pub trust: Trusted,
 }
@@ -139,6 +152,15 @@ pub struct OpenRun {
     pub why: BTreeMap<String, Unusual>,
     /// Something went wrong meanwhile, so it does not count.
     pub spoiled: bool,
+}
+
+/// A message that is still to be asked about: for this person, about this due date or day.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Owed {
+    pub alias: String,
+    /// `due-2027-02-01`, `day-2027-01-29`: what a message is about, without any ending.
+    pub about: String,
 }
 
 impl Automation {

@@ -170,25 +170,24 @@ fn the_old_one_asked_today_and_its_card_is_taken_back_with_the_yes() {
     assert!(about.contains("Sari Contoh: a card to send"), "{about}");
     assert!(about.contains("Budi Contoh: a card to send"), "{about}");
     assert!(
-        about.contains("does not ask again for the same due date"),
+        about.contains("Today's reminder goes out with the new text"),
         "{about}"
     );
     // Until the yes the old card is open, and answering it sends.
     assert_eq!(to_send(&p), ["K01", "K02"]);
     p.decide(&card, json!({"answer": "approve", "owner_code": CODE}));
     assert!(to_send(&p).is_empty(), "the old card went with the yes");
-    // Taken back means no for this due date: the new one asks again for the next one, not today.
-    p.wait(6 * 3_600);
-    assert!(to_send(&p).is_empty());
-    for who in ["K01", "K02"] {
-        assert_eq!(said_to(&p, who), 0, "{who}");
+    // The new one takes over this due date: its own card at 10:00, then one message each.
+    p.wait(2 * 3_600 + 60);
+    assert_eq!(to_send(&p), ["K01", "K02"]);
+    for card in p.open().iter().filter(|c| c["kind"] == "send_messages") {
+        p.decide(card, json!({"answer": "send"}));
     }
-    let home = p.get("/home");
+    p.wait(1_200);
+    for who in ["K01", "K02"] {
+        assert_eq!(said_to(&p, who), 1, "{who}");
+    }
     assert_eq!(on(&p).len(), 1);
-    assert_eq!(
-        home["automations"][0]["next_run"]["text"],
-        "Friday 26 February, 10:00"
-    );
     let _ = &mut p;
 }
 
