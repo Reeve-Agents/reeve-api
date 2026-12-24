@@ -8,14 +8,14 @@ Generated on 2026-12-24 by `npm run design:coverage`. This file is generated: do
 
 | Kind | Declared | With a task | Without a task | Coverage | Tasks naming them | Of those DONE |
 |---|---|---|---|---|---|---|
-| Features | 96 | 96 | 0 | 100.0% | 548 | 92 |
-| Sequences | 96 | 96 | 0 | 100.0% | 336 | 57 |
+| Features | 96 | 96 | 0 | 100.0% | 569 | 97 |
+| Sequences | 96 | 96 | 0 | 100.0% | 336 | 58 |
 | DFD processes | 10 | 10 | 0 | 100.0% | 24 | 4 |
-| Business processes, level 1 | 16 | 16 | 0 | 100.0% | 59 | 9 |
-| Business processes, level 2 | 79 | 35 | 44 | 44.3% | 53 | 6 |
-| Business processes, level 3 | 235 | 65 | 170 | 27.7% | 89 | 40 |
-| Business processes, level 4 | 564 | 157 | 407 | 27.8% | 131 | 71 |
-| **All** | 1096 | 475 | 621 | 43.3% | 626 | 111 |
+| Business processes, level 1 | 16 | 16 | 0 | 100.0% | 60 | 11 |
+| Business processes, level 2 | 79 | 35 | 44 | 44.3% | 65 | 7 |
+| Business processes, level 3 | 235 | 65 | 170 | 27.7% | 98 | 40 |
+| Business processes, level 4 | 564 | 157 | 407 | 27.8% | 133 | 73 |
+| **All** | 1096 | 475 | 621 | 43.3% | 647 | 116 |
 
 A task that names several kinds is counted once per kind, so the "Tasks naming them" column does not add up; the last row shows all tasks in the pack. A process counts when a task names it, or when every process directly below it is covered. A task on a level 1 or level 2 process does not cover the level 3 and 4 rows below it.
 
@@ -23,12 +23,12 @@ A task that names several kinds is counted once per kind, so the "Tasks naming t
 
 | Status | Tasks |
 |---|---|
-| TODO | 338 |
-| IN PROGRESS | 9 |
-| AUDIT | 154 |
-| DONE | 111 |
+| TODO | 342 |
+| IN PROGRESS | 8 |
+| AUDIT | 167 |
+| DONE | 116 |
 | ON HOLD | 14 |
-| **All** | 626 |
+| **All** | 647 |
 
 ## Business processes by area
 
@@ -47,7 +47,7 @@ Each cell is processes with a task / processes declared.
 | Plan and improve the business | BP-9 | 1/4 | 0/10 | 0/21 |
 | Onboard and set up Reeve | BP-10 | 3/5 | 6/15 | 17/42 |
 | Build an automation | BP-11 | 3/5 | 9/15 | 26/42 |
-| Check and approve | BP-12 | 2/4 | 10/13 | 28/36 |
+| Check and approve | BP-12 | 3/4 | 10/13 | 28/36 |
 | Run and watch automations | BP-13 | 2/5 | 5/15 | 12/30 |
 | Connect apps | BP-14 | 0/5 | 14/14 | 28/28 |
 | Bill and support the owner | BP-15 | 1/4 | 0/12 | 0/24 |
@@ -58,14 +58,14 @@ Each cell is processes with a task / processes declared.
 | Increment | Name | Elements in scope | With a task | Without a task | Coverage | Tasks | DONE |
 |---|---|---|---|---|---|---|---|
 | INC-0 | Research spikes | 0 | 0 | 0 | n/a | 1 | 0 |
-| INC-1 | First trustworthy recipe | 124 | 124 | 0 | 100.0% | 213 | 40 |
-| INC-2 | Safe daily view | 245 | 69 | 176 | 28.2% | 177 | 29 |
-| INC-3 | Safe connected reminders | 216 | 157 | 59 | 72.7% | 186 | 45 |
-| INC-4 | Customer requests and orders | 197 | 95 | 102 | 48.2% | 99 | 46 |
+| INC-1 | First trustworthy recipe | 124 | 124 | 0 | 100.0% | 224 | 45 |
+| INC-2 | Safe daily view | 245 | 69 | 176 | 28.2% | 192 | 31 |
+| INC-3 | Safe connected reminders | 216 | 157 | 59 | 72.7% | 200 | 47 |
+| INC-4 | Customer requests and orders | 197 | 95 | 102 | 48.2% | 106 | 50 |
 | INC-5 | Money and people drafts | 173 | 12 | 161 | 6.9% | 21 | 1 |
 | INC-6 | Creative drafts and presence | 109 | 20 | 89 | 18.3% | 39 | 0 |
-| INC-7 | Installed apps and offline drafts | 41 | 19 | 22 | 46.3% | 18 | 1 |
-| INC-8 | Reusable recipes and broader tools | 170 | 57 | 113 | 33.5% | 70 | 2 |
+| INC-7 | Installed apps and offline drafts | 41 | 19 | 22 | 46.3% | 23 | 2 |
+| INC-8 | Reusable recipes and broader tools | 170 | 57 | 113 | 33.5% | 72 | 2 |
 | INC-9 | Public proof | 34 | 8 | 26 | 23.5% | 9 | 0 |
 
 Scope is read from the increment tables in the [delivery method](../delivery-method.md#increments) and the [increment plan](increments.md). A listed process brings the level 3 and 4 rows below it; a listed feature brings its sequence. Tasks are those naming an element in scope, plus tasks the scope lists itself.
@@ -82,52 +82,52 @@ All tasks for this increment: 1, of which DONE: 0.
 
 | Kind | In scope | With a task | Without a task | Coverage | Tasks naming them | Of those DONE |
 |---|---|---|---|---|---|---|
-| Features | 13 | 13 | 0 | 100.0% | 163 | 23 |
-| Sequences | 13 | 13 | 0 | 100.0% | 75 | 8 |
-| Business processes, level 2 | 7 | 7 | 0 | 100.0% | 8 | 1 |
-| Business processes, level 3 | 25 | 25 | 0 | 100.0% | 39 | 5 |
+| Features | 13 | 13 | 0 | 100.0% | 170 | 28 |
+| Sequences | 13 | 13 | 0 | 100.0% | 75 | 9 |
+| Business processes, level 2 | 7 | 7 | 0 | 100.0% | 14 | 1 |
+| Business processes, level 3 | 25 | 25 | 0 | 100.0% | 41 | 5 |
 | Business processes, level 4 | 66 | 66 | 0 | 100.0% | 76 | 28 |
 
-All tasks for this increment: 213, of which DONE: 40.
+All tasks for this increment: 224, of which DONE: 45.
 
 ### INC-2: Safe daily view
 
 | Kind | In scope | With a task | Without a task | Coverage | Tasks naming them | Of those DONE |
 |---|---|---|---|---|---|---|
-| Features | 18 | 18 | 0 | 100.0% | 148 | 24 |
+| Features | 18 | 18 | 0 | 100.0% | 156 | 26 |
 | Sequences | 18 | 18 | 0 | 100.0% | 77 | 5 |
-| Business processes, level 1 | 4 | 4 | 0 | 100.0% | 19 | 2 |
-| Business processes, level 2 | 20 | 10 | 10 | 50.0% | 37 | 3 |
-| Business processes, level 3 | 57 | 7 | 50 | 12.3% | 7 | 0 |
+| Business processes, level 1 | 4 | 4 | 0 | 100.0% | 20 | 2 |
+| Business processes, level 2 | 20 | 10 | 10 | 50.0% | 45 | 4 |
+| Business processes, level 3 | 57 | 7 | 50 | 12.3% | 9 | 0 |
 | Business processes, level 4 | 128 | 12 | 116 | 9.4% | 12 | 6 |
 
-All tasks for this increment: 177, of which DONE: 29.
+All tasks for this increment: 192, of which DONE: 31.
 
 ### INC-3: Safe connected reminders
 
 | Kind | In scope | With a task | Without a task | Coverage | Tasks naming them | Of those DONE |
 |---|---|---|---|---|---|---|
-| Features | 21 | 21 | 0 | 100.0% | 161 | 44 |
+| Features | 21 | 21 | 0 | 100.0% | 173 | 46 |
 | Sequences | 21 | 21 | 0 | 100.0% | 78 | 19 |
 | Business processes, level 1 | 3 | 3 | 0 | 100.0% | 16 | 6 |
-| Business processes, level 2 | 15 | 12 | 3 | 80.0% | 12 | 1 |
+| Business processes, level 2 | 15 | 12 | 3 | 80.0% | 15 | 1 |
 | Business processes, level 3 | 44 | 29 | 15 | 65.9% | 34 | 9 |
 | Business processes, level 4 | 112 | 71 | 41 | 63.4% | 45 | 12 |
 
-All tasks for this increment: 186, of which DONE: 45.
+All tasks for this increment: 200, of which DONE: 47.
 
 ### INC-4: Customer requests and orders
 
 | Kind | In scope | With a task | Without a task | Coverage | Tasks naming them | Of those DONE |
 |---|---|---|---|---|---|---|
-| Features | 10 | 10 | 0 | 100.0% | 84 | 42 |
+| Features | 10 | 10 | 0 | 100.0% | 90 | 44 |
 | Sequences | 10 | 10 | 0 | 100.0% | 54 | 31 |
-| Business processes, level 1 | 3 | 3 | 0 | 100.0% | 10 | 1 |
+| Business processes, level 1 | 3 | 3 | 0 | 100.0% | 10 | 3 |
 | Business processes, level 2 | 15 | 7 | 8 | 46.7% | 3 | 2 |
-| Business processes, level 3 | 45 | 19 | 26 | 42.2% | 37 | 28 |
-| Business processes, level 4 | 114 | 46 | 68 | 40.4% | 45 | 40 |
+| Business processes, level 3 | 45 | 19 | 26 | 42.2% | 44 | 28 |
+| Business processes, level 4 | 114 | 46 | 68 | 40.4% | 47 | 42 |
 
-All tasks for this increment: 99, of which DONE: 46.
+All tasks for this increment: 106, of which DONE: 50.
 
 ### INC-5: Money and people drafts
 
@@ -161,24 +161,24 @@ All tasks for this increment: 39, of which DONE: 0.
 |---|---|---|---|---|---|---|
 | Features | 3 | 3 | 0 | 100.0% | 9 | 0 |
 | Sequences | 3 | 3 | 0 | 100.0% | 8 | 0 |
-| Business processes, level 2 | 3 | 2 | 1 | 66.7% | 9 | 1 |
+| Business processes, level 2 | 3 | 2 | 1 | 66.7% | 14 | 2 |
 | Business processes, level 3 | 9 | 3 | 6 | 33.3% | 1 | 0 |
 | Business processes, level 4 | 23 | 8 | 15 | 34.8% | 1 | 0 |
 
-All tasks for this increment: 18, of which DONE: 1.
+All tasks for this increment: 23, of which DONE: 2.
 
 ### INC-8: Reusable recipes and broader tools
 
 | Kind | In scope | With a task | Without a task | Coverage | Tasks naming them | Of those DONE |
 |---|---|---|---|---|---|---|
-| Features | 17 | 17 | 0 | 100.0% | 62 | 2 |
+| Features | 17 | 17 | 0 | 100.0% | 64 | 2 |
 | Sequences | 17 | 17 | 0 | 100.0% | 23 | 0 |
 | Business processes, level 1 | 2 | 2 | 0 | 100.0% | 5 | 0 |
 | Business processes, level 2 | 14 | 6 | 8 | 42.9% | 5 | 0 |
 | Business processes, level 3 | 38 | 5 | 33 | 13.2% | 3 | 0 |
 | Business processes, level 4 | 82 | 10 | 72 | 12.2% | 3 | 0 |
 
-All tasks for this increment: 70, of which DONE: 2.
+All tasks for this increment: 72, of which DONE: 2.
 
 ### INC-9: Public proof
 

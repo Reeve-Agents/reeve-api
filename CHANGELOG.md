@@ -10,6 +10,8 @@ All notable changes to reeve-api. Format: [Keep a Changelog](https://keepachange
 ## [Unreleased]
 
 ### Added
+- **Add several people in one go**: paste lines from a chat or a sheet, see each line as Reeve read it, and add the good ones with one press (`T-PL-962`, `T-UX-961`).
+- A list of what has to be true before a real message goes to a real customer, most serious first, and the tasks that follow from it (`KEP-32`, INC-4R plan).
 - Reeve remembers what the owner answered: when the same question comes, that answer is the first button, and it is put aside when a fact in it changes (`T-CN-954`, `T-DP-957`). After 20 same answers it can offer to answer that one kind of question by itself; prices, bills, dates, promises and complaints always ask (`T-CN-955`).
 - Ready sentences on the first day show what can be asked, and the second wish of a sentence is one button (`T-UX-960`).
 - Two suites that attack Reeve with planted defects: orders hidden in outside text (`T-VF-940`, 37 defects) and wrong prices, dates, names and language in a message (`T-VF-943`, 22 defects). All are caught.
@@ -33,6 +35,9 @@ All notable changes to reeve-api. Format: [Keep a Changelog](https://keepachange
 - The old made-up day of the owner app and its page (`T-PL-961`).
 
 ### Fixed
+- A customer's question opens again by itself when its answer did not leave, with the owner's words and today's facts on the first button (`T-CN-955`).
+- Receipts say why a message was not sent; only the owner's own no is written down as a no (`T-WF-960`).
+- The language pressed on a screen is still there after Reeve was closed (`T-UX-906`).
 - A crash can no longer make a waiting message vanish without a word, and a restart no longer allows a second reminder to the same person on one day (`T-VF-951`).
 - A reminder changed on its sending day keeps that day's message: the new version asks for it with the new text, and the approval says what happens today (`T-WF-953`).
 - The language chosen on the first window stays (`T-UX-906`). Reeve says which due date it skipped for a new person and no longer refuses "pay draft" as money (`T-WF-956`).
