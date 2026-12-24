@@ -10,8 +10,11 @@ All notable changes to reeve-api. Format: [Keep a Changelog](https://keepachange
 ## [Unreleased]
 
 ### Added
+- Reeve remembers what the owner answered: when the same question comes, that answer is the first button, and it is put aside when a fact in it changes (`T-CN-954`, `T-DP-957`). After 20 same answers it can offer to answer that one kind of question by itself; prices, bills, dates, promises and complaints always ask (`T-CN-955`).
+- Ready sentences on the first day show what can be asked, and the second wish of a sentence is one button (`T-UX-960`).
+- Two suites that attack Reeve with planted defects: orders hidden in outside text (`T-VF-940`, 37 defects) and wrong prices, dates, names and language in a message (`T-VF-943`, 22 defects). All are caught.
 - "Tell Reeve" reads four more kinds of wish in English and Indonesian: a reminder after the due day, a post on the page on certain days, a pay draft or a notice for the owner, and "tell me when stock runs low" (`T-WF-956`, `T-WF-957`). Two wishes in one sentence are set up one at a time and the second is named. Words Reeve does not understand can still end up in the text of a post; the owner sees it before the yes, and it is being repaired.
-- **Reeve earns trust** (`KEP-30`, `T-WF-958` to `T-WF-960`, `T-UX-958`, `T-UX-959`): the day shows how many runs of a reminder went well in a row. After 20 it offers to send the usual ones by itself; only the owner code says yes, and the card shows the limits and the way back first. Another amount, a new person or somebody with an open question still asks. One press, an undo, a no, a STOP or a complaint brings the asking back at once. Public posts always ask. Practice only. The screens for saved answers and facts are there; the program does not fill them yet.
+- **Reeve earns trust** (`KEP-30`, `T-WF-958` to `T-WF-960`, `T-UX-958`, `T-UX-959`): the day shows how many runs of a reminder went well in a row. After 20 it offers to send the usual ones by itself; only the owner code says yes, and the card shows the limits and the way back first. Another amount, a new person or somebody with an open question still asks. One press, an undo, a no, a STOP or a complaint brings the asking back at once. Public posts always ask. Practice only.
 - A lead, an order, a booking form, a question and a sale that arrive again and again stay one record and at most one message, checked with planted defects (`T-VF-941`).
 - Reeve opens as a Mac app: double-click, choose practice or business, and the real program runs inside it (`T-PL-961`). See `docs/runbooks/try-reeve.md`.
 - More kinds of automation run on a practice workspace: posts on certain days, drafts for the owner, low-stock notices and reminders after the due day, with their screens, lists and practice page (`KEP-29`, `T-WF-954`, `T-WF-955`, `T-PL-958` to `T-PL-960`, `T-CN-953`, `T-UX-955` to `T-UX-957`).
@@ -30,6 +33,9 @@ All notable changes to reeve-api. Format: [Keep a Changelog](https://keepachange
 - The old made-up day of the owner app and its page (`T-PL-961`).
 
 ### Fixed
+- A crash can no longer make a waiting message vanish without a word, and a restart no longer allows a second reminder to the same person on one day (`T-VF-951`).
+- A reminder changed on its sending day keeps that day's message: the new version asks for it with the new text, and the approval says what happens today (`T-WF-953`).
+- The language chosen on the first window stays (`T-UX-906`). Reeve says which due date it skipped for a new person and no longer refuses "pay draft" as money (`T-WF-956`).
 - Every message is looked at once more right before it leaves: who has paid, wrote STOP, or got another amount or day gets nothing, with the reason on the day. A message that missed its day is asked again (`T-PL-955`, `KEP-31`).
 - A message held by a pause can still be taken back, a yes during a pause promises no time, and a late booking reminder or quote follow-up is no longer sent (`T-VF-951`).
 - On a phone or a small window the decision and its buttons are on the first screen; Lists, Page and Receipts moved under More. Cards that come a second time and messages that were not sent are easy to see (`T-UX-958`).
