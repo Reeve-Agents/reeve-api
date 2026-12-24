@@ -88,6 +88,10 @@ fn every_example_has_the_shape_of_its_route() {
     both::<Skip, Done>(seen, "practice-skip");
     both::<Decide, Refusal>(seen, "error");
     both::<Decide, Refusal>(seen, "error-stopped");
+    answer::<BackupView>(seen, "backup");
+    answer::<BackupView>(seen, "backup-late");
+    both::<BackupCall, BackupDone>(seen, "backup-code");
+    both::<Recover, Done>(seen, "recover");
 
     let files: BTreeSet<String> = std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/api"))
         .unwrap()

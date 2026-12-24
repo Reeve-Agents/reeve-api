@@ -2,10 +2,10 @@
 //! answers in the shapes of [`crate::api`].
 
 use crate::api::{
-    AddBill, AddFact, AddPerson, AddRow, AddressChange, AgreeAll, ChangeAnswer, ChangeAutomation,
-    ChangeClass, ChangeFact, ChangePerson, ChangeRow, Decide, Done, ErrorCode, LanguageChoice,
-    LockCall, Pause, PeopleLines, PersonDone, Problem, ReadBill, Refusal, RowDone, Say, Setup,
-    Skip, Tell, TellAnswer, Tongue,
+    AddBill, AddFact, AddPerson, AddRow, AddressChange, AgreeAll, BackupCall, ChangeAnswer,
+    ChangeAutomation, ChangeClass, ChangeFact, ChangePerson, ChangeRow, Decide, Done, ErrorCode,
+    LanguageChoice, LockCall, Pause, PeopleLines, PersonDone, Problem, ReadBill, Recover, Refusal,
+    RowDone, Say, Setup, Skip, Tell, TellAnswer, Tongue,
 };
 use crate::core::Core;
 use crate::lock::shut;
@@ -29,6 +29,7 @@ pub struct House {
 pub const ROUTES: &[(Method, &str, bool)] = &[
     (Method::Get, "status", false),
     (Method::Get, "lock", false),
+    (Method::Get, "backup", false),
     (Method::Get, "home", false),
     (Method::Get, "tell", false),
     (Method::Get, "ready", false),
@@ -43,6 +44,8 @@ pub const ROUTES: &[(Method, &str, bool)] = &[
     (Method::Post, "setup", false),
     (Method::Post, "language", false),
     (Method::Post, "lock", false),
+    (Method::Post, "backup", false),
+    (Method::Post, "recover", false),
     (Method::Post, "tell", false),
     (Method::Post, "tell", true),
     (Method::Post, "people", false),
@@ -171,6 +174,17 @@ fn answer(core: &mut Core, call: &Call) -> Result<Reply, No> {
         (Method::Post, "lock", None) => {
             let said: LockCall = read(call)?;
             let step = core.lock_call(&said);
+            return ok(core, step);
+        }
+        (Method::Get, "backup", None) => return Ok(Reply::json(200, &core.backup_view(t))),
+        (Method::Post, "backup", None) => {
+            let said: BackupCall = read(call)?;
+            let done = core.change(|c, _| c.backup_call(&said))?;
+            return Ok(Reply::json(200, &done));
+        }
+        (Method::Post, "recover", None) => {
+            let said: Recover = read(call)?;
+            let step = core.change(|c, _| c.recover_call(&said));
             return ok(core, step);
         }
         (Method::Get, "chat", None) => return Ok(Reply::json(200, &core.chat_view(t))),

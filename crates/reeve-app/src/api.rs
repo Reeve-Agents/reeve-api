@@ -1333,3 +1333,130 @@ pub enum SkipTo {
     Hour,
     Day,
 }
+
+// ---- GET /backup, POST /backup, POST /recover (T-PL-964, KEP-35) ----
+
+/// Where the copies of the workspace stand.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BackupMode {
+    /// Nothing is set up. `asks` says if the day asks for it now.
+    Off,
+    /// A folder is chosen. The recovery code has to be made.
+    NeedsCode,
+    /// The recovery code was shown once. It has to be typed back before the first copy.
+    NeedsTypedBack,
+    /// Copies are made, and the last one worked less than three days ago.
+    Working,
+    /// The last copy that worked is more than three days old, or none worked yet. `reason` says why.
+    Late,
+    /// Another Reeve took over from a copy (T-PL-965). This one writes no copies and sends nothing.
+    Retired,
+}
+
+/// How old a copy is allowed to get before it goes: the last day by the hour, then by the day, then
+/// by the week.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CopyKind {
+    Hour,
+    Day,
+    Week,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CopyRow {
+    pub at: When,
+    pub kind: CopyKind,
+    /// Kilobytes, rounded up.
+    pub kb: u64,
+}
+
+/// One recovery code that locks copies, from the day it was made. The newest is `current`. A copy
+/// is opened with the code that was current on the day of the copy.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CodeRow {
+    pub since: When,
+    pub current: bool,
+    /// "Copies from 25 January to 3 February need this code."
+    pub words: String,
+}
+
+/// `GET /backup`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BackupView {
+    pub revision: u64,
+    pub mode: BackupMode,
+    /// What to tell now, in plain words: why a copy matters, or what went wrong.
+    pub message: String,
+    /// The day asks for a copy: once the first automation is approved, and not while the owner
+    /// said "later".
+    pub asks: bool,
+    pub folder: Option<String>,
+    /// For example that the folder is on the same disk as Reeve.
+    pub warning: Option<String>,
+    pub last_worked: Option<When>,
+    pub last_try: Option<When>,
+    /// Fixed words of why the last try failed: `folder_gone`, `disk_full`, `no_right`, `other`.
+    pub reason: Option<String>,
+    pub next_copy: Option<When>,
+    /// Newest first.
+    pub copies: Vec<CopyRow>,
+    /// Newest first.
+    pub codes: Vec<CodeRow>,
+    /// When the owner last typed the code to see that it still opens the newest copy.
+    pub checked: Option<When>,
+    /// A month has passed since: the day asks for it.
+    pub check_due: bool,
+    /// "Is this your only Reeve?", asked when the folder has not been there for a day.
+    pub question: Option<Question>,
+    /// What happens when the code is lost. Shown before the code and again after.
+    pub lost_code: String,
+}
+
+/// `POST /backup`. Exactly one part is set; `owner_code` goes with `new_code`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct BackupCall {
+    /// Where the copies go. A folder outside the workspace; a test file is written and read back.
+    pub folder: Option<String>,
+    /// Makes the recovery code. Answered once, in `code`.
+    pub make_code: bool,
+    /// The recovery code typed back, to start (and to see that it was written down right).
+    pub typed_back: Option<String>,
+    /// Make a copy now.
+    pub now: bool,
+    /// "Later": the day asks again in a week.
+    pub later: bool,
+    /// The answer to "Is this your only Reeve?": `true` holds for seven days or until the folder is
+    /// back.
+    pub only_reeve: Option<bool>,
+    /// The recovery code, typed to see that it still opens the newest copy. Nothing is changed.
+    pub check_code: Option<String>,
+    /// A new recovery code, while the program runs. Asks for `owner_code`. Answered once, in `code`.
+    pub new_code: bool,
+    pub owner_code: Option<String>,
+}
+
+/// What `POST /backup` answers.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BackupDone {
+    pub revision: u64,
+    pub message: String,
+    /// The recovery code, shown this once and never again. 24 letters and digits in six groups.
+    /// The screen must say that nobody can read the copies without it, and must not keep it.
+    pub code: Option<String>,
+}
+
+/// `POST /recover`: the owner code is forgotten. The recovery code makes a new one. It also sends
+/// everything that earned a "by itself" back to asking, and leaves Reeve locked.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Recover {
+    pub recovery_code: String,
+    pub new_owner_code: String,
+}

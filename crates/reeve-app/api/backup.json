@@ -1,0 +1,133 @@
+{
+  "method": "GET",
+  "path": "/api/v1/backup",
+  "status": 200,
+  "en": {
+    "revision": 41,
+    "mode": "working",
+    "message": "Your last copy worked this morning. Copies are made each day, and again within the hour after something that matters.",
+    "asks": false,
+    "folder": "/Users/owner/Dropbox/Reeve copies",
+    "warning": null,
+    "last_worked": {
+      "at": 1800864000,
+      "text": "Monday 25 January, 09:00"
+    },
+    "last_try": {
+      "at": 1800864000,
+      "text": "Monday 25 January, 09:00"
+    },
+    "reason": null,
+    "next_copy": {
+      "at": 1800867600,
+      "text": "Monday 25 January, 10:00"
+    },
+    "copies": [
+      {
+        "at": {
+          "at": 1800864000,
+          "text": "Monday 25 January, 09:00"
+        },
+        "kind": "hour",
+        "kb": 212
+      },
+      {
+        "at": {
+          "at": 1800777600,
+          "text": "Sunday 24 January, 09:00"
+        },
+        "kind": "day",
+        "kb": 208
+      },
+      {
+        "at": {
+          "at": 1800172800,
+          "text": "Sunday 17 January, 09:00"
+        },
+        "kind": "week",
+        "kb": 190
+      }
+    ],
+    "codes": [
+      {
+        "since": {
+          "at": 1799568000,
+          "text": "Sunday 10 January"
+        },
+        "current": true,
+        "words": "All copies since 10 January need this code."
+      }
+    ],
+    "checked": {
+      "at": 1799654400,
+      "text": "Monday 11 January, 09:00"
+    },
+    "check_due": false,
+    "question": null,
+    "lost_code": "If you lose the recovery code and this computer, nobody can open your copies, also not the makers of Reeve. Write it down and keep it away from this computer."
+  },
+  "id": {
+    "revision": 41,
+    "mode": "working",
+    "message": "Salinan terakhir Anda berhasil tadi pagi. Salinan dibuat tiap hari, dan lagi dalam satu jam setelah sesuatu yang penting.",
+    "asks": false,
+    "folder": "/Users/owner/Dropbox/Reeve copies",
+    "warning": null,
+    "last_worked": {
+      "at": 1800864000,
+      "text": "Senin 25 Januari, 09.00"
+    },
+    "last_try": {
+      "at": 1800864000,
+      "text": "Senin 25 Januari, 09.00"
+    },
+    "reason": null,
+    "next_copy": {
+      "at": 1800867600,
+      "text": "Senin 25 Januari, 10.00"
+    },
+    "copies": [
+      {
+        "at": {
+          "at": 1800864000,
+          "text": "Senin 25 Januari, 09.00"
+        },
+        "kind": "hour",
+        "kb": 212
+      },
+      {
+        "at": {
+          "at": 1800777600,
+          "text": "Minggu 24 Januari, 09.00"
+        },
+        "kind": "day",
+        "kb": 208
+      },
+      {
+        "at": {
+          "at": 1800172800,
+          "text": "Minggu 17 Januari, 09.00"
+        },
+        "kind": "week",
+        "kb": 190
+      }
+    ],
+    "codes": [
+      {
+        "since": {
+          "at": 1799568000,
+          "text": "Minggu 10 Januari"
+        },
+        "current": true,
+        "words": "Semua salinan sejak 10 Januari memakai kode ini."
+      }
+    ],
+    "checked": {
+      "at": 1799654400,
+      "text": "Senin 11 Januari, 09.00"
+    },
+    "check_due": false,
+    "question": null,
+    "lost_code": "Jika Anda kehilangan kode pemulihan dan komputer ini, tidak ada yang bisa membuka salinan Anda, juga bukan pembuat Reeve. Tulis dan simpan jauh dari komputer ini."
+  }
+}
