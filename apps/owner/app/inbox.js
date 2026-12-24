@@ -34,8 +34,9 @@ const filled = (text, w) =>
 const brief = (rows, w) =>
   h("dl", { class: "brief" }, rows.map((f) => h("div", {}, h("dt", {}, `${f.label}:`), " ", h("dd", { class: "kept-lines" }, filled(f.text, w)))));
 
-// A card of messages says something about itself only when it comes a second time (why_again in
-// crates/reeve-app/src/decide.rs): the message could not leave on its day.
+// A card of messages says something about itself only when there is a reason of its own to ask
+// (why_asked in crates/reeve-app/src/decide.rs): it could not leave on its day, or it is not like the
+// ones Reeve sends by itself.
 const again = (d) => d.kind === "send_messages" && d.about.length > 0;
 
 // Which facts of a card wait under "Explain first", by their place in the list. An approval's come
