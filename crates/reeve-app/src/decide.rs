@@ -212,6 +212,12 @@ struct Carrier {
     version: String,
 }
 
+/// Said instead of a time, when the date in it will have passed before it may leave.
+const TOO_LATE: (&str, &str) = (
+    "Nothing goes out in the night, and by the morning its date has passed, so it will not be sent.",
+    "Tidak ada yang terkirim di malam hari, dan besok pagi tanggalnya sudah lewat, jadi tidak akan dikirim.",
+);
+
 impl Core {
     // ---- the customer writes ----
 
@@ -922,6 +928,16 @@ impl Core {
         if self.paused() {
             return Ok(paused_yes());
         }
+        let late = yes.iter().all(|(key, _)| {
+            let item = self.day.outbox.get(key);
+            item.is_some_and(|i| {
+                let run = self.run_of_message(i).unwrap_or_default();
+                self.too_late_by_then(&run, i.order_ref.as_deref(), now)
+            })
+        });
+        if late {
+            return Ok(Both::new(TOO_LATE.0, TOO_LATE.1));
+        }
         let due = yes.iter().filter_map(|(key, _)| self.day.outbox.get(key));
         let due = due.map(|i| i.due_at).max();
         let at = Core::leaves_words(due.unwrap_or(now + UNDO_WINDOW_SECS), now);
@@ -1587,6 +1603,12 @@ impl Core {
         let night = (!run.starts_with(REPLY))
             .then(|| self.night_words(t))
             .flatten();
+        let late = self.now().is_some_and(|now| {
+            cards
+                .iter()
+                .all(|c| self.too_late_by_then(run, c.order_ref.as_deref(), now))
+        });
+        let night = night.map(|words| if late { say(TOO_LATE) } else { words });
         let undo = match night {
             Some(_) => (
                 "You can take it back until then.",

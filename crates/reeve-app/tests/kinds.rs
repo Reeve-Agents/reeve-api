@@ -75,6 +75,11 @@ fn reads(words: &str) -> Reading {
             people(),
             text("Hello {name}, {amount} is due on {due_date}."),
         ),
+        "on the day" => (
+            due(0, Side::Before),
+            people(),
+            text("Hello {name}, {amount} is due on {due_date}."),
+        ),
         "who" => (
             due(3, Side::After),
             Whom::Owner,
@@ -1080,4 +1085,33 @@ fn a_post_never_names_somebody_by_a_first_name() {
     until(&p, 7);
     assert!(p.open().is_empty());
     assert!(attention(&p)[0].contains("did not pass the check"));
+}
+
+/// Nothing goes out in the night. A text with today's date cannot wait for the morning, so neither
+/// the card nor the answer names a time for it.
+#[test]
+fn a_late_yes_to_a_text_with_todays_date_promises_nothing() {
+    for words in ["post", "on the day"] {
+        let p = program();
+        p.add("Sari Contoh", 1, 5);
+        approve(&p, &tell(&p, words));
+        until(&p, 7);
+        p.wait(3_600);
+        let card = p.only("send_messages");
+        assert!(!card["reason"].as_str().unwrap().contains("morning"));
+        // 23:00 on the same day.
+        p.wait(MONDAY + 7 * DAY + 14 * 3_600 - p.now());
+        let card = p.only("send_messages");
+        let reason = card["reason"].as_str().unwrap();
+        assert!(reason.contains("will not be sent"), "{words}: {reason}");
+        let said = p.decide(&card, json!({"answer": "send"}));
+        let said = said["message"].as_str().unwrap();
+        assert!(said.contains("will not be sent"), "{words}: {said}");
+        p.wait(10 * 3_600);
+        assert!(page(&p).is_empty() && p.thread("K01").is_empty(), "{words}");
+        assert!(
+            attention(&p)[0].contains("date in it has passed"),
+            "{words}"
+        );
+    }
 }
