@@ -92,7 +92,9 @@ fn rupiah_shapes_are_read_like_typescript() {
         rupiah_in("Rp1.500.000 dan Rp 1,5 jt dan 2 juta dan Rp500 ribu"),
         vec![1_500_000.0, 1_500_000.0, 2_000_000.0, 500_000.0]
     );
-    assert_eq!(rupiah_in("Rp0 dan Kamar 12345"), Vec::<f64>::new());
+    // Zero is an amount; digits without "Rp" or a unit are not.
+    assert_eq!(rupiah_in("Rp0 dan Kamar 12345"), vec![0.0]);
+    assert_eq!(rupiah_in("0 juta dan Rp 0,0 jt"), vec![0.0, 0.0]);
 }
 
 #[test]
