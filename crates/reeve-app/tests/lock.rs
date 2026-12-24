@@ -7,6 +7,7 @@ use common::{Program, CODE};
 use reeve_app::api::Tongue;
 use reeve_app::rooms::ROUTES;
 use reeve_app::web::Method;
+use reeve_receipts::sha256_hex;
 use serde_json::{json, Value};
 use std::sync::atomic::Ordering;
 
@@ -210,11 +211,20 @@ fn the_owner_chooses_the_minutes_and_never_is_not_one_of_them() {
         assert!(locked(&p), "{minutes}");
         open(&p);
     }
-    // Another number in the file is not a way around it.
+    // Another number in the file is not a way around it, even with a label that fits.
     p.off();
     let path = p.folder.join("state.json");
     let text = std::fs::read_to_string(&path).unwrap();
-    assert!(text.contains("\"lock_minutes\":15"));
+    let (label, state) = text.trim_end().split_once('\n').unwrap();
+    let new = state.replace("\"lock_minutes\":15", "\"lock_minutes\":60000");
+    assert_ne!(new, state);
+    let label = label.replace(&sha256_hex(state.as_bytes()), &sha256_hex(new.as_bytes()));
+    std::fs::write(&path, format!("{label}\n{new}\n")).unwrap();
+    p.restart();
+    assert_eq!(p.get("/lock")["minutes"], 15);
+    open(&p);
+    after(&p, 15 * MINUTE);
+    assert!(locked(&p));
 }
 
 /// A new start, a second window, a computer that slept, a clock that was set, and the practice clock.
