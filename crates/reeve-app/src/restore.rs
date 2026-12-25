@@ -175,7 +175,10 @@ impl Core {
     pub(crate) fn restore_skips(&self, workflow: &str, item: &crate::plan::Item) -> bool {
         self.state.restore.as_ref().is_some_and(|r| {
             r.lines.iter().any(|l| {
-                false && l.workflow == workflow && l.alias == item.to && l.about == item.about
+                l.answer != LineAnswer::DidNot
+                    && l.workflow == workflow
+                    && l.alias == item.to
+                    && l.about == item.about
             })
         })
     }
