@@ -526,6 +526,10 @@ fn in_words(e: &Entry, t: Tongue) -> String {
                 "You wrote down money that came in",
                 "Anda mencatat uang yang masuk",
             ),
+            "came_in_answered" => (
+                "You answered whether money has come in",
+                "Anda menjawab apakah ada uang yang sudah masuk",
+            ),
             "money_taken_back" => (
                 "You took back a note of money that came in",
                 "Anda membatalkan catatan uang yang masuk",

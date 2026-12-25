@@ -84,6 +84,7 @@ fn every_example_has_the_shape_of_its_route() {
     both::<ChangePromise, PromiseDone>(seen, "promise-came");
     both::<ChangePromise, PromiseDone>(seen, "promise-named");
     both::<PromiseLines, PromisesRead>(seen, "promise-lines");
+    both::<CameIn, Done>(seen, "came-in");
     both::<ReadBill, BillRead>(seen, "bill-read");
     both::<ReadBill, BillRead>(seen, "bill-read-free");
     both::<ReadBill, BillRead>(seen, "bill-read-signed");

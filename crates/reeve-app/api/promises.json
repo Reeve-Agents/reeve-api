@@ -1,5 +1,26 @@
 {
   "en": {
+    "ask": {
+      "day": "2027-03-06",
+      "none": "Not yet",
+      "people": [
+        {
+          "about": "foto nikah",
+          "name": "Rina Contoh",
+          "open": 1000000,
+          "open_text": "Rp1,000,000",
+          "person": "K01"
+        },
+        {
+          "about": "video",
+          "name": "Kopi Tiga",
+          "open": 500000,
+          "open_text": "Rp500,000",
+          "person": "K03"
+        }
+      ],
+      "question": "Has any of this come in?"
+    },
     "closed": [
       {
         "amount": 900000,
@@ -36,7 +57,7 @@
     "open": 2020000,
     "open_text": "Rp2,020,000 is not in yet, from 4 people.",
     "people": 4,
-    "revision": 11,
+    "revision": 10,
     "rows": [
       {
         "amount": 1500000,
@@ -103,15 +124,15 @@
         "person": "K03",
         "promised": null,
         "promised_words": null,
-        "state": "disputed",
-        "state_words": "They say it is wrong. No text goes until you decide.",
+        "state": "open",
+        "state_words": "Not in yet",
         "what": "video"
       },
       {
         "amount": 170000,
         "amount_text": "Rp170,000",
-        "due": "2027-03-10",
-        "due_words": "in 4 days",
+        "due": "2027-03-06",
+        "due_words": "today",
         "id": "promise-5",
         "kind": "preorder",
         "kind_words": "Ordered before",
@@ -128,9 +149,34 @@
         "what": "dua kotak kue"
       }
     ],
-    "says": "Reeve collects nothing and holds no money. People pay you, and you tell Reeve."
+    "says": "Reeve collects nothing and holds no money. People pay you, and you tell Reeve.",
+    "texts": {
+      "people": [],
+      "why_not": "Reeve has prepared no text, because it does not know yet who has paid."
+    }
   },
   "id": {
+    "ask": {
+      "day": "2027-03-06",
+      "none": "Belum ada",
+      "people": [
+        {
+          "about": "foto nikah",
+          "name": "Rina Contoh",
+          "open": 1000000,
+          "open_text": "Rp1.000.000",
+          "person": "K01"
+        },
+        {
+          "about": "video",
+          "name": "Kopi Tiga",
+          "open": 500000,
+          "open_text": "Rp500.000",
+          "person": "K03"
+        }
+      ],
+      "question": "Ada yang sudah masuk?"
+    },
     "closed": [
       {
         "amount": 900000,
@@ -167,7 +213,7 @@
     "open": 2020000,
     "open_text": "Rp2.020.000 belum masuk, dari 4 orang.",
     "people": 4,
-    "revision": 11,
+    "revision": 10,
     "rows": [
       {
         "amount": 1500000,
@@ -234,15 +280,15 @@
         "person": "K03",
         "promised": null,
         "promised_words": null,
-        "state": "disputed",
-        "state_words": "Katanya tidak benar. Tidak ada teks sampai Anda memutuskan.",
+        "state": "open",
+        "state_words": "Belum masuk",
         "what": "video"
       },
       {
         "amount": 170000,
         "amount_text": "Rp170.000",
-        "due": "2027-03-10",
-        "due_words": "4 hari lagi",
+        "due": "2027-03-06",
+        "due_words": "hari ini",
         "id": "promise-5",
         "kind": "preorder",
         "kind_words": "Pesanan PO",
@@ -259,7 +305,11 @@
         "what": "dua kotak kue"
       }
     ],
-    "says": "Reeve tidak menagih sendiri dan tidak memegang uang. Orang membayar ke Anda, lalu Anda memberi tahu Reeve."
+    "says": "Reeve tidak menagih sendiri dan tidak memegang uang. Orang membayar ke Anda, lalu Anda memberi tahu Reeve.",
+    "texts": {
+      "people": [],
+      "why_not": "Reeve belum menyiapkan teks, karena belum tahu siapa yang sudah bayar."
+    }
   },
   "method": "GET",
   "path": "/api/v1/promises",
