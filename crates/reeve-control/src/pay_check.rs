@@ -57,6 +57,9 @@ pub struct Figures {
     pub advance_taken: i64,
     pub advance_left: i64,
     pub pay: i64,
+    /// What each typed line adds or takes off, in the order they were typed: the pay is the base
+    /// with these.
+    pub lines: Vec<i64>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -154,6 +157,20 @@ fn one(person: &Person, days: u32) -> Result<Figures, Fault> {
     }
     let taken = advance.min(earned - cut);
     let pay = keep(earned - cut - taken)?;
+    // Of the advances the first line is taken off first: a line has what all lines up to it take,
+    // without what the lines before it take.
+    let mut asked = 0i128;
+    let mut lines = Vec::new();
+    for line in &person.lines {
+        let amount = i128::from(line.amount);
+        if line.kind == Kind::Advance {
+            let before = taken.min(asked);
+            asked += amount;
+            lines.push(keep(taken.min(asked) - before)?);
+        } else {
+            lines.push(keep(amount)?);
+        }
+    }
     Ok(Figures {
         code: person.code.clone(),
         base,
@@ -162,6 +179,7 @@ fn one(person: &Person, days: u32) -> Result<Figures, Fault> {
         advance_taken: keep(taken)?,
         advance_left: keep(i128::from(person.advance_open) - taken)?,
         pay,
+        lines,
     })
 }
 
@@ -301,6 +319,12 @@ mod tests {
             (70_000, 180_000, 0)
         );
         assert_eq!(f.taken_off, 100_000);
+        assert_eq!(f.lines, [30_000, 70_000]);
+        // The first advance first, then a part of the next, then nothing.
+        let three = [50_000, 40_000, 10_000].map(|n| line(Kind::Advance, n));
+        p.lines = [vec![line(Kind::Cut, 30_000)], three.to_vec()].concat();
+        let f = &compute(2027, 3, &[p.clone()]).unwrap().people[0];
+        assert_eq!(f.lines, [30_000, 50_000, 20_000, 0]);
         // Two lines for one advance may not come to more than is open.
         p.lines = vec![line(Kind::Advance, 200_000), line(Kind::Advance, 50_001)];
         assert_eq!(compute(2027, 3, &[p.clone()]), Err(Fault::MoreThanOpen));

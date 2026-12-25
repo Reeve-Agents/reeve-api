@@ -90,7 +90,7 @@ fn an_advance_taken_in_december_is_not_taken_again_in_january() {
     assert_eq!(slip["paid_on"], "2027-03-28");
     let text = slip["text"].as_str().unwrap();
     assert!(
-        text.contains("Marked as paid on 2027-03-28") && !text.contains("Draft"),
+        text.contains("Marked as paid on 28 March 2027") && !text.contains("Draft"),
         "{text}"
     );
 }

@@ -156,7 +156,7 @@ function card(c, view, p, main) {
     p.fault && h("p", { class: "problem", role: "alert" }, p.fault),
     p.lines.length > 0 && h("ul", { class: "plain" }, p.lines.map((line) =>
       h("li", { class: "line" },
-        h("span", {}, `${w.pay.kinds[line.kind] || line.kind}: ${line.amount_text}`),
+        h("span", {}, `${w.pay.kinds[line.kind] || line.kind}: ${line.amount_text}${line.typed_text ? ` (${line.typed_text})` : ""}`),
         h("small", {}, line.reason),
         open && button(c, `pay-${view.month}-${p.id}-remove-${line.index}`, w.pay.remove, () => c.send(p.id, person(view, p.id), { remove_line: line.index }))))),
     p.paid_on && h("p", {}, h("b", {}, w.pay.paidOn.replace("{day}", day(p.paid_on, lang)))),

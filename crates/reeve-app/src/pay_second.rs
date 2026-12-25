@@ -2,7 +2,7 @@
 //! `reeve_control::pay_check`. Nothing here uses the figures or the inputs of the first
 //! computation. A person whose figures differ makes the draft not ready, so it cannot be approved.
 
-use crate::api::Tongue;
+use crate::api::{PayLine, Tongue};
 use crate::core::Core;
 use crate::pay::{PayConfig, PayMonth, SavedMode};
 use crate::words::{lang, pick};
@@ -98,9 +98,31 @@ impl Core {
     }
 }
 
-/// What the owner reads when the two do not agree, with both pays. `None`: every figure agrees.
+/// The rupiah in a shown amount: "Rp400.000" is 400000.
+fn in_text(amount: &str) -> Option<i64> {
+    let digits: String = amount.chars().filter(char::is_ascii_digit).collect();
+    digits.parse().ok()
+}
+
+/// The lines as they are shown are the lines of the second computation, and the base with them is
+/// the pay. Read from the text, so that what the owner sees is what was checked.
+fn lines_agree(shown: &[PayLine], again: &Figures) -> bool {
+    let read: Option<Vec<i64>> = shown.iter().map(|l| in_text(&l.amount_text)).collect();
+    let Some(read) = read else {
+        return false;
+    };
+    let signed = shown.iter().zip(&read).map(|(l, n)| match l.kind.as_str() {
+        "bonus" | "correction_adds" => *n,
+        _ => -*n,
+    });
+    read == again.lines && again.base + signed.sum::<i64>() == again.pay
+}
+
+/// What the owner reads when the two do not agree, with both pays. `None`: every figure agrees, and
+/// the shown lines add up to the pay.
 pub(crate) fn differ(
     first: &PersonPay,
+    shown: &[PayLine],
     again: &Result<Figures, Fault>,
     t: Tongue,
 ) -> Option<String> {
@@ -123,7 +145,7 @@ pub(crate) fn differ(
                 b.advance_left,
                 b.pay,
             ];
-            if one == two {
+            if one == two && lines_agree(shown, b) {
                 return None;
             }
             money(b.pay)
@@ -165,9 +187,35 @@ mod tests {
             advance_taken: 10,
             advance_left: 5,
             pay: 90,
+            lines: vec![20, 20, 10],
+        };
+        let line = |kind: &str, amount_text: &str| PayLine {
+            index: 0,
+            kind: kind.into(),
+            amount_text: amount_text.into(),
+            typed_text: None,
+            reason: "agreed".into(),
+        };
+        let shown = [
+            line("bonus", "Rp20"),
+            line("cut", "Rp20"),
+            line("advance", "Rp10"),
+        ];
+        let differ = |first: &PersonPay, again: &Result<Figures, Fault>, t: Tongue| {
+            super::differ(first, &shown, again, t)
         };
         assert_eq!(differ(&first, &Ok(same.clone()), Tongue::En), None);
-        let changes: [fn(&mut Figures); 6] = [
+        // A shown line that is not what was taken off, that is missing, or that goes the other way.
+        let wrong = [
+            vec![shown[0].clone(), shown[1].clone(), line("advance", "Rp11")],
+            shown[..2].to_vec(),
+            vec![shown[0].clone(), shown[1].clone(), line("bonus", "Rp10")],
+        ];
+        for lines in wrong {
+            assert!(super::differ(&first, &lines, &Ok(same.clone()), Tongue::En).is_some());
+        }
+        let changes: [fn(&mut Figures); 7] = [
+            |f| f.lines[2] += 1,
             |f| f.base += 1,
             |f| f.extra += 1,
             |f| f.taken_off += 1,
