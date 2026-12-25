@@ -988,6 +988,9 @@ async function examples(world) {
     await page.waitText(file("bill-read-signed").bill.lines[1].sign_words);
     await page.eval(`document.querySelectorAll("details").forEach((d) => (d.open = true))`);
     await snap(world, "bills");
+    await page.type("bill-week-code", "482915");
+    await page.click("bill-week-yes");
+    await page.waitText(file("bills-week-approve").message);
   });
   await step("the example program has the practice clock", async () => {
     const status = await world.status();

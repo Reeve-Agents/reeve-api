@@ -1,6 +1,8 @@
-// The supplier bills (T-UX-970): paste one, see what Reeve read and what to check, then add it.
-// Reading changes nothing. Reeve pays nothing, and says so.
+// The supplier bills (T-UX-970): paste one, see what Reeve read and what to check, then add it. The
+// week's list with the owner's yes, and what was paid. Reading changes nothing. Reeve pays nothing,
+// and says so.
 import { h } from "./ui.js";
+import { whole } from "./lists.js";
 
 const BOX = "bill-text";
 
@@ -178,6 +180,81 @@ function adding(c) {
     got?.read && reading(c, got));
 }
 
+const refusal = (c, id) => c.problem?.id === id && h("p", { class: "problem", role: "alert" }, c.problem.text);
+
+/** What is due this week and late, the owner's yes to exactly this list, and the limit that warns. */
+function thisWeek(c, week) {
+  const { w } = c;
+  const yes = () => {
+    const code = (c.value("bill-week-code") || "").trim();
+    if (!code) return c.refuse("week", "needCode", "bill-week-code");
+    return c.send("week", "/bills/week/approve", { list_hash: week.list_hash, owner_code: code }, ["bill-week-code"]);
+  };
+  const limit = () => {
+    const amount = whole(c.value("bill-limit"));
+    return amount === null ? c.refuse("limit", "needNumber", "bill-limit") : c.send("limit", "/bills/week/limit", { limit: amount });
+  };
+  const noLimit = async () => {
+    if (await c.send("limit", "/bills/week/limit", { limit: null })) c.fill("bill-limit", "");
+  };
+  return h("div", { class: "card" },
+    h("h2", {}, w.bills.week),
+    week.items.length === 0 && h("p", {}, w.bills.nothingDue),
+    h("ul", { class: "plain" }, week.items.map((item) =>
+      h("li", { class: item.overdue ? "line attend" : "line" },
+        h("b", {}, [item.supplier, item.number].filter(Boolean).join(" · ")),
+        h("span", {}, `${item.open_text} · ${item.due_words}`)))),
+    week.items.length > 0 && h("p", {}, h("b", {}, `${w.bills.together} ${week.total_text}`)),
+    week.over_limit_text && h("p", { class: "attend" }, week.over_limit_text),
+    week.approved && h("p", {}, w.bills.saidYes),
+    !week.approved && week.items.length > 0 && [
+      field("bill-week-code", w.code, "", { type: "password", inputmode: "numeric" }),
+      refusal(c, "week"),
+      button(c, "bill-week-yes", w.bills.yesList, yes, true),
+    ],
+    h("p", { class: "quiet" }, week.says),
+    h("details", { "data-keep": "bill-limit-box" },
+      h("summary", {}, w.bills.limit),
+      h("div", { class: "stack" },
+        h("p", { class: "quiet" }, w.bills.limitWhy),
+        field("bill-limit", w.bills.limitAmount, week.limit ?? "", { inputmode: "numeric" }),
+        refusal(c, "limit"),
+        button(c, "bill-limit-set", w.bills.setLimit, limit),
+        week.limit !== null && button(c, "bill-limit-none", w.bills.noLimit, noLimit))));
+}
+
+/** What the owner paid in their own bank app, written down. */
+function paying(c, bill) {
+  const { w } = c;
+  const id = `bill-${bill.id}`;
+  const box = `bill-pay-${bill.id}`;
+  const change = (body) => c.send(id, `/bills/${encodeURIComponent(bill.id)}`, body);
+  const pay = async (amount) => {
+    if (amount === null) return c.refuse(id, "needNumber", box);
+    if (await change({ pay: amount })) c.fill(box, "");
+  };
+  const marked = bill.payments.some((payment) => !payment.taken_back);
+  return [
+    bill.payments.length > 0 && h("ul", { class: "plain" }, bill.payments.map((payment) =>
+      h("li", { class: "line" },
+        h("span", {}, `${payment.date} · ${payment.amount_text}${payment.taken_back ? ` · ${w.bills.takenBack}` : ""}`),
+        payment.outside_list && h("small", {}, w.bills.outsideList),
+        payment.can_take_back && button(c, `${box}-back-${payment.id}`, w.takeBack, () => change({ take_back: payment.id }))))),
+    bill.state !== "paid" && [
+      field(box, w.bills.paidAmount, "", { inputmode: "numeric" }),
+      button(c, `${box}-some`, w.bills.markPaid, () => pay(whole(c.value(box)))),
+      button(c, `${box}-all`, `${w.bills.markAll} ${bill.open_text}`, () => pay(bill.open)),
+    ],
+    refusal(c, id),
+    h("details", { "data-keep": `bill-more-${bill.id}` },
+      h("summary", {}, w.bills.noteOrRemove),
+      h("div", { class: "stack" },
+        field(`bill-note-${bill.id}`, w.bills.note, bill.note, {}),
+        button(c, `bill-note-save-${bill.id}`, w.bills.saveNote, () => change({ note: (c.value(`bill-note-${bill.id}`) || "").trim() })),
+        !marked && button(c, `bill-remove-${bill.id}`, w.bills.remove, () => change({ remove: true })))),
+  ];
+}
+
 /** One bill on the list. */
 function row(c, bill) {
   const { w } = c;
@@ -191,14 +268,17 @@ function row(c, bill) {
       h("p", { class: "quiet" }, `${w.bills.date} ${bill.bill_date} · ${w.bills.due} ${bill.due_date}`),
       h("ul", { class: "plain" }, bill.lines.map((line) => h("li", { class: "line" }, lineText(line)))),
       bill.kept_written && h("p", {}, `${w.bills.keptBecause} ${bill.kept_written}`),
-      bill.checks.map((check) => h("p", { class: "quiet" }, check.words))));
+      bill.checks.map((check) => h("p", { class: "quiet" }, check.words))),
+    bill.note && h("p", { class: "quiet" }, bill.note),
+    paying(c, bill));
 }
 
-export function bills(list, c) {
+export function bills(list, week, c) {
   const { w } = c;
   return h("section", { class: "stack" },
     h("h1", { tabindex: "-1" }, w.screen.bills),
     h("p", { class: "attend" }, list.says),
+    week && list.bills.length > 0 && thisWeek(c, week),
     adding(c),
     h("h2", {}, list.bills.length > 0 ? `${w.bills.yours} · ${w.bills.stillOpen} ${list.open_text}` : w.bills.yours),
     list.bills.length === 0 && h("p", {}, w.bills.none),
