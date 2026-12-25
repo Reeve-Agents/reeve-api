@@ -65,7 +65,31 @@ export function lockScreen(view, c) {
           refusal,
           h("button", { type: "button", class: "btn btn-main", "data-keep": "unlock", disabled: c.locked, onclick: () => c.unlock() }, w.openIt))),
     view.mode === "running" && h("button", { type: "button", class: "btn", "data-keep": "pause", disabled: c.locked, onclick: () => c.pauseLocked() }, w.pauseAll),
-    h("details", { "data-keep": "forgot-code" }, h("summary", {}, w.forgotCode), h("p", {}, view.forgotten)));
+    h("details", { "data-keep": "forgot-code" }, h("summary", {}, w.forgotCode), h("p", {}, view.forgotten), view.forgotten && wayBack(c)));
+}
+
+/** A forgotten owner code is made new with the recovery code of the copies (KEP-35). */
+function wayBack(c) {
+  const { w } = c;
+  const field = (id, label, attrs) =>
+    h("div", { class: "field" }, h("label", { for: id }, label), h("input", { id, "data-keep": id, autocomplete: "off", spellcheck: "false", ...attrs }));
+  const code = { type: "password", inputmode: "numeric" };
+  return h("div", { class: "stack" },
+    field("recover-code", w.recoveryCode, { type: "text", autocapitalize: "characters" }),
+    field("recover-new", w.recoverNew, code),
+    field("recover-again", w.codeAgain, code),
+    c.problem?.id === "recover" && h("p", { class: "problem", role: "alert" }, c.problem.text),
+    h("button", { type: "button", class: "btn", "data-keep": "recover", disabled: c.locked, onclick: () => c.recover() }, w.recoverDo));
+}
+
+/** What to send for a new owner code, or what is still missing. */
+export function recoverBody(form) {
+  const recovery = (form.recovery || "").trim();
+  const code = (form.code || "").trim();
+  if (!recovery) return { missing: "needRecoveryCode", field: "recover-code" };
+  if (!/^\d{6,}$/.test(code)) return { missing: "needDigits", field: "recover-new" };
+  if (code !== (form.again || "").trim()) return { missing: "codesDiffer", field: "recover-again" };
+  return { body: { recovery_code: recovery, new_owner_code: code } };
 }
 
 export const lockNow = (c) =>
