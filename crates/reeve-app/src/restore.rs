@@ -6,13 +6,18 @@
 //! know whether the old one is still running, and says so.
 
 use crate::api::{
-    LineAnswer, RestoreCall, RestoreLine, RestoreMode, RestorePerson, RestoreView, SinceCopy,
-    Tongue,
+    LineAnswer, LineSaid, RestoreCall, RestoreLine, RestoreMode, RestorePerson, RestoreView,
+    SinceCopy, Tongue,
 };
+use crate::backup_file::Manifest;
 use crate::core::Core;
 use crate::plan::Both;
 use crate::state::No;
+use crate::trust::ASK;
 use crate::words::{moment, pick};
+use reeve_control::contact_stop::{mark_maybe_stopped, settle_maybe_stopped};
+use reeve_control::memory_facts::ReceiptBook;
+use reeve_control::outbox::{ItemStatus, OutboxItem};
 use serde::{Deserialize, Serialize};
 
 /// One message that was due between the copy and the restore.
@@ -21,6 +26,9 @@ use serde::{Deserialize, Serialize};
 pub struct DueLine {
     pub id: String,
     pub alias: String,
+    /// Which automation, and what the message is about: the same thing is never brought twice.
+    pub workflow: String,
+    pub about: Vec<String>,
     pub what: Both,
     pub due: u64,
     pub answer: LineAnswer,
@@ -67,9 +75,15 @@ impl Core {
             self.person(alias)
                 .map_or_else(|| alias.to_string(), |p| p.name.clone())
         };
+        let now = self.now().unwrap_or_default();
+        let people: Vec<(String, SinceCopy)> = book
+            .people
+            .iter()
+            .map(|p| (p.alias.clone(), self.since_copy(p, now)))
+            .collect();
         let mode = if !book.answered {
             RestoreMode::Card
-        } else if book.people.iter().any(|p| p.answer == SinceCopy::Open) {
+        } else if people.iter().any(|(_, a)| *a == SinceCopy::Open) {
             RestoreMode::People
         } else {
             RestoreMode::Done
@@ -99,13 +113,12 @@ impl Core {
                     answer: l.answer,
                 })
                 .collect(),
-            people: book
-                .people
-                .iter()
-                .map(|p| RestorePerson {
-                    alias: p.alias.clone(),
-                    name: name_of(&p.alias),
-                    answer: p.answer,
+            people: people
+                .into_iter()
+                .map(|(alias, answer)| RestorePerson {
+                    name: name_of(&alias),
+                    alias,
+                    answer,
                 })
                 .collect(),
             removed_again: pick(
@@ -118,18 +131,234 @@ impl Core {
         }
     }
 
-    pub(crate) fn restore_call(&mut self, _said: &RestoreCall) -> Result<Both, No> {
+    /// What is said for this person: on the card, or on the question that holds everything to them
+    /// (the same receipts). Whatever is settled in the receipts counts.
+    fn since_copy(&self, row: &PersonRow, now: u64) -> SinceCopy {
+        if row.answer != SinceCopy::Open || self.may_have_stopped(&row.alias) {
+            return row.answer;
+        }
+        if self.has_stopped(&row.alias, now) {
+            SinceCopy::Stopped
+        } else {
+            SinceCopy::NotStopped
+        }
+    }
+
+    /// What the receipts hold: how many, and the last. For the look at a copy that was put back.
+    pub(crate) fn receipts_count_and_last(&self) -> (usize, Option<String>) {
+        let known = self.ledger.as_ref().map(|l| l.store().known());
+        (
+            known.map_or(0, <[_]>::len),
+            known
+                .and_then(|k| k.last())
+                .and_then(|e| e.entry_hash())
+                .map(String::from),
+        )
+    }
+
+    pub(crate) fn is_broken(&self) -> bool {
+        self.broken.is_some()
+    }
+
+    /// Marks a folder that was put back, and saves it.
+    pub(crate) fn mark_restored(&mut self, manifest: &Manifest, now: u64) -> Result<(), No> {
+        self.after_restore(manifest, now)?;
+        self.save()
+    }
+
+    /// Nothing leaves while the card of a restored Reeve is not answered.
+    pub(crate) fn restore_holds(&self) -> bool {
+        self.state.restore.as_ref().is_some_and(|r| !r.answered)
+    }
+
+    /// The owner said for this message that it left, or did not answer: it is not brought again.
+    pub(crate) fn restore_skips(&self, workflow: &str, item: &crate::plan::Item) -> bool {
+        self.state.restore.as_ref().is_some_and(|r| {
+            r.lines.iter().any(|l| {
+                l.answer != LineAnswer::DidNot
+                    && l.workflow == workflow
+                    && l.alias == item.to
+                    && l.about == item.about
+            })
+        })
+    }
+
+    /// Put back from a copy made at `manifest.taken_at`: what the old Reeve may have sent since is
+    /// listed for the owner, everything asks again, every person may have written STOP, and nothing
+    /// leaves until the owner has answered. Called once, on the folder before it is started.
+    pub(crate) fn after_restore(&mut self, manifest: &Manifest, now: u64) -> Result<(), No> {
+        let taken = manifest.taken_at;
+        let mut lines: Vec<DueLine> = Vec::new();
+        let automations = self.state.automations.clone();
+        for a in &automations {
+            let Some(plan) = a.runs().and_then(|v| v.plan()) else {
+                continue;
+            };
+            for (at, items) in self.moments(&plan, taken, now) {
+                for item in items {
+                    if self.person(&item.to).is_none() {
+                        continue;
+                    }
+                    lines.push(DueLine {
+                        id: format!("due-{}", lines.len() + 1),
+                        alias: item.to.clone(),
+                        workflow: plan.id.clone(),
+                        about: item.about.clone(),
+                        what: plan.parts.name.clone(),
+                        due: at,
+                        answer: LineAnswer::Open,
+                    });
+                }
+            }
+        }
+        let aliases: Vec<String> = self.state.people.iter().map(|p| p.alias.clone()).collect();
+        let ledger = self.ledger.as_mut().ok_or_else(|| No::stopped())?;
+        let mut book = ReceiptBook {
+            ledger,
+            scanner: &self.scanner,
+            now: Some(now),
+        };
+        for alias in &aliases {
+            mark_maybe_stopped(&mut book, alias, now).map_err(|e| No::stopped_by(&e))?;
+        }
+        let backup = &mut self.state.backup;
+        backup.lineage = Some(manifest.lineage.clone());
+        backup.epoch = manifest.epoch + 1;
+        backup.generation = backup.generation.max(manifest.generation);
+        backup.copies.clear();
+        backup.last_try = None;
+        backup.reason = None;
+        backup.gone_since = None;
+        backup.only_reeve_until = None;
+        backup.due_now = backup.folder.is_some();
+        self.state.restore = Some(RestoreBook {
+            taken,
+            restored: now,
+            lineage: manifest.lineage.clone(),
+            epoch: manifest.epoch + 1,
+            lines,
+            people: aliases
+                .into_iter()
+                .map(|alias| PersonRow {
+                    alias,
+                    answer: SinceCopy::Open,
+                })
+                .collect(),
+            answered: false,
+        });
+        self.backup_receipt("restored_from_copy", now)?;
+        self.everything_asks_again(now)?;
+        // A message that waited out its ten minutes in the copy may have left from the old Reeve in
+        // the meantime, also one that the owner said yes to: it is asked again, and does not leave.
+        let waiting: Vec<OutboxItem> = self
+            .day
+            .outbox
+            .items()
+            .iter()
+            .filter(|i| matches!(i.status, ItemStatus::Staged | ItemStatus::Failed))
+            .cloned()
+            .collect();
+        for item in &waiting {
+            self.ask_again(item, ASK, "ask_again", now)?;
+        }
+        Ok(())
+    }
+
+    /// The owner's answers on the card. The owner code is needed because this lets messages leave.
+    pub(crate) fn restore_call(&mut self, said: &RestoreCall, now: u64) -> Result<Both, No> {
         self.must_be_set_up()?;
-        if self.state.restore.is_none() {
+        let Some(book) = self.state.restore.clone() else {
             return Err(No::not_accepted([
                 "This Reeve was not put back from a copy. There is nothing to answer.",
                 "Reeve ini tidak dipulihkan dari salinan. Tidak ada yang perlu dijawab.",
             ]));
+        };
+        let open_now = |p: &PersonRow| self.since_copy(p, now) == SinceCopy::Open;
+        let nothing_open = book.answered && !book.people.iter().any(open_now);
+        if nothing_open {
+            return Err(No::changed([
+                "This was answered already.",
+                "Ini sudah dijawab.",
+            ]));
         }
-        Err(No::not_accepted([
-            "Answering the card is not switched on in this version yet.",
-            "Menjawab kartu ini belum bisa dinyalakan di versi ini.",
-        ]))
+        // What is said is looked at before the code is tried: a call that does not fit costs no try.
+        for l in &said.lines {
+            if book.answered || !book.lines.iter().any(|d| d.id == l.id) {
+                return Err(No::not_accepted([
+                    "One of the messages is not on the card.",
+                    "Salah satu pesan tidak ada di kartu.",
+                ]));
+            }
+        }
+        for p in &said.people {
+            if !book
+                .people
+                .iter()
+                .any(|r| r.alias == p.alias && r.answer == SinceCopy::Open)
+            {
+                return Err(No::not_accepted([
+                    "One of the people is not waiting for an answer.",
+                    "Salah satu orang tidak sedang menunggu jawaban.",
+                ]));
+            }
+        }
+        self.check_code(said.owner_code.as_deref())?;
+        let mut book = book;
+        for l in &said.lines {
+            if let Some(d) = book.lines.iter_mut().find(|d| d.id == l.id) {
+                d.answer = match l.answer {
+                    LineSaid::Left => LineAnswer::Left,
+                    LineSaid::DidNot => LineAnswer::DidNot,
+                };
+            }
+        }
+        let mut stopped: Vec<String> = Vec::new();
+        for p in book
+            .people
+            .iter_mut()
+            .filter(|p| p.answer == SinceCopy::Open)
+        {
+            let said_for = said.people.iter().find(|s| s.alias == p.alias);
+            let answer = match (said_for, said.nobody_stopped) {
+                (Some(s), _) if s.stopped => SinceCopy::Stopped,
+                (Some(_), _) | (None, true) => SinceCopy::NotStopped,
+                (None, false) => continue,
+            };
+            let ledger = self.ledger.as_mut().ok_or_else(|| No::stopped())?;
+            let mut receipts = ReceiptBook {
+                ledger,
+                scanner: &self.scanner,
+                now: Some(now),
+            };
+            settle_maybe_stopped(&mut receipts, &p.alias, answer == SinceCopy::Stopped, now)
+                .map_err(|e| No::stopped_by(&e))?;
+            if answer == SinceCopy::Stopped {
+                stopped.push(p.alias.clone());
+            }
+            p.answer = answer;
+        }
+        book.answered = true;
+        let waiting = book
+            .people
+            .iter()
+            .filter(|p| self.since_copy(p, now) == SinceCopy::Open)
+            .count();
+        self.state.restore = Some(book);
+        if !stopped.is_empty() {
+            let why = Both::new("The customer asked to stop", "Pelanggan minta berhenti");
+            self.take_back_for_stop(&stopped, now, why)?;
+        }
+        Ok(if waiting == 0 {
+            Both::new(
+                "Reeve goes on. What did not leave asks you as usual.",
+                "Reeve melanjutkan. Yang belum terkirim ditanyakan seperti biasa.",
+            )
+        } else {
+            Both {
+                en: format!("Reeve goes on. {waiting} people get nothing until you have said if they wrote STOP."),
+                id: format!("Reeve melanjutkan. {waiting} orang tidak menerima apa pun sampai Anda mengatakan apakah mereka menulis STOP."),
+            }
+        })
     }
 }
 

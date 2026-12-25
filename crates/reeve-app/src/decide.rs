@@ -484,7 +484,12 @@ impl Core {
 
     /// A STOP takes back what waits for these customers: a card to send, or a message in its ten
     /// minutes. Each one is a line of the day, in the words of the stop record.
-    fn take_back_for_stop(&mut self, aliases: &[String], now: u64, why: Both) -> Result<(), No> {
+    pub(crate) fn take_back_for_stop(
+        &mut self,
+        aliases: &[String],
+        now: u64,
+        why: Both,
+    ) -> Result<(), No> {
         let cards = self.day.approvals.pending().iter().map(|p| &p.parts);
         let leaving = self.day.outbox.items().iter();
         let leaving = leaving

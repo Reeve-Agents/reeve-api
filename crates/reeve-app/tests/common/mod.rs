@@ -63,6 +63,29 @@ impl Program {
         p
     }
 
+    /// A program in a folder that already holds a Reeve (one that was put back from a copy), with
+    /// the clock at `now`. The folder is taken away with it.
+    pub fn existing(folder: PathBuf, now: u64) -> Program {
+        let mut p = Program {
+            folder,
+            clock: Arc::new(AtomicU64::new(now)),
+            house: None,
+            practice: false,
+            messages: 0,
+            reads: None,
+            channel: Channel::practice(),
+            lock: false,
+        };
+        p.start();
+        p
+    }
+
+    /// A folder name that nobody has: for what is put back into it.
+    pub fn new_folder() -> PathBuf {
+        let n = FOLDERS.fetch_add(1, Ordering::SeqCst);
+        std::env::temp_dir().join(format!("reeve-back-{}-{n}", std::process::id()))
+    }
+
     fn start(&mut self) {
         let clock = self.clock.clone();
         let core = Core::open(

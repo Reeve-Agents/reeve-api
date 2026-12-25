@@ -203,7 +203,7 @@ fn answer(core: &mut Core, call: &Call) -> Result<Reply, No> {
         (Method::Get, "restore", None) => return Ok(Reply::json(200, &core.restore_view(t))),
         (Method::Post, "restore", None) => {
             let said: RestoreCall = read(call)?;
-            let step = core.change(|c, _| c.restore_call(&said));
+            let step = core.change(|c, now| c.restore_call(&said, now));
             return ok(core, step);
         }
         (Method::Get, "chat", None) => return Ok(Reply::json(200, &core.chat_view(t))),

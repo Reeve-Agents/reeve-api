@@ -10,6 +10,12 @@ All notable changes to reeve-api. Format: [Keep a Changelog](https://keepachange
 ## [Unreleased]
 
 ### Added
+- **Locked copies**: Reeve copies its records into a folder the owner chooses, each day and within an hour after what matters. The copy opens only with a recovery code that is shown once; a failure says why and never stops Reeve. The code also makes a new owner code when it was forgotten. Restoring into an empty Reeve follows (`T-PL-964`, `T-UX-964`, `T-PL-965`, `KEP-35`).
+- **"Who has paid?"** is asked in the morning before a reminder about money goes by itself; it leaves at 10:00 at the earliest, and nobody marked as paid gets one (`T-WF-962`, `KEP-36`).
+- A slip for each person of a pay month, for the owner's eyes only, with a text to copy (`T-DP-973`).
+- New screen "Bills": paste a supplier's bill, see what Reeve read and what to check, and add it (`T-UX-970`).
+- Bills with discounts, deposits, delivery and tax lines, due days as distances, and more ways of pasting are read (`T-CN-974`).
+- **Design for one person who runs a whole digital business**: scope, 50 requirements, 20 features, processes, data flows, sequences, the map of places, system design, threats, screens and INC-10 to INC-16. Nothing of it is built yet (`KEP-37` to `KEP-39`).
 - **Reeve keeps working when its window is closed**: an icon in the menu bar shows how many things wait and offers pause and quit; quitting names what stands still, and a run that was missed is explained and asked about (`T-PL-968`, `KEP-36`).
 - **The pay of a month, for the owner's eyes**: Reeve works it out from the pay list (days in halves, bonus, cut, advance, correction), the owner says yes with the owner code and marks each person paid. No money moves and no screen yet (`T-DP-971`, `T-PL-971`, `T-CT-971`).
 - A bill is read the way people write it (nota, tgl, jatuh tempo, or one sentence); Reeve asks when an amount can mean two things (`T-CN-974`).
@@ -55,6 +61,9 @@ All notable changes to reeve-api. Format: [Keep a Changelog](https://keepachange
 - The old made-up day of the owner app and its page (`T-PL-961`).
 
 ### Fixed
+- An advance is taken off once: what a paid or approved month took stays taken when a colleague's pay changes (`T-CT-971`). A last line of a bill that equals the lines before it is the total, whatever it is called (`T-CN-974`).
+- A STOP holds along shared numbers and emails; a number cannot change under a message that is still on its way; "send again" no longer promises what cannot leave; a clock set back locks the window (`T-VF-956`).
+- The cursor stays in the code field when Reeve locks while a screen opens (`T-WF-962`).
 - A card counts and promises only the people who can really get the message; when nobody has given a permission there is no send button (`T-PL-966`).
 - The same supplier bill in another spelling is held instead of added twice, and a supplier name one letter away is asked about (`T-CN-971`). An approved week list keeps its yes while it only gets smaller (`T-CT-970`).
 - A public post never says who owes money by a first name; a word that is only like a name gets a warning. A yes that comes too late no longer promises a time (`T-VF-953`).
