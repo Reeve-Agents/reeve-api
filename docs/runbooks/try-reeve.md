@@ -44,7 +44,7 @@ Reeve is locked each time it starts, each time its window was closed, and after 
 - **Lock it when you walk away:** **Lock now** at the bottom of **Today**.
 - **Another time than 15 minutes:** **Lock**, behind **More** on a narrow window: 5, 15 or 60 minutes.
 - **Five wrong codes:** wait five minutes. The window counts down.
-- **The code is forgotten:** there is no way back yet. In practice, start the practice over (below).
+- **The code is forgotten:** if a recovery code was made for the copies, `POST /recover` with it makes a new owner code (everything that ran by itself then asks again). Without a recovery code there is no way back: start the practice over (below).
 
 ## Where it keeps things
 

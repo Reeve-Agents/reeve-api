@@ -27,7 +27,7 @@
     ],
     "wait": null,
     "wait_secs": null,
-    "forgotten": "There is no way back yet: nobody can look your code up, also not the makers of Reeve. What you approved goes on running, and you can still pause everything. Write the code down and keep it in a safe place, not next to this computer."
+    "forgotten": "Nobody can look your code up, also not the makers of Reeve. A way back exists only if you made a recovery code for the copies: it makes a new owner code. What you approved goes on running, and you can still pause everything. Write the code down and keep it in a safe place, not next to this computer."
   },
   "id": {
     "locked": true,
@@ -54,6 +54,6 @@
     ],
     "wait": null,
     "wait_secs": null,
-    "forgotten": "Belum ada jalan kembali: tidak ada yang bisa melihat kode Anda, juga bukan pembuat Reeve. Yang sudah Anda setujui tetap berjalan, dan Anda masih bisa menjeda semuanya. Tulis kodenya dan simpan di tempat aman, bukan di dekat komputer ini."
+    "forgotten": "Tidak ada yang bisa melihat kode Anda, juga bukan pembuat Reeve. Jalan kembali hanya ada jika Anda sudah membuat kode pemulihan untuk salinan: kode itu membuat kode pemilik baru. Yang sudah Anda setujui tetap berjalan, dan Anda masih bisa menjeda semuanya. Tulis kodenya dan simpan di tempat aman, bukan di dekat komputer ini."
   }
 }

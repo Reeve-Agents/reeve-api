@@ -15,7 +15,7 @@
 //! Before there is a code there is nothing to lock. Open: the files can still be read on the disk by
 //! whoever runs programs as the owner.
 
-use crate::api::{ErrorCode, LockAction, LockAfter, LockCall, LockView, Pause, Tongue};
+use crate::api::{ErrorCode, LockAction, LockAfter, LockCall, LockView, Pause, Recover, Tongue};
 use crate::core::Core;
 use crate::plan::Both;
 use crate::state::No;
@@ -55,6 +55,8 @@ fn always(call: &Call) -> bool {
         (Method::Get, "lock") => true,
         (Method::Post, "lock") => serde_json::from_slice::<LockCall>(&call.body)
             .is_ok_and(|said| said.action == LockAction::Open),
+        // The owner code is forgotten: the recovery code makes a new one, and it stays locked.
+        (Method::Post, "recover") => serde_json::from_slice::<Recover>(&call.body).is_ok(),
         (Method::Post, "pause") => {
             serde_json::from_slice::<Pause>(&call.body).is_ok_and(|pause| pause.on)
         }
@@ -143,11 +145,19 @@ impl Core {
                 .replace("{n}", &secs.div_ceil(60).to_string())
             }),
             wait_secs: wait,
-            forgotten: pick(
-                t,
-                "There is no way back yet: nobody can look your code up, also not the makers of Reeve. What you approved goes on running, and you can still pause everything. Write the code down and keep it in a safe place, not next to this computer.",
-                "Belum ada jalan kembali: tidak ada yang bisa melihat kode Anda, juga bukan pembuat Reeve. Yang sudah Anda setujui tetap berjalan, dan Anda masih bisa menjeda semuanya. Tulis kodenya dan simpan di tempat aman, bukan di dekat komputer ini.",
-            )
+            forgotten: if self.state.backup.keys.is_empty() {
+                pick(
+                    t,
+                    "Nobody can look your code up, also not the makers of Reeve. A way back exists only if you made a recovery code for the copies: it makes a new owner code. What you approved goes on running, and you can still pause everything. Write the code down and keep it in a safe place, not next to this computer.",
+                    "Tidak ada yang bisa melihat kode Anda, juga bukan pembuat Reeve. Jalan kembali hanya ada jika Anda sudah membuat kode pemulihan untuk salinan: kode itu membuat kode pemilik baru. Yang sudah Anda setujui tetap berjalan, dan Anda masih bisa menjeda semuanya. Tulis kodenya dan simpan di tempat aman, bukan di dekat komputer ini.",
+                )
+            } else {
+                pick(
+                    t,
+                    "Forgot your code? Type the recovery code that you wrote down for the copies: it makes a new owner code. Everything that ran by itself then asks you again. What you approved goes on running meanwhile, and you can still pause everything.",
+                    "Lupa kode Anda? Ketik kode pemulihan yang Anda tulis untuk salinan: kode itu membuat kode pemilik baru. Semua yang tadinya jalan sendiri lalu bertanya lagi. Yang sudah Anda setujui tetap berjalan, dan Anda masih bisa menjeda semuanya.",
+                )
+            }
             .into(),
         }
     }

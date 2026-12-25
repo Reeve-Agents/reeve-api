@@ -65,19 +65,7 @@ impl Core {
                 "Usaha perlu nama, paling banyak 60 huruf.",
             ])
         })?;
-        let mut random = [0u8; 32];
-        getrandom::getrandom(&mut random).map_err(|e| No::stopped_by(&e))?;
-        let owner_code =
-            OwnerCode::choose(&s.owner_code, random, self.rounds).map_err(|why| match why {
-                ChoiceError::Digits => No::not_accepted([
-                    "The owner code needs six digits or more, and only digits.",
-                    "Kode pemilik perlu enam angka atau lebih, dan hanya angka.",
-                ]),
-                ChoiceError::TooEasy => No::not_accepted([
-                    "That code is easy to guess. Please choose another one.",
-                    "Kode itu mudah ditebak. Mohon pilih yang lain.",
-                ]),
-            })?;
+        let owner_code = self.choose_owner_code(&s.owner_code)?;
         self.state.setup = Some(Settings {
             business_name,
             language: s.language,
@@ -87,6 +75,22 @@ impl Core {
             "Reeve is ready. It starts empty. From now on your owner code opens it.",
             "Reeve siap. Mulai dari kosong. Mulai sekarang kode pemilik Anda yang membukanya.",
         ))
+    }
+
+    /// A new owner code: slow salted hash, and words when it is too short or too easy.
+    pub(crate) fn choose_owner_code(&self, code: &str) -> Result<OwnerCode, No> {
+        let mut random = [0u8; 32];
+        getrandom::getrandom(&mut random).map_err(|e| No::stopped_by(&e))?;
+        OwnerCode::choose(code, random, self.rounds).map_err(|why| match why {
+            ChoiceError::Digits => No::not_accepted([
+                "The owner code needs six digits or more, and only digits.",
+                "Kode pemilik perlu enam angka atau lebih, dan hanya angka.",
+            ]),
+            ChoiceError::TooEasy => No::not_accepted([
+                "That code is easy to guess. Please choose another one.",
+                "Kode itu mudah ditebak. Mohon pilih yang lain.",
+            ]),
+        })
     }
 
     /// The language the owner pressed on a screen. A setting of the screens only: what goes to
