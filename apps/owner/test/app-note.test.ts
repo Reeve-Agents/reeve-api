@@ -44,7 +44,7 @@ describe("the small window of the app", () => {
     const seen = await show(QUIT);
     expect(seen.document.documentElement.lang).toBe("id");
     expect(seen.drawn.map((n) => n.textContent)).toEqual([QUIT.title, QUIT.text, QUIT.stay, QUIT.quit]);
-    const [stay, quit] = buttons(seen.drawn);
+    const [stay, quit] = buttons(seen.drawn) as [Node, Node];
     expect([stay.focused, quit.focused]).toEqual([true, undefined]);
     stay.press!();
     seen.escape();
