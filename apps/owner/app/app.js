@@ -11,6 +11,7 @@ import { chat } from "./chat.js";
 import { lists } from "./lists.js";
 import { backup } from "./backup.js";
 import { bills } from "./bills.js";
+import { month, monthPath } from "./month.js";
 import { restored } from "./restore.js";
 import { hand } from "./hand.js";
 import { pay, today as dayOf } from "./pay.js";
@@ -52,6 +53,7 @@ const SCREENS = {
   bills: { read: ["/bills", "/bills/week"], extra: true, view: ([data, week], c) => bills(data, week, c) },
   // `read` as a function: the month asked for, or the month the business is in.
   pay: { read: () => [`/pay/${state.month || dayOf(state.status.now.at).slice(0, 7)}`], extra: true, view: ([data], c) => pay(data, c) },
+  month: { read: () => [monthPath(state.status)], extra: true, view: ([data], c) => month(data, c) },
   lists: { read: ["/lists"], extra: true, view: ([data], c) => lists(data, c) },
   page: { read: ["/page"], extra: true, view: ([data], c) => page(data, c) },
   // `timely`: what can be pressed goes by the hour, so it is read again every minute.
@@ -475,6 +477,8 @@ const actions = {
     render();
     await lookAtLock();
   },
+  /** Reads the screen again, after the owner chose what it shows (the month). */
+  reread: () => look(true),
   more() {
     state.more = !state.more;
     render();

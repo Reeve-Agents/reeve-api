@@ -158,6 +158,9 @@ pub struct LockView {
     pub wait_secs: Option<u64>,
     /// What a forgotten code means. Said where the code is made, and under "Forgot your code?".
     pub forgotten: String,
+    /// Said instead of "what you approved goes on" while something holds everything back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub holds: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -2659,7 +2662,8 @@ pub struct MonthPage {
     pub open_bills: MonthPart,
     /// Pay approved and not yet marked as paid.
     pub open_pay: MonthPart,
-    /// What is left if the open bills are paid.
+    /// What is left if everything still open is paid: the open bills and the approved pay that is
+    /// not marked as paid. What staff owe stays outside.
     pub left_if_paid: i64,
     pub left_if_paid_text: String,
     /// What staff still owe of advances, a line of its own and not counted above.

@@ -553,3 +553,41 @@ fn an_answer_of_the_owner_that_waited_in_the_copy_does_not_leave_by_itself_eithe
     let text = again["messages"][0]["text"].as_str().unwrap();
     assert!(text.starts_with("Boleh, tidak apa-apa."), "{again}");
 }
+
+#[test]
+fn the_locked_window_does_not_say_it_goes_on_while_a_copy_waits_for_its_answer() {
+    let o = old();
+    let (p, _) = back(&o, NOON);
+    let held = "This Reeve was put back from a copy: nothing goes out until you have answered the card.";
+    assert_eq!(p.get("/lock")["holds"], held);
+    p.post(
+        "/restore",
+        json!({"nobody_stopped": true, "owner_code": CODE}),
+    );
+    assert_eq!(p.get("/lock")["holds"], Value::Null);
+}
+
+/// A copy put back at once: no message was due since, and the card does not speak of messages below.
+#[test]
+fn a_card_with_no_due_message_asks_only_who_wrote_stop() {
+    let o = old();
+    let (p, _) = back(&o, o.p.now());
+    let view = p.get("/restore");
+    assert_eq!(view["lines"].as_array().unwrap().len(), 0, "{view}");
+    let said = view["message"].as_str().unwrap();
+    assert!(!said.contains("below"), "{said}");
+    assert!(
+        said.ends_with("No message was due since then. Nothing leaves until you have said who wrote STOP."),
+        "{said}"
+    );
+    let done = p.post(
+        "/restore",
+        json!({"people": [{"alias": "K01", "stopped": false}], "owner_code": CODE}),
+    );
+    assert_eq!(
+        done["message"],
+        "Reeve goes on. 1 person gets nothing until you have said if they wrote STOP."
+    );
+    let after = p.get("/restore");
+    assert!(after["message"].as_str().unwrap().contains("Somebody may have written STOP"), "{after}");
+}
