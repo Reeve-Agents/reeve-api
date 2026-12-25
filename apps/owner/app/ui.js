@@ -27,8 +27,8 @@ export function draw(node, doc = document, whole = false) {
     if (typeof value === "function") element.addEventListener(name.slice(2), value);
     else element.setAttribute(name, value === true ? "" : String(value));
   }
-  // An option holds words only.
-  const plain = whole || node.tag === "option";
+  // An option and a box to write in hold words only.
+  const plain = whole || node.tag === "option" || node.tag === "textarea";
   element.append(...node.children.flatMap((child) => (typeof child === "object" || plain ? [draw(child, doc)] : words(child, doc))));
   return element;
 }

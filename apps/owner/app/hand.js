@@ -38,7 +38,7 @@ function opening(c, m, main) {
 }
 
 /** `main`: the one message whose next step stands out. */
-function card(c, m, main) {
+export function card(c, m, main) {
   const { w } = c;
   const practice = c.hand?.id === m.id ? c.hand.practice : null;
   const answer = (said) => () => {
