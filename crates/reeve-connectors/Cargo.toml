@@ -6,6 +6,12 @@ publish = false
 description = "Connector boundaries and local OS keychain vault: narrow step binding, tool pinning, and opaque-reference secret storage. No model, no clock."
 
 [dependencies]
+# T-CN-756: opening a sheet file. Exactly these options, checked on 2026-12-25 and 2026-12-26:
+# `zip` with its usual options does not build here. Only `deflate-flate2` plus the Rust backend of
+# `flate2` does. No C library, nothing for passwords, nothing for other ways to pack.
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+quick-xml = "0.41"
+zip = { version = "9.4", default-features = false, features = ["deflate-flate2"] }
 keyring = { version = "4.2.0", default-features = false, features = ["v1"] }
 keyring-core = "1.1.0"
 reeve-receipts = { path = "../reeve-receipts" }
