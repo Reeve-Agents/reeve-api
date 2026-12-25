@@ -1,6 +1,6 @@
 # From requirement to test: one person, one whole digital business
 
-Every requirement of [one person, one whole digital business](../one-person-business.md) with its feature, process, data flow, sequence, tasks and tests, and back: 95 tasks, none without a requirement. `npm run check` fails when a requirement has no task or a task names a requirement that does not exist (check-design).
+Every requirement of [one person, one whole digital business](../one-person-business.md) with its feature, process, data flow, sequence, tasks and tests, and back: 96 tasks, none without a requirement. `npm run check` fails when a requirement has no task or a task names a requirement that does not exist (check-design).
 
 | Requirement | Feature | Process | DFD | Sequence | Built by | Attacked or walked by | Test programs |
 |---|---|---|---|---|---|---|---|
@@ -17,7 +17,7 @@ Every requirement of [one person, one whole digital business](../one-person-busi
 | `REQ-11` | F-DP-16 | BP-9.5.3 | DFD-2.10 | SEQ-DP-16 | T-DP-762, T-UX-760 | T-VF-760 | `app-try-first`, `trial_answer` |
 | `REQ-12` | F-DP-16, F-AG-06 | BP-9.6 | DFD-2.10 | SEQ-DP-16 | T-AG-760, T-UX-760 | T-VF-760 | `app-try-first`, `lessons` |
 | `REQ-13` | F-CN-20 | BP-14.6 | DFD-2.6, DFD-2.9 | SEQ-CN-20 | T-CN-768, T-CN-772 | T-VF-765 | `place_round`, `tiktok_shop` |
-| `REQ-14` | F-CN-20, F-CN-19 | BP-14.6, BP-14.9 | DFD-2.6, DFD-2.9 | SEQ-CN-20 | T-CN-769, T-UX-765 | T-VF-765 | `app-places`, `shopee` |
+| `REQ-14` | F-CN-20, F-CN-19 | BP-14.6, BP-14.9 | DFD-2.6, DFD-2.9 | SEQ-CN-20 | T-CN-769, T-CN-778, T-UX-765 | T-VF-765 | `app-places`, `shop_tool`, `shopee` |
 | `REQ-15` | F-CN-20 | BP-14.6 | DFD-2.6 | SEQ-CN-20 | T-CN-766, T-CN-770, T-CN-771 | T-VF-765 | `fake_shop`, `lazada` |
 | `REQ-16` | F-CN-21 | BP-14.6 | DFD-2.6, DFD-2.9 | SEQ-CN-21 | T-CN-766, T-CN-773, T-CN-774, T-CN-775 | T-VF-765 | `bridge`, `fake_shop`, `shopify`, `woocommerce` |
 | `REQ-17` | F-CN-22 | BP-14.6 | DFD-2.6, DFD-2.9 | SEQ-CN-22 | T-CN-776 | T-VF-765 | `social_read` |

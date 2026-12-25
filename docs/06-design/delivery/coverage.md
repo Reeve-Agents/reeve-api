@@ -8,14 +8,14 @@ Generated on 2026-12-25 by `npm run design:coverage`. This file is generated: do
 
 | Kind | Declared | With a task | Without a task | Coverage | Tasks naming them | Of those DONE |
 |---|---|---|---|---|---|---|
-| Features | 116 | 116 | 0 | 100.0% | 695 | 101 |
-| Sequences | 116 | 116 | 0 | 100.0% | 412 | 58 |
+| Features | 116 | 116 | 0 | 100.0% | 696 | 101 |
+| Sequences | 116 | 116 | 0 | 100.0% | 413 | 58 |
 | DFD processes | 12 | 12 | 0 | 100.0% | 41 | 4 |
 | Business processes, level 1 | 16 | 16 | 0 | 100.0% | 61 | 13 |
 | Business processes, level 2 | 96 | 58 | 38 | 60.4% | 130 | 11 |
-| Business processes, level 3 | 282 | 118 | 164 | 41.8% | 160 | 40 |
+| Business processes, level 3 | 282 | 118 | 164 | 41.8% | 161 | 40 |
 | Business processes, level 4 | 661 | 265 | 396 | 40.1% | 200 | 73 |
-| **All** | 1299 | 701 | 598 | 54.0% | 773 | 120 |
+| **All** | 1299 | 701 | 598 | 54.0% | 774 | 120 |
 
 A task that names several kinds is counted once per kind, so the "Tasks naming them" column does not add up; the last row shows all tasks in the pack. A process counts when a task names it, or when every process directly below it is covered. A task on a level 1 or level 2 process does not cover the level 3 and 4 rows below it.
 
@@ -23,12 +23,12 @@ A task that names several kinds is counted once per kind, so the "Tasks naming t
 
 | Status | Tasks |
 |---|---|
-| TODO | 443 |
+| TODO | 444 |
 | IN PROGRESS | 6 |
 | AUDIT | 190 |
 | DONE | 120 |
 | ON HOLD | 14 |
-| **All** | 773 |
+| **All** | 774 |
 
 ## Business processes by area
 
@@ -60,7 +60,7 @@ Each cell is processes with a task / processes declared.
 | INC-0 | Research spikes | 0 | 0 | 0 | n/a | 1 | 0 |
 | INC-1 | First trustworthy recipe | 124 | 124 | 0 | 100.0% | 262 | 49 |
 | INC-2 | Safe daily view | 262 | 86 | 176 | 32.8% | 233 | 35 |
-| INC-3 | Safe connected reminders | 256 | 197 | 59 | 77.0% | 245 | 49 |
+| INC-3 | Safe connected reminders | 256 | 197 | 59 | 77.0% | 246 | 49 |
 | INC-4 | Customer requests and orders | 224 | 122 | 102 | 54.5% | 121 | 50 |
 | INC-5 | Money and people drafts | 210 | 70 | 140 | 33.3% | 71 | 1 |
 | INC-6 | Creative drafts and presence | 131 | 44 | 87 | 33.6% | 54 | 0 |
@@ -70,7 +70,7 @@ Each cell is processes with a task / processes declared.
 | INC-10 | Money that has not come in | 30 | 30 | 0 | 100.0% | 49 | 12 |
 | INC-11 | Honest numbers from files | 36 | 36 | 0 | 100.0% | 27 | 0 |
 | INC-12 | Propose and measure | 66 | 66 | 0 | 100.0% | 37 | 6 |
-| INC-13 | Own places, reading | 34 | 34 | 0 | 100.0% | 39 | 4 |
+| INC-13 | Own places, reading | 34 | 34 | 0 | 100.0% | 40 | 4 |
 | INC-14 | Do what was approved in a place | 22 | 22 | 0 | 100.0% | 19 | 4 |
 | INC-15 | Help from people within a budget | 18 | 18 | 0 | 100.0% | 18 | 4 |
 | INC-16 | Outside sources | 14 | 14 | 0 | 100.0% | 22 | 4 |
@@ -118,10 +118,10 @@ All tasks for this increment: 233, of which DONE: 35.
 | Sequences | 21 | 21 | 0 | 100.0% | 79 | 19 |
 | Business processes, level 1 | 3 | 3 | 0 | 100.0% | 16 | 6 |
 | Business processes, level 2 | 19 | 16 | 3 | 84.2% | 36 | 1 |
-| Business processes, level 3 | 56 | 41 | 15 | 73.2% | 52 | 9 |
+| Business processes, level 3 | 56 | 41 | 15 | 73.2% | 53 | 9 |
 | Business processes, level 4 | 136 | 95 | 41 | 69.9% | 62 | 12 |
 
-All tasks for this increment: 245, of which DONE: 49.
+All tasks for this increment: 246, of which DONE: 49.
 
 ### INC-4: Customer requests and orders
 
@@ -242,14 +242,14 @@ All tasks for this increment: 37, of which DONE: 6.
 
 | Kind | In scope | With a task | Without a task | Coverage | Tasks naming them | Of those DONE |
 |---|---|---|---|---|---|---|
-| Features | 6 | 6 | 0 | 100.0% | 20 | 0 |
-| Sequences | 6 | 6 | 0 | 100.0% | 19 | 0 |
+| Features | 6 | 6 | 0 | 100.0% | 21 | 0 |
+| Sequences | 6 | 6 | 0 | 100.0% | 20 | 0 |
 | DFD processes | 2 | 2 | 0 | 100.0% | 17 | 4 |
 | Business processes, level 2 | 2 | 2 | 0 | 100.0% | 7 | 0 |
-| Business processes, level 3 | 6 | 6 | 0 | 100.0% | 11 | 0 |
+| Business processes, level 3 | 6 | 6 | 0 | 100.0% | 12 | 0 |
 | Business processes, level 4 | 12 | 12 | 0 | 100.0% | 10 | 0 |
 
-All tasks for this increment: 39, of which DONE: 4.
+All tasks for this increment: 40, of which DONE: 4.
 
 ### INC-14: Do what was approved in a place
 
