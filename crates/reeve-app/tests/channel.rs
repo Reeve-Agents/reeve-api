@@ -450,7 +450,12 @@ fn a_kind_of_question_starts_at_zero_while_no_automation_is_on() {
 }
 
 /// Every state that was on the disk while this happens, with the number of receipts it knows.
-fn kept_on_the_way(p: &mut Program, act: impl FnOnce(&mut Program)) -> Vec<(usize, Vec<u8>)> {
+/// `None` when the watcher missed one: a crash made from an older state and newer receipts never
+/// happened. Each save counts the revision up by one, so a gap shows the miss.
+fn kept_on_the_way(
+    p: &mut Program,
+    act: impl FnOnce(&mut Program),
+) -> Option<Vec<(usize, Vec<u8>)>> {
     let path = p.folder.join("state.json");
     let first = std::fs::read(&path).unwrap();
     let done = AtomicBool::new(false);
@@ -478,7 +483,15 @@ fn kept_on_the_way(p: &mut Program, act: impl FnOnce(&mut Program)) -> Vec<(usiz
             label["receipts"].as_u64().unwrap() as usize
         };
         let all = watcher.join().unwrap();
-        all.into_iter().map(|s| (known(&s), s)).collect()
+        let revision = |state: &Vec<u8>| {
+            let saved = state.split(|b| *b == b'\n').nth(1).unwrap();
+            let saved: Value = serde_json::from_slice(saved).unwrap();
+            saved["revision"].as_u64().unwrap()
+        };
+        let seen_all = all
+            .windows(2)
+            .all(|w| revision(&w[1]) == revision(&w[0]) + 1);
+        seen_all.then(|| all.into_iter().map(|s| (known(&s), s)).collect())
     })
 }
 
@@ -493,13 +506,19 @@ fn a_crash_after_any_receipt_of_the_change_gives_no_more_freedom_and_loses_nothi
         for what in WAITS {
             let places = &places;
             s.spawn(move || {
-                let mut p = waiting(what);
-                let chat = files(&p)[2].clone();
-                let old = lines(&p).len();
-                let states = kept_on_the_way(&mut p, |p| {
-                    p.restart_by(other());
-                    p.tick();
-                });
+                // A busy machine can keep the watcher from a write. Then the change is made again.
+                let (p, chat, old, states) = (0..20)
+                    .find_map(|_| {
+                        let mut p = waiting(what);
+                        let chat = files(&p)[2].clone();
+                        let old = lines(&p).len();
+                        let states = kept_on_the_way(&mut p, |p| {
+                            p.restart_by(other());
+                            p.tick();
+                        })?;
+                        Some((p, chat, old, states))
+                    })
+                    .unwrap_or_else(|| panic!("{what}: a write was missed 20 times"));
                 // Before, what is owed, the change, and after it.
                 assert!(states.len() >= 4, "{what}: {}", states.len());
                 let new = files(&p)[1].clone();
