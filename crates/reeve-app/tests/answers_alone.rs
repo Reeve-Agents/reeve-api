@@ -888,3 +888,19 @@ fn a_question_after_the_hours_is_answered_in_the_morning() {
         assert_eq!(last(&p, "K02").0, "business", "{late}");
     }
 }
+
+/// The channel changes to sending by hand while an answer is about to go by itself: it is not one
+/// to send by hand, for nobody has said yes to these words this time.
+#[test]
+fn an_answer_about_to_go_by_itself_does_not_become_one_to_send_by_hand() {
+    let mut p = trusted();
+    assert_eq!(asks(&p, "K02", HOURS), None);
+    assert_eq!(leaving(&p).len(), 1);
+    p.restart_by(reeve_app::chat::Channel::by_hand());
+    after(&p, 601);
+    let hand = p.get("/hand")["messages"].clone();
+    assert!(
+        !hand.to_string().contains(OPEN),
+        "an answer by itself waits to be sent by hand: {hand}"
+    );
+}

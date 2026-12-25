@@ -4,8 +4,10 @@
 mod common;
 
 use common::{Program, CODE};
+use hmac::{Hmac, Mac};
 use reeve_app::chat::Channel;
 use serde_json::{json, Value};
+use sha2::Sha256;
 use std::sync::atomic::Ordering;
 
 const DAY: u64 = 86_400;
@@ -329,4 +331,102 @@ fn no_receipt_and_no_other_file_has_the_number_the_name_or_the_words() {
     for ten in words.windows(10) {
         assert!(!seen.contains(&ten.join(" ")), "{ten:?}");
     }
+}
+
+/// Words that may mean stop come in the ten minutes: the message stays where the owner has not
+/// said yet, and becomes one to send by hand after her "go on".
+#[test]
+fn words_that_may_mean_stop_in_the_ten_minutes_keep_the_message_back() {
+    let mut p = business(false);
+    let at = p.get("/home")["automations"][0]["next_run"]["at"]
+        .as_u64()
+        .unwrap();
+    p.clock.store(at, Ordering::SeqCst);
+    p.tick();
+    let card = p.only("send_messages");
+    p.decide(&card, json!({"answer": "send"}));
+    p.says("K01", "tolong berhenti kirim ya");
+    p.clock.fetch_add(11 * 60, Ordering::SeqCst);
+    p.tick();
+    let held = |p: &Program| {
+        !hand(p)["messages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|m| m["person"] == "K01")
+    };
+    assert!(held(&p), "{}", hand(&p));
+    let ask = p.only("customer_asks");
+    p.decide(&ask, json!({"answer": "go_on"}));
+    p.tick();
+    assert!(!held(&p), "{}", hand(&p));
+}
+
+/// The clock of the computer goes back a day: what was closed for its day stays closed.
+#[test]
+fn a_clock_set_back_does_not_open_what_was_closed_for_its_day() {
+    let p = business(false);
+    run_and_yes(&p);
+    let m = message(&p, "K01");
+    p.clock.fetch_add(DAY, Ordering::SeqCst);
+    p.tick();
+    assert_eq!(message(&p, "K01")["state"], "closed");
+    p.clock.fetch_sub(DAY, Ordering::SeqCst);
+    assert_eq!(open(&p, &m, false).0, 422);
+    assert_eq!(message(&p, "K01")["can_open"], false);
+}
+
+/// She sent it, opened it once more and said "later". The next day nothing is asked about that
+/// person again: they may have it already.
+#[test]
+fn what_was_sent_once_is_not_asked_again_the_next_day() {
+    let p = business(false);
+    run_and_yes(&p);
+    let m = sent(&p);
+    assert_eq!(open(&p, &m, true).0, 200);
+    answer(&p, &m, "later");
+    p.clock.fetch_add(DAY, Ordering::SeqCst);
+    p.tick();
+    let asked: Vec<String> = p
+        .open()
+        .iter()
+        .filter(|c| c["kind"] == "send_messages")
+        .flat_map(|c| c["messages"].as_array().unwrap().clone())
+        .map(|m| m["to"]["alias"].as_str().unwrap().to_string())
+        .collect();
+    assert!(!asked.iter().any(|a| a == "K01"), "{asked:?}");
+}
+
+/// Another Reeve has taken over from the copies: this one opens nothing any more.
+#[test]
+fn a_reeve_that_was_taken_over_opens_no_message() {
+    let p = business(false);
+    run_and_yes(&p);
+    let folder = std::env::temp_dir().join(format!("reeve-hand-marker-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    p.post("/backup", json!({"folder": folder.to_string_lossy()}));
+    let code = p.post("/backup", json!({"make_code": true}))["code"].clone();
+    p.post("/backup", json!({ "typed_back": code }));
+    let text = std::fs::read_to_string(p.folder.join("state.json")).unwrap();
+    let state: Value = serde_json::from_str(text.lines().nth(1).unwrap()).unwrap();
+    let lineage = state["backup"]["lineage"].as_str().unwrap();
+    let key = state["chat_key"].as_str().unwrap();
+    let at = p.clock.load(Ordering::SeqCst);
+    let mut mac = Hmac::<Sha256>::new_from_slice(key.as_bytes()).unwrap();
+    mac.update(format!("reeve-current\n{lineage}\n1\n{at}").as_bytes());
+    let mac: String = mac
+        .finalize()
+        .into_bytes()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    let marker = json!({"lineage": lineage, "epoch": 1, "at": at, "mac": mac});
+    std::fs::write(folder.join("reeve-current"), marker.to_string()).unwrap();
+    p.wait(120);
+    assert_eq!(p.get("/backup")["mode"], "retired");
+    let m = message(&p, "K01");
+    assert_eq!(m["can_open"], false, "{m}");
+    assert_eq!(open(&p, &m, false).0, 422);
+    let _ = std::fs::remove_dir_all(&folder);
 }
