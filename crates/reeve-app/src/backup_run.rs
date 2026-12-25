@@ -669,10 +669,7 @@ fn locked_words(secs: u64) -> No {
             "Too many wrong codes. Nothing was changed.",
             "Terlalu banyak kode salah. Tidak ada yang diubah.",
         ),
-        next: Both {
-            en: format!("Try again after {minutes} minutes."),
-            id: format!("Coba lagi setelah {minutes} menit."),
-        },
+        next: crate::decide::try_again(minutes),
         why: None,
     }
 }
