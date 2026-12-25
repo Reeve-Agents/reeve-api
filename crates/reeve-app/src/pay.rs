@@ -9,8 +9,9 @@
 //! Plan: `docs/06-design/delivery/INC-5-plan.md`.
 
 use crate::api::{
-    AdvanceRow, ApprovePay, ChangeAdvance, ChangePay, GiveAdvance, MarkPaid, NewPayLine, PayCheck,
-    PayLine, PayModeIn, PayMonthView, PayRow, PayState, PayTotals, SlipLine, SlipView, Tongue,
+    AdvanceRow, ApprovePay, ChangeAdvance, ChangeCorrection, ChangePay, GiveAdvance, MarkPaid,
+    NewCorrection, NewPayLine, PayCheck, PayCorrection, PayLine, PayModeIn, PayMonthView, PayRow,
+    PayState, PayTotals, SlipLine, SlipView, Tongue,
 };
 use crate::core::Core;
 use crate::parts::ListId;
@@ -26,6 +27,7 @@ use reeve_control::pay_sheet::{
 use reeve_control::schedule::{days_in_month, wib_day, Date};
 use reeve_control::supplier_bill::{read_date, Lean};
 use reeve_receipts::{append_checked, sha256_hex, short_id, Body, DecisionBody};
+use reeve_verify::Lang;
 use serde::{Deserialize, Serialize};
 
 const MONEY_CLASS: &str = "money_change";
@@ -43,6 +45,24 @@ pub struct SavedLine {
     pub kind: String,
     pub amount: i64,
     pub reason: String,
+    /// The correction of an earlier month this line comes from (T-DP-974).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub correction: Option<u32>,
+}
+
+/// A mistake in the pay of a month that was said yes to, to be put right in a later month.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Correction {
+    pub id: u32,
+    pub person: String,
+    /// `YYYY-MM`: the month whose pay was wrong. That month does not change.
+    pub for_month: String,
+    pub adds: bool,
+    pub amount: i64,
+    pub reason: String,
+    /// The month whose draft has it as a line.
+    pub used_in: Option<String>,
 }
 
 /// What the owner set for one person in one month.
@@ -101,6 +121,10 @@ pub struct PayBook {
     pub advances: Vec<Advance>,
     /// How many advances were written down, so that no id is given twice.
     pub given: u32,
+    /// The corrections of earlier months (T-DP-974).
+    pub corrections: Vec<Correction>,
+    /// How many corrections were written down, so that no id is given twice.
+    pub corrections_given: u32,
     /// How many steps with money in the pay had a receipt, as the state knows. `None`: not counted
     /// yet (a workspace from before).
     pub steps: Option<u32>,
@@ -415,7 +439,50 @@ impl Core {
                 "Reeve tidak membayar apa pun. Ini tidak diperiksa terhadap upah minimum, BPJS atau pajak.",
             )
             .into(),
+            suggested: self.corrections_for(&key, t),
         })
+    }
+
+    /// The corrections of earlier months that wait for a pay and are not in any: suggested here,
+    /// never put in by themselves.
+    fn corrections_for(&self, key: &str, t: Tongue) -> Vec<PayCorrection> {
+        self.state
+            .pay
+            .corrections
+            .iter()
+            .filter(|c| c.used_in.is_none() && c.for_month.as_str() < key)
+            .filter(|c| self.rows(ListId::Pay).iter().any(|r| r.id == c.person))
+            .map(|c| self.correction_row(c, t))
+            .collect()
+    }
+
+    fn correction_row(&self, c: &Correction, t: Tongue) -> PayCorrection {
+        let for_month_text = parse_month(&c.for_month).map_or_else(
+            |_| c.for_month.clone(),
+            |(y, m)| format!("{} {y}", month_word(m, lang(t))),
+        );
+        PayCorrection {
+            id: c.id,
+            person: c.person.clone(),
+            name: self.pay_name(&c.person),
+            for_month: c.for_month.clone(),
+            for_month_text,
+            adds: c.adds,
+            amount: c.amount as u64,
+            amount_text: money(c.amount, t),
+            reason: c.reason.clone(),
+            used_in: c.used_in.clone(),
+        }
+    }
+
+    /// The list of every correction written down, in the order they were written.
+    pub fn corrections_view(&self, t: Tongue) -> Vec<PayCorrection> {
+        self.state
+            .pay
+            .corrections
+            .iter()
+            .map(|c| self.correction_row(c, t))
+            .collect()
     }
 
     /// The slip of one person (T-DP-973): the base, each line with its reason, the pay, and the
@@ -513,6 +580,118 @@ impl Core {
         })
     }
 
+    /// Writes down a mistake in the pay of a month that was said yes to. That month does not
+    /// change: the correction waits for the pay of a later month and is suggested there.
+    pub fn correction_add(&mut self, new: &NewCorrection, now: u64) -> Result<Both, No> {
+        self.must_be_set_up()?;
+        let (y, m) = parse_month(&new.for_month)?;
+        let for_month = month_key(y, m);
+        if !self.rows(ListId::Pay).iter().any(|r| r.id == new.person) {
+            return Err(No::not_here());
+        }
+        let existed = self
+            .pay_month_at(&for_month)
+            .is_some_and(|p| p.approved.is_some() || !p.paid.is_empty());
+        if !existed {
+            return Err(No::not_accepted([
+                "There is no pay of that month that you said yes to, so there is nothing to correct.",
+                "Tidak ada gaji bulan itu yang sudah Anda setujui, jadi tidak ada yang dikoreksi.",
+            ]));
+        }
+        let amount = i64::try_from(new.amount)
+            .ok()
+            .filter(|a| (1..=MAX_AMOUNT).contains(a))
+            .ok_or_else(|| {
+                No::not_accepted([
+                    "A correction is at least Rp1, in whole rupiah.",
+                    "Koreksi paling sedikit Rp1, dalam rupiah penuh.",
+                ])
+            })?;
+        let reason = reason_of(&new.reason)
+            .filter(|r| r.chars().count() <= 100)
+            .ok_or_else(|| {
+                No::not_accepted([
+                    "A correction needs a reason of 3 to 100 characters.",
+                    "Koreksi butuh alasan 3 sampai 100 huruf.",
+                ])
+            })?;
+        let same = |c: &Correction| {
+            c.person == new.person
+                && c.for_month == for_month
+                && c.adds == new.adds
+                && c.amount == amount
+                && c.reason == reason
+        };
+        if self.state.pay.corrections.iter().any(same) {
+            return Err(No::not_accepted([
+                "This correction is already written down.",
+                "Koreksi ini sudah dicatat.",
+            ]));
+        }
+        let id = self.state.pay.corrections_given + 1;
+        let figures = format!("{id}|{}|{for_month}|{}|{amount}", new.person, new.adds);
+        self.pay_receipt(
+            &format!("correction-{id}"),
+            &figures,
+            "correction_written",
+            now,
+        )?;
+        self.state.pay.corrections_given = id;
+        self.state.pay.corrections.push(Correction {
+            id,
+            person: new.person.clone(),
+            for_month,
+            adds: new.adds,
+            amount,
+            reason,
+            used_in: None,
+        });
+        Ok(Both::new(
+            "Written down. The pay of that month does not change; the next pay shows it as a suggestion.",
+            "Dicatat. Gaji bulan itu tidak berubah; gaji berikutnya menampilkannya sebagai saran.",
+        ))
+    }
+
+    /// Takes away a correction that is not in any pay.
+    pub fn correction_change(
+        &mut self,
+        id: u32,
+        new: &ChangeCorrection,
+        now: u64,
+    ) -> Result<Both, No> {
+        self.must_be_set_up()?;
+        let at = self
+            .state
+            .pay
+            .corrections
+            .iter()
+            .position(|c| c.id == id)
+            .ok_or_else(No::not_here)?;
+        if !new.remove {
+            return Err(No::not_accepted([
+                "Say remove to take it away.",
+                "Katakan hapus untuk menghapusnya.",
+            ]));
+        }
+        if self.state.pay.corrections[at].used_in.is_some() {
+            return Err(No::not_accepted([
+                "This correction is in a pay. Take the line out of that pay first.",
+                "Koreksi ini ada di satu gaji. Hapus dulu barisnya dari gaji itu.",
+            ]));
+        }
+        self.pay_receipt(
+            &format!("correction-{id}"),
+            &format!("{id}|removed"),
+            "correction_removed",
+            now,
+        )?;
+        self.state.pay.corrections.remove(at);
+        Ok(Both::new(
+            "The correction is taken away.",
+            "Koreksi dihapus.",
+        ))
+    }
+
     pub(crate) fn pay_name(&self, id: &str) -> String {
         self.rows(ListId::Pay)
             .iter()
@@ -574,13 +753,16 @@ impl Core {
             new.mode.is_some(),
             new.add_line.is_some(),
             new.remove_line.is_some(),
+            new.use_correction.is_some(),
         ];
         if said.into_iter().filter(|s| *s).count() != 1 {
             return Err(No::not_accepted([
-                "Say one thing at a time: how this person is paid, a line to add, or a line to take away.",
-                "Katakan satu hal sekali: cara orang ini dibayar, baris yang ditambah, atau baris yang dihapus.",
+                "Say one thing at a time: how this person is paid, a line to add, a correction to put in, or a line to take away.",
+                "Katakan satu hal sekali: cara orang ini dibayar, baris yang ditambah, koreksi yang dimasukkan, atau baris yang dihapus.",
             ]));
         }
+        let mut used: Option<u32> = None;
+        let mut freed: Option<u32> = None;
         let mut config = self
             .pay_month_at(&key)
             .and_then(|p| p.people.iter().find(|c| c.id == id))
@@ -626,14 +808,70 @@ impl Core {
                 kind: kind.clone(),
                 amount: i64::try_from(*amount).unwrap_or(i64::MAX),
                 reason: r,
+                correction: None,
             });
             Both::new("The line is added.", "Baris ditambahkan.")
+        } else if let Some(n) = new.use_correction {
+            let c = self
+                .state
+                .pay
+                .corrections
+                .iter()
+                .find(|c| c.id == n)
+                .cloned()
+                .ok_or_else(No::not_here)?;
+            if c.person != id {
+                return Err(No::not_accepted([
+                    "This correction is for somebody else.",
+                    "Koreksi ini untuk orang lain.",
+                ]));
+            }
+            if let Some(month) = &c.used_in {
+                return Err(No::not_accepted([
+                    &format!("This correction is already in the pay of {month}."),
+                    &format!("Koreksi ini sudah ada di gaji {month}."),
+                ]));
+            }
+            if c.for_month >= key {
+                return Err(No::not_accepted([
+                    "A correction goes into a month after the one it is for.",
+                    "Koreksi masuk ke bulan setelah bulan yang dikoreksi.",
+                ]));
+            }
+            let for_month = parse_month(&c.for_month)
+                .map(|(fy, fm)| {
+                    (
+                        month_word(fm, Lang::English),
+                        month_word(fm, Lang::Indonesian),
+                        fy,
+                    )
+                })
+                .map_err(|_| No::not_here())?;
+            config.lines.push(SavedLine {
+                kind: if c.adds {
+                    "correction_adds"
+                } else {
+                    "correction_takes_off"
+                }
+                .into(),
+                amount: c.amount,
+                reason: match t {
+                    Tongue::En => format!("Fix for {} {}: {}", for_month.0, for_month.2, c.reason),
+                    Tongue::Id => format!("Koreksi {} {}: {}", for_month.1, for_month.2, c.reason),
+                },
+                correction: Some(n),
+            });
+            used = Some(n);
+            Both::new(
+                "The correction is in this pay.",
+                "Koreksi sudah ada di gaji ini.",
+            )
         } else {
             let at = new.remove_line.unwrap_or(usize::MAX);
             if at >= config.lines.len() {
                 return Err(No::not_here());
             }
-            config.lines.remove(at);
+            freed = config.lines.remove(at).correction;
             Both::new("The line is taken away.", "Baris dihapus.")
         };
         // The pay has to be possible before anything is kept.
@@ -680,7 +918,16 @@ impl Core {
         if month.approved.take().is_some() {
             month.version += 1;
         }
-        let _ = t;
+        // A correction is in one pay only; a line taken away gives it back.
+        let month_key = month.month.clone();
+        for c in &mut book.corrections {
+            if Some(c.id) == used {
+                c.used_in = Some(month_key.clone());
+            }
+            if Some(c.id) == freed {
+                c.used_in = None;
+            }
+        }
         Ok(message)
     }
 
@@ -908,9 +1155,10 @@ impl Core {
         );
         Ok(Both {
             en: format!(
-                "Yes, written down: {} for {} people. Reeve pays nothing. You pay, and tell Reeve.",
+                "Yes, written down: {} for {} {}. Reeve pays nothing. You pay, and tell Reeve.",
                 en.totals.pay_text,
-                en.people.len()
+                en.people.len(),
+                if en.people.len() == 1 { "person" } else { "people" }
             ),
             id: format!(
                 "Disetujui: {} untuk {} orang. Reeve tidak membayar apa pun. Anda membayar, lalu memberi tahu Reeve.",

@@ -292,6 +292,12 @@ impl Core {
         Ok(id)
     }
 
+    /// Whether the owner will get a button for this message once it is ready. The hour is left out:
+    /// it is looked at when the message is due and again at the press.
+    pub(crate) fn hand_will_open(&self, person: &str, text: &str, now: u64) -> bool {
+        self.hand_why(person, text, now, false).is_none()
+    }
+
     /// In this channel, a message that is due and still true is not sent: it becomes a message for
     /// the owner's hands, and leaves the outbox for that reason. What is for the owner or the page
     /// goes as before.

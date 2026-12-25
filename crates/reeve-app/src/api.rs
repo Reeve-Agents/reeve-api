@@ -1383,6 +1383,10 @@ pub struct PayMonthView {
     pub check: PayCheck,
     /// "Reeve pays nothing. This is not checked against minimum wage, social insurance or tax."
     pub says: String,
+    /// Corrections of an earlier month that wait for this pay: suggested, never put in by
+    /// themselves.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub suggested: Vec<PayCorrection>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1495,6 +1499,8 @@ pub struct ChangePay {
     pub add_line: Option<NewPayLine>,
     /// The place in the list of lines, from 0.
     pub remove_line: Option<usize>,
+    /// Put the suggested correction with this number into this pay (T-DP-974).
+    pub use_correction: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -2414,7 +2420,7 @@ pub struct MonthPage {
     /// `YYYY-MM`.
     pub month: String,
     pub month_text: String,
-    /// People marked as paid, and what was typed.
+    /// People marked as paid, parts of what people owed, and what was typed.
     pub came_in: MonthPart,
     /// Bills paid, and the pay marked as paid, and the advances given, each on its own day.
     pub went_out_bills: MonthPart,
@@ -2465,7 +2471,8 @@ pub struct MonthRow {
     pub amount_text: String,
     /// The number of a typed line, to change or remove it.
     pub typed_id: Option<u32>,
-    /// "typed, not checked" for what the owner typed.
+    /// Where it was written down: "typed, not checked" for what the owner typed, "from what they
+    /// owed" for a part of a promise.
     pub words: Option<String>,
 }
 
@@ -2487,5 +2494,49 @@ pub struct AddTyped {
 pub struct ChangeTyped {
     pub note: Option<String>,
     pub amount: Option<u64>,
+    pub remove: bool,
+}
+
+// ---- A correction of an earlier pay (T-DP-974) ----
+
+/// The pay of a month that was said yes to cannot change. A mistake in it is fixed in a later
+/// month: a line that adds or takes off, says which month it is for and why.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PayCorrection {
+    pub id: u32,
+    /// The id of the row on the pay list.
+    pub person: String,
+    pub name: String,
+    /// `YYYY-MM`, the month whose pay was wrong, and in words.
+    pub for_month: String,
+    pub for_month_text: String,
+    /// `true` adds to the pay it goes into; `false` takes off.
+    pub adds: bool,
+    pub amount: u64,
+    pub amount_text: String,
+    pub reason: String,
+    /// The month whose pay it went into, `YYYY-MM`; `null` while it only waits.
+    pub used_in: Option<String>,
+}
+
+/// `POST /pay/corrections`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NewCorrection {
+    pub person: String,
+    /// `YYYY-MM`: a month whose pay was said yes to.
+    pub for_month: String,
+    pub adds: bool,
+    /// Whole rupiah, at least Rp1.
+    pub amount: u64,
+    /// 3 to 100 characters.
+    pub reason: String,
+}
+
+/// `POST /pay/corrections/{n}`: takes away a correction that is not in a pay.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ChangeCorrection {
     pub remove: bool,
 }

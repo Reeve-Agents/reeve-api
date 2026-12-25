@@ -950,8 +950,13 @@ pub fn version(
             passed: DAYS,
             failed: 0,
             note: format!(
-                "{} texts for invented people in {DAYS} days",
-                checked.messages
+                "{} {} for invented people in {DAYS} days",
+                checked.messages,
+                if checked.messages == 1 {
+                    "text"
+                } else {
+                    "texts"
+                }
             ),
         },
         at,

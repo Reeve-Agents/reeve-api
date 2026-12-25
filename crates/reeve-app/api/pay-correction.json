@@ -1,0 +1,20 @@
+{
+  "method": "POST",
+  "path": "/api/v1/pay/corrections",
+  "request": {
+    "adds": true,
+    "amount": 100000,
+    "for_month": "2027-03",
+    "person": "pay-1",
+    "reason": "Sunday shift left out"
+  },
+  "status": 200,
+  "en": {
+    "message": "Written down. The pay of that month does not change; the next pay shows it as a suggestion.",
+    "revision": 9
+  },
+  "id": {
+    "message": "Dicatat. Gaji bulan itu tidak berubah; gaji berikutnya menampilkannya sebagai saran.",
+    "revision": 9
+  }
+}

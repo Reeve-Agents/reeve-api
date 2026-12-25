@@ -659,10 +659,7 @@ impl Core {
                     "Too many wrong codes. Nothing was changed.",
                     "Terlalu banyak kode salah. Tidak ada yang diubah.",
                 ),
-                next: Both {
-                    en: format!("Try again after {} minutes.", (until - real).div_ceil(60)),
-                    id: format!("Coba lagi setelah {} menit.", (until - real).div_ceil(60)),
-                },
+                next: try_again((until - real).div_ceil(60)),
                 why: None,
             },
         })
@@ -993,6 +990,16 @@ impl Core {
         let due = yes.iter().filter_map(|(key, _)| self.day.outbox.get(key));
         let due = due.map(|i| i.due_at).max();
         let at = Core::leaves_words(due.unwrap_or(now + UNDO_WINDOW_SECS), now);
+        // By hand nothing goes out: the messages become ready, and only some may have a button.
+        if !on_page && self.channel.id == crate::hand::BY_HAND {
+            let can_open = yes
+                .iter()
+                .filter(|(_, to)| gets.contains(to))
+                .filter_map(|(key, _)| self.day.outbox.get(key))
+                .filter(|i| self.hand_will_open(&i.parts.tenant_alias, &i.text, now))
+                .count();
+            return Ok(ready_by_hand(can_open, sent.saturating_sub(can_open), &at));
+        }
         if on_page {
             return Ok(Both {
                 en: format!("The post goes on your page {}. You can take it back until then.", at.en),
@@ -1980,6 +1987,55 @@ impl Core {
             if_silent: pick(t, "Nothing is sent again.", "Tidak ada yang dikirim lagi.").into(),
             undo: pick(t, "A message that is sent again can be taken back for ten minutes.", "Pesan yang dikirim lagi bisa dibatalkan selama sepuluh menit.").into(),
         }
+    }
+}
+
+/// The yes on the channel by hand: what will be ready, and what has no button.
+fn ready_by_hand(can_open: usize, cannot: usize, at: &Both) -> Both {
+    let ready = match can_open {
+        0 => Both::new(
+            "Yes, written down. No message can be opened yet.",
+            "Disetujui. Belum ada pesan yang bisa dibuka.",
+        ),
+        n => {
+            let (noun, them) = if n == 1 {
+                ("message", "it")
+            } else {
+                ("messages", "them")
+            };
+            Both {
+                en: format!(
+                    "{n} {noun} will be ready {} for you to send in WhatsApp. You can take {them} back until then.",
+                    at.en
+                ),
+                id: format!(
+                    "{n} pesan akan siap {} untuk Anda kirim lewat WhatsApp. Anda bisa membatalkannya sampai saat itu.",
+                    at.id
+                ),
+            }
+        }
+    };
+    if cannot == 0 {
+        return ready;
+    }
+    Both {
+        en: format!(
+            "{} {cannot} cannot be opened yet: the list of messages to send says why.",
+            ready.en
+        ),
+        id: format!(
+            "{} {cannot} pesan belum bisa dibuka: alasannya ada di daftar pesan untuk dikirim.",
+            ready.id
+        ),
+    }
+}
+
+/// How long to wait after too many wrong codes.
+pub(crate) fn try_again(minutes: u64) -> Both {
+    let unit = if minutes == 1 { "minute" } else { "minutes" };
+    Both {
+        en: format!("Try again after {minutes} {unit}."),
+        id: format!("Coba lagi setelah {minutes} menit."),
     }
 }
 
