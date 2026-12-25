@@ -1,0 +1,2 @@
+order_number,row_kind,paid_out_on,gross,admin_fee,service_fee,paid_out,buyer_name,phone,address,note
+INV-0001,sale,2026-01-02,70000,1400,1050,67550,Pembeli Lama,0812-0000-0003,Jalan Contoh 3,paid a year ago

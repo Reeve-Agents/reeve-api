@@ -1,0 +1,179 @@
+{
+  "id": "invented-key-shop",
+  "version": 1,
+  "lane": 2,
+  "right": {
+    "who": "The owner of the shop, who makes a key in the shop and chooses reading only.",
+    "proof": "The key is made inside the shop of the owner: it opens nothing else."
+  },
+  "way": {
+    "kind": "key",
+    "addresses": [
+      "https://shop.example.invalid"
+    ],
+    "demands": [
+      {
+        "id": "read-only-key",
+        "text": "The shop must be reached over https with a key that can only read."
+      }
+    ]
+  },
+  "asks": [
+    {
+      "id": "key-made",
+      "question": "Did you make the key in your own shop, with reading only?",
+      "answers": [
+        "Yes, I made it myself, with reading only",
+        "No, I have not made one yet"
+      ],
+      "settles": [
+        "read-only-key"
+      ]
+    }
+  ],
+  "read": [
+    {
+      "thing": "orders",
+      "keep": [
+        {
+          "name": "order_number",
+          "kind": "id"
+        },
+        {
+          "name": "created_on",
+          "kind": "day"
+        },
+        {
+          "name": "total",
+          "kind": "money"
+        },
+        {
+          "name": "payment_fee",
+          "kind": "money"
+        },
+        {
+          "name": "status",
+          "kind": "text"
+        }
+      ],
+      "drop": [
+        "customer_name",
+        "customer_email",
+        "phone",
+        "billing_address",
+        "note"
+      ]
+    }
+  ],
+  "change": [
+    {
+      "thing": "stock",
+      "limits": {
+        "step_percent": 20,
+        "per_day": 10
+      },
+      "back": {
+        "undo": "Reeve writes the old value down and puts it back with one press."
+      }
+    }
+  ],
+  "count": {
+    "by": "orders",
+    "unique": [
+      "order_number"
+    ],
+    "newer": "created_on"
+  },
+  "money": {
+    "unit": "rupiah",
+    "deductions": [
+      {
+        "field": "payment_fee",
+        "name": "Fee of the payment service"
+      }
+    ],
+    "unknown_deduction": "stop"
+  },
+  "usual": {
+    "columns": "at_least",
+    "version_field": "api_version",
+    "middle_price_factor": 3
+  },
+  "speed": {
+    "calls_per_minute": 30,
+    "calls_per_day": 5000,
+    "when_too_much": "slow_down"
+  },
+  "cost": {
+    "kind": "rupiah",
+    "per_month": 0
+  },
+  "terms": {
+    "link": "https://example.invalid/shop-terms",
+    "read_on": "2026-12-25",
+    "rule": "A key that can write is refused while the place is on reading."
+  },
+  "gone": "The shop and its orders stay in the shop. Reeve keeps the files that were read.",
+  "recorded": {
+    "good": [
+      "good-1.json"
+    ],
+    "empty": [
+      "empty-1.json"
+    ],
+    "broken": [
+      "broken-1.json"
+    ],
+    "repeated": [
+      "repeated-1.json"
+    ],
+    "late": [
+      "late-1.json"
+    ],
+    "hostile": [
+      "hostile-1.json"
+    ]
+  },
+  "words": [
+    {
+      "en": "The owner of the shop, who makes a key in the shop and chooses reading only.",
+      "id": "Pemilik toko, yang membuat kunci di toko dan memilih hanya membaca."
+    },
+    {
+      "en": "The key is made inside the shop of the owner: it opens nothing else.",
+      "id": "Kunci dibuat di dalam toko milik pemilik: tidak membuka apa pun yang lain."
+    },
+    {
+      "en": "The shop must be reached over https with a key that can only read.",
+      "id": "Toko harus dijangkau lewat https dengan kunci yang hanya bisa membaca."
+    },
+    {
+      "en": "Did you make the key in your own shop, with reading only?",
+      "id": "Apakah Anda membuat kuncinya di toko Anda sendiri, hanya untuk membaca?"
+    },
+    {
+      "en": "Yes, I made it myself, with reading only",
+      "id": "Ya, saya membuatnya sendiri, hanya untuk membaca"
+    },
+    {
+      "en": "No, I have not made one yet",
+      "id": "Tidak, saya belum membuatnya"
+    },
+    {
+      "en": "Reeve writes the old value down and puts it back with one press.",
+      "id": "Reeve menuliskan nilai lama dan mengembalikannya dengan satu tekanan."
+    },
+    {
+      "en": "Fee of the payment service",
+      "id": "Biaya layanan pembayaran"
+    },
+    {
+      "en": "A key that can write is refused while the place is on reading.",
+      "id": "Kunci yang bisa menulis ditolak selama tempat ini hanya membaca."
+    },
+    {
+      "en": "The shop and its orders stay in the shop. Reeve keeps the files that were read.",
+      "id": "Toko dan pesanannya tetap di toko. Reeve menyimpan file yang sudah dibaca."
+    }
+  ]
+}
