@@ -1,0 +1,5 @@
+{"format":1,"file":"34a389d790fc2bdd8458e5f1cde6933c97d11eeda65cf328b64460f0d68f04b5","source":"plain-sheet","version":1,"once":"rows","as_of":"2026-12-20","lines":4}
+{"kind":"deposit","amount":500000,"day":"2026-12-03","order":"trip-3-seat-1","thing":"Bromo, 27 December","place":"by-hand","origin":{"cell":"B2"}}
+{"kind":"deposit","amount":500000,"day":"2026-12-03","order":"trip-3-seat-2","thing":"Bromo, 27 December","place":"by-hand","origin":{"cell":"B3"}}
+{"kind":"refund","amount":500000,"day":"2026-12-10","order":"trip-3-seat-2","thing":"Bromo, 27 December","place":"by-hand","origin":{"cell":"C3"}}
+{"kind":"cost","amount":1200000,"day":"2026-12-20","thing":"Bromo, 27 December","place":"by-hand","origin":{"cell":"D2"}}

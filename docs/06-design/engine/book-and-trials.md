@@ -37,7 +37,8 @@ Amounts are whole rupiah. An amount is never negative; its kind says the directi
 | Thing | Parts |
 |---|---|
 | **Promise** | id; person (code); for what (up to 80 characters); kind of source (service, trip, brand work, pre-order, rent, other); amount; day due; promised day; parts that came (amount, day, receipt); state |
-| **Money line** | import id and row; **kind**; amount; day it counts; day it was paid out; order number; thing; **place**; **source**; origin (file hash with sheet and cell, or rule name with its inputs) |
+| **Import** | the head of its file: form of the file, hash of the owner's file, **source** (id and version of the card), how its rows count (`rows` or `orders`), the day the file was made, how many lines |
+| **Money line** | **kind**; amount; day it counts; day it was paid out; order number; thing; **place**; origin (sheet and cell, or rule name with the cells it used). Its number is its place in the import; the source and the hash are in the head |
 | **Thing** | id; name; names it has in each place; costs with the first day of each |
 | **Ad spend** | place; first and last day; amount; by thing, or "spread"; from file or typed |
 | **Trial** | id; what changes; old state; measured by which figure; limit; floor; days or cases needed; day of the answer; state; result; receipts |
@@ -47,9 +48,24 @@ Amounts are whole rupiah. An amount is never negative; its kind says the directi
 | **Seat** | trip; number; holder (code); held until; deposit; ticks |
 | **Place** | card id and version; state; last good reading (day, rows, middle price); key ends on |
 
-**Kinds of a money line:** `sale`, `deposit`, `refund`, `platform_fee`, `shipping`, `voucher`, `tax_withheld`, `ad`, `cost`, `other_in`, `other_out`, `difference`. Three repairs came out of the trial with six sources: place and source are two fields (Tokopedia arrives through TikTok Shop); an origin can be a rule with several inputs; a deposit is a kind of its own and becomes a sale only when the work was done.
+**Kinds of a money line:** `sale`, `deposit`, `refund`, `platform_fee`, `shipping`, `voucher`, `tax_withheld`, `ad`, `cost`, `other_in`, `other_out`, `difference`, `difference_more`. The last two are one thing in two directions: less was paid out than the lines say, or more; an amount is never negative, so one kind could not say both. Three repairs came out of the trial with six sources: place and source are two fields (Tokopedia arrives through TikTok Shop); an origin can be a rule with several inputs; a deposit is a kind of its own and becomes a sale only when the work was done.
 
 ## Rules in code
+
+### Each row once (INC-11)
+
+The shape is frozen in `crates/reeve-control/src/book/line.rs`, with one file each of a shop, a payout and a trip in `examples/`. A file of an import holds everything that was read, also what an earlier import holds. What counts is decided when the book is read, from the imports that are on the list and from nothing else:
+
+| The card says | A row is the same as another when | What counts |
+|---|---|---|
+| `rows` (payout, bank statement): a row happened and does not change | source, place, order number, kind, thing, day and amount are equal | As often as in the import that has it most often. Two equal transfers on one day stay two; the second file adds none |
+| `orders` (order file): an order is shown as it is now | source, place and order number are equal | All lines of the newest file that has the order. An order that was called off is a sale of Rp0 in the newer file |
+
+So an overlapping period adds nothing, the order in which files are read does not matter, and an import that is taken out leaves the book as if it had never been read. Had the second file been stored without the rows of the first, taking out the first would have lost them.
+
+Not solved by this rule: two different transfers of the same amount on one day, one in each of two files, look like one. The reader of a bank statement puts what tells its rows apart (a reference, or the balance after it) into the order number (T-CN-758). An order file and a payout file are two sources: which kinds each of them gives is decided in T-DP-755, so that a sale is not taken from both.
+
+No field is for a person. A thing, an order number or a sheet name that looks like a phone number, an identity number or an email makes the whole import refused.
 
 ### Who gets a text (INC-10)
 

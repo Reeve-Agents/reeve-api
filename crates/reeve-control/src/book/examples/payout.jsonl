@@ -1,0 +1,7 @@
+{"format":1,"file":"04dc4f3db0e1d5ced709482dc7b86ade6e16a0503c5cab4bc0d9e5ab539a7fc1","source":"shopee-payout-file","version":1,"once":"rows","as_of":"2026-12-07","lines":6}
+{"kind":"sale","amount":200000,"day":"2026-12-01","paid_out":"2026-12-06","order":"241201ABCDEFGH","place":"shopee","origin":{"cell":"Income!H7"}}
+{"kind":"platform_fee","amount":13000,"day":"2026-12-01","paid_out":"2026-12-06","order":"241201ABCDEFGH","place":"shopee","origin":{"cell":"Income!T7"}}
+{"kind":"platform_fee","amount":1250,"day":"2026-12-01","paid_out":"2026-12-06","order":"241201ABCDEFGH","place":"shopee","origin":{"cell":"Income!U7"}}
+{"kind":"tax_withheld","amount":1000,"day":"2026-12-01","paid_out":"2026-12-06","order":"241201ABCDEFGH","place":"shopee","origin":{"cell":"Income!W7"}}
+{"kind":"ad","amount":25000,"day":"2026-12-06","paid_out":"2026-12-06","place":"shopee","origin":{"cell":"Income!X7"}}
+{"kind":"difference","amount":1,"day":"2026-12-06","paid_out":"2026-12-06","place":"shopee","origin":{"rule":{"name":"payout_check","cells":["Income!H7","Income!T7","Income!U7","Income!W7","Income!X7","Summary!B4"]}}}
