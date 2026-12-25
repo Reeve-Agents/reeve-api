@@ -2,10 +2,11 @@
 //! answers in the shapes of [`crate::api`].
 
 use crate::api::{
-    AddBill, AddFact, AddPerson, AddRow, AddressChange, AgreeAll, ApproveWeek, BackupCall,
-    ChangeAnswer, ChangeAutomation, ChangeBill, ChangeClass, ChangeFact, ChangePerson, ChangeRow,
-    Decide, Done, ErrorCode, LanguageChoice, LockCall, Pause, PeopleLines, PersonDone, Problem,
-    ReadBill, Recover, Refusal, RowDone, Say, Setup, Skip, Tell, TellAnswer, Tongue, WeekLimit,
+    AddBill, AddFact, AddPerson, AddRow, AddressChange, AgreeAll, ApprovePay, ApproveWeek,
+    BackupCall, ChangeAdvance, ChangeAnswer, ChangeAutomation, ChangeBill, ChangeClass, ChangeFact,
+    ChangePay, ChangePerson, ChangeRow, Decide, Done, ErrorCode, GiveAdvance, LanguageChoice,
+    LockCall, MarkPaid, Pause, PeopleLines, PersonDone, Problem, ReadBill, Recover, Refusal,
+    RowDone, Say, Setup, Skip, Tell, TellAnswer, Tongue, WeekLimit,
 };
 use crate::core::Core;
 use crate::lock::shut;
@@ -39,6 +40,7 @@ pub const ROUTES: &[(Method, &str, bool)] = &[
     (Method::Get, "page", false),
     (Method::Get, "bills", false),
     (Method::Get, "bills", true),
+    (Method::Get, "pay", true),
     (Method::Get, "decisions", false),
     (Method::Get, "chat", false),
     (Method::Get, "receipts", false),
@@ -60,6 +62,7 @@ pub const ROUTES: &[(Method, &str, bool)] = &[
     (Method::Post, "facts", true),
     (Method::Post, "bills", false),
     (Method::Post, "bills", true),
+    (Method::Post, "pay", true),
     (Method::Post, "decisions", true),
     (Method::Post, "automations", true),
     (Method::Post, "chat", true),
@@ -86,6 +89,10 @@ impl House {
     pub fn with_lock(self) -> House {
         enter(&self.core).use_lock();
         self
+    }
+
+    pub(crate) fn look<T>(&self, with: impl FnOnce(&mut Core) -> T) -> T {
+        with(&mut enter(&self.core))
     }
 
     /// One look at the clock.
@@ -193,6 +200,9 @@ fn answer(core: &mut Core, call: &Call) -> Result<Reply, No> {
         (Method::Get, "people", None) => return Ok(Reply::json(200, &core.people(t))),
         (Method::Get, "lists", None) => return Ok(Reply::json(200, &core.lists_view(t))),
         (Method::Get, "bills", None) => return Ok(Reply::json(200, &core.bills_view(t))),
+        (Method::Get, "pay", Some(month)) => {
+            return Ok(Reply::json(200, &core.pay_view(month, t)?))
+        }
         (Method::Get, "bills", Some("week")) => return Ok(Reply::json(200, &core.bills_week(t)?)),
         (Method::Get, "answers", None) => return Ok(Reply::json(200, &core.answers_view(t))),
         (Method::Get, "page", None) => return Ok(Reply::json(200, &core.page_view(t))),
@@ -239,6 +249,38 @@ fn answer(core: &mut Core, call: &Call) -> Result<Reply, No> {
                 })
             });
             view.map(|v| Reply::json(200, &v)).ok_or_else(No::not_here)
+        }
+        (Method::Post, "pay", Some("advances")) => {
+            let new: GiveAdvance = read(call)?;
+            let step = core.change(|c, now| c.advance_give(&new, now));
+            ok(core, step)
+        }
+        (Method::Post, "pay", Some(address)) => {
+            let parts: Vec<&str> = address.split('/').collect();
+            match parts[..] {
+                ["advances", n] => {
+                    let n: u32 = n.parse().map_err(|_| No::not_here())?;
+                    let new: ChangeAdvance = read(call)?;
+                    let step = core.change(|c, now| c.advance_change(n, &new, now));
+                    ok(core, step)
+                }
+                [month, "approve"] => {
+                    let said: ApprovePay = read(call)?;
+                    let step = core.change(|c, now| c.pay_approve(month, &said, t, now));
+                    ok(core, step)
+                }
+                [month, "paid", id] => {
+                    let said: MarkPaid = read(call)?;
+                    let step = core.change(|c, now| c.pay_paid(month, id, &said, now));
+                    ok(core, step)
+                }
+                [month, "person", id] => {
+                    let new: ChangePay = read(call)?;
+                    let step = core.change(|c, _| c.pay_change(month, id, &new, t));
+                    ok(core, step)
+                }
+                _ => Err(No::not_here()),
+            }
         }
         // Reads what was typed and changes nothing.
         (Method::Post, "bills", Some("read")) => {

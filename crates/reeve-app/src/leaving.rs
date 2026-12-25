@@ -165,6 +165,13 @@ fn date_over(plan: &Plan, run_day: &str, due: Option<&str>, today: &str) -> bool
     }
 }
 
+/// The same for a message that is not made yet: of the run at `at`, about `about`.
+pub(crate) fn date_over_at(plan: &Plan, at: u64, about: Option<&str>, now: u64) -> bool {
+    let due = about.and_then(|a| a.strip_prefix("due-"));
+    let (run_day, today) = (wib_day(at).0.to_string(), wib_day(now).0.to_string());
+    date_over(plan, &run_day, due, &today)
+}
+
 /// The code of a receipt for a message that ended here, in plain words.
 pub(crate) fn in_words(code: &str) -> Option<(&'static str, &'static str)> {
     Some(match code {

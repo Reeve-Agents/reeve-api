@@ -1297,6 +1297,167 @@ pub struct WeekLimit {
     pub limit: Option<u64>,
 }
 
+// ---- GET /pay/{month}, POST /pay/{month}/person/{id}, POST /pay/advances, POST /pay/advances/{id} (T-PL-971) ----
+
+/// How a person is paid for a month.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum PayModeIn {
+    /// One amount for the month, as on the pay list.
+    Fixed { amount: u64 },
+    /// A rate for one day and the days worked, counted in halves (18,5 days is 37).
+    Daily { rate: u64, halves: u32 },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PayState {
+    Draft,
+    Approved,
+}
+
+/// The pay of one month. Reeve pays nothing: the owner pays in her own bank app and tells Reeve.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PayMonthView {
+    pub revision: u64,
+    /// `YYYY-MM`.
+    pub month: String,
+    /// "March 2027".
+    pub month_text: String,
+    pub state: PayState,
+    /// Starts at 1; a change after the yes makes the next one.
+    pub version: u32,
+    /// Names exactly what was looked at. Send it back with the yes.
+    pub hash: String,
+    pub people: Vec<PayRow>,
+    pub totals: PayTotals,
+    /// Money given to people before their pay, with what is still open of it.
+    pub advances: Vec<AdvanceRow>,
+    /// Nobody has a fault: the figures can be looked at as a whole.
+    pub ready: bool,
+    /// "Reeve pays nothing. This is not checked against minimum wage, social insurance or tax."
+    pub says: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PayRow {
+    /// The id of the row on the pay list: `pay-1`.
+    pub id: String,
+    pub name: String,
+    pub mode: PayModeIn,
+    /// "18,5 days", for a person paid by the day.
+    pub days_text: Option<String>,
+    pub base_text: String,
+    pub lines: Vec<PayLine>,
+    pub extra_text: String,
+    pub taken_off_text: String,
+    /// Whole rupiah.
+    pub pay: i64,
+    pub pay_text: String,
+    /// What was open of advances before this month's lines, and what is open after them.
+    pub advance_open_text: String,
+    pub advance_open_after_text: String,
+    /// The advance asked for was more than was earned: the rest stays open.
+    pub advance_clipped: bool,
+    /// The day the owner said she paid, `YYYY-MM-DD`.
+    pub paid_on: Option<String>,
+    /// Why no pay can be made for this person yet.
+    pub fault: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PayLine {
+    /// The place in the list, from 0.
+    pub index: usize,
+    /// `bonus`, `cut`, `advance`, `correction_adds` or `correction_takes_off`.
+    pub kind: String,
+    pub amount_text: String,
+    pub reason: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PayTotals {
+    pub base_text: String,
+    pub extra_text: String,
+    pub taken_off_text: String,
+    pub pay: i64,
+    pub pay_text: String,
+    pub advance_open_text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AdvanceRow {
+    pub id: u32,
+    /// The id of the row on the pay list.
+    pub person: String,
+    pub name: String,
+    /// `YYYY-MM-DD`: the day it was given. It counts in the month page on that day.
+    pub date: String,
+    pub amount_text: String,
+    pub reason: String,
+    /// It can be taken off the list while no pay has taken any of it.
+    pub can_remove: bool,
+}
+
+/// One thing to change for a person in a month.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct ChangePay {
+    pub mode: Option<PayModeIn>,
+    pub add_line: Option<NewPayLine>,
+    /// The place in the list of lines, from 0.
+    pub remove_line: Option<usize>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NewPayLine {
+    pub kind: String,
+    pub amount: u64,
+    /// 3 to 120 characters.
+    pub reason: String,
+}
+
+/// Money given to a person before their pay, in cash or by the bank. Write it down on the day.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GiveAdvance {
+    /// The id of the row on the pay list.
+    pub person: String,
+    pub amount: u64,
+    pub reason: String,
+    /// The day it was given, `YYYY-MM-DD`, today or before. Empty is today.
+    #[serde(default)]
+    pub date: Option<String>,
+}
+
+/// The yes to the pay of a month, with the owner code. It pays nothing.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ApprovePay {
+    /// The `hash` of the pay the owner looked at.
+    pub hash: String,
+    pub owner_code: Option<String>,
+}
+
+/// The owner says she paid a person, or takes that back within ten minutes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MarkPaid {
+    pub paid: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct ChangeAdvance {
+    pub remove: bool,
+}
+
 // ---- GET /answers, POST /answers/{id}, POST /answer-classes/{id}, POST /facts, POST /facts/{id} ----
 
 /// What the owner has answered before, and what the business says about itself.

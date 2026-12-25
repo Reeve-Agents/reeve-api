@@ -130,6 +130,23 @@ fn claims_on_the_page(plan: &Plan, text: &str) -> bool {
     plan.parts.place == Place::Page && !crate::claims::public(text).is_empty()
 }
 
+/// The name of the line about a run that did not happen on its day.
+fn missed_line(automation: &str, at: u64) -> String {
+    format!("missed:{automation}:{at}")
+}
+
+/// After this many days nobody is asked about a run that was missed.
+const LATE_DAYS: u64 = 7;
+
+/// A run was missed. Is this message still one to ask about, or is it over? For the page only the
+/// last one counts: nobody waits for two posts of one kind.
+fn still_worth_asking(plan: &Plan, at: u64, item: &Item, now: u64, last: bool) -> bool {
+    plan.parts.place != Place::Inbox
+        && now < at + LATE_DAYS * DAY
+        && (last || plan.parts.place == Place::Chat)
+        && !crate::leaving::date_over_at(plan, at, item.about.first().map(String::as_str), now)
+}
+
 /// Words about money that is owed or paid. Beside one word of a name, a post says who owes.
 fn about_debt(text: &str) -> bool {
     const WHOLE: &str = "owe owes owed owing debt debts unpaid overdue arrears pay pays paid \
@@ -596,14 +613,21 @@ impl Core {
             let last = if time <= now { time } else { time - DAY };
             let moved = last > from || from != looked_until;
             let last_moment = moments.last().map(|(at, _)| *at);
-            for (at, items) in moments {
+            for (at, mut items) in moments {
                 // Nobody else waits for what is for the owner, so the last one still comes.
                 let late = plan.parts.place == Place::Inbox && Some(at) == last_moment;
-                if at < today && !late {
+                if at >= today || late {
+                    self.start(&plan, &version, at, now, items)?;
+                    continue;
+                }
+                let last = Some(at) == last_moment;
+                items.retain(|i| still_worth_asking(&plan, at, i, now, last));
+                if items.is_empty() {
                     self.missed(&plan, at, now)?;
                 } else {
                     self.start(&plan, &version, at, now, items)?;
                 }
+                self.tell_missed(&plan, at, now);
             }
             if moved {
                 self.state.automations[n].looked_until = now;
@@ -629,23 +653,73 @@ impl Core {
         });
         let ledger = self.ledger.as_mut().ok_or_else(|| No::stopped())?;
         append_checked(ledger, &self.scanner, &body).map_err(|e| No::stopped_by(&e))?;
-        self.tell_once(
-            now,
-            format!("missed:{}:{at}", plan.id),
-            both(|t| {
-                format!(
-                    "{} {}",
-                    plan.parts.name.get(lang(t)),
-                    pick(
-                        t,
-                        "of {at} were not sent: Reeve was off or paused then.",
-                        "untuk {at} tidak terkirim: Reeve mati atau dijeda saat itu."
-                    )
-                    .replace("{at}", &moment(at, t).text)
-                )
-            }),
-        );
         Ok(())
+    }
+
+    /// Which run did not happen on its day, why, and whether the owner is asked about it now.
+    fn tell_missed(&mut self, plan: &Plan, at: u64, now: u64) {
+        if matches!(plan.parts.when, When::Low { .. }) {
+            return;
+        }
+        let run_id = format!("tick-{}-{at}", plan.id);
+        let asked = self.day.approvals.pending();
+        let asked = asked.iter().any(|p| p.run_id == run_id);
+        let text = both(|t| {
+            let then = match asked {
+                true => pick(
+                    t,
+                    "Should it still go? The question is in your decisions.",
+                    "Masih mau dikirim? Pertanyaannya ada di keputusan Anda.",
+                ),
+                false => pick(t, "It is not sent late.", "Ini tidak dikirim menyusul."),
+            };
+            let name = plan.parts.name.get(lang(t));
+            format!("{name}: {} {then}", self.why_missed(at, t))
+        });
+        self.tell_once(now, missed_line(&plan.id, at), text);
+    }
+
+    /// "The run of Monday 1 February, 08:00 did not happen: you had paused Reeve then."
+    fn why_missed(&self, at: u64, t: Tongue) -> String {
+        let words = match self.was_paused(at) {
+            true => pick(
+                t,
+                "the run of {at} did not happen, because you had paused Reeve then.",
+                "jadwal {at} tidak berjalan, karena Reeve sedang Anda jeda saat itu.",
+            ),
+            false => pick(
+                t,
+                "the run of {at} did not happen, because Reeve was not running then: the computer was off or asleep, or Reeve was closed.",
+                "jadwal {at} tidak berjalan, karena Reeve tidak menyala saat itu: komputernya mati atau tidur, atau Reeve ditutup.",
+            ),
+        };
+        words.replace("{at}", &moment(at, t).text)
+    }
+
+    /// For the card of a run that is asked about after its day.
+    pub(crate) fn late_run(&self, run: &str, t: Tongue) -> Option<String> {
+        let (plan, at) = self.plan_of_run(run)?;
+        let about = missed_line(&plan.id, at);
+        let told = self.state.lines.iter();
+        told.filter_map(|l| l.about.as_ref())
+            .find(|a| **a == about)?;
+        let words = self.why_missed(at, t);
+        let mut letters = words.chars();
+        let first = letters.next()?.to_uppercase();
+        Some(first.chain(letters).collect())
+    }
+
+    /// Whether the owner had paused everything at this moment, as the receipts have it.
+    fn was_paused(&self, at: u64) -> bool {
+        use reeve_control::global_pause::{REF_PAUSE, RULEBOOK};
+        let switched = self.receipts_known().iter().rev().find_map(|e| {
+            let text = |k: &str| e.fields().get(k).and_then(|v| v.as_str());
+            let on = text("event") == Some("blocked") && text("ref") == Some(REF_PAUSE);
+            let off = text("rulebook_id") == Some(RULEBOOK);
+            let when = text("at").and_then(crate::views::seconds)?;
+            ((on || off) && when <= at).then_some(on)
+        });
+        switched == Some(true)
     }
 
     /// Starts one run: a receipt, then one card with every exact text. Doing it twice, after a
@@ -660,7 +734,9 @@ impl Core {
     ) -> Result<(), No> {
         let run_id = format!("tick-{}-{at}", plan.id);
         // A run that only starts in the night is late for its day: nothing of it goes by itself.
-        let level = match self.hours().open(now) {
+        // Neither does anything of a run whose own day is over.
+        let today = start_of(wib_day(now).0);
+        let level = match self.hours().open(now) && at >= today {
             true => self
                 .automation(&plan.id)
                 .map_or(Level::Ask, |a| self.level(a)),
@@ -747,7 +823,7 @@ impl Core {
                     ),
                 },
             };
-            self.tell(at, line);
+            self.tell(if at < today { now } else { at }, line);
         }
         let mut going = Vec::new();
         for mut item in items {

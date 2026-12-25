@@ -1,0 +1,266 @@
+{
+  "method": "GET",
+  "path": "/api/v1/pay/2027-03",
+  "request": null,
+  "status": 200,
+  "en": {
+    "advances": [
+      {
+        "amount_text": "Rp300,000",
+        "can_remove": true,
+        "date": "2027-03-08",
+        "id": 1,
+        "name": "Dewi",
+        "person": "pay-1",
+        "reason": "Advance of the 8th"
+      },
+      {
+        "amount_text": "Rp600,000",
+        "can_remove": true,
+        "date": "2027-03-14",
+        "id": 2,
+        "name": "Rina",
+        "person": "pay-3",
+        "reason": "Advance of the 14th"
+      }
+    ],
+    "hash": "4e7ea204fb26d7d9",
+    "month": "2027-03",
+    "month_text": "March 2027",
+    "people": [
+      {
+        "advance_clipped": false,
+        "advance_open_after_text": "Rp0",
+        "advance_open_text": "Rp300,000",
+        "base_text": "Rp2,340,000",
+        "days_text": "26 days",
+        "extra_text": "Rp150,000",
+        "fault": null,
+        "id": "pay-1",
+        "lines": [
+          {
+            "amount_text": "Rp150,000",
+            "index": 0,
+            "kind": "bonus",
+            "reason": "Wedding weekend"
+          },
+          {
+            "amount_text": "Rp300,000",
+            "index": 1,
+            "kind": "advance",
+            "reason": "Advance of the 8th"
+          }
+        ],
+        "mode": {
+          "halves": 52,
+          "kind": "daily",
+          "rate": 90000
+        },
+        "name": "Dewi",
+        "paid_on": null,
+        "pay": 2190000,
+        "pay_text": "Rp2,190,000",
+        "taken_off_text": "Rp300,000"
+      },
+      {
+        "advance_clipped": false,
+        "advance_open_after_text": "Rp0",
+        "advance_open_text": "Rp0",
+        "base_text": "Rp1,541,661",
+        "days_text": "18.5 days",
+        "extra_text": "Rp0",
+        "fault": null,
+        "id": "pay-2",
+        "lines": [
+          {
+            "amount_text": "Rp25,000",
+            "index": 0,
+            "kind": "cut",
+            "reason": "Left early on the 12th, agreed"
+          }
+        ],
+        "mode": {
+          "halves": 37,
+          "kind": "daily",
+          "rate": 83333
+        },
+        "name": "Budi",
+        "paid_on": null,
+        "pay": 1516661,
+        "pay_text": "Rp1,516,661",
+        "taken_off_text": "Rp25,000"
+      },
+      {
+        "advance_clipped": true,
+        "advance_open_after_text": "Rp200,000",
+        "advance_open_text": "Rp600,000",
+        "base_text": "Rp400,000",
+        "days_text": "5 days",
+        "extra_text": "Rp0",
+        "fault": null,
+        "id": "pay-3",
+        "lines": [
+          {
+            "amount_text": "Rp600,000",
+            "index": 0,
+            "kind": "advance",
+            "reason": "Advance of the 14th"
+          }
+        ],
+        "mode": {
+          "halves": 10,
+          "kind": "daily",
+          "rate": 80000
+        },
+        "name": "Rina",
+        "paid_on": null,
+        "pay": 0,
+        "pay_text": "Rp0",
+        "taken_off_text": "Rp400,000"
+      }
+    ],
+    "ready": true,
+    "revision": 14,
+    "says": "Reeve pays nothing. This is not checked against minimum wage, social insurance or tax.",
+    "state": "draft",
+    "totals": {
+      "advance_open_text": "Rp200,000",
+      "base_text": "Rp4,281,661",
+      "extra_text": "Rp150,000",
+      "pay": 3706661,
+      "pay_text": "Rp3,706,661",
+      "taken_off_text": "Rp725,000"
+    },
+    "version": 1
+  },
+  "id": {
+    "advances": [
+      {
+        "amount_text": "Rp300.000",
+        "can_remove": true,
+        "date": "2027-03-08",
+        "id": 1,
+        "name": "Dewi",
+        "person": "pay-1",
+        "reason": "Advance of the 8th"
+      },
+      {
+        "amount_text": "Rp600.000",
+        "can_remove": true,
+        "date": "2027-03-14",
+        "id": 2,
+        "name": "Rina",
+        "person": "pay-3",
+        "reason": "Advance of the 14th"
+      }
+    ],
+    "hash": "4e7ea204fb26d7d9",
+    "month": "2027-03",
+    "month_text": "Maret 2027",
+    "people": [
+      {
+        "advance_clipped": false,
+        "advance_open_after_text": "Rp0",
+        "advance_open_text": "Rp300.000",
+        "base_text": "Rp2.340.000",
+        "days_text": "26 hari",
+        "extra_text": "Rp150.000",
+        "fault": null,
+        "id": "pay-1",
+        "lines": [
+          {
+            "amount_text": "Rp150.000",
+            "index": 0,
+            "kind": "bonus",
+            "reason": "Wedding weekend"
+          },
+          {
+            "amount_text": "Rp300.000",
+            "index": 1,
+            "kind": "advance",
+            "reason": "Advance of the 8th"
+          }
+        ],
+        "mode": {
+          "halves": 52,
+          "kind": "daily",
+          "rate": 90000
+        },
+        "name": "Dewi",
+        "paid_on": null,
+        "pay": 2190000,
+        "pay_text": "Rp2.190.000",
+        "taken_off_text": "Rp300.000"
+      },
+      {
+        "advance_clipped": false,
+        "advance_open_after_text": "Rp0",
+        "advance_open_text": "Rp0",
+        "base_text": "Rp1.541.661",
+        "days_text": "18,5 hari",
+        "extra_text": "Rp0",
+        "fault": null,
+        "id": "pay-2",
+        "lines": [
+          {
+            "amount_text": "Rp25.000",
+            "index": 0,
+            "kind": "cut",
+            "reason": "Left early on the 12th, agreed"
+          }
+        ],
+        "mode": {
+          "halves": 37,
+          "kind": "daily",
+          "rate": 83333
+        },
+        "name": "Budi",
+        "paid_on": null,
+        "pay": 1516661,
+        "pay_text": "Rp1.516.661",
+        "taken_off_text": "Rp25.000"
+      },
+      {
+        "advance_clipped": true,
+        "advance_open_after_text": "Rp200.000",
+        "advance_open_text": "Rp600.000",
+        "base_text": "Rp400.000",
+        "days_text": "5 hari",
+        "extra_text": "Rp0",
+        "fault": null,
+        "id": "pay-3",
+        "lines": [
+          {
+            "amount_text": "Rp600.000",
+            "index": 0,
+            "kind": "advance",
+            "reason": "Advance of the 14th"
+          }
+        ],
+        "mode": {
+          "halves": 10,
+          "kind": "daily",
+          "rate": 80000
+        },
+        "name": "Rina",
+        "paid_on": null,
+        "pay": 0,
+        "pay_text": "Rp0",
+        "taken_off_text": "Rp400.000"
+      }
+    ],
+    "ready": true,
+    "revision": 14,
+    "says": "Reeve tidak membayar apa pun. Ini tidak diperiksa terhadap upah minimum, BPJS atau pajak.",
+    "state": "draft",
+    "totals": {
+      "advance_open_text": "Rp200.000",
+      "base_text": "Rp4.281.661",
+      "extra_text": "Rp150.000",
+      "pay": 3706661,
+      "pay_text": "Rp3.706.661",
+      "taken_off_text": "Rp725.000"
+    },
+    "version": 1
+  }
+}

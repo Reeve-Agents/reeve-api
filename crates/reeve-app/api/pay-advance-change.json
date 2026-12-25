@@ -1,0 +1,16 @@
+{
+  "method": "POST",
+  "path": "/api/v1/pay/advances/1",
+  "request": {
+    "remove": true
+  },
+  "status": 200,
+  "en": {
+    "message": "It is off the list.",
+    "revision": 7
+  },
+  "id": {
+    "message": "Dihapus dari daftar.",
+    "revision": 7
+  }
+}

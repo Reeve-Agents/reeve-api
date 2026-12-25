@@ -825,10 +825,15 @@ async function pauseAndResume(world) {
     await page.until(`!document.querySelector('[data-keep="resume-code"]')`, "the pause to end");
     if ((await world.status()).mode !== "running") fail("the program is not running after the right code");
   });
-  await step("the run that fell in the pause is told as missed, not sent late", async () => {
+  await step("the run that fell in the pause is told with its reason and asked about, not sent late", async () => {
     const home = (await page.api("/home")).data;
     if (!home.attention.some((a) => a.text.includes(runDay))) fail(`the day does not say that the run of ${runDay} was missed: ${JSON.stringify(home.attention)}`);
-    if ((await world.decisions()).open.some((d) => d.kind === "send_messages")) fail("the missed run was asked for late");
+    const card = (await world.decisions()).open.find((d) => d.kind === "send_messages");
+    const [label, paused] = { en: ["Late", "you had paused"], id: ["Terlambat", "Anda jeda"] }[world.lang];
+    const late = card?.about.find((f) => f.label === label)?.text ?? "";
+    if (!late.includes(runDay) || !late.includes(paused)) fail(`the card does not say why it comes late: ${JSON.stringify(card)}`);
+    await world.nav("decisions");
+    await page.waitText(late);
     if ((await world.chat()).threads.some((t) => t.messages.length > 0)) fail("a message went out late");
   });
 }

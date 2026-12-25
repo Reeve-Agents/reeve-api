@@ -26,11 +26,20 @@ After the build, double-click `Reeve.app` in Finder. It needs no terminal, addre
 8. Press **Send**. You have ten minutes to take it back; **Next event** jumps over them.
 9. Open **Chat**, write something as the customer and press **Send as the customer**.
 10. Open **Decisions**, choose an answer. Skip once more and read it in **Chat**.
-11. Open **Receipts** to see every step. Close the window: everything is there the next time, once you have opened Reeve with your code.
+11. Open **Receipts** to see every step. Close the window: Reeve goes on (below), and everything is there once you have opened it again with your code.
+
+## Closing the window
+
+Reeve keeps working when you close its window. Its icon, an R, is at the top right of the screen, with a number beside it when something waits for you.
+
+- **See Reeve again:** press the icon, then **Open Reeve**. It asks for your owner code.
+- **Stop everything for now:** **Pause everything** in the same menu. No code is needed; going on needs it.
+- **End Reeve:** **Quit Reeve** in the menu, or Cmd-Q. When something you approved would stand still, Reeve first says what, and when the next run was to be.
+- **The computer was off or asleep on the day of a run:** the next time, Reeve says which run did not happen and why, and asks whether it should still go. Nothing is sent late by itself.
 
 ## The lock
 
-Reeve is locked each time it starts, and after 15 minutes without a press or a key. Type your owner code and press Enter. What you approved goes on while it is locked, and what you were typing is still there afterwards.
+Reeve is locked each time it starts, each time its window was closed, and after 15 minutes without a press or a key. Type your owner code and press Enter. What you approved goes on while it is locked, and what you were typing is still there afterwards.
 
 - **Lock it when you walk away:** **Lock now** at the bottom of **Today**.
 - **Another time than 15 minutes:** **Lock**, behind **More** on a narrow window: 5, 15 or 60 minutes.

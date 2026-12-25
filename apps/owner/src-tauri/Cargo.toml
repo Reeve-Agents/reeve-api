@@ -16,7 +16,7 @@ tauri-build = { version = "=2.8.1", features = [] }
 reeve-app = { path = "../../../crates/reeve-app" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tauri = { version = "=2.13.1", features = [] }
+tauri = { version = "=2.13.1", features = ["tray-icon"] }
 
 # A small app that starts fast. Checks and unwinding stay as they are.
 [profile.release]
