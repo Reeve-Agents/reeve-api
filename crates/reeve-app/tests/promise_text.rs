@@ -130,6 +130,34 @@ fn the_story_of_two_weeks_ends_with_its_figures() {
     on_day(&p, 14);
     p.restart();
     assert_eq!(p.get("/promises")["open"], 170_000);
+    // What came in after a text (T-DP-751), with the figures of the backlog.
+    let view = p.get("/came-after");
+    assert_eq!(
+        (&view["came"], &view["after"]),
+        (&json!(3_250_000), &json!(2_000_000))
+    );
+    assert_eq!(
+        view["texts"],
+        json!({"sent": 4, "ready": 0, "not_sent": 0, "not_known": 0})
+    );
+    assert_eq!(view["without_receipt"], 0);
+    assert_eq!(
+        view["after_text"],
+        "Rp2,000,000 came in within 14 days after a text you sent."
+    );
+    let week = &view["weeks"][0];
+    assert_eq!(
+        (&week["came"], &week["after"], &week["sent"]),
+        (&json!(1_750_000), &json!(500_000), &json!(3))
+    );
+    for t in [reeve_app::api::Tongue::En, reeve_app::api::Tongue::Id] {
+        let (_, v) = p.call(reeve_app::web::Method::Get, "/came-after", t, Value::Null);
+        let words = v.to_string().to_lowercase();
+        assert!(
+            !words.contains("karena") && !words.contains("because"),
+            "{words}"
+        );
+    }
     // Budi never got a text.
     let hand = p.get("/hand");
     assert!(hand["messages"]
@@ -423,4 +451,56 @@ fn a_ready_text_about_nothing_else_goes_away_with_the_dispute() {
     p.refused("/promise-text", json!({"person": "K01"}));
     p.post("/promises/promise-1", json!({"disputed": false}));
     text(&p, "K01");
+}
+
+#[test]
+fn a_part_that_was_changed_in_the_file_is_not_counted_and_is_said() {
+    let mut p = story();
+    on_day(&p, 2);
+    came_in(&p, 2, &[]);
+    send(&p, "K01");
+    came(&p, "promise-1", 500_000);
+    came(&p, "promise-2", 350_000);
+    p.off();
+    let file = p.folder.join("state.json");
+    // Somebody who also writes the right hash on the file gets past the start, not into the sum.
+    let text = std::fs::read_to_string(&file).unwrap();
+    let (label, state) = text.split_once('\n').unwrap();
+    let mut label: Value = serde_json::from_str(label).unwrap();
+    let old = r#""amount":500000,"day""#;
+    assert_eq!(state.matches(old).count(), 1);
+    let state = state.trim_end().replace(old, r#""amount":700000,"day""#);
+    label["sha256"] = json!(reeve_receipts::sha256_hex(state.as_bytes()));
+    std::fs::write(&file, format!("{label}\n{state}\n")).unwrap();
+    p.restart();
+    let view = p.get("/came-after");
+    assert_eq!(
+        (&view["came"], &view["after"]),
+        (&json!(350_000), &json!(0))
+    );
+    assert_eq!(view["without_receipt"], 1);
+}
+
+#[test]
+fn the_days_a_thing_is_disputed_do_not_count_as_open() {
+    let mut p = story();
+    on_day(&p, 3);
+    p.post("/promises/promise-1", json!({"disputed": true}));
+    p.restart();
+    on_day(&p, 8);
+    p.post("/promises/promise-1", json!({"disputed": false}));
+    on_day(&p, 10);
+    came(&p, "promise-1", 1_500_000);
+    // Due on day 1 and paid on day 10, and five of these nine days were disputed.
+    let days = p.get("/came-after")["before_first_text"].clone();
+    assert_eq!(days, json!({"middle": 4, "things": 1}));
+    // Paid while it is disputed: the money counts, the days do not.
+    let p = story();
+    on_day(&p, 4);
+    p.post("/promises/promise-3", json!({"disputed": true}));
+    on_day(&p, 12);
+    came(&p, "promise-3", 500_000);
+    let view = p.get("/came-after");
+    assert_eq!(view["before_first_text"], json!({"middle": 1, "things": 1}));
+    assert_eq!(view["came"], 500_000);
 }

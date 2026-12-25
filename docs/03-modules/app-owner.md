@@ -56,6 +56,8 @@ Messages by hand (`hand.js`, `GET /hand`, `POST /hand/{id}/open`, `/answer`, `/c
 
 The text about it (`T-CT-750`, `promise_text.rs`, `POST /promise-text`): after today's answer, one text for one person with everything that is due. Every amount in it is checked against the list, and the channel by hand (`hand.rs`) gets it; the owner opens and sends it. What the person says is wrong is left out, and the owner reads that before the button. At the press the list is looked at again, and a person rests three days after a text (BR-032, BR-033).
 
+What came in after a text (`T-DP-751`, `came_after.rs`, `GET /came-after`): the sum within 14 days after a text the owner says was sent. It says "after" and nothing about the reason.
+
 ## Config
 No secrets and no environment settings. `REEVE_TIMING=1` prints the moment a page has loaded, for measuring the start time, and when the program was held for more than three seconds. A program built for development reads `REEVE_WALK_CLOCK` (a file with the seconds its clock is ahead), for the browser walks; a release build does not.
 
@@ -66,6 +68,7 @@ No secrets and no environment settings. `REEVE_TIMING=1` prints the moment a pag
 - `crates/reeve-app/tests/promises.rs` (money that has not come in, with the figures of the INC-10 story)
 - `crates/reeve-app/tests/came_in.rs` (no text before the owner has said what came in)
 - `crates/reeve-app/tests/promise_text.rs` (one text for one person, held when the list changed, two weeks of the story)
+- `crates/reeve-app/tests/came_after.rs` (the sum after texts against a second computation, `scripts/checks/came-after.py`)
 - `crates/reeve-app/tests/window_closed.rs` (what the icon says, what stands still, missed runs)
 - `cargo test --offline` in `apps/owner/src-tauri` (choice, folders, second app, what the window may show). CI does not run it.
 
