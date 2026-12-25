@@ -100,6 +100,9 @@ pub struct PayBook {
     pub advances: Vec<Advance>,
     /// How many advances were written down, so that no id is given twice.
     pub given: u32,
+    /// How many steps with money in the pay had a receipt, as the state knows. `None`: not counted
+    /// yet (a workspace from before).
+    pub steps: Option<u32>,
 }
 
 fn kind_of(word: &str) -> Option<Kind> {
@@ -512,6 +515,7 @@ impl Core {
     fn pay_receipt(&mut self, id: &str, figures: &str, action: &str, now: u64) -> Result<(), No> {
         let run = format!("pay-{}", short_id(&sha256_hex(id.as_bytes()), 16));
         let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
+        self.state.pay.steps = self.state.pay.steps.map(|n| n + 1);
         let body = Body::Decision(DecisionBody {
             at: wib_timestamp(now as i64),
             workspace: "owner-pay".into(),
@@ -787,13 +791,14 @@ impl Core {
                 "Reeve tidak bisa membuat angka-angka ini cocok. Tidak ada yang diubah. Lihat dulu orang yang bermasalah.",
             ]));
         }
+        // The code first: a word that it was said is not for whoever has no code.
+        self.check_code(said.owner_code.as_deref())?;
         if view.state == PayState::Approved {
             return Ok(Both::new(
                 "You already said yes to this pay.",
                 "Anda sudah menyetujui gaji ini.",
             ));
         }
-        self.check_code(said.owner_code.as_deref())?;
         let taken = self.advances_of(y, m);
         // A yes for this month must not make another approved month wrong: with what this month
         // would reserve, every other approved month has to take off what it was approved with.

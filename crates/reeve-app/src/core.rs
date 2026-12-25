@@ -97,6 +97,8 @@ pub struct Core {
     pub(crate) lock: crate::lock::Lock,
     /// The last look at the clock that did something, by the real clock.
     pub(crate) looked: Option<u64>,
+    /// How many receipts there were when the money steps were last counted (T-VF-971).
+    pub(crate) money_len: usize,
 }
 
 fn random<const N: usize>() -> Result<[u8; N], OpenError> {
@@ -223,6 +225,7 @@ impl Core {
             settled_at: 0,
             lock: Default::default(),
             looked: None,
+            money_len: 0,
         };
         // The receipts need a state beside them from the first one on.
         if first && core.ledger.is_some() {
@@ -524,6 +527,7 @@ impl Core {
     fn work(&mut self, now: u64) -> Result<(), No> {
         self.follow_the_channel(now)?;
         self.listen(now)?;
+        self.look_for_lost_money_steps(now);
         self.close_unanswered(now)?;
         if self.paused() || self.restore_holds() {
             return Ok(());

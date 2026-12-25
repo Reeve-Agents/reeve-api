@@ -70,8 +70,12 @@ pub fn other_currency(text: &str) -> bool {
     if low.contains(['$', '€', '£', '¥']) {
         return true;
     }
-    low.split(|c: char| !c.is_alphanumeric())
-        .any(|w| CURRENCY_WORDS.contains(&w))
+    low.split(|c: char| !c.is_alphanumeric()).any(|w| {
+        // "RM12" and "12usd" are written as one word: the letters are the currency.
+        let letters: String = w.chars().filter(|c| c.is_alphabetic()).collect();
+        CURRENCY_WORDS.contains(&w)
+            || (w.chars().any(|c| c.is_ascii_digit()) && CURRENCY_WORDS.contains(&letters.as_str()))
+    })
 }
 
 pub fn clean(s: &str) -> String {
@@ -586,7 +590,7 @@ pub fn read_bill(words: &BillWords, answers: &[Answer], today: Date) -> Reading 
     }
     if sum > MAX_AMOUNT {
         refusals.push((Refusal::TooBig(Field::Total), Field::Total));
-    } else if sum < 0 {
+    } else if sum < 0 && asks.is_empty() && lines.len() == words.lines.len() {
         // The lines that take away come to more than the goods: that is not a bill to pay.
         refusals.push((Refusal::TooSmall(Field::Total), Field::Total));
     }
@@ -825,6 +829,14 @@ pub fn refusal_words(r: Refusal, lang: Lang) -> String {
             "{}: {}",
             at(f),
             p("a quantity is at least 0,001.", "jumlah paling sedikit 0,001.")
+        ),
+        Refusal::TooSmall(Field::Total) => format!(
+            "{}: {}",
+            at(Field::Total),
+            p(
+                "the lines that take away come to more than the rest. A bill cannot be below Rp0.",
+                "baris yang mengurangi lebih besar dari sisanya. Tagihan tidak bisa di bawah Rp0.",
+            )
         ),
         Refusal::TooSmall(f) => format!(
             "{}: {}",
