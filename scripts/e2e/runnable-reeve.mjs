@@ -67,8 +67,8 @@ const fail = (why) => {
 // ---- the program ---------------------------------------------------------------------------
 
 /** Starts `reeve` on a folder. Resolves when it has printed its address. */
-function startProgram(folder, port, { practice = true, examples = false } = {}) {
-  const argv = examples ? ["--examples", "--port", String(port)] : ["--workspace", folder, ...(practice ? ["--practice"] : []), "--port", String(port), ...(SCREENS ? ["--screens", SCREENS] : [])];
+function startProgram(folder, port, { practice = true, examples = false, byHand = false } = {}) {
+  const argv = examples ? ["--examples", "--port", String(port)] : ["--workspace", folder, ...(practice ? ["--practice"] : []), ...(byHand ? ["--by-hand"] : []), "--port", String(port), ...(SCREENS ? ["--screens", SCREENS] : [])];
   // How many seconds the clock of the computer is ahead, for the lock. Only a program built for development reads it.
   const env = { ...process.env, REEVE_WALK_CLOCK: `${folder}.ahead` };
   const proc = spawn(BIN, argv, { stdio: ["ignore", "pipe", "pipe"], env });
@@ -376,7 +376,7 @@ class World {
   }
 
   async start() {
-    const program = await startProgram(this.folder, this.port, { examples: this.name === "examples" });
+    const program = await startProgram(this.folder, this.port, { examples: this.name === "examples", byHand: this.name === "by-hand" });
     this.programs.push(program);
     return program;
   }
@@ -1004,6 +1004,23 @@ async function examples(world) {
     await page.click("restore-go");
     await page.waitText(file("restore-answer").message);
   });
+  await step("a message to send by hand is shown exactly, a press shows the practice page and opens nothing", async () => {
+    await world.nav("today");
+    await page.click("to-hand");
+    const [first, second] = file("hand").messages;
+    await page.waitText(second.question);
+    await page.waitText(first.text);
+    await page.click("hand-1-open");
+    await page.waitText(file("hand-open").practice.says);
+    // A second press asks again before anything is done; here the owner leaves it.
+    await page.click("hand-2-open");
+    await page.waitText(second.warns);
+    await page.click("hand-2-leave");
+    await page.eval(`document.querySelectorAll("details").forEach((d) => (d.open = true))`);
+    await snap(world, "hand");
+    const held = await page.eval(`document.documentElement.outerHTML + JSON.stringify([localStorage, sessionStorage])`);
+    if (held.includes("wa.me")) fail("a link is in the page or in its storage");
+  });
   await step("the example program has the practice clock", async () => {
     const status = await world.status();
     if (!status.practice_clock) fail("the example program has no practice clock");
@@ -1331,10 +1348,11 @@ async function startRent(world, people) {
   await step("a rent reminder is told, the people are added and the owner approves it with the code", async () => {
     await wish(world, PHRASE[lang]);
     await page.waitKept("add-person");
-    for (const [name, day, amount] of people) {
+    for (const [name, day, amount, phone] of people) {
       await page.type("add-name", name);
       await page.type("add-day", String(day));
       await page.type("add-amount", amount);
+      if (phone) await page.type("add-phone", phone);
       // They agreed: without that nothing Reeve starts reaches them.
       await page.choose("add-agreed", "said_so");
       await page.click("add-person");
@@ -1343,6 +1361,72 @@ async function startRent(world, people) {
     await page.click("tell-go-on");
     await page.waitKept("tell-yes");
     await approveWish(world, { wrongFirst: true });
+  });
+}
+
+/** By hand (T-UX-980): the real program prepares the messages, sends nothing, and writes down what the owner says. */
+async function byHandWalk(world) {
+  const { page, w } = world;
+  await startRent(world, [["Sari Contoh", 10, "1500000", "081200000011"], ["Budi Contoh", 10, "1250000"]]);
+  const hand = () => get(world, "/hand");
+  const of = async (name) => (await hand()).messages.find((m) => m.name === name);
+  const open = async () => {
+    // Already on the day after a new start: a press on its link would draw it once more under the next press.
+    if (!(await page.has("to-hand"))) await world.nav("today");
+    await page.click("to-hand");
+    await page.waitText(w.screen.hand);
+  };
+  const noLink = async () => {
+    const held = await page.eval(`document.documentElement.outerHTML + JSON.stringify([localStorage, sessionStorage])`);
+    if ((held + receiptsFile(world)).includes("wa.me")) fail("a link is kept in the page, its storage or the receipts");
+  };
+
+  await step("after the yes nothing is sent: each person has one message with the exact text, or the reason there is no button", async () => {
+    await answerCard(world, await skipUntil(world, "a card of the run", cardOf(world, "send_messages")), "send");
+    // The ten minutes to take a message back come first, by hand too.
+    await world.skip("next_event");
+    await idle(world);
+    const sari = await of("Sari Contoh");
+    const budi = await of("Budi Contoh");
+    await open();
+    for (const words of [sari.text, budi.text, budi.why_not]) await page.waitText(words);
+    if (await page.has(`${budi.id}-open`)) fail("a person without a number has a button");
+    if (world.businessMessages(await world.chat(), "K01").length) fail("a message went by itself");
+    await snap(world, "11-by-hand");
+  });
+
+  await step("a press in practice shows the page and opens nothing; no answer stays not known, also after a restart", async () => {
+    const { id } = await of("Sari Contoh");
+    await page.click(`${id}-open`);
+    await page.waitKept(`${id}-sent`);
+    await page.waitText("Sari Contoh.");
+    await noLink();
+    await world.crash();
+    await world.restart();
+    await open();
+    const sari = await of("Sari Contoh");
+    await page.waitText(sari.state_words);
+    if (sari.state !== "opened") fail("a press with no answer is not kept as opened");
+    await snap(world, "12-by-hand-asked");
+  });
+
+  await step("the owner says sent; a second press asks again first; later the money is asked about and written down", async () => {
+    const { id } = await of("Sari Contoh");
+    await page.click(`${id}-sent`);
+    await page.until(`!document.querySelector('[data-keep="${id}-sent"]')`, "the question to go");
+    await page.eval(`document.querySelectorAll("details").forEach((d) => (d.open = true))`);
+    await page.click(`${id}-open`);
+    await page.waitKept(`${id}-yes-again`);
+    await page.click(`${id}-leave`);
+    // Day by day: the next event of the practice clock is the next month's run.
+    for (let n = 0; n < 14 && !(await of("Sari Contoh")).asks_came_in; n++) await world.skip("day");
+    await open();
+    await page.click(`${id}-came-in`);
+    await page.until(`!document.querySelector('[data-keep="${id}-came-in"]')`, "the question to go");
+    if (!(await of("Sari Contoh")).came_in_on) fail("the money that came in is not written down");
+    await page.waitText((await hand()).follow.came_in_text);
+    await noLink();
+    await snap(world, "13-by-hand-came-in");
   });
 }
 
@@ -1922,7 +2006,7 @@ async function lockWalk(world) {
   });
 }
 
-const SCENARIOS = { lock: lockWalk, examples, main: mainPath, "crash-with-cards": crashWithCards, "leave-one-out": leaveOne, "paid-and-take-back": paidAndTakeBack, pause: pauseAndResume, "no-answer": noAnswer, "two-windows": twoWindows, "walk-kinds": walkKinds, "walk-runs": walkRuns, "walk-answers": walkAnswers };
+const SCENARIOS = { lock: lockWalk, examples, main: mainPath, "crash-with-cards": crashWithCards, "leave-one-out": leaveOne, "paid-and-take-back": paidAndTakeBack, pause: pauseAndResume, "no-answer": noAnswer, "two-windows": twoWindows, "walk-kinds": walkKinds, "walk-runs": walkRuns, "walk-answers": walkAnswers, "by-hand": byHandWalk };
 
 async function run() {
   if (!fs.existsSync(BIN)) {

@@ -546,6 +546,48 @@ A business with no account, no cost and no outside service can still use Reeve f
 
 Shapes: `crates/reeve-app/api/hand*.json`. Rows: T-CN-980, T-UX-980, T-VF-980 in the [INC-4R backlog](INC-4R-backlog.md).
 
+## Erase one customer (KEP-36, T-PL-969)
+
+One button on a person shows what goes, what stays and what the copies do, and erases them for good after the owner code. This is for the person who asks, and for the owner who wants somebody gone. It is not the removal from the list (that one keeps the name, so that a code is never given twice and old receipts read well).
+
+### Where a person is today
+
+| Where | What of the person | What erase does |
+|---|---|---|
+| `state.json` `people` and `gone` | name, phone, email, the addresses they had (`was`), the words of how they agreed, due day, amount, paid days | The entry stays as an empty **tombstone**: the code (`K07`) is the name, nothing else. A code is never given twice, so the numbering stays right. |
+| `state.json` `work` (waiting messages, open cards, customers' questions, stop words) | the text of what waits for them, what they wrote | Taken back and ended ("erased"), then removed from the desks. Nothing leaves. |
+| `state.json` automations (`told`, `owed`, `fresh`, the people of a version) | their code, in lists | Their code is left out. A version that was approved with them stays approved (it did not hold a name). |
+| `state.json` `promises` | amounts, their code | **Blocks** the erase while something from them has not come in (the same rule as the removal). |
+| `state.json` `answers` (saved answers) | the question as they wrote it | A saved answer made from their question goes (found by their own words); the rest stays. |
+| `state.json` `hand`, `restore`, `greeted` | their code, a text with their name, the address that got the first words | Their rows go; the addresses are taken out of `greeted`. |
+| `mock-chat.jsonl` | what they wrote and what was written to them | Each of their lines keeps its place (the numbers of the lines are used) and its time and side, and loses its text. |
+| `receipts.jsonl` | their code, action words, hashes. **No name, no number** (the scanner refuses them) | Stays as it is: it is the proof, and its chain cannot be changed. One receipt is added: `person_erased`, with their code and a count. |
+| the locked copies | everything above, as it was on the day of the copy | Cannot be changed (the computer cannot open them). See "The copies". |
+
+### What stays, and why
+
+- **The receipts**: that something was asked, approved and sent to `K07` on a day. No name. The owner needs them as proof, and a person cannot be found from a code once the tombstone is empty.
+- **A STOP**: nobody writes to them again. For each address they had (phone, email, and the addresses in `was`) Reeve keeps one code: `HMAC-SHA256(chat_key, "address" + normalised address)`, in `state.stopped`. Adding a person with the same address later starts with the STOP applied, and says so. This is a keyed code, not the number, but a phone number can be guessed: whoever has both the file and the key (they are in the same state, and in the locked copies) could test a number. The screen says it in one line. Only a person who had stopped, or whose words may have meant stop, leaves a code; for anybody else nothing is kept.
+- Saved answers that were not made from their words, the business's facts, bills and pay.
+
+### The copies
+
+A copy is locked to a key whose code is not on the computer, so it cannot be changed. Two things make erase real anyway:
+
+1. **They leave the copies by age.** Copies are kept 24 hours, 14 days and 8 weeks and no longer (KEP-35): the last copy that holds the person is gone at most 56 days after the erase. The screen says exactly that.
+2. **A restore does not bring them back.** When Reeve erases somebody it adds their code to `reeve-erased` in the folder of the copies: a small plain file with the codes and a code made with the chat key (as for `reeve-current`). `reeve restore` reads it from the folder of the copy file and erases those codes again, before the card is shown. The card says "2 people you erased since the copy are erased again". A person who was erased and is listed there is not asked about again. If the folder of the copy is not at hand, the card says so, and the people erased since the copy are the owner's to erase again; nothing is hidden.
+
+### One step that survives a stop
+
+The erase is **one saved step** (`change`): the tombstone, the desks, the lists and the pending mark `erasing: [K07]` are written together. The lines of the chat and `reeve-erased` come after it and are idempotent: at each start, and each tick, whatever `erasing` still names is finished and then cleared. A program that ends at any point is finished at the next start. A search of every file for the name, the number and ten words of the chat finds nothing after the step is finished, also after a restart.
+
+### Words and shapes
+
+- `GET /erase/{alias}` is the card: who, what goes (a list of "label: how many"), what stays, what the copies do (the 56 days, and the restore), whether it is blocked (money that has not come in), and that the owner code is needed.
+- `POST /erase/{alias}` with the owner code erases. The answer says what was done.
+- Both are in `ROUTES`: locked while Reeve is locked. The code is checked like every other (five tries).
+- Proof (the auditor check): search every file of the workspace for the name, the number, the email and ten words of their chat, after the step, after a restart, after a restore from a copy that held them (the folder of the copies has `reeve-erased`), and after a copy of the state in memory; a STOP that was there stays and is applied to a new person with the same number; a program that ends at every step.
+
 ## Who builds what
 
 | Worker | Work | Starts from |

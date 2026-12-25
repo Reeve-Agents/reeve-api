@@ -1,0 +1,81 @@
+{
+  "method": "GET",
+  "path": "/api/v1/erase/K01",
+  "status": 200,
+  "en": {
+    "revision": 61,
+    "person": {
+      "alias": "K01",
+      "name": "Sari Contoh"
+    },
+    "goes": [
+      {
+        "label": "Name and numbers",
+        "text": "The name, the phone number, the email and the other addresses they had, and what they agreed to."
+      },
+      {
+        "label": "The chat",
+        "text": "12 lines of the chat lose their words."
+      },
+      {
+        "label": "What waits",
+        "text": "1 message or question for them is taken back. It does not leave."
+      },
+      {
+        "label": "Saved answers",
+        "text": "An answer that you saved from their own question goes too. The others stay."
+      }
+    ],
+    "stays": [
+      {
+        "label": "The receipts",
+        "text": "What was asked, approved and sent to their code stays as proof, without a name or a number. Nobody can tell who it was from the code."
+      },
+      {
+        "label": "STOP",
+        "text": "If they had written STOP, that stays as a code made from their number, so nobody writes to them again. The number cannot be read back from the code, but whoever has the file and Reeve's key could test a number."
+      }
+    ],
+    "copies": "The locked copies cannot be changed. They hold this person until they are replaced: at most 8 weeks. If you put a copy back before that, Reeve erases them again before anything else.",
+    "blocked": null,
+    "needs_code": true
+  },
+  "id": {
+    "revision": 61,
+    "person": {
+      "alias": "K01",
+      "name": "Sari Contoh"
+    },
+    "goes": [
+      {
+        "label": "Nama dan nomor",
+        "text": "Nama, nomor telepon, email dan alamat lain yang pernah mereka punya, dan persetujuan mereka."
+      },
+      {
+        "label": "Obrolan",
+        "text": "12 baris obrolan kehilangan isinya."
+      },
+      {
+        "label": "Yang menunggu",
+        "text": "1 pesan atau pertanyaan untuk mereka ditarik kembali. Tidak dikirim."
+      },
+      {
+        "label": "Jawaban tersimpan",
+        "text": "Jawaban yang Anda simpan dari pertanyaan mereka sendiri ikut hilang. Yang lain tetap."
+      }
+    ],
+    "stays": [
+      {
+        "label": "Catatan bukti",
+        "text": "Apa yang ditanyakan, disetujui dan dikirim ke kode mereka tetap sebagai bukti, tanpa nama atau nomor. Dari kode itu tidak ada yang bisa tahu siapa mereka."
+      },
+      {
+        "label": "STOP",
+        "text": "Jika mereka pernah menulis STOP, itu tetap sebagai kode dari nomor mereka, supaya tidak ada yang menulis lagi. Nomor tidak bisa dibaca dari kode itu, tetapi siapa pun yang punya file dan kunci Reeve bisa mencoba sebuah nomor."
+      }
+    ],
+    "copies": "Salinan terkunci tidak bisa diubah. Salinan itu menyimpan orang ini sampai diganti: paling lama 8 minggu. Jika Anda memulihkan salinan sebelum itu, Reeve menghapus mereka lagi sebelum yang lain.",
+    "blocked": null,
+    "needs_code": true
+  }
+}

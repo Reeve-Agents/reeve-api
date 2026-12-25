@@ -114,6 +114,35 @@ fn may_show(url: &Url, port: Option<u16>) -> bool {
     }
 }
 
+/// The link of one press on "Open WhatsApp" (T-UX-980). The window never goes there itself: the
+/// computer's own browser is asked to.
+#[cfg(desktop)]
+fn for_whatsapp(url: &Url) -> bool {
+    url.scheme() == "https"
+        && url.host_str() == Some("wa.me")
+        && url.port().is_none()
+        && url.username().is_empty()
+        && url.password().is_none()
+}
+
+/// Asks the computer to open an address. It is one argument: no shell reads it.
+#[cfg(desktop)]
+fn open_outside(url: &Url) {
+    #[cfg(target_os = "macos")]
+    let (program, before) = ("/usr/bin/open", None::<&str>);
+    #[cfg(target_os = "windows")]
+    let (program, before) = ("rundll32", Some("url.dll,FileProtocolHandler"));
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let (program, before) = ("xdg-open", None::<&str>);
+    let url = url.to_string();
+    std::thread::spawn(move || {
+        std::process::Command::new(program)
+            .args(before)
+            .arg(url)
+            .status()
+    });
+}
+
 fn open_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     let state = app.state::<App>();
     let places = Places::of(app)?;
@@ -134,7 +163,13 @@ fn open_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     let window = WebviewWindowBuilder::new(app, "main", first)
         // Nothing of the screens is kept on the disk by the window, the key least of all.
         .incognito(true)
-        .on_navigation(move |url| may_show(url, *enter(&port)))
+        .on_navigation(move |url| {
+            #[cfg(desktop)]
+            if for_whatsapp(url) {
+                open_outside(url);
+            }
+            may_show(url, *enter(&port))
+        })
         .on_page_load(|_, page| {
             // For measuring the start time: the moment only, never the address.
             if page.event() == PageLoadEvent::Finished && std::env::var_os("REEVE_TIMING").is_some()
@@ -224,6 +259,24 @@ fn mobile() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_link_of_whatsapp_is_handed_to_the_computer_and_the_window_does_not_go_there() {
+        let url = |url: &str| Url::parse(url).unwrap();
+        let link = url("https://wa.me/6281200000011?text=Halo%20Sari");
+        assert!(for_whatsapp(&link));
+        assert!(!may_show(&link, Some(5001)));
+        for other in [
+            "http://wa.me/6281200000011",
+            "https://wa.me.example.com/6281200000011",
+            "https://example.com/?to=https://wa.me/1",
+            "https://wa.me:8443/6281200000011",
+            "https://user@wa.me/6281200000011",
+            "file:///Applications",
+        ] {
+            assert!(!for_whatsapp(&url(other)), "{other}");
+        }
+    }
 
     #[test]
     fn the_window_shows_only_the_app_and_its_own_program() {

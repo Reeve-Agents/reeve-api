@@ -1,0 +1,16 @@
+{
+  "method": "POST",
+  "path": "/api/v1/erase/K01",
+  "request": {
+    "owner_code": "482915"
+  },
+  "status": 200,
+  "en": {
+    "revision": 62,
+    "message": "Sari Contoh is erased. Their name, numbers and words are gone. The receipts without a name stay, and so does a STOP, if they had one."
+  },
+  "id": {
+    "revision": 62,
+    "message": "Sari Contoh sudah dihapus. Nama, nomor dan kata-katanya hilang. Catatan bukti tanpa nama tetap ada, begitu juga STOP jika ada."
+  }
+}
