@@ -3,11 +3,17 @@
 //! date that has passed. So every message is looked at once more, here and nowhere else, right
 //! before it leaves.
 //!
+//! [`Core::clear`] is that look, for every way out: the outbox, and the button by hand (`hand.rs`).
+//! A way needs what only this file makes: a link by hand is made from a [`Cleared`], and the outbox
+//! is sent with a [`Looked`]. So a new way cannot forget to ask. `tests/one_gate.rs` holds the table
+//! of ways and reasons.
+//!
 //! What is no longer true ends as "not sent", with its reason on the day and in the receipts.
 //! What is still true but could not leave on its day is asked again: the owner's own words may say
 //! "today", and that is wrong the next day even when every date and amount still fits. The day ends
 //! with the hours in which messages may leave ([`crate::hours`]).
 
+use crate::again::base_of;
 use crate::core::Core;
 use crate::parts::{Side, When, PAGE};
 use crate::plan::{Both, Plan, World};
@@ -22,10 +28,13 @@ use reeve_control::outbox::{
 use reeve_control::outbox_gate::{Answer, Submit};
 use reeve_control::schedule::wib_day;
 use reeve_control::send_record::{send_trail, SendState};
+use reeve_receipts::{sha256_hex, short_id};
 use std::collections::BTreeSet;
 
 /// In what a message is about, when it is asked again because its day is over.
 pub(crate) const LATE: &str = "-late-";
+/// The same, when it is asked again because its words have changed.
+pub(crate) const NEW: &str = "-new-";
 
 /// Why something that waits is taken back, other than by the owner's "no" or undo.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -80,7 +89,7 @@ pub(crate) enum Over {
 }
 
 impl Over {
-    fn of_code(code: &str) -> Option<Over> {
+    pub(crate) fn of_code(code: &str) -> Option<Over> {
         use Over::{Changed, LeftList, Named, Off, Paid, Past, Stopped};
         let all = [
             Over::Answer,
@@ -153,6 +162,61 @@ impl Over {
     }
 }
 
+/// A message that wants to leave, by whatever way.
+#[derive(Debug, Clone)]
+pub(crate) struct Leaving {
+    pub parts: KeyParts,
+    /// The run it came from, as its receipt says.
+    pub run: Option<String>,
+    /// What it is about: `due-2027-02-01`, with an ending when it was asked again.
+    pub about: Option<String>,
+    pub text: String,
+    /// The moment it was to leave. Its yes holds until the end of that day.
+    pub at: u64,
+    /// The owner's own answer to somebody who wrote: also outside the hours.
+    pub any_hour: bool,
+    /// Not from an automation: the things on the list of what people owe that it names, and the hash
+    /// of what the list said about them (T-CT-750).
+    pub promises: Option<(Vec<String>, String)>,
+}
+
+/// Why a message does not leave now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Not {
+    /// It may later: nothing about it is wrong.
+    Yet(Yet),
+    /// It is not true any more, and never leaves.
+    Over(Over),
+    /// Its day is over: it needs a new yes.
+    Late,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Yet {
+    Paused,
+    /// Put back from a copy, and the owner has not said yet what left since.
+    Restored,
+    /// Another Reeve may have taken over, or has.
+    OtherReeve,
+    /// Their words may mean stop, and the owner has not said yet (KEP-26).
+    MayStop,
+    Night,
+}
+
+/// This text may go to this person now. Only [`Core::clear`] makes one.
+pub(crate) struct Cleared {
+    text: String,
+}
+
+impl Cleared {
+    pub(crate) fn text(&self) -> &str {
+        &self.text
+    }
+}
+
+/// Every message that is due was looked at. Only [`Core::look_before_leaving`] makes one.
+pub(crate) struct Looked(());
+
 /// The date in it has passed on `today`. `due` is the due date it is about, for a customer.
 fn date_over(plan: &Plan, run_day: &str, due: Option<&str>, today: &str) -> bool {
     match due {
@@ -224,9 +288,58 @@ pub(crate) fn in_words(code: &str) -> Option<(&'static str, &'static str)> {
 }
 
 impl Core {
+    /// May this message leave now? The one place that decides it, for every way out.
+    pub(crate) fn clear(&self, m: &Leaving, now: u64) -> Result<Cleared, Not> {
+        if let Some(yet) = self.nothing_leaves(now) {
+            return Err(Not::Yet(yet));
+        }
+        // Nobody knows yet if they asked to stop. It is held until the owner has said so, and then
+        // it is looked at here again.
+        if self.may_have_stopped(&m.parts.tenant_alias) {
+            return Err(Not::Yet(Yet::MayStop));
+        }
+        if let Some(why) = self.over(m, now) {
+            return Err(Not::Over(why));
+        }
+        if wib_day(now).0.to_string() > wib_day(m.at).0.to_string() {
+            return Err(Not::Late);
+        }
+        if !(m.any_hour || self.hours().may_leave(now)) {
+            return Err(Not::Yet(Yet::Night));
+        }
+        Ok(Cleared {
+            text: m.text.clone(),
+        })
+    }
+
+    /// What holds every message, whoever it is for.
+    fn nothing_leaves(&self, now: u64) -> Option<Yet> {
+        if self.paused() {
+            Some(Yet::Paused)
+        } else if self.restore_holds() {
+            Some(Yet::Restored)
+        } else if self.state.backup.retired || self.backup_holds_sending(now) {
+            Some(Yet::OtherReeve)
+        } else {
+            None
+        }
+    }
+
+    pub(crate) fn leaving(&self, item: &OutboxItem) -> Leaving {
+        Leaving {
+            parts: item.parts.clone(),
+            run: self.run_of_message(item),
+            about: item.order_ref.clone(),
+            text: item.text.clone(),
+            at: item.due_at,
+            any_hour: Core::any_hour(item),
+            promises: None,
+        }
+    }
+
     /// Looks at every message that would leave now. Afterwards only what is still true, and was
     /// to leave today, is left to send.
-    pub(crate) fn look_before_leaving(&mut self, now: u64) -> Result<(), No> {
+    pub(crate) fn look_before_leaving(&mut self, now: u64) -> Result<Looked, No> {
         let ready: Vec<OutboxItem> = self
             .day
             .outbox
@@ -244,24 +357,27 @@ impl Core {
             if !matches!(trail, Some(SendState::NotStarted | SendState::Failed)) {
                 continue;
             }
-            // Nobody knows yet if they asked to stop. The sending gate holds it until the owner
-            // has said so, and then it is looked at here again.
-            if self.may_have_stopped(&item.parts.tenant_alias) {
-                continue;
-            }
-            if let Some(why) = self.over(&item, now) {
-                let reply = self.reply_in(&item);
-                self.end_message(&item, why.code(), now)?;
-                self.tell_over(&item, why, now);
-                self.answer_over(reply, why, now)?;
-            } else if wib_day(now).0.to_string() > wib_day(item.due_at).0.to_string()
+            let m = self.leaving(&item);
+            match self.clear(&m, now) {
+                Ok(_) => {}
+                Err(Not::Over(why)) => {
+                    // The card is written first: a program that ends in between finds both.
+                    if why == Over::Changed {
+                        self.ask_with_new_words(&m, item.key.as_str(), now)?;
+                    }
+                    self.end_message(&item, why.code(), now)?;
+                    self.tell_over(&item, why, now);
+                    self.answer_over(self.reply_in(&item), why, now)?;
+                }
                 // In the night its day is over too, only not yet by the calendar.
-                || !(Core::any_hour(&item) || self.hours().may_leave(now))
-            {
-                self.ask_again(&item, LATE, "next_day", now)?;
+                Err(Not::Late | Not::Yet(Yet::Night)) => {
+                    self.ask_again(&item, LATE, "next_day", now)?;
+                }
+                // The sending gate holds it too.
+                Err(Not::Yet(_)) => {}
             }
         }
-        Ok(())
+        Ok(Looked(()))
     }
 
     /// What waits for this person in its ten minutes and cannot reach them: ended now and said,
@@ -276,7 +392,7 @@ impl Core {
             .cloned()
             .collect();
         for item in waiting {
-            let why = self.over(&item, now);
+            let why = self.over(&self.leaving(&item), now);
             let Some(why @ (Over::NoPermission | Over::Stopped | Over::MaybeStop)) = why else {
                 continue;
             };
@@ -289,7 +405,12 @@ impl Core {
     }
 
     /// What waited here was an answer: whoever asked still waits.
-    fn answer_over(&mut self, reply: Option<Reply>, why: Over, now: u64) -> Result<(), No> {
+    pub(crate) fn answer_over(
+        &mut self,
+        reply: Option<Reply>,
+        why: Over,
+        now: u64,
+    ) -> Result<(), No> {
         let Some(reply) = reply else { return Ok(()) };
         self.open_again(
             match why {
@@ -347,7 +468,7 @@ impl Core {
                     _ => continue,
                 };
                 // It may have stopped being true since.
-                match self.over(&item, now) {
+                match self.over(&self.leaving(&item), now) {
                     Some(why) => {
                         self.tell_over(&item, why, now);
                         self.answer_over(reply, why, now)?;
@@ -396,8 +517,8 @@ impl Core {
     }
 
     /// What is no longer true about this message. `None`: all of it is.
-    pub(crate) fn over(&self, item: &OutboxItem, now: u64) -> Option<Over> {
-        let to = item.parts.tenant_alias.as_str();
+    pub(crate) fn over(&self, m: &Leaving, now: u64) -> Option<Over> {
+        let to = m.parts.tenant_alias.as_str();
         if to != PAGE {
             if self.person(to).is_none() {
                 return Some(Over::LeftList);
@@ -409,19 +530,24 @@ impl Core {
                 return Some(Over::MaybeStop);
             }
         }
-        if let Who::Answers(class) = Who::of_workflow(&item.parts.workflow_id) {
+        if let Some((ids, facts)) = &m.promises {
+            if self.person(to).is_some_and(|p| p.agreed.is_none()) {
+                return Some(Over::NoPermission);
+            }
+            return self.promises_over(to, ids, facts, now);
+        }
+        if let Who::Answers(class) = Who::of_workflow(&m.parts.workflow_id) {
             let same = self.earner(&Who::Answers(class));
-            if same.is_none_or(|e| e.hash != item.parts.version_hash) {
+            if same.is_none_or(|e| e.hash != m.parts.version_hash) {
                 return Some(Over::Off);
             }
-            return (!self.answer_still_right(class, &item.text)).then_some(Over::Answer);
+            return (!self.answer_still_right(class, &m.text)).then_some(Over::Answer);
         }
         // Whatever cannot be read here counts as over: nothing leaves on a guess.
-        let runs = self.automation(&item.parts.workflow_id);
+        let runs = self.automation(&m.parts.workflow_id);
         let version = runs.and_then(|a| a.runs());
-        let version = version.filter(|v| v.hash == item.parts.version_hash);
-        let (Some(plan), Some(run)) = (version.and_then(|v| v.plan()), self.run_of_message(item))
-        else {
+        let version = version.filter(|v| v.hash == m.parts.version_hash);
+        let (Some(plan), Some(run)) = (version.and_then(|v| v.plan()), m.run.as_deref()) else {
             return Some(Over::Off);
         };
         // The owner's own answer to a customer: there is no list it was made from.
@@ -439,16 +565,13 @@ impl Core {
         let run_day = wib_day(at).0;
         let today = wib_day(now).0.to_string();
         if to == PAGE {
-            if self.names_somebody(&plan, &item.text) {
+            if self.names_somebody(&plan, &m.text) {
                 return Some(Over::Named);
             }
             let past = date_over(&plan, &run_day.to_string(), None, &today);
             return past.then_some(Over::Past);
         }
-        let due = item
-            .order_ref
-            .as_deref()
-            .and_then(|a| a.strip_prefix("due-"));
+        let due = m.about.as_deref().and_then(|a| a.strip_prefix("due-"));
         let Some(due) = due.and_then(|d| d.get(..10)) else {
             return Some(Over::Changed);
         };
@@ -462,7 +585,7 @@ impl Core {
         // With or without the words for a new address, which it may not be any more.
         let words = self.first_words(plan.language);
         let same = self.items_of(&plan, run_day).into_iter().any(|i| {
-            let extra = item.text.strip_prefix(i.text.as_str());
+            let extra = m.text.strip_prefix(i.text.as_str());
             let whole =
                 extra.is_some_and(|e| e.is_empty() || e.strip_prefix('\n') == words.as_deref());
             i.to == to && whole && i.about == [format!("due-{due}")]
@@ -512,6 +635,40 @@ impl Core {
             .map_err(|e| No::stopped_by(&e))
     }
 
+    /// The name, the day or the amount changed: what the same run says with the lists of now goes in
+    /// front of the owner. The old yes was for the old words. Nothing is asked when the run would
+    /// not write to them any more. `key` is the message that these words take the place of.
+    pub(crate) fn ask_with_new_words(
+        &mut self,
+        m: &Leaving,
+        key: &str,
+        now: u64,
+    ) -> Result<(), No> {
+        let to = m.parts.tenant_alias.as_str();
+        let found = m.run.as_deref().and_then(|run| self.plan_of_run(run));
+        let base = m.about.as_deref().map(base_of);
+        let (Some((plan, at)), Some(base)) = (found, base) else {
+            return Ok(());
+        };
+        let items = self.items_of(&plan, wib_day(at).0).into_iter();
+        let mut items = items.filter(|i| i.to == to && i.about.len() == 1 && i.about[0] == base);
+        let Some(mut item) = items.next() else {
+            return Ok(());
+        };
+        item.text = self.as_it_goes(to, &item.text, plan.language);
+        let new = Leaving {
+            text: item.text.clone(),
+            ..m.clone()
+        };
+        let run = m.run.clone().unwrap_or_default();
+        if self.over(&new, now).is_some() || !self.passes(&plan, &run, now, &item)? {
+            return Ok(());
+        }
+        // One card for one change, also when the program ended before it was kept.
+        let mark = short_id(&sha256_hex(format!("{key}|{}", item.text).as_bytes()), 8);
+        self.ask(&new, &format!("{base}{NEW}{mark}"), now)
+    }
+
     /// Puts a waiting message back in front of the owner instead of sending it. The card is
     /// written first: a program that ends in between finds both, and never neither.
     pub(crate) fn ask_again(
@@ -521,22 +678,32 @@ impl Core {
         why: &str,
         now: u64,
     ) -> Result<(), No> {
-        let run_id = self.run_of_message(item).ok_or_else(|| No::stopped())?;
-        let day = wib_day(now).0.to_string();
-        let about = item.order_ref.as_deref().unwrap_or("message");
+        self.ask_for_today(&self.leaving(item), mark, now)?;
+        self.end_message(item, why, now)
+    }
+
+    /// The same words, for today.
+    pub(crate) fn ask_for_today(&mut self, m: &Leaving, mark: &str, now: u64) -> Result<(), No> {
+        let day = wib_day(now).0;
+        let about = m.about.as_deref().unwrap_or("message");
         // A message that is asked a second time keeps one mark, with the newest day.
         let about = about.split(mark).next().unwrap_or(about);
-        let plan = self.automation(&item.parts.workflow_id);
+        self.ask(m, &format!("{about}{mark}{day}"), now)
+    }
+
+    fn ask(&mut self, m: &Leaving, about: &str, now: u64) -> Result<(), No> {
+        let run_id = m.run.as_deref().ok_or_else(|| No::stopped())?;
+        let plan = self.automation(&m.parts.workflow_id);
         let plan = plan.and_then(|a| a.runs()?.plan());
         // An answer has no plan; it is in the language of the business.
         let language = plan.map_or_else(|| lang(self.language()), |p| p.language);
         let submit = Submit {
-            run_id: &run_id,
+            run_id,
             parts: KeyParts {
-                due_slot: day.clone(),
-                ..item.parts.clone()
+                due_slot: wib_day(now).0.to_string(),
+                ..m.parts.clone()
             },
-            text: &item.text,
+            text: &m.text,
             supplied_key: None,
             level: Level::Ask,
             unusual: false,
@@ -544,7 +711,6 @@ impl Core {
             subject: "message",
             recipient: "customer",
         };
-        self.submit_once(now, &submit, &format!("{about}{mark}{day}"))?;
-        self.end_message(item, why, now)
+        self.submit_once(now, &submit, about).map(|_| ())
     }
 }

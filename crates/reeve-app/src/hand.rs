@@ -8,7 +8,11 @@
 //!
 //! - After the yes, a message that is due and still true leaves the outbox with the reason
 //!   `by_hand` and becomes one [`HandKept`]. No connector is called and no "sent" receipt is made.
-//! - The checks of a person (number, permission, STOP, hours, length) are made again at the press.
+//! - Whether it may still go is asked again at the press, by the same function as for the outbox
+//!   (`leaving.rs`). Only what a link needs (a number, a length) is looked at here.
+//! - What is not true any more is closed with its reason. One that was opened stays "not known": it
+//!   may be out.
+//! - "Sent" and "came in" are facts of a day. Another press adds to them and clears nothing.
 //! - Not answered is not known. Nothing here ever goes by itself.
 
 use crate::api::{
@@ -17,12 +21,14 @@ use crate::api::{
 };
 use crate::chat::Channel;
 use crate::core::Core;
+use crate::leaving::{Cleared, Leaving, Looked, Not, Over, Yet, LATE};
 use crate::parts::{OWNER, PAGE};
 use crate::plan::{month_word, Both};
 use crate::state::No;
-use crate::words::{lang, pick};
+use crate::words::{both, lang, pick};
 use reeve_control::cost_card::rupiah;
-use reeve_control::outbox::{ItemStatus, OutboxItem};
+use reeve_control::limits::ActionClass;
+use reeve_control::outbox::{ItemStatus, KeyParts, OutboxItem};
 use reeve_control::schedule::{wib_day, Date};
 use reeve_receipts::{append_checked, sha256_hex, short_id, Body, DecisionBody};
 use serde::{Deserialize, Serialize};
@@ -65,6 +71,9 @@ pub struct HandKept {
     /// money is counted there, not here.
     #[serde(default)]
     pub about: Vec<String>,
+    /// The hash of what the list said about them when the text was written.
+    #[serde(default)]
+    pub facts: String,
     /// The key of the message in the outbox it left, for the receipts.
     pub key: String,
     pub state: HandState,
@@ -72,15 +81,63 @@ pub struct HandKept {
     pub opened_at: Option<u64>,
     pub answered_at: Option<u64>,
     pub came_in_at: Option<u64>,
-    /// The press that the owner said she sent: its time. Set on the answer "sent" and never
-    /// cleared, so that a later press and "not sent" do not take back that it was said once.
+    /// The last press that the owner said she sent: its time. Never cleared, so that a later press
+    /// and "not sent" do not take back that it was said once.
     #[serde(default)]
     pub sent_at: Option<u64>,
+    /// The presses before it that she said she sent, the oldest first.
+    #[serde(default)]
+    pub sent_before: Vec<u64>,
     /// The owner said "not yet" to "has it come in?" at this time.
     #[serde(default)]
     pub not_yet_at: Option<u64>,
     /// How many times the button was pressed.
     pub presses: u32,
+    /// When it became ready. Its yes holds until the end of that day.
+    #[serde(default)]
+    pub ready_at: u64,
+    /// The run whose message it is.
+    #[serde(default)]
+    pub from: Option<HandFrom>,
+    #[serde(default)]
+    pub closed: Option<HandClosed>,
+}
+
+/// What the message was in the outbox: enough to ask later whether it is still true.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HandFrom {
+    pub workflow: String,
+    pub version: String,
+    pub run: Option<String>,
+    pub about: Option<String>,
+    pub any_hour: bool,
+}
+
+/// It cannot be opened any more.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HandClosed {
+    /// The code of the reason, as in the receipts of the outbox.
+    pub why: String,
+    pub at: u64,
+    /// What follows from it was done: asked again, or nothing to ask.
+    pub done: bool,
+}
+
+/// The code of a message whose day is over.
+const NEXT_DAY: &str = "next_day";
+
+impl HandKept {
+    /// Every press that the owner said she sent, the oldest first.
+    pub(crate) fn sends(&self) -> impl Iterator<Item = u64> + '_ {
+        self.sent_before.iter().copied().chain(self.sent_at)
+    }
+
+    /// Nobody can have got it: never opened, or each time she said that it stayed.
+    fn never_out(&self) -> bool {
+        self.sends().next().is_none() && !matches!(self.state, HandState::Opened | HandState::Sent)
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -94,62 +151,108 @@ pub struct HandBook {
 /// Why a message cannot be opened.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Why {
-    LeftList,
+    /// It may not leave, by any way.
+    Not(Not),
     NoNumber,
-    NoPermission,
-    Stopped,
-    MaybeStop,
-    Night,
     TooLong,
 }
 
 impl Why {
-    fn words(self, name: &str, hours: &crate::hours::Hours, t: Tongue) -> String {
-        match self {
-            Why::LeftList => pick(
-                t,
-                "This person is not on the list any more.",
-                "Orang ini sudah tidak ada di daftar.",
-            )
-            .into(),
-            Why::NoNumber => match t {
-                Tongue::En => format!("{name} has no valid phone number."),
-                Tongue::Id => format!("{name} belum punya nomor telepon yang sah."),
-            },
-            Why::NoPermission => match t {
-                Tongue::En => format!("{name} has no written permission to get messages."),
-                Tongue::Id => format!("{name} belum punya izin tertulis untuk menerima pesan."),
-            },
-            Why::Stopped => match t {
-                Tongue::En => format!("{name} wrote STOP. Nothing goes to them."),
-                Tongue::Id => format!("{name} menulis STOP. Tidak ada yang dikirim kepada mereka."),
-            },
-            Why::MaybeStop => pick(
-                t,
-                "Words from this number may mean stop, and you have not said yet. Look at them first.",
-                "Pesan dari nomor ini mungkin berarti berhenti, dan Anda belum menjawab. Lihat dulu.",
-            )
-            .into(),
-            Why::Night => match t {
-                Tongue::En => format!(
-                    "Messages are opened only from {} to {}.",
-                    crate::hours::hhmm(hours.from),
-                    crate::hours::hhmm(hours.until)
+    fn words(self, m: (&str, u64), hours: &crate::hours::Hours, t: Tongue) -> String {
+        let (name, ready_at) = m;
+        let (en, id) = match self {
+            Why::Not(Not::Over(why)) => match why {
+                Over::Paid => (
+                    format!("{name} has paid."),
+                    format!("{name} sudah bayar."),
                 ),
-                Tongue::Id => format!(
-                    "Pesan hanya dibuka dari pukul {} sampai {}.",
-                    crate::hours::hhmm(hours.from),
-                    crate::hours::hhmm(hours.until)
+                Over::LeftList => (
+                    format!("{name} is not on the list any more."),
+                    format!("{name} sudah tidak ada di daftar."),
+                ),
+                Over::Changed => (
+                    "The name, day or amount in this text has changed.".into(),
+                    "Nama, tanggal, atau jumlah di teks ini sudah berubah.".into(),
+                ),
+                Over::Stopped => (
+                    format!("{name} wrote STOP. Nothing goes to them."),
+                    format!("{name} menulis STOP. Tidak ada yang dikirim kepada mereka."),
+                ),
+                Over::NoPermission => (
+                    format!("{name} has no written permission to get messages."),
+                    format!("{name} belum punya izin tertulis untuk menerima pesan."),
+                ),
+                Over::MaybeStop => (
+                    "Words from this number may mean stop, and you have not said yet. Look at them first.".into(),
+                    "Pesan dari nomor ini mungkin berarti berhenti, dan Anda belum menjawab. Lihat dulu.".into(),
+                ),
+                Over::Off => (
+                    "Its automation was stopped or changed.".into(),
+                    "Otomatisasinya dihentikan atau diubah.".into(),
+                ),
+                Over::Past => (
+                    "The date in this text has passed.".into(),
+                    "Tanggal di teks ini sudah lewat.".into(),
+                ),
+                Over::Answer => (
+                    "The answer or a fact in it has changed.".into(),
+                    "Jawabannya atau fakta di dalamnya sudah berubah.".into(),
+                ),
+                Over::Named => (
+                    "It names somebody on your lists.".into(),
+                    "Teksnya menyebut orang di daftar Anda.".into(),
                 ),
             },
-            Why::TooLong => match t {
-                Tongue::En => format!(
-                    "This message is too long for a WhatsApp link (more than {LINK_TEXT_MAX} characters). Shorten it."
+            Why::Not(Not::Late) if ready_at == 0 => (
+                "The day of this text is over.".into(),
+                "Hari untuk teks ini sudah lewat.".into(),
+            ),
+            Why::Not(Not::Late) => (
+                format!("This text was for {}. Another day needs a new yes.", day_of(ready_at, Tongue::En)),
+                format!("Teks ini untuk {}. Untuk hari lain perlu persetujuan baru.", day_of(ready_at, Tongue::Id)),
+            ),
+            Why::Not(Not::Yet(yet)) => match yet {
+                Yet::Paused => (
+                    "Everything is paused. Start it again before you open a message.".into(),
+                    "Semua sedang dijeda. Lanjutkan dulu sebelum membuka pesan.".into(),
                 ),
-                Tongue::Id => format!(
-                    "Pesan ini terlalu panjang untuk tautan WhatsApp (lebih dari {LINK_TEXT_MAX} karakter). Persingkat."
+                Yet::Restored => (
+                    "Reeve was put back from a copy. First say what was sent since.".into(),
+                    "Reeve dikembalikan dari salinan. Katakan dulu apa yang sudah terkirim sejak itu.".into(),
+                ),
+                Yet::OtherReeve => (
+                    "Another Reeve may have taken over, so nothing leaves from here.".into(),
+                    "Reeve lain mungkin sudah mengambil alih, jadi tidak ada yang keluar dari sini.".into(),
+                ),
+                Yet::MayStop => (
+                    format!("Words from {name} may mean stop, and you have not said yet. Look at them first."),
+                    format!("Kata-kata {name} mungkin berarti berhenti, dan Anda belum menjawab. Lihat dulu."),
+                ),
+                Yet::Night => (
+                    format!(
+                        "Messages are opened only from {} to {}.",
+                        crate::hours::hhmm(hours.from),
+                        crate::hours::hhmm(hours.until)
+                    ),
+                    format!(
+                        "Pesan hanya dibuka dari pukul {} sampai {}.",
+                        crate::hours::hhmm(hours.from),
+                        crate::hours::hhmm(hours.until)
+                    ),
                 ),
             },
+            Why::NoNumber => (
+                format!("{name} has no valid phone number."),
+                format!("{name} belum punya nomor telepon yang sah."),
+            ),
+            Why::TooLong => (
+                format!("This message is too long for a WhatsApp link (more than {LINK_TEXT_MAX} characters). Shorten it."),
+                format!("Pesan ini terlalu panjang untuk tautan WhatsApp (lebih dari {LINK_TEXT_MAX} karakter). Persingkat."),
+            ),
+        };
+        match t {
+            Tongue::En => en,
+            Tongue::Id => id,
         }
     }
 }
@@ -194,30 +297,82 @@ fn iso(at: u64) -> String {
 }
 
 impl Core {
-    /// Why this message cannot be opened now. `hours`: also looked at, as it is at the press.
-    fn hand_why(&self, person: &str, text: &str, now: u64, hours: bool) -> Option<Why> {
-        let Some(p) = self.person(person) else {
-            return Some(Why::LeftList);
+    /// The message as every way out is asked about it. `None`: kept by an older Reeve, which did
+    /// not write down where it came from.
+    fn hand_leaving(&self, m: &HandKept) -> Option<Leaving> {
+        // About things somebody owes: the list says if it is true, and no automation.
+        let promises = (!m.about.is_empty()).then(|| (m.about.clone(), m.facts.clone()));
+        let none = HandFrom {
+            workflow: "promises".into(),
+            version: String::new(),
+            run: None,
+            about: None,
+            any_hour: false,
         };
-        if p.agreed.is_none() {
-            return Some(Why::NoPermission);
-        }
-        if self.has_stopped(person, now) {
-            return Some(Why::Stopped);
-        }
-        if self.may_have_stopped_elsewhere(person) {
-            return Some(Why::MaybeStop);
-        }
-        if p.phone.as_deref().and_then(digits_of).is_none() {
+        let from = m.from.as_ref().or(promises.as_ref().map(|_| &none))?;
+        Some(Leaving {
+            parts: KeyParts {
+                workflow_id: from.workflow.clone(),
+                version_hash: from.version.clone(),
+                tenant_alias: m.person.clone(),
+                action_class: ActionClass::OutboundMessage,
+                due_slot: iso(m.ready_at),
+            },
+            run: from.run.clone(),
+            about: from.about.clone(),
+            text: m.text.clone(),
+            at: m.ready_at,
+            any_hour: from.any_hour,
+            promises,
+        })
+    }
+
+    /// What a link needs, whatever is in the message.
+    fn no_link(&self, person: &str, text: &str) -> Option<Why> {
+        let number = self.person(person).and_then(|p| p.phone.as_deref());
+        if number.and_then(digits_of).is_none() {
             return Some(Why::NoNumber);
         }
-        if !fits_a_link(text) {
-            return Some(Why::TooLong);
+        (!fits_a_link(text)).then_some(Why::TooLong)
+    }
+
+    /// May this message be opened now? Asked for the list and again at the press.
+    fn hand_clear(&self, m: &HandKept, now: u64) -> Result<Cleared, Why> {
+        let closed = m.closed.as_ref();
+        if let Some(why) = closed.and_then(|c| Over::of_code(&c.why)) {
+            return Err(Why::Not(Not::Over(why)));
         }
-        if hours && !self.hours().open(now) {
-            return Some(Why::Night);
+        if closed.is_some() {
+            return Err(Why::Not(Not::Late));
         }
-        None
+        let leaving = self.hand_leaving(m).ok_or(Why::Not(Not::Late))?;
+        let cleared = self.clear(&leaving, now).map_err(Why::Not)?;
+        self.no_link(&m.person, &m.text).map_or(Ok(cleared), Err)
+    }
+
+    fn hand_why(&self, m: &HandKept, now: u64) -> Option<Why> {
+        self.hand_clear(m, now).err()
+    }
+
+    fn hand_words(&self, m: &HandKept, why: Why) -> Both {
+        if !m.about.is_empty() {
+            let words = match why {
+                Why::Not(Not::Over(Over::Changed)) => Some((
+                    "The list has changed since this text was written. Prepare it again.",
+                    "Daftarnya sudah berubah sejak teks ini ditulis. Siapkan lagi.",
+                )),
+                Why::Not(Not::Late) => Some((
+                    "This text was for another day. First say what has come in today, then prepare it again.",
+                    "Teks ini untuk hari lain. Katakan dulu apa yang sudah masuk hari ini, lalu siapkan lagi.",
+                )),
+                _ => None,
+            };
+            if let Some((en, id)) = words {
+                return Both::new(en, id);
+            }
+        }
+        let (name, hours) = (self.name_of(&m.person), self.hours());
+        both(|t| why.words((&name, m.ready_at), &hours, t))
     }
 
     fn hand_receipt(&mut self, m: &HandKept, action: &str, now: u64) -> Result<(), No> {
@@ -250,58 +405,64 @@ impl Core {
             .ok_or_else(No::not_here)
     }
 
-    /// Makes a message for the owner's hands from outside an automation (a promise somebody keeps).
-    /// It is refused with the reason when the person cannot be written to. The hours are looked
-    /// at when the button is pressed. Returns the id.
-    #[allow(dead_code)] // The promises of INC-10 make their messages with it.
+    /// Makes a message for the owner's hands about things somebody owes (T-CT-750). It is refused
+    /// with the reason when it could not be opened now. Only the hours are left to the press.
+    /// Returns the id.
     pub(crate) fn hand_make(
         &mut self,
         person: &str,
         text: String,
         about: Vec<String>,
+        facts: String,
         amount: u64,
         now: u64,
     ) -> Result<String, No> {
         self.must_be_set_up()?;
-        if let Some(why) = self.hand_why(person, &text, now, false) {
-            let name = self.name_of(person);
-            let hours = self.hours();
-            return Err(No::not_accepted([
-                &why.words(&name, &hours, Tongue::En),
-                &why.words(&name, &hours, Tongue::Id),
-            ]));
-        }
-        self.state.hand.given += 1;
-        let id = format!("hand-{}", self.state.hand.given);
-        self.state.hand.messages.push(HandKept {
+        let id = format!("hand-{}", self.state.hand.given + 1);
+        let kept = HandKept {
             id: id.clone(),
             person: person.to_string(),
             text,
             due: String::new(),
             amount,
             about,
+            facts,
             key: format!("made-{id}"),
             state: HandState::Ready,
             opened_at: None,
             answered_at: None,
             came_in_at: None,
-            not_yet_at: None,
             sent_at: None,
+            sent_before: Vec::new(),
+            not_yet_at: None,
             presses: 0,
-        });
+            ready_at: now,
+            from: None,
+            closed: None,
+        };
+        let why = self.hand_why(&kept, now);
+        if let Some(why) = why.filter(|w| *w != Why::Not(Not::Yet(Yet::Night))) {
+            let words = self.hand_words(&kept, why);
+            return Err(No::not_accepted([&words.en, &words.id]));
+        }
+        self.state.hand.given += 1;
+        self.state.hand.messages.push(kept);
         Ok(id)
     }
 
     /// Whether the owner will get a button for this message once it is ready. The hour is left out:
     /// it is looked at when the message is due and again at the press.
-    pub(crate) fn hand_will_open(&self, person: &str, text: &str, now: u64) -> bool {
-        self.hand_why(person, text, now, false).is_none()
+    pub(crate) fn hand_will_open(&self, item: &OutboxItem, now: u64) -> bool {
+        let person = item.parts.tenant_alias.as_str();
+        !self.may_have_stopped(person)
+            && self.over(&self.leaving(item), now).is_none()
+            && self.no_link(person, &item.text).is_none()
     }
 
     /// In this channel, a message that is due and still true is not sent: it becomes a message for
     /// the owner's hands, and leaves the outbox for that reason. What is for the owner or the page
     /// goes as before.
-    pub(crate) fn take_by_hand(&mut self, now: u64) -> Result<(), No> {
+    pub(crate) fn take_by_hand(&mut self, _: &Looked, now: u64) -> Result<(), No> {
         let due: Vec<OutboxItem> = self
             .day
             .outbox
@@ -315,6 +476,11 @@ impl Core {
             .collect();
         for item in due {
             let key = item.key.as_str().to_string();
+            let m = self.leaving(&item);
+            // Held, for example until the owner says what words that may mean stop meant.
+            if self.clear(&m, now).is_err() {
+                continue;
+            }
             if !self.state.hand.messages.iter().any(|m| m.key == key) {
                 let alias = item.parts.tenant_alias.clone();
                 let Some(person) = self.person(&alias) else {
@@ -337,6 +503,7 @@ impl Core {
                     due,
                     amount,
                     about: Vec::new(),
+                    facts: String::new(),
                     key,
                     state: HandState::Ready,
                     opened_at: None,
@@ -344,7 +511,17 @@ impl Core {
                     came_in_at: None,
                     not_yet_at: None,
                     sent_at: None,
+                    sent_before: Vec::new(),
                     presses: 0,
+                    ready_at: now,
+                    from: Some(HandFrom {
+                        workflow: m.parts.workflow_id,
+                        version: m.parts.version_hash,
+                        run: m.run,
+                        about: m.about,
+                        any_hour: m.any_hour,
+                    }),
+                    closed: None,
                 });
                 // Kept before it leaves the outbox: a program that ends in between finds the
                 // message in one of the two, never in neither.
@@ -355,11 +532,107 @@ impl Core {
         Ok(())
     }
 
+    /// Closes what is not true any more, and asks again where that is right. One that was opened
+    /// waits for the owner's answer first: it may be out, and then there is nothing to ask.
+    pub(crate) fn close_by_hand(&mut self, now: u64) -> Result<(), No> {
+        for at in 0..self.state.hand.messages.len() {
+            let mut m = self.state.hand.messages[at].clone();
+            if m.closed.is_none() && m.state != HandState::Sent {
+                let Some(Why::Not(not)) = self.hand_why(&m, now) else {
+                    continue;
+                };
+                let (code, words) = match not {
+                    Not::Yet(_) => continue,
+                    Not::Late => (NEXT_DAY, None),
+                    Not::Over(why) => (why.code(), Some(self.hand_words(&m, Why::Not(not)))),
+                };
+                self.hand_receipt(&m, "hand_closed", now)?;
+                m.closed = Some(HandClosed {
+                    why: code.into(),
+                    at: now,
+                    done: false,
+                });
+                // About a text from the list the owner reads there, unless it may be out.
+                let tells = m.about.is_empty() || m.state == HandState::Opened;
+                if let Some(words) = words.filter(|_| tells) {
+                    self.tell_closed(&m, &words, now);
+                }
+                self.state.hand.messages[at] = m.clone();
+            }
+            let Some(closed) = m.closed.as_ref().filter(|c| !c.done) else {
+                continue;
+            };
+            if m.state == HandState::Opened {
+                continue;
+            }
+            // The card first: a program that ends in between asks under the same key.
+            if let Some(leaving) = self
+                .hand_leaving(&m)
+                .filter(|l| l.promises.is_none() && m.never_out())
+            {
+                let over = Over::of_code(&closed.why);
+                match over {
+                    Some(Over::Changed) => self.ask_with_new_words(&leaving, &m.key, now)?,
+                    // An answer to somebody who still waits for one.
+                    Some(why) => {
+                        let run = leaving.run.as_deref().unwrap_or_default();
+                        let reply = self.reply_of(&leaving.parts, run, &m.text);
+                        self.answer_over(reply, why, now)?;
+                    }
+                    // She said that she does not send it: not asked again by itself.
+                    None if m.state == HandState::NotSent => {}
+                    None if self.over(&leaving, now).is_none() => {
+                        self.ask_for_today(&leaving, LATE, now)?;
+                    }
+                    None => {}
+                }
+            }
+            if let Some(closed) = &mut self.state.hand.messages[at].closed {
+                closed.done = true;
+            }
+        }
+        Ok(())
+    }
+
+    fn tell_closed(&mut self, m: &HandKept, words: &Both, now: u64) {
+        let name = self.name_of(&m.person);
+        let out = (m.state == HandState::Opened)
+            .then_some(m.opened_at)
+            .flatten();
+        let text = both(|t| {
+            let out = match (out, t) {
+                (None, _) => String::new(),
+                (Some(at), Tongue::En) => {
+                    format!(
+                        " You opened it on {}. It may be out already.",
+                        day_of(at, t)
+                    )
+                }
+                (Some(at), Tongue::Id) => format!(
+                    " Anda membukanya pada {}. Mungkin sudah terkirim.",
+                    day_of(at, t)
+                ),
+            };
+            let words = words.get(lang(t));
+            match t {
+                Tongue::En => format!("The message to {name} is closed. {words}{out}"),
+                Tongue::Id => format!("Pesan untuk {name} ditutup. {words}{out}"),
+            }
+        });
+        self.tell_once(now, format!("hand-closed:{}", m.id), text);
+    }
+
     fn hand_row(&self, m: &HandKept, now: u64, t: Tongue) -> HandMessage {
         let name = self.names(&m.person);
         let name = pick(t, &name.en, &name.id).to_string();
-        let hours = self.hours();
-        let why = self.hand_why(&m.person, &m.text, now, true);
+        let why = self.hand_why(m, now);
+        let why_not = why.map(|w| self.hand_words(m, w).get(lang(t)).to_string());
+        // Closed, and nobody can have got it: there is nothing more to say about it.
+        let over = m
+            .closed
+            .as_ref()
+            .filter(|_| m.state != HandState::Opened && m.state != HandState::Sent);
+        let last_sent = m.sends().last();
         let day = |at: Option<u64>| at.map(|a| day_of(a, t)).unwrap_or_default();
         let money = rupiah(m.amount, lang(t));
         let about = if m.due.is_empty() {
@@ -381,6 +654,16 @@ impl Core {
             }
         };
         let state_words = match m.state {
+            _ if over.is_some() => {
+                let on = day(over.map(|c| c.at));
+                let why = why_not.clone().unwrap_or_default();
+                match t {
+                    Tongue::En => format!("Closed on {on}. {why}"),
+                    Tongue::Id => format!("Ditutup pada {on}. {why}"),
+                }
+            }
+            // Only shown, never kept.
+            HandState::Closed => String::new(),
             HandState::Ready if why.is_some() => pick(
                 t,
                 "Ready, but it cannot be opened.",
@@ -390,6 +673,18 @@ impl Core {
             HandState::Ready => {
                 pick(t, "Ready. Nothing was opened yet.", "Siap. Belum dibuka.").into()
             }
+            HandState::Opened if last_sent.is_some() => match t {
+                Tongue::En => format!(
+                    "You say you sent it on {}. Opened again on {}, not known if you sent it again.",
+                    day(last_sent),
+                    day(m.opened_at)
+                ),
+                Tongue::Id => format!(
+                    "Anda bilang sudah mengirimnya pada {}. Dibuka lagi pada {}, belum diketahui apakah terkirim lagi.",
+                    day(last_sent),
+                    day(m.opened_at)
+                ),
+            },
             HandState::Opened => match t {
                 Tongue::En => format!("Opened on {}. Not known if you sent it.", day(m.opened_at)),
                 Tongue::Id => format!(
@@ -433,22 +728,21 @@ impl Core {
                 ),
             },
         );
-        let asks = m.state == HandState::Sent
-            && m.about.is_empty()
-            && m.came_in_at.is_none()
-            && m.answered_at
-                .zip(Some(m.not_yet_at.unwrap_or(0)))
-                .is_some_and(|(sent, not_yet)| now >= sent.max(not_yet) + ASK_AFTER_DAYS * DAY);
+        let asks = m.about.is_empty()
+            && !self.hand_paid(m)
+            && last_sent
+                .map(|sent| sent.max(m.not_yet_at.unwrap_or(0)))
+                .is_some_and(|since| now >= since + ASK_AFTER_DAYS * DAY);
         HandMessage {
             id: m.id.clone(),
             person: m.person.clone(),
             about,
             name: name.clone(),
             text: m.text.clone(),
-            state: m.state,
+            state: over.map_or(m.state, |_| HandState::Closed),
             state_words,
             can_open: why.is_none(),
-            why_not: why.map(|w| w.words(&name, &hours, t)),
+            why_not,
             warns,
             opened_on: m.opened_at.map(iso),
             answered_on: m.answered_at.map(iso),
@@ -477,7 +771,11 @@ impl Core {
                 .hand
                 .messages
                 .iter()
-                .filter(|m| m.state != HandState::Sent)
+                .filter(|m| match m.state {
+                    HandState::Sent => false,
+                    HandState::Opened => true,
+                    _ => m.closed.is_none(),
+                })
                 .count(),
         )
         .unwrap_or(u32::MAX);
@@ -495,12 +793,21 @@ impl Core {
         }
     }
 
+    /// It is on the list as paid.
+    fn hand_paid(&self, m: &HandKept) -> bool {
+        self.person(&m.person)
+            .is_some_and(|p| p.paid.contains(&m.due))
+    }
+
     /// Who still owes after a message the owner says she sent, and what came in within 14 days.
     fn hand_follow(&self, t: Tongue) -> HandFollow {
         let mut still_open: Vec<HandOwes> = Vec::new();
         let mut came_in: Vec<HandOwes> = Vec::new();
         for m in &self.state.hand.messages {
-            if m.state != HandState::Sent || !m.about.is_empty() || m.due.is_empty() {
+            let Some(sent) = m.sends().last() else {
+                continue;
+            };
+            if !m.about.is_empty() || m.due.is_empty() {
                 continue;
             }
             let Some(p) = self.person(&m.person) else {
@@ -512,16 +819,21 @@ impl Core {
                 amount: m.amount,
                 amount_text: rupiah(m.amount, lang(t)),
                 due: m.due.clone(),
-                sent_on: m.answered_at.map(iso),
+                sent_on: Some(iso(sent)),
                 came_in_on: m.came_in_at.map(iso),
             };
-            match (m.came_in_at, m.answered_at) {
-                (Some(back), Some(sent)) if back <= sent + u64::from(FOLLOW_DAYS) * DAY => {
-                    came_in.push(owes)
-                }
-                (Some(_), _) => {}
-                (None, _) if p.paid.contains(&m.due) => {}
-                (None, _) => still_open.push(owes),
+            // Marked as not paid again on the list: it is open again, whatever was said before.
+            if !self.hand_paid(m) {
+                still_open.push(HandOwes {
+                    came_in_on: None,
+                    ..owes
+                });
+                continue;
+            }
+            let window = u64::from(FOLLOW_DAYS) * DAY;
+            let after = |back: u64| m.sends().any(|s| s <= back && back <= s + window);
+            if m.came_in_at.is_some_and(after) {
+                came_in.push(owes);
             }
         }
         let sum = |list: &[HandOwes]| list.iter().map(|o| o.amount).sum::<u64>();
@@ -582,13 +894,10 @@ impl Core {
         let at = self.hand_find(id)?;
         let m = self.state.hand.messages[at].clone();
         let name = self.name_of(&m.person);
-        let hours = self.hours();
-        if let Some(why) = self.hand_why(&m.person, &m.text, now, true) {
-            return Err(No::not_accepted([
-                &why.words(&name, &hours, Tongue::En),
-                &why.words(&name, &hours, Tongue::Id),
-            ]));
-        }
+        let cleared = self.hand_clear(&m, now).map_err(|why| {
+            let words = self.hand_words(&m, why);
+            No::not_accepted([&words.en, &words.id])
+        })?;
         if matches!(m.state, HandState::Opened | HandState::Sent) && !said.again {
             let day = |t| match (m.state, m.answered_at.or(m.opened_at)) {
                 (_, Some(at)) => day_of(at, t),
@@ -613,8 +922,8 @@ impl Core {
         let mut kept = m.clone();
         kept.state = HandState::Opened;
         kept.opened_at = Some(now);
+        // The answer to this press. What was said about an earlier one stays (`sent_at`).
         kept.answered_at = None;
-        kept.came_in_at = None;
         kept.presses += 1;
         self.hand_receipt(&kept, "hand_opened", now)?;
         self.state.hand.messages[at] = kept;
@@ -627,7 +936,7 @@ impl Core {
                 link: None,
                 practice: Some(HandPractice {
                     to: name,
-                    text: m.text,
+                    text: cleared.text().into(),
                     says: pick(
                         t,
                         "Practice: nothing was opened outside Reeve.",
@@ -643,7 +952,7 @@ impl Core {
             id: m.id,
             link: Some(format!(
                 "https://wa.me/{digits}?text={}",
-                link_text(&m.text)
+                link_text(cleared.text())
             )),
             practice: None,
             question,
@@ -667,6 +976,9 @@ impl Core {
                 ],
             }));
         }
+        let gone = self
+            .hand_why(m, now)
+            .is_some_and(|w| matches!(w, Why::Not(Not::Over(_) | Not::Late)));
         let (action, state, words) = match said.answer {
             HandAnswer::Sent => (
                 "hand_said_sent",
@@ -687,16 +999,24 @@ impl Core {
             HandAnswer::Later => (
                 "hand_said_later",
                 HandState::Later,
-                Both::new(
-                    "Written down: later. The button stays.",
-                    "Dicatat: nanti. Tombolnya tetap ada.",
-                ),
+                if gone {
+                    Both::new(
+                        "Written down: you did not send it. This text is not right any more, so its button is gone.",
+                        "Dicatat: Anda belum mengirimnya. Teks ini sudah tidak tepat, jadi tombolnya hilang.",
+                    )
+                } else {
+                    Both::new(
+                        "Written down: later. The button stays today. After that Reeve asks you again, if it is still right.",
+                        "Dicatat: nanti. Tombolnya tetap ada hari ini. Setelah itu Reeve bertanya lagi, kalau isinya masih tepat.",
+                    )
+                },
             ),
         };
         let mut kept = m.clone();
         kept.state = state;
         kept.answered_at = Some(now);
         if said.answer == HandAnswer::Sent {
+            kept.sent_before.extend(kept.sent_at);
             kept.sent_at = kept.opened_at;
         }
         self.hand_receipt(&kept, action, now)?;
@@ -715,7 +1035,7 @@ impl Core {
                 "Uang untuk pesan ini dicatat pada janjinya, bukan di sini.",
             ]));
         }
-        if m.state != HandState::Sent || m.due.is_empty() {
+        if m.sends().next().is_none() || m.due.is_empty() {
             return Err(No::not_accepted([
                 "Say that you sent it first. Then you can say whether the money came in.",
                 "Katakan dulu bahwa Anda sudah mengirimnya. Setelah itu Anda bisa mengatakan apakah uangnya masuk.",

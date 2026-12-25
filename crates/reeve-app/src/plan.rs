@@ -92,6 +92,10 @@ pub struct Person {
     /// date.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub paid_days: std::collections::BTreeMap<String, String>,
+    /// Due dates about which no reminder may go now, although they are not paid: made new at each
+    /// look from the list of what is owed (`month_due.rs`).
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub held: BTreeSet<String>,
     /// The day they came on the list. A due date before it was never Reeve's business. `None` on
     /// a list from before this was kept.
     #[serde(default)]
@@ -152,6 +156,7 @@ impl Person {
         let due = due.to_string();
         self.amount > 0
             && !self.paid.contains(&due)
+            && !self.held.contains(&due)
             && self.since.as_ref().is_none_or(|s| *s <= due)
     }
 }

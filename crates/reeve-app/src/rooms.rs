@@ -1,16 +1,16 @@
 //! Every route of the plan, on a real workspace (T-PL-956). It reads the call, asks [`Core`], and
 //! answers in the shapes of [`crate::api`].
 
-use crate::api::CameIn;
 use crate::api::{
     AddBill, AddFact, AddPerson, AddPromise, AddRow, AddTyped, AddressChange, AgreeAll, ApprovePay,
     ApproveWeek, BackupCall, ChangeAdvance, ChangeAnswer, ChangeAutomation, ChangeBill,
     ChangeClass, ChangeCorrection, ChangeFact, ChangePay, ChangePerson, ChangePromise, ChangeRow,
     ChangeTyped, Decide, Done, EraseCall, ErrorCode, GiveAdvance, HandAnswerIn, HandCameIn,
     HandOpenIn, LanguageChoice, LockCall, MarkPaid, NewCorrection, Pause, PeopleLines, PersonDone,
-    Problem, PromiseLines, ReadBill, Recover, Refusal, RestoreCall, RowDone, Say, Setup, Skip,
-    Tell, TellAnswer, Tongue, WeekLimit,
+    Problem, ReadBill, Recover, Refusal, ReopenPay, RestoreCall, RowDone, Say, Setup, Skip, Tell,
+    TellAnswer, Tongue, WeekLimit,
 };
+use crate::api::{CameIn, MakeText, PromiseLines};
 use crate::core::Core;
 use crate::lock::shut;
 use crate::parts::ListId;
@@ -74,6 +74,9 @@ pub const ROUTES: &[(Method, &str, bool)] = &[
     (Method::Post, "promises", false),
     (Method::Post, "promise-lines", false),
     (Method::Post, "came-in", false),
+    (Method::Post, "promise-text", false),
+    (Method::Get, "came-after", false),
+    (Method::Get, "desk", false),
     (Method::Post, "promises", true),
     (Method::Post, "bills", true),
     (Method::Post, "hand", true),
@@ -230,6 +233,8 @@ fn answer(core: &mut Core, call: &Call) -> Result<Reply, No> {
         (Method::Get, "people", None) => return Ok(Reply::json(200, &core.people(t))),
         (Method::Get, "lists", None) => return Ok(Reply::json(200, &core.lists_view(t))),
         (Method::Get, "bills", None) => return Ok(Reply::json(200, &core.bills_view(t))),
+        (Method::Get, "desk", None) => return Ok(Reply::json(200, &core.desk_view(t))),
+        (Method::Get, "came-after", None) => return Ok(Reply::json(200, &core.came_after_view(t))),
         (Method::Get, "promises", None) => return Ok(Reply::json(200, &core.promises_view(t))),
         (Method::Get, "hand", None) => return Ok(Reply::json(200, &core.hand_view(t))),
         (Method::Get, "month", Some(month)) => {
@@ -354,6 +359,11 @@ fn answer(core: &mut Core, call: &Call) -> Result<Reply, No> {
                     let step = core.change(|c, now| c.advance_change(n, &new, now));
                     ok(core, step)
                 }
+                [month, "reopen"] => {
+                    let said: ReopenPay = read(call)?;
+                    let step = core.change(|c, now| c.pay_reopen(month, &said, now));
+                    ok(core, step)
+                }
                 [month, "approve"] => {
                     let said: ApprovePay = read(call)?;
                     let step = core.change(|c, now| c.pay_approve(month, &said, t, now));
@@ -413,6 +423,12 @@ fn answer(core: &mut Core, call: &Call) -> Result<Reply, No> {
             };
             done.revision = core.status(None).revision;
             Ok(Reply::json(200, &done))
+        }
+        (Method::Post, "promise-text", None) => {
+            let said: MakeText = read(call)?;
+            let mut made = core.change(|c, now| c.promise_text(&said, t, now))?;
+            made.revision = core.status(None).revision;
+            Ok(Reply::json(200, &made))
         }
         (Method::Post, "came-in", None) => {
             let said: CameIn = read(call)?;

@@ -143,7 +143,14 @@ impl Core {
             }
         }
         for p in self.state.people.iter().chain(&self.state.gone) {
-            for due in &p.paid {
+            // A month with parts of its own on that list is already counted, part by part (T-PL-751).
+            let counted = |due: &String| {
+                let mut all = self.state.promises.promises.iter();
+                all.any(|x| {
+                    x.month && x.person == p.alias && x.due.to_string() == *due && x.came() > 0
+                })
+            };
+            for due in p.paid.iter().filter(|due| !counted(due)) {
                 // A mark from before the day was kept counts in the month of its due date.
                 let day = p.paid_days.get(due).unwrap_or(due);
                 if let Some(d) = iso(day).filter(|d| inside(*d)) {
@@ -195,11 +202,11 @@ impl Core {
             for person in &view.people {
                 let marked = pm.paid.iter().find(|(id, _, _)| *id == person.id);
                 if let Some((_, day, _)) = marked.filter(|(_, d, _)| inside(*d)) {
-                    pay_out.push(row(&self.pay_name(&person.id), *day, person.pay, t));
+                    pay_out.push(row(&person.name, *day, person.pay, t));
                 }
                 let paid_by_end = marked.is_some_and(|(_, d, _)| *d <= end);
                 if let (Some(day), false, true) = (approved_by, paid_by_end, person.pay > 0) {
-                    pay_open.push(row(&self.pay_name(&person.id), day, person.pay, t));
+                    pay_open.push(row(&person.name, day, person.pay, t));
                 }
             }
         }
@@ -211,7 +218,7 @@ impl Core {
             .advances
             .iter()
             .filter(|a| inside(a.day))
-            .map(|a| row(&self.pay_name(&a.person), a.day, a.amount, t))
+            .map(|a| row(&self.pay_name_in(&a.person, &key), a.day, a.amount, t))
             .collect();
 
         // Still open at the end of the month: bills not paid yet.
@@ -234,13 +241,25 @@ impl Core {
 
         // What staff still owe: given by the end of the month, less what the pay took off.
         let mut owe = Vec::new();
-        for r in self.rows(ListId::Pay) {
+        // Everybody who was given an advance, also somebody who is off the pay list now.
+        let mut who: Vec<String> = self
+            .rows(ListId::Pay)
+            .iter()
+            .map(|r| r.id.clone())
+            .collect();
+        for a in &self.state.pay.advances {
+            if !who.contains(&a.person) {
+                who.push(a.person.clone());
+            }
+        }
+        for id in who {
+            let r = &id;
             let given: i64 = self
                 .state
                 .pay
                 .advances
                 .iter()
-                .filter(|a| a.person == r.id && a.day <= end)
+                .filter(|a| a.person == *r && a.day <= end)
                 .map(|a| a.amount)
                 .sum();
             let taken: i64 = self
@@ -250,7 +269,7 @@ impl Core {
                 .iter()
                 .filter(|pm| pm.month <= key)
                 .flat_map(|pm| pm.advance_taken.iter())
-                .filter(|(who, _)| *who == r.id)
+                .filter(|(who, _)| who == r)
                 .map(|(_, n)| *n)
                 .sum();
             let last = self
@@ -258,11 +277,11 @@ impl Core {
                 .pay
                 .advances
                 .iter()
-                .filter(|a| a.person == r.id && a.day <= end)
+                .filter(|a| a.person == *r && a.day <= end)
                 .map(|a| a.day)
                 .max();
             if let (true, Some(day)) = (given - taken > 0, last) {
-                owe.push(row(&r.name, day, given - taken, t));
+                owe.push(row(&self.pay_name_in(r, &key), day, given - taken, t));
             }
         }
 

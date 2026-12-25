@@ -123,6 +123,18 @@ fn a_pay_with_a_fault_cannot_be_approved() {
 fn a_change_after_the_yes_is_the_next_version_and_needs_a_new_yes() {
     let p = program();
     yes(&p);
+    // A change needs the yes taken back first, on purpose and with the code.
+    let (status, _) = p.call_post(
+        &format!("{M}pay-1"),
+        json!({"add_line": {"kind": "bonus", "amount": 100_000, "reason": "Extra shift"}}),
+    );
+    assert_ne!(status, 200);
+    assert_eq!(
+        p.call_post("/pay/2027-03/reopen", json!({"owner_code": null})).0,
+        403
+    );
+    assert_eq!(p.get("/pay/2027-03")["state"], "approved");
+    p.post("/pay/2027-03/reopen", json!({"owner_code": CODE}));
     p.post(
         &format!("{M}pay-1"),
         json!({"add_line": {"kind": "bonus", "amount": 100_000, "reason": "Extra shift"}}),

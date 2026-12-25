@@ -85,6 +85,9 @@ fn every_example_has_the_shape_of_its_route() {
     both::<ChangePromise, PromiseDone>(seen, "promise-named");
     both::<PromiseLines, PromisesRead>(seen, "promise-lines");
     both::<CameIn, Done>(seen, "came-in");
+    both::<MakeText, TextMade>(seen, "promise-text");
+    answer::<CameAfter>(seen, "came-after");
+    answer::<Desk>(seen, "desk");
     both::<ReadBill, BillRead>(seen, "bill-read");
     both::<ReadBill, BillRead>(seen, "bill-read-free");
     both::<ReadBill, BillRead>(seen, "bill-read-signed");
@@ -110,6 +113,7 @@ fn every_example_has_the_shape_of_its_route() {
     both::<ChangeCorrection, Done>(seen, "pay-correction-change");
     answer::<PayMonthView>(seen, "pay-suggested");
     both::<ApprovePay, Done>(seen, "pay-approve");
+    both::<ReopenPay, Done>(seen, "pay-reopen");
     both::<MarkPaid, Done>(seen, "pay-paid");
     answer::<Page>(seen, "page");
     answer::<Answers>(seen, "answers");

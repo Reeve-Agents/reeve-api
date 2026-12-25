@@ -42,6 +42,11 @@ impl Core {
         let language = self.language();
         let t = t.unwrap_or(language);
         let mut notices: Vec<String> = self.notices.iter().map(|n| n.get(lang(t)).into()).collect();
+        notices.extend(
+            self.pay_drift_notices()
+                .iter()
+                .map(|n| String::from(n.get(lang(t)))),
+        );
         if let Some(why) = &self.broken {
             notices.insert(0, why.get(lang(t)).into());
         } else if self.mode() == crate::api::Mode::Stopped {
@@ -431,6 +436,10 @@ fn in_words(e: &Entry, t: Tongue) -> String {
             "hand_said_later" => (
                 "You said you will send a message by hand later",
                 "Anda bilang akan mengirim satu pesan sendiri nanti",
+            ),
+            "hand_closed" => (
+                "A message by hand was closed, because it is not right any more",
+                "Satu pesan yang dikirim sendiri ditutup, karena isinya sudah tidak tepat",
             ),
             "hand_said_came_in" => (
                 "You said the money came in after a message by hand",

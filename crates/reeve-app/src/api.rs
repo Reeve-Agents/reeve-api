@@ -1534,6 +1534,14 @@ pub struct ApprovePay {
     pub owner_code: Option<String>,
 }
 
+/// `POST /pay/{month}/reopen`: the owner takes her yes back on purpose, for a month where nobody is
+/// marked as paid yet.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReopenPay {
+    pub owner_code: Option<String>,
+}
+
 /// The owner says she paid a person, or takes that back within ten minutes.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -1980,6 +1988,9 @@ pub enum HandState {
     NotSent,
     /// The owner says later: the button is there again.
     Later,
+    /// Not right any more, and never sent as far as the owner said. `state_words` has the reason. One
+    /// that may be out stays `opened`.
+    Closed,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -2170,6 +2181,12 @@ pub struct PromiseRow {
     pub state: PromiseState,
     pub state_words: String,
     pub parts: Vec<PromisePart>,
+    /// The last text about it. The text itself is in `GET /hand`.
+    pub text: Option<PromiseText>,
+    /// The monthly amount of the people list: its amount and day are changed there.
+    pub monthly: bool,
+    /// Why no text by hand is prepared about it: an approved reminder has it now.
+    pub waits: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -2301,6 +2318,17 @@ pub struct PromiseTexts {
     pub people: Vec<String>,
     /// Why there is no text for anybody, while something is due.
     pub why_not: Option<String>,
+    /// For each person who says that something is wrong: which thing no text names. The owner reads
+    /// it before the button.
+    pub left_out: Vec<LeftOut>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LeftOut {
+    pub person: String,
+    /// "Rina says this is wrong: foto nikah. The text leaves it out."
+    pub words: String,
 }
 
 /// `POST /came-in`: the answer. From these people everything that is due came in today, from the
@@ -2407,6 +2435,143 @@ pub struct PromisePerson {
     pub name: String,
     /// What tells them apart: something they owe.
     pub about: String,
+}
+
+// ---- GET /came-after (T-DP-751) ----
+
+/// What came in within 14 days after a text the owner says was sent. The word is "after".
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CameAfter {
+    pub revision: u64,
+    pub window_days: u32,
+    /// Everything of the list that came in, whole rupiah.
+    pub came: u64,
+    pub came_text: String,
+    /// The part of it that came within the days after a text.
+    pub after: u64,
+    /// "Rp2.000.000 came in within 14 days after a text you sent."
+    pub after_text: String,
+    pub texts: CameTexts,
+    /// How many days late things were paid, before the first text and since. `null`: nothing yet.
+    pub before_first_text: Option<CameDays>,
+    pub since_first_text: Option<CameDays>,
+    /// The last twelve weeks in which something came in or was sent, the newest last.
+    pub weeks: Vec<CameWeek>,
+    /// Parts that are on the list and have no receipt. They are not counted. Not 0: something is
+    /// wrong with the records.
+    pub without_receipt: u32,
+    /// Always the same plain sentence about what this figure does not show.
+    pub says: String,
+}
+
+/// Texts about money, by what the owner said about them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CameTexts {
+    pub sent: u32,
+    pub ready: u32,
+    pub not_sent: u32,
+    /// Opened, and the owner has not said whether it was sent.
+    pub not_known: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CameDays {
+    /// The middle one, in days after the due day.
+    pub middle: u32,
+    /// Over how many things.
+    pub things: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CameWeek {
+    /// The Monday, `YYYY-MM-DD`.
+    pub from: String,
+    pub from_text: String,
+    pub came: u64,
+    pub came_text: String,
+    pub after: u64,
+    pub after_text: String,
+    pub sent: u32,
+}
+
+// ---- POST /promise-text (T-CT-750) ----
+
+/// One text for one person, about everything that is due from them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MakeText {
+    pub person: String,
+    /// The owner's own words. Left out: Reeve writes it from the list.
+    #[serde(default)]
+    pub text: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TextMade {
+    pub revision: u64,
+    /// `hand-3`, for `POST /hand/{id}/open`.
+    pub id: String,
+    pub text: String,
+    /// What it does not name, because the person says that it is wrong.
+    pub left_out: Option<String>,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PromiseText {
+    pub id: String,
+    pub state: HandState,
+    pub words: String,
+}
+
+// ---- GET /desk (T-UX-751) ----
+
+/// What needs the owner now: at most three things in a fixed order, and how many more there are.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Desk {
+    pub revision: u64,
+    /// When Reeve looked last.
+    pub looked: When,
+    /// Set on the day Reeve is back after two days off or more. It stands first.
+    pub away: Option<String>,
+    pub paused: Option<String>,
+    /// Set when there is nothing to decide.
+    pub nothing: Option<String>,
+    pub things: Vec<DeskThing>,
+    pub more: u32,
+    /// "4 more can wait".
+    pub more_text: Option<String>,
+    /// The same figure as in `GET /came-after`.
+    pub after: u64,
+    /// `null` until the owner has sent a first text.
+    pub after_text: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeskThing {
+    /// The id of the decision or of the text by hand; `promises` and `bills` for those screens.
+    pub id: String,
+    pub kind: DeskKind,
+    pub title: String,
+    pub line: String,
+}
+
+/// Which screen a press opens.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DeskKind {
+    Promises,
+    Hand,
+    Bills,
+    Decision,
 }
 
 // ---- The month page (T-CN-972) ----
@@ -2530,7 +2695,8 @@ pub struct NewCorrection {
     pub adds: bool,
     /// Whole rupiah, at least Rp1.
     pub amount: u64,
-    /// 3 to 100 characters.
+    /// At most what is left of the 120 characters of a line after the words in front of it
+    /// ("Fix for September 2027: ").
     pub reason: String,
 }
 

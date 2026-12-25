@@ -21,9 +21,11 @@ pub(crate) fn may_ask(p: &Promise, today: Date) -> bool {
 
 impl Core {
     /// What is due from each person now, the oldest day first.
-    fn due_now(&self, today: Date) -> Vec<(String, Vec<&Promise>)> {
+    pub(crate) fn due_now(&self, now: u64) -> Vec<(String, Vec<&Promise>)> {
+        let today = wib_day(now).0;
         let all = self.state.promises.promises.iter();
-        let mut due: Vec<&Promise> = all.filter(|p| may_ask(p, today)).collect();
+        let mine = |p: &&Promise| may_ask(p, today) && !self.automation_has(p, now);
+        let mut due: Vec<&Promise> = all.filter(mine).collect();
         due.sort_by_key(|p| (p.due, p.added));
         let mut out: Vec<(String, Vec<&Promise>)> = Vec::new();
         for p in due {
@@ -38,8 +40,8 @@ impl Core {
     /// The question of today. `None`: nobody to ask about, or it was answered today.
     pub(crate) fn came_in_question(&self, now: u64, t: Tongue) -> Option<PromiseAsk> {
         let today = wib_day(now).0;
-        let due = self.due_now(today);
-        if due.is_empty() || self.state.promises.answered == Some(today) {
+        let due = self.due_now(now);
+        if self.paused() || due.is_empty() || self.state.promises.answered == Some(today) {
             return None;
         }
         let people = due.iter().map(|(person, of)| {
@@ -67,9 +69,15 @@ impl Core {
     /// For whom a text about money may be prepared now, or why for nobody.
     pub(crate) fn promise_texts(&self, now: u64, t: Tongue) -> PromiseTexts {
         let today = wib_day(now).0;
-        let due = self.due_now(today);
+        let due = self.due_now(now);
         let no = if due.is_empty() {
             None
+        } else if self.paused() {
+            Some(pick(
+                t,
+                "Everything is paused, so Reeve prepares no text.",
+                "Semua sedang dijeda, jadi Reeve tidak menyiapkan teks.",
+            ))
         } else if self.state.promises.answered != Some(today) {
             Some(pick(
                 t,
@@ -87,10 +95,15 @@ impl Core {
         };
         PromiseTexts {
             people: match no {
-                None => due.into_iter().map(|(person, _)| person).collect(),
+                None => due
+                    .into_iter()
+                    .map(|(person, _)| person)
+                    .filter(|p| self.rests_until(p, now).is_none())
+                    .collect(),
                 Some(_) => Vec::new(),
             },
             why_not: no.map(Into::into),
+            left_out: self.left_out(t),
         }
     }
 
@@ -104,7 +117,7 @@ impl Core {
                 "Pertanyaan ini dari hari lain. Lihat daftar hari ini.",
             ]));
         }
-        let due = self.due_now(today);
+        let due = self.due_now(now);
         if due.is_empty() || self.state.promises.answered == Some(today) {
             return Err(No::changed([
                 "This was already answered today.",

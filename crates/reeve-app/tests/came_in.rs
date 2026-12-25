@@ -54,7 +54,7 @@ fn answer(p: &Program, day: u32, came: &[&str]) -> Value {
 }
 
 #[test]
-fn without_an_answer_there_is_no_text_on_that_day_and_on_the_next() {
+fn br_033_without_an_answer_there_is_no_text_on_that_day_and_on_the_next() {
     let mut p = program();
     // On the due day itself nothing is late yet.
     assert_eq!(day(&p), (none(), none()));
@@ -113,7 +113,7 @@ fn a_press_writes_down_what_is_due_and_nothing_else() {
 }
 
 #[test]
-fn a_named_day_blocks_until_it_is_over_and_a_dispute_until_it_is_decided() {
+fn br_033_a_named_day_blocks_until_it_is_over_and_a_dispute_until_it_is_decided() {
     let p = program();
     at(&p, 4, 9);
     p.post("/promises/promise-1", json!({"promised": "2027-03-06"}));

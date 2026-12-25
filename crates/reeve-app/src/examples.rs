@@ -50,6 +50,9 @@ const EXAMPLES: &[(&str, &str)] = examples![
     "promise-named",
     "promise-lines",
     "came-in",
+    "promise-text",
+    "came-after",
+    "desk",
     "bill-read",
     "bill-add",
     "bill-read-free",
@@ -75,6 +78,7 @@ const EXAMPLES: &[(&str, &str)] = examples![
     "pay-correction-change",
     "pay-suggested",
     "pay-approve",
+    "pay-reopen",
     "pay-paid",
     "page",
     "answers",
@@ -168,6 +172,9 @@ fn name_of(call: &Call) -> Option<&'static str> {
         (Method::Post, "promises", false) => "promise-came",
         (Method::Post, "promise-lines", true) => "promise-lines",
         (Method::Post, "came-in", true) => "came-in",
+        (Method::Post, "promise-text", true) => "promise-text",
+        (Method::Get, "came-after", true) => "came-after",
+        (Method::Get, "desk", true) => "desk",
         (Method::Get, "bills", false) if rest == "week" => "bills-week",
         (Method::Get, "pay", false) if rest.contains("/slip/") => "pay-slip",
         (Method::Get, "month", false) => "month",
@@ -186,6 +193,7 @@ fn name_of(call: &Call) -> Option<&'static str> {
         (Method::Post, "pay", false) if rest.starts_with("advances/") => "pay-advance-change",
         (Method::Post, "pay", false) if rest == "corrections" => "pay-correction",
         (Method::Post, "pay", false) if rest.starts_with("corrections/") => "pay-correction-change",
+        (Method::Post, "pay", false) if rest.ends_with("/reopen") => "pay-reopen",
         (Method::Post, "pay", false) if rest.ends_with("/approve") && said.contains("482915") => {
             "pay-approve"
         }

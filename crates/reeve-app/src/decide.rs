@@ -996,7 +996,7 @@ impl Core {
                 .iter()
                 .filter(|(_, to)| gets.contains(to))
                 .filter_map(|(key, _)| self.day.outbox.get(key))
-                .filter(|i| self.hand_will_open(&i.parts.tenant_alias, &i.text, now))
+                .filter(|i| self.hand_will_open(i, now))
                 .count();
             return Ok(ready_by_hand(can_open, sent.saturating_sub(can_open), &at));
         }
@@ -1476,7 +1476,7 @@ impl Core {
     fn over_at_once(&self, earlier: &IdempotencyKey, now: u64) -> Option<Over> {
         let mut all = self.day.outbox.items().iter();
         let again = all.find(|i| i.resend_of.as_ref() == Some(earlier))?;
-        self.over(again, now)
+        self.over(&self.leaving(again), now)
     }
 
     // ---- showing the inbox ----
@@ -1795,6 +1795,11 @@ impl Core {
                 (
                     "This could not leave on its day, so Reeve asks you again.",
                     "Ini tidak sempat terkirim pada harinya, jadi Reeve bertanya lagi.",
+                )
+            } else if about.contains(crate::leaving::NEW) {
+                (
+                    "The name, day or amount changed after your yes, so Reeve asks you again with the new text.",
+                    "Nama, tanggal, atau jumlahnya berubah setelah Anda setuju, jadi Reeve bertanya lagi dengan teks yang baru.",
                 )
             } else if about.contains(crate::trust::ASK) {
                 (

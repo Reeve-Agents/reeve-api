@@ -1,0 +1,393 @@
+//! T-CT-750 (INC-10): one text for one person about money that has not come in, sent by the owner's
+//! own hands. Everything that is due from the person is in one text. Reeve writes it from the list,
+//! plain code checks it, the owner may change it, and it goes to the channel by hand (`hand.rs`).
+//! Reeve sends nothing here and never says that something was sent.
+//!
+//! No text is made without today's answer to "has it come in?" (`came_in.rs`), and none while an
+//! earlier one may have reached the person in the last three days. Both are looked at again when
+//! the owner presses the button, because the money may have come in since the text was written.
+
+use crate::api::{HandState, LeftOut, MakeText, PromiseState, PromiseText, TextMade, Tongue};
+use crate::came_in::may_ask;
+use crate::core::Core;
+use crate::hand::HandKept;
+use crate::leaving::Over;
+use crate::pasted_line::{read_amount, Amount};
+use crate::plan::{day_words, Both};
+use crate::promises::Promise;
+use crate::state::No;
+use crate::words::{both, day, lang, pick};
+use reeve_control::cost_card::rupiah;
+use reeve_control::schedule::wib_day;
+use reeve_receipts::sha256_hex;
+use reeve_verify::validator::{rupiah_in, validate, Facts};
+
+/// Days after a press in which the person gets no other text. Also when the owner has not said what
+/// happened: not known counts as sent.
+pub(crate) const REST_DAYS: u64 = 3;
+const DAY: u64 = 86_400;
+const MAX_TEXT: usize = 1_000;
+/// Figures, length, links, and numbers of cards, papers and phones.
+const RULES: [&str; 4] = ["R10", "R19", "R22", "R24"];
+
+/// The owner opened it and did not say that it stayed unsent.
+fn may_be_out(m: &HandKept) -> Option<u64> {
+    let last = matches!(m.state, HandState::Opened | HandState::Sent)
+        .then_some(m.opened_at)
+        .flatten();
+    last.max(m.sent_at)
+}
+
+/// Every amount somebody can read in the text, with "Rp", with a unit, or with marks between
+/// thousands. An amount with two readings gives both.
+fn amounts_read(text: &str) -> Vec<Vec<u64>> {
+    let mut out: Vec<Vec<u64>> = rupiah_in(text)
+        .into_iter()
+        .map(|n| vec![n as u64])
+        .collect();
+    for word in text.split_whitespace() {
+        let word = word.trim_matches(|c: char| !c.is_ascii_digit());
+        if !word.contains(['.', ',']) {
+            continue;
+        }
+        match read_amount(word) {
+            Amount::One(n) => out.push(vec![n]),
+            Amount::Two(a, b) => out.push(vec![a, b]),
+            Amount::Unreadable => {}
+        }
+    }
+    out
+}
+
+impl Core {
+    /// What is due from one person now, the oldest day first.
+    fn due_from(&self, person: &str, now: u64) -> Vec<&Promise> {
+        let today = wib_day(now).0;
+        let all = self.state.promises.promises.iter();
+        let mut due: Vec<_> = all
+            .filter(|p| p.person == person && may_ask(p, today) && !self.automation_has(p, now))
+            .collect();
+        due.sort_by_key(|p| (p.due, p.added));
+        due
+    }
+
+    /// Texts about promises, the oldest first.
+    fn promise_messages<'a>(&'a self, person: &'a str) -> impl Iterator<Item = &'a HandKept> {
+        let all = self.state.hand.messages.iter();
+        all.filter(move |m| m.person == person && !m.about.is_empty())
+    }
+
+    /// Until when this person rests after the last text, in unix seconds.
+    pub(crate) fn rests_until(&self, person: &str, now: u64) -> Option<u64> {
+        let last = self.promise_messages(person).filter_map(may_be_out).max()?;
+        let until = last + REST_DAYS * DAY;
+        (now < until).then_some(until)
+    }
+
+    /// Why no text may be made for this person now.
+    fn no_text_for(&self, person: &str, now: u64) -> Option<No> {
+        if self.paused() {
+            return Some(No::changed([
+                "Everything is paused, so Reeve prepares no text.",
+                "Semua sedang dijeda, jadi Reeve tidak menyiapkan teks.",
+            ]));
+        }
+        if self.due_from(person, now).is_empty() {
+            let mut all = self.state.promises.promises.iter();
+            let theirs = |p: &&Promise| p.person == person && may_ask(p, wib_day(now).0);
+            if let Some(why) = all.find(theirs).and_then(|p| self.why_it_waits(p, now)) {
+                return Some(No::changed([&why.en, &why.id]));
+            }
+            return Some(No::changed([
+                "Nothing is due from this person now.",
+                "Tidak ada yang jatuh tempo dari orang ini sekarang.",
+            ]));
+        }
+        if self.state.promises.answered != Some(wib_day(now).0) {
+            return Some(No::changed([
+                "First say what has come in today. Then Reeve prepares the text.",
+                "Katakan dulu apa yang sudah masuk hari ini. Setelah itu Reeve menyiapkan teksnya.",
+            ]));
+        }
+        let until = self.rests_until(person, now)?;
+        let words = both(|t| {
+            let on = day(until, t).text;
+            match t {
+                Tongue::En => format!("A text to this person was opened less than three days ago. The next one can go from {on}."),
+                Tongue::Id => format!("Teks untuk orang ini dibuka kurang dari tiga hari lalu. Berikutnya bisa mulai {on}."),
+            }
+        });
+        Some(No::changed([&words.en, &words.id]))
+    }
+
+    /// The words, in the language of the business.
+    fn promise_words(&self, person: &str, due: &[&Promise]) -> String {
+        let t = self.language();
+        let business = self.state.setup.as_ref();
+        let business = business.map_or("", |s| s.business_name.as_str());
+        let name = self.name_of(person);
+        // "album: Rp400.000, due 2 March 2027". With one thing a comma, because a colon is before it.
+        let mark = if due.len() == 1 { "," } else { ":" };
+        let line = |p: &&Promise| {
+            let (open, day) = (rupiah(p.open(), lang(t)), day_words(p.due, lang(t)));
+            let all = rupiah(p.amount, lang(t));
+            let money = match (t, p.came() > 0) {
+                (_, false) => open,
+                (Tongue::En, true) => format!("{open} left of {all}"),
+                (Tongue::Id, true) => format!("sisa {open} dari {all}"),
+            };
+            let due = pick(t, "due", "jatuh tempo");
+            format!("{}{mark} {money}, {due} {day}", p.what)
+        };
+        let lines: Vec<String> = due.iter().map(line).collect();
+        let hello = match t {
+            Tongue::En => format!("Hello {name}, this is {business}."),
+            Tongue::Id => format!("Halo {name}, ini {business}."),
+        };
+        let end = pick(
+            t,
+            "If you have already paid, please let us know. Thank you.",
+            "Kalau sudah ditransfer, mohon kabari ya. Terima kasih.",
+        );
+        let intro = pick(t, "Not paid yet:", "Yang belum masuk:");
+        let [one] = lines.as_slice() else {
+            let sum = rupiah(due.iter().map(|p| p.open()).sum(), lang(t));
+            let total = match t {
+                Tongue::En => format!("Together {sum}."),
+                Tongue::Id => format!("Totalnya {sum}."),
+            };
+            let lines: Vec<String> = lines.iter().map(|l| format!("- {l}")).collect();
+            return format!("{hello} {intro}\n{}\n{total} {end}", lines.join("\n"));
+        };
+        format!("{hello} {intro} {one}. {end}")
+    }
+
+    /// Plain code reads the text once more: every amount in it is one of the list, or stands in the
+    /// owner's own words for the thing.
+    fn check_promise_text(&self, text: &str, due: &[&Promise]) -> Result<(), No> {
+        let mut allowed: Vec<u64> = due.iter().flat_map(|p| [p.open(), p.amount]).collect();
+        allowed.push(due.iter().map(|p| p.open()).sum());
+        for p in due {
+            allowed.extend(amounts_read(&p.what).into_iter().flatten());
+        }
+        let strange = amounts_read(text)
+            .into_iter()
+            .find(|ways| !ways.iter().any(|n| allowed.contains(n)));
+        if let Some(ways) = strange {
+            let words = both(|t| {
+                let n = rupiah(ways[0], lang(t));
+                match t {
+                    Tongue::En => {
+                        format!("{n} is in the text and not on your list for this person.")
+                    }
+                    Tongue::Id => {
+                        format!("{n} ada di teks, tetapi tidak ada di daftar Anda untuk orang ini.")
+                    }
+                }
+            });
+            return Err(No::not_accepted([&words.en, &words.id]));
+        }
+        let facts = Facts {
+            prices: allowed
+                .iter()
+                .filter_map(|n| i64::try_from(*n).ok())
+                .collect(),
+            max_length: MAX_TEXT,
+            ..Facts::default()
+        };
+        let hits = validate(text, &facts, Some(&RULES));
+        let Some(hit) = hits.first() else {
+            return Ok(());
+        };
+        Err(No::not_accepted(match hit.rule {
+            "R19" => [
+                "The text is too long. Shorten it.",
+                "Teksnya terlalu panjang. Persingkat.",
+            ],
+            "R22" => [
+                "There is a web address in the text. Take it out.",
+                "Ada alamat web di teksnya. Hapus dulu.",
+            ],
+            "R24" => [
+                "There is a number in the text that looks like a phone, a card or an identity number. Take it out.",
+                "Ada nomor di teks yang mirip nomor HP, kartu, atau NIK. Hapus dulu.",
+            ],
+            _ => [
+                "An amount in the text is not on your list.",
+                "Ada jumlah di teks yang tidak ada di daftar Anda.",
+            ],
+        }))
+    }
+
+    /// "Rina says this is wrong: foto nikah. The text leaves it out."
+    fn left_out_of(&self, person: &str, t: Tongue) -> Option<String> {
+        let all = self.state.promises.promises.iter();
+        let wrong: Vec<&str> = all
+            .filter(|p| p.person == person && p.state() == PromiseState::Disputed)
+            .map(|p| p.what.as_str())
+            .collect();
+        let name = self.name_of(person);
+        (!wrong.is_empty()).then(|| match t {
+            Tongue::En => format!(
+                "{name} says this is wrong: {}. The text leaves it out.",
+                wrong.join(", ")
+            ),
+            Tongue::Id => format!(
+                "Kata {name} ini tidak benar: {}. Teksnya tidak menyebut itu.",
+                wrong.join(", ")
+            ),
+        })
+    }
+
+    /// The same for everybody on the list, in the order of the list.
+    pub(crate) fn left_out(&self, t: Tongue) -> Vec<LeftOut> {
+        let people = self.state.people.iter();
+        let row = |p: &crate::plan::Person| {
+            Some(LeftOut {
+                person: p.alias.clone(),
+                words: self.left_out_of(&p.alias, t)?,
+            })
+        };
+        people.filter_map(row).collect()
+    }
+
+    /// The owner just marked this thing as wrong. A text that is ready is written again without
+    /// it, or taken away when nothing else is due. One that was opened may be out already.
+    pub(crate) fn text_without(&mut self, p: &Promise, now: u64) -> Option<Both> {
+        let named = |m: &HandKept| m.person == p.person && m.about.contains(&p.id);
+        let all = &self.state.hand.messages;
+        let out = all.iter().any(|m| named(m) && m.state == HandState::Opened);
+        let ready = all
+            .iter()
+            .position(|m| named(m) && m.state == HandState::Ready && m.closed.is_none());
+        if let Some(n) = ready {
+            let due = self.due_from(&p.person, now);
+            let about: Vec<String> = due.iter().map(|p| p.id.clone()).collect();
+            let amount = due.iter().map(|p| p.open()).sum();
+            let text = self.promise_words(&p.person, &due);
+            let facts = self.promise_facts(&p.person, &due);
+            if about.is_empty() {
+                self.state.hand.messages.remove(n);
+            } else {
+                let m = &mut self.state.hand.messages[n];
+                (m.text, m.about, m.facts, m.amount) = (text, about, facts, amount);
+            }
+        }
+        match (out, ready) {
+            (true, _) => Some(Both::new(
+                "A text that you opened names it. It may be out already.",
+                "Ada teks yang sudah Anda buka dan menyebut ini. Mungkin sudah terkirim.",
+            )),
+            (false, Some(_)) => Some(Both::new(
+                "The text that was ready does not name it any more. Read it again.",
+                "Teks yang sudah siap tidak menyebut ini lagi. Baca lagi teksnya.",
+            )),
+            (false, None) => None,
+        }
+    }
+
+    /// Writes the text for one person and puts it where the owner sends it by hand. With `text`: in
+    /// the owner's words. An earlier one that never went out is replaced, so there is one.
+    pub fn promise_text(&mut self, said: &MakeText, t: Tongue, now: u64) -> Result<TextMade, No> {
+        self.must_be_set_up()?;
+        let person = said.person.as_str();
+        self.person(person).ok_or_else(No::not_here)?;
+        if let Some(no) = self.no_text_for(person, now) {
+            return Err(no);
+        }
+        let due = self.due_from(person, now);
+        let text = match said.text.as_deref().map(str::trim) {
+            None => self.promise_words(person, &due),
+            Some("") => return Err(No::not_accepted(["The text is empty.", "Teksnya kosong."])),
+            Some(own) => own.to_string(),
+        };
+        self.check_promise_text(&text, &due)?;
+        let about: Vec<String> = due.iter().map(|p| p.id.clone()).collect();
+        let facts = self.promise_facts(person, &due);
+        let open = due.iter().map(|p| p.open()).sum();
+        let id = self.hand_make(person, text.clone(), about, facts, open, now)?;
+        self.state.hand.messages.retain(|m| {
+            let mine = m.person == person && !m.about.is_empty() && m.id != id;
+            // Whatever was opened once stays, so that a day on which it was sent is never lost.
+            !(mine && m.state == HandState::Ready && m.opened_at.is_none())
+        });
+        let message = Both::new(
+            "The text is ready. Read it, then open it in your chat app and send it yourself.",
+            "Teksnya siap. Baca dulu, lalu buka di aplikasi chat Anda dan kirim sendiri.",
+        );
+        Ok(TextMade {
+            revision: self.state.revision,
+            id,
+            text,
+            left_out: self.left_out_of(person, t),
+            message: message.get(lang(t)).into(),
+        })
+    }
+
+    /// Everything a text takes from the lists: the name, and each thing with its day and its
+    /// amounts. Only the hash is kept.
+    fn promise_facts(&self, person: &str, due: &[&Promise]) -> String {
+        let mut all = self.name_of(person);
+        for p in due {
+            let (id, what, day) = (&p.id, &p.what, p.due);
+            all += &format!("\n{id}|{what}|{day}|{}|{}", p.amount, p.open());
+        }
+        sha256_hex(all.as_bytes())
+    }
+
+    /// Why a text that names these things, as `facts` has them, is not right any more. Asked by the
+    /// one question for every way out (`leaving.rs`).
+    pub(crate) fn promises_over(
+        &self,
+        person: &str,
+        ids: &[String],
+        facts: &str,
+        now: u64,
+    ) -> Option<Over> {
+        let due = self.due_from(person, now);
+        if self.promise_facts(person, &due) == facts {
+            return None;
+        }
+        let all = &self.state.promises.promises;
+        let mut named = all.iter().filter(|p| ids.contains(&p.id));
+        let paid = due.is_empty() && named.all(|p| p.state() == PromiseState::Paid);
+        Some(if paid { Over::Paid } else { Over::Changed })
+    }
+
+    /// The last text about this promise, for its row.
+    pub(crate) fn last_text(&self, p: &Promise, t: Tongue) -> Option<PromiseText> {
+        let m = self
+            .promise_messages(&p.person)
+            .filter(|m| m.about.contains(&p.id))
+            .last()?;
+        let on = |at: Option<u64>| at.map(|a| day(a, t).text).unwrap_or_default();
+        let state = match m.state {
+            HandState::Opened | HandState::Sent => m.state,
+            _ if m.closed.is_some() => HandState::Closed,
+            _ => m.state,
+        };
+        let words = match (state, t) {
+            (HandState::Closed, _) => {
+                pick(t, "Text is not right any more", "Teks sudah tidak tepat").into()
+            }
+            (HandState::Ready, _) => pick(t, "Text is ready", "Teks siap").into(),
+            (HandState::Opened, Tongue::En) => {
+                format!("Opened on {}, not known if sent", on(m.opened_at))
+            }
+            (HandState::Opened, Tongue::Id) => {
+                format!("Dibuka {}, belum tahu terkirim atau belum", on(m.opened_at))
+            }
+            (HandState::Sent, Tongue::En) => format!("You said you sent it on {}", on(m.sent_at)),
+            (HandState::Sent, Tongue::Id) => format!("Anda bilang mengirimnya {}", on(m.sent_at)),
+            (HandState::NotSent, _) => {
+                pick(t, "You did not send it", "Tidak jadi Anda kirim").into()
+            }
+            (HandState::Later, _) => pick(t, "You send it later", "Anda kirim nanti").into(),
+        };
+        Some(PromiseText {
+            id: m.id.clone(),
+            state,
+            words,
+        })
+    }
+}
