@@ -14,7 +14,7 @@
 
 use crate::parts::{ListId, Place, Weekday};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The language of one answer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -2260,4 +2260,175 @@ pub struct EraseView {
 #[serde(deny_unknown_fields, default)]
 pub struct EraseCall {
     pub owner_code: Option<String>,
+}
+
+// ---- POST /promise-lines (T-CN-750) ----
+
+/// Many lines from a chat or a sheet: a name, what it is for, an amount and a day.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PromiseLines {
+    pub text: String,
+    /// One kind for the whole paste.
+    pub kind: PromiseKind,
+    /// For lines at `amount`: the line's number and the amount meant.
+    #[serde(default)]
+    pub amounts: BTreeMap<u32, u64>,
+    /// For lines at `who`: the line's number and the code of the person, or `new`.
+    #[serde(default)]
+    pub who: BTreeMap<u32, String>,
+    /// Lines at `same` that are a second thing and not the same one.
+    #[serde(default)]
+    pub again: BTreeSet<u32>,
+    /// `false`: only read and show. `true`: add the good lines, all in one step.
+    pub add: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PromisesRead {
+    pub revision: u64,
+    /// One line for the owner about all of it.
+    pub message: String,
+    /// How days are read, so that the owner looks at them.
+    pub says: String,
+    pub lines: Vec<PromiseLine>,
+    /// How many lines can be added.
+    pub good: u32,
+    /// How many were added by this call.
+    pub added: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PromiseLine {
+    /// Its place in the pasted text, from 1.
+    pub number: u32,
+    pub text: String,
+    pub state: PromiseLineState,
+    pub name: Option<String>,
+    /// The code of somebody on the people list. `null` in a good line: a new person.
+    pub person: Option<String>,
+    pub what: Option<String>,
+    pub amount: Option<u64>,
+    pub amount_text: Option<String>,
+    /// `YYYY-MM-DD`.
+    pub due: Option<String>,
+    pub due_text: Option<String>,
+    /// The question, or why it is not added. `null` for a good line.
+    pub problem: Option<String>,
+    /// Set at `amount`: the two ways it can be read.
+    pub choices: Vec<AmountChoice>,
+    /// Set at `who`: the people with this name.
+    pub people: Vec<PromisePerson>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PromiseLineState {
+    /// Will be added.
+    Good,
+    /// The amount can be read two ways.
+    Amount,
+    /// More than one person has this name.
+    Who,
+    /// The same person, amount and day is on the list, or further up in the paste.
+    Same,
+    Unreadable,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PromisePerson {
+    pub person: String,
+    pub name: String,
+    /// What tells them apart: something they owe.
+    pub about: String,
+}
+
+// ---- The month page (T-CN-972) ----
+
+/// `GET /month/{month}`: what the owner told Reeve about money, counted in the month in which it
+/// came in or went out. It is not books, not a tax figure and not advice.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MonthPage {
+    pub revision: u64,
+    /// `YYYY-MM`.
+    pub month: String,
+    pub month_text: String,
+    /// People marked as paid, and what was typed.
+    pub came_in: MonthPart,
+    /// Bills paid, and the pay marked as paid, and the advances given, each on its own day.
+    pub went_out_bills: MonthPart,
+    pub went_out_pay: MonthPart,
+    pub went_out_advances: MonthPart,
+    /// Pay and advances together.
+    pub went_out_pay_and_advances_text: String,
+    pub went_out: i64,
+    pub went_out_text: String,
+    /// Came in minus went out, of what is written here. Can be below zero.
+    pub left: i64,
+    pub left_text: String,
+    /// At the end of the month: bills not paid yet.
+    pub open_bills: MonthPart,
+    /// Pay approved and not yet marked as paid.
+    pub open_pay: MonthPart,
+    /// What is left if the open bills are paid.
+    pub left_if_paid: i64,
+    pub left_if_paid_text: String,
+    /// What staff still owe of advances, a line of its own and not counted above.
+    pub staff_owe: MonthPart,
+    /// Nothing at all was written for this month.
+    pub empty: bool,
+    /// Always the same plain sentence.
+    pub says: String,
+    /// The same page as plain text, to copy.
+    pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MonthPart {
+    pub rows: Vec<MonthRow>,
+    /// How many rows.
+    pub count: u32,
+    pub total: i64,
+    pub total_text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MonthRow {
+    /// A person, a supplier or the note of a typed line.
+    pub what: String,
+    /// The day it counts on, `YYYY-MM-DD`.
+    pub day: String,
+    pub amount: i64,
+    pub amount_text: String,
+    /// The number of a typed line, to change or remove it.
+    pub typed_id: Option<u32>,
+    /// "typed, not checked" for what the owner typed.
+    pub words: Option<String>,
+}
+
+/// `POST /month/{month}/typed`: money that came in and Reeve cannot know, typed by the owner.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AddTyped {
+    /// 3 to 80 characters.
+    pub note: String,
+    /// Whole rupiah, at least Rp1.
+    pub amount: u64,
+    /// `YYYY-MM-DD`, in that month. Without it: today, or the last day of a month that is over.
+    pub day: Option<String>,
+}
+
+/// `POST /month/{month}/typed/{n}`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct ChangeTyped {
+    pub note: Option<String>,
+    pub amount: Option<u64>,
+    pub remove: bool,
 }

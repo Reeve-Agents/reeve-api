@@ -79,6 +79,7 @@ test = [
     { name = "owner_language", test = false },
     { name = "owner_question", test = false },
     { name = "p2_card", test = false },
+    { name = "pay_parity", test = false },
     { name = "place_sync", test = false },
     { name = "prepare_list", test = false },
     { name = "promotion_consent", test = false },

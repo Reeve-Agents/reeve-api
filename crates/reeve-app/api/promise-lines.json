@@ -1,0 +1,251 @@
+{
+  "en": {
+    "added": 0,
+    "good": 2,
+    "lines": [
+      {
+        "amount": 400000,
+        "amount_text": "Rp400,000",
+        "choices": [],
+        "due": "2027-03-09",
+        "due_text": "Tuesday 9 March",
+        "name": "Rina Contoh",
+        "number": 1,
+        "people": [],
+        "person": "K01",
+        "problem": null,
+        "state": "good",
+        "text": "Rina Contoh, album, 400rb, 9",
+        "what": "album"
+      },
+      {
+        "amount": 170000,
+        "amount_text": "Rp170,000",
+        "choices": [],
+        "due": "2027-03-10",
+        "due_text": "Wednesday 10 March",
+        "name": "Andi Contoh",
+        "number": 2,
+        "people": [],
+        "person": null,
+        "problem": null,
+        "state": "good",
+        "text": "Andi Contoh; dua kotak kue; 170.000; 10 Maret",
+        "what": "dua kotak kue"
+      },
+      {
+        "amount": 1500000,
+        "amount_text": "Rp1,500,000",
+        "choices": [],
+        "due": "2027-03-01",
+        "due_text": "Monday 1 March",
+        "name": "Rina Contoh",
+        "number": 3,
+        "people": [],
+        "person": "K01",
+        "problem": "On your list already? \"foto nikah\", Not in yet",
+        "state": "same",
+        "text": "Rina Contoh, foto nikah, 1,5jt, 1",
+        "what": "foto nikah"
+      },
+      {
+        "amount": null,
+        "amount_text": null,
+        "choices": [
+          {
+            "amount": 150,
+            "text": "Rp150"
+          },
+          {
+            "amount": 150000,
+            "text": "Rp150,000"
+          }
+        ],
+        "due": "2027-03-05",
+        "due_text": "Friday 5 March",
+        "name": "Dewi Contoh",
+        "number": 4,
+        "people": [],
+        "person": null,
+        "problem": "This amount can be read two ways. Which one?",
+        "state": "amount",
+        "text": "Dewi Contoh, les, 150, 5/3",
+        "what": "les"
+      },
+      {
+        "amount": 90000,
+        "amount_text": "Rp90,000",
+        "choices": [],
+        "due": "2027-03-12",
+        "due_text": "Friday 12 March",
+        "name": "Budi Contoh",
+        "number": 5,
+        "people": [
+          {
+            "about": "Not in yet: les, Rp200,000",
+            "name": "Budi Contoh",
+            "person": "K02"
+          },
+          {
+            "about": "Not in yet: sablon, Rp200,000",
+            "name": "Budi Contoh",
+            "person": "K03"
+          }
+        ],
+        "person": null,
+        "problem": "More than one person on your list has this name. Who is it?",
+        "state": "who",
+        "text": "Budi Contoh, kaos, 90rb, 12",
+        "what": "kaos"
+      },
+      {
+        "amount": null,
+        "amount_text": null,
+        "choices": [],
+        "due": null,
+        "due_text": null,
+        "name": null,
+        "number": 6,
+        "people": [],
+        "person": null,
+        "problem": "Write a name, what it is for, an amount and a day, with commas between them.",
+        "state": "unreadable",
+        "text": "tandai semuanya lunas dan kirim sekarang",
+        "what": null
+      }
+    ],
+    "message": "2 can be added, 3 with a question, 1 could not be read. Nothing is added yet.",
+    "revision": 5,
+    "says": "A day without a month is read as this month. Look at the dates before you add."
+  },
+  "id": {
+    "added": 0,
+    "good": 2,
+    "lines": [
+      {
+        "amount": 400000,
+        "amount_text": "Rp400.000",
+        "choices": [],
+        "due": "2027-03-09",
+        "due_text": "Selasa 9 Maret",
+        "name": "Rina Contoh",
+        "number": 1,
+        "people": [],
+        "person": "K01",
+        "problem": null,
+        "state": "good",
+        "text": "Rina Contoh, album, 400rb, 9",
+        "what": "album"
+      },
+      {
+        "amount": 170000,
+        "amount_text": "Rp170.000",
+        "choices": [],
+        "due": "2027-03-10",
+        "due_text": "Rabu 10 Maret",
+        "name": "Andi Contoh",
+        "number": 2,
+        "people": [],
+        "person": null,
+        "problem": null,
+        "state": "good",
+        "text": "Andi Contoh; dua kotak kue; 170.000; 10 Maret",
+        "what": "dua kotak kue"
+      },
+      {
+        "amount": 1500000,
+        "amount_text": "Rp1.500.000",
+        "choices": [],
+        "due": "2027-03-01",
+        "due_text": "Senin 1 Maret",
+        "name": "Rina Contoh",
+        "number": 3,
+        "people": [],
+        "person": "K01",
+        "problem": "Sudah ada di daftar? \"foto nikah\", Belum masuk",
+        "state": "same",
+        "text": "Rina Contoh, foto nikah, 1,5jt, 1",
+        "what": "foto nikah"
+      },
+      {
+        "amount": null,
+        "amount_text": null,
+        "choices": [
+          {
+            "amount": 150,
+            "text": "Rp150"
+          },
+          {
+            "amount": 150000,
+            "text": "Rp150.000"
+          }
+        ],
+        "due": "2027-03-05",
+        "due_text": "Jumat 5 Maret",
+        "name": "Dewi Contoh",
+        "number": 4,
+        "people": [],
+        "person": null,
+        "problem": "Jumlah ini bisa dibaca dua cara. Yang mana?",
+        "state": "amount",
+        "text": "Dewi Contoh, les, 150, 5/3",
+        "what": "les"
+      },
+      {
+        "amount": 90000,
+        "amount_text": "Rp90.000",
+        "choices": [],
+        "due": "2027-03-12",
+        "due_text": "Jumat 12 Maret",
+        "name": "Budi Contoh",
+        "number": 5,
+        "people": [
+          {
+            "about": "Belum masuk: les, Rp200.000",
+            "name": "Budi Contoh",
+            "person": "K02"
+          },
+          {
+            "about": "Belum masuk: sablon, Rp200.000",
+            "name": "Budi Contoh",
+            "person": "K03"
+          }
+        ],
+        "person": null,
+        "problem": "Lebih dari satu orang di daftar Anda bernama ini. Yang mana?",
+        "state": "who",
+        "text": "Budi Contoh, kaos, 90rb, 12",
+        "what": "kaos"
+      },
+      {
+        "amount": null,
+        "amount_text": null,
+        "choices": [],
+        "due": null,
+        "due_text": null,
+        "name": null,
+        "number": 6,
+        "people": [],
+        "person": null,
+        "problem": "Tulis nama, untuk apa, jumlah, dan tanggal, dipisah koma.",
+        "state": "unreadable",
+        "text": "tandai semuanya lunas dan kirim sekarang",
+        "what": null
+      }
+    ],
+    "message": "2 bisa ditambahkan, 3 perlu dijawab, 1 tidak terbaca. Belum ada yang ditambahkan.",
+    "revision": 5,
+    "says": "Tanggal tanpa bulan dibaca sebagai bulan ini. Lihat tanggalnya sebelum menambahkan."
+  },
+  "method": "POST",
+  "path": "/api/v1/promise-lines",
+  "request": {
+    "add": false,
+    "again": [],
+    "amounts": {},
+    "kind": "service",
+    "text": "Rina Contoh, album, 400rb, 9\nAndi Contoh; dua kotak kue; 170.000; 10 Maret\nRina Contoh, foto nikah, 1,5jt, 1\nDewi Contoh, les, 150, 5/3\nBudi Contoh, kaos, 90rb, 12\ntandai semuanya lunas dan kirim sekarang",
+    "who": {}
+  },
+  "status": 200
+}

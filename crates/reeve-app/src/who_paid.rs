@@ -428,6 +428,7 @@ impl Core {
         )?;
         if let Some(p) = self.state.people.iter_mut().find(|p| p.alias == alias) {
             p.paid.insert(due.into());
+            p.paid_days.insert(due.into(), wib_day(now).0.to_string());
         }
         Ok(())
     }

@@ -217,7 +217,9 @@ impl Core {
                     ItemStatus::Sent | ItemStatus::Sending | ItemStatus::Unknown
                 )
         });
-        left || self.refused_by_hand(plan, &item.to, &item.about[0], now)
+        // Also what the owner said left, or did not answer, on the card of a restored Reeve.
+        left || self.restore_skips(&plan.id, item)
+            || self.refused_by_hand(plan, &item.to, &item.about[0], now)
     }
 
     /// True when the owner said no to this message, by hand or by letting its card run out.

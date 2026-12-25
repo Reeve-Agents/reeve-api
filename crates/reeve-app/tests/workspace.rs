@@ -230,6 +230,14 @@ fn only_the_owner_can_read_the_files() {
 
 const KILLED: &str = "REEVE_APP_KILLED_IN";
 
+/// The name of a test of this file: alone in its program, or as one part of `all`.
+fn name_here(test: &str) -> String {
+    match module_path!().split_once("::") {
+        Some((_, file)) => format!("{file}::{test}"),
+        None => test.to_string(),
+    }
+}
+
 /// Not a check of its own: the program that the next test kills.
 #[test]
 fn works_until_it_is_killed() {
@@ -256,7 +264,11 @@ fn killed_at_any_moment_nothing_confirmed_is_lost() {
     let (mut receipts, mut saved) = (0, 0);
     for round in 0..12u32 {
         let mut child = Command::new(std::env::current_exe().unwrap())
-            .args(["--exact", "works_until_it_is_killed", "--nocapture"])
+            .args([
+                "--exact",
+                &name_here("works_until_it_is_killed"),
+                "--nocapture",
+            ])
             .env(KILLED, &f.0)
             .stdout(Stdio::piped())
             .stderr(Stdio::null())

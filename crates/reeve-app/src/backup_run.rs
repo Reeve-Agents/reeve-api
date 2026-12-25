@@ -161,7 +161,11 @@ impl Core {
 
     /// What is looked at each second: a copy, when one is due. It never fails Reeve.
     pub(crate) fn backup_pass(&mut self, now: u64) {
+        // Another Reeve may have taken over from a copy: this one then writes nothing.
+        self.look_for_marker(now);
         if self.copy_due(now) {
+            // A Reeve that was put back says so in the folder before it writes a copy.
+            self.write_marker(now);
             let _ = self.copy_now(now);
         }
     }
@@ -187,6 +191,9 @@ impl Core {
     }
 
     fn make_copy(&mut self, now: u64) -> Result<(), &'static str> {
+        // What the copy holds is the state as it is now: a change that is not saved yet (the code
+        // that was just typed back) would be missing from the first copy.
+        self.save().map_err(|_| "other")?;
         let book = &self.state.backup;
         let (Some(folder), Some(key)) = (book.folder.clone(), book.keys.last().cloned()) else {
             return Err("other");
@@ -220,7 +227,7 @@ impl Core {
             .copy_files(known.map_or(0, |k| k.length()))
             .map_err(|_| "other")?;
         let sealed = backup_file::seal(manifest, files, &key.public).map_err(|_| "other")?;
-        let name = disk::name_of(now, generation, &lineage);
+        let name = disk::name_of(now, generation, book.epoch, &lineage);
         disk::put(&folder, &name, &sealed).map_err(|e| disk::reason_of(&e))?;
         // It is there, and it is the file that was written. Only now is it a copy.
         let mut all = found;
@@ -454,7 +461,7 @@ impl Core {
         book.folder = Some(real.to_string_lossy().into_owned());
         book.gone_since = None;
         book.due_now = !book.keys.is_empty();
-        let _ = now;
+        self.write_marker(now);
         Ok(())
     }
 

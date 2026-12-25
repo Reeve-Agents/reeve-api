@@ -19,6 +19,13 @@ pub const MONDAY: u64 = 1_800_842_400;
 pub const CODE: &str = "482915";
 static FOLDERS: AtomicUsize = AtomicUsize::new(0);
 
+/// A folder of this test file. All files run in one program and each has its own copy of this module
+/// and its own count, so the name of the file is part of the folder name.
+fn own_folder(what: &str, n: usize) -> PathBuf {
+    let file = module_path!().replace("::", "-");
+    std::env::temp_dir().join(format!("reeve-{what}-{}-{file}-{n}", std::process::id()))
+}
+
 pub struct Program {
     pub folder: PathBuf,
     pub clock: Arc<AtomicU64>,
@@ -47,7 +54,7 @@ impl Program {
     /// With somebody else reading the owner's words.
     pub fn with(practice: bool, reads: Option<fn(&str) -> Reading>) -> Program {
         let n = FOLDERS.fetch_add(1, Ordering::SeqCst);
-        let folder = std::env::temp_dir().join(format!("reeve-run-{}-{n}", std::process::id()));
+        let folder = own_folder("run", n);
         let _ = std::fs::remove_dir_all(&folder);
         let mut p = Program {
             folder,
@@ -83,7 +90,7 @@ impl Program {
     /// A folder name that nobody has: for what is put back into it.
     pub fn new_folder() -> PathBuf {
         let n = FOLDERS.fetch_add(1, Ordering::SeqCst);
-        std::env::temp_dir().join(format!("reeve-back-{}-{n}", std::process::id()))
+        own_folder("back", n)
     }
 
     fn start(&mut self) {
@@ -149,6 +156,11 @@ impl Program {
         let (status, body) = self.call(Method::Post, path, Tongue::En, body);
         assert_eq!(status, 200, "{path}: {body}");
         body
+    }
+
+    /// A read that may be refused.
+    pub fn call_get(&self, path: &str) -> (u16, Value) {
+        self.call(Method::Get, path, Tongue::En, Value::Null)
     }
 
     /// A call that may be refused.

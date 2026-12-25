@@ -102,6 +102,8 @@ pub struct Core {
     pub(crate) lock: crate::lock::Lock,
     /// The last look at the clock that did something, by the real clock.
     pub(crate) looked: Option<u64>,
+    /// When the marker of a Reeve that took over was last looked at (real time, not kept).
+    pub(crate) marker_looked: u64,
     /// How many receipts there were when the money steps were last counted (T-VF-971).
     pub(crate) money_len: usize,
 }
@@ -230,6 +232,7 @@ impl Core {
             settled_at: 0,
             lock: Default::default(),
             looked: None,
+            marker_looked: 0,
             money_len: 0,
         };
         // The receipts need a state beside them from the first one on.
@@ -536,7 +539,7 @@ impl Core {
         self.listen(now)?;
         self.look_for_lost_money_steps(now);
         self.close_unanswered(now)?;
-        if self.paused() || self.restore_holds() {
+        if self.paused() || self.restore_holds() || self.state.backup.retired {
             return Ok(());
         }
         self.settle_replaced(now)?;
