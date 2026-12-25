@@ -1,0 +1,20 @@
+{
+  "method": "POST",
+  "path": "/api/v1/pay/2027-03/person/pay-2",
+  "request": {
+    "add_line": {
+      "amount": 25000,
+      "kind": "cut",
+      "reason": "Left early on the 12th, agreed"
+    }
+  },
+  "status": 200,
+  "en": {
+    "message": "The line is added.",
+    "revision": 6
+  },
+  "id": {
+    "message": "Baris ditambahkan.",
+    "revision": 6
+  }
+}
