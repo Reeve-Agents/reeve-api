@@ -511,7 +511,9 @@ fn written(text: &str, thousands: Option<char>) -> Result<i64, Why> {
         let mut groups = whole.split(mark);
         let first = groups.next().unwrap_or_default();
         let right = (1..=3).contains(&first.len()) || !whole.contains(mark);
-        if !digits(first) || !right || !groups.all(|g| g.len() == 3 && digits(g)) || !digits(part) {
+        // Three digits after the other sign may be thousands too: "1.250,000" is nobody's amount.
+        let cents = digits(part) && part.len() <= 2;
+        if !digits(first) || !right || !groups.all(|g| g.len() == 3 && digits(g)) || !cents {
             return Err(Why::Amount);
         }
         if part.bytes().any(|b| b != b'0') {
