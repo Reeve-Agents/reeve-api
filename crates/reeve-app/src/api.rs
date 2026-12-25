@@ -1980,6 +1980,9 @@ pub enum HandState {
     NotSent,
     /// The owner says later: the button is there again.
     Later,
+    /// Not right any more, and never sent as far as the owner said. `state_words` has the reason. One
+    /// that may be out stays `opened`.
+    Closed,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

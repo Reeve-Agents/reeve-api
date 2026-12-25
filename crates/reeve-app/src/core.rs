@@ -9,7 +9,7 @@
 
 use crate::api::{ErrorCode, From, Mode, Tongue};
 use crate::chat::{Channel, MockChat};
-use crate::leaving::Back;
+use crate::leaving::{Back, Looked};
 use crate::names::is_own_word;
 use crate::parts::{Place, When, OWNER, PAGE};
 use crate::plan::{Both, Item, Person, Plan, World};
@@ -891,7 +891,13 @@ impl Core {
 
     /// The checks every text passes before anyone sees it, with a receipt. A text that does not
     /// pass, or that is for somebody who wrote STOP, is told and dropped.
-    fn passes(&mut self, plan: &Plan, run_id: &str, now: u64, item: &Item) -> Result<bool, No> {
+    pub(crate) fn passes(
+        &mut self,
+        plan: &Plan,
+        run_id: &str,
+        now: u64,
+        item: &Item,
+    ) -> Result<bool, No> {
         let name = self.names(&item.to);
         // Words that only may mean stop: the card opens, and the sending gate holds the message
         // until the owner has said what they meant.
@@ -1247,11 +1253,17 @@ impl Core {
         if self.backup_holds_sending(now) {
             return Ok(());
         }
-        self.look_before_leaving(now)?;
+        let looked = self.look_before_leaving(now)?;
         // By hand nothing is sent: what is due and still true waits for the owner's hands.
         if self.channel.id == crate::hand::BY_HAND {
-            self.take_by_hand(now)?;
+            self.take_by_hand(&looked, now)?;
         }
+        self.close_by_hand(now)?;
+        self.dispatch(looked, now)
+    }
+
+    /// Sends what is due. `Looked`: every message was asked if it is still true.
+    fn dispatch(&mut self, _: Looked, now: u64) -> Result<(), No> {
         let outbox = &self.day.outbox;
         let again = outbox
             .items()
