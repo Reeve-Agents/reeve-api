@@ -1,0 +1,16 @@
+{
+  "method": "POST",
+  "path": "/api/v1/pay/2027-03/reopen",
+  "request": {
+    "owner_code": "482915"
+  },
+  "status": 200,
+  "en": {
+    "message": "Your yes is taken back. The pay is a draft again and needs a new yes with your code.",
+    "revision": 12
+  },
+  "id": {
+    "message": "Persetujuan Anda ditarik. Gaji ini kembali menjadi draf dan perlu persetujuan baru dengan kode Anda.",
+    "revision": 12
+  }
+}

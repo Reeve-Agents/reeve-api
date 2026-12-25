@@ -1534,6 +1534,14 @@ pub struct ApprovePay {
     pub owner_code: Option<String>,
 }
 
+/// `POST /pay/{month}/reopen`: the owner takes her yes back on purpose, for a month where nobody is
+/// marked as paid yet.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReopenPay {
+    pub owner_code: Option<String>,
+}
+
 /// The owner says she paid a person, or takes that back within ten minutes.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -2533,7 +2541,8 @@ pub struct NewCorrection {
     pub adds: bool,
     /// Whole rupiah, at least Rp1.
     pub amount: u64,
-    /// 3 to 100 characters.
+    /// At most what is left of the 120 characters of a line after the words in front of it
+    /// ("Fix for September 2027: ").
     pub reason: String,
 }
 

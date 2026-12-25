@@ -42,6 +42,11 @@ impl Core {
         let language = self.language();
         let t = t.unwrap_or(language);
         let mut notices: Vec<String> = self.notices.iter().map(|n| n.get(lang(t)).into()).collect();
+        notices.extend(
+            self.pay_drift_notices()
+                .iter()
+                .map(|n| String::from(n.get(lang(t)))),
+        );
         if let Some(why) = &self.broken {
             notices.insert(0, why.get(lang(t)).into());
         } else if self.mode() == crate::api::Mode::Stopped {

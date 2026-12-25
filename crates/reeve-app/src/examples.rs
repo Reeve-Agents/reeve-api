@@ -75,6 +75,7 @@ const EXAMPLES: &[(&str, &str)] = examples![
     "pay-correction-change",
     "pay-suggested",
     "pay-approve",
+    "pay-reopen",
     "pay-paid",
     "page",
     "answers",
@@ -186,6 +187,7 @@ fn name_of(call: &Call) -> Option<&'static str> {
         (Method::Post, "pay", false) if rest.starts_with("advances/") => "pay-advance-change",
         (Method::Post, "pay", false) if rest == "corrections" => "pay-correction",
         (Method::Post, "pay", false) if rest.starts_with("corrections/") => "pay-correction-change",
+        (Method::Post, "pay", false) if rest.ends_with("/reopen") => "pay-reopen",
         (Method::Post, "pay", false) if rest.ends_with("/approve") && said.contains("482915") => {
             "pay-approve"
         }
