@@ -40,6 +40,9 @@ pub struct Typed {
     pub day: Date,
     pub note: String,
     pub amount: i64,
+    /// Unix seconds when it was typed. 0: before this was kept.
+    #[serde(default)]
+    pub at: u64,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -135,7 +138,12 @@ impl Core {
         for p in &self.state.promises.promises {
             let parts = p.parts.iter().filter(|x| !x.taken_back && inside(x.day));
             for part in parts {
-                let what = format!("{}, {}", self.name_of(&p.person), p.what);
+                // The name of the day it was written down, so that a rename later moves nothing.
+                let name = part
+                    .named
+                    .clone()
+                    .unwrap_or_else(|| self.name_of(&p.person));
+                let what = format!("{name}, {}", p.what);
                 let mut r = row(&what, part.day, i64::try_from(part.amount).unwrap_or(0), t);
                 r.words = Some(pick(t, "from what they owed", "dari catatan belum masuk").into());
                 came.push(r);
@@ -154,7 +162,13 @@ impl Core {
                 // A mark from before the day was kept counts in the month of its due date.
                 let day = p.paid_days.get(due).unwrap_or(due);
                 if let Some(d) = iso(day).filter(|d| inside(*d)) {
-                    let mut r = row(&p.name, d, i64::try_from(p.amount).unwrap_or(0), t);
+                    // What was kept at the press: the amount and the name of that day. A mark
+                    // from before it was kept is made once at the start; here it is the person's.
+                    let (amount, name) = p
+                        .paid_kept
+                        .get(due)
+                        .map_or((p.amount, p.name.as_str()), |k| (k.amount, k.name.as_str()));
+                    let mut r = row(name, d, i64::try_from(amount).unwrap_or(0), t);
                     // Both were written down for this person: each says which one it is, so that
                     // the same money twice is seen.
                     if parts_of.contains(p.alias.as_str()) {
@@ -374,6 +388,13 @@ impl Core {
                 "Hanya sebanyak itu baris ketikan yang disimpan Reeve. Hapus satu dulu.",
             ]));
         }
+        let flat = |s: &str| s.to_lowercase();
+        let same = self.state.month.typed.iter().filter(|k| {
+            k.amount == amount
+                && (k.day.year, k.day.month) == (y, m)
+                && flat(&k.note) == flat(&note)
+        });
+        self.other_money(new.amount, same.map(|k| k.at), new.again, now)?;
         let id = self.state.month.given + 1;
         self.month_receipt(
             &format!("typed-{id}"),
@@ -387,6 +408,7 @@ impl Core {
             day,
             note,
             amount,
+            at: now,
         });
         Ok(Both::new(
             "Written down as typed, not checked.",

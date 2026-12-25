@@ -63,3 +63,18 @@ export function mount(root, node) {
   if (same?.disabled) waiting = focus;
   else (same || root.querySelector(HEADINGS.title))?.focus();
 }
+
+/**
+ * What the program refused, at the button that was pressed (`id`). When it asks if this is other money
+ * than a moment ago, the two answers stand below it.
+ */
+export function refusal(c, id) {
+  if (c.problem?.id !== id) return false;
+  const said = h("p", { class: "problem", role: "alert" }, c.problem.text);
+  const { other } = c.problem;
+  if (!other) return said;
+  const answer = (keep, label, yes) =>
+    h("button", { type: "button", class: "btn", "data-keep": keep, disabled: c.locked, onclick: () => other(yes) }, label);
+  return h("div", { class: "stack" }, said,
+    h("div", { class: "answers" }, answer("same-money", c.w.sameMoney, false), answer("other-money", c.w.otherMoney, true)));
+}

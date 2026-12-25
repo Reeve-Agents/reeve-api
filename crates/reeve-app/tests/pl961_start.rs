@@ -33,6 +33,9 @@ fn reeve(folder: &Path) -> Command {
     command
 }
 
+/// Each call is a press of its own.
+static PRESSES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
 /// One call as the screens make it. `None` when the program is gone before it answered.
 fn call(port: u16, key: &str, method: &str, path: &str, body: &str) -> Option<(u16, String)> {
     let mut stream = TcpStream::connect(("127.0.0.1", port)).ok()?;
@@ -42,7 +45,8 @@ fn call(port: u16, key: &str, method: &str, path: &str, body: &str) -> Option<(u
     let host = format!("127.0.0.1:{port}");
     write!(
         stream,
-        "{method} /api/v1{path} HTTP/1.1\r\nHost: {host}\r\nOrigin: http://{host}\r\nX-Reeve-Key: {key}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+        "{method} /api/v1{path} HTTP/1.1\r\nHost: {host}\r\nOrigin: http://{host}\r\nX-Reeve-Key: {key}\r\nX-Reeve-Press: press-{}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+        PRESSES.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1_000,
         body.len()
     )
     .ok()?;

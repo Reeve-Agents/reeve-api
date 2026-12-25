@@ -77,6 +77,10 @@ pub struct Core {
     pub(crate) ledger: Option<Ledger<Receipts>>,
     /// As it is on the disk.
     saved: State,
+    /// While a press is being answered the last save of its step waits for the answer, so that both
+    /// are in one save ([`crate::presses`]).
+    hold: bool,
+    held: bool,
     pub(crate) state: State,
     pub(crate) day: Day,
     pub(crate) book: ScopeBook,
@@ -230,6 +234,8 @@ impl Core {
             workspace,
             ledger,
             saved: state.clone(),
+            hold: false,
+            held: false,
             state,
             day: Day::default(),
             book: ScopeBook::new(),
@@ -267,6 +273,7 @@ impl Core {
         // What was said yes to is kept as it was (the pay of a month). Only what is new is saved.
         if core.broken.is_none() && !core.trouble {
             core.keep_approved_months();
+            core.keep_paid_marks();
             if let Err(no) = core.save() {
                 core.fall_back(&no);
             }
@@ -329,6 +336,43 @@ impl Core {
         }
         self.state.revision += 1;
         self.write_state().map_err(|e| No::stopped_by(&e))
+    }
+
+    fn save_or_hold(&mut self) -> Result<(), No> {
+        if !self.hold {
+            return self.save();
+        }
+        self.state.work = SavedWork::of(&self.day);
+        self.state.scopes = Some(self.book.saved_text());
+        if self.state != self.saved {
+            self.state.revision += 1;
+            self.held = true;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn hold_the_save(&mut self) {
+        self.hold = true;
+    }
+
+    /// Writes what waited, now with the press and its answer beside it.
+    pub(crate) fn save_what_was_held(&mut self, changed: bool) -> Result<(), No> {
+        let wait = std::mem::take(&mut self.held) || changed;
+        self.hold = false;
+        if !wait || self.state == self.saved {
+            return Ok(());
+        }
+        self.write_state().map_err(|e| {
+            let no = No::stopped_by(&e);
+            self.fall_back(&no);
+            no
+        })
+    }
+
+    /// A call that ended in the middle (a panic) may have left its step without its save. The step
+    /// itself was whole and its receipts are written, so it is saved like any other.
+    pub(crate) fn let_go_of_a_held_save(&mut self) {
+        let _ = self.save_what_was_held(false);
     }
 
     /// The desks as the saved state and the receipts have them.
@@ -415,6 +459,7 @@ impl Core {
         self.trouble = true;
         self.trouble_why = why.why.as_deref().map(String::from);
         self.state = self.saved.clone();
+        self.held = false;
         self.settled_at = 0;
     }
 
@@ -459,7 +504,7 @@ impl Core {
         // The reason of the first thing that failed is the one that is kept.
         let failed = match (stopped, done) {
             (true, Err(no)) => no,
-            (_, done) => match self.save() {
+            (_, done) => match self.save_or_hold() {
                 Ok(()) => return done,
                 Err(no) => no,
             },

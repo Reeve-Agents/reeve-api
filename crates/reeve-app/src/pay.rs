@@ -147,6 +147,9 @@ pub struct Advance {
     pub day: Date,
     pub amount: i64,
     pub reason: String,
+    /// Unix seconds when it was written down. 0: before this was kept.
+    #[serde(default)]
+    pub at: u64,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -1307,6 +1310,9 @@ impl Core {
                     ])
                 })?,
         };
+        let same = self.state.pay.advances.iter();
+        let same = same.filter(|a| a.person == row.id && a.amount == amount);
+        self.other_money(new.amount, same.map(|a| a.at), new.again, now)?;
         let id = self.state.pay.given + 1;
         let figures = format!("advance|{id}|{}|{amount}|{day}", row.id);
         self.pay_receipt(&format!("advance-{id}"), &figures, "advance_given", now)?;
@@ -1317,6 +1323,7 @@ impl Core {
             day,
             amount,
             reason,
+            at: now,
         });
         Ok(Both::new(
             "Written down as money given. It counts on the day you gave it.",

@@ -18,6 +18,7 @@ use std::sync::Arc;
 pub const MONDAY: u64 = 1_800_842_400;
 pub const CODE: &str = "482915";
 static FOLDERS: AtomicUsize = AtomicUsize::new(0);
+static PRESSES: AtomicUsize = AtomicUsize::new(0);
 
 /// A folder of this test file. All files run in one program and each has its own copy of this module
 /// and its own count, so the name of the file is part of the folder name.
@@ -142,10 +143,25 @@ impl Program {
     }
 
     pub fn call(&self, method: Method, path: &str, lang: Tongue, body: Value) -> (u16, Value) {
+        // Each call is a press of its own, as the screens do it.
+        let n = PRESSES.fetch_add(1, Ordering::SeqCst);
+        self.press(&format!("press-{n:06}"), method, path, lang, body)
+    }
+
+    /// A call with the id of its press: the same id is the same press.
+    pub fn press(
+        &self,
+        id: &str,
+        method: Method,
+        path: &str,
+        lang: Tongue,
+        body: Value,
+    ) -> (u16, Value) {
         let reply = self.house.as_ref().unwrap().answer(&Call {
             method,
             path: path.into(),
             lang,
+            press: (method == Method::Post).then(|| id.into()),
             body: body.to_string().into_bytes(),
         });
         (reply.status, serde_json::from_slice(&reply.body).unwrap())

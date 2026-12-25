@@ -145,6 +145,7 @@ fn person(alias: &str, name: &str, due_day: u8, amount: u64) -> Person {
         amount,
         paid: BTreeSet::new(),
         paid_days: Default::default(),
+        paid_kept: Default::default(),
         held: Default::default(),
         since: None,
     }

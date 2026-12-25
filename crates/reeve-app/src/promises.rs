@@ -90,6 +90,10 @@ pub struct Part {
     /// amount. It goes when the mark goes; what the owner wrote stays.
     #[serde(default)]
     pub by_mark: bool,
+    /// The name of the person when it was written down, so that a month that is over keeps its
+    /// words when the name is changed later. `None`: before this was kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub named: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -520,6 +524,11 @@ impl Core {
         }
         let today = wib_day(now).0;
         let message = if let Some(amount) = new.came {
+            let same = p
+                .parts
+                .iter()
+                .filter(|x| x.amount == amount && !x.taken_back);
+            self.other_money(amount, same.map(|x| x.at), new.again, now)?;
             self.money_came(&mut p, amount, new.came_on.as_deref(), today, now)?
         } else if let Some(part) = new.take_back {
             self.take_part_back(&mut p, part, now)?
@@ -591,6 +600,7 @@ impl Core {
             at: now,
             taken_back: false,
             by_mark: false,
+            named: Some(self.name_of(&p.person)),
         };
         let figures = part_figures(p, &part);
         self.promise_receipt(&p.id, &p.person, &figures, "money_came", now)?;

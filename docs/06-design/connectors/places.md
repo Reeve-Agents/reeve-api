@@ -78,30 +78,29 @@ One file for each place. It is data, read by one engine. A new place is a new ca
 | `recorded` | Good, empty, broken, repeated, late and hostile answers, all invented | One kind is missing |
 | `words` | Every sentence of the card in Indonesian and English | One language is missing |
 
-An example, shortened. The names of fields are fixed in the first PR of INC-11.
+### Names and types
 
-```json
-{
-  "id": "shopee-payout-file",
-  "version": 1,
-  "lane": 1,
-  "right": "The seller downloads it from the own seller pages",
-  "way": { "kind": "file", "form": "xlsx", "addresses": [] },
-  "read": [{
-    "thing": "payout",
-    "keep": ["order_number", "paid_out_on", "gross", "admin_fee", "service_fee", "process_fee", "tax", "paid_out"],
-    "drop": ["buyer_name", "phone", "address", "note"]
-  }],
-  "change": [],
-  "count": { "unique": ["order_number", "row_kind"], "newer": "paid_out_on" },
-  "money": { "unit": "rupiah", "unknown_deduction": "count and show by its name" },
-  "usual": { "columns": "exact", "middle_price_factor": 5 },
-  "terms": { "read_on": "2026-12-25", "rule": "Only the seller's own report" },
-  "gone": "Everything already read stays. The next month is typed or read from a new file."
-}
-```
+Frozen in the first PR of T-CN-755 (`crates/reeve-connectors/src/cards/card.rs`; each struct refuses a field it does not know). Sentences are English in the card and translated in `words`; they are the only text an owner reads.
 
-The column names above are invented until a real file was seen: `[AWAITING DATA: one real payout file of each platform, buyers removed]`.
+| Part | Fields and types |
+|---|---|
+| `id`, `version`, `lane` | `id`: text, lower case letters, digits and dashes, from a letter, at most 64 characters (also the name of the folder of the recorded answers); `version`: whole number from 1; `lane`: the number 1, 2, 3 or 4 |
+| `right` | `who`: sentence; `proof`: sentence |
+| `way` | `kind`: `file`, `key`, `bridge` or `hand`; `form`: `xlsx`, `csv` or `either` (a file only); `addresses`: list of `https://` hosts; `demands`: list of `{id, text}` |
+| `asks` | list of `{id, question, answers, settles}`; `settles` names `way.demands[].id` |
+| `read` | list of `{thing, keep, drop}`; `keep`: list of `{name, kind}` with `kind` one of `id`, `text`, `number`, `money`, `day`, `yes_no`, `person`; `drop`: list of field names. `person` is refused in `keep` |
+| `change` | list of `{thing, limits: {step_percent?, per_day?}, back}`; `back` is `{"undo": sentence}` or `{"none": sentence with the reason}` |
+| `count` | `by`: `rows` (payout, bank: a row is a row) or `orders` (an order file: the newest file is right); `unique`: list of field names; `newer`: field name |
+| `money` | `unit`: `rupiah` or `thousand_rupiah`; `deductions`: list of `{field, name}`; `unknown_deduction`: `count_and_show_by_name` or `stop`. Left out by a place with no figures |
+| `usual` | `columns`: `exact` or `at_least`; `version_field?`: field name; `middle_price_factor?`: whole number 1 to 5 |
+| `speed` | `calls_per_minute`, `calls_per_day?`, `when_too_much`: `slow_down` or `stop`. Left out by a place with no calls |
+| `cost` | `{"kind": "free"}`, `{"kind": "rupiah", "per_call"?, "per_month"?}` (whole rupiah) or `{"kind": "no_price_found"}` |
+| `terms` | `link`: `https://`; `read_on`: `YYYY-MM-DD`; `rule`: sentence |
+| `gone` | sentence |
+| `recorded` | `good`, `empty`, `broken`, `repeated`, `late`, `hostile`: each a list of file names in the folder `<id>/` beside the card, each name starting with its kind, at least one of each |
+| `words` | list of `{en, id}`: the sentence as it stands in the card, and its Indonesian |
+
+Two invented cards freeze the shapes and are used by the tests: `crates/reeve-connectors/cards/examples/invented-payout-file.json` (a file place, lane 1, counted by rows) and `invented-key-shop.json` (a place with a key, lane 2, counted by orders, with a change, speed and a cost), each with six recorded answers in a folder of its own name. The real cards go in `crates/reeve-connectors/cards/` and not in `examples/`. The column names in them are invented until a real file was seen: `[AWAITING DATA: one real payout file of each platform, buyers removed]`.
 
 ## Life of a place
 
