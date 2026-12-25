@@ -32,6 +32,7 @@ pub mod core;
 pub mod decide;
 pub mod desk;
 pub mod erase;
+mod erase_codes;
 mod erase_copies;
 pub mod erase_files;
 mod erase_words;

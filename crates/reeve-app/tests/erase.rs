@@ -587,3 +587,86 @@ fn only_listed_files(p: &Program) {
         assert!(listed.contains(&name.as_str()), "{name} is not on the list of files");
     }
 }
+
+fn tombstone_keys(p: &Program) -> Vec<String> {
+    let text = std::fs::read_to_string(p.folder.join("state.json")).unwrap();
+    let state: Value = serde_json::from_str(text.lines().nth(1).unwrap()).unwrap();
+    let gone = state["gone"].as_array().unwrap();
+    let keys = gone.iter().flat_map(|g| g["keys"].as_array().cloned().unwrap_or_default());
+    keys.map(|k| k.as_str().unwrap().to_string()).collect()
+}
+
+#[test]
+fn the_code_of_a_stop_is_the_slow_one_and_the_number_is_not_in_it() {
+    let mut p = program();
+    p.says("K01", "STOP");
+    erase(&p, "K01");
+    let keys = tombstone_keys(&p);
+    // One for the number and one for the email, both slow: "s1:" and 64 hex.
+    assert_eq!(keys.len(), 2, "{keys:?}");
+    assert!(keys.iter().all(|k| k.starts_with("s1:") && k.len() == 67), "{keys:?}");
+    p.restart();
+    assert_eq!(tombstone_keys(&p), keys);
+    // The same number, written in another way, is still the same person who stopped.
+    p.post(
+        "/people",
+        json!({"name": "Dewi Contoh", "due_day": 1, "amount": 900_000, "phone": "0812-0000-0001",
+            "email": null, "agreed": {"how": "said_so", "words": null}}),
+    );
+    let rows = p.get("/people");
+    let dewi = rows["people"].as_array().unwrap().iter().find(|r| r["name"] == "Dewi Contoh");
+    assert_eq!(dewi.unwrap()["stopped"], true, "{rows}");
+    // Another number is another person.
+    p.post(
+        "/people",
+        json!({"name": "Eka Contoh", "due_day": 1, "amount": 900_000, "phone": "0812-0000-0099",
+            "email": null, "agreed": {"how": "said_so", "words": null}}),
+    );
+    let rows = p.get("/people");
+    let eka = rows["people"].as_array().unwrap().iter().find(|r| r["name"] == "Eka Contoh");
+    assert_eq!(eka.unwrap()["stopped"], false, "{rows}");
+}
+
+/// Puts the seam back, also when a test fails.
+struct Fast;
+
+impl Drop for Fast {
+    fn drop(&mut self) {
+        reeve_app::erase::keep_fast_codes(false);
+    }
+}
+
+#[test]
+fn an_older_fast_code_is_made_slow_at_the_next_start_without_the_number() {
+    let mut p = program();
+    p.says("K01", "STOP");
+    let _fast = Fast;
+    reeve_app::erase::keep_fast_codes(true);
+    erase(&p, "K01");
+    reeve_app::erase::keep_fast_codes(false);
+    let old = tombstone_keys(&p);
+    assert_eq!(old.len(), 2);
+    assert!(old.iter().all(|k| k.len() == 64 && !k.starts_with("s1:")), "{old:?}");
+    // The older code already stops the same number.
+    let dewi = |p: &Program| {
+        p.post(
+            "/people",
+            json!({"name": "Dewi Contoh", "due_day": 1, "amount": 900_000, "phone": PHONE,
+                "email": null, "agreed": {"how": "said_so", "words": null}}),
+        );
+        let rows = p.get("/people");
+        let row = rows["people"].as_array().unwrap().iter().find(|r| r["name"] == "Dewi Contoh");
+        row.unwrap()["stopped"].clone()
+    };
+    assert_eq!(dewi(&p), true);
+    // At the next start and a few ticks later the codes are slow, and nothing else changed.
+    p.restart();
+    p.wait(HOUR);
+    let new = tombstone_keys(&p);
+    assert_eq!(new.len(), 2, "{new:?}");
+    assert!(new.iter().all(|k| k.starts_with("s1:")), "{new:?}");
+    p.restart();
+    let rows = p.get("/people");
+    let row = rows["people"].as_array().unwrap().iter().find(|r| r["name"] == "Dewi Contoh");
+    assert_eq!(row.unwrap()["stopped"], true);
+}

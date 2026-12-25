@@ -92,9 +92,48 @@ impl Core {
                     id: format!("{alias} sudah dihapus, tetapi folder salinan Anda tidak bisa ditulis. Jika Anda memulihkan salinan lama, hapus mereka lagi."),
                 },
             );
+            // Kept on the desk until the folder was there once and the note was written.
+            let id = format!("note-erase-copies-{alias}");
+            if !self.state.notes.iter().any(|n| n.id == id) {
+                let text = format!("The note that {alias} was erased is not in the folder of your copies yet. Put the folder back; Reeve writes it then.");
+                self.state.notes.push(crate::state::Note {
+                    id,
+                    automation: crate::erase::NOTE.into(),
+                    name: Both::new("Erase", "Hapus"),
+                    draft: false,
+                    text,
+                    shortages: BTreeSet::new(),
+                    at: now,
+                    open: true,
+                    unanswered: 0,
+                });
+            }
             return false;
         }
+        let id = format!("note-erase-copies-{alias}");
+        if let Some(n) = self.state.notes.iter().position(|n| n.id == id) {
+            let done = Both::new("Written", "Sudah ditulis");
+            let _ = self.close_note(n, "note_closed", done, now);
+        }
         true
+    }
+
+    /// The codes of this person in the note are the ones in the state now (after the older fast
+    /// ones were made slow). The time of the erase stays what it was.
+    pub(crate) fn rewrite_erased_keys(&mut self, alias: &str, now: u64) {
+        let Some(dir) = self.state.backup.folder.clone() else {
+            return;
+        };
+        let at = read(Path::new(&dir), &self.state.chat_key)
+            .into_iter()
+            .find(|e| e.alias == alias)
+            .map_or(now, |e| e.at);
+        if self.state.erased_note.contains_key(alias) {
+            return;
+        }
+        if !self.write_erased(alias, at, now) {
+            self.state.erased_note.insert(alias.to_string(), at);
+        }
     }
 
     /// The note of somebody who was erased while the folder of the copies was away is written as
