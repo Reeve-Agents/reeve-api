@@ -137,19 +137,21 @@ impl Core {
             return Ok(());
         }
         let today = reeve_control::schedule::wib_day(self.now().unwrap_or(0)).0;
-        let too_long = self
-            .state
-            .people
-            .iter()
-            .any(|p| !crate::hand::fits_a_link(&plan.text_for(p, today)));
+        // As it goes: the first message to an address has the line about STOP under it. It is
+        // counted for everybody, also for an address that is not new today, because a changed number
+        // makes it new again.
+        let too_long = self.state.people.iter().any(|p| {
+            let text = plan.text_for(p, today);
+            !crate::hand::fits_a_link(&self.with_stop_line(&text, plan.language))
+        });
         if too_long {
             return Err(No::not_accepted([
                 &format!(
-                    "This message is too long for a WhatsApp link (more than {} characters, with the name and the amount in it). Shorten it.",
+                    "This message is too long for a WhatsApp link (more than {} characters, with the name, the amount and the line about STOP in it). Shorten your words.",
                     crate::hand::LINK_TEXT_MAX
                 ),
                 &format!(
-                    "Pesan ini terlalu panjang untuk tautan WhatsApp (lebih dari {} karakter, dengan nama dan jumlahnya). Persingkat.",
+                    "Pesan ini terlalu panjang untuk tautan WhatsApp (lebih dari {} karakter, dengan nama, jumlah, dan baris tentang STOP). Persingkat kata-kata Anda.",
                     crate::hand::LINK_TEXT_MAX
                 ),
             ]));

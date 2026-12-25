@@ -309,6 +309,77 @@ fn a_text_that_is_too_long_with_the_stop_line_under_it_never_becomes_a_link() {
     assert!(body.to_string().contains("too long"), "{body}");
 }
 
+/// The draft of own words with this many emoji: a program that asked for it, the answer, and where it
+/// stands. 12 bytes of a link each.
+fn draft_with(emojis: usize) -> (Program, u16, Value) {
+    let mut p = Program::new(false);
+    p.restart_by(Channel::by_hand());
+    p.set_up();
+    p.add("Sari Contoh", 5, 1_500_000);
+    p.post("/people/K01", json!({"phone": NUMBER}));
+    let told = p.post(
+        "/tell",
+        json!({"words": "remind my tenants three days before the rent is due", "pasted": null}),
+    );
+    let path = format!("/tell/{}", told["id"].as_str().unwrap());
+    let own = format!(
+        "Hello {{name}}, {{amount}} is due on {{due_date}}. {} (Made with AI assistance)",
+        "\u{1F600}".repeat(emojis)
+    );
+    p.post(&path, json!({"change": {"message": own}}));
+    let (status, body) = p.call_post(&path, json!({"this_is_it": true}));
+    (p, status, body)
+}
+
+/// Own words that fit a link without the line about STOP and not with it are refused when they are
+/// drafted. The longest that is accepted opens at the button, also for a new address.
+#[test]
+fn the_draft_measures_the_text_with_the_stop_line_and_the_longest_one_opens() {
+    let refused_at = (60..140)
+        .find(|n| draft_with(*n).1 != 200)
+        .expect("some length is too long");
+    let (body_words, _) = {
+        let (_, _, body) = draft_with(refused_at);
+        (body["error"]["message"].as_str().unwrap().to_string(), ())
+    };
+    assert!(
+        body_words.contains("line about STOP") && body_words.contains("Shorten your words"),
+        "{body_words}"
+    );
+    let (p, status, body) = draft_with(refused_at - 1);
+    assert_eq!(status, 200, "{body}");
+    let card = p.only("approve_automation");
+    p.decide(&card, json!({"answer": "approve", "owner_code": CODE}));
+    run_and_yes(&p);
+    let m = message(&p, "K01");
+    let text = m["text"].as_str().unwrap().to_string();
+    let (without, stop) = text.rsplit_once('\n').expect("the line about STOP is under the text");
+    assert!(stop.contains("STOP"), "{stop}");
+    assert_eq!(open(&p, &m, false).0, 200, "the longest one that was accepted opens");
+    // One more emoji fits a link without the line, and with it it does not: that is what was refused.
+    let one_more = format!("{without}{}", "\u{1F600}");
+    assert!(reeve_app::hand::fits_a_link(&one_more));
+    assert!(!reeve_app::hand::fits_a_link(&format!("{one_more}\n{stop}")));
+}
+
+/// Own words for a customer's question go in a link too: too long is said on the card, where the owner
+/// can write it shorter.
+#[test]
+fn an_own_answer_that_is_too_long_for_a_link_is_refused_on_its_card() {
+    let mut p = business(true);
+    p.says("K01", "Buka jam berapa ya kak?");
+    let open = p.open();
+    let card = open.iter().find(|c| c["kind"] == "customer_asks").unwrap().clone();
+    let path = format!("/decisions/{}", card["id"].as_str().unwrap());
+    let long = "\u{1F600}".repeat(130);
+    let (status, said) = p.call_post(&path, json!({"answer": "own_words", "text": long}));
+    assert_eq!(status, 422, "{said}");
+    let words = said["error"]["message"].as_str().unwrap();
+    assert!(words.contains("too long for a WhatsApp link") && words.contains("Write it shorter"), "{words}");
+    let (status, said) = p.call_post(&path, json!({"answer": "own_words", "text": "Kami buka jam 8."}));
+    assert_eq!(status, 200, "{said}");
+}
+
 /// The number is on the list and nowhere else; the name and the words of the message are in the
 /// state and in no other file, also after a restart between the press and the answer.
 #[test]

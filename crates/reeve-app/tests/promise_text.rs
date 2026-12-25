@@ -504,3 +504,16 @@ fn the_days_a_thing_is_disputed_do_not_count_as_open() {
     assert_eq!(view["before_first_text"], json!({"middle": 1, "things": 1}));
     assert_eq!(view["came"], 500_000);
 }
+
+/// Too long for a link: the words say where to shorten it, and it is not at the button.
+#[test]
+fn a_text_too_long_for_a_link_says_to_make_it_again_with_fewer_words() {
+    let p = story();
+    on_day(&p, 2);
+    came_in(&p, 2, &[]);
+    let own = "\u{e9}".repeat(300);
+    let (status, said) = p.call_post("/promise-text", json!({"person": "K01", "text": own}));
+    assert_eq!(status, 422, "{said}");
+    let words = said["error"]["message"].as_str().unwrap();
+    assert!(words.contains("too long for a WhatsApp link") && words.contains("fewer words"), "{words}");
+}

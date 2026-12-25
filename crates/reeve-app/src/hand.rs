@@ -399,6 +399,32 @@ impl Core {
                 return Both::new(en, id);
             }
         }
+        // Too long for a link: the words say where to shorten it, which is not at this button.
+        if why == Why::TooLong {
+            let answer = m.from.as_ref().is_some_and(|f| {
+                matches!(
+                    crate::trust::Who::of_workflow(&f.workflow),
+                    crate::trust::Who::Answers(_)
+                )
+            });
+            let (en, id) = if !m.about.is_empty() {
+                (
+                    format!("This text is too long for a WhatsApp link (more than {LINK_TEXT_MAX} characters). Prepare it again with fewer words."),
+                    format!("Teks ini terlalu panjang untuk tautan WhatsApp (lebih dari {LINK_TEXT_MAX} karakter). Siapkan lagi dengan kata yang lebih sedikit."),
+                )
+            } else if answer {
+                (
+                    format!("This answer is too long for a WhatsApp link (more than {LINK_TEXT_MAX} characters). It cannot be shortened here: write a shorter answer to the question."),
+                    format!("Jawaban ini terlalu panjang untuk tautan WhatsApp (lebih dari {LINK_TEXT_MAX} karakter). Tidak bisa dipersingkat di sini: tulis jawaban yang lebih singkat untuk pertanyaannya."),
+                )
+            } else {
+                (
+                    format!("This message is too long for a WhatsApp link (more than {LINK_TEXT_MAX} characters), since the name, the amount or the business name changed. It cannot be shortened here: shorten the message in the automation."),
+                    format!("Pesan ini terlalu panjang untuk tautan WhatsApp (lebih dari {LINK_TEXT_MAX} karakter), karena nama, jumlah, atau nama usaha berubah. Tidak bisa dipersingkat di sini: persingkat pesannya di otomatisasi."),
+                )
+            };
+            return Both { en, id };
+        }
         let (name, hours) = (self.name_of(&m.person), self.hours());
         both(|t| why.words((&name, m.ready_at), &hours, t))
     }
