@@ -438,6 +438,18 @@ fn in_words(e: &Entry, t: Tongue) -> String {
                 "A message was shown to you first",
                 "Satu pesan ditunjukkan dulu ke Anda",
             ),
+            "pay_approved" => (
+                "You said yes to the pay of a month",
+                "Anda menyetujui gaji satu bulan",
+            ),
+            "pay_paid" => (
+                "You wrote down that you paid a person",
+                "Anda mencatat bahwa Anda sudah membayar satu orang",
+            ),
+            "pay_unpaid" => (
+                "You took back the mark that a person was paid",
+                "Anda membatalkan tanda bahwa satu orang sudah dibayar",
+            ),
             "advance_given" => (
                 "You wrote down money you gave to a person before their pay",
                 "Anda mencatat uang yang diberikan ke seseorang sebelum gajinya",

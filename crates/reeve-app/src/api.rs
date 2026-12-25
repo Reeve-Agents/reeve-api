@@ -1346,6 +1346,8 @@ pub struct PayMonthView {
     pub state: PayState,
     /// Starts at 1; a change after the yes makes the next one.
     pub version: u32,
+    /// Names exactly what was looked at. Send it back with the yes.
+    pub hash: String,
     pub people: Vec<PayRow>,
     pub totals: PayTotals,
     /// Money given to people before their pay, with what is still open of it.
@@ -1450,6 +1452,22 @@ pub struct GiveAdvance {
     /// The day it was given, `YYYY-MM-DD`, today or before. Empty is today.
     #[serde(default)]
     pub date: Option<String>,
+}
+
+/// The yes to the pay of a month, with the owner code. It pays nothing.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ApprovePay {
+    /// The `hash` of the pay the owner looked at.
+    pub hash: String,
+    pub owner_code: Option<String>,
+}
+
+/// The owner says she paid a person, or takes that back within ten minutes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MarkPaid {
+    pub paid: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
