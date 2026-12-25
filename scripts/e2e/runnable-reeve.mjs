@@ -992,6 +992,18 @@ async function examples(world) {
     await page.click("bill-week-yes");
     await page.waitText(file("bills-week-approve").message);
   });
+  await step("the card of a restored Reeve is answered once, with the owner code, and fits", async () => {
+    await world.nav("today");
+    await page.click("to-restored");
+    await page.waitKept("restore-go");
+    await page.click("restore-due-1-did-not");
+    await page.click("restore-due-2-left");
+    await page.click("restore-nobody");
+    await snap(world, "restored");
+    await page.type("restore-code", "482915");
+    await page.click("restore-go");
+    await page.waitText(file("restore-answer").message);
+  });
   await step("the example program has the practice clock", async () => {
     const status = await world.status();
     if (!status.practice_clock) fail("the example program has no practice clock");
