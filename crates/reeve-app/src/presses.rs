@@ -10,9 +10,17 @@
 //!   "is this other money?" ([`Core::other_money`]).
 //!
 //! It stands in the middle, before the routes, so a route that is added later has it by itself.
+//!
+//! **A press that is cut off is finished.** A receipt is written before the state, so a program that
+//! ends between the two has a receipt of money that is on no list. Before the first receipt of a
+//! press about money the press itself is saved ([`Doing`]). A start that still finds it there does
+//! the press again as it was, at its moment: the receipts that are there already are taken as they
+//! are ([`reeve_receipts::Ledger::expect_again`]) and the rest is written. Reeve asks nothing,
+//! because the owner has said it already; the day tells that it was finished.
 
 use crate::api::{ErrorCode, Tongue};
 use crate::core::Core;
+use crate::rooms::act;
 use crate::state::No;
 use crate::web::{status_of, Call, Method, Reply};
 use crate::words::{both, lang};
@@ -52,6 +60,59 @@ pub struct Answer {
     pub body: String,
 }
 
+/// A press about money, saved before its first receipt and gone with its last save.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Doing {
+    pub id: String,
+    pub path: String,
+    pub lang: Tongue,
+    pub body: String,
+    /// The moment it is done at, and how many receipts there were before it.
+    pub at: u64,
+    pub receipts: usize,
+}
+
+/// Longer than any press about money, a whole pasted list too.
+const LONGEST_PRESS: usize = 256 * 1024;
+
+/// The press, when it writes money down and holds no code: a code is kept nowhere.
+fn about_money(call: &Call, id: &str) -> Option<Doing> {
+    let path = call.path.trim_matches('/');
+    let (room, more) = path
+        .split_once('/')
+        .map_or((path, None), |(r, m)| (r, Some(m)));
+    let money = match (room, more) {
+        ("promises" | "promise-lines" | "came-in" | "pay" | "month", _) => true,
+        ("bills", more) => more != Some("read"),
+        ("people", more) => more.is_some(),
+        ("hand", Some(more)) => more.ends_with("/came-in"),
+        _ => false,
+    };
+    let said = serde_json::from_slice::<Value>(&call.body).ok()?;
+    let mut open = said.clone();
+    without_codes(&mut open);
+    let kept = money && open == said && call.body.len() <= LONGEST_PRESS;
+    kept.then(|| Doing {
+        id: id.into(),
+        path: call.path.clone(),
+        lang: call.lang,
+        body: said.to_string(),
+        at: 0,
+        receipts: 0,
+    })
+}
+
+thread_local! {
+    static FULL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Test seam: the disk is full at the last save of each press from now on, after its receipts.
+#[doc(hidden)]
+pub fn full_at_the_last_save(on: bool) {
+    FULL.with(|f| f.set(on));
+}
+
 /// An id as the screens make it: 8 to 64 letters, digits and dashes.
 pub fn is_press(id: &str) -> bool {
     (8..=64).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
@@ -83,15 +144,16 @@ fn what_of(call: &Call) -> String {
 
 impl Core {
     /// Answers one call: a press that is known is not done again.
-    pub(crate) fn once(&mut self, call: &Call, act: impl FnOnce(&mut Core) -> Reply) -> Reply {
+    pub(crate) fn once(&mut self, call: &Call) -> Reply {
         self.let_go_of_a_held_save();
         let press = call
             .press
             .as_deref()
             .filter(|_| call.method == Method::Post);
         let Some(id) = press else {
-            return act(self);
+            return act(self, call);
         };
+        self.up_again();
         let what = what_of(call);
         if let Some(known) = self.state.presses.iter().find(|p| p.id == id) {
             return match &known.answer {
@@ -110,20 +172,83 @@ impl Core {
                 ]),
             };
         }
+        self.about_to = about_money(call, id);
+        self.carry_out(call, id, what)
+    }
+
+    /// Does a press and keeps it with its answer, in one save.
+    fn carry_out(&mut self, call: &Call, id: &str, what: String) -> Reply {
         // A pause is a receipt only.
         let so_far = |c: &Core| (c.state.revision, c.receipts_so_far());
         let before = so_far(self);
         self.hold_the_save();
-        let reply = act(self);
+        self.in_press = true;
+        let reply = act(self, call);
+        self.in_press = false;
+        self.about_to = None;
         // A call that Reeve could not write down did nothing: the same press may be tried again.
         let stopped = reply.status == status_of(ErrorCode::Stopped);
         let changed = so_far(self) != before && !stopped;
         if changed {
             self.know_press(call, id, what, &reply);
         }
-        match self.save_what_was_held(changed) {
+        // Stopped in the middle, it stays there, and is finished when Reeve can write again.
+        let over = !stopped && self.state.doing.take().is_some();
+        if over && FULL.with(std::cell::Cell::get) {
+            let no = No::stopped();
+            self.fall_back(&no);
+            return crate::rooms::refuse(&no, call.lang);
+        }
+        match self.save_what_was_held(changed || over) {
             Ok(()) => reply,
             Err(no) => crate::rooms::refuse(&no, call.lang),
+        }
+    }
+
+    /// The press that was being done when the program ended, or when it could not write any more, is
+    /// done again as it was. One without a receipt did nothing yet, and nobody was told that it did:
+    /// it is let go.
+    pub(crate) fn finish_what_was_cut_off(&mut self) {
+        let Some(press) = self.state.doing.clone() else {
+            return;
+        };
+        let there = self.receipts_known().get(press.receipts..);
+        let there = there.unwrap_or_default().to_vec();
+        if there.is_empty() {
+            return self.let_go_of_the_step();
+        }
+        let call = Call {
+            method: Method::Post,
+            path: press.path,
+            lang: press.lang,
+            press: Some(press.id.clone()),
+            body: press.body.into_bytes(),
+        };
+        if let Some(ledger) = self.ledger.as_mut() {
+            ledger.expect_again(there);
+        }
+        self.back_at = Some(press.at);
+        let reply = self.carry_out(&call, &press.id, what_of(&call));
+        self.back_at = None;
+        if let Some(ledger) = self.ledger.as_mut() {
+            // Receipts that nobody asked for: `look_for_lost_money_steps` tells of them.
+            ledger.stop_expecting();
+        }
+        if reply.status != 200 {
+            return self.let_go_of_the_step();
+        }
+        let said = serde_json::from_slice::<Value>(&reply.body).unwrap_or_default();
+        let said = said["message"].as_str().unwrap_or_default().to_string();
+        self.tell_once(
+            press.at,
+            format!("finished-{}", press.id),
+            both(|t| match t {
+                Tongue::En => format!("Reeve stopped while it wrote down your last press. It is written down now: {said}"),
+                Tongue::Id => format!("Reeve berhenti saat mencatat tekanan terakhir Anda. Sekarang sudah tercatat: {said}"),
+            }),
+        );
+        if let Err(no) = self.save() {
+            self.fall_back(&no);
         }
     }
 

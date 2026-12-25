@@ -1305,7 +1305,22 @@ impl Core {
             u32::try_from(n).unwrap_or(u32::MAX)
         };
         let (bills, pay, month) = (of("owner-bills"), of("owner-pay"), of("owner-month"));
+        let promises = of("owner-promises");
+        let had = self.state.promises.steps;
+        let lost_promises = had.map_or(0, |had| promises.saturating_sub(had));
+        // Whom they are about: a text about money to them waits until the owner has looked.
+        let about: Vec<String> = known
+            .iter()
+            .rev()
+            .filter(|e| {
+                e.fields().get("workspace").and_then(|v| v.as_str()) == Some("owner-promises")
+            })
+            .take(lost_promises as usize)
+            .filter_map(|e| e.fields().get("subject")?.as_str().map(String::from))
+            .filter(|p| p != crate::parts::OWNER)
+            .collect();
         self.money_len = known.len();
+        self.state.promises.steps = Some(promises);
         let lost = |had: Option<u32>, now: u32| match had {
             Some(had) if had < now => now - had,
             _ => 0,
@@ -1316,6 +1331,20 @@ impl Core {
         self.state.bills.steps = Some(bills);
         self.state.pay.steps = Some(pay);
         self.state.month.steps = Some(month);
+        if !about.is_empty() {
+            let names: std::collections::BTreeSet<String> =
+                about.iter().map(|p| self.name_of(p)).collect();
+            let names = names.into_iter().collect::<Vec<_>>().join(", ");
+            self.state.promises.look_first.extend(about);
+            self.tell_once(
+                now,
+                format!("lost-steps-promises-{promises}"),
+                Both {
+                    en: format!("Reeve stopped in the middle of a step about money from {names}. It may have come in and is not written down. Look at \"Not in yet\" first. Until then no text about money goes to them."),
+                    id: format!("Reeve berhenti di tengah langkah soal uang dari {names}. Mungkin sudah masuk dan belum tercatat. Lihat \"Belum masuk\" dulu. Sampai itu tidak ada teks soal uang untuk mereka."),
+                },
+            );
+        }
         for (lost, key, en, id) in [
             (lost_bills, "bills", "bills", "tagihan"),
             (lost_pay, "pay", "the pay", "gaji"),

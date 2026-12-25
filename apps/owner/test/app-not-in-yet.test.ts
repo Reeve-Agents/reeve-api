@@ -348,3 +348,20 @@ describe("what came in after a text", () => {
     expect(all(screen(c)).filter((n) => n.tag === "button").every((n) => n.attrs.disabled === true)).toBe(true);
   });
 });
+
+describe("money that may have come in and is on no list (T-VF-975)", () => {
+  it("stands in front of the row with the one press that ends it", async () => {
+    for (const lang of ["en", "id"]) {
+      const c = context(lang);
+      c.data = answered(lang, null);
+      const words = "look first";
+      const row = c.data.rows[0];
+      Object.assign(row, { look: true, waits: words });
+      const shown = screen(c);
+      expect(text(shown).split(words).length - 1).toBe(1);
+      expect(keeps(shown).filter((keep) => String(keep).endsWith("-looked"))).toEqual([`${row.id}-looked`]);
+      await (find(shown, `${row.id}-looked`)!.attrs.onclick as () => unknown)();
+      expect(c.done.at(-1)).toEqual([`/promises/${row.id}`, { looked: true }]);
+    }
+  });
+});

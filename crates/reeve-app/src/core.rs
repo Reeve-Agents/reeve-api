@@ -81,6 +81,12 @@ pub struct Core {
     /// are in one save ([`crate::presses`]).
     hold: bool,
     held: bool,
+    /// The press that this call is, to be written down before its first receipt.
+    pub(crate) about_to: Option<crate::presses::Doing>,
+    /// A press is being done now.
+    pub(crate) in_press: bool,
+    /// The moment of a press that was cut off, while it is done again.
+    pub(crate) back_at: Option<u64>,
     pub(crate) state: State,
     pub(crate) day: Day,
     pub(crate) book: ScopeBook,
@@ -210,6 +216,7 @@ impl Core {
                 fresh.bills.steps = Some(0);
                 fresh.pay.steps = Some(0);
                 fresh.month.steps = Some(0);
+                fresh.promises.steps = Some(0);
                 fresh
             }
         };
@@ -232,6 +239,9 @@ impl Core {
             saved: state.clone(),
             hold: false,
             held: false,
+            about_to: None,
+            in_press: false,
+            back_at: None,
             state,
             day: Day::default(),
             book: ScopeBook::new(),
@@ -271,6 +281,7 @@ impl Core {
             if let Err(no) = core.save() {
                 core.fall_back(&no);
             }
+            core.finish_what_was_cut_off();
         }
         Ok(core)
     }
@@ -283,6 +294,9 @@ impl Core {
 
     /// The time Reeve lives in: the real one, or ahead of it in a practice workspace.
     pub fn now(&self) -> Option<u64> {
+        if self.back_at.is_some() {
+            return self.back_at;
+        }
         Some(self.real_now()? + self.state.practice.unwrap_or(0))
     }
 
@@ -314,7 +328,7 @@ impl Core {
 
     // ---- saving, and starting again from what is saved ----
 
-    fn write_state(&mut self) -> std::io::Result<()> {
+    pub(crate) fn write_state(&mut self) -> std::io::Result<()> {
         let known = self.ledger.as_ref().map_or(&[][..], |l| l.store().known());
         self.workspace.save(&self.state, known)?;
         self.saved = self.state.clone();
@@ -449,12 +463,35 @@ impl Core {
     }
 
     /// Something could not be written: forget the step and wait.
-    fn fall_back(&mut self, why: &No) {
+    pub(crate) fn fall_back(&mut self, why: &No) {
         self.trouble = true;
         self.trouble_why = why.why.as_deref().map(String::from);
         self.state = self.saved.clone();
         self.held = false;
         self.settled_at = 0;
+    }
+
+    /// After a write that failed: when it works again, the press that was cut off by it is finished.
+    pub(crate) fn up_again(&mut self) {
+        if self.trouble && self.broken.is_none() && self.recover() {
+            self.finish_what_was_cut_off();
+        }
+    }
+
+    /// A step that cannot be done again as it was is let go: what is saved counts.
+    pub(crate) fn let_go_of_the_step(&mut self) {
+        if self.ledger.as_ref().is_none_or(Ledger::is_paused) {
+            return;
+        }
+        self.trouble = false;
+        self.trouble_why = None;
+        let done = self.build_desks().and_then(|()| {
+            self.state.doing = None;
+            self.write_state().map_err(|e| No::stopped_by(&e))
+        });
+        if let Err(no) = done {
+            self.fall_back(&no);
+        }
     }
 
     /// Tries to write again. True when all is well.
@@ -492,6 +529,20 @@ impl Core {
         if let Err(no) = self.follow_the_channel(now).and_then(|()| self.save()) {
             self.fall_back(&no);
             return Err(no);
+        }
+        if self.state.doing.is_some() && !self.in_press {
+            return Err(self.still_stopped());
+        }
+        // Before the first receipt of the press: the press itself, so that a program that ends in the
+        // middle of it can finish it ([`Core::finish_what_was_cut_off`]).
+        if let Some(mut press) = self.about_to.take() {
+            (press.at, press.receipts) = (now, self.receipts_so_far());
+            self.state.doing = Some(press);
+            if let Err(e) = self.write_state() {
+                let no = No::stopped_by(&e);
+                self.fall_back(&no);
+                return Err(no);
+            }
         }
         let done = step(self, now).and_then(|done| self.settle_months(now).map(|()| done));
         let stopped = matches!(&done, Err(no) if no.code == ErrorCode::Stopped);
@@ -584,7 +635,8 @@ impl Core {
         // Seen here too, so that a clock that is set back later does not open it.
         self.is_locked();
         self.questions_while_away();
-        if self.broken.is_some() || (self.trouble && !self.recover()) {
+        self.up_again();
+        if self.broken.is_some() || self.trouble {
             return;
         }
         let Some(now) = self.now() else { return };
@@ -603,13 +655,14 @@ impl Core {
 
     fn work(&mut self, now: u64) -> Result<(), No> {
         self.note_running();
+        // First: what may be lost holds back the messages about it.
+        self.look_for_lost_money_steps(now);
         self.settle_months(now)?;
         self.follow_the_channel(now)?;
         self.finish_erasing()?;
         self.write_pending_erased(now)?;
         self.settle_book(now)?;
         self.listen(now)?;
-        self.look_for_lost_money_steps(now);
         self.send_due_mail(now)?;
         self.close_unanswered(now)?;
         if self.paused() || self.restore_holds() || self.state.backup.retired {
