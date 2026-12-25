@@ -56,3 +56,27 @@ pub fn open_house_at(
     // Whoever opens Reeve shows that they are the owner, also for practice (KEP-34).
     Ok(House::new(core, screens).with_lock())
 }
+
+/// Puts a copy back into an empty folder (T-PL-965). The folder is started once to look at it and to
+/// mark it as restored; the program is started by the owner after that, as always.
+pub fn restore_copy(
+    file: &Path,
+    code: &str,
+    into: &Path,
+    clock: Clock,
+) -> Result<crate::backup_file::Manifest, crate::backup_restore::RestoreError> {
+    let options = Options {
+        practice: false,
+        clock,
+        proposer: Box::new(Rules),
+        rounds: ROUNDS,
+        channel: Channel::practice(),
+    };
+    crate::backup_restore::restore(
+        file,
+        code,
+        crate::backup_file::PRODUCTION_COST,
+        into,
+        options,
+    )
+}

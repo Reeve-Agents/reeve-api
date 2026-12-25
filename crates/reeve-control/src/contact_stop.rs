@@ -405,6 +405,29 @@ pub(crate) fn record_unsure<S: Store>(
     Ok(())
 }
 
+/// A Reeve that was put back from a copy cannot know what customers wrote to the old one since
+/// (T-PL-965). This marks one customer like words that may mean stop: nothing goes to them until
+/// the owner says if they stopped ([`settle_maybe_stopped`]).
+pub fn mark_maybe_stopped<S: Store>(
+    book: &mut ReceiptBook<'_, S>,
+    alias: &str,
+    now: u64,
+) -> Result<(), ReceiptError> {
+    record_unsure(book, &[alias.to_string()], now)
+}
+
+/// The owner's answer for a customer marked by [`mark_maybe_stopped`]: they stopped (a STOP is
+/// written), or they did not (contact is open again). `false`: there was nothing to answer.
+pub fn settle_maybe_stopped<S: Store>(
+    book: &mut ReceiptBook<'_, S>,
+    alias: &str,
+    stopped: bool,
+    now: u64,
+) -> Result<bool, ReceiptError> {
+    let at = stamp(now)?;
+    settle_unsure(book, alias, &at, stopped)
+}
+
 /// The owner's answer to unclear words written at `asked_at`. A yes is a STOP from the latest of
 /// them. A no covers the words the owner saw: later ones still wait.
 pub(crate) fn settle_unsure<S: Store>(

@@ -525,7 +525,7 @@ impl Core {
         self.follow_the_channel(now)?;
         self.listen(now)?;
         self.close_unanswered(now)?;
-        if self.paused() {
+        if self.paused() || self.restore_holds() {
             return Ok(());
         }
         self.settle_replaced(now)?;
@@ -621,6 +621,11 @@ impl Core {
             let last_moment = moments.last().map(|(at, _)| *at);
             let mut waits = None;
             for (at, mut items) in moments {
+                // What the owner said left, or did not answer, after a restore, is not brought again.
+                items.retain(|i| !self.restore_skips(&plan.id, i));
+                if items.is_empty() {
+                    continue;
+                }
                 // Nobody else waits for what is for the owner, so the last one still comes.
                 let late = plan.parts.place == Place::Inbox && Some(at) == last_moment;
                 if at >= today || late {
@@ -1203,7 +1208,7 @@ impl Core {
 
     fn send(&mut self, now: u64) -> Result<(), No> {
         // The folder of the copies cannot be seen for a day: another Reeve may have taken over.
-        if self.backup_holds_sending(now) {
+        if self.backup_holds_sending(now) || self.restore_holds() {
             return Ok(());
         }
         self.look_before_leaving(now)?;
