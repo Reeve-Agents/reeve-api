@@ -7,7 +7,7 @@ mod common;
 
 use common::{Program, CODE};
 use reeve_app::api::Tongue;
-use reeve_app::web::{Call, Method, Rooms};
+use reeve_app::web::Method;
 use reeve_receipts::sha256_hex;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -109,21 +109,11 @@ fn attention(p: &Program) -> String {
     p.get("/home")["attention"].to_string()
 }
 
-/// The press from another window, without the helper's look at the answer.
-fn press(p: &Program, path: &str, body: &Value) -> u16 {
-    let call = Call {
-        method: Method::Post,
-        path: path.into(),
-        lang: Tongue::En,
-        body: body.to_string().into_bytes(),
-    };
-    p.house().answer(&call).status
-}
-
+/// Many windows that press at the same time, each a press of its own.
 fn at_once(p: &Program, path: &str, body: &Value, windows: usize) -> Vec<u16> {
     std::thread::scope(|s| {
         let all: Vec<_> = (0..windows)
-            .map(|_| s.spawn(|| press(p, path, body)))
+            .map(|_| s.spawn(|| p.call_post(path, body.clone()).0))
             .collect();
         all.into_iter().map(|t| t.join().unwrap()).collect()
     })
@@ -287,46 +277,68 @@ fn the_same_yes_or_mark_from_many_windows_is_one() {
     assert_eq!(figure(&p, "2027-03", "went_out"), 3_000_000);
 }
 
-#[test]
-#[ignore = "fault: a part payment of a bill that is sent twice is marked twice"]
-fn a_part_payment_sent_twice_counts_once() {
-    let p = shop();
-    let bill = format!("/bills/{}", bill_id(&p));
-    let part = json!({"pay": 400_000});
-    press(&p, &bill, &part);
-    press(&p, &bill, &part);
-    assert_eq!(figure(&p, "2027-03", "went_out_bills"), 400_000);
+/// Four writes of money, each with where its figure shows: the part of the month page, and how
+/// much one press adds there.
+fn doubles(p: &Program) -> Vec<(String, Value, &'static str, u64)> {
+    vec![
+        (
+            format!("/bills/{}", bill_id(p)),
+            json!({"pay": 400_000}),
+            "went_out_bills",
+            400_000,
+        ),
+        (
+            "/pay/advances".into(),
+            json!({"person": "pay-1", "amount": 300_000, "reason": "Cash on the 28th"}),
+            "went_out_advances",
+            300_000,
+        ),
+        (
+            "/month/2027-03/typed".into(),
+            json!({"note": "Counter sales", "amount": 1_000_000, "day": "2027-03-27"}),
+            "came_in",
+            1_000_000,
+        ),
+        (
+            format!("/promises/{}", owed_id(p)),
+            json!({"came": 500_000}),
+            "came_in",
+            500_000,
+        ),
+    ]
 }
 
+/// A lost answer that is sent again is the same press: it says the same and writes nothing.
 #[test]
-#[ignore = "fault: an advance that is sent twice is written down twice"]
-fn an_advance_sent_twice_counts_once() {
+fn the_same_press_sent_twice_counts_once() {
     let p = shop();
-    let advance = json!({"person": "pay-1", "amount": 300_000, "reason": "Cash on the 28th"});
-    press(&p, "/pay/advances", &advance);
-    press(&p, "/pay/advances", &advance);
-    assert_eq!(figure(&p, "2027-03", "went_out_advances"), 300_000);
+    for (path, body, part, one) in doubles(&p) {
+        let before = figure(&p, "2027-03", part);
+        let press = |body: Value| p.press(&path, Method::Post, &path, Tongue::En, body);
+        let first = press(body.clone());
+        let second = press(body.clone());
+        assert_eq!(first.0, 200, "{path}: {}", first.1);
+        assert_eq!(second.0, 200, "{path}: {}", second.1);
+        assert_eq!(first.1["message"], second.1["message"], "{path}");
+        assert_eq!(figure(&p, "2027-03", part), before + one, "{path}");
+    }
 }
 
+/// A second window: the same money a moment later is asked about, and counts only when the owner
+/// says it is other money.
 #[test]
-#[ignore = "fault: a typed line that is sent twice is counted twice"]
-fn a_typed_line_sent_twice_counts_once() {
+fn the_same_money_from_a_second_window_is_asked_about() {
     let p = shop();
-    let line = json!({"note": "Counter sales", "amount": 1_000_000, "day": "2027-03-27"});
-    press(&p, "/month/2027-03/typed", &line);
-    press(&p, "/month/2027-03/typed", &line);
-    assert_eq!(figure(&p, "2027-03", "came_in"), 1_000_000);
-}
-
-#[test]
-#[ignore = "fault: a part that came in and is sent twice is written down twice"]
-fn a_part_that_came_in_sent_twice_counts_once() {
-    let p = shop();
-    let owed = format!("/promises/{}", owed_id(&p));
-    let part = json!({"came": 500_000});
-    press(&p, &owed, &part);
-    press(&p, &owed, &part);
-    assert_eq!(figure(&p, "2027-03", "came_in"), 500_000);
+    for (path, mut body, part, one) in doubles(&p) {
+        let before = figure(&p, "2027-03", part);
+        p.post(&path, body.clone());
+        let (status, said) = p.call_post(&path, body.clone());
+        assert_eq!((status, &said["error"]["ask"]), (422, &json!("again")), "{path}: {said}");
+        assert_eq!(figure(&p, "2027-03", part), before + one, "{path}");
+        body["again"] = json!(true);
+        p.post(&path, body);
+        assert_eq!(figure(&p, "2027-03", part), before + 2 * one, "{path}");
+    }
 }
 
 // ---- a crash at every write ----
@@ -457,7 +469,8 @@ fn one_rupiah_the_largest_amount_and_three_hundred_of_it_add_up() {
     let p = Program::new(false);
     p.set_up();
     p.clock.store(DAY28, Ordering::SeqCst);
-    let line = |n: u64| json!({"note": "Edge", "amount": n, "day": "2027-03-27"});
+    // `again`: the owner says each of these equal lines is other money.
+    let line = |n: u64| json!({"note": "Edge", "amount": n, "day": "2027-03-27", "again": true});
     for n in [0, MOST + 1, u64::MAX] {
         let (status, said) = p.call_post("/month/2027-03/typed", line(n));
         assert_ne!(status, 200, "{n}: {said}");
@@ -505,7 +518,6 @@ fn a_pay_month_has_at_most_sixty_people() {
 }
 
 #[test]
-#[ignore = "fault: a past month shows the amount a person has today, not what was marked as paid"]
 fn a_later_change_of_an_amount_leaves_a_past_month_as_it_was() {
     let p = Program::new(false);
     p.set_up();
@@ -609,7 +621,12 @@ fn two_hundred_months_add_up_a_second_time() {
             for (name, id) in &ids {
                 path = path.replace(&format!("{{{name}}}"), id);
             }
-            let (status, said) = p.call_post(&path, body);
+            let (mut status, mut said) = p.call_post(&path, body.clone());
+            if said["error"]["ask"] == "again" {
+                // The generator means two presses: it is other money.
+                body["again"] = json!(true);
+                (status, said) = p.call_post(&path, body);
+            }
             assert_eq!(status, 200, "story {n}: {path} {said}");
             if let Some(name) = op[3].as_str() {
                 let id = said["id"].as_str().unwrap_or_else(|| panic!("{n}: {said}"));
