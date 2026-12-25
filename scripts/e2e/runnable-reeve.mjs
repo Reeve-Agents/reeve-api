@@ -25,6 +25,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { walkMonth } from "./walk-month.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const { WORDS } = await import(pathToFileURL(path.join(ROOT, "apps/owner/app/words.js")).href);
@@ -1922,7 +1923,7 @@ async function lockWalk(world) {
   });
 }
 
-const SCENARIOS = { lock: lockWalk, examples, main: mainPath, "crash-with-cards": crashWithCards, "leave-one-out": leaveOne, "paid-and-take-back": paidAndTakeBack, pause: pauseAndResume, "no-answer": noAnswer, "two-windows": twoWindows, "walk-kinds": walkKinds, "walk-runs": walkRuns, "walk-answers": walkAnswers };
+const SCENARIOS = { lock: lockWalk, examples, main: mainPath, "crash-with-cards": crashWithCards, "leave-one-out": leaveOne, "paid-and-take-back": paidAndTakeBack, pause: pauseAndResume, "no-answer": noAnswer, "two-windows": twoWindows, "walk-kinds": walkKinds, "walk-runs": walkRuns, "walk-answers": walkAnswers, "walk-month": (world) => walkMonth(world, { step, snap, fail, begin, CODE }) };
 
 async function run() {
   if (!fs.existsSync(BIN)) {

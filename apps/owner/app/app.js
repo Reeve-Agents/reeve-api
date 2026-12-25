@@ -11,6 +11,7 @@ import { chat } from "./chat.js";
 import { lists } from "./lists.js";
 import { backup } from "./backup.js";
 import { bills } from "./bills.js";
+import { month, monthPath } from "./month.js";
 import { restored } from "./restore.js";
 import { page } from "./page.js";
 import { receipts } from "./receipts.js";
@@ -48,6 +49,7 @@ const SCREENS = {
   people: { read: ["/people"], view: ([data], c) => people(data, c) },
   // `extra` screens are behind "More" on a phone or a narrow window.
   bills: { read: ["/bills", "/bills/week"], extra: true, view: ([data, week], c) => bills(data, week, c) },
+  month: { read: [(status) => monthPath(status)], extra: true, view: ([data], c) => month(data, c) },
   lists: { read: ["/lists"], extra: true, view: ([data], c) => lists(data, c) },
   page: { read: ["/page"], extra: true, view: ([data], c) => page(data, c) },
   // Reached from the day. A program without this part answers "not here".
@@ -220,7 +222,7 @@ async function look(again) {
     }
     if (!changed) return;
     if (status.data.mode !== "setup") {
-      const pages = await Promise.all(SCREENS[name].read.map((path) => call(path)));
+      const pages = await Promise.all(SCREENS[name].read.map((path) => call(typeof path === "function" ? path(state.status) : path)));
       if (state.lock) return lookAtLock();
       // Another screen was opened while this one was being read: its own look draws it.
       if (name !== route()) return;
@@ -440,6 +442,8 @@ const actions = {
     render();
     await lookAtLock();
   },
+  /** Reads the screen again, after the owner chose what it shows (the month). */
+  reread: () => look(true),
   more() {
     state.more = !state.more;
     render();
