@@ -15,7 +15,7 @@
 //!
 //! A receipt holds the code of the message and a hash: no address, no name, no text.
 
-use crate::api::{HandEmailIn, HandEmailed, HandState, MailState, Tongue, Way, When};
+use crate::api::{HandByEmail, HandEmailIn, HandEmailed, HandState, MailState, Tongue, Way, When};
 use crate::core::Core;
 use crate::hand::{HandKept, MailOut, Why};
 use crate::leaving::{Not, Yet};
@@ -80,6 +80,18 @@ impl Core {
         })
     }
 
+    /// The moments when a text by email goes, for the practice clock.
+    pub(crate) fn mail_moments(&self) -> Vec<u64> {
+        self.state
+            .hand
+            .messages
+            .iter()
+            .filter_map(|m| m.mail.as_ref())
+            .filter(|x| x.state == MailState::Waiting)
+            .map(|x| x.leaves_at)
+            .collect()
+    }
+
     /// What the row of a text by email says.
     pub(crate) fn mail_words(&self, m: &HandKept, t: Tongue) -> String {
         let Some(mail) = &m.mail else {
@@ -108,7 +120,48 @@ impl Core {
         }
     }
 
-    fn mail_of(&self, m: &HandKept, text: &str, t: Tongue) -> Result<(EmailMessage, String), No> {
+    /// The subject of every text by email, in the language of the plan: the owner sees it before
+    /// the press and it is the same one that goes.
+    pub(crate) fn mail_subject(&self) -> &'static str {
+        pick(self.language(), "Not paid yet", "Belum masuk")
+    }
+
+    /// What the owner sees before the press, and while it waits.
+    pub(crate) fn by_email_row(&self, m: &HandKept, can_open: bool, t: Tongue) -> HandByEmail {
+        let to = self
+            .person(&m.person)
+            .and_then(|p| p.email.as_deref())
+            .and_then(|e| EmailAddress::parse(e).ok())
+            .map(|a| a.as_str().to_string());
+        let practice = self.has_practice_clock();
+        HandByEmail {
+            can_send: practice && can_open && to.is_some() && m.mail.is_none(),
+            to,
+            subject: self.mail_subject().to_string(),
+            practice,
+            says: pick(
+                t,
+                if practice {
+                    "Practice: nothing really leaves. The email only stays on this computer."
+                } else {
+                    "Email goes out in practice only for now."
+                },
+                if practice {
+                    "Latihan: tidak ada yang benar-benar keluar. Emailnya hanya tersimpan di komputer ini."
+                } else {
+                    "Email hanya dikirim dalam latihan untuk sekarang."
+                },
+            )
+            .to_string(),
+            leaves_at: m
+                .mail
+                .as_ref()
+                .filter(|x| x.state == MailState::Waiting)
+                .map(|x| At { at: x.leaves_at }.when(t)),
+        }
+    }
+
+    fn mail_of(&self, m: &HandKept, text: &str, _t: Tongue) -> Result<(EmailMessage, String), No> {
         let to = self
             .person(&m.person)
             .and_then(|p| p.email.as_deref())
@@ -121,7 +174,7 @@ impl Core {
             })?;
         let from = EmailAddress::parse("latihan@reeve.invalid").map_err(|_| No::not_here())?;
         let staged = m.mail.as_ref().map_or(0, |x| x.staged_at);
-        let subject = pick(t, "Not paid yet", "Belum masuk").to_string();
+        let subject = self.mail_subject().to_string();
         let mail = EmailMessage {
             from,
             to,

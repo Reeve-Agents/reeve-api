@@ -2027,6 +2027,10 @@ pub struct HandMessage {
     /// that goes by hand.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mail: Option<MailState>,
+    /// What the owner sees before she presses for an email: the address, the subject, and whether
+    /// anything really leaves. Not there for a person who gets texts by chat.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by_email: Option<HandByEmail>,
     /// The code of the person on the list.
     pub person: String,
     pub name: String,
@@ -2053,6 +2057,23 @@ pub struct HandMessage {
     pub asks_came_in: Option<String>,
     /// The day the owner said it came in, `YYYY-MM-DD`.
     pub came_in_on: Option<String>,
+}
+
+/// A text that goes by email: where, under which subject, and what the press does (T-UX-750).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HandByEmail {
+    /// The address it goes to, as Reeve will use it. `null`: there is no valid address.
+    pub to: Option<String>,
+    pub subject: String,
+    /// Practice: nothing leaves this computer. Email goes out in practice only for now.
+    pub practice: bool,
+    /// For the owner: "Practice: nothing really leaves. The email only stays on this computer."
+    pub says: String,
+    /// The press for an email is there: practice, a valid address, and the rules allow it.
+    pub can_send: bool,
+    /// When it goes, while it waits and can be taken back.
+    pub leaves_at: Option<When>,
 }
 
 /// Who still owes after a message by hand, and what came in within 14 days of it.

@@ -775,11 +775,26 @@ impl Core {
             can_open: why.is_none() && m.mail.is_none(),
             why_not,
             mail: m.mail.as_ref().map(|x| x.state),
+            by_email: (self.way_of(&m.person) == Way::Email || m.mail.is_some())
+                .then(|| self.by_email_row(m, why.is_none(), t)),
             warns,
             opened_on: m.opened_at.map(iso),
             answered_on: m.answered_at.map(iso),
-            question: (m.state == HandState::Opened && m.mail.is_none())
-                .then(|| pick(t, "Did you send it?", "Apakah Anda sudah mengirimnya?").into()),
+            question: match (m.state, m.mail.as_ref().map(|x| x.state)) {
+                (HandState::Opened, None) => {
+                    Some(pick(t, "Did you send it?", "Apakah Anda sudah mengirimnya?").into())
+                }
+                // The mail server did not answer: only the owner can look in the mailbox.
+                (HandState::Opened, Some(MailState::Unknown)) => Some(
+                    pick(
+                        t,
+                        "Did the email go out? Look in your mailbox.",
+                        "Apakah emailnya terkirim? Lihat kotak email Anda.",
+                    )
+                    .into(),
+                ),
+                _ => None,
+            },
             asks_came_in: asks.then(|| match t {
                 Tongue::En => format!("Has {name} paid since you sent it?"),
                 Tongue::Id => format!("Apakah {name} sudah membayar sejak Anda mengirimnya?"),
@@ -811,16 +826,25 @@ impl Core {
                 .count(),
         )
         .unwrap_or(u32::MAX);
+        let by_email = messages.iter().any(|m| m.by_email.is_some());
         Hand {
             revision: self.state.revision,
             open,
             messages,
             follow: self.hand_follow(t),
-            says: pick(
-                t,
-                "Reeve prepares the message. You send it yourself in WhatsApp and tell Reeve. Reeve cannot see whether it was sent or whether it arrived.",
-                "Reeve menyiapkan pesannya. Anda mengirimnya sendiri lewat WhatsApp lalu memberi tahu Reeve. Reeve tidak bisa melihat apakah pesan terkirim atau sampai.",
-            )
+            says: if by_email {
+                pick(
+                    t,
+                    "Reeve prepares the message. You send it yourself in WhatsApp and tell Reeve, or you press for an email: it goes after ten minutes, and you can take it back until then. Reeve cannot see whether it arrived.",
+                    "Reeve menyiapkan pesannya. Anda mengirimnya sendiri lewat WhatsApp lalu memberi tahu Reeve, atau menekan tombol email: email dikirim setelah sepuluh menit, dan Anda bisa membatalkannya sampai saat itu. Reeve tidak bisa melihat apakah sampai.",
+                )
+            } else {
+                pick(
+                    t,
+                    "Reeve prepares the message. You send it yourself in WhatsApp and tell Reeve. Reeve cannot see whether it was sent or whether it arrived.",
+                    "Reeve menyiapkan pesannya. Anda mengirimnya sendiri lewat WhatsApp lalu memberi tahu Reeve. Reeve tidak bisa melihat apakah pesan terkirim atau sampai.",
+                )
+            }
             .into(),
         }
     }

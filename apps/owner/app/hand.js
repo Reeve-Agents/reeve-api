@@ -25,9 +25,39 @@ async function press(c, m, again) {
   if (got?.practice) c.keepHand({ id: m.id, practice: got.practice });
 }
 
+/** The press for this message is there: for a chat, the link; for an email, the email. */
+export const canPress = (m) => (m.by_email ? m.by_email.can_send : m.can_open);
+
+/** The press for an email: the core says when it goes. Never the link. */
+function emailing(c, m, main) {
+  const { w } = c;
+  const mail = m.by_email;
+  const undo = () => c.send(m.id, path(m, "email-undo"), {});
+  const send = () => {
+    c.keepHand(null);
+    return c.send(m.id, path(m, "email"), {});
+  };
+  if (m.mail === "waiting") return h("div", { class: "attend answers" }, button(c, `${m.id}-email-undo`, w.mail.undo, undo));
+  if (m.mail) return null;
+  if (mail.can_send) return button(c, `${m.id}-email`, w.mail.send, send, main);
+  return waits(m) && m.why_not && h("p", { class: "attend" }, m.why_not);
+}
+
+/** Before the press: the address, the subject and what the press does. */
+function mailBrief(c, m) {
+  const { w } = c;
+  const mail = m.by_email;
+  return h("div", { class: "mail-brief" },
+    h("dl", { class: "brief" },
+      h("div", {}, h("dt", {}, `${w.mail.to}:`), " ", h("dd", { class: "mail-to" }, mail.to || w.none)),
+      h("div", {}, h("dt", {}, `${w.mail.subject}:`), " ", h("dd", { class: "mail-subject" }, mail.subject))),
+    h("p", { class: "attend mail-practice" }, mail.says));
+}
+
 /** A first press opens at once. When it may be out already, it takes a second yes. */
 function opening(c, m, main) {
   const { w } = c;
+  if (m.by_email) return emailing(c, m, main);
   if (!m.can_open) return waits(m) && h("p", { class: "attend" }, m.why_not);
   if (!m.warns) return button(c, `${m.id}-open`, w.hand.open, () => press(c, m, false), main);
   if (c.hand?.id !== m.id || !c.hand.again) return button(c, `${m.id}-open`, w.hand.openAgain, () => c.keepHand({ id: m.id, again: true }), main);
@@ -51,12 +81,13 @@ export function card(c, m, main) {
     h("p", {}, m.about),
     // The practice page: what would have opened, and to whom.
     practice && h("p", { class: "attend" }, h("b", {}, practice.says), ` ${w.hand.to.replace("{name}", practice.to)}`),
+    m.by_email && mailBrief(c, m),
     h("p", { class: "bubble kept-lines" }, practice ? practice.text : m.text),
     h("p", { class: "quiet" }, m.state_words),
     m.question && h("div", { class: "answers" },
       h("p", {}, h("b", {}, m.question)),
-      button(c, `${m.id}-sent`, w.hand.sent, answer("sent"), main),
-      button(c, `${m.id}-not-sent`, w.hand.notSent, answer("not_sent")),
+      button(c, `${m.id}-sent`, m.mail ? w.mail.sentYes : w.hand.sent, answer("sent"), main),
+      button(c, `${m.id}-not-sent`, m.mail ? w.mail.sentNo : w.hand.notSent, answer("not_sent")),
       button(c, `${m.id}-later`, w.hand.later, answer("later"))),
     m.asks_came_in && h("div", { class: "answers" },
       h("p", {}, h("b", {}, m.asks_came_in)),
@@ -93,7 +124,7 @@ export function hand(data, c) {
   const todo = data.messages.filter(waits);
   const done = data.messages.filter((m) => !waits(m));
   // An answer owed comes first, then the next message to open, then the money.
-  const next = todo.find((m) => m.question) || todo.find((m) => m.can_open && !m.asks_came_in) || todo.find((m) => m.asks_came_in);
+  const next = todo.find((m) => m.question) || todo.find((m) => canPress(m) && !m.asks_came_in) || todo.find((m) => m.asks_came_in);
   return h("section", { class: "stack" },
     h("h1", { tabindex: "-1" }, w.screen.hand),
     h("p", { class: "quiet" }, data.says),

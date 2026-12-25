@@ -201,14 +201,17 @@ function undo(c, data) {
 
 // ---- one text at a time ----
 
-/** The texts about these things: the ones that wait for "did you send it?", then who can get one. */
-export function textsToDo(data, messages, kept) {
+/**
+ * The texts about these things: the ones that wait for "did you send it?" or for their mail to go (and
+ * the ones handed over today, so the words of the program stay in view), then who can get one.
+ */
+export function textsToDo(data, messages, kept, day = null) {
   const last = new Map();
   for (const row of [...data.rows, ...data.closed]) {
     const found = row.text && messages.find((m) => m.id === row.text.id);
     if (found) last.set(found.id, found);
   }
-  const asked = [...last.values()].filter((m) => m.question);
+  const asked = [...last.values()].filter((m) => m.question || m.mail === "waiting" || (m.mail === "sent" && day && m.opened_on === day));
   const waiting = (one) => [...last.values()].filter((m) => m.person === one && ["ready", "later"].includes(m.state)).at(-1);
   const people = data.texts.people.filter((one) => one === kept?.front || !kept?.skip?.includes(one));
   const first = (one) => (one === kept?.front ? 0 : waiting(one)?.state === "later" ? 2 : 1);
@@ -221,7 +224,7 @@ export function textsToDo(data, messages, kept) {
 function text(c, data, messages) {
   const { w } = c;
   const kept = c.promises;
-  const all = textsToDo(data, messages, kept);
+  const all = textsToDo(data, messages, kept, c.status?.now ? today(c.status.now.at) : null);
   const [one] = all;
   const why = data.texts.why_not && h("p", { class: "attend" }, data.texts.why_not);
   if (!one) return why && h("section", { class: "stack" }, h("h2", {}, w.promises.texts), why);
@@ -249,8 +252,8 @@ function text(c, data, messages) {
       ? h("ul", { class: "plain stack" }, message(c, m, !data.ask))
       : h("div", { class: "card" }, h("h3", {}, name), h("p", { class: "quiet" }, w.promises.notWritten),
         button(c, "text-write", w.promises.textFor.replace("{name}", name), () => prepare(c, one.person, null, "text"), !data.ask)),
-    m && !m.question && [
-      m.can_open && !m.warns && button(c, `${m.id}-copy`, w.promises.copy, copy),
+    m && !m.question && !m.mail && [
+      m.can_open && !m.by_email && !m.warns && button(c, `${m.id}-copy`, w.promises.copy, copy),
       fold(`${m.id}-change`, w.promises.changeText,
         h("div", { class: "field" }, h("label", { for: box }, w.promises.yourWords),
           h("textarea", { id: box, "data-keep": box, rows: 6, maxlength: 1000 }, m.text)),
@@ -260,7 +263,7 @@ function text(c, data, messages) {
     ],
     refusal(c, "text"),
     !m && c.problem?.id === "text" && button(c, "text-people", w.promises.toPeople, () => c.go("people")),
-    !m?.question && button(c, "text-skip", w.promises.notToday.replace("{name}", name), skip),
+    !m?.question && !m?.mail && button(c, "text-skip", w.promises.notToday.replace("{name}", name), skip),
     all.length > 1 && h("p", { class: "quiet" }, w.promises.others.replace("{n}", all.length - 1)));
 }
 
