@@ -231,7 +231,12 @@ impl Core {
             leaves_at: now + UNDO_WINDOW_SECS,
             state: MailState::Waiting,
         });
-        self.mail_of(&kept, cleared.text(), t)?;
+        let (mail, _) = self.mail_of(&kept, cleared.text(), t)?;
+        // The days of rest are of the address, as they are of a number (BR-032).
+        let code = crate::erase::key_of(&self.state.chat_key, mail.to.as_str());
+        if !kept.to.contains(&code) {
+            kept.to.push(code);
+        }
         self.hand_receipt(&kept, "hand_mail_staged", now)?;
         let leaves_at = now + UNDO_WINDOW_SECS;
         self.state.hand.messages[at] = kept;

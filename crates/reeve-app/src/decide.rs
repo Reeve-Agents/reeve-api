@@ -1258,10 +1258,26 @@ impl Core {
                         "Tulis jawaban Anda dulu.",
                     ]));
                 }
-                (
-                    Pick::Own(with_label(text, self.language())),
-                    Some(text.to_string()),
-                )
+                let own = with_label(text, self.language());
+                // By hand the answer travels in a link, with the line about STOP when the address is
+                // new. It is checked here, where the owner can still write it shorter.
+                if self.channel.id == crate::hand::BY_HAND
+                    && !crate::hand::fits_a_link(
+                        &self.with_stop_line(&own, crate::words::lang(self.language())),
+                    )
+                {
+                    return Err(No::not_accepted([
+                        &format!(
+                            "Your answer is too long for a WhatsApp link (more than {} characters, with the line about STOP). Write it shorter.",
+                            crate::hand::LINK_TEXT_MAX
+                        ),
+                        &format!(
+                            "Jawaban Anda terlalu panjang untuk tautan WhatsApp (lebih dari {} karakter, dengan baris tentang STOP). Tulis lebih singkat.",
+                            crate::hand::LINK_TEXT_MAX
+                        ),
+                    ]));
+                }
+                (Pick::Own(own), Some(text.to_string()))
             }
             _ => {
                 return Err(No::not_accepted([

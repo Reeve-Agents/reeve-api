@@ -73,7 +73,7 @@ enum Then {
 }
 
 /// What happens after the yes, a word of the reason, and what Reeve asks after it.
-const REASONS: [(&str, &str, Then); 15] = [
+const REASONS: [(&str, &str, Then); 16] = [
     ("paid", "paid", Then::Nothing),
     ("amount", "changed", Then::New("Rp900,000")),
     ("name", "changed", Then::New("Sari Baru")),
@@ -82,6 +82,7 @@ const REASONS: [(&str, &str, Then); 15] = [
     ("stop", "wrote STOP", Then::Nothing),
     ("may mean stop", "", Then::Nothing),
     ("somebody with this number may mean stop", "may mean stop", Then::Nothing),
+    ("this number got a text", "just got a text for Sari Kantor", Then::Nothing),
     ("permission taken back", "permission", Then::Nothing),
     ("automation stopped", "stopped or changed", Then::Nothing),
     ("automation replaced", "stopped or changed", Then::Nothing),
@@ -208,6 +209,16 @@ fn happens_to_the_list(p: &mut Program, what: &str) {
             p.post("/people/K02", json!({"phone": "0812-0000-0011"}));
             p.says("K02", "tolong berhenti kirim ya");
         }
+        "this number got a text" => {
+            p.add("Sari Kantor", 20, 5);
+            p.post("/people/K02", json!({"phone": "0812-0000-0011"}));
+            p.post("/people-agreed", json!({"aliases": ["K02"], "how": "contract", "words": null}));
+            let owes = json!({"person": "K02", "what": "meja", "kind": "service", "amount": 90_000, "due": "2027-01-28"});
+            p.post("/promises", owes);
+            let made = p.post("/promise-text", json!({"person": "K02"}));
+            let path = format!("/hand/{}/open", made["id"].as_str().unwrap());
+            p.post(&path, json!({"again": false}));
+        }
         _ => happens(p, what),
     }
 }
@@ -288,6 +299,8 @@ fn one(way: Way, (what, reason, then): (&str, &str, Then)) {
     let (reason, then) = match (way, what) {
         // No automation made it, and somebody who owes is not taken off the list.
         (Way::OneText | Way::Mail, "automation stopped" | "automation replaced" | "removed") => return,
+        // What an automation sends about a month is held back on its own list (`month_due.rs`).
+        (Way::Outbox | Way::Button, "this number got a text") => return,
         // The owner makes a new one, after today's answer to "has it come in?".
         (Way::OneText | Way::Mail, "next day") => ("another day", Then::Nothing),
         // Meanwhile the rent of the next months is due from her too.

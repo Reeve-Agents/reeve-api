@@ -367,3 +367,33 @@ fn the_row_of_the_promise_says_handed_over_and_never_that_the_owner_said_she_sen
     after(&p, 600);
     assert!(words(&p).starts_with("Handed to the mail server on"), "{}", words(&p));
 }
+
+/// Two entries with one address, both by email: the ten minutes of the first are enough.
+#[test]
+fn br_032_two_entries_with_one_email_get_one_mail() {
+    let server = FakeSmtpServer::start(vec![SmtpBehavior::Accept, SmtpBehavior::Accept]).unwrap();
+    let mut p = story(Some(&server));
+    by_email(&p);
+    p.post(
+        "/promises",
+        json!({"name": "Kantor Rina", "what": "album", "kind": "service", "amount": 400_000, "due": "2027-03-01"}),
+    );
+    p.post("/people/K02", json!({"phone": "0812-0000-0200", "email": EMAIL}));
+    p.post("/people/K02", json!({"way": "email"}));
+    p.post(
+        "/people-agreed",
+        json!({"aliases": ["K02"], "how": "contract", "words": null}),
+    );
+    let one = text(&p);
+    let two = p.post("/promise-text", json!({"person": "K02"}))["id"].clone();
+    let two = two.as_str().unwrap();
+    p.post(&format!("/hand/{one}/email"), json!({}));
+    let why = "Rina Contoh has the same number or email and just got a text. The next one can go from Friday 5 March.";
+    for minutes in [0, 10] {
+        after(&p, minutes * 60);
+        assert_eq!(p.refused(&format!("/hand/{two}/email"), json!({})).1, why);
+        assert_eq!(p.refused("/promise-text", json!({"person": "K02"})).1, why);
+        p.restart();
+    }
+    assert_eq!(server.sessions().len(), 1);
+}

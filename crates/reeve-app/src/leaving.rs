@@ -17,6 +17,7 @@ use crate::again::base_of;
 use crate::core::Core;
 use crate::parts::{Side, When, PAGE};
 use crate::plan::{Both, Plan, World};
+use crate::promise_text::Resting;
 use crate::reopen::{Reply, REPLY};
 use crate::state::No;
 use crate::trust::{Who, ASK};
@@ -178,6 +179,8 @@ pub(crate) struct Leaving {
     /// Not from an automation: the things on the list of what people owe that it names, and the hash
     /// of what the list said about them (T-CT-750).
     pub promises: Option<(Vec<String>, String)>,
+    /// The id of the message by hand, which is no reason to wait for itself.
+    pub by_hand: Option<String>,
 }
 
 /// Why a message does not leave now.
@@ -200,6 +203,8 @@ pub(crate) enum Yet {
     OtherReeve,
     /// Their words may mean stop, and the owner has not said yet (KEP-26).
     MayStop,
+    /// This number or email got another text about money in the last days (BR-032).
+    Rests(Resting),
     Night,
 }
 
@@ -304,6 +309,14 @@ impl Core {
         if wib_day(now).0.to_string() > wib_day(m.at).0.to_string() {
             return Err(Not::Late);
         }
+        let rests = || self.resting(m.by_hand.as_deref(), now);
+        if let Some(rest) = m
+            .promises
+            .as_ref()
+            .and_then(|_| rests().remove(&m.parts.tenant_alias))
+        {
+            return Err(Not::Yet(Yet::Rests(rest)));
+        }
         if !(m.any_hour || self.hours().may_leave(now)) {
             return Err(Not::Yet(Yet::Night));
         }
@@ -334,6 +347,7 @@ impl Core {
             at: item.due_at,
             any_hour: Core::any_hour(item),
             promises: None,
+            by_hand: None,
         }
     }
 
