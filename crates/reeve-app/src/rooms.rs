@@ -88,6 +88,10 @@ impl House {
         self
     }
 
+    pub(crate) fn look<T>(&self, with: impl FnOnce(&mut Core) -> T) -> T {
+        with(&mut enter(&self.core))
+    }
+
     /// One look at the clock.
     pub fn tick(&self) {
         enter(&self.core).tick();

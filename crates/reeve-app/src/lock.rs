@@ -102,6 +102,10 @@ impl Core {
         self.lock.pressed = self.real_now();
     }
 
+    pub(crate) fn lock_now(&mut self) {
+        self.lock.pressed = None;
+    }
+
     /// Seconds until it locks. `None`: it is locked, or there is nothing to lock.
     pub(crate) fn locks_in(&self) -> Option<u64> {
         self.state.setup.as_ref().filter(|_| self.lock.used)?;
@@ -168,7 +172,7 @@ impl Core {
             // The call itself was the press.
             LockAction::StillHere => Ok(Both::new("", "")),
             LockAction::Lock => {
-                self.lock.pressed = None;
+                self.lock_now();
                 Ok(Both::new(
                     "Reeve is locked. Your automations go on.",
                     "Reeve terkunci. Otomatisasi Anda tetap berjalan.",

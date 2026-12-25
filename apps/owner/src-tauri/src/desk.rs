@@ -250,7 +250,7 @@ mod tests {
         all.split(' ').nth(1).unwrap().to_string()
     }
 
-    /// Closing the window ends the program, so the next window meets a new start of it.
+    /// After a quit or a shutdown. A window that is only closed is locked by `bar::window_closed`.
     #[test]
     fn every_window_after_the_first_day_starts_locked() {
         let f = Folder::new("lock");

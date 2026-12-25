@@ -124,14 +124,14 @@ fn the_same_button_twice_or_from_two_windows_counts_once() {
 // --- the clock ---
 
 #[test]
-fn a_day_when_the_computer_was_off_is_told_and_not_sent_late() {
+fn a_day_when_the_computer_was_off_is_told_and_asked_about_once() {
     let mut p = Program::new(false);
     p.approved(&TWO);
     p.off();
     p.clock.store(FRIDAY + DAY, Ordering::SeqCst);
     p.restart();
     p.tick();
-    assert!(p.open().is_empty());
+    p.decide(&p.only("send_messages"), json!({"answer": "dont_send"}));
     let told = attention(&p);
     assert_eq!(told.len(), 1, "{told:?}");
     assert!(told[0].contains("Friday 29 January, 08:00"), "{told:?}");

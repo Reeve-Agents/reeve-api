@@ -1,6 +1,6 @@
 # apps/owner
 
-Checked against code: 2026-12-24.
+Checked against code: 2026-12-25.
 
 ## Purpose
 The owner's screens and the app around them. The screens are served by the program of `crates/reeve-app`; the Tauri 2 app (`T-PL-961`, `T-UX-906`, `KEP-19`) runs that program inside itself and shows them, so the owner double-clicks Reeve and is in. English and Indonesian.
@@ -11,8 +11,8 @@ The owner's screens and the app around them. The screens are served by the progr
 ## Code location
 - Screens: `apps/owner/app/` (built into the program by `crates/reeve-app/src/screens.rs`)
 - On a phone or a narrow window (40em and less) the bar shows Today, Decisions, Chat, People and More; Lists, Page and Receipts are behind More. A decision card keeps the question, the facts, the text, the code and the buttons together; the rest comes after them, and how it was checked waits under Explain first. The offer to run by itself keeps what changes, what stays and how to take it back before the buttons; only the owner's history waits under Explain first. A card that comes a second time says "Asked again" and why; a message that was not sent stands under Needs attention on the day; neither is drawn like an error. The red box is only for something that was refused or cannot be done now.
-- Start page of the app: `apps/owner/start/`
-- App shell: `apps/owner/src-tauri/src/lib.rs`, `apps/owner/src-tauri/src/desk.rs`
+- Start page and small windows of the app: `apps/owner/start/`
+- App shell: `apps/owner/src-tauri/src/lib.rs`, `apps/owner/src-tauri/src/desk.rs`, `apps/owner/src-tauri/src/bar.rs` (icon and quit)
 - Program start shared with the `reeve` command: `crates/reeve-app/src/start.rs`
 
 ## In and out
@@ -34,18 +34,28 @@ Under the empty box stand sentences that are known to work (`GET /ready`, `crate
 
 Many people can come in one paste (`POST /people-lines`, `bulk.rs`; one line is read in `pasted_line.rs`). `add: false` only reads and says per line what would happen; `add: true` writes every good line in one save. The text is data: a line is read by the place of its three things, never by what it says. An amount that can be two numbers is asked about (`chosen`). A phone number and an email may stand after the amount; their form is checked (`address.rs`) and they are kept in the state only. Permission is written by the owner only (`contact.rs`, `POST /people-agreed` for many at once); an address that would change is first shown old and new (`PersonDone.check`), and a receipt names the person by code. On the screens: `consent.js` (one question, how), the people list, **Add several** (asked once for the paste) and the cards (`Decision.reach`). Sending (`leaving.rs`, `reach.rs`): nothing that Reeve starts leaves without a permission; the owner's own answer and an answer to somebody who wrote still go. One number or email on two entries is one person for STOP, also after a change. The first message to a new address says who writes and how to stop, and that run asks. On the screen this is **Add several** (`apps/owner/app/several.js`), in People and where Reeve asks who it is for; what was shown is what gets added.
 
-Reeve is locked at every start and after a while without a press (`KEP-34`, `crates/reeve-app/src/lock.rs`; screens in `lock.js`). The program refuses every call then, so the page forgets all it had read and shows only `GET /lock`. What the owner was typing stays in the memory of the window (`typedIn`, `putBack`), never in the storage of the browser. Closing the app's window ends the program, so the next window is locked.
+Reeve is locked at every start and after a while without a press (`KEP-34`, `crates/reeve-app/src/lock.rs`; screens in `lock.js`). The program refuses every call then, so the page forgets all it had read and shows only `GET /lock`. What the owner was typing stays in the memory of the window (`typedIn`, `putBack`), never in the storage of the browser.
+
+Closing the window does not end the program (`T-PL-968`, `KEP-36`, `src-tauri/src/bar.rs`; what it may say comes from `crates/reeve-app/src/outside.rs`):
+
+- The web page is ended, not hidden, and the program is locked. The Dock icon goes, an icon in the menu bar stays, with a number when something waits. Its menu: "2 things wait for you.", Open, Pause everything, Quit. It never says a name or an amount, because anybody can read it, also while Reeve is locked. Going on after a pause needs the window and the code.
+- The first time, a small window says so once (`goes-on-read` in the settings folder remembers it). Before the first start is done there is nothing to keep at work, so closing the window ends the program.
+- Quit and Cmd-Q ask first, in a small window: how many automations stand still, when the next one was to run, and how many messages on their way wait. With nothing approved, or everything paused, Reeve ends at once.
+- Shutting down, logging out and Quit in the menu of the Dock icon do not ask: the system ends Reeve directly, and only the step in hand is finished. That is why the question is a window and not a dialog that holds the program.
+- A run that did not happen on its day is said on the day, with its reason (off, or paused by the owner), and asked about for seven days, as long as its date has not passed. It never goes by itself (`tell_missed`, `still_worth_asking` in `core.rs`).
 
 ## Config
-No secrets and no environment settings. `REEVE_TIMING=1` prints the moment a page has loaded, for measuring the start time. A program built for development reads `REEVE_WALK_CLOCK` (a file with the seconds its clock is ahead), for the browser walks; a release build does not.
+No secrets and no environment settings. `REEVE_TIMING=1` prints the moment a page has loaded, for measuring the start time, and when the program was held for more than three seconds. A program built for development reads `REEVE_WALK_CLOCK` (a file with the seconds its clock is ahead), for the browser walks; a release build does not.
 
 ## Tests
 - `apps/owner/test/app-*.test.ts` (screens and start page)
 - `crates/reeve-app/tests/pl961_start.rs` (loop, second start, kill, folder that cannot be written)
+- `crates/reeve-app/tests/window_closed.rs` (what the icon says, what stands still, missed runs)
 - `cargo test --offline` in `apps/owner/src-tauri` (choice, folders, second app, what the window may show). CI does not run it.
 
 ## Known failures
 - The app is built for this Mac only: not signed for other computers.
+- VoiceOver cannot open the menu of the icon (the library opens it for a mouse press only). Opening Reeve again from Applications brings the window, and Quit is in the menu at the top.
 - The Android package has not been tried on a phone. A release build may read `127.0.0.1` without https and nothing else (`src-tauri/android/release`, added by `build.rs`). To check a built package: `aapt2 dump xmltree --file AndroidManifest.xml <apk>` names `networkSecurityConfig`.
 - Excluded from the root Cargo workspace (`Cargo.toml`) so Linux CI runs without `webkit2gtk` system packages.
 
@@ -56,3 +66,4 @@ No secrets and no environment settings. `REEVE_TIMING=1` prints the moment a pag
 - 2026-12-21: daily view renderer and Tauri 2 shell (`T-UX-906`).
 - 2026-12-24: the app runs the real program (`T-PL-961`).
 - 2026-12-25: the window locks (`T-UX-963`).
+- 2026-12-25: Reeve goes on when its window is closed (`T-PL-968`).

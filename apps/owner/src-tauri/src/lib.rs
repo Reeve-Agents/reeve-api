@@ -4,6 +4,8 @@
 //! The window only ever shows two things: the small start page built into the app, and the screens
 //! the program serves on this computer. Only the start page can call the app.
 
+#[cfg(desktop)]
+mod bar;
 mod desk;
 
 use desk::{Kind, Running};
@@ -12,7 +14,9 @@ use reeve_app::plan::Both;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use tauri::webview::PageLoadEvent;
-use tauri::{Manager, RunEvent, State, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{
+    AppHandle, Manager, RunEvent, State, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
+};
 
 #[derive(Default)]
 struct App {
@@ -110,7 +114,7 @@ fn may_show(url: &Url, port: Option<u16>) -> bool {
     }
 }
 
-fn open_window(app: &tauri::App) -> tauri::Result<()> {
+fn open_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     let state = app.state::<App>();
     let places = Places::of(app)?;
     let mut first = WebviewUrl::App("index.html".into());
@@ -143,8 +147,7 @@ fn open_window(app: &tauri::App) -> tauri::Result<()> {
     // A phone has one full-screen window: title and size are desktop settings.
     #[cfg(desktop)]
     let window = window.title("Reeve").inner_size(480.0, 760.0);
-    window.build()?;
-    Ok(())
+    window.build()
 }
 
 #[cfg(all(unix, desktop))]
@@ -153,11 +156,8 @@ fn one_app_only(app: &tauri::App) -> tauri::Result<()> {
         Ok(desk::only::Seat::First(lock, listener)) => {
             let app = app.handle().clone();
             desk::only::wait(lock, listener, move || {
-                if let Some(window) = app.get_webview_window("main") {
-                    let _ = window.unminimize();
-                    let _ = window.show();
-                    let _ = window.set_focus();
-                }
+                let asked = app.clone();
+                let _ = app.run_on_main_thread(move || bar::open_reeve(&asked));
             });
         }
         // Nothing is open yet in this one.
@@ -172,22 +172,45 @@ fn one_app_only(app: &tauri::App) -> tauri::Result<()> {
 pub fn run() {
     let app = tauri::Builder::default()
         .manage(App::default())
-        .invoke_handler(tauri::generate_handler![trouble, choose])
+        .invoke_handler(tauri::generate_handler![
+            trouble,
+            choose,
+            #[cfg(desktop)]
+            bar::note,
+            #[cfg(desktop)]
+            bar::note_answer
+        ])
         .setup(|app| {
             #[cfg(all(unix, desktop))]
             one_app_only(app)?;
-            open_window(app)?;
+            open_window(app.handle())?;
+            #[cfg(desktop)]
+            bar::start(app.handle())?;
             Ok(())
         })
         .build(tauri::generate_context!())
         .expect("error while building the Reeve app");
-    app.run(|app, event| {
-        // Closing the window or quitting ends here: wait for the step in hand to be on the disk.
-        if let RunEvent::Exit = event {
+    app.run(|app, event| match event {
+        // The end, also when the computer shuts down: wait for the step in hand to be on the disk.
+        RunEvent::Exit => {
             if let Some(running) = enter(&app.state::<App>().running).as_ref() {
                 running.house.rest();
             }
         }
+        // Without a code it is only that no window is left (T-PL-968).
+        #[cfg(desktop)]
+        RunEvent::ExitRequested {
+            code: None, api, ..
+        } if bar::goes_on(app) => api.prevent_exit(),
+        #[cfg(desktop)]
+        RunEvent::WindowEvent {
+            label,
+            event: tauri::WindowEvent::Destroyed,
+            ..
+        } if label == "main" => bar::window_closed(app),
+        #[cfg(target_os = "macos")]
+        RunEvent::Reopen { .. } => bar::open_reeve(app),
+        _ => {}
     });
 }
 

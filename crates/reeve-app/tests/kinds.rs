@@ -453,6 +453,24 @@ fn after_the_due_day_a_late_payer_is_reminded_and_who_paid_is_not() {
     assert_eq!(p.refused("/people/K01", json!({"last_paid": false})).0, 409);
 }
 
+/// T-PL-968: a reminder after the due day never gets too old by its date, so the days are counted.
+#[test]
+fn a_missed_reminder_is_asked_about_for_a_week() {
+    for (days, asked) in [(6, 1), (8, 0)] {
+        let mut p = program();
+        p.add("Sari Contoh", 28, 1_500_000);
+        approve(&p, &tell(&p, "late"));
+        p.off();
+        // The run is on Saturday, day 5.
+        let at = MONDAY + (5 + days) * DAY;
+        p.clock.store(at, std::sync::atomic::Ordering::SeqCst);
+        p.restart();
+        p.tick();
+        assert_eq!(p.open().len(), asked, "after {days} days");
+        assert_eq!(attention(&p).len(), 1);
+    }
+}
+
 #[test]
 fn marking_one_date_paid_leaves_other_messages_alone() {
     let mut p = program();

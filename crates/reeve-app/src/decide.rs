@@ -1627,8 +1627,13 @@ impl Core {
             kind: DecisionKind::SendMessages,
             question: run_question(first, cards.len()).get(lang(t)).into(),
             about: self
-                .why_asked(run, cards, t)
+                .late_run(run, t)
+                .map(|text| Fact {
+                    label: pick(t, "Late", "Terlambat").into(),
+                    text,
+                })
                 .into_iter()
+                .chain(self.why_asked(run, cards, t))
                 .chain(self.name_warning(run, t))
                 .collect(),
             reach: self.reach(cards.iter().map(|c| &c.parts.tenant_alias), t),
