@@ -26,7 +26,7 @@ use reeve_control::reply_routing::{
     route_text, BusinessMemory, OwnerReason, ReplyPolicy, ReplyStanding, Route,
 };
 use reeve_control::workflow_scope::ApprovedScope;
-use reeve_receipts::Entry;
+use reeve_receipts::{sha256_hex, short_id, Entry};
 use reeve_verify::Lang;
 use std::collections::BTreeSet;
 
@@ -117,6 +117,10 @@ impl Unusual {
             Unusual::NoPermission => (
                 "No permission is written down for them yet.",
                 "Belum ada persetujuan tercatat untuk mereka.",
+            ),
+            Unusual::Name => (
+                "The name is not the one in the last message to them.",
+                "Namanya tidak sama dengan yang ada di pesan terakhir kepada mereka.",
             ),
             Unusual::NewAddress => (
                 "The first message to this number or email says who writes and how to stop.",
@@ -234,10 +238,23 @@ impl Core {
         match sent {
             None => Some(Unusual::New),
             Some(amounts) if *amounts != item.amounts => Some(Unusual::Amount),
+            // A name that is not the one that went out last time, or none kept (an older state).
+            _ if self
+                .name_hash(&item.to)
+                .is_some_and(|now| trust.and_then(|t| t.names.get(&item.to)) != Some(&now)) =>
+            {
+                Some(Unusual::Name)
+            }
             _ if self.something_open(&item.to) => Some(Unusual::Open),
             _ if many > most as usize => Some(Unusual::More),
             _ => None,
         }
+    }
+
+    /// A short hash of the name of a person, to compare names without keeping a second copy.
+    pub(crate) fn name_hash(&self, alias: &str) -> Option<String> {
+        let person = self.person(alias)?;
+        Some(short_id(&sha256_hex(person.name.as_bytes()), 16))
     }
 
     /// Something this person wrote, or a message to them, still waits for the owner.
@@ -256,6 +273,7 @@ impl Core {
         unusual: Option<Unusual>,
         now: u64,
     ) {
+        let name = self.name_hash(&to);
         let Some(trust) = self.trust_mut(who) else {
             return;
         };
@@ -269,6 +287,9 @@ impl Core {
         if let Some(run) = trust.runs.iter_mut().find(|r| r.id == run_id) {
             if let Some(why) = unusual {
                 run.why.insert(to.clone(), why);
+            }
+            if let Some(name) = name {
+                run.names.insert(to.clone(), name);
             }
             run.to.insert(to, amounts);
         }
@@ -307,6 +328,9 @@ impl Core {
                 }
                 for alias in sent {
                     let amounts = run.to.get(&alias).cloned().unwrap_or_default();
+                    if let Some(name) = run.names.get(&alias) {
+                        trust.names.insert(alias.clone(), name.clone());
+                    }
                     trust.sent.insert(alias, amounts);
                 }
                 trust.runs.retain(|r| r.id != run.id);

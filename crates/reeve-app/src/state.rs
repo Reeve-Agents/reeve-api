@@ -183,6 +183,9 @@ pub struct Trusted {
     pub runs: Vec<OpenRun>,
     /// The amounts in the last message each person got. Somebody who is not in here is new.
     pub sent: BTreeMap<String, Vec<u64>>,
+    /// A short hash of the name in the last message each person got: the name is in the state
+    /// beside the person and never in a receipt. A person who is not in here (an older state) asks.
+    pub names: BTreeMap<String, String>,
     /// The most messages a clean run had.
     pub most: u32,
     /// Since when the offer to ask less is open.
@@ -203,6 +206,8 @@ pub enum Unusual {
     NoPermission,
     /// The first message to this number or email.
     NewAddress,
+    /// The name is not the one in the last message to them.
+    Name,
 }
 
 /// A run with messages that are not all over yet.
@@ -213,6 +218,8 @@ pub struct OpenRun {
     pub at: u64,
     /// Who gets a message, with the amounts in it.
     pub to: BTreeMap<String, Vec<u64>>,
+    /// The name each of them had in the message, as a short hash.
+    pub names: BTreeMap<String, String>,
     /// Who is a question, and why, when the others went by themselves.
     pub why: BTreeMap<String, Unusual>,
     /// Something went wrong meanwhile, so it does not count.
