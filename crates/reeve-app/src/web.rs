@@ -75,6 +75,7 @@ impl Reply {
                 message: one(message),
                 next_step: one(next),
                 reason: None,
+                ask: None,
             },
         };
         Reply::json(status_of(code), &refusal)
@@ -89,7 +90,7 @@ pub fn status_of(code: ErrorCode) -> u16 {
         ErrorCode::CodeWrong => 403,
         ErrorCode::NotFound => 404,
         ErrorCode::SetupFirst | ErrorCode::Changed => 409,
-        ErrorCode::NotAccepted => 422,
+        ErrorCode::NotAccepted | ErrorCode::Asked => 422,
         ErrorCode::Locked => 423,
         ErrorCode::CodeLocked => 429,
         ErrorCode::Stopped => 503,
