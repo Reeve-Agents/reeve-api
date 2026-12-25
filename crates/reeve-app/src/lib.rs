@@ -51,5 +51,6 @@ pub mod tell;
 mod trust;
 pub mod views;
 pub mod web;
+mod who_paid;
 pub mod words;
 pub mod workspace;

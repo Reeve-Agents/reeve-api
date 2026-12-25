@@ -40,6 +40,8 @@ button:disabled { opacity: 0.6; cursor: wait; }
 .switch[aria-pressed="true"] { outline: 2px solid var(--accent); }
 .choice { display: grid; justify-items: start; gap: 0.25rem; padding: 1rem 1.25rem; text-align: left; border-radius: 14px; }
 .choice.main { color: var(--on-accent); background: var(--accent); }
+/* The small windows: one short answer on a button, in the middle as on the screens. */
+.choice.middle { justify-items: center; text-align: center; }
 .tag { font-size: 0.75rem; letter-spacing: 0.06em; text-transform: uppercase; }
 .says { font-size: 0.9375rem; font-weight: 400; }
 .problem { padding: 0.75rem 1rem; color: #ffd9d9; background: #3a1418; border-radius: 12px; overflow-wrap: anywhere; }

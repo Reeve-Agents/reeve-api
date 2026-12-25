@@ -130,6 +130,11 @@ fn every_list_of_choices_has_one_recommended_and_nothing_calls_the_code_a_passke
         let decisions: Decisions =
             serde_json::from_value(example("decisions")[lang].clone()).unwrap();
         for d in &decisions.open {
+            // Who has paid is a fact, and the other presses are the people.
+            if d.kind == DecisionKind::WhoPaid {
+                assert!(d.options.iter().all(|o| !o.recommended) && !d.unpaid.is_empty());
+                continue;
+            }
             assert_eq!(d.options.iter().filter(|o| o.recommended).count(), 1);
             assert!((2..=4).contains(&d.options.len()), "{}", d.id);
         }

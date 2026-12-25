@@ -21,9 +21,9 @@
   invoke("note").then((note) => {
     if (!note) return;
     document.documentElement.lang = note.language;
-    const stay = button(note.stay, "choice main", false);
+    const stay = button(note.stay, "choice main middle", false);
     const parts = [el("h1", note.title), el("p", note.text), stay];
-    if (note.quit) parts.push(button(note.quit, "choice", true));
+    if (note.quit) parts.push(button(note.quit, "choice middle", true));
     document.getElementById("page").replaceChildren(...parts);
     stay.focus();
   });

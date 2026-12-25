@@ -6,7 +6,7 @@
   "en": {
     "revision": 7,
     "title": "Your decisions",
-    "summary": "7 things wait for you.",
+    "summary": "8 things wait for you.",
     "open": [
       {
         "about": [
@@ -83,7 +83,8 @@
             "text": "Gets nothing yet: no permission written down."
           }
         ],
-        "first_words": "This is Kost Contoh. Reply STOP if you do not want more messages."
+        "first_words": "This is Kost Contoh. Reply STOP if you do not want more messages.",
+        "unpaid": []
       },
       {
         "about": [],
@@ -150,7 +151,19 @@
             "text": "0812-0000-0012"
           }
         ],
-        "first_words": "This is Kost Contoh. Reply STOP if you do not want more messages."
+        "first_words": "This is Kost Contoh. Reply STOP if you do not want more messages.",
+        "unpaid": [
+          {
+            "alias": "K01",
+            "name": "Sari Contoh",
+            "text": "Rp1,500,000, due Monday 1 February"
+          },
+          {
+            "alias": "K02",
+            "name": "Budi Contoh",
+            "text": "Rp1,250,000, due Monday 1 February"
+          }
+        ]
       },
       {
         "about": [],
@@ -216,7 +229,8 @@
         "if_silent": "Nothing is sent.",
         "undo": "You have ten minutes to take it back.",
         "reach": [],
-        "first_words": null
+        "first_words": null,
+        "unpaid": []
       },
       {
         "about": [],
@@ -259,7 +273,8 @@
         "if_silent": "You are told again tomorrow, three times at most.",
         "undo": "There is nothing to take back.",
         "reach": [],
-        "first_words": null
+        "first_words": null,
+        "unpaid": []
       },
       {
         "about": [],
@@ -311,7 +326,8 @@
             "text": "0812-0000-0011"
           }
         ],
-        "first_words": "This is Kost Contoh. Reply STOP if you do not want more messages."
+        "first_words": "This is Kost Contoh. Reply STOP if you do not want more messages.",
+        "unpaid": []
       },
       {
         "messages": [],
@@ -325,7 +341,7 @@
         "about": [
           {
             "label": "What changes",
-            "text": "The usual reminders go out by themselves, ten minutes after you can see them on your day."
+            "text": "The usual reminders go out by themselves, ten minutes after you can see them on your day. In the morning Reeve first asks who has paid, so they go at 10:00 at the earliest."
           },
           {
             "label": "What stays",
@@ -359,7 +375,8 @@
         "if_silent": "It keeps asking you.",
         "undo": "You can take it back at any time, without a code.",
         "reach": [],
-        "first_words": null
+        "first_words": null,
+        "unpaid": []
       },
       {
         "messages": [
@@ -428,7 +445,50 @@
         "if_silent": "The answer is not used.",
         "undo": "You can change it at any time.",
         "reach": [],
-        "first_words": null
+        "first_words": null,
+        "unpaid": []
+      },
+      {
+        "id": "paid-rent-reminders-2027-01-29",
+        "kind": "who_paid",
+        "question": "Rent reminders: has one of these paid since yesterday?",
+        "about": [],
+        "messages": [],
+        "unpaid": [
+          {
+            "alias": "K01",
+            "name": "Sari Contoh",
+            "text": "Rp1,500,000, due Monday 1 February"
+          },
+          {
+            "alias": "K02",
+            "name": "Budi Contoh",
+            "text": "Rp1,250,000, due Monday 1 February"
+          }
+        ],
+        "reach": [],
+        "first_words": null,
+        "customer": null,
+        "reason": "Reeve only knows that somebody paid when you say so.",
+        "impact": "Whoever paid gets no reminder. The others get theirs at 10:00.",
+        "risk": "Somebody who paid and is not marked gets a reminder that is not needed.",
+        "cost": "Rp0",
+        "explain": "You let Reeve send these without asking. On the morning of such a run it asks only this. After that each message still waits ten minutes on your day.",
+        "options": [
+          {
+            "answer": "nobody_else",
+            "label": "Nobody else has paid",
+            "recommended": false
+          }
+        ],
+        "needs_code": false,
+        "can_write": false,
+        "deadline": {
+          "at": 1801191600,
+          "text": "Friday 29 January, 10:00"
+        },
+        "if_silent": "The reminders go at 10:00, as you approved.",
+        "undo": "Under People you can mark somebody as not paid again."
       }
     ],
     "closed": [
@@ -448,7 +508,7 @@
   "id": {
     "revision": 7,
     "title": "Keputusan Anda",
-    "summary": "7 hal menunggu Anda.",
+    "summary": "8 hal menunggu Anda.",
     "open": [
       {
         "about": [
@@ -525,7 +585,8 @@
             "text": "Belum dikirimi: belum ada persetujuan tercatat."
           }
         ],
-        "first_words": "Ini dari Kost Contoh. Balas STOP kalau tidak mau dikirimi lagi."
+        "first_words": "Ini dari Kost Contoh. Balas STOP kalau tidak mau dikirimi lagi.",
+        "unpaid": []
       },
       {
         "about": [],
@@ -592,7 +653,19 @@
             "text": "0812-0000-0012"
           }
         ],
-        "first_words": "Ini dari Kost Contoh. Balas STOP kalau tidak mau dikirimi lagi."
+        "first_words": "Ini dari Kost Contoh. Balas STOP kalau tidak mau dikirimi lagi.",
+        "unpaid": [
+          {
+            "alias": "K01",
+            "name": "Sari Contoh",
+            "text": "Rp1.500.000, jatuh tempo Senin 1 Februari"
+          },
+          {
+            "alias": "K02",
+            "name": "Budi Contoh",
+            "text": "Rp1.250.000, jatuh tempo Senin 1 Februari"
+          }
+        ]
       },
       {
         "about": [],
@@ -658,7 +731,8 @@
         "if_silent": "Tidak ada yang dikirim.",
         "undo": "Anda punya sepuluh menit untuk membatalkannya.",
         "reach": [],
-        "first_words": null
+        "first_words": null,
+        "unpaid": []
       },
       {
         "about": [],
@@ -701,7 +775,8 @@
         "if_silent": "Anda diingatkan lagi besok, paling banyak tiga kali.",
         "undo": "Tidak ada yang perlu dibatalkan.",
         "reach": [],
-        "first_words": null
+        "first_words": null,
+        "unpaid": []
       },
       {
         "about": [],
@@ -753,7 +828,8 @@
             "text": "0812-0000-0011"
           }
         ],
-        "first_words": "Ini dari Kost Contoh. Balas STOP kalau tidak mau dikirimi lagi."
+        "first_words": "Ini dari Kost Contoh. Balas STOP kalau tidak mau dikirimi lagi.",
+        "unpaid": []
       },
       {
         "messages": [],
@@ -767,7 +843,7 @@
         "about": [
           {
             "label": "Yang berubah",
-            "text": "Pengingat yang biasa terkirim sendiri, sepuluh menit setelah terlihat di hari Anda."
+            "text": "Pengingat yang biasa terkirim sendiri, sepuluh menit setelah terlihat di hari Anda. Paginya Reeve dulu bertanya siapa yang sudah bayar, jadi paling cepat pukul 10:00."
           },
           {
             "label": "Yang tetap",
@@ -801,7 +877,8 @@
         "if_silent": "Reeve tetap bertanya.",
         "undo": "Anda bisa membatalkannya kapan saja, tanpa kode.",
         "reach": [],
-        "first_words": null
+        "first_words": null,
+        "unpaid": []
       },
       {
         "messages": [
@@ -870,7 +947,50 @@
         "if_silent": "Jawaban ini tidak dipakai.",
         "undo": "Anda bisa mengubahnya kapan saja.",
         "reach": [],
-        "first_words": null
+        "first_words": null,
+        "unpaid": []
+      },
+      {
+        "id": "paid-rent-reminders-2027-01-29",
+        "kind": "who_paid",
+        "question": "Pengingat sewa: ada yang sudah bayar sejak kemarin?",
+        "about": [],
+        "messages": [],
+        "unpaid": [
+          {
+            "alias": "K01",
+            "name": "Sari Contoh",
+            "text": "Rp1.500.000, jatuh tempo Senin 1 Februari"
+          },
+          {
+            "alias": "K02",
+            "name": "Budi Contoh",
+            "text": "Rp1.250.000, jatuh tempo Senin 1 Februari"
+          }
+        ],
+        "reach": [],
+        "first_words": null,
+        "customer": null,
+        "reason": "Reeve hanya tahu seseorang sudah bayar kalau Anda menandainya.",
+        "impact": "Yang sudah bayar tidak menerima pengingat. Yang lain menerimanya pukul 10:00.",
+        "risk": "Yang sudah bayar tetapi belum ditandai menerima pengingat yang tidak perlu.",
+        "cost": "Rp0",
+        "explain": "Anda mengizinkan Reeve mengirim ini tanpa bertanya. Di pagi harinya Reeve hanya menanyakan ini. Setelah itu setiap pesan masih menunggu sepuluh menit di hari Anda.",
+        "options": [
+          {
+            "answer": "nobody_else",
+            "label": "Tidak ada lagi yang sudah bayar",
+            "recommended": false
+          }
+        ],
+        "needs_code": false,
+        "can_write": false,
+        "deadline": {
+          "at": 1801191600,
+          "text": "Jumat 29 Januari, 10:00"
+        },
+        "if_silent": "Pengingat keluar pukul 10:00, seperti yang Anda setujui.",
+        "undo": "Di bagian Orang Anda bisa menandai seseorang belum bayar lagi."
       }
     ],
     "closed": [

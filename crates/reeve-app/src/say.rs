@@ -32,7 +32,11 @@ fn makes(plan: &Plan) -> (&'static str, &'static str) {
 
 /// "Three days before the rent is due, at 08:00: writes a reminder for everyone who has not paid".
 pub(crate) fn what_it_does(plan: &Plan, t: Tongue) -> String {
-    let when = plan.parts.when.schedule(plan.parts.minute, t).text;
+    what_it_does_at(plan, plan.parts.minute, t)
+}
+
+fn what_it_does_at(plan: &Plan, minute: u16, t: Tongue) -> String {
+    let when = plan.parts.when.schedule(minute, t).text;
     let (en, id) = makes(plan);
     format!("{when}: {}", pick(t, en, id))
 }
@@ -72,7 +76,20 @@ pub(crate) fn does(plan: &Plan, t: Tongue) -> Vec<String> {
 
 /// The same once it may send the usual ones by itself (KEP-30).
 pub(crate) fn does_by_itself(plan: &Plan, t: Tongue) -> Vec<String> {
-    let mut lines = vec![what_it_does(plan, t)];
+    let mut lines = vec![what_it_does_at(
+        plan,
+        crate::who_paid::minute_alone(plan),
+        t,
+    )];
+    if crate::who_paid::about_money(plan) {
+        lines.extend(list(
+            t,
+            &[(
+                "Asks you that morning who has paid",
+                "Pagi harinya bertanya siapa yang sudah bayar",
+            )],
+        ));
+    }
     lines.extend(list(
         t,
         &[

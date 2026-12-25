@@ -328,19 +328,7 @@ impl Core {
                 message = Both::new("Marked as not paid.", "Ditandai belum lunas.");
                 continue;
             }
-            // Reminders about this date only. An answer to them, or a reminder about another
-            // date, still goes.
-            let about = format!("due-{due}");
-            self.take_back(
-                now,
-                |p, what| {
-                    let rest = what.strip_prefix(about.as_str());
-                    p.tenant_alias == alias
-                        && rest.is_some_and(|r| r.is_empty() || r.starts_with('-'))
-                },
-                Both::new("Marked as paid", "Ditandai lunas"),
-                Back::Paid,
-            )?;
+            self.mark_paid(alias, &due, now)?;
             person.paid.insert(due);
             message = Both::new(
                 "Marked as paid. No reminder for this date.",
@@ -849,6 +837,7 @@ impl Core {
                 told: BTreeSet::new(),
                 trust: Default::default(),
                 time_asked: false,
+                who_paid: None,
             }),
         }
         Ok(())
