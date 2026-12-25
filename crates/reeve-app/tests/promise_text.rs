@@ -413,7 +413,7 @@ fn a_disputed_thing_is_held_and_not_the_person() {
     assert_eq!((&hand["id"], &hand["can_open"]), (&json!(id), &json!(true)));
     assert_eq!(
         hand["text"],
-        "Hello Rina Contoh, this is Kost Contoh. Not paid yet: album, Rp400,000, due 1 March 2027. If you have already paid, please let us know. Thank you."
+        "Hello Rina Contoh, this is Kost Contoh. Not paid yet: album, Rp400,000, due 1 March 2027. If you have already paid, please let us know. Thank you.\nThis is Kost Contoh. Reply STOP if you do not want more messages."
     );
     // The owner reads what is left out before the button, also when the text is made again.
     let left_out = "Rina Contoh says this is wrong: foto nikah. The text leaves it out.";
@@ -794,4 +794,83 @@ fn br_032_the_same_email_is_the_same_person() {
     open(&p, &text(&p, "K01"));
     let why = "Rina Umpama has the same number or email and just got a text. The next one can go from Friday 5 March.";
     rests(&p, "K02", why);
+}
+
+const STOP_LINE: &str = "This is Kost Contoh. Reply STOP if you do not want more messages.";
+
+fn message(p: &Program, id: &str) -> Value {
+    let all = p.get("/hand")["messages"].as_array().unwrap().clone();
+    all.into_iter().find(|m| m["id"] == id).unwrap()
+}
+
+/// The first text to a new number names the business and says how to stop, before the press; the
+/// number is greeted only when the owner says she sent it.
+#[test]
+fn the_first_text_to_a_new_number_has_the_words_about_how_to_stop_and_the_number_is_greeted_when_sent() {
+    let p = story();
+    on_day(&p, 2);
+    came_in(&p, 2, &[]);
+    let id = text(&p, "K01");
+    let shown = message(&p, &id)["text"].as_str().unwrap().to_string();
+    assert!(shown.ends_with(&format!("\n{STOP_LINE}")), "{shown}");
+    // The link carries exactly the text the owner read.
+    let link = open(&p, &id);
+    assert!(link.contains(&reeve_url_text(&shown)), "{link}");
+    // Opened is not sent: it is still a new number, and the text is the same.
+    assert_eq!(message(&p, &id)["text"].as_str().unwrap(), shown);
+    // Not sent: nothing changes either.
+    say(&p, &id, "not_sent");
+    on_day(&p, 3);
+    came_in(&p, 3, &[]);
+    let again = text(&p, "K01");
+    assert!(message(&p, &again)["text"].as_str().unwrap().ends_with(STOP_LINE));
+    open(&p, &again);
+    say(&p, &again, "sent");
+    // Sent: the number is not new any more. Days of rest, then a text without the words.
+    on_day(&p, 7);
+    came_in(&p, 7, &[]);
+    let last = text(&p, "K01");
+    let seen = message(&p, &last)["text"].as_str().unwrap().to_string();
+    assert!(!seen.contains("STOP"), "{seen}");
+    // The text that went stays as it went.
+    assert!(message(&p, &again)["text"].as_str().unwrap().ends_with(STOP_LINE));
+}
+
+fn reeve_url_text(text: &str) -> String {
+    text.bytes()
+        .map(|b| {
+            if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) {
+                (b as char).to_string()
+            } else {
+                format!("%{b:02X}")
+            }
+        })
+        .collect()
+}
+
+/// The owner's own words get the line under them, and it is counted in the length.
+#[test]
+fn own_words_have_the_line_put_under_them_once_and_it_counts_in_the_length() {
+    let p = story();
+    on_day(&p, 2);
+    came_in(&p, 2, &[]);
+    let (status, said) = p.call_post(
+        "/promise-text",
+        json!({"person": "K01", "text": "Rina, mohon dibayar ya."}),
+    );
+    assert_eq!(status, 200, "{said}");
+    let id = said["id"].as_str().unwrap().to_string();
+    let shown = message(&p, &id)["text"].as_str().unwrap().to_string();
+    assert_eq!(shown, format!("Rina, mohon dibayar ya.\n{STOP_LINE}"));
+    // Given back as it is shown, the line is not put twice and not checked as the owner's.
+    let (status, said) = p.call_post("/promise-text", json!({"person": "K01", "text": shown}));
+    assert_eq!(status, 200, "{said}");
+    let again = said["id"].as_str().unwrap().to_string();
+    assert_eq!(message(&p, &again)["text"].as_str().unwrap(), format!("Rina, mohon dibayar ya.\n{STOP_LINE}"));
+    // Words that fit a link alone and not with the line are refused where they are written.
+    let long = format!("{}a", "a ".repeat(369));
+    assert!(reeve_url_text(&long).len() <= 1_500);
+    let (status, said) = p.call_post("/promise-text", json!({"person": "K01", "text": long}));
+    assert_eq!(status, 422, "{said}");
+    assert!(said["error"]["message"].as_str().unwrap().contains("too long for a WhatsApp link"), "{said}");
 }

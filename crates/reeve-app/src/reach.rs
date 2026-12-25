@@ -3,7 +3,7 @@
 //! What a card shows about each person comes from here too.
 
 use crate::address::shown;
-use crate::api::{Reach, Tongue};
+use crate::api::{Reach, Tongue, Way};
 use crate::core::Core;
 use crate::parts::{OWNER, PAGE};
 use crate::plan::{Both, Person};
@@ -102,6 +102,60 @@ impl Core {
         })
     }
 
+    /// The words of the first text to an email address. Reeve cannot read a reply by email yet, so
+    /// they do not say "STOP": they say what is true, and the owner takes the permission back.
+    pub(crate) fn first_words_on(&self, language: Lang, way: Way) -> Option<String> {
+        if way == Way::Chat {
+            return self.first_words(language);
+        }
+        let business = &self.state.setup.as_ref()?.business_name;
+        Some(match language {
+            Lang::English => {
+                format!("This is {business}. Let us know if you do not want more messages.")
+            }
+            Lang::Indonesian => {
+                format!("Ini dari {business}. Kabari kami kalau tidak mau dikirimi lagi.")
+            }
+        })
+    }
+
+    /// Nothing was ever sent to this address of this person, by this way, with the words that say
+    /// how to stop.
+    pub(crate) fn new_address_on(&self, alias: &str, way: Way) -> bool {
+        self.person(alias).is_some_and(|p| {
+            let address = match way {
+                Way::Chat => p.phone.as_ref(),
+                Way::Email => p.email.as_ref(),
+            };
+            address.is_some_and(|a| !self.state.greeted.contains(a))
+        })
+    }
+
+    /// The words under a text about money, when this way to this person never got them.
+    pub(crate) fn stop_words_on(&self, alias: &str, way: Way) -> Option<String> {
+        if !self.new_address_on(alias, way) {
+            return None;
+        }
+        self.first_words_on(crate::words::lang(self.language()), way)
+    }
+
+    /// The text without the words about STOP under it, if it has them: the owner's own words are
+    /// theirs, and the words are put under them by Reeve.
+    pub(crate) fn without_stop_words(&self, text: &str) -> String {
+        let mut text = text.trim_end().to_string();
+        for language in [Lang::English, Lang::Indonesian] {
+            for way in [Way::Chat, Way::Email] {
+                let Some(words) = self.first_words_on(language, way) else {
+                    continue;
+                };
+                if let Some(rest) = text.strip_suffix(words.as_str()) {
+                    text = rest.trim_end().to_string();
+                }
+            }
+        }
+        text
+    }
+
     /// Nothing was ever sent to this address with the words that say how to stop.
     pub(crate) fn new_address(&self, alias: &str) -> bool {
         self.person(alias).is_some_and(|p| {
@@ -142,6 +196,22 @@ impl Core {
             .cloned()
             .collect();
         self.state.greeted.extend(all);
+    }
+
+    /// A text that went by this way has those words: that address is not new any more.
+    pub(crate) fn greet_on(&mut self, alias: &str, text: &str, way: Way) {
+        let said = [Lang::English, Lang::Indonesian]
+            .into_iter()
+            .filter_map(|l| self.first_words_on(l, way))
+            .any(|words| text.ends_with(&words));
+        if !said {
+            return;
+        }
+        let address = self.person(alias).and_then(|p| match way {
+            Way::Chat => p.phone.clone(),
+            Way::Email => p.email.clone(),
+        });
+        self.state.greeted.extend(address);
     }
 
     /// Whether a message of this run would reach them as things stand: nothing goes to somebody

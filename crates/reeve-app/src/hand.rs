@@ -104,6 +104,10 @@ pub struct HandKept {
     /// A text that goes by email (T-CN-751): when the owner pressed for it and where it is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mail: Option<MailOut>,
+    /// The words about how to stop that went under this text of the owner's lists, kept at the
+    /// press: what was shown and sent stays what it was.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<String>,
     /// The numbers it was opened to, each as the code that is kept of an address. The days of rest
     /// are of the number, also after somebody else on the list has it.
     #[serde(default)]
@@ -349,12 +353,30 @@ impl Core {
             },
             run: from.run.clone(),
             about: from.about.clone(),
-            text: m.text.clone(),
+            text: self.hand_text(m),
             at: m.ready_at,
             any_hour: from.any_hour,
             promises,
             by_hand: Some(m.id.clone()),
         })
+    }
+
+    /// The text as it goes: a text about money has the words about how to stop under it when this
+    /// address never got them. Shown before the press, measured, and sent: all the same text.
+    pub(crate) fn hand_text(&self, m: &HandKept) -> String {
+        // The text of an automation already has them, as it was approved.
+        if m.about.is_empty() {
+            return m.text.clone();
+        }
+        let base = self.without_stop_words(&m.text);
+        let words = match &m.line {
+            Some(words) => Some(words.clone()),
+            None => self.stop_words_on(&m.person, self.way_of(&m.person)),
+        };
+        match words {
+            Some(words) => format!("{base}\n{words}"),
+            None => base,
+        }
     }
 
     /// What a link needs, whatever is in the message.
@@ -385,7 +407,8 @@ impl Core {
         }
         let leaving = self.hand_leaving(m).ok_or(Why::Not(Not::Late))?;
         let cleared = self.clear(&leaving, now).map_err(Why::Not)?;
-        self.no_link(&m.person, &m.text).map_or(Ok(cleared), Err)
+        self.no_link(&m.person, &self.hand_text(m))
+            .map_or(Ok(cleared), Err)
     }
 
     pub(crate) fn hand_why(&self, m: &HandKept, now: u64) -> Option<Why> {
@@ -507,6 +530,7 @@ impl Core {
             from: None,
             closed: None,
             mail: None,
+            line: None,
             to: Vec::new(),
         };
         let why = self.hand_why(&kept, now);
@@ -592,6 +616,7 @@ impl Core {
                     }),
                     closed: None,
                     mail: None,
+                    line: None,
                     to: Vec::new(),
                 });
                 // Kept before it leaves the outbox: a program that ends in between finds the
@@ -736,6 +761,14 @@ impl Core {
             }
             // Only shown, never kept.
             HandState::Closed => String::new(),
+            HandState::Ready if self.way_of(&m.person) == Way::Email && m.mail.is_none() => {
+                if why.is_some() {
+                    pick(t, "Ready, but it cannot be sent.", "Siap, tetapi belum bisa dikirim.")
+                } else {
+                    pick(t, "Ready. Not sent yet.", "Siap. Belum dikirim.")
+                }
+                .into()
+            }
             HandState::Ready if why.is_some() => pick(
                 t,
                 "Ready, but it cannot be opened.",
@@ -810,7 +843,7 @@ impl Core {
             person: m.person.clone(),
             about,
             name: name.clone(),
-            text: m.text.clone(),
+            text: self.hand_text(m),
             state: over.map_or(m.state, |_| HandState::Closed),
             state_words,
             can_open: why.is_none() && m.mail.is_none(),
@@ -1027,6 +1060,10 @@ impl Core {
         }
         kept.state = HandState::Opened;
         kept.opened_at = Some(now);
+        // What went under the text is kept with it.
+        kept.line = (!kept.about.is_empty())
+            .then(|| self.stop_words_on(&kept.person, Way::Chat))
+            .flatten();
         // The answer to this press. What was said about an earlier one stays (`sent_at`).
         kept.answered_at = None;
         kept.presses += 1;
@@ -1125,7 +1162,19 @@ impl Core {
             kept.sent_at = kept.opened_at;
         }
         self.hand_receipt(&kept, action, now)?;
+        // What the owner says she sent: that address got the words about how to stop.
+        let sent = (said.answer == HandAnswer::Sent).then(|| {
+            (
+                kept.person.clone(),
+                self.hand_text(&kept),
+                kept.mail.is_some(),
+            )
+        });
         self.state.hand.messages[at] = kept;
+        if let Some((person, text, by_mail)) = sent {
+            let way = if by_mail { Way::Email } else { Way::Chat };
+            self.greet_on(&person, &text, way);
+        }
         Ok(words)
     }
 

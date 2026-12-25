@@ -120,10 +120,27 @@ impl Core {
         }
     }
 
-    /// The subject of every text by email, in the language of the plan: the owner sees it before
-    /// the press and it is the same one that goes.
-    pub(crate) fn mail_subject(&self) -> &'static str {
-        pick(self.language(), "Not paid yet", "Belum masuk")
+    /// The subject of every text by email, in the language of the plan: the business and what the
+    /// mail is, in words for the person who gets it. The owner sees it before the press and it is the
+    /// same one that goes.
+    pub(crate) fn mail_subject(&self) -> String {
+        let business = self
+            .state
+            .setup
+            .as_ref()
+            .map(|s| {
+                s.business_name
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            })
+            .unwrap_or_default();
+        let what = pick(self.language(), "payment reminder", "pengingat pembayaran");
+        if business.is_empty() {
+            what.to_string()
+        } else {
+            format!("{business}: {what}")
+        }
     }
 
     /// What the owner sees before the press, and while it waits.
@@ -137,7 +154,7 @@ impl Core {
         HandByEmail {
             can_send: practice && can_open && to.is_some() && m.mail.is_none(),
             to,
-            subject: self.mail_subject().to_string(),
+            subject: self.mail_subject(),
             practice,
             says: pick(
                 t,
@@ -174,7 +191,7 @@ impl Core {
             })?;
         let from = EmailAddress::parse("latihan@reeve.invalid").map_err(|_| No::not_here())?;
         let staged = m.mail.as_ref().map_or(0, |x| x.staged_at);
-        let subject = self.mail_subject().to_string();
+        let subject = self.mail_subject();
         let mail = EmailMessage {
             from,
             to,
@@ -226,6 +243,9 @@ impl Core {
             No::not_accepted([&words.en, &words.id])
         })?;
         let mut kept = m.clone();
+        kept.line = (!kept.about.is_empty())
+            .then(|| self.stop_words_on(&kept.person, Way::Email))
+            .flatten();
         kept.mail = Some(MailOut {
             staged_at: now,
             leaves_at: now + UNDO_WINDOW_SECS,
@@ -273,6 +293,7 @@ impl Core {
         }
         self.hand_receipt(&m, "hand_mail_undone", now)?;
         self.state.hand.messages[at].mail = None;
+        self.state.hand.messages[at].line = None;
         Ok(Both::new(
             "Taken back. Nothing was sent.",
             "Dibatalkan. Tidak ada yang dikirim.",
@@ -292,6 +313,7 @@ impl Core {
             if self.way_of(&m.person) != Way::Email {
                 self.hand_receipt(&m, "hand_mail_way_changed", now)?;
                 self.state.hand.messages[at].mail = None;
+                self.state.hand.messages[at].line = None;
                 self.tell_once(
                     now,
                     format!("hand-mail-way:{}", m.id),
@@ -318,6 +340,7 @@ impl Core {
                     let words = self.hand_words(&m, why);
                     self.hand_receipt(&m, "hand_mail_held", now)?;
                     self.state.hand.messages[at].mail = None;
+                    self.state.hand.messages[at].line = None;
                     self.tell_once(
                         now,
                         format!("hand-mail-held:{}", m.id),
@@ -363,6 +386,8 @@ impl Core {
                     }
                     self.hand_receipt(&sent, "hand_mail_handed_over", now)?;
                     self.state.hand.messages[at] = sent;
+                    // Handed over: this address got the words about how to stop.
+                    self.greet_on(&m.person, &text, Way::Email);
                     self.tell(
                         now,
                         Both {
@@ -390,6 +415,7 @@ impl Core {
                 Handed::Refused => {
                     self.state.hand.messages[at] = m.clone();
                     self.state.hand.messages[at].mail = None;
+                    self.state.hand.messages[at].line = None;
                     self.tell_once(
                         now,
                         format!("hand-mail-refused:{}", m.id),

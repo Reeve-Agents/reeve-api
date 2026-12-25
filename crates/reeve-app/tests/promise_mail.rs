@@ -306,7 +306,7 @@ fn before_the_press_the_card_has_the_address_the_subject_and_what_the_press_does
     by_email(&p);
     let card = row(&p, &chat)["by_email"].clone();
     assert_eq!(card["to"], EMAIL, "{card}");
-    assert_eq!(card["subject"], "Not paid yet");
+    assert_eq!(card["subject"], "Kost Contoh: payment reminder");
     assert_eq!(card["practice"], true);
     assert_eq!(card["can_send"], true);
     assert!(card["says"].as_str().unwrap().contains("nothing really leaves"), "{card}");
@@ -396,4 +396,59 @@ fn br_032_two_entries_with_one_email_get_one_mail() {
         p.restart();
     }
     assert_eq!(server.sessions().len(), 1);
+}
+
+const STOP_MAIL: &str = "This is Kost Contoh. Let us know if you do not want more messages.";
+const STOP_CHAT: &str = "This is Kost Contoh. Reply STOP if you do not want more messages.";
+
+#[test]
+fn the_first_mail_to_an_address_says_how_to_stop_in_words_that_are_true_and_greets_it_when_handed_over() {
+    let server = FakeSmtpServer::start(vec![SmtpBehavior::Accept]).unwrap();
+    let p = story(Some(&server));
+    by_email(&p);
+    let id = text(&p);
+    // Before the press the owner reads the line under the text; an email cannot say "reply STOP".
+    let shown = row(&p, &id)["text"].as_str().unwrap().to_string();
+    assert!(shown.ends_with(&format!("\n{STOP_MAIL}")), "{shown}");
+    assert!(!shown.contains("STOP"), "Reeve cannot read a reply by email: {shown}");
+    assert_eq!(row(&p, &id)["state_words"], "Ready. Not sent yet.");
+    // The subject is for the person who reads it.
+    assert_eq!(row(&p, &id)["by_email"]["subject"], "Kost Contoh: payment reminder");
+    p.post(&format!("/hand/{id}/email"), json!({}));
+    after(&p, 600);
+    let sessions = server.sessions();
+    assert_eq!(sessions.len(), 1);
+    let data = sessions[0].data.clone().unwrap();
+    assert!(data.contains("Subject: Kost Contoh: payment reminder"), "{data}");
+    assert_eq!(row(&p, &id)["mail"], "sent");
+    // Handed over: the email address is greeted, the phone number is not (it is another address).
+    on_day(&p, 6);
+    p.post("/came-in", json!({"day": "2027-03-06", "came": []}));
+    p.post("/people/K01", json!({"way": "chat"}));
+    let by_chat = text(&p);
+    let shown = row(&p, &by_chat)["text"].as_str().unwrap().to_string();
+    assert!(shown.ends_with(STOP_CHAT), "{shown}");
+}
+
+#[test]
+fn a_mail_that_was_taken_back_or_never_handed_over_leaves_the_address_new() {
+    let p = story(None);
+    by_email(&p);
+    let id = text(&p);
+    p.post(&format!("/hand/{id}/email"), json!({}));
+    p.post(&format!("/hand/{id}/email-undo"), json!({}));
+    assert!(row(&p, &id)["text"].as_str().unwrap().ends_with(STOP_MAIL));
+    p.post(&format!("/hand/{id}/email"), json!({}));
+    after(&p, 600);
+    // The practice file has the same text as the card, with the line.
+    let kept = std::fs::read_to_string(p.folder.join("practice-mail.jsonl")).unwrap();
+    let line: Value = serde_json::from_str(kept.lines().next().unwrap()).unwrap();
+    assert_eq!(line["text"], row(&p, &id)["text"]);
+    assert_eq!(line["subject"], "Kost Contoh: payment reminder");
+    // Handed over: the words stay on the card as they went, and the next text has none.
+    assert!(row(&p, &id)["text"].as_str().unwrap().ends_with(STOP_MAIL));
+    on_day(&p, 6);
+    p.post("/came-in", json!({"day": "2027-03-06", "came": []}));
+    let next = text(&p);
+    assert!(!row(&p, &next)["text"].as_str().unwrap().contains("Let us know if you do not"));
 }
