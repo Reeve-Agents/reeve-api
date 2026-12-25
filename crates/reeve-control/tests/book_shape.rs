@@ -45,6 +45,7 @@ fn head(once: Once, as_of: i64, lines: &[Line]) -> Head {
         source: "shopee-file".into(),
         version: 1,
         once,
+        bank: false,
         as_of: day(as_of),
         lines: lines.len() as u32,
     }

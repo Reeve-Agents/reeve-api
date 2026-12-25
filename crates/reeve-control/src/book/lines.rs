@@ -35,6 +35,9 @@ pub struct Form {
     pub source: String,
     pub version: u32,
     pub once: Once,
+    /// A statement of an account ([`super::once`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub bank: bool,
     pub place: Place,
     /// Every column of the form. One that is not in here is new, and the file is refused.
     pub columns: BTreeMap<String, Use>,
@@ -222,6 +225,7 @@ impl Form {
             source: self.source.clone(),
             version: self.version,
             once: self.once,
+            bank: self.bank,
             as_of,
             lines: u32::try_from(lines).unwrap_or(u32::MAX),
         }
