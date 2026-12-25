@@ -70,8 +70,13 @@ fn the_yes_needs_the_owner_code_and_the_pay_she_looked_at() {
         (Some("approved"), Some(1))
     );
     assert_eq!(said_yes(&p), 1);
-    // The same pay again is not a second yes and asks for no code.
-    let again = p.post("/pay/2027-03/approve", json!({"hash": hash(&p)}));
+    // The same pay again is not a second yes. The code is asked first, as for the first one.
+    let (status, _) = p.refused("/pay/2027-03/approve", json!({"hash": hash(&p)}));
+    assert_eq!(status, 403);
+    let again = p.post(
+        "/pay/2027-03/approve",
+        json!({"hash": hash(&p), "owner_code": CODE}),
+    );
     assert_eq!(again["message"], "You already said yes to this pay.");
     assert_eq!(said_yes(&p), 1);
     p.restart();
