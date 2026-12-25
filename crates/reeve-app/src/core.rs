@@ -1178,7 +1178,7 @@ impl Core {
             self.close(Closed {
                 id: crate::decide::run_decision(&run),
                 kind: crate::api::DecisionKind::SendMessages,
-                question: crate::say::run_question(&to, count),
+                question: crate::say::run_question(&to, count, self.by_hand()),
                 answer: answer.clone(),
                 at: now,
                 receipt,

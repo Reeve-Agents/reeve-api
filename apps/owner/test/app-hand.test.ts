@@ -16,6 +16,7 @@ interface Node {
 
 const { hand, handLine, day } = await load("hand.js");
 const { WORDS } = await load("words.js");
+const { today } = await load("today.js");
 
 const all = (node: Node | string | number): Node[] => (typeof node === "object" ? [node, ...node.children.flatMap(all)] : []);
 const text = (node: Node | string | number): string => (typeof node === "object" ? node.children.map(text).join(" ") : String(node));
@@ -150,5 +151,21 @@ describe("the messages to send by hand", () => {
     const quiet = { ...list.en, open: 0, messages: [], follow: { ...list.en.follow, still_open: [] } };
     expect(handLine(quiet, c)).toBeNull();
     expect(handLine(undefined, c)).toBeNull();
+  });
+
+  it("says on the day that messages get ready, never that they leave", () => {
+    const home = example("home").en;
+    const leaving = { id: "x", to: { alias: "K01", name: "Sari Contoh" }, text: "Halo", leaves: { at: 2, text: "Friday 29 January, 08:10" }, by_itself: false };
+    for (const lang of ["en", "id"]) {
+      const w = WORDS[lang];
+      const c = { ...context({}, lang), status: { mode: "running", open_decisions: 0, now: { at: 1 } }, chosen: null, value: () => "" };
+      const seen = (byHand: boolean) => text(today({ ...home, by_hand: byHand, leaving_soon: [leaving] }, null, c) as Node);
+      expect(seen(true)).toContain(w.hand.soon);
+      expect(seen(true)).toContain(`${w.hand.readyAt} Friday 29 January, 08:10`);
+      for (const words of [w.aboutToLeave, w.leavesAt]) {
+        expect(seen(true)).not.toContain(words);
+        expect(seen(false)).toContain(words);
+      }
+    }
   });
 });

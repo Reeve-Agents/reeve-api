@@ -4,7 +4,9 @@
 mod common;
 
 use common::Program;
+use reeve_app::api::Tongue;
 use reeve_app::chat::Channel;
+use reeve_app::web::Method;
 use serde_json::{json, Value};
 use std::sync::atomic::Ordering;
 
@@ -544,4 +546,159 @@ fn the_yes_says_what_will_be_ready_and_what_cannot_be_opened() {
         said.ends_with("1 cannot be opened yet: the list of messages to send says why."),
         "{said}"
     );
+}
+
+// ---- what the program says on this channel (T-UX-980) --------------------------------------
+
+/// Words that would say that Reeve sends by itself, or that something has been sent.
+const SAYS_IT_GOES: [&str; 13] = [
+    "gets exactly",
+    "get exactly",
+    "menerima persis",
+    "send these",
+    "send this message?",
+    "will go out",
+    "goes out",
+    "go out",
+    "will leave",
+    " sent",
+    "akan dikirim",
+    "akan terkirim",
+    "terkirim",
+];
+
+/// Sentences that may hold such a word: the owner's own act, a doubt, or what Reeve cannot see.
+const HONEST: [&str; 13] = [
+    "you sent",
+    "you say you sent",
+    "if you sent it",
+    "whether it was sent",
+    "did you send",
+    "may be out already",
+    "not known if you",
+    "terkirim atau",
+    "apakah terkirim",
+    "apakah pesan terkirim",
+    "mungkin sudah terkirim",
+    "dikirim sendiri",
+    "sent by hand",
+];
+
+fn every_text(v: &Value, into: &mut std::collections::BTreeSet<String>) {
+    match v {
+        Value::String(s) => {
+            into.insert(s.clone());
+        }
+        Value::Array(a) => a.iter().for_each(|v| every_text(v, into)),
+        Value::Object(o) => o.values().for_each(|v| every_text(v, into)),
+        _ => {}
+    }
+}
+
+/// One walk through the channel by hand, in one language: everything the program said.
+fn all_that_is_said(t: Tongue) -> std::collections::BTreeSet<String> {
+    let mut said = std::collections::BTreeSet::new();
+    let mut p = Program::new(true);
+    p.restart_by(Channel::by_hand());
+    p.set_up();
+    p.add("Sari Contoh", 5, 1_500_000);
+    p.add("Budi Contoh", 5, 1_100_000);
+    p.post("/people/K01", json!({"phone": NUMBER}));
+    let mut read = |p: &Program| {
+        for path in ["/status", "/home", "/decisions", "/desk", "/hand", "/people", "/receipts", "/promises"] {
+            let (status, body) = p.call(Method::Get, path, t, Value::Null);
+            assert_eq!(status, 200, "{path}: {body}");
+            every_text(&body, &mut said);
+        }
+    };
+    let mut answers = std::collections::BTreeSet::new();
+    let mut press = |p: &Program, path: &str, body: Value| {
+        let (status, got) = p.call(Method::Post, path, t, body);
+        assert_eq!(status, 200, "{path}: {got}");
+        every_text(&got, &mut answers);
+        got
+    };
+    let words = "remind my tenants three days before the rent is due";
+    let told = press(&p, "/tell", json!({"words": words, "pasted": null}));
+    let path = format!("/tell/{}", told["id"].as_str().unwrap());
+    press(&p, &path, json!({"this_is_it": true}));
+    read(&p);
+    let approval = p.only("approve_automation");
+    let path = format!("/decisions/{}", approval["id"].as_str().unwrap());
+    press(&p, &path, json!({"answer": "approve", "owner_code": common::CODE}));
+    read(&p);
+    let mut card = None;
+    for _ in 0..40 {
+        card = p.open().into_iter().find(|c| c["kind"] == "send_messages");
+        if card.is_some() {
+            break;
+        }
+        press(&p, "/practice/skip", json!({"to": "next_event"}));
+    }
+    read(&p);
+    let card = card.expect("no run");
+    let path = format!("/decisions/{}", card["id"].as_str().unwrap());
+    press(&p, &path, json!({"answer": "send"}));
+    read(&p);
+    press(&p, "/pause", json!({"on": true, "owner_code": null}));
+    read(&p);
+    press(&p, "/pause", json!({"on": false, "owner_code": common::CODE}));
+    read(&p);
+    press(&p, "/practice/skip", json!({"to": "next_event"}));
+    read(&p);
+    let id = p.get("/hand")["messages"][0]["id"].as_str().unwrap().to_string();
+    press(&p, &format!("/hand/{id}/open"), json!({"again": false}));
+    read(&p);
+    press(&p, &format!("/hand/{id}/answer"), json!({"answer": "later"}));
+    read(&p);
+    said.extend(answers);
+    said
+}
+
+/// The same channel at night, and a yes while paused: a real business whose clock the test moves.
+fn said_at_night_and_paused(t: Tongue) -> std::collections::BTreeSet<String> {
+    let mut said = std::collections::BTreeSet::new();
+    let p = business(false);
+    let at = p.get("/home")["automations"][0]["next_run"]["at"]
+        .as_u64()
+        .unwrap();
+    p.clock.store(at, Ordering::SeqCst);
+    p.tick();
+    let card = p.only("send_messages");
+    // Ten in the evening of the same day.
+    p.clock.fetch_add(14 * HOUR, Ordering::SeqCst);
+    p.tick();
+    let (_, open) = p.call(Method::Get, "/decisions", t, Value::Null);
+    every_text(&open, &mut said);
+    p.post("/pause", json!({"on": true}));
+    let path = format!("/decisions/{}", card["id"].as_str().unwrap());
+    let (status, got) = p.call(Method::Post, &path, t, json!({"answer": "send"}));
+    assert_eq!(status, 200, "{got}");
+    every_text(&got, &mut said);
+    // The walk really saw the night's card and the yes while paused.
+    if t == Tongue::En {
+        let seen = |words: &str| said.iter().any(|s| s.contains(words));
+        assert!(seen("in the night"), "{said:#?}");
+        assert!(seen("Reeve is paused, so nothing is prepared now."), "{said:#?}");
+    }
+    said
+}
+
+#[test]
+fn nothing_said_on_the_channel_by_hand_says_that_it_goes_by_itself() {
+    let mut wrong = Vec::new();
+    for t in [Tongue::En, Tongue::Id] {
+        let mut every = all_that_is_said(t);
+        every.extend(said_at_night_and_paused(t));
+        for text in every {
+            let mut left = text.to_lowercase();
+            for honest in HONEST {
+                left = left.replace(honest, "");
+            }
+            if SAYS_IT_GOES.iter().any(|w| left.contains(w)) {
+                wrong.push(text);
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }

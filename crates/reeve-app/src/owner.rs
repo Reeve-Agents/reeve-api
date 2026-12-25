@@ -1241,10 +1241,17 @@ impl Core {
         if on {
             let ledger = self.ledger.as_mut().ok_or_else(|| No::stopped())?;
             pause(ledger, &self.scanner, Some(now), Role::Owner).map_err(|e| No::stopped_by(&e))?;
-            return Ok(Both::new(
-                "Everything is paused. Nothing new starts or leaves.",
-                "Semua dijeda. Tidak ada yang mulai atau terkirim.",
-            ));
+            return Ok(if self.by_hand() {
+                Both::new(
+                    "Everything is paused. Nothing new starts and no message is prepared.",
+                    "Semua dijeda. Tidak ada yang mulai dan tidak ada pesan yang disiapkan.",
+                )
+            } else {
+                Both::new(
+                    "Everything is paused. Nothing new starts or leaves.",
+                    "Semua dijeda. Tidak ada yang mulai atau terkirim.",
+                )
+            });
         }
         let owner = self.check_code(code)?;
         let ledger = self.ledger.as_mut().ok_or_else(|| No::stopped())?;

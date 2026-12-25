@@ -88,7 +88,13 @@ fn unsure_question(name: &Both) -> Both {
 }
 
 /// A yes while everything is paused: nothing leaves, so no time is promised.
-fn paused_yes() -> Both {
+fn paused_yes(by_hand: bool) -> Both {
+    if by_hand {
+        return Both::new(
+            "Reeve is paused, so nothing is prepared now. If you switch it on again today, it is ready for you then. On a later day, Reeve asks you again.",
+            "Reeve sedang dijeda, jadi belum ada pesan yang disiapkan. Jika dinyalakan lagi hari ini, pesannya siap saat itu. Di hari lain, Reeve bertanya lagi.",
+        );
+    }
     Both::new(
         "Reeve is paused, so nothing leaves. If you switch it on again today, it goes then. On a later day, Reeve asks you again.",
         "Reeve sedang dijeda, jadi tidak ada yang terkirim. Jika dinyalakan lagi hari ini, pesan terkirim saat itu. Di hari lain, Reeve bertanya lagi.",
@@ -214,6 +220,10 @@ struct Carrier {
 }
 
 /// Said instead of a time, when the date in it will have passed before it may leave.
+const TOO_LATE_BY_HAND: (&str, &str) = (
+    "No message is prepared in the night, and by the morning its date has passed, so none will be.",
+    "Pesan tidak disiapkan di malam hari, dan besok pagi tanggalnya sudah lewat, jadi tidak disiapkan.",
+);
 const TOO_LATE: (&str, &str) = (
     "Nothing goes out in the night, and by the morning its date has passed, so it will not be sent.",
     "Tidak ada yang terkirim di malam hari, dan besok pagi tanggalnya sudah lewat, jadi tidak akan dikirim.",
@@ -916,7 +926,7 @@ impl Core {
             .unwrap_or_default();
         let to: Vec<String> = cards.iter().map(|(_, to)| to.clone()).collect();
         let reach = self.reach(&to, &run, &workflow, Tongue::En);
-        let count = Count::of(&reach, cards.len());
+        let count = Count::of(&reach, cards.len(), self.by_hand());
         let gets: BTreeSet<String> = to
             .iter()
             .filter(|a| self.would_get(&run, &workflow, a, now))
@@ -945,7 +955,7 @@ impl Core {
                 self.open_again(reply.without_words(), now)?;
             }
         }
-        let words = say::run(on_page);
+        let words = say::run(on_page, self.by_hand());
         if going == 0 && !yes.is_empty() {
             return Err(No::not_accepted(NAME_IN_THE_WAY));
         }
@@ -958,6 +968,10 @@ impl Core {
         let answer = match sent {
             0 => from_pair(words.no),
             n if n == all => from_pair(words.yes),
+            _ if self.by_hand() => Both {
+                en: format!("Get {sent} of {all} ready"),
+                id: format!("Siapkan {sent} dari {all}"),
+            },
             _ => Both {
                 en: format!("Send {sent} of {all}"),
                 id: format!("Kirim {sent} dari {all}"),
@@ -975,7 +989,7 @@ impl Core {
             return Ok(from_pair(words.silent));
         }
         if self.paused() {
-            return Ok(paused_yes());
+            return Ok(paused_yes(self.by_hand()));
         }
         let late = yes.iter().all(|(key, _)| {
             let item = self.day.outbox.get(key);
@@ -985,7 +999,12 @@ impl Core {
             })
         });
         if late {
-            return Ok(Both::new(TOO_LATE.0, TOO_LATE.1));
+            let (en, id) = if self.by_hand() {
+                TOO_LATE_BY_HAND
+            } else {
+                TOO_LATE
+            };
+            return Ok(Both::new(en, id));
         }
         let due = yes.iter().filter_map(|(key, _)| self.day.outbox.get(key));
         let due = due.map(|i| i.due_at).max();
@@ -1630,7 +1649,7 @@ impl Core {
             name
         };
         let names: Vec<String> = plan.people().iter().map(name).collect();
-        let words = say::approval(plan.parts.place, &names.join(", "));
+        let words = say::approval(plan.parts.place, &names.join(", "), self.by_hand());
         let first = self.next_run(&plan, now);
         let mut about = Vec::from_iter(self.time_line(&a.id, &plan, t));
         about.extend([
@@ -1711,7 +1730,7 @@ impl Core {
     fn run_card(&self, run: &str, cards: &[&PendingApproval], t: Tongue) -> Decision {
         let asked = cards.iter().map(|c| c.asked_at).min().unwrap_or_default();
         let first = cards.first().map_or("", |c| c.parts.tenant_alias.as_str());
-        let words = say::run(first == PAGE);
+        let words = say::run(first == PAGE, self.by_hand());
         let say = |(en, id): (&str, &str)| pick(t, en, id).to_string();
         // An answer to a customer goes at any hour.
         let night = (!run.starts_with(REPLY))
@@ -1722,7 +1741,12 @@ impl Core {
                 .iter()
                 .all(|c| self.too_late_by_then(run, c.order_ref.as_deref(), now))
         });
-        let night = night.map(|words| if late { say(TOO_LATE) } else { words });
+        let too_late = if self.by_hand() {
+            TOO_LATE_BY_HAND
+        } else {
+            TOO_LATE
+        };
+        let night = night.map(|words| if late { say(too_late) } else { words });
         let undo = match night {
             Some(_) => (
                 "You can take it back until then.",
@@ -1737,7 +1761,7 @@ impl Core {
         let workflow = cards.first().map_or("", |c| c.parts.workflow_id.as_str());
         let to = cards.iter().map(|c| &c.parts.tenant_alias);
         let reach = self.reach(to, run, workflow, t);
-        let count = Count::of(&reach, cards.len());
+        let count = Count::of(&reach, cards.len(), self.by_hand());
         let partly = count.gets < count.all;
         let mut options = choices(
             t,
