@@ -20,6 +20,7 @@ pub mod backup_restore;
 pub mod backup_run;
 pub mod backup_write;
 pub mod bills;
+pub mod book_store;
 pub mod bulk;
 pub mod came_after;
 mod came_in;

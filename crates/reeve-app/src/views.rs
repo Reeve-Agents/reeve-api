@@ -526,6 +526,14 @@ fn in_words(e: &Entry, t: Tongue) -> String {
                 "You wrote down a supplier bill",
                 "Anda mencatat satu tagihan pemasok",
             ),
+            "book_added" => (
+                "You read a file into your book",
+                "Anda membaca satu file ke buku Anda",
+            ),
+            "book_taken_out" => (
+                "You took a file out of your book",
+                "Anda mengeluarkan satu file dari buku Anda",
+            ),
             "promise_added" => (
                 "You wrote down that somebody owes you something",
                 "Anda mencatat bahwa seseorang belum membayar sesuatu",
