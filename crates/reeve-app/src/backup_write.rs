@@ -107,10 +107,17 @@ pub(crate) fn sync_dir(_folder: &Path) -> io::Result<()> {
 
 /// The name of a copy: the minute it was made (Jakarta time), its count, and the start of its
 /// lineage, so that two Reeves that write into one folder never meet.
-pub fn name_of(at: u64, generation: u64, lineage: &str) -> String {
+pub fn name_of(at: u64, generation: u64, epoch: u64, lineage: &str) -> String {
     let (d, seconds) = wib_day(at);
+    // A lineage that was put back writes under names of its own: the old Reeve, which may still be
+    // running in the same minute, never meets it.
+    let epoch = if epoch == 0 {
+        String::new()
+    } else {
+        format!("-e{epoch}")
+    };
     format!(
-        "{START}{:04}-{:02}-{:02}-{:02}{:02}-g{generation}-{}{END}",
+        "{START}{:04}-{:02}-{:02}-{:02}{:02}-g{generation}{epoch}-{}{END}",
         d.year,
         d.month,
         d.day,
@@ -128,6 +135,8 @@ fn read_name(name: &str, lineage: &str) -> Option<(u64, u64)> {
         return None;
     }
     let (rest, generation) = rest.rsplit_once("-g")?;
+    // After a restore the count is followed by the epoch.
+    let generation = generation.split_once("-e").map_or(generation, |(g, _)| g);
     let mut parts = rest.splitn(4, '-');
     let year: i64 = parts.next()?.parse().ok()?;
     let month: u32 = parts.next()?.parse().ok()?;
