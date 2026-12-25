@@ -32,7 +32,7 @@ pub(crate) const FIRST: u16 = 10 * 60;
 /// How long the question stands at least.
 const TIME_TO_ANSWER: u64 = 3_600;
 /// Reeve looks once a second. After a longer silence it was off, asleep or paused.
-const WAS_AWAY: u64 = 20 * 60;
+pub(crate) const WAS_AWAY: u64 = 20 * 60;
 
 /// Reminders about what somebody owes, sent to them.
 pub(crate) fn about_money(plan: &Plan) -> bool {

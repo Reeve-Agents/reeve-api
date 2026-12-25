@@ -9,11 +9,12 @@
 //! Plan: `docs/06-design/delivery/INC-5-plan.md`.
 
 use crate::api::{
-    AdvanceRow, ApprovePay, ChangeAdvance, ChangePay, GiveAdvance, MarkPaid, NewPayLine, PayLine,
-    PayModeIn, PayMonthView, PayRow, PayState, PayTotals, SlipLine, SlipView, Tongue,
+    AdvanceRow, ApprovePay, ChangeAdvance, ChangePay, GiveAdvance, MarkPaid, NewPayLine, PayCheck,
+    PayLine, PayModeIn, PayMonthView, PayRow, PayState, PayTotals, SlipLine, SlipView, Tongue,
 };
 use crate::core::Core;
 use crate::parts::ListId;
+use crate::pay_second::differ;
 use crate::plan::{month_word, Both};
 use crate::state::No;
 use crate::words::{lang, pick};
@@ -100,6 +101,9 @@ pub struct PayBook {
     pub advances: Vec<Advance>,
     /// How many advances were written down, so that no id is given twice.
     pub given: u32,
+    /// How many steps with money in the pay had a receipt, as the state knows. `None`: not counted
+    /// yet (a workspace from before).
+    pub steps: Option<u32>,
 }
 
 fn kind_of(word: &str) -> Option<Kind> {
@@ -257,6 +261,10 @@ impl Core {
         let mut hash_parts: Vec<String> = Vec::new();
         let mut totals = Totals::default();
         let mut ready = true;
+        let mut check = PayCheck {
+            agrees: true,
+            second_total: 0,
+        };
         for row in self.rows(ListId::Pay) {
             let config = stored.and_then(|p| p.people.iter().find(|c| c.id == row.id));
             let input = self.input_of(&row.id, row.number, config, y, m);
@@ -295,9 +303,20 @@ impl Core {
                 advance_open_after: input.advance_open,
                 advance_clipped: false,
             });
+            // The same person once more, from what was typed (T-DP-972).
+            let again = self.second_pay(&row.id, row.number, config, &key);
+            let differs = result
+                .as_ref()
+                .ok()
+                .and_then(|first| differ(first, &again, t));
+            check.agrees &= differs.is_none();
+            if result.is_ok() {
+                check.second_total += again.map_or(0, |f| f.pay);
+            }
             let fault = result.as_ref().err().map(|f| fault_words(*f, lang(t)));
+            let fault = fault.or(differs);
             ready &= fault.is_none();
-            if fault.is_none() {
+            if result.is_ok() {
                 totals.base += pay.base;
                 totals.extra += pay.extra;
                 totals.taken_off += pay.taken_off;
@@ -343,6 +362,9 @@ impl Core {
                 fault,
             });
         }
+        // A total that is not the sum of what each person gets is held too.
+        check.agrees &= check.second_total == totals.pay;
+        ready &= check.agrees;
         let end = Date {
             year: y,
             month: m,
@@ -386,6 +408,7 @@ impl Core {
             },
             advances,
             ready,
+            check,
             says: pick(
                 t,
                 "Reeve pays nothing. This is not checked against minimum wage, social insurance or tax.",
@@ -512,6 +535,7 @@ impl Core {
     fn pay_receipt(&mut self, id: &str, figures: &str, action: &str, now: u64) -> Result<(), No> {
         let run = format!("pay-{}", short_id(&sha256_hex(id.as_bytes()), 16));
         let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
+        self.state.pay.steps = self.state.pay.steps.map(|n| n + 1);
         let body = Body::Decision(DecisionBody {
             at: wib_timestamp(now as i64),
             workspace: "owner-pay".into(),
@@ -787,13 +811,14 @@ impl Core {
                 "Reeve tidak bisa membuat angka-angka ini cocok. Tidak ada yang diubah. Lihat dulu orang yang bermasalah.",
             ]));
         }
+        // The code first: a word that it was said is not for whoever has no code.
+        self.check_code(said.owner_code.as_deref())?;
         if view.state == PayState::Approved {
             return Ok(Both::new(
                 "You already said yes to this pay.",
                 "Anda sudah menyetujui gaji ini.",
             ));
         }
-        self.check_code(said.owner_code.as_deref())?;
         let taken = self.advances_of(y, m);
         // A yes for this month must not make another approved month wrong: with what this month
         // would reserve, every other approved month has to take off what it was approved with.

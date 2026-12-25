@@ -4,6 +4,7 @@ import { box } from "./tell.js";
 import { asking } from "./answers.js";
 import { lockNow } from "./lock.js";
 import { backupLine } from "./backup.js";
+import { restoreLine } from "./restore.js";
 
 const button = (c, keep, label, act, main) =>
   h("button", { type: "button", class: main ? "btn btn-main" : "btn", "data-keep": keep, disabled: c.locked, onclick: act }, label);
@@ -89,7 +90,7 @@ function byItself(c, data) {
     ]));
 }
 
-export function today(data, telling, c, { ready, rest, copies } = {}) {
+export function today(data, telling, c, { ready, rest, copies, back } = {}) {
   const { w, status } = c;
   const open = status.open_decisions;
   // What was dropped or cannot be done is over: the owner may say something else.
@@ -97,6 +98,8 @@ export function today(data, telling, c, { ready, rest, copies } = {}) {
   return h("section", { class: "stack" },
     h("h1", { tabindex: "-1" }, data.title),
     h("p", { class: "quiet" }, data.summary),
+    // A Reeve that was put back holds everything: that is said before anything else.
+    restoreLine(back, c),
     // Paused is said first, with the way back on. Otherwise the button to pause waits at the end.
     status.mode === "paused" && pause(c),
     open > 0 && h("a", { class: "btn btn-main", href: "#decisions", "data-keep": "to-decisions" }, `${w.answerNow} (${open})`),

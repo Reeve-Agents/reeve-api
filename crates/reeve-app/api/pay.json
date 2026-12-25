@@ -120,6 +120,10 @@
       }
     ],
     "ready": true,
+    "check": {
+      "agrees": true,
+      "second_total": 3706661
+    },
     "revision": 14,
     "says": "Reeve pays nothing. This is not checked against minimum wage, social insurance or tax.",
     "state": "draft",
@@ -250,6 +254,10 @@
       }
     ],
     "ready": true,
+    "check": {
+      "agrees": true,
+      "second_total": 3706661
+    },
     "revision": 14,
     "says": "Reeve tidak membayar apa pun. Ini tidak diperiksa terhadap upah minimum, BPJS atau pajak.",
     "state": "draft",

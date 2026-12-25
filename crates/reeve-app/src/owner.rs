@@ -263,6 +263,19 @@ impl Core {
             .ok_or_else(No::not_here)?;
         let mut person = self.state.people[n].clone();
         if new.remove {
+            if self.owes_promises(alias) > 0 {
+                return Err(No::new(
+                    ErrorCode::Changed,
+                    [
+                        "Something from this person has not come in yet.",
+                        "Masih ada uang yang belum masuk dari orang ini.",
+                    ],
+                    [
+                        "Write down that it came, or let it go. Then take them off the list.",
+                        "Catat uangnya masuk, atau lepas dulu. Setelah itu hapus dari daftar.",
+                    ],
+                ));
+            }
             self.take_back(
                 now,
                 |p, _| p.tenant_alias == alias,
@@ -493,15 +506,29 @@ impl Core {
         }
     }
 
+    /// The people a reminder about a due day can be about: whoever has a monthly amount.
+    fn everyone_monthly(&self) -> BTreeSet<String> {
+        let all = self.state.people.iter().filter(|p| p.amount > 0);
+        all.map(|p| p.alias.clone()).collect()
+    }
+
+    /// Everybody on the list whom an automation with this start can be about.
+    pub(crate) fn everyone_for(&self, when: &When) -> BTreeSet<String> {
+        match when {
+            When::Due { .. } => self.everyone_monthly(),
+            _ => self.state.people.iter().map(|p| p.alias.clone()).collect(),
+        }
+    }
+
     fn first_plan(&self, telling: &Telling) -> Option<Plan> {
-        let everyone = || self.state.people.iter().map(|p| p.alias.clone()).collect();
         let reading = self.reading_now(telling);
+        let everyone = |when: &When| self.everyone_for(when);
         let (id, parts) = match &*reading {
-            Reading::Draft(draft) => draft.parts(self.language(), everyone())?,
+            Reading::Draft(draft) => draft.parts(self.language(), self.everyone_monthly())?,
             Reading::Parts { parts, .. } => {
                 let mut parts = parts.clone();
                 if let Whom::People { people } = &mut parts.whom {
-                    *people = everyone();
+                    *people = everyone(&parts.when);
                 }
                 (parts.slug().to_string(), parts)
             }
@@ -522,7 +549,7 @@ impl Core {
     /// The list that has to be filled in before these parts can do anything. `Some(None)` is the
     /// people list.
     fn lacks(&self, parts: &Parts, listed: bool) -> Option<Option<ListId>> {
-        let nobody = self.state.people.is_empty() || !listed;
+        let nobody = self.everyone_monthly().is_empty() || !listed;
         if let When::Due { .. } = parts.when {
             return nobody.then_some(None);
         }
@@ -765,6 +792,7 @@ impl Core {
             let plan = self.plan_of_telling(&next)?;
             if let (Some(_), Some(plan)) = (&change.time, &plan) {
                 self.fits_the_hours(plan)?;
+                self.fits_the_link(plan)?;
             }
             // Another list may double other automations: then the owner is asked again.
             if plan.is_some() && before != self.rival_ids(&next)? {
@@ -776,6 +804,7 @@ impl Core {
                 .plan_of_telling(&next)?
                 .ok_or_else(|| No::changed(["There is no proposal yet.", "Belum ada usulan."]))?;
             self.fits_the_hours(&plan)?;
+            self.fits_the_link(&plan)?;
             let rivals = self.rivals(&plan, &next.id);
             if !rivals.is_empty() && next.replace.is_none() {
                 return Err(No::changed([
@@ -1151,8 +1180,7 @@ impl Core {
             }
             AutomationAction::IncludeEveryone => {
                 let mut plan = version.plan().ok_or_else(No::not_here)?;
-                let everyone: BTreeSet<String> =
-                    self.state.people.iter().map(|p| p.alias.clone()).collect();
+                let everyone = self.everyone_for(&plan.parts.when);
                 if plan.people().is_empty() || everyone == *plan.people() {
                     return Err(No::changed([
                         "Everyone on your list is already included.",
