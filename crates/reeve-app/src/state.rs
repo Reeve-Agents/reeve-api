@@ -333,7 +333,8 @@ pub struct No {
     pub message: Both,
     pub next: Both,
     /// For a developer, never for the owner: where Reeve stopped and what failed there. Only for
-    /// [`ErrorCode::Stopped`]. Fixed words, never a name or a text of the owner.
+    /// [`ErrorCode::Stopped`]. Fixed words, never a name or a text of the owner. For
+    /// [`ErrorCode::Asked`] it is the number the owner is asked about, and goes only to the owner.
     /// Boxed so that a refusal stays small.
     pub why: Option<Box<str>>,
 }

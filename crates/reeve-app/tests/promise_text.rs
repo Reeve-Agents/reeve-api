@@ -504,3 +504,142 @@ fn the_days_a_thing_is_disputed_do_not_count_as_open() {
     assert_eq!(view["before_first_text"], json!({"middle": 1, "things": 1}));
     assert_eq!(view["came"], 500_000);
 }
+
+/// K01 owes Rp1.500.000 for a wedding photo, and Rp400.000 for an album.
+fn two_things() -> Program {
+    let p = story();
+    owes(&p, "Rina Contoh, album, 400rb, 1");
+    on_day(&p, 2);
+    came_in(&p, 2, &[]);
+    p
+}
+
+/// The owner's own words, as one sentence with `{}` in it.
+fn own(p: &Program, words: &str, numbers: Value) -> (u16, Value) {
+    let text = format!("Halo Kak Rina, mohon {words} ya. Terima kasih");
+    let body = json!({"person": "K01", "text": text, "numbers": numbers});
+    p.call_post("/promise-text", body)
+}
+
+#[test]
+fn br_033_an_amount_in_any_way_of_writing_has_to_be_on_the_list() {
+    let p = two_things();
+    for words in [
+        "bayar 900rb",
+        "bayar 150 ribu",
+        "bayar 150k",
+        "bayar 150",
+        "bayar 150000",
+        "transfer 9999999",
+        "transfer IDR 150000",
+        "IDR 150000",
+        "dua juta",
+        "transfer dua juta",
+        "seratus lima puluh ribu",
+        "sejuta",
+        "goceng",
+        "Rp150 rb",
+        "2 juta",
+        "15jt",
+        "1 juta 600",
+        "1 juta 600 ribu",
+        "2 juta lima ratus ribu",
+        "1,5jt lebih 250",
+        "2 x 750rb",
+        "3 x 500rb",
+        "1,5jt x 2",
+        "1,5jt potong 10%",
+        "DP 50% dari 1,5jt",
+        "1.500.000 dan 400rb dan 50rb",
+        "900 000",
+        "total: 1600000",
+        "９００rb",
+        "9\u{200b}00rb",
+        "9 ratus ribu",
+        "one million",
+    ] {
+        let (status, said) = own(&p, words, json!({}));
+        assert_eq!((status, &said["error"]["code"]), (422, &json!("not_accepted")), "{words}: {said}");
+        let why = said["error"]["message"].as_str().unwrap();
+        assert!(why.ends_with("is in the text and not on your list for this person."), "{words}: {why}");
+    }
+    for words in [
+        "1500rb",
+        "1500000",
+        "bayar 1500000",
+        "1,5jt",
+        "1.500.000",
+        "satu setengah juta",
+        "1 juta 500",
+        "1 juta 500 ribu",
+        "sejuta setengah",
+        "sisa 1,5jt",
+        "transfer 400",
+        "empat ratus ribu",
+        "1900000",
+        "1,9 juta, foto 1,5jt dan album 400k",
+        "1,5jt paling lambat 5 Maret 2027 jam 10.30",
+        "2 hari lagi, untuk 3 foto dan 12 cetak",
+        "foto nikah dan album",
+    ] {
+        let (status, said) = own(&p, words, json!({}));
+        assert_eq!(status, 200, "{words}: {said}");
+    }
+}
+
+#[test]
+fn br_033_a_bare_number_is_asked_about_once_and_is_kept_nowhere() {
+    let p = two_things();
+    let words = "1,5jt ke rekening BCA 1234567890, pesanan 4455";
+    let ask = |numbers: Value| own(&p, words, numbers);
+    let (status, said) = ask(json!({}));
+    let question = json!({"code": "asked", "message": "Is 1234567890 an amount of money?", "next_step": "", "ask": "1234567890"});
+    assert_eq!((status, &said["error"]), (422, &question));
+    let (_, said) = ask(json!({"1234567890": false}));
+    assert_eq!(said["error"]["ask"], "4455");
+    // Money after all: held with the same words as any other amount.
+    let (_, said) = ask(json!({"1234567890": true}));
+    assert_eq!(said["error"]["code"], "not_accepted");
+    assert_eq!(p.get("/hand")["messages"], json!([]));
+    // A "no" for a number is no "no" for an amount.
+    let (status, _) = own(&p, "bayar 150000", json!({"150000": false}));
+    assert_eq!(status, 422);
+    let (status, said) = ask(json!({"1234567890": false, "4455": false}));
+    assert_eq!(status, 200, "{said}");
+    // Not asked again at the button.
+    open(&p, said["id"].as_str().unwrap());
+    let receipts = std::fs::read_to_string(p.folder.join("receipts.jsonl")).unwrap();
+    assert!(!receipts.contains("1234567890") && !receipts.contains("4455"));
+}
+
+#[test]
+fn br_033_the_owners_own_name_for_a_thing_and_reeves_own_text_are_never_asked_about() {
+    let p = story();
+    owes(&p, "Rina Contoh, pesanan 4455 DP 50%, 400rb, 1");
+    on_day(&p, 2);
+    came_in(&p, 2, &[]);
+    text(&p, "K01");
+    let odd = [
+        "kirim 150", "les 3 x", "2 x 500rb", "foto 1234567", "sisa 12", "total 45", "kue 100%",
+        "DP 50%", "iPhone 13 pro 256", "nota 0012/III", "trip 5-7 maret", "sejuta bunga",
+    ];
+    for (n, what) in odd.iter().enumerate() {
+        p.post("/promises", json!({"person": "K02", "what": what, "kind": "service", "amount": 10_000 + n, "due": "2027-03-01"}));
+        text(&p, "K02");
+    }
+    let (status, said) = own(&p, "1,9jt untuk foto dan pesanan 4455 DP 50%", json!({}));
+    assert_eq!(status, 200, "{said}");
+}
+
+#[test]
+fn br_033_own_words_that_were_right_are_looked_at_again_at_the_button() {
+    let p = two_things();
+    let (status, made) = own(&p, "1,9jt", json!({}));
+    assert_eq!(status, 200, "{made}");
+    came(&p, "promise-1", 500_000);
+    let id = made["id"].as_str().unwrap();
+    let (_, why) = p.refused(&format!("/hand/{id}/open"), json!({"again": false}));
+    assert!(why.starts_with("The list has changed"), "{why}");
+    let (status, _) = own(&p, "1,9jt", json!({}));
+    assert_eq!(status, 422);
+}

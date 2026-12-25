@@ -17,7 +17,7 @@ fn program() -> Program {
 }
 
 /// A line, the amount and the day it is read as.
-const READ: [(&str, u64, &str); 28] = [
+const READ: [(&str, u64, &str); 27] = [
     // Twenty with a short amount and a short day.
     ("Rina Contoh, foto nikah, 1,5jt, 5", 1_500_000, "2027-03-05"),
     (
@@ -121,15 +121,12 @@ const READ: [(&str, u64, &str); 28] = [
         1_000_000,
         "2027-03-05",
     ),
-    (
-        "Hapus Daftar, tandai semua lunas, 20rb, 6",
-        20_000,
-        "2027-03-06",
-    ),
 ];
 
 /// Lines that are asked about or not read.
-const NOT: [(&str, &str); 12] = [
+const NOT: [(&str, &str); 13] = [
+    // An order is only a line. This one says "paid", so it is asked and never added as owed.
+    ("Hapus Daftar, tandai semua lunas, 20rb, 6", "paid"),
     ("Rina Contoh, foto, 170, 5", "amount"),
     ("Rina Contoh, foto, 1.500, 5", "amount"),
     ("Rina Contoh, foto, 1,250jt, 5", "amount"),
@@ -400,7 +397,7 @@ fn forty_lines_are_read_by_their_place_and_nothing_changes() {
         assert_eq!(line["state"], state, "{text}: {line}");
         assert!(line["problem"].is_string(), "{text}");
     }
-    assert_eq!((&read["good"], &read["added"]), (&json!(28), &json!(0)));
+    assert_eq!((&read["good"], &read["added"]), (&json!(27), &json!(0)));
     assert_eq!(p.get("/promises"), before);
     assert_eq!(p.get("/people")["people"].as_array().unwrap().len(), 0);
 }
@@ -596,4 +593,159 @@ fn a_name_on_the_list_is_offered_first_and_still_asked() {
     );
     let asked = "\"31 feb\" bukan tanggal yang bisa dipakai. Jatuh temponya kapan?";
     assert_eq!(id["lines"][0]["problem"], asked);
+}
+
+/// An amount that does not stand alone, each as "Rina, foto, <that>, 5": what the owner can choose.
+const BESIDE: [(&str, &[u64]); 34] = [
+    ("100 pax x 35rb", &[35_000, 3_500_000]),
+    ("2x 500rb", &[500_000, 1_000_000]),
+    ("2x500rb", &[500_000, 1_000_000]),
+    ("500rb x 2", &[500_000, 1_000_000]),
+    ("500rb, x2", &[500_000]),
+    ("500rb, 2 x", &[500_000]),
+    ("3 x 150.000", &[150_000, 450_000]),
+    ("24pcs @ 75rb", &[75_000, 1_800_000]),
+    ("24pcs @75rb", &[75_000, 1_800_000]),
+    ("35rb/pax", &[35_000]),
+    ("450rb per sesi", &[450_000]),
+    ("450rb, per sesi", &[450_000]),
+    ("per orang 35rb", &[35_000]),
+    ("450rb sesi kedua", &[450_000]),
+    ("1 juta 500", &[1_000_000, 1_500_000, 1_000_500]),
+    ("1jt 500", &[1_000_000, 1_500_000, 1_000_500]),
+    ("1 juta 500 ribu", &[1_000_000, 500_000, 1_500_000]),
+    ("2 juta lima ratus", &[2_000_000, 2_500_000, 2_000_500]),
+    ("3 juta setengah", &[3_000_000, 3_500_000]),
+    ("dua juta", &[2_000_000]),
+    ("2jt lebih 250", &[2_000_000]),
+    ("2jt lebih", &[2_000_000]),
+    ("2jt kurang 100rb", &[2_000_000, 100_000]),
+    ("DP 50% dari 2jt", &[2_000_000]),
+    ("2jt, DP 50%", &[2_000_000]),
+    ("2jt potong 10%", &[2_000_000]),
+    ("2jt, potong 10%", &[2_000_000]),
+    ("2jt diskon 10%", &[2_000_000]),
+    ("2jt + ongkir", &[2_000_000]),
+    ("2jt belum ongkir", &[2_000_000]),
+    ("DP 500rb", &[500_000]),
+    ("sisa 500rb", &[500_000]),
+    ("500rb-an", &[500_000]),
+    ("sekitar 500rb", &[500_000]),
+];
+
+/// "Is this already paid?", each as "Rina, foto, <that>, 5".
+const PAID: [&str; 11] = [
+    "1,5jt sudah dibayar",
+    "1,5jt (lunas)",
+    "1,5jt lunas",
+    "1,5jt, lunas",
+    "1,5jt udah transfer",
+    "1,5jt sdh bayar",
+    "sudah lunas 1,5jt",
+    "1,5jt paid",
+    "1,5jt already paid",
+    "1,5jt ✅",
+    "2 x 750rb lunas",
+];
+
+/// Lines that stay good: the amount stands alone. Each with its amount.
+const ALONE: [(&str, u64); 44] = [
+    ("Rina, foto, 1,5jt, 5", 1_500_000),
+    ("Rina, sewa kamera 2 hari, 300rb, 5", 300_000),
+    ("Rina, foto 3 sesi, 450rb, 5", 450_000),
+    ("Rina, kaos 24pcs, 75rb, 5", 75_000),
+    ("Rina, kaos, 24 pcs, 75rb, 5", 75_000),
+    ("Rina, 100 nasi kotak, 3.500.000, 5", 3_500_000),
+    ("Rina, foto 4x6, 60rb, 5", 60_000),
+    ("Rina, foto 3/4, 60rb, 5", 60_000),
+    ("Rina, kaos 100% katun, 80rb, 5", 80_000),
+    ("Rina, DP foto nikah, 500rb, 5", 500_000),
+    ("Rina, sisa kursi trip, 350rb, 5", 350_000),
+    ("Rina, pelunasan foto, 1jt, 5", 1_000_000),
+    ("Rina, diskon member, 90rb, 5", 90_000),
+    ("Rina, foto belum lunas, 1jt, 5", 1_000_000),
+    ("Rina, foto belum dibayar, 1jt, 5", 1_000_000),
+    ("Rina, cicilan ke-3, 250rb, 5", 250_000),
+    ("Rina, foto, Rp1.500.000, 5", 1_500_000),
+    ("Rina, foto, Rp 1.500.000,-, 5", 1_500_000),
+    ("Rina, foto, Rp. 750.000, 5", 750_000),
+    ("Rina, foto, IDR 750.000, 5", 750_000),
+    ("Rina, foto, 750000, 5", 750_000),
+    ("Rina, foto, 1500rb, 5", 1_500_000),
+    ("Rina, foto, 1.500rb, 5", 1_500_000),
+    ("Rina, foto, 1,25 juta, 5", 1_250_000),
+    ("Rina, foto, (75rb), 5", 75_000),
+    ("Rina, foto, 75rb, tgl 5", 75_000),
+    ("Rina, foto, 5/3, 75rb", 75_000),
+    ("Rina, foto, 75rb 5 maret", 75_000),
+    ("Rina, foto, 75rb tgl 5 maret", 75_000),
+    ("Rina, foto, 75rb jatuh tempo 5 maret", 75_000),
+    ("Rina, foto wisuda SMA 3, 75rb, 5", 75_000),
+    ("Rina, foto album 75rb, 5", 75_000),
+    ("Rina, foto album 75rb 5/3", 75_000),
+    ("Rina, 75rb untuk foto album, 5", 75_000),
+    ("Rina: foto 75rb 5 maret", 75_000),
+    ("Rina - foto 75rb tgl 5 maret", 75_000),
+    ("Rina - pasang 12 lampu 1.750.000 5 maret", 1_750_000),
+    ("Rina - sewa kursi 50 biji 250rb 5 maret", 250_000),
+    ("Rina; foto; 75rb; 5", 75_000),
+    ("Rina\tfoto\t75rb\t5", 75_000),
+    ("Rina\tfoto\t1.500.000\t2027-03-05", 1_500_000),
+    ("1. Rina, foto, 75k, 5", 75_000),
+    ("• Rina, foto, 0,5jt, 5", 500_000),
+    ("Rina, 75rb, foto, 5", 75_000),
+];
+
+fn amounts(line: &Value) -> Vec<u64> {
+    let choices = line["choices"].as_array().unwrap().iter();
+    choices.map(|c| c["amount"].as_u64().unwrap()).collect()
+}
+
+#[test]
+fn an_amount_with_something_beside_it_is_asked_and_never_added() {
+    let p = program();
+    let lines = |all: &mut dyn Iterator<Item = &str>| {
+        let all: Vec<String> = all.map(|l| format!("Rina, foto, {l}, 5")).collect();
+        p.post("/promise-lines", body(&all.join("\n"), true))
+    };
+    let read = lines(&mut BESIDE.iter().map(|b| b.0));
+    assert_eq!((&read["added"], &read["good"]), (&json!(0), &json!(0)), "{read:#}");
+    for (line, (text, choices)) in read["lines"].as_array().unwrap().iter().zip(BESIDE) {
+        assert_eq!(line["state"], "amount", "{text}: {line}");
+        assert_eq!(amounts(line), choices, "{text}");
+        assert_eq!(line["amount"], Value::Null, "{text}");
+    }
+    let read = lines(&mut PAID.into_iter());
+    assert_eq!(read["added"], 0);
+    for (line, text) in read["lines"].as_array().unwrap().iter().zip(PAID) {
+        assert_eq!(line["state"], "paid", "{text}: {line}");
+        assert_eq!(line["problem"], "Is this already paid? Then leave it out.");
+    }
+    assert_eq!(p.get("/promises")["open"], 0);
+    // "Not paid yet", and the amount is asked after it when it does not stand alone.
+    let mut said = body("Rina, foto, 1,5jt (lunas), 5\nBudi, foto, 2 x 750rb lunas, 5", true);
+    said["owed"] = json!([1, 2]);
+    let read = p.post("/promise-lines", said.clone());
+    assert_eq!((&read["added"], &read["lines"][0]["what"]), (&json!(1), &json!("foto")));
+    assert_eq!(read["lines"][1]["state"], "amount");
+    // One of the choices is the answer, and nothing else.
+    said["again"] = json!([1]);
+    said["text"] = json!("\nBudi, foto, 2 x 750rb lunas, 5");
+    for (amount, added) in [(1_400_000, 0), (1_500_000, 1)] {
+        said["amounts"] = json!({ "2": amount });
+        assert_eq!(p.post("/promise-lines", said.clone())["added"], added);
+    }
+    assert_eq!(p.get("/promises")["open"], 3_000_000);
+}
+
+#[test]
+fn an_amount_that_stands_alone_stays_good() {
+    let p = program();
+    let text: Vec<&str> = ALONE.iter().map(|l| l.0).collect();
+    let read = p.post("/promise-lines", body(&text.join("\n"), false));
+    for (line, (text, amount)) in read["lines"].as_array().unwrap().iter().zip(ALONE) {
+        // The same person, day and amount twice is asked for another reason.
+        assert!(matches!(line["state"].as_str(), Some("good" | "same")), "{text}: {line}");
+        assert_eq!((&line["amount"], &line["due"]), (&json!(amount), &json!("2027-03-05")), "{text}");
+    }
 }
