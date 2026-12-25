@@ -26,6 +26,8 @@ pub enum Fault {
     Error(io::ErrorKind),
     /// The program ends here: nothing after this step runs, not even a clean up.
     Crash,
+    /// A disk that says yes and keeps something else: the write of this step keeps a changed byte.
+    Lie,
 }
 
 #[derive(Default)]
@@ -56,14 +58,16 @@ pub fn steps_so_far() -> usize {
     SEAM.with(|s| s.borrow().steps)
 }
 
-fn step() -> io::Result<()> {
+/// `true` when this step is the one that lies.
+fn step() -> io::Result<bool> {
     let fault = SEAM.with(|s| {
         let mut s = s.borrow_mut();
         s.steps += 1;
         s.fault.filter(|(at, _)| *at == s.steps).map(|(_, f)| f)
     });
     match fault {
-        None => Ok(()),
+        None => Ok(false),
+        Some(Fault::Lie) => Ok(true),
         Some(Fault::Error(kind)) => Err(io::Error::from(kind)),
         Some(Fault::Crash) => panic!("the program ended here (test)"),
     }
@@ -195,8 +199,16 @@ fn put_steps(folder: &Path, partial: &Path, last: &Path, bytes: &[u8]) -> io::Re
         .write(true)
         .open(partial)?;
     owner_only(partial)?;
-    step()?;
-    file.write_all(bytes)?;
+    let kept = if step()? {
+        let mut changed = bytes.to_vec();
+        if let Some(first) = changed.first_mut() {
+            *first ^= 1;
+        }
+        changed
+    } else {
+        bytes.to_vec()
+    };
+    file.write_all(&kept)?;
     step()?;
     file.sync_all()?;
     drop(file);

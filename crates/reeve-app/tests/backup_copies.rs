@@ -354,6 +354,26 @@ fn a_failure_says_why_keeps_the_old_copies_and_never_stops_reeve() {
 }
 
 #[test]
+fn a_disk_that_keeps_something_else_than_was_written_does_not_make_a_copy() {
+    let p = Program::new(true);
+    p.approved(&[("Sari Contoh", 1, 1_500_000)]);
+    let spot = Spot::new();
+    start(&p, &spot);
+    // The write is the second step of a copy.
+    fail_at(Some((2, Fault::Lie)));
+    let (status, _) = p.call_post("/backup", json!({"now": true}));
+    fail_at(None);
+    assert_eq!(status, 422);
+    assert_eq!(
+        spot.copies().len(),
+        1,
+        "what was read back was not what was written"
+    );
+    assert_eq!(spot.partials(), 0);
+    assert_eq!(p.get("/backup")["reason"], "other");
+}
+
+#[test]
 fn a_folder_that_is_gone_is_told_after_three_days_and_comes_back_by_itself() {
     let p = Program::new(true);
     p.approved(&[("Sari Contoh", 1, 1_500_000)]);
