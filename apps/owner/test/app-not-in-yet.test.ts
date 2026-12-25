@@ -149,6 +149,23 @@ describe("who owes what", () => {
     await press(c, "promise-1-part");
     expect(c.done.at(-1)).toEqual(["refuse", "promise-1", "needAmount"]);
   });
+
+  it("changes the person and the kind of what was written, and sends only what is different", async () => {
+    const c = context();
+    const row = list.en.rows.find((r: Row) => r.id === "promise-1");
+    const shown = screen(c);
+    for (const [keep, value] of [["who", row.person], ["kind", row.kind]]) {
+      const chosen = all(find(shown, `promise-1-fix-${keep}`)!).filter((n) => n.tag === "option" && n.attrs.selected);
+      expect(chosen.map((n) => n.attrs.value), keep).toEqual([value]);
+    }
+    const other = people.en.people.find((p: Row) => p.alias !== row.person).alias;
+    Object.assign(c.box, { "promise-1-fix-who": row.person, "promise-1-fix-kind": row.kind, "promise-1-fix-what": row.what, "promise-1-fix-amount": String(row.amount), "promise-1-fix-due": row.due });
+    await press(c, "promise-1-fix-save");
+    expect(c.done.at(-1)).toEqual(["refuse", "promise-1", "nothingChanged"]);
+    Object.assign(c.box, { "promise-1-fix-who": other, "promise-1-fix-kind": "rent" });
+    await press(c, "promise-1-fix-save");
+    expect(c.done.at(-1)).toEqual(["/promises/promise-1", { kind: "rent", person: other }]);
+  });
 });
 
 describe("has any of this come in?", () => {

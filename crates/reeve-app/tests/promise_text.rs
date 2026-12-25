@@ -272,6 +272,9 @@ fn br_033_a_text_that_became_untrue_cannot_be_opened() {
         json!({"given_up": true}),
         json!({"promised": "2027-03-09"}),
         json!({"amount": 1_400_000}),
+        json!({"what": "album"}),
+        json!({"due": "2027-02-28"}),
+        json!({"person": "K02"}),
     ];
     for change in changes {
         let mut p = story();

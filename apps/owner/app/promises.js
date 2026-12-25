@@ -73,8 +73,11 @@ function money(c, row) {
   ];
 }
 
-/** The amount, the day and what it is for. A monthly amount is changed on the people list. */
-function correction(c, row) {
+/**
+ * What was written, put right: the person, the kind, what for, the amount, the day. A monthly amount
+ * is changed on the people list. What the core does not let go through, it says in its own words.
+ */
+function correction(c, row, list) {
   const { w } = c;
   const at = (name) => `${row.id}-fix-${name}`;
   if (row.monthly) return h("p", { class: "quiet" }, w.promises.monthly);
@@ -86,9 +89,13 @@ function correction(c, row) {
     if (what && what !== row.what) body.what = what;
     if (amount !== row.amount) body.amount = amount;
     if (c.value(at("due")) && c.value(at("due")) !== row.due) body.due = c.value(at("due"));
+    if (c.value(at("kind")) && c.value(at("kind")) !== row.kind) body.kind = c.value(at("kind"));
+    if (c.value(at("who")) && c.value(at("who")) !== row.person) body.person = c.value(at("who"));
     return Object.keys(body).length ? change(c, row, body) : c.refuse(row.id, "nothingChanged", at("what"));
   };
   return fold(at("box"), w.promises.correct,
+    choice(at("who"), w.promises.who, list.map((p) => [p.alias, p.name, p.alias === row.person])),
+    choice(at("kind"), w.promises.kind, KINDS.map((kind) => [kind, w.promises.kinds[kind], kind === row.kind])),
     field(at("what"), w.promises.what, { value: row.what, maxlength: 80 }),
     field(at("amount"), w.promises.amountAll, { value: row.amount, inputmode: "numeric" }),
     field(at("due"), w.promises.due, { type: "date", value: row.due }),
@@ -106,7 +113,7 @@ function thing(c, row) {
 }
 
 /** What the owner can write down about one thing. */
-function notes(c, row) {
+function notes(c, row, list) {
   const { w } = c;
   const at = (name) => `${row.id}-${name}`;
   const named = () => {
@@ -123,7 +130,7 @@ function notes(c, row) {
       ? button(c, at("right"), w.promises.right, () => change(c, row, { disputed: false }))
       : button(c, at("wrong"), w.promises.wrong, () => change(c, row, { disputed: true })),
     button(c, at("let-go"), w.promises.letGo, () => change(c, row, { given_up: true })),
-    correction(c, row),
+    correction(c, row, list),
   ];
 }
 
@@ -133,7 +140,7 @@ async function prepare(c, person, text, id, numbers) {
 }
 
 /** One short entry for each person. What can be pressed for them is behind one line. */
-function person(c, one, part, texts) {
+function person(c, one, part, texts, list) {
   const { w, lang } = c;
   const id = `text-of-${one.person}`;
   return h("li", { class: "card" },
@@ -144,7 +151,7 @@ function person(c, one, part, texts) {
     fold(`${part}-note-${one.person}`, w.promises.note.replace("{name}", one.name),
       // Also for somebody who gets none now: the core says why.
       texts && button(c, id, w.promises.textFor.replace("{name}", one.name), () => prepare(c, one.person, null, id)),
-      one.rows.length > 1 ? one.rows.map((row) => fold(`${row.id}-note`, row.what, notes(c, row))) : notes(c, one.rows[0])));
+      one.rows.length > 1 ? one.rows.map((row) => fold(`${row.id}-note`, row.what, notes(c, row, list))) : notes(c, one.rows[0], list)));
 }
 
 // ---- the question of the day ----
@@ -397,7 +404,7 @@ export function promises(data, byHand, cameAfter, list, c) {
   const { due, ahead, disputed } = groups(data.rows, today(c.status.now.at));
   const shown = c.promises?.shown || FIRST;
   const texts = !data.texts.why_not;
-  const people = (all, part, canText) => h("ul", { class: "plain stack" }, all.map((one) => person(c, one, part, canText)));
+  const people = (all, part, canText) => h("ul", { class: "plain stack" }, all.map((one) => person(c, one, part, canText, list.people)));
   const aside = (key, all, words) =>
     all.length > 0 && fold(`${key}-box`, `${w.promises[key]} (${all.length})`, words && h("p", { class: "quiet" }, words), people(all, key, false));
   const closed = (state) => data.closed.filter((row) => row.state === state);
