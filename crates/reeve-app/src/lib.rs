@@ -30,6 +30,7 @@ pub mod lock;
 pub mod names;
 pub mod notes;
 mod offer;
+pub mod outside;
 pub mod owner;
 pub mod owner_code;
 pub mod parts;

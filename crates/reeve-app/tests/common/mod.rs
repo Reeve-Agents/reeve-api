@@ -150,6 +150,11 @@ impl Program {
         words
     }
 
+    /// What the app around the program asks it, without a route.
+    pub fn house(&self) -> &House {
+        self.house.as_ref().unwrap()
+    }
+
     pub fn tick(&self) {
         self.house.as_ref().unwrap().tick();
     }

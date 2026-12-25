@@ -406,6 +406,23 @@ Examples: `lock.json`, `lock-locked.json`, `lock-open.json`, `lock-now.json`, `l
 
 Open: the files can be read on the disk by whoever runs programs as the owner (the second half of point 7, with the keychain). A stopped Reeve writes nothing, so there a new start gives five new tries.
 
+## Without a window (KEP-36, T-PL-968)
+
+The lock screen says that approved work goes on, so closing the window may not end it. `outside.rs` in `reeve-app` says what the icon may show, `bar.rs` of the app draws it.
+
+| What | How |
+|---|---|
+| Window closed | The page is ended, the program is locked, the icon stays. Without a finished first start the program ends |
+| Icon | A number and a menu: how many things wait, Open, Pause everything, Quit. Never a name or an amount |
+| Quit, Cmd-Q | Asks in words when something would stand still, else ends at once |
+| Shutting down, logging out | Not asked and not held up: the system ends the program without the menu |
+| A missed run | Said on the day with the reason, and asked about on a card marked "Late", for seven days and only while its date has not passed. For the page only the last one. What was allowed to go by itself asks too |
+
+Not built, for a decision:
+
+- **Start with the computer.** Off until the owner chooses it. On a Mac 13 or newer the system has a call for it (`SMAppService`); it shows Reeve under Login Items, where the owner can turn it off as well. It needs the binding `objc2-service-management` (about 100 lines of our own), or the crate `auto-launch` with `tauri-plugin-autostart`, which writes a file to `~/Library/LaunchAgents` instead. Neither is on this Mac. The start should be without a window, with the icon only, and locked. It has to wait until the app is signed: an unsigned app is registered by its place and breaks when it is moved.
+- **A system notice "2 things wait".** `tauri-plugin-notification`, or `objc2-user-notifications` for the Mac alone. The system asks the owner for permission once. At most one notice an hour and none at night, with the number only, because it stands on the locked screen of the computer. It needs a signed app too.
+
 ## Backup and restore (KEP-32, T-PL-964, T-PL-965)
 
 Rows T-PL-964 and T-PL-965, from point 3 of "Before a real customer". This is the design; nothing is built yet. All of it works with no account, no cost and no network: the owner picks a folder, and a cloud folder they already have is just a folder. The shapes will be in `crates/reeve-app/api/`, with examples, before the screens are built.
