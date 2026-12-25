@@ -200,8 +200,13 @@ fn answer(core: &mut Core, call: &Call) -> Result<Reply, No> {
         (Method::Get, "people", None) => return Ok(Reply::json(200, &core.people(t))),
         (Method::Get, "lists", None) => return Ok(Reply::json(200, &core.lists_view(t))),
         (Method::Get, "bills", None) => return Ok(Reply::json(200, &core.bills_view(t))),
-        (Method::Get, "pay", Some(month)) => {
-            return Ok(Reply::json(200, &core.pay_view(month, t)?))
+        (Method::Get, "pay", Some(address)) => {
+            let parts: Vec<&str> = address.split('/').collect();
+            return match parts[..] {
+                [month] => Ok(Reply::json(200, &core.pay_view(month, t)?)),
+                [month, "slip", id] => Ok(Reply::json(200, &core.pay_slip(month, id, t)?)),
+                _ => Err(No::not_here()),
+            };
         }
         (Method::Get, "bills", Some("week")) => return Ok(Reply::json(200, &core.bills_week(t)?)),
         (Method::Get, "answers", None) => return Ok(Reply::json(200, &core.answers_view(t))),

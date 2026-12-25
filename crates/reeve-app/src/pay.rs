@@ -10,7 +10,7 @@
 
 use crate::api::{
     AdvanceRow, ApprovePay, ChangeAdvance, ChangePay, GiveAdvance, MarkPaid, NewPayLine, PayLine,
-    PayModeIn, PayMonthView, PayRow, PayState, PayTotals, Tongue,
+    PayModeIn, PayMonthView, PayRow, PayState, PayTotals, SlipLine, SlipView, Tongue,
 };
 use crate::core::Core;
 use crate::parts::ListId;
@@ -362,6 +362,90 @@ impl Core {
                 "Reeve tidak membayar apa pun. Ini tidak diperiksa terhadap upah minimum, BPJS atau pajak.",
             )
             .into(),
+        })
+    }
+
+    /// The slip of one person (T-DP-973): the base, each line with its reason, the pay, and the
+    /// words that nothing was checked against the law. Reads only; no receipt, no send.
+    pub fn pay_slip(&self, month: &str, id: &str, t: Tongue) -> Result<SlipView, No> {
+        let view = self.pay_view(month, t)?;
+        let row = view
+            .people
+            .iter()
+            .find(|r| r.id == id)
+            .ok_or_else(No::not_here)?;
+        if let Some(fault) = &row.fault {
+            return Err(No::not_accepted([
+                &format!("No slip yet: {fault}"),
+                &format!("Belum ada slip: {fault}"),
+            ]));
+        }
+        let lines: Vec<SlipLine> = row
+            .lines
+            .iter()
+            .map(|l| {
+                let (label, sign) = match l.kind.as_str() {
+                    "bonus" => (pick(t, "Bonus", "Bonus"), "+"),
+                    "cut" => (pick(t, "Cut", "Potongan"), "-"),
+                    "advance" => (pick(t, "Advance taken off", "Kasbon dipotong"), "-"),
+                    "correction_adds" => (pick(t, "Correction, adds", "Koreksi, menambah"), "+"),
+                    _ => (pick(t, "Correction, takes off", "Koreksi, mengurangi"), "-"),
+                };
+                SlipLine {
+                    label: label.into(),
+                    sign: sign.into(),
+                    amount_text: l.amount_text.clone(),
+                    reason: l.reason.clone(),
+                }
+            })
+            .collect();
+        let says = pick(
+            t,
+            "For your eyes only. Reeve does not send it. Not checked against minimum wage, social insurance or tax.",
+            "Hanya untuk Anda. Reeve tidak mengirimnya. Tidak diperiksa terhadap upah minimum, BPJS atau pajak.",
+        );
+        let mut text = format!("{} - {}\n", row.name, view.month_text);
+        let base_label = pick(t, "Base", "Dasar");
+        match &row.days_text {
+            Some(d) => text.push_str(&format!("{base_label} ({d}): {}\n", row.base_text)),
+            None => text.push_str(&format!("{base_label}: {}\n", row.base_text)),
+        }
+        for l in &lines {
+            text.push_str(&format!(
+                "{} {}: {} ({})\n",
+                l.sign, l.label, l.amount_text, l.reason
+            ));
+        }
+        text.push_str(&format!("{}: {}\n", pick(t, "Pay", "Gaji"), row.pay_text));
+        if row.advance_open_after_text != money(0, t) {
+            text.push_str(&format!(
+                "{}: {}\n",
+                pick(t, "Advance still open", "Kasbon masih terbuka"),
+                row.advance_open_after_text
+            ));
+        }
+        if view.state == PayState::Draft {
+            text.push_str(pick(
+                t,
+                "Draft: not said yes to yet.\n",
+                "Draf: belum disetujui.\n",
+            ));
+        }
+        text.push_str(says);
+        Ok(SlipView {
+            revision: view.revision,
+            month: view.month.clone(),
+            month_text: view.month_text.clone(),
+            id: row.id.clone(),
+            name: row.name.clone(),
+            state: view.state,
+            base_text: row.base_text.clone(),
+            days_text: row.days_text.clone(),
+            lines,
+            pay_text: row.pay_text.clone(),
+            advance_open_after_text: row.advance_open_after_text.clone(),
+            says: says.into(),
+            text,
         })
     }
 

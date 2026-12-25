@@ -1378,6 +1378,40 @@ pub struct PayLine {
     pub reason: String,
 }
 
+/// A slip of one person for the owner's eyes only (T-DP-973). Nothing sends it: it is not in an
+/// outbox, in the chat or in a receipt.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SlipView {
+    pub revision: u64,
+    /// `YYYY-MM`.
+    pub month: String,
+    pub month_text: String,
+    pub id: String,
+    pub name: String,
+    /// A slip of a draft says so; only an approved pay is final.
+    pub state: PayState,
+    pub base_text: String,
+    pub days_text: Option<String>,
+    pub lines: Vec<SlipLine>,
+    pub pay_text: String,
+    pub advance_open_after_text: String,
+    pub says: String,
+    /// The same slip as plain text, to copy.
+    pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SlipLine {
+    /// "Bonus", "Cut", "Advance taken off", ...
+    pub label: String,
+    /// `+` or `-`.
+    pub sign: String,
+    pub amount_text: String,
+    pub reason: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PayTotals {
