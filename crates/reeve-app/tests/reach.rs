@@ -532,3 +532,31 @@ fn no_answer_goes_while_the_same_number_may_have_said_stop() {
     let (status, why) = p.refused(&path, own);
     assert!(why.contains("may mean stop"), "{status} {why}");
 }
+
+/// Somebody without a number: the words on the card do not say how to stop. So the first number is
+/// not written under a message that waits, also not under its card. After it is answered the number
+/// goes in, and the next message carries the line.
+#[test]
+fn a_first_number_does_not_go_under_words_that_say_no_way_to_stop() {
+    let p = Program::new(true);
+    p.set_up();
+    add(&p, "Sari Contoh", yes());
+    approve(&p, &told(&p));
+    let card = next_card(&p);
+    let first = json!({"phone": "081200000001"});
+    let under_the_card = p.call_post("/people/K01", first.clone()).0;
+    p.decide(&card, json!({"answer": "send"}));
+    let in_its_ten_minutes = p.call_post("/people/K01", first.clone()).0;
+    p.post("/pause", json!({"on": true}));
+    p.clock
+        .fetch_add(3_600, std::sync::atomic::Ordering::SeqCst);
+    p.tick();
+    let held = p.call_post("/people/K01", first.clone()).0;
+    assert_eq!((under_the_card, in_its_ten_minutes, held), (409, 409, 409));
+    p.post("/pause", json!({"on": false, "owner_code": CODE}));
+    p.tick();
+    p.post("/people/K01", first);
+    let next = next_card(&p);
+    let shown = next["messages"][0]["text"].as_str().unwrap();
+    assert!(shown.ends_with(FIRST), "{shown}");
+}

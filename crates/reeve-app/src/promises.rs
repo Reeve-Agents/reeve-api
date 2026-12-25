@@ -87,6 +87,8 @@ pub struct PromiseBook {
     pub promises: Vec<Promise>,
     /// How many ids were given.
     pub given: u32,
+    /// The last day on which the owner answered "has it come in?" (`came_in.rs`).
+    pub answered: Option<Date>,
 }
 
 impl Promise {
@@ -257,6 +259,8 @@ impl Core {
             late_text: rupiah(late, lang(t)),
             rows: open.iter().map(row).collect(),
             closed: closed.iter().take(SHOWN_CLOSED).map(row).collect(),
+            ask: self.came_in_question(now, t),
+            texts: self.promise_texts(now, t),
             says: pick(
                 t,
                 "Reeve collects nothing and holds no money. People pay you, and you tell Reeve.",
@@ -491,7 +495,7 @@ impl Core {
         Ok(self.promise_done(id, &person, &message, t))
     }
 
-    fn money_came(
+    pub(crate) fn money_came(
         &mut self,
         p: &mut Promise,
         amount: u64,
@@ -716,7 +720,7 @@ impl Core {
     }
 
     /// Written before the state changes, so that nothing is counted that has no receipt.
-    fn promise_receipt(
+    pub(crate) fn promise_receipt(
         &mut self,
         id: &str,
         person: &str,

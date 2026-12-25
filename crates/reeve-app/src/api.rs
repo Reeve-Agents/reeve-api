@@ -2109,6 +2109,10 @@ pub struct Promises {
     pub rows: Vec<PromiseRow>,
     /// Paid or let go, the newest first, at most 50.
     pub closed: Vec<PromiseRow>,
+    /// "Has any of this come in?", once a day, as long as something is due. `null`: nothing to ask.
+    pub ask: Option<PromiseAsk>,
+    /// For whom a text may be prepared now.
+    pub texts: PromiseTexts,
     /// Always the same plain sentence: Reeve collects nothing and holds no money.
     pub says: String,
 }
@@ -2262,6 +2266,46 @@ pub struct EraseCall {
     pub owner_code: Option<String>,
 }
 
+/// The question of the day. Each person is one press, and `none` is the press for "nobody".
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PromiseAsk {
+    /// `YYYY-MM-DD`, given back with the answer.
+    pub day: String,
+    pub question: String,
+    pub people: Vec<PromiseAsked>,
+    pub none: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PromiseAsked {
+    pub person: String,
+    pub name: String,
+    /// What is due, in the owner's words.
+    pub about: String,
+    pub open: u64,
+    pub open_text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PromiseTexts {
+    /// The codes of the people, the oldest day first.
+    pub people: Vec<String>,
+    /// Why there is no text for anybody, while something is due.
+    pub why_not: Option<String>,
+}
+
+/// `POST /came-in`: the answer. From these people everything that is due came in today, from the
+/// others not. A part of an amount goes through `POST /promises/{id}` first.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CameIn {
+    pub day: String,
+    pub came: Vec<String>,
+}
+
 // ---- POST /promise-lines (T-CN-750) ----
 
 /// Many lines from a chat or a sheet: a name, what it is for, an amount and a day.
@@ -2274,6 +2318,13 @@ pub struct PromiseLines {
     /// For lines at `amount`: the line's number and the amount meant.
     #[serde(default)]
     pub amounts: BTreeMap<u32, u64>,
+    /// For lines at `name`: the line's number and the name, one of the offered ones or more or
+    /// fewer words from the beginning of the line.
+    #[serde(default)]
+    pub names: BTreeMap<u32, String>,
+    /// For lines at `due`: the line's number and the day, `YYYY-MM-DD`.
+    #[serde(default)]
+    pub dues: BTreeMap<u32, String>,
     /// For lines at `who`: the line's number and the code of the person, or `new`.
     #[serde(default)]
     pub who: BTreeMap<u32, String>,
@@ -2317,8 +2368,10 @@ pub struct PromiseLine {
     pub due_text: Option<String>,
     /// The question, or why it is not added. `null` for a good line.
     pub problem: Option<String>,
-    /// Set at `amount`: the two ways it can be read.
+    /// Set at `amount`: the amounts it can be.
     pub choices: Vec<AmountChoice>,
+    /// Set at `name`: where the name may end.
+    pub names: Vec<String>,
     /// Set at `who`: the people with this name.
     pub people: Vec<PromisePerson>,
 }
@@ -2328,8 +2381,12 @@ pub struct PromiseLine {
 pub enum PromiseLineState {
     /// Will be added.
     Good,
-    /// The amount can be read two ways.
+    /// It is not sure where the name ends and what it is for begins.
+    Name,
+    /// The amount can be read two ways, or there are two.
     Amount,
+    /// There is no day, or one that Reeve cannot use. A field for a day.
+    Due,
     /// More than one person has this name.
     Who,
     /// The same person, amount and day is on the list, or further up in the paste.

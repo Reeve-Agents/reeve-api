@@ -1,10 +1,11 @@
 //! T-CN-750 (INC-10): many things that are owed, in one paste from a chat or a sheet. Each line is
-//! a name, what it is for, an amount and a day, with a tab, a semicolon or a comma between them.
+//! a name, what it is for, an amount and a day; `promise_reader.rs` reads it, with commas, a dash, a
+//! colon, cells of a sheet or only spaces between them.
 //!
-//! The pasted text is data and never an order: a line is read by its place in it and by nothing it
-//! says. Reading changes nothing. What can mean two things is asked and never guessed: an amount
-//! with two readings, a name that two people have, and a thing that may be on the list already.
-//! Adding reads the same text again and writes every good line in one step.
+//! The pasted text is data and never an order. Reading changes nothing. What is not sure is asked
+//! and never guessed: where the name ends, which amount, which day, which person with this name,
+//! and whether a thing is on the list already. Adding reads the same text again, with the answers,
+//! and writes every good line in one step.
 
 use crate::api::{
     AmountChoice, PromiseLine, PromiseLineState as State, PromiseLines, PromisePerson,
@@ -13,94 +14,16 @@ use crate::api::{
 use crate::bulk::{MAX_PASTED, SHOWN};
 use crate::core::Core;
 use crate::owner::{plain_line, MAX_AMOUNT, MAX_NAME, MAX_PEOPLE};
-use crate::pasted_line::{read_amount, read_day, without_mark, Amount};
-use crate::promises::{near, same_words, Mark, Promise, MAX_OPEN, MAX_WHAT};
+use crate::promise_reader::{read, split_at, Due, Fault, Whose};
+use crate::promises::{date_of, near, same_words, Mark, Promise, MAX_OPEN, MAX_WHAT};
 use crate::state::No;
 use crate::words::{day, lang, pick, start_of};
 use reeve_control::cost_card::rupiah;
-use reeve_control::schedule::{days_from_civil, wib_day, Date};
-use reeve_control::supplier_bill::{read_date, valid, Lean};
+use reeve_control::schedule::{wib_day, Date};
 use std::collections::BTreeMap;
 
 /// The answer in `who` for somebody who is not on the list yet.
 const NEW: &str = "new";
-/// Below this an amount without a unit may be thousands: "150" for Rp150.000.
-const SHORT: u64 = 1_000;
-
-/// The four things of a line, each as written.
-#[derive(Debug, PartialEq, Eq)]
-struct Four {
-    name: String,
-    what: String,
-    amount: String,
-    due: String,
-}
-
-/// Takes a line apart. The day may stand before the amount. An amount may hold commas itself.
-fn four(line: &str, today: Date) -> Option<Four> {
-    let line = without_mark(line);
-    let mark = ['\t', ';'].into_iter().find(|m| line.contains(*m));
-    let all: Vec<&str> = line.split(mark.unwrap_or(',')).map(str::trim).collect();
-    // A sheet puts an empty cell at the end of some lines.
-    let end = all.iter().rposition(|p| !p.is_empty())? + 1;
-    let all = &all[..end];
-    if all.len() < 4 || (mark.is_some() && all.len() > 4) {
-        return None;
-    }
-    let (name, what, rest) = (all[0], all[1], &all[2..]);
-    // "Rina, 1,500,000, 5": a piece of the amount is not what it is for.
-    if !what.contains(char::is_alphabetic) {
-        return None;
-    }
-    let last = rest.len() - 1;
-    let ways = [
-        (rest[..last].join(","), rest[last]),
-        (rest[1..].join(","), rest[0]),
-    ];
-    let reads = |(amount, due): &(String, &str)| {
-        read_amount(amount) != Amount::Unreadable && a_date(due, today).is_some()
-    };
-    let (amount, due) = match ways.iter().find(|w| reads(w)) {
-        Some((amount, due)) => (amount.clone(), *due),
-        // Nothing reads: the first way, so that the owner is told what is wrong with which part.
-        None => (ways[0].0.clone(), ways[0].1),
-    };
-    Some(Four {
-        name: name.into(),
-        what: what.into(),
-        amount,
-        due: due.into(),
-    })
-}
-
-/// A day alone is a day of this month. A day and a month is the nearest one, before or after.
-fn a_date(words: &str, today: Date) -> Option<Date> {
-    let words = words.trim().to_lowercase();
-    match words.as_str() {
-        "kemarin" | "yesterday" => return Some(moved(today, -1)),
-        "besok" | "tomorrow" => return Some(moved(today, 1)),
-        _ => {}
-    }
-    if let Some(day) = read_day(&words) {
-        return valid(today.year, today.month, u32::from(day));
-    }
-    let bare = ["tanggal", "tgl.", "tgl"];
-    let words = bare
-        .into_iter()
-        .find_map(|b| words.strip_prefix(b))
-        .unwrap_or(&words);
-    let both = [Lean::Back, Lean::Forward].map(|lean| read_date(words, today, lean));
-    let far = |d: &Date| (days_from_civil(*d) - days_from_civil(today)).abs();
-    both.into_iter()
-        .flatten()
-        .min_by_key(far)
-        .filter(|d| near(*d, today))
-}
-
-fn moved(today: Date, days: i64) -> Date {
-    reeve_control::schedule::civil_from_days(days_from_civil(today) + days)
-}
-
 /// What a line stands for once it is read: enough to find the same thing again.
 struct Seen {
     number: u32,
@@ -208,6 +131,7 @@ impl Core {
             problem: None,
             choices: Vec::new(),
             people: Vec::new(),
+            names: Vec::new(),
         };
         let problem = self.fill(&mut line, text, said, today, t).err();
         line.problem = problem;
@@ -223,21 +147,40 @@ impl Core {
         today: Date,
         t: Tongue,
     ) -> Result<(), String> {
-        let parts = four(text, today).ok_or_else(|| {
-            pick(
-                t,
-                "Write a name, what it is for, an amount and a day, with commas between them.",
-                "Tulis nama, untuk apa, jumlah, dan tanggal, dipisah koma.",
-            )
-            .to_string()
-        })?;
+        let parts = read(text, today).map_err(|f| fault_words(f, t).to_string())?;
+        // What is read is shown also while something else is asked, so that the owner sees it.
+        if let Due::Is(due) = parts.due {
+            line.is_due(due, today, t);
+        }
+        if let [amount] = parts.amounts[..] {
+            line.is_worth(amount, t);
+        }
+        let (name, what) = match parts.whose {
+            Whose::Sure { name, what } => (name, what),
+            Whose::Ask { words, names } => {
+                let said = said.names.get(&line.number);
+                match said.and_then(|name| split_at(&words, name)) {
+                    Some(both) => both,
+                    None => {
+                        line.state = State::Name;
+                        line.names = self.names_first(&words, names);
+                        return Err(pick(
+                            t,
+                            "Where does the name end? The rest is what it is for.",
+                            "Namanya sampai mana? Sisanya untuk apa.",
+                        )
+                        .into());
+                    }
+                }
+            }
+        };
         // Shown as written also when it is refused, so the owner sees which line it is.
-        line.name = plain_line(&parts.name, MAX_NAME);
+        line.name = plain_line(&name, MAX_NAME);
         let name = self
-            .check_name(&parts.name)
+            .check_name(&name)
             .map_err(|no| no.message.get(lang(t)).to_string())?;
         line.name = Some(name.clone());
-        let what = plain_line(&parts.what, MAX_WHAT).ok_or_else(|| {
+        let what = plain_line(&what, MAX_WHAT).ok_or_else(|| {
             pick(
                 t,
                 "What it is for has at most 80 letters.",
@@ -246,47 +189,36 @@ impl Core {
             .to_string()
         })?;
         line.what = Some(what);
-        let due = a_date(&parts.due, today).ok_or_else(|| {
-            pick(
-                t,
-                "Reeve cannot read this day. Write it like 5 March or 5/3.",
-                "Reeve tidak bisa membaca tanggal ini. Tulis seperti 5 Maret atau 5/3.",
-            )
-            .to_string()
-        })?;
-        line.due = Some(due.to_string());
-        // The year is said when it is another one, so that a day read wrongly is seen.
-        let mut due_text = day(start_of(due), t).text;
-        if due.year != today.year {
-            due_text = format!("{due_text} {}", due.year);
+        if parts.amounts.iter().any(|n| *n > MAX_AMOUNT) {
+            return Err(fault_words(Fault::NoAmount, t).into());
         }
-        line.due_text = Some(due_text);
-        let chosen = said.amounts.get(&line.number).copied();
-        let amount = one_amount(&parts.amount, chosen).map_err(|two| {
-            let Some(two) = two else {
-                return pick(
+        if line.amount.is_none() {
+            let chosen = said.amounts.get(&line.number);
+            let Some(amount) = chosen.filter(|n| parts.amounts.contains(n)) else {
+                line.state = State::Amount;
+                let choice = |n: &u64| AmountChoice {
+                    amount: *n,
+                    text: rupiah(*n, lang(t)),
+                };
+                line.choices = parts.amounts.iter().map(choice).collect();
+                return Err(pick(
                     t,
-                    "Reeve cannot read this amount. Write it like 1.500.000 or 1,5jt.",
-                    "Reeve tidak bisa membaca jumlah ini. Tulis seperti 1.500.000 atau 1,5jt.",
+                    "Which amount is still to come in?",
+                    "Jumlah mana yang belum masuk?",
                 )
-                .to_string();
+                .into());
             };
-            line.state = State::Amount;
-            line.choices = two
-                .map(|amount| AmountChoice {
-                    amount,
-                    text: rupiah(amount, lang(t)),
-                })
-                .to_vec();
-            pick(
-                t,
-                "This amount can be read two ways. Which one?",
-                "Jumlah ini bisa dibaca dua cara. Yang mana?",
-            )
-            .to_string()
-        })?;
-        line.amount = Some(amount);
-        line.amount_text = Some(rupiah(amount, lang(t)));
+            line.is_worth(*amount, t);
+        }
+        if line.due.is_none() {
+            let said = said.dues.get(&line.number);
+            let said = said.and_then(|d| date_of(d)).filter(|d| near(*d, today));
+            let Some(due) = said else {
+                line.state = State::Due;
+                return Err(due_question(&parts.due, t));
+            };
+            line.is_due(due, today, t);
+        }
         let known: Vec<_> = self
             .state
             .people
@@ -320,6 +252,26 @@ impl Core {
         Ok(())
     }
 
+    /// The places where a name may end, first the ones that are a name on the list.
+    fn names_first(&self, words: &str, names: Vec<String>) -> Vec<String> {
+        let low = words.to_lowercase();
+        let people = self.state.people.iter().map(|p| p.name.to_lowercase());
+        let known = people.filter_map(|name| {
+            let rest = low.strip_prefix(&name)?;
+            // As written in the line, so that the answer fits it.
+            let written = words.get(..name.len()).filter(|_| rest.starts_with(' '))?;
+            split_at(words, written).map(|_| written.to_string())
+        });
+        let mut out: Vec<String> = known.collect();
+        out.sort_by_key(|n| std::cmp::Reverse(n.len()));
+        for name in names {
+            if !out.contains(&name) && split_at(words, &name).is_some() {
+                out.push(name);
+            }
+        }
+        out
+    }
+
     /// Something that tells two people with one name apart.
     fn about(&self, alias: &str, t: Tongue) -> String {
         let mut all = self.state.promises.promises.iter();
@@ -351,7 +303,7 @@ impl Core {
         let (Some(what), Some(amount)) = (line.what.clone(), line.amount) else {
             return;
         };
-        let Some(due) = line.due.as_deref().and_then(crate::promises::date_of) else {
+        let Some(due) = line.due.as_deref().and_then(date_of) else {
             return;
         };
         let who = line.person.clone().unwrap_or_else(|| low(&line.name));
@@ -407,7 +359,7 @@ impl Core {
                 &line.name,
                 &line.what,
                 line.amount,
-                line.due.as_deref().and_then(crate::promises::date_of),
+                line.due.as_deref().and_then(date_of),
             ) else {
                 continue;
             };
@@ -435,14 +387,68 @@ fn low(name: &Option<String>) -> String {
     name.as_deref().unwrap_or_default().to_lowercase()
 }
 
-/// `Err(Some(two))`: the owner says which. `Err(None)`: it cannot be read.
-fn one_amount(words: &str, chosen: Option<u64>) -> Result<u64, Option<[u64; 2]>> {
-    let fine = |n: &u64| (1..=MAX_AMOUNT).contains(n);
-    let two = match read_amount(words) {
-        Amount::One(n) if (1..SHORT).contains(&n) => [n, n * 1_000],
-        Amount::One(n) if fine(&n) => return Ok(n),
-        Amount::Two(a, b) if fine(&a) && fine(&b) => [a, b],
-        _ => return Err(None),
-    };
-    chosen.filter(|c| two.contains(c)).ok_or(Some(two))
+impl PromiseLine {
+    fn is_due(&mut self, due: Date, today: Date, t: Tongue) {
+        self.due = Some(due.to_string());
+        // The year is said when it is another one, so that a day read wrongly is seen.
+        let mut text = day(start_of(due), t).text;
+        if due.year != today.year {
+            text = format!("{text} {}", due.year);
+        }
+        self.due_text = Some(text);
+    }
+
+    fn is_worth(&mut self, amount: u64, t: Tongue) {
+        self.amount = Some(amount);
+        self.amount_text = Some(rupiah(amount, lang(t)));
+    }
+}
+
+fn fault_words(fault: Fault, t: Tongue) -> &'static str {
+    match fault {
+        Fault::NoAmount => pick(
+            t,
+            "Reeve cannot find the amount. Write it like 1.500.000 or 1,5jt.",
+            "Reeve tidak menemukan jumlahnya. Tulis seperti 1.500.000 atau 1,5jt.",
+        ),
+        Fault::NoThing => pick(
+            t,
+            "Write a name, what it is for, an amount and a day, with commas between them.",
+            "Tulis nama, untuk apa, jumlah, dan tanggal, dipisah koma.",
+        ),
+        Fault::WhichIsWhich => pick(
+            t,
+            "Either number can be the day. Write them like 10rb and 25/3.",
+            "Kedua angka ini bisa jadi tanggal. Tulis seperti 10rb dan 25/3.",
+        ),
+        Fault::Tight => pick(
+            t,
+            "Put a space after each comma, so that the amount is not read wrongly.",
+            "Beri spasi setelah tiap koma, supaya jumlahnya tidak salah baca.",
+        ),
+        Fault::Phone => pick(
+            t,
+            "There is a phone number in this line. Leave it out here and write it on the people list.",
+            "Ada nomor telepon di baris ini. Hapus di sini, lalu tulis di daftar orang.",
+        ),
+    }
+}
+
+fn due_question(due: &Due, t: Tongue) -> String {
+    match (due, t) {
+        (Due::Bad(said), Tongue::En) => {
+            format!("\"{said}\" is not a day Reeve can use. When is it due?")
+        }
+        (Due::Bad(said), Tongue::Id) => {
+            format!("\"{said}\" bukan tanggal yang bisa dipakai. Jatuh temponya kapan?")
+        }
+        (Due::Many(said), Tongue::En) => {
+            format!("\"{said}\" can be more than one day. When is it due?")
+        }
+        (Due::Many(said), Tongue::Id) => {
+            format!("\"{said}\" bisa lebih dari satu tanggal. Jatuh temponya kapan?")
+        }
+        (_, Tongue::En) => "When is it due?".into(),
+        (_, Tongue::Id) => "Jatuh temponya kapan?".into(),
+    }
 }

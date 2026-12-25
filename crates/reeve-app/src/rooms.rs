@@ -1,6 +1,7 @@
 //! Every route of the plan, on a real workspace (T-PL-956). It reads the call, asks [`Core`], and
 //! answers in the shapes of [`crate::api`].
 
+use crate::api::CameIn;
 use crate::api::{
     AddBill, AddFact, AddPerson, AddPromise, AddRow, AddTyped, AddressChange, AgreeAll, ApprovePay,
     ApproveWeek, BackupCall, ChangeAdvance, ChangeAnswer, ChangeAutomation, ChangeBill,
@@ -72,6 +73,7 @@ pub const ROUTES: &[(Method, &str, bool)] = &[
     (Method::Post, "bills", false),
     (Method::Post, "promises", false),
     (Method::Post, "promise-lines", false),
+    (Method::Post, "came-in", false),
     (Method::Post, "promises", true),
     (Method::Post, "bills", true),
     (Method::Post, "hand", true),
@@ -398,6 +400,12 @@ fn answer(core: &mut Core, call: &Call) -> Result<Reply, No> {
                     core.change(|c, now| c.promise_add(&new, t, now))?
                 }
             };
+            done.revision = core.status(None).revision;
+            Ok(Reply::json(200, &done))
+        }
+        (Method::Post, "came-in", None) => {
+            let said: CameIn = read(call)?;
+            let mut done = core.change(|c, now| c.came_in(&said, t, now))?;
             done.revision = core.status(None).revision;
             Ok(Reply::json(200, &done))
         }

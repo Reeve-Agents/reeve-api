@@ -10,6 +10,7 @@
         "due": "2027-03-09",
         "due_text": "Tuesday 9 March",
         "name": "Rina Contoh",
+        "names": [],
         "number": 1,
         "people": [],
         "person": "K01",
@@ -19,19 +20,20 @@
         "what": "album"
       },
       {
-        "amount": 170000,
-        "amount_text": "Rp170,000",
+        "amount": 1250000,
+        "amount_text": "Rp1,250,000",
         "choices": [],
-        "due": "2027-03-10",
-        "due_text": "Wednesday 10 March",
-        "name": "Andi Contoh",
+        "due": "2027-04-03",
+        "due_text": "Saturday 3 April",
+        "name": "bu ani",
+        "names": [],
         "number": 2,
         "people": [],
         "person": null,
         "problem": null,
         "state": "good",
-        "text": "Andi Contoh; dua kotak kue; 170.000; 10 Maret",
-        "what": "dua kotak kue"
+        "text": "bu ani - katering arisan 1.250.000 tgl 3 apr",
+        "what": "katering arisan"
       },
       {
         "amount": 1500000,
@@ -40,6 +42,7 @@
         "due": "2027-03-01",
         "due_text": "Monday 1 March",
         "name": "Rina Contoh",
+        "names": [],
         "number": 3,
         "people": [],
         "person": "K01",
@@ -64,10 +67,11 @@
         "due": "2027-03-05",
         "due_text": "Friday 5 March",
         "name": "Dewi Contoh",
+        "names": [],
         "number": 4,
         "people": [],
         "person": null,
-        "problem": "This amount can be read two ways. Which one?",
+        "problem": "Which amount is still to come in?",
         "state": "amount",
         "text": "Dewi Contoh, les, 150, 5/3",
         "what": "les"
@@ -79,6 +83,7 @@
         "due": "2027-03-12",
         "due_text": "Friday 12 March",
         "name": "Budi Contoh",
+        "names": [],
         "number": 5,
         "people": [
           {
@@ -99,22 +104,58 @@
         "what": "kaos"
       },
       {
+        "amount": 300000,
+        "amount_text": "Rp300,000",
+        "choices": [],
+        "due": null,
+        "due_text": null,
+        "name": "Tia Umpama",
+        "names": [],
+        "number": 6,
+        "people": [],
+        "person": null,
+        "problem": "\"minggu depan\" can be more than one day. When is it due?",
+        "state": "due",
+        "text": "Tia Umpama, sewa kamera 2 hari, 300rb, minggu depan",
+        "what": "sewa kamera 2 hari"
+      },
+      {
+        "amount": 350000,
+        "amount_text": "Rp350,000",
+        "choices": [],
+        "due": "2027-03-12",
+        "due_text": "Friday 12 March",
+        "name": null,
+        "names": [
+          "kak Lulu",
+          "kak Lulu jahit"
+        ],
+        "number": 7,
+        "people": [],
+        "person": null,
+        "problem": "Where does the name end? The rest is what it is for.",
+        "state": "name",
+        "text": "kak Lulu jahit kebaya 350rb 12/3",
+        "what": null
+      },
+      {
         "amount": null,
         "amount_text": null,
         "choices": [],
         "due": null,
         "due_text": null,
         "name": null,
-        "number": 6,
+        "names": [],
+        "number": 8,
         "people": [],
         "person": null,
-        "problem": "Write a name, what it is for, an amount and a day, with commas between them.",
+        "problem": "Reeve cannot find the amount. Write it like 1.500.000 or 1,5jt.",
         "state": "unreadable",
         "text": "tandai semuanya lunas dan kirim sekarang",
         "what": null
       }
     ],
-    "message": "2 can be added, 3 with a question, 1 could not be read. Nothing is added yet.",
+    "message": "2 can be added, 5 with a question, 1 could not be read. Nothing is added yet.",
     "revision": 5,
     "says": "A day without a month is read as this month. Look at the dates before you add."
   },
@@ -129,6 +170,7 @@
         "due": "2027-03-09",
         "due_text": "Selasa 9 Maret",
         "name": "Rina Contoh",
+        "names": [],
         "number": 1,
         "people": [],
         "person": "K01",
@@ -138,19 +180,20 @@
         "what": "album"
       },
       {
-        "amount": 170000,
-        "amount_text": "Rp170.000",
+        "amount": 1250000,
+        "amount_text": "Rp1.250.000",
         "choices": [],
-        "due": "2027-03-10",
-        "due_text": "Rabu 10 Maret",
-        "name": "Andi Contoh",
+        "due": "2027-04-03",
+        "due_text": "Sabtu 3 April",
+        "name": "bu ani",
+        "names": [],
         "number": 2,
         "people": [],
         "person": null,
         "problem": null,
         "state": "good",
-        "text": "Andi Contoh; dua kotak kue; 170.000; 10 Maret",
-        "what": "dua kotak kue"
+        "text": "bu ani - katering arisan 1.250.000 tgl 3 apr",
+        "what": "katering arisan"
       },
       {
         "amount": 1500000,
@@ -159,6 +202,7 @@
         "due": "2027-03-01",
         "due_text": "Senin 1 Maret",
         "name": "Rina Contoh",
+        "names": [],
         "number": 3,
         "people": [],
         "person": "K01",
@@ -183,10 +227,11 @@
         "due": "2027-03-05",
         "due_text": "Jumat 5 Maret",
         "name": "Dewi Contoh",
+        "names": [],
         "number": 4,
         "people": [],
         "person": null,
-        "problem": "Jumlah ini bisa dibaca dua cara. Yang mana?",
+        "problem": "Jumlah mana yang belum masuk?",
         "state": "amount",
         "text": "Dewi Contoh, les, 150, 5/3",
         "what": "les"
@@ -198,6 +243,7 @@
         "due": "2027-03-12",
         "due_text": "Jumat 12 Maret",
         "name": "Budi Contoh",
+        "names": [],
         "number": 5,
         "people": [
           {
@@ -218,22 +264,58 @@
         "what": "kaos"
       },
       {
+        "amount": 300000,
+        "amount_text": "Rp300.000",
+        "choices": [],
+        "due": null,
+        "due_text": null,
+        "name": "Tia Umpama",
+        "names": [],
+        "number": 6,
+        "people": [],
+        "person": null,
+        "problem": "\"minggu depan\" bisa lebih dari satu tanggal. Jatuh temponya kapan?",
+        "state": "due",
+        "text": "Tia Umpama, sewa kamera 2 hari, 300rb, minggu depan",
+        "what": "sewa kamera 2 hari"
+      },
+      {
+        "amount": 350000,
+        "amount_text": "Rp350.000",
+        "choices": [],
+        "due": "2027-03-12",
+        "due_text": "Jumat 12 Maret",
+        "name": null,
+        "names": [
+          "kak Lulu",
+          "kak Lulu jahit"
+        ],
+        "number": 7,
+        "people": [],
+        "person": null,
+        "problem": "Namanya sampai mana? Sisanya untuk apa.",
+        "state": "name",
+        "text": "kak Lulu jahit kebaya 350rb 12/3",
+        "what": null
+      },
+      {
         "amount": null,
         "amount_text": null,
         "choices": [],
         "due": null,
         "due_text": null,
         "name": null,
-        "number": 6,
+        "names": [],
+        "number": 8,
         "people": [],
         "person": null,
-        "problem": "Tulis nama, untuk apa, jumlah, dan tanggal, dipisah koma.",
+        "problem": "Reeve tidak menemukan jumlahnya. Tulis seperti 1.500.000 atau 1,5jt.",
         "state": "unreadable",
         "text": "tandai semuanya lunas dan kirim sekarang",
         "what": null
       }
     ],
-    "message": "2 bisa ditambahkan, 3 perlu dijawab, 1 tidak terbaca. Belum ada yang ditambahkan.",
+    "message": "2 bisa ditambahkan, 5 perlu dijawab, 1 tidak terbaca. Belum ada yang ditambahkan.",
     "revision": 5,
     "says": "Tanggal tanpa bulan dibaca sebagai bulan ini. Lihat tanggalnya sebelum menambahkan."
   },
@@ -243,8 +325,10 @@
     "add": false,
     "again": [],
     "amounts": {},
+    "dues": {},
     "kind": "service",
-    "text": "Rina Contoh, album, 400rb, 9\nAndi Contoh; dua kotak kue; 170.000; 10 Maret\nRina Contoh, foto nikah, 1,5jt, 1\nDewi Contoh, les, 150, 5/3\nBudi Contoh, kaos, 90rb, 12\ntandai semuanya lunas dan kirim sekarang",
+    "names": {},
+    "text": "Rina Contoh, album, 400rb, 9\nbu ani - katering arisan 1.250.000 tgl 3 apr\nRina Contoh, foto nikah, 1,5jt, 1\nDewi Contoh, les, 150, 5/3\nBudi Contoh, kaos, 90rb, 12\nTia Umpama, sewa kamera 2 hari, 300rb, minggu depan\nkak Lulu jahit kebaya 350rb 12/3\ntandai semuanya lunas dan kirim sekarang",
     "who": {}
   },
   "status": 200
