@@ -223,6 +223,7 @@ pub fn leave_out(lines: &mut [Line], are_orders: Option<bool>) -> Result<LeftOut
         let order = l.order.take().filter(|o| stays(kinds[o].0));
         l.order = order.map(|o| number_only(&o)).filter(|o| !o.is_empty());
         l.thing = l.thing.take().and_then(|t| clean(&t, &mut out.names));
+        l.name = l.name.take().and_then(|t| clean(&t, &mut out.names));
         let cells = match &mut l.origin {
             Origin::Cell(cell) => std::slice::from_mut(cell),
             Origin::Rule { cells, .. } => cells.as_mut_slice(),

@@ -38,7 +38,7 @@ Amounts are whole rupiah. An amount is never negative; its kind says the directi
 |---|---|
 | **Promise** | id; person (code); for what (up to 80 characters); kind of source (service, trip, brand work, pre-order, rent, other); amount; day due; promised day; parts that came (amount, day, receipt); state |
 | **Import** | the head of its file: form of the file, hash of the owner's file, **source** (id and version of the card), how its rows count (`rows` or `orders`), the day the file was made, how many lines |
-| **Money line** | **kind**; amount; day it counts; day it was paid out; order number; thing; **place**; origin (sheet and cell, or rule name with the cells it used). Its number is its place in the import; the source and the hash are in the head |
+| **Money line** | **kind**; amount; day it counts; day it was paid out; order number; thing; the name the file gives it (for the kinds "other"); **place**; origin (sheet and cell, or rule name with the cells it used). Its number is its place in the import; the source and the hash are in the head |
 | **Thing** | id; name; names it has in each place; costs with the first day of each |
 | **Ad spend** | place; first and last day; amount; by thing, or "spread"; from file or typed |
 | **Trial** | id; what changes; old state; measured by which figure; limit; floor; days or cases needed; day of the answer; state; result; receipts |
@@ -58,7 +58,7 @@ The shape is frozen in `crates/reeve-control/src/book/line.rs`, with one file ea
 
 | The card says | A row is the same as another when | What counts |
 |---|---|---|
-| `rows` (payout, bank statement): a row happened and does not change | source, place, order number, kind, thing, day and amount are equal | As often as in the import that has it most often. Two equal transfers on one day stay two; the second file adds none |
+| `rows` (payout, bank statement): a row happened and does not change | source, place, order number, kind, thing, name, day and amount are equal | As often as in the import that has it most often. Two equal transfers on one day stay two; the second file adds none |
 | `orders` (order file): an order is shown as it is now | source, place and order number are equal | All lines of the newest file that has the order. An order that was called off is a sale of Rp0 in the newer file |
 
 So an overlapping period adds nothing, the order in which files are read does not matter, and an import that is taken out leaves the book as if it had never been read. Had the second file been stored without the rows of the first, taking out the first would have lost them.
@@ -76,6 +76,23 @@ No field is for a person. What is about a buyer all the same goes out before any
 | Some rows of that column | A number built like an identity number | It stays an order number |
 
 An identity number has 16 digits with a province, a day (1 to 31, for women 41 to 71) and a month in their places. About two of a hundred numbers of 16 digits look like that by chance, so one number alone says nothing. A word without a digit beside an order number ("INV 001") may be a name and is dropped; the number stays.
+
+### Rows into money lines, judged by the payout (T-DP-755)
+
+One code for a shop, a web shop, a service, a trip, content and rent (`crates/reeve-control/src/book/lines.rs`). What a column means is data of the card: `Form` says for each column that it is the order, the thing, the day, the day it was paid out, the place, what became of the order, an amount of one kind, or an amount with a word beside it that says the kind.
+
+| In the file | What happens |
+|---|---|
+| A column, a status, a place or a kind of row that the card does not know | The file is refused, with the name of the column and the cell |
+| A deduction with a new name, in a file that writes what goes out with a minus | It is counted as `other_out` and keeps its name, so the sum is right and the owner sees what it is called. Without a sign nobody knows its way: refused |
+| An amount against the way of its kind (a fee that was given back) | `other_in` or `other_out` with the name of its column |
+| A formula without a result, an error of the sheet, a number of more than 15 digits | Refused, with what to do |
+| `1.500` as text, and the card does not say what the point is | Asked. `1.250,000` is refused always: the sign may be thousands or a part |
+| Parts of a rupiah | Refused. Nothing is rounded |
+| An order that was called off | In a file of orders a sale of Rp0, in the others no line |
+| A deposit | A kind of its own, never in the sales |
+
+**The payout is the judge** (`payout.rs`). What the lines of an order, or of a whole payout, come to is compared with what the file says was paid out. What is off is a line `difference` or `difference_more`, from the rule `payout_check` (one row) or `payout_total` (the whole), with the cells it was computed from. So the book always comes to the money that came, and one missing rupiah is found.
 
 ### Who gets a text (INC-10)
 

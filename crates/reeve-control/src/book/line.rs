@@ -170,6 +170,10 @@ pub struct Line {
     /// What was sold, as the place writes it. Two names for one thing are joined later, by the owner.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thing: Option<String>,
+    /// What the file calls it, for money of the kinds "other": a deduction with a name that nobody
+    /// knows is counted, and shown by this name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
     /// Where it was sold or paid: `tokopedia`, `shopee`, `bank-1`. Not the same as the source: an
     /// order of Tokopedia arrives in a file of TikTok Shop.
     pub place: String,
@@ -324,6 +328,7 @@ pub fn check(head: &Head, lines: &[Line]) -> Result<(), Fault> {
         let thing = l.thing.as_deref();
         let named = l.order.as_deref().is_none_or(is_order)
             && thing.is_none_or(|x| is_text(x, MAX_THING))
+            && l.name.as_deref().is_none_or(|x| is_text(x, MAX_THING))
             && is_code(&l.place);
         if !named {
             return no(Why::Text);
@@ -338,7 +343,7 @@ pub fn check(head: &Head, lines: &[Line]) -> Result<(), Fault> {
             return no(Why::Origin);
         }
         let sheets = cells.iter().filter_map(|c| Some(c.rsplit_once('!')?.0));
-        for text in thing.into_iter().chain(sheets) {
+        for text in thing.into_iter().chain(l.name.as_deref()).chain(sheets) {
             if clean.insert(text) && holds_buyer(text) {
                 return no(Why::Person);
             }
