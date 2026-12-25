@@ -54,6 +54,9 @@ pub struct RestoreBook {
     pub people: Vec<PersonRow>,
     /// The card was answered with the owner code: messages can leave again.
     pub answered: bool,
+    /// How many people that were erased since the copy were erased again (T-PL-969).
+    #[serde(default)]
+    pub erased: u32,
 }
 
 impl Core {
@@ -68,6 +71,7 @@ impl Core {
                 lines: Vec::new(),
                 people: Vec::new(),
                 removed_again: String::new(),
+                erased_again: String::new(),
                 cannot_know: Vec::new(),
             };
         };
@@ -138,11 +142,23 @@ impl Core {
                 .collect(),
             removed_again: pick(
                 t,
-                "Somebody you removed since then may be here again. Look at your people.",
-                "Orang yang sudah Anda hapus sejak itu mungkin ada lagi di sini. Lihat daftar orang Anda.",
+                "Somebody you removed or erased since then may be here again. Look at your people and erase them again.",
+                "Orang yang sudah Anda hapus sejak itu mungkin ada lagi di sini. Lihat daftar orang Anda dan hapus mereka lagi.",
             )
             .to_string(),
+            erased_again: self.erased_again_words(book.erased, t),
             cannot_know: cannot_know(t),
+        }
+    }
+
+    /// What was done for the people who were erased since the copy (T-PL-969).
+    fn erased_again_words(&self, n: u32, t: Tongue) -> String {
+        match (n, t) {
+            (0, _) => String::new(),
+            (1, Tongue::En) => "1 person you erased since then is erased again.".into(),
+            (1, Tongue::Id) => "1 orang yang Anda hapus sejak itu sudah dihapus lagi.".into(),
+            (n, Tongue::En) => format!("{n} people you erased since then are erased again."),
+            (n, Tongue::Id) => format!("{n} orang yang Anda hapus sejak itu sudah dihapus lagi."),
         }
     }
 
@@ -176,8 +192,16 @@ impl Core {
     }
 
     /// Marks a folder that was put back, and saves it.
-    pub(crate) fn mark_restored(&mut self, manifest: &Manifest, now: u64) -> Result<(), No> {
+    pub(crate) fn mark_restored(
+        &mut self,
+        manifest: &Manifest,
+        now: u64,
+        erased: u32,
+    ) -> Result<(), No> {
         self.after_restore(manifest, now)?;
+        if let Some(book) = &mut self.state.restore {
+            book.erased = erased;
+        }
         self.save()
     }
 
@@ -260,6 +284,7 @@ impl Core {
                 })
                 .collect(),
             answered: false,
+            erased: 0,
         });
         self.backup_receipt("restored_from_copy", now)?;
         self.everything_asks_again(now)?;

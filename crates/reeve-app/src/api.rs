@@ -1956,8 +1956,11 @@ pub struct RestoreView {
     pub restored: Option<When>,
     pub lines: Vec<RestoreLine>,
     pub people: Vec<RestorePerson>,
-    /// "Somebody you removed since then may be here again." Always said on the card.
+    /// "Somebody you removed or erased since then may be here again." Always said on the card.
     pub removed_again: String,
+    /// "2 people you erased since then are erased again." Empty when nobody was erased since the
+    /// copy that the folder of the copies knows of.
+    pub erased_again: String,
     /// What Reeve cannot know without a server, in plain words, one line each.
     pub cannot_know: Vec<String>,
 }
