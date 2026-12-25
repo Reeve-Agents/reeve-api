@@ -95,6 +95,15 @@ impl StopDesk {
         self.words.remove(alias);
     }
 
+    /// Changes the words of everybody but `alias` (T-PL-969).
+    pub(crate) fn edit_others(&mut self, alias: &str, edit: &dyn Fn(&str) -> String) {
+        for (who, (_, words)) in &mut self.words {
+            if who != alias {
+                *words = edit(words);
+            }
+        }
+    }
+
     pub(crate) fn holds(&self, alias: &str) -> bool {
         self.words.contains_key(alias)
     }

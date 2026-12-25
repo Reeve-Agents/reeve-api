@@ -1366,12 +1366,12 @@ impl Core {
             }
         }
         match (&label, &kept) {
-            (Some(own), _) => self.keep_answer(&asked.text, own, now)?,
+            (Some(own), _) => self.keep_answer(&asked.text, &asked.alias, own, now)?,
             // Pressed under these words, so the owner has looked at them.
             (None, Kept::Right(words, _) | Kept::New(words))
                 if said.answer == "first" && self.same_question(&asked.text).is_some() =>
             {
-                self.keep_answer(&asked.text, words, now)?;
+                self.keep_answer(&asked.text, &asked.alias, words, now)?;
             }
             _ => {}
         }

@@ -124,9 +124,8 @@ impl MockChat {
     }
 
     /// Takes the words out of every line of one customer (T-PL-969). Each line keeps its place,
-    /// its time, its side and its id: the numbers of the lines are used elsewhere. The file is
-    /// written beside the old one and takes its name only when it is whole, so there is a whole
-    /// file at every moment. Doing it again changes nothing. Returns how many lines lost words.
+    /// its time, its side and its id: the numbers of the lines are used elsewhere. Doing it again
+    /// changes nothing. Returns how many lines lost words.
     pub fn erase_words_of(&mut self, alias: &str) -> io::Result<usize> {
         let kept = self.said.iter().filter(|s| s.alias == alias);
         let lines = kept.filter(|s| !s.text.is_empty()).count();
@@ -137,6 +136,31 @@ impl MockChat {
         for line in said.iter_mut().filter(|s| s.alias == alias) {
             line.text.clear();
         }
+        self.replace_all(said)?;
+        Ok(lines)
+    }
+
+    /// Changes the words of every line that is not this customer's, where `edit` gives other words.
+    /// Used for what others wrote about somebody who is erased. Returns how many lines changed.
+    pub fn edit_others(&mut self, alias: &str, edit: &dyn Fn(&str) -> String) -> io::Result<usize> {
+        let mut said = self.said.clone();
+        let mut changed = 0;
+        for line in said.iter_mut().filter(|s| s.alias != alias) {
+            let new = edit(&line.text);
+            if new != line.text {
+                line.text = new;
+                changed += 1;
+            }
+        }
+        if changed > 0 {
+            self.replace_all(said)?;
+        }
+        Ok(changed)
+    }
+
+    /// The file is written beside the old one and takes its name only when it is whole, so there
+    /// is a whole file at every moment.
+    fn replace_all(&mut self, said: Vec<Said>) -> io::Result<()> {
         let mut all = String::new();
         for line in &said {
             all.push_str(&serde_json::to_string(line)?);
@@ -160,7 +184,7 @@ impl MockChat {
         }
         self.length = all.len() as u64;
         self.said = said;
-        Ok(lines)
+        Ok(())
     }
 
     /// Writes one message down. It is on the disk when this returns.
