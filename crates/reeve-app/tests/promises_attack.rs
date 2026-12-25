@@ -387,7 +387,7 @@ fn a_text_by_hand_and_the_approved_reminder_never_go_about_one_rent() {
 }
 
 #[test]
-fn the_desk_shows_three_things_and_counts_the_rest() {
+fn many_texts_are_one_thing_on_the_desk_and_the_money_stays() {
     let p = program();
     owes(&p, "Kopi Tiga, video, 200rb, 1");
     p.post(
@@ -403,24 +403,25 @@ fn the_desk_shows_three_things_and_counts_the_rest() {
         let id = text(&p, k);
         assert_eq!(open(&p, &id).0, 200);
     }
+    // Two days later the three texts are one question, and they do not push the money away.
+    let kinds = |desk: &Value| -> Vec<String> {
+        let things = desk["things"].as_array().unwrap().iter();
+        things.map(|t| t["kind"].as_str().unwrap().into()).collect()
+    };
+    on_day(&p, 6);
+    let desk = p.get("/desk");
+    assert_eq!(kinds(&desk), ["promises", "hand"], "{desk}");
+    let title = desk["things"][1]["title"].as_str().unwrap();
+    assert!(title.starts_with("3 texts"), "{desk}");
+    let line = desk["things"][1]["line"].as_str().unwrap();
+    for name in ["Rina", "Kopi Tiga"] {
+        assert!(line.contains(name), "{desk}");
+    }
+    assert_eq!(desk["more"], 0, "{desk}");
+    // After three days without an answer the desk asks no more, and the money is still there.
     on_day(&p, 8);
     let desk = p.get("/desk");
-    let kinds: Vec<&str> = desk["things"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|t| t["kind"].as_str().unwrap())
-        .collect();
-    // The money first, then the texts, the higher amount on top. The fourth thing is counted.
-    assert_eq!(kinds, ["promises", "hand", "hand"], "{desk}");
-    assert_eq!(desk["more"], 1, "{desk}");
-    assert!(
-        desk["things"][1]["title"]
-            .as_str()
-            .unwrap()
-            .contains("Rina"),
-        "{desk}"
-    );
+    assert_eq!(kinds(&desk), ["promises"], "{desk}");
 }
 
 // ---- 10,000 random orders of presses ----
