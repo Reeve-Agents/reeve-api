@@ -8,7 +8,7 @@
 //! Plan: `docs/06-design/delivery/INC-5-plan.md`.
 
 use crate::cost_card::rupiah;
-use crate::schedule::{days_from_civil, Date};
+use crate::schedule::{days_from_civil, month_word, Date};
 use crate::supplier_bill::{Bill, Line, LineKind, MAX_DAYS_TO_DUE};
 use reeve_verify::Lang;
 
@@ -82,6 +82,10 @@ pub struct Check {
     /// The id of the other bill, and its number, when the check compares with one.
     pub other_id: Option<String>,
     pub other_number: Option<String>,
+    /// Its supplier and its day, so that the owner knows which one is meant. The year is said when it
+    /// is not this one.
+    pub other_supplier: String,
+    pub other_day: Option<(Date, bool)>,
     /// For `looks_same`: how many days the two bills are apart.
     pub days_apart: Option<i64>,
     pub what: String,
@@ -201,6 +205,8 @@ fn plain(code: Code, what: &str, unit: &str) -> Check {
         tenths_of_percent: None,
         other_id: None,
         other_number: None,
+        other_supplier: String::new(),
+        other_day: None,
         days_apart: None,
         what: what.to_string(),
         unit: unit.to_string(),
@@ -240,22 +246,27 @@ fn last_price<'a>(
 /// reads them in: the bill as a whole first, then line by line.
 pub fn check_bill(new: &Bill, earlier: &[Kept], said: Same, today: Date) -> Vec<Check> {
     let mut out = Vec::new();
+    let names = |c: &mut Check, old: &Kept| {
+        c.other_id = Some(old.id.clone());
+        c.other_number = Some(old.bill.number.clone());
+        c.other_supplier = old.bill.supplier.clone();
+        let on = old.bill.bill_date;
+        c.other_day = Some((on, on.year != today.year));
+    };
     let of_supplier: Vec<&Kept> = earlier
         .iter()
         .filter(|k| same_supplier(&k.bill.supplier, &new.supplier, said))
         .collect();
     if let Some(old) = of_supplier.iter().find(|k| is_twice(new, &k.bill)) {
         let mut c = plain(Code::Twice, "", "");
-        c.other_id = Some(old.id.clone());
-        c.other_number = Some(old.bill.number.clone());
+        names(&mut c, old);
         out.push(c);
     } else if let Some(old) = of_supplier
         .iter()
         .find(|k| looks_same(new, &k.bill) || is_part_left_out(new, &k.bill))
     {
         let mut c = plain(Code::LooksSame, "", "");
-        c.other_id = Some(old.id.clone());
-        c.other_number = Some(old.bill.number.clone());
+        names(&mut c, old);
         c.days_apart = Some(days_between(new, &old.bill));
         out.push(c);
     }
@@ -361,13 +372,42 @@ pub fn check_words(c: &Check, lang: Lang) -> String {
         Some(n) if !n.is_empty() => n.to_string(),
         _ => pick(lang, "an earlier bill".into(), "tagihan sebelumnya".into()),
     };
+    let on = match c.other_day {
+        Some((d, year)) => {
+            let year = if year {
+                format!(" {}", d.year)
+            } else {
+                String::new()
+            };
+            let word = month_word(d.month, lang);
+            pick(
+                lang,
+                format!(" of {} {word}{year}", d.day),
+                format!(" dari {} {word}{year}", d.day),
+            )
+        }
+        None => String::new(),
+    };
+    let (mut en, mut id) = (String::from("bill "), String::from("tagihan "));
+    match c.other_number.as_deref() {
+        Some(n) if !n.is_empty() => {
+            en.push_str(n);
+            id.push_str(n);
+        }
+        // Without a number: whose bill, and of which day.
+        _ => {
+            en = format!("the bill from {}", c.other_supplier);
+            id.push_str(&c.other_supplier);
+        }
+    }
+    let that = pick(lang, format!("{en}{on}"), format!("{id}{on}"));
     let what = &c.what;
     let unit = &c.unit;
     match c.code {
         Code::Twice => pick(
             lang,
-            format!("This is the same bill as {other}. It was not added again. Add it only if it is a second bill."),
-            format!("Ini tagihan yang sama dengan {other}. Tidak ditambahkan lagi. Tambahkan hanya jika ini tagihan kedua."),
+            format!("This is the same as {that}. It was not added again. Add it only if it is a second bill."),
+            format!("Ini sama dengan {that}. Tidak ditambahkan lagi. Tambahkan hanya jika ini tagihan kedua."),
         ),
         Code::LooksSame => {
             let n = c.days_apart.unwrap_or(0);
@@ -380,8 +420,8 @@ pub fn check_words(c: &Check, lang: Lang) -> String {
             };
             pick(
                 lang,
-                format!("This looks like the same bill as {other}: the same supplier, the same total, {days}. Add it only if it is a second bill."),
-                format!("Ini mirip tagihan {other}: pemasok dan total sama, {days}. Tambahkan hanya jika ini tagihan kedua."),
+                format!("This looks like {that}: the same supplier, the same total, {days}. Add it only if it is a second bill."),
+                format!("Ini mirip {that}: pemasok dan total sama, {days}. Tambahkan hanya jika ini tagihan kedua."),
             )
         }
         Code::SumOff if c.line.is_some() => pick(
@@ -553,6 +593,19 @@ mod tests {
         assert_eq!(codes(&again), ["twice"]);
         assert!(again[0].code.holds());
         assert_eq!(again[0].other_id.as_deref(), Some("B004"));
+        // It says which one is meant: the number and the day, the year when it is another one.
+        let says = |cs: &[Check], lang| check_words(&cs[0], lang);
+        assert!(
+            says(&again, Lang::English).starts_with("This is the same as bill M-0412 of 3 March. ")
+        );
+        assert!(says(&again, Lang::Indonesian)
+            .starts_with("Ini sama dengan tagihan M-0412 dari 3 Maret. "));
+        let later = Date {
+            year: 2028,
+            ..today()
+        };
+        let again = check_bill(&first, &kept1, &[], later);
+        assert!(says(&again, Lang::Indonesian).contains("M-0412 dari 3 Maret 2027. "));
         // Same number written differently, other case and spaces.
         let mut loud = first.clone();
         loud.supplier = "TOKO  MAKMUR".into();
@@ -564,6 +617,16 @@ mod tests {
         let cs = check_bill(&other, &kept1, &[], today());
         assert_eq!(codes(&cs), ["looks_same"]);
         assert!(check_words(&cs[0], Lang::English).contains("the same day"));
+        assert!(says(&cs, Lang::Indonesian).starts_with("Ini mirip tagihan M-0412 dari 3 Maret: "));
+        // Without a number: whose bill it is, and its day.
+        let mut none = first.clone();
+        none.number = String::new();
+        let cs = check_bill(&other, &[kept("B004", none)], &[], today());
+        assert!(says(&cs, Lang::English)
+            .starts_with("This looks like the bill from Toko Makmur of 3 March: "));
+        assert!(
+            says(&cs, Lang::Indonesian).starts_with("Ini mirip tagihan Toko Makmur dari 3 Maret: ")
+        );
         // Another part of the same number is its own bill.
         let mut part = make(
             "Toko Makmur",
