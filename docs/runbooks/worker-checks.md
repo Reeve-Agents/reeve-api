@@ -30,7 +30,7 @@ Write these three lines in the PR text:
 
 Then run the checks in [docs/README.md](../README.md#checks) and the Rust checks on the latest `main`, and wait for GitHub Actions on the final commit.
 
-On the Mac every freshly built test program is scanned by the system before its first run (measured on 2026-12-23: 14 seconds the first time, 0 the second), so a full Rust run is mostly waiting. The 102 test files of `reeve-control` therefore run in one program, `tests/all.rs`. One file alone still runs with `cargo test -p reeve-control --test booking_slot`. A new file joins `all` by itself; add its `test = false` line to `crates/reeve-control/Cargo.toml`, or it runs twice. The other crates still have one program per file. So push and open the PR as soon as the tests of the parts you touched pass. The "check" on GitHub then runs at the same time as your full local run. Merge only when both are done.
+On the Mac every freshly built test program is scanned by the system before its first run (14 seconds on 2026-12-23, up to a minute while others build), so many small test programs mean mostly waiting. The test files of `reeve-control` and `reeve-app` therefore run in one program per crate, `tests/all.rs`. One file alone still runs with `cargo test -p reeve-app --test who_paid`. A new file joins `all` by itself; add its `test = false` line to the `Cargo.toml` of the crate, or it runs twice. All files share one process, so a temporary folder needs the name of its file in its name (`own_folder` in `crates/reeve-app/tests/common/mod.rs` does that). The other crates still have one program per file. So push and open the PR as soon as the tests of the parts you touched pass. The "check" on GitHub then runs at the same time as your full local run. Merge only when both are done.
 
 ### Why a test run no longer heats the laptop
 
@@ -43,6 +43,8 @@ Until 24 December 2026 a full run of the `reeve-control` tests used all ten core
 | Whole workspace from a clean start, 2,009 tests | not measured cold | 102 s |
 
 `scripts/dev/test-turn.sh` also makes test programs wait for each other, across all worktrees of this Mac, at a lower priority. It needs nothing from you. `cargo run` is not held back. `REEVE_NO_TURN=1` switches it off.
+
+The same script gives the tests a small disk in memory for their temporary files (`/Volumes/ReeveTests`, 256 MB at most, a full run used 5; made when needed, gone after a restart). The receipts are written to the disk with a real "stored" answer each time, and the tests spent most of their time waiting for that: ten tests took 13.2 s on the SSD and 0.5 s in memory (26 December 2026). The program itself is not changed and still waits for the real disk. `REEVE_TEST_SSD=1` runs the tests on the SSD.
 
 After you take this change your next build is a full one. Run one `cargo clean` first, so that the old files do not stay on the disk.
 
