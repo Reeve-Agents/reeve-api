@@ -5,12 +5,17 @@
 mod common;
 
 use common::{Program, CODE};
+use reeve_app::backup_file::TEST_COST;
+use reeve_app::backup_restore::restore;
 use reeve_app::chat::Channel;
+use reeve_app::core::Options;
 use reeve_app::erase::end_before_finish;
+use reeve_app::tell::Rules;
 use reeve_receipts::{verify, Entry};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
 
 const DAY: u64 = 86_400;
 /// Monday 1 March 2027, 09:00 in Jakarta.
@@ -286,11 +291,21 @@ fn somebody_who_comes_back_gets_nothing_of_the_old_one() {
     let text = p.post("/promise-text", json!({"person": "K01"}));
     let id = text["id"].as_str().unwrap().to_string();
     p.post(&format!("/hand/{id}/open"), json!({"again": true}));
+    p.post(&format!("/hand/{id}/answer"), json!({"answer": "sent"}));
     // While something of theirs is still to come in, they are not erased.
     let (status, said) = p.call_post("/erase/K01", json!({"owner_code": CODE}));
     assert_eq!(status, 409, "{said}");
     came_in_full(&p, "K01");
+    for body in [json!({}), json!({"owner_code": "000000"})] {
+        let (status, said) = p.call_post("/erase/K01", body);
+        assert_eq!(status, 403, "{said}");
+    }
     erase(&p, "K01");
+    // What was said to be sent stays as a fact, without its words.
+    for m in p.get("/hand")["messages"].as_array().unwrap() {
+        let greets = m["text"].as_str().unwrap().contains("Hello");
+        assert!(m["person"] != "K01" || !greets, "{m}");
+    }
     let new = add(&p, NAME, Some(PHONE), Some(EMAIL));
     assert_ne!(new, "K01");
     assert_eq!(row(&p, &new).unwrap()["stopped"], false);
@@ -306,6 +321,27 @@ fn somebody_who_comes_back_gets_nothing_of_the_old_one() {
         if one["person"] == "K01" {
             assert!(!one["name"].as_str().unwrap().contains("Sari"), "{one}");
         }
+    }
+}
+
+#[test]
+fn their_number_in_somebody_elses_line_goes_in_the_usual_ways_of_typing_it() {
+    for what in [
+        "wa 0812-0000-0001",
+        "+62 812 0000 0001",
+        "(0812) 0000.0001",
+        "nomor 081200000001 ya",
+    ] {
+        let p = owing("Budi Contoh");
+        p.post(
+            "/promises",
+            json!({"person": "K02", "what": what, "kind": "service", "amount": 1_000,
+                "due": "2027-03-10"}),
+        );
+        came_in_full(&p, "K01");
+        erase(&p, "K01");
+        assert!(!state(&p).contains(what), "{what}");
+        assert_eq!(found(&p), Vec::new(), "{what}");
     }
 }
 
@@ -345,6 +381,7 @@ fn the_receipts_add_up_and_the_figures_stay() {
     assert_eq!(figures(&now), figures(&was_month));
     // What was written before is as it was: receipts are only added.
     assert!(receipts(&p).starts_with(&was_receipts));
+    assert!(receipts(&p).contains("person_erased"));
     adds_up(&p);
 }
 
@@ -532,4 +569,53 @@ fn an_answer_saved_from_somebody_elses_question_stays() {
     erase(&p, "K01");
     let kept = p.get("/answers").to_string();
     assert!(kept.contains("Kami buka dari pagi"), "{kept}");
+}
+
+/// The folder of the copies is often a stick that is not always in.
+#[test]
+#[ignore = "fault: a folder of the copies that was away at the erase is told once and never written"]
+fn a_stick_that_was_away_at_the_erase_still_learns_of_it() {
+    let p = shop("Budi Contoh");
+    let spot = std::env::temp_dir().join(format!("reeve-erasestick-{}", std::process::id()));
+    let away = spot.with_extension("away");
+    for dir in [&spot, &away] {
+        let _ = std::fs::remove_dir_all(dir);
+    }
+    std::fs::create_dir_all(&spot).unwrap();
+    p.post("/backup", json!({"folder": spot.to_string_lossy()}));
+    let made = p.post("/backup", json!({"make_code": true}));
+    let code = made["code"].as_str().unwrap().to_string();
+    p.post("/backup", json!({"typed_back": code}));
+    p.wait(3_600);
+    let copies = std::fs::read_dir(&spot).unwrap().map(|e| e.unwrap().path());
+    let mut copies: Vec<_> = copies
+        .filter(|f| f.extension().is_some_and(|e| e == "age"))
+        .collect();
+    copies.sort();
+    let oldest = copies[0].file_name().unwrap().to_owned();
+
+    // Kept here: later copies push the oldest ones out.
+    let kept = std::fs::read(spot.join(&oldest)).unwrap();
+
+    std::fs::rename(&spot, &away).unwrap();
+    erase(&p, "K01");
+    std::fs::rename(&away, &spot).unwrap();
+    p.wait(2 * DAY);
+
+    let into = Program::new_folder();
+    let at = p.now();
+    let clock = Arc::new(AtomicU64::new(at));
+    let options = Options {
+        practice: false,
+        clock: Box::new(move || Some(clock.load(Ordering::SeqCst))),
+        proposer: Box::new(Rules),
+        rounds: 2,
+        channel: Channel::practice(),
+    };
+    std::fs::write(spot.join(&oldest), kept).unwrap();
+    restore(&spot.join(oldest), &code, TEST_COST, &into, options).unwrap();
+    let back = Program::existing(into, at);
+    let _ = std::fs::remove_dir_all(&spot);
+    let people = back.get("/people").to_string();
+    assert!(!people.contains(NAME), "{people}");
 }
