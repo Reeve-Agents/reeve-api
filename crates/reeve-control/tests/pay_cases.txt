@@ -1,0 +1,393 @@
+P	29	D	2	37	0	corr-:2:é de;bonus:999999999:bcc;bonus:1883630:adb;bonus:83333:cddc;corr+:1:dea;corr-:2:ba éebd éc b;corr+:999999999:aéaéabd b dc;corr+:2:edcé;corr+:2:céc;cut:999999999:bbc;bonus:3:cdcé;corr+:83333:eébe;corr+:2337475:a edda cbbcéé bbacdédceébddedaabbebeccaébadcé b ed cbedb bd cde é aéaeeaébacéa dceb déé ddbbébcéedea é eaecd bbébédececb;corr+:999999999:edéébdaa;corr-:1:ée bd bece c;corr-:83333:e de	37 3004387776 1000083337 0 2004304476 0 0
+T	37 3004387776 1000083337 2004304476 0
+P	28	F	2	0	0	corr+:3:c aé;corr+:1:ccbb;corr+:188000:acbabéa é bbédceecbbecbdeédb baad abbcebcadecaebéébecdcdd édedead c bbaéeécdeéaaaecé cbebdb accébdéb a dbeé edbcecec cdé;bonus:369:dbb e éaé dé dcdaa bcdé ebcéeaaéééeba eddceed bab a eeeéeaedbéa bbecéeaeebeb é dca eddca ceadedédbcéécaaééeééebe abbca b;corr-:83333:eeéebaéa;corr-:83333:cdéé;corr-:1:écc;cut:2:éa déédd;corr-:2:dd d;corr+:1:céa;corr+:108000:bcéc;bonus:1:é b;cut:208:cae;cut:83333:aceéb be	2 296375 250212 0 46165 0 0
+P	28	F	3	0	3	cut:2:cee;bonus:3736300:aecceceb;bonus:5:déé bade	3 3736305 2 0 3736306 3 0
+P	28	F	4591502	0	3	advance:3:aabadaée;corr+:999999999:abdbcada	4591502 999999999 3 3 1004591498 0 0
+P	28	F	37000	0	600000	advance:600000:dbabéécc;corr-:1:a eacdé débcéceedeéedéééed bdbe béacde beeéb bbcaéaédca dadea cbe aeédcdbcé cceécabcb d adaé bb a ééeadédbecdaééadc a da;bonus:2:bééa;bonus:1:bbd;corr+:2:a ac béddaaaebébdaéé bda ébe cab a dddbéddcddé ddbbc céddcccea b c bbadbabae a c abbadcdbeb ée ec éed ceccécebddcebaéaea;corr-:3:abc	37000 5 37005 37001 0 562999 1
+P	28	F	83333	0	0	cut:7000:b a	83333 0 7000 0 76333 0 0
+P	28	D	236	56	600000	-	6608 0 0 0 6608 600000 0
+T	4718448 1004032684 294222 1008456910 1163002
+P	29	D	999999999	0	0	-	0 0 0 0 0 0 0
+P	29	D	2698191	37	0	corr-:49916534:cbdd	49916534 0 49916534 0 0 0 0
+P	29	D	935	57	0	corr+:135000:eeae;cut:6158279:bbe;corr+:1711528:eed;corr+:492:eeéadbcb;corr+:3:cbeaeca aeéé;corr+:1979316:éba;corr+:122000:é cbéeéc;bonus:198:céb;corr+:2183091:e a bbéa;bonus:1:dé b;corr+:2:cabedaddébéd	26648 6131631 6158279 0 0 0 0
+T	49943182 6131631 56074813 0 0
+P	28	D	83333	55	630	corr+:3:ccc;bonus:3:ab adcdcaebe	2291658 6 0 0 2291664 630 0
+P	28	D	699	56	0	-	19572 0 0 0 19572 0 0
+P	28	F	83333	0	0	-	83333 0 0 0 83333 0 0
+P	28	F	426	0	0	corr-:38426:ééabddae déccéecbbdbddeaebecb bdbcd aébdedecbec ddédbbbecdbaaceacbbcedécaabecéabééc béaacecea dea éaaac dédc é bcéd é éd;corr+:38000:b b	426 38000 38426 0 0 0 0
+P	28	D	549	1	0	cut:275:bdbd bedb éae a dacéae éaaba e déce baeeéée caecbébeeé bbe ceadbeééccebéead a ca bedéeééacaéad écéaebcaababeadacadeacbac	275 0 275 0 0 0 0
+P	28	D	1	56	0	cut:171000:cdacedad;bonus:3:ceéa;bonus:842:bbba;corr-:60000:dab;corr-:3:céb;corr+:2:babc;corr+:1:adée;bonus:997:cae;corr-:22000:edéaécéeeédc;corr-:81:dde;corr-:243:bad;cut:349:cééabbcd;corr-:1:c aeacédcdbé;corr-:2:cdéé;corr+:794:cébdc e babeda e débedee dc aeacbdeéebc edbbaaeccb eeéaaedeedaaebaa cc c cdaeb c dcbaeceéé ééde a dbeecdbeeededa eécedcé;corr+:150000:éccccé caé dacbdbec ddad abebaad ée ceécd dddaeébébcadeda c becé eééccaeddébéabdbaé cbdda aééedddb cacabcdeaddcc edéb ée;bonus:782:é ebcééd;bonus:4101089:daae	28 4254510 253679 0 4000859 0 0
+P	28	D	288000	54	0	-	7776000 0 0 0 7776000 0 0
+T	10171292 4292516 292380 14171428 630
+P	30	F	3923089	0	600000	corr+:1:aeca	3923089 1 0 0 3923090 600000 0
+P	30	F	1	0	2	cut:2:é cé;corr-:2:a ca;corr+:3:é b	1 3 4 0 0 2 0
+P	30	D	83333	0	83333	corr-:1:abd;advance:83333:caed;corr+:999999999:ade;corr-:999999999:c acébdd;cut:561:ead;cut:83333:bdeébacdc dc;cut:3:ec aéécé;corr-:477:bcb;corr+:132000:cdebcbcebddbdcccde cceaba aédedéc b bée é éda éccééadbdd eddé ébbd bae ced bcddddccabbcee ébéedaéeabeb aédécaeb céeaddéd;corr+:83333:adeaébéabeeebaéeéé eéaédcbbdbdabeadaecéébdccé dbdedce bbb baéa dddéc aéee acbbda abcbé dcéccdadc deddcdd béd d eéeaaeeéa;corr+:2:béd;corr-:2:c aé ebbéédd;cut:2:aeea;corr+:999999999:c beb éaéé écébéaecée e dceeéde dd acébdcéeée dac edé bdbec acéebeaéeee aecéaadée ecbdb a dde aeéb b eébeabaaeééaécé céé;bonus:1599155:a b	0 2001814488 1000167711 83333 1001646777 0 0
+P	30	D	3072002	37	600000	advance:881:eébacd e	56832037 0 881 881 56831156 599119 0
+P	30	D	3	60	600000	bonus:3:ceéé;advance:600000:bdcabe baadddbccce aaécc éé eeé aéddabeaéecdc bé cccéb cebcdbd aadaéec abéb a addeecddeadceb daeceea cacbdbb ccaaadacécd	90 3 93 93 0 599907 1
+P	30	D	3981687	59	1	-	117459767 0 0 0 117459767 1 0
+P	30	F	2	0	190000	-	2 0 0 0 2 190000 0
+T	178214986 2001814495 1000168689 1179860792 1989029
+P	31	D	999999999	61	3	bonus:83333:ceéd;advance:3:adcb;cut:1:aabé;corr-:999999999:aabc;corr+:695:bdade cd;bonus:422380:edea;cut:2:e éé;cut:1:ebbé;corr+:83333:baca;cut:83333:é e;corr-:3:édb;cut:1:ebe;corr-:1:cbé éccb;bonus:83333:é ca;corr-:1:aac ae b;cut:2:acéc bbéa éc	30499999970 673074 1000083347 3 29500589697 0 0
+P	31	D	1	2	0	corr-:999999999:dd d;bonus:2:béeécécc;bonus:999999999:dcéd	1 1000000001 999999999 0 3 0 0
+T	30499999971 1000673075 2000083346 29500589700 0
+P	31	D	75000	37	999999999	-	1387500 0 0 0 1387500 999999999 0
+P	31	F	857	0	0	bonus:83333:dca;bonus:3:edddcébée dabbb éedbbacea édacecécabcbecéae ad ébcbd cbaccaéaeeb bdbe eecédéecacé bé éabbdéaeadbaecedbcbcécceébdé ec déc;corr+:3:eddbécéé	857 83339 0 0 84196 0 0
+P	31	D	1	2	481	cut:1:abd	1 0 1 0 0 481 0
+P	31	D	1	1	0	corr-:391:éac;bonus:390:cd b	1 390 391 0 0 0 0
+P	31	D	3	0	0	cut:3:cb eaa be ebdcdc édé beéceb ccc ddbébecacaceac edécdedé cacéba e acé adcccéedaec a aeee eea éeeéébcedé éaéébbéecécdb ddé;corr+:3:edb;corr+:999999999:bébbebcdaaaeeaéabéeddbabbeca édéecde ec ééaadebe bceded dc édaddb baééé cea beébceécaad badaacbéebcaec bdaacccccea cea e;cut:2:ccbé cédeéaa;corr+:156000:dddda ca;bonus:172:deébee ede bbc édcedebadcecbade ade éebbbbbaea e édcededa é decdb bcccéebé dab cdca aéccbcc bcdc dé bbe éé cdddbaéébédbd;corr-:216000:abebacée;bonus:999999999:ead;bonus:999999999:c e;bonus:525:c eéeaée cbe aaeeéedcb bécadbdéé éebb b baadceaeeéaa addbacda é cécéececéccbaeéd cdacbaecdbbebbdeabcaaebadé e é cbad cea;corr+:1:b aébbecaebc;bonus:83333:ecae;corr-:3:ecée;corr-:999999999:bdée;cut:4724548:cdbe	0 3000240031 1004940555 0 1995299476 0 0
+P	31	D	3	36	600000	cut:54:abéa	54 0 54 0 0 600000 0
+P	31	F	999999999	0	174000	advance:174000:dbce	999999999 0 174000 174000 999825999 0 0
+P	31	F	567	0	0	corr-:83333:bb e;corr+:1291841:é ab	567 1291841 83333 0 1209075 0 0
+T	1001388979 3001615601 1005198334 2997806246 1000600480
+P	29	F	271000	0	600000	cut:83333:e éc;corr+:274:cbb	271000 274 83333 0 187941 600000 0
+P	29	F	55000	0	0	cut:55000:ecé	55000 0 55000 0 0 0 0
+T	326000 274 138333 187941 600000
+P	30	F	999999999	0	83333	-	999999999 0 0 0 999999999 83333 0
+P	30	F	1	0	3	corr+:83333:cbce;corr-:187:dcbe;bonus:2:eba;corr-:83149:bbe	1 83335 83336 0 0 3 0
+P	30	D	2	59	234000	advance:234000:béceb ccaaéé;corr+:999999999:eda;cut:74364:dca	59 999999999 308364 234000 999691694 0 0
+P	30	D	4931965	59	999999999	-	145492968 0 0 0 145492968 999999999 0
+P	30	D	238	2	600000	-	238 0 0 0 238 600000 0
+P	30	F	1379589	0	600000	corr+:479:é a;corr-:216:baeabadb;bonus:999999999:cad c ac;cut:999999999:c ee;corr-:2:eacadc écbdd;corr+:999999999:b bcedcbcdba ééce ébaab bccéé cddcéécé dcc baeééédcé dcbcc dbcaaébdadéa babbécceacébcbc b daacded éebéa bc eddeddbbébdab	1379589 2000000477 1000000217 0 1001379849 600000 0
+P	30	F	99000	0	600000	bonus:36000:ddéd cé a bb;corr-:1:e ed;cut:3:cécacebé bdca abbbcééeb dd c cebaeéaedbaaée b bdde bbeéb d éabec aaéc daddeceaceaaé aea éc add dé bc ca aabbca éeé adéae;corr-:134996:éééa	99000 36000 135000 0 0 600000 0
+P	30	D	707	2	0	-	707 0 0 0 707 0 0
+T	1146972561 3000119811 1000526917 3146565455 1001883335
+P	30	F	705	0	600000	-	705 0 0 0 705 600000 0
+P	30	D	999999999	37	600000	advance:600000:ab ccéaéedbb	18499999982 0 600000 600000 18499399982 0 0
+P	30	F	999999999	0	83333	advance:83333:éeb écbb;cut:83333:d cé	999999999 0 166666 83333 999833333 0 0
+P	30	D	4999210	54	0	bonus:2528316:ééd;corr+:347:é bebe é;cut:1:c c	134978670 2528663 1 0 137507332 0 0
+P	30	D	26	2	137000	-	26 0 0 0 26 137000 0
+P	30	D	1	37	0	-	19 0 0 0 19 0 0
+T	19634979401 2528663 766667 19636741397 737000
+P	28	D	648	55	0	cut:3:ée d	17820 0 3 0 17817 0 0
+P	28	D	999999999	0	0	corr+:999999999:eé é	0 999999999 0 0 999999999 0 0
+P	28	F	4929971	0	999999999	bonus:83333:é cbécééeébcccéccéaeaaddcebbéédedb éecécabbdcac cc be a bbbéb ééeéédédaeaéé e dbdaddddedebbba a b dbdeacéabéedde ed cbda;advance:2:ddc;corr-:1:eéécacc dédéédbd a éab eecbéea cébeadaéb ddeééaéd caaaé a cdaedécbéééa dbededb ed b deeccbdccéceeaaéddée cécdebéb bebdbb;bonus:840:abe;advance:1:baa;bonus:999999999:ce caédd;bonus:3:a ca;corr+:172000:ded;corr-:650412:bdb;cut:1:ébe;bonus:999999999:bbcc c aeébc cabacbé dé eebdccbé ededdécbaéééa ccaéd décc abcbcbebccdcdédcc éecdé bdaacéaéabaeebeaa éccb b debc bc aaece;corr-:418:dba;advance:83333:de c aeé;corr-:2:cac;advance:999916663:déa ébae;cut:1:dbcc;corr+:460:e béaéaéaceé;corr+:156000:eédaéebeee dcéeaééééédéb déd bcdaee aed cc e béeabacébdécc dbaecdd baebddc caaeccc ec cédeeabbbcda cdabb d dd édae cacee;cut:999999999:eéebddaé;corr+:83333:dcé	4929971 2000495967 2000650833 999999999 4775105 0 0
+P	28	D	999999999	37	2	-	18499999982 0 0 0 18499999982 2 0
+P	28	D	2580833	1	0	bonus:83333:eaeb;corr+:61000:éadb	1290417 144333 0 0 1434750 0 0
+P	28	F	228	0	0	bonus:284000:aééabcdééeac;corr+:1:dc é;bonus:999999999:caé;corr+:286213:aca ééeecaébbacéé bc acaéccb aéédddeébbéée deébébb cddccda bd beaddd d eedéabb deacedbaécébéd abdbcéabccbeb adbeéécab be;corr-:1:edéé;bonus:31000:abébcddé;bonus:3:éac;cut:999999999:aeea;corr-:3:ceée;corr+:1:aaé;corr-:83333:éedé de cédd;bonus:1440916:éec;corr-:2:dcb;bonus:999999999:eéedd dd;cut:3:ébcdcccee éb;cut:2:écb;corr+:25000:bacca b dccb bcabéé dacdc éé éddcdeeédeéaedcbecdaeécc édb aééé abc dcdééaadcdbe éb eeadeéddéaabba aéé a ccéceabccéaabdad	228 2002067132 1000083343 0 1001984017 0 0
+P	28	D	2642871	56	0	corr+:2:eccec ébccaa;cut:710:bbébaé eea a aeéécceceecbc caec abeac bcdbda a éeécbdéea ébaéc eaebé aeddddbcécccccéaaadaceécacba c e éée ccbbcd ééécaaé;corr+:442:b bd	74000388 444 710 0 74000122 0 0
+T	18580238806 5002707875 3000734889 20582211792 2
+P	30	F	3	0	0	cut:83333:a e eacc;bonus:83333:eb eebac;bonus:1000:eée;bonus:999999999:a ebb eé	3 1000084332 83333 0 1000001002 0 0
+P	30	D	14000	0	600000	bonus:3:é c;bonus:2:cbddcécbadceaéddadbdéab ecaéaddééb bébedéacdeéccd bec é a eédbcc acd eb aaéa éb eédéaaeé ecb cbdaéaeecacd deccdéd cédeca;corr-:999999999:cdbadbbaccacccdbbédb é abbédcea déddéae deeccaebeeéae dcbb aéée cdcdeéeebbéebéébbe c dadce cbebeeecc éabbdé d bdbedccbba;corr-:83333:da d cbc;bonus:999999999:éddd;corr-:460500:ddb;corr+:2:éad éacc a b eédbdébbbd aacdébaeecé ad aéedeé dc ea aéaebdéaécee ac aebdccdé aaccd dedé cébceébéeedb bdebcédéébdécéaé ad;advance:263051:cea;advance:1:e b;bonus:255000:acd;bonus:1:bbce;advance:336948:dbebd dedédé bdbaeb ecaé abéé c ccabade eébbécécbcebc e ébccbc éeaecadcaééccéabab ae dac badéébc écadéebaaaéddccdbdaéebe;corr+:205492:abéeeéc bé béeédcbbbéébéaabédae adcceccbcaecdééé cebcbéda aec ababedebcbcadbbcabééabéa a é ebede dcbbeac bacaec beecaaee;bonus:83333:aée	0 1000543832 1000543832 0 0 600000 1
+T	3 2000628164 1000627165 1000001002 600000
+P	30	D	3	59	0	bonus:83333:aéba;corr-:83333:ébaca ba;corr-:180000:dabd;cut:83249:abeé b ec bccdaéaeé eacdcabé adecddaeédéceaae daa éébé dcdc é ccb cacecédceaedadeceaebdeaaacecdeca e dbébebdbééaadaébaca;corr+:263000:ébea edceééd;bonus:160:éaecéacc	89 346493 346582 0 0 0 0
+P	30	F	2	0	83333	cut:1:éeb;advance:83333:ebce;corr+:999999999:a a cbda;corr-:999999999:dcd;cut:1:dadb	2 999999999 1000000001 0 0 83333 1
+P	30	F	323	0	689330	bonus:3426226:cbéa caé;corr+:1:bdcb;corr-:3:cc écéac;bonus:999999999:bcbdcbcb	323 1003426226 3 0 1003426546 689330 0
+P	30	D	3	1	0	-	2 0 0 0 2 0 0
+P	30	D	817	37	600000	cut:83333:é b;bonus:208000:cdc a cc	15115 208000 83333 0 139782 600000 0
+P	30	F	83333	0	600000	corr-:83334:eécb;corr+:1:addc	83333 1 83334 0 0 600000 0
+P	30	D	111000	60	600000	-	3330000 0 0 0 3330000 600000 0
+T	3428864 2003980719 1000513253 1006896330 2572663
+P	29	F	2	0	600000	advance:600000:b b	2 0 2 2 0 599998 1
+P	29	F	999999999	0	0	corr+:4585585:d écbb é	999999999 4585585 0 0 1004585584 0 0
+P	29	D	3468042	58	3	-	100573218 0 0 0 100573218 3 0
+P	29	D	2	0	0	-	0 0 0 0 0 0 0
+P	29	F	2	0	0	corr-:2:dde	2 0 2 0 0 0 0
+P	29	F	179000	0	600000	-	179000 0 0 0 179000 600000 0
+P	29	D	20	58	0	-	580 0 0 0 580 0 0
+T	1100752801 4585585 4 1105338382 1200001
+P	31	D	317	5	83333	corr+:822:eée	793 822 0 0 1615 83333 0
+P	31	D	2	2	83333	bonus:83333:adc;advance:83333:bd d	2 83333 83333 83333 2 0 0
+P	31	F	3	0	0	-	3 0 0 0 3 0 0
+P	31	D	999999999	0	0	bonus:1:ddd ddee	0 1 0 0 1 0 0
+P	31	D	2	2	1	bonus:3:bd éde ébebb	2 3 0 0 5 1 0
+P	31	F	3	0	0	corr-:3:ccacbcécéd c	3 0 3 0 0 0 0
+P	31	F	156288	0	0	cut:83333:beebé be;corr-:3:eéec	156288 0 83336 0 72952 0 0
+P	31	D	1	61	600000	cut:31:bdb	31 0 31 0 0 600000 0
+T	157122 84159 166703 74578 683334
+P	29	F	3	0	1	-	3 0 0 0 3 1 0
+P	29	D	2	37	0	bonus:3137890:ébéceéééecea;bonus:140000:dba;corr+:3:cedéé cé;corr+:1713932:béc;corr+:3:a c e écéaee;bonus:1:b d	37 4991829 0 0 4991866 0 0
+P	29	D	83333	37	83333	corr+:207000:eaeb	1541661 207000 0 0 1748661 83333 0
+T	1541701 5198829 0 6740530 83334
+P	28	F	914856	0	0	corr+:2513038:c cdécecédée	914856 2513038 0 0 3427894 0 0
+P	28	D	999999999	0	600000	-	0 0 0 0 0 600000 0
+P	28	D	530236	0	1	bonus:999999999:baé bccddéd aécbadcéé éé éeaedédbb ee eceebéabd écdbabeecdd dceaébéa éba dcdéacée abéeé écdbcae a bébdac cédébecbécé ede;corr+:1000:cbabéc e;cut:431056:cedebécbéébd;advance:1:bdde;corr-:83333:dc b c daacédebab dadb édb d bed éddadacd eadc cedébédabaeaéacdbédbéa cdbbaeeéeéb bbedb b ec ded eécééé éddécbbbdceébcde;corr+:83333:cac	0 1000084332 514390 1 999569942 0 0
+T	914856 1002597370 514390 1002997836 600000
+P	29	F	1	0	0	corr-:1:beéa acéc écacdaécc éad dbcae ée eécaceé ébbeébd baaaadécbdcdéaécee ebbcecbccccc eee é écbebéda c aé aaecbeaédebédadeeéa	1 0 1 0 0 0 0
+P	29	F	83333	0	0	-	83333 0 0 0 83333 0 0
+P	29	D	999999999	58	95	corr-:3:é ad	28999999971 0 3 0 28999999968 95 0
+P	29	D	83333	0	600000	-	0 0 0 0 0 600000 0
+P	29	F	83333	0	242	corr-:83333:ae cbecc;advance:242:ébbaeabeca aécdcéccéabed ébde éééb bbebabbébababcbe bcbéaaaeabedaéeada bdccedbccbc éaaaaa a da eéec cecaéadbédd aéécae c	83333 0 83333 0 0 242 1
+T	29000166638 0 83337 29000083301 600337
+P	28	F	1	0	0	corr-:1:aéeaédbccebéééedbbddeecabeddaeéb éccb écddcéeé cbbadc ceeeéedcbeadécddace aeééba ba e cdddéabadbeea eccadéabbbdb cba baa	1 0 1 0 0 0 0
+P	28	D	3	56	0	bonus:3:d d	84 3 0 0 87 0 0
+P	28	D	3	50	146000	cut:1:eebbacéecdcd;corr+:2:baeedbacébaé	75 2 1 0 76 146000 0
+P	28	D	83333	37	0	bonus:999999999:é aebdeéaa d;bonus:4261632:bdad;bonus:2:cbeé;corr+:2:bceeéeec éca;cut:999999999:cb b;cut:4334070:édba;cut:236:bccdddddcbbc;cut:2:ccéc;cut:1966992:eaec;bonus:1:aéb;corr+:241000:b e;bonus:257000:édeb;corr+:1:eadc;corr+:1:baéc	1541661 1004759638 1006301299 0 0 0 0
+P	28	D	631	56	0	cut:1:caeé;corr-:17667:dédeaécdéedéédeécade bcaaéacd abéeea aédd béeeaeaéeéb beecadddbaeeée aaeacc dcdbadeééeec edaeédb édbaeda dbdbc b ecdedec	17668 0 17668 0 0 0 0
+P	28	D	1	56	3	cut:4440:da c;corr+:4412:éébc;advance:3:cécacdéd a acabcaaaec ddecdébdbcaccbadaaaaae éé écééc beéeec édcceébéaeédcedééaeba baaédabdda edeéé acbdcdba cbb éécé ed	28 4412 4440 0 0 3 1
+P	28	F	2376665	0	0	corr-:999999999:bc e;bonus:999999999:edeae c éaee;corr-:2:d eé	2376665 999999999 1000000001 0 2376663 0 0
+T	3936182 2004764054 2006323410 2376826 146003
+P	31	D	1	2	600000	-	1 0 0 0 1 600000 0
+P	31	D	3	21	0	-	32 0 0 0 32 0 0
+P	31	D	2	61	999999999	-	61 0 0 0 61 999999999 0
+P	31	D	379	62	0	cut:3:bbeé;corr-:1:adcc cdedcbd de é ceeéaeééebdc eecédd a ab écaddcde dccécabe ce bdcdbe b eéédaéeéeébeeéeéébéd b eaaaéecébdbébaébba ée éb;corr+:2:dedbbbadedab	11749 2 4 0 11747 0 0
+T	11843 2 4 11841 1000599999
+P	28	D	115000	2	0	-	115000 0 0 0 115000 0 0
+P	28	D	4118049	55	0	corr+:3:ebb éabéaceebe é aacé acceaaééé éceaddbccéce b db aéaaeacc bdce écééédddeédeédaée aé ééd aebccaacédde béce b dd e acdcce	113246348 3 0 0 113246351 0 0
+P	28	D	2	1	3	-	1 0 0 0 1 3 0
+T	113361349 3 0 113361352 3
+P	30	D	1	2	0	-	1 0 0 0 1 0 0
+P	30	F	999999999	0	600000	-	999999999 0 0 0 999999999 600000 0
+P	30	D	999999999	0	141000	-	0 0 0 0 0 141000 0
+P	30	D	1	37	600000	corr+:1:e da;cut:470:b bbc aeabb caaéceede caaddcdaac éceéé b accbcbba cc aé a cé bcéde bb é ecaéadaaedcdbbabdaéa baécdcbecedébcaécéeadbe bbb;corr+:450:ééabb é eédéaecé cbéab cb d b cbdaadceab a é cdcb ec de c aé éébcbaebaéeaé ébbdebcé éaé dbca dbedbbadé aaeceéabeaébbab b	19 451 470 0 0 600000 0
+P	30	D	1680501	0	3	-	0 0 0 0 0 3 0
+P	30	F	208000	0	600000	advance:600000:dca;corr+:3:déb;bonus:83333:eabe éecdeed;corr+:999999999:ebb;bonus:1:aéa;bonus:2:deb	208000 1000083338 600000 600000 999691338 0 0
+P	30	D	999999999	60	3	bonus:3:é cc;bonus:844:é adaé aéc é;corr+:3:beé eb c bacd bae éaaé ce ebe abd cedbcbbd cdéd dddéedbeed ebebeac éebec ac bdaéec bééébéaeéb aaebeééébéceéaeec a eédccb;cut:841:bee;cut:474:aeéeé daéé e;corr+:845:écb;corr-:3:abe;corr-:690:éabéébéd;advance:3:dae;corr-:83333:cead;corr+:3:béc;bonus:2:ec bab d ddd;cut:3:add;bonus:662:eeb ec ccdec;bonus:610:baa débé;bonus:999999999:déae;corr-:209000:dbdc;corr+:83333:bbbbdac cbbb	29999999970 1000086304 294347 3 30999791927 0 0
+P	30	F	2027484	0	0	corr-:2027663:d bé;corr+:177:cace;corr+:2:bdbb	2027484 179 2027663 0 0 0 0
+T	31002235473 2000170272 2922480 32999483265 1341003
+P	28	D	999999999	37	237000	corr-:16000:eeb;corr+:2:éabe	18499999982 2 16000 0 18499983984 237000 0
+P	28	D	349273	4	0	-	698546 0 0 0 698546 0 0
+P	28	D	83333	2	1491030	corr-:83333:cbecé cb	83333 0 83333 0 0 1491030 0
+P	28	F	72000	0	1	corr-:3:daee;cut:3:bdde;bonus:124000:deé	72000 124000 6 0 195994 1 0
+P	28	F	999999999	0	0	-	999999999 0 0 0 999999999 0 0
+P	28	D	999999999	1	600000	-	500000000 0 0 0 500000000 600000 0
+P	28	D	263967	0	999999999	advance:173000:eécb;corr-:2:bedc;bonus:2:é d	0 2 2 0 0 999999999 1
+T	20000853860 124004 99341 20000878523 1002328030
+P	29	D	533	24	0	cut:2:be éc dd	6396 0 2 0 6394 0 0
+P	29	D	999999999	58	600000	advance:600000:aee;corr-:2:éeaééedbbbbdaba éddéc cdae eé dd éeeea eédbéab aa daac édé aé eced ddb c ééeédcccéd adbéeaa ed eabebbeccaaé aaceée dadac;bonus:83333:bdcbccdc;corr+:2:aeac;bonus:1:b b;corr-:269:ceé;corr+:1:daab;cut:2778012:é c;bonus:265000:aeccéééa;bonus:266000:e céébéaaéaa;corr-:1:cde aeccadceccbbddeebcceeabebbccd caac ddce c ecddbcddadaaabcéaébbbéccabeé acéddbéddcbbaeae ébacbecced baéed ee ébé adéé;corr+:1:aaée;corr+:3385758:a ee;corr-:941:d a	28999999971 4000096 3379225 600000 29000620842 0 0
+P	29	D	1	57	600000	bonus:83333:abd écécdéac;cut:37000:aeé ddéa ee eaé ééaéb é é bcd baacbbaéaaccébedcbcaac bbaébécébdcdeed a babeéceecéd ece éébbeeaacbé ebécéedd bbedbad bcéa;corr+:282000:b a bbdd;bonus:2:c db;bonus:83333:daeb;advance:600000:dcé	29 448668 448697 411697 0 188303 1
+T	29000006396 4448764 3827924 29000627236 188303
+P	28	F	406	0	83333	-	406 0 0 0 406 83333 0
+P	28	F	2	0	0	bonus:76002:a ce;bonus:3:b ééc b é cbcdbabé bb éb ée bé eaebéd bé edbbcdedadcéaéé eabb ebéeaacécdeac ebccdddcdbbccb e éadbbedbééeabaabdébeebcdbbé;cut:2:dbbcabcdaec e c céaaaca b c édcéeccéb d dbcddaadae ededbée c bcbacdeeed aébd ccébbdedaedbdd écd cca dcée éabacéae abedcc;bonus:726541:cbdaé bd	2 802546 2 0 802546 0 0
+P	28	D	999999999	0	0	bonus:274000:ecéad eé	0 274000 0 0 274000 0 0
+P	28	D	208	37	999999999	advance:999999999:ccae;bonus:3:ébab	3848 3 3851 3851 0 999996148 1
+T	4256 1076549 3853 1076952 1000079481
+P	28	D	999999999	56	600000	-	27999999972 0 0 0 27999999972 600000 0
+P	28	F	83333	0	3	advance:3:caéé	83333 0 3 3 83330 0 0
+T	28000083305 0 3 28000083302 600000
+P	31	D	3	2	600000	bonus:1:baebecea	3 1 0 0 4 600000 0
+T	3 1 0 4 600000
+P	30	F	551	0	0	bonus:83333:dadde déébéeeb acddéeéed éed daéédacéée bebadbéé ébeeebbcaa ce éécébece aebddabcc eaddcce a da bcbdaé daééed adébc ébbde	551 83333 0 0 83884 0 0
+P	30	D	1	37	3025445	cut:83333:da aeced;corr+:3:éa éccad dcdbcébéad déca cebdeeee aa ab b bcab éeée c da bbcad é a bacaecadbcébbaccedecdé bacd aéb édcccbcd ddéeéabé aeé;corr-:267:eébc;corr+:1545824:e ddee céeceeeéécaac bee cbdéea ecdcbeddeb bbbddaabba éébbcaaccbe dbd daééaaaabddaeéacbeb éééd caedacdcbaaéecd ééc becea	19 1545827 83600 0 1462246 3025445 0
+P	30	F	44000	0	2	cut:2000:ade;corr-:167000:b dé;cut:2:éééeébaé;bonus:115000:ccd;corr-:3:eae;corr+:1:ccab;cut:1:ccbébécébadeeéaééd a débbbedce ad ceeéée éd abceeadéadddcééééba béeéé a edéabeéeddébe ad ébaécaé éeb éebéadacab beccbdde;cut:3:aac;advance:2:é bb;corr-:187610:badé;bonus:1:céececab;bonus:83333:cdeaaeab abd;bonus:3:eb b;corr+:114000:a é;corr+:281:aeec	44000 312619 356619 0 0 2 1
+T	44570 1941779 440219 1546130 3025447
+P	28	D	3	37	0	cut:3:éeb;cut:2:c c;corr-:999999999:dbccdedeeeec;corr+:3512226:aaac aaé;corr+:243000:dée;corr-:6543357:cbeé;corr+:999999999:béébé ec;corr+:2:bdéa;bonus:2704555:edecedbc;corr+:83333:ebcc bcéécda;bonus:190:ée d	56 1006543305 1006543361 0 0 0 0
+P	28	F	134000	0	0	-	134000 0 0 0 134000 0 0
+P	28	F	722	0	0	corr-:722:aaééee dcéadcé aée baceeée aedde a éc ac c daéeccebbcdc eéed eéebeébéabe dbc ed e éacécba dédcebb éaéb ae éeeécbcccéébbé	722 0 722 0 0 0 0
+P	28	D	1	1	3	bonus:999999999:aadac e cdce;cut:83333:écadeced;corr+:187000:bd aee é;corr-:1:ddé écbb;advance:3:bbad;bonus:3817699:bbe;corr-:2:deéé caad be;bonus:177000:eaé acbécadé;corr+:1:c d;bonus:999999999:aéé;cut:83333:a cé;bonus:156:bada;corr+:83333:a ebéeab;corr+:244:aaac;corr+:64:d c;corr+:1:b abbacédb é	1 2004265496 166672 3 2004098825 0 0
+P	28	F	2	0	0	cut:2:eaa	2 0 2 0 0 0 0
+T	134781 3010808801 1006710757 2004232825 0
+P	31	F	1	0	600000	corr-:1:bdaa;corr+:2:debdeéeb;advance:2:aéec;corr-:5:bdeéa ce;bonus:3:babddcad	1 5 6 0 0 600000 1
+P	31	D	2	2	678	corr-:190000:bébdd ab c aeebcéacbacbdbédc bé bc éeéecé d éécaée ebccabdédadéeeeb ddaaéccéécaeeb dabaééédaaddé é dabdbdddécéde d acdec;corr-:214000:bc b;cut:136028:adé;corr+:2:aédc;corr-:999459975:e d;bonus:999999999:bée	2 1000000001 1000000003 0 0 678 0
+T	3 1000000006 1000000009 0 600678
+P	28	D	2	0	600000	advance:748:béed;advance:3:aae;corr+:3:a bb;advance:599249:é bé	0 3 3 3 0 599997 1
+P	28	F	2	0	1	cut:2:d e e ed bé bdec ée é c e becbéccb b dcb édaécc acbécceédb cdccbacedcéebéeaa d deaa eaeéacébcédd ccaabbaéé déabbbb cebda	2 0 2 0 0 1 0
+P	28	D	999999999	1	0	cut:2:bad;cut:500001435:bdcdeaaddebd;corr+:673:céé;corr+:764:ccécé da	500000000 1437 500001437 0 0 0 0
+P	28	D	3	56	0	bonus:938:ccc;cut:3:cdb déda	84 938 3 0 1019 0 0
+P	28	D	1	55	0	corr+:634:béb;bonus:3:cd e bdb;corr+:3214424:bééa;cut:3215092:é c;corr+:3:e dd	28 3215064 3215092 0 0 0 0
+P	28	D	184	1	0	-	92 0 0 0 92 0 0
+T	500000206 3217442 503216537 1111 599998
+P	30	D	2	60	0	-	60 0 0 0 60 0 0
+P	30	D	3	37	600000	cut:83407:caedaééacaébdédé aédb d acébbcdeéedabé bdcébbdéaéceéce e éd éccbabébebdaee bdccbé eddcbcd décdéa aec eecdbéabécbdda éaad;advance:600000:edcd;bonus:18:bdééceeeaec b é edc abdaédabbbeecceéddéé bdbacecedcéc ec db daebb ccedbe céad édbabddd bbebdebé écadabeébddbécédéééeedaa;corr+:83333:cbd	56 83351 83407 0 0 600000 1
+P	30	F	999999999	0	0	corr+:2591786:a eédedc	999999999 2591786 0 0 1002591785 0 0
+T	1000000115 2675137 83407 1002591845 600000
+P	28	D	3	1	2	cut:2:eéde écc	2 0 2 0 0 2 0
+P	28	D	83333	37	0	corr+:1635698:dcéd;bonus:999999999:éad;corr-:999999999:bcb	1541661 1001635697 999999999 0 3177359 0 0
+P	28	D	999999999	2	0	bonus:999999999:dbaeeaécacéé ac déd d bébb bedea ddé éebbcceébad ébcebéb écaééc adacaédecccdc c écbé bée e b céceéeb a aeedbeabdedbéébce;bonus:83333:dc e;cut:615:aéb adddde a	999999999 1000083332 615 0 2000082716 0 0
+P	28	D	999999999	2	941	corr-:83333:b c é aéeécc	999999999 0 83333 0 999916666 941 0
+P	28	F	254	0	2	cut:254:a ac;advance:2:éae ceébae éd bdacbbcéadac aabéécededdb e dcaeb adbccedde bddadd ebbcéeacceéeabéaa aac eda débdcdeddc edeccécd a bcdaced	254 0 254 0 0 2 1
+P	28	D	59000	56	999999999	corr-:97000:aebbdéaababa;advance:548:bdaa;corr-:242000:bcd;bonus:83333:cd d bacbcadeééeéabd e déb éacd aadabbaceéceecaé bcadb ea dbadéebdaéec dcbdee beé acc eccca b eéedéd ce ddéaec d d dabea	1652000 83333 339548 548 1395785 999999451 0
+P	28	D	3500186	31	0	bonus:83333:ceéé;bonus:2:édab	54252883 83335 0 0 54336218 0 0
+T	2057446798 2001885697 1000423751 3058908744 1000000396
+P	30	F	220	0	1	-	220 0 0 0 220 1 0
+P	30	D	1	1	10	corr-:252000:dée;advance:10:ébeé;bonus:236000:e éécce b dé;corr+:110000:bad;corr+:1:adca ébé ead;cut:999999999:eed;corr+:999999999:céé;corr+:999999999:bdaé;cut:999999999:b éd;bonus:148000:béa;corr-:211:abé;corr+:3:cdé ceab eba;corr-:1727940:cbe;corr+:83333:ébcd;corr+:1271771:dbdbdebb a aéd deéeécéééébcd édéa deab ddé e cecaaa d écdeébéédea b ad adébéebe cee dcaaeaéeadde éa dééedb d dacdd ddade;corr+:131042:bbéaeécaeébb	1 2001980148 2001980149 0 0 10 1
+P	30	F	963403	0	1	corr-:2:béeéca ée dabécccbabc ébeéebbadddecaaéea bcbe eécadaac e ée bdeaddecé abd cbébcbé ad bdébbccde daec bdcébéébbcbdé b eaéa;advance:1:d d;bonus:2:cdad;bonus:83333:éd d bbdcedb;corr+:3:éce;corr+:1:bc eéeébc ed;corr+:1:déb;corr+:239:ddae;corr-:1:dbaddadecbeeaéddéd baacbb ecéd a eadeéadc édcéédd ee addeécdéébb aéébacddcedaéé a ecabaeddceeaéaédedaeedabc eéé é acbeéb;bonus:944:éac;cut:2:deabbebec bceabeéadd céebcdbabbcéé caeécecdedé ebcdadccbbebdd ébcee caé e baabe abdc é accacaaéeec ddcde dadea ddcaccéea;bonus:999999999:a dé;bonus:172000:debébéd a d aeéabdadd b éceéé décebeca edbdbb éedaébé daé déébbéeebbc ace ceé ca dccadc cbébdb edbééécbcééé abdé dbdcdéa;corr+:81000:ebaé;bonus:4184191:éac;bonus:3:aéebcabéde a;cut:999999999:dééecécc	963403 1004521716 1000000005 1 5485114 0 0
+P	30	D	142000	2	0	bonus:2:cbé;cut:83333:acéc;corr-:2:acé	142000 2 83335 0 58667 0 0
+T	1105624 3006501866 3002063489 5544001 11
+P	31	D	732	61	0	bonus:2:aadddecabeeaebecacb abbeé aéabdéeccdcdaéec bdeedéeabdce adbéc cdéecbebdedcddbbbdéc écaaeada é ee dab bebcdbaadéeeéeé é a;cut:22328:éécae dc ccb	22326 2 22328 0 0 0 0
+P	31	F	2	0	0	corr-:1:e bec ac ecéecbb e e becdbabéd éacbadecdaébbbccaébdebacbd deedéb eeb eae deaec cédbb ebbaaebéd bacab beea b a édbeééadcb	2 0 1 0 1 0 0
+P	31	D	1	0	0	-	0 0 0 0 0 0 0
+P	31	F	3	0	0	bonus:999999999:bbbe;corr+:83333:aeb;corr+:999999999:édb	3 2000083331 0 0 2000083334 0 0
+P	31	F	83333	0	999999999	-	83333 0 0 0 83333 999999999 0
+P	31	F	93	0	1	bonus:978:déac	93 978 0 0 1071 1 0
+P	31	D	83333	37	83333	advance:1:bbé;cut:1:cdé;corr-:1541660:cea;advance:104:éé cbadb;advance:83228:adda	1541661 0 1541661 0 0 83333 1
+P	31	F	83333	0	600000	bonus:785:é e;cut:3:dcécéda ébabbbédéaéb b eaé cé béeedbce d ad cbee bé édéeaeaceee ceb cd dc écébeéea eédcceaebda edac éadbddé cbedeabéaade;corr-:3:ecéa;bonus:999999999:bedéeecddc a	83333 1000000784 6 0 1000084111 600000 0
+T	1730751 3000085095 1563996 3000251850 1000683333
+P	28	D	83333	56	0	-	2333324 0 0 0 2333324 0 0
+T	2333324 0 0 2333324 0
+P	31	D	277000	0	0	bonus:2:éédbeb a bée;cut:2:d ddbécd;bonus:83333:eéb abdbéceé;corr-:2:bae	0 83335 4 0 83331 0 0
+P	31	D	377	61	999999999	-	11499 0 0 0 11499 999999999 0
+P	31	F	3	0	0	corr+:467:a é é ééc aaaaa acbaecdacecébcééadeeb eb baaéb eebeccdée ddaaééd c c edbbéeéabéabccée édcbace d bccéb deadb ccéédaabéeac;corr-:1:abd;corr-:999999999:e a;corr-:379501:édée;corr+:299:d a e dddcéa;bonus:663:aébd;bonus:204000:bcc;corr+:3:éédb;corr+:174000:dée;bonus:67:édc;corr+:999999999:eée	3 1000379498 1000379501 0 0 0 0
+P	31	D	4310420	37	111000	advance:111000:aééb cbaba b;cut:2:caaa;corr-:57000:ééc;bonus:3:abdbabbbdbbceéadcd édeéaaede éedb ea adbcdaéeebaéc e bbd daécbéeecbdéédeé béddéeccécba édcddéb cdbdeabééb éebbeédadbcéae	79742770 3 168002 111000 79574771 0 0
+P	31	D	1	37	3	cut:19:é e;advance:3:bcé	19 0 19 0 0 3 1
+P	31	D	999999999	37	0	-	18499999982 0 0 0 18499999982 0 0
+P	31	F	1	0	92000	bonus:1513135:dacecbbeeaac;corr-:1513136:éaéddbbéed bb d adb bcecbé caéecaéa ed daaade é bbdéeacedéédda edb ebéeabaabeceéédab dabac abééb ebcéca aée c cceadebdbe	1 1513135 1513136 0 0 92000 0
+T	18579754274 1001975971 1002060662 18579669583 1000092002
+P	30	F	255	0	600000	advance:600000:bbdéadaé dbeac ddcdacécbaéeé e bc cebé dbédbéééddbbeéécéddec bdcaé déa ba abe bébéaéeedd beébacbcdae aeedb cécabdbacdaeb;cut:259000:ab b;corr+:999999999:dcedébdeaaaa;bonus:274000:c ba cdadc aebedc bbé caéb ace ace adbeédbaeé ecabbdccééaé ecdec é eadéecdécd ebé ed cé cabccdbe b bééc aeaéabaccebd ced;cut:83333:ecdb;corr+:999999999:ae e;cut:4701038:c ed;bonus:1:de dcéadédaé;corr-:209126:adaceaaéeadaéacdbbddeace ecbaaé a déaddadéaaéadcae éae aa éebcc baécaaeeaeb cceébdécadebdbc ad e ca bcadeaee bcé dee eée;corr-:144000:c éc;corr-:999999999:c éd;cut:569:éea écbé;corr-:83333:ccbd	255 2000273999 1006080398 600000 994193856 0 0
+P	30	D	444	60	0	cut:3:édaeaeebcd cbéaé adade be ad bdcabebbcedécbeaa daab a éa ccbéé b abbécbcba ebbeébéecbdb bbdbédc éeabceéééeéeacebdébccdcb;corr-:277:eabb e céeee;corr+:83333:dcbebécddbéb;corr+:4606185:ceaé;cut:2:daé	13320 4689518 282 0 4702556 0 0
+P	30	F	1	0	0	-	1 0 0 0 1 0 0
+P	30	D	278000	26	0	corr-:781:bba;bonus:89000:eéé;corr+:83333:a cb;bonus:1:écée dde abdéaaécbbbbbé adaab eaé adeécéé cdab ebbeaba c dcdeabéba cé abée ededbédae cae bdadddé bbcdbbdcd a bdecccébe b;corr+:68:c é;corr+:2:bbc;cut:1:abé;cut:83333:cbdbec débceddaaca dé bd accdcdeeéeccaedd ae b a a édbdebabdcbddbbbdeccaeccbaaeeca éddd cécaddedeéé eabécb é edb cbedeed;bonus:999999999:éaéedaae;corr+:83333:ééa;cut:55:d cé dédcé d;bonus:2:edcc;corr-:2:édéd;bonus:877:caed	3614000 1000256615 84172 0 1003786443 0 0
+P	30	D	270	0	600000	advance:238000:cabecécbbabb;advance:362000:ebac	0 0 0 0 0 600000 1
+P	30	D	2	0	0	corr-:217000:beebaeaaaacea edbbéc aa eébed ée d dbd acdéebaaee ééabédaabbbedd b ceaééaéeédé cec beae c ea eca daaéeecaaeedebacbbédb c;bonus:999999999:ddé;corr+:3:eaedé eébcdé	0 1000000002 217000 0 999783002 0 0
+P	30	F	83333	0	0	-	83333 0 0 0 83333 0 0
+T	3710909 4005220134 1006381852 3002549191 600000
+P	29	D	51000	57	600000	-	1453500 0 0 0 1453500 600000 0
+P	29	D	999999999	57	600000	bonus:999999999:acc;corr-:4951194:edéebaeebcbbea acbec d eéaeda acécdéédcda eeeadeeeéédceé eéb eé ébéaacedeaaadeadeabcéde éadcéé cd eaddeéebbacéaa débébéé;bonus:83333:ac é;advance:290000:ad eeé bbcedd a eeadédcéécadedeéé b ée eé é ad ecbédeceédéée ceebécbaba ddbabbcé é bbé dcaecaéccée bbaaé éaabbcbaeeabbce;corr+:1:bbe;corr+:3:eéaeb edéeab;corr-:999999999:ccdé;corr-:235000:a ed;corr-:999999999:ceéabaae;advance:310000:adbb;bonus:999999999:aaba;corr+:999999999:ddéde é deédéaddbbbbc aabcebddébbdaaééceeécébeaébd aaecb ceacadeeaaécéc caéé édaec bbéeac éea bbdad d ébbaaaécbdd acaéce;corr+:136000:d éé;corr+:77000:ebce;cut:83333:dceébb éaabe;corr+:1:eaed;corr-:1:a cacddcdc b aadbdaadbadeccéccabcb dcéec bbdeécdb b bd éeéceeec ceec aébddddée daaa baadba débd ebcbéa c bé deébééeéadcb;cut:4211563:b bbceéé;bonus:1:bbada de;cut:83333:c aeéea c aa	28499999972 3000296336 2010164422 600000 29490131886 0 0
+P	29	D	999999999	58	0	bonus:1:ece;cut:4195251:ébaeaééé;bonus:691821:aéba;corr-:83333:eéabeaéde eb abededbeecééb ceaaeddbadc ddacdéecaébebé aedécbed bbeb d eaaaéeéacecdcdddbedcéé édé c cééabdéd dbéc b écdab;corr+:1:ca cédadaéeeaae bc aéébé bbea cd éb bécabbde eceed béebbded aacaécbe eeaabéedbdééda a a baeébcedéde ba bb écddabcdb deaé;corr-:3:adbbeb eb éé;corr+:153000:cec;corr+:83333:ae b;corr-:999999999:caed;bonus:999999999:eebe;corr-:83333:dc ccaeeaeéé;corr+:999999999:caab;bonus:999999999:db cedaa;corr+:2:caée éaéécbc;bonus:3624759:eaac	28999999971 3004552914 1004361919 0 31000190966 0 0
+P	29	F	253000	0	600000	corr+:83333:dea;advance:83333:beadeadba dééédeaeaéccdececadéc édddeé db eadcédéé dedcced beéécbaéebabeéedbdcaé beeddbaeéa a aéddebdbd dcdeaeb d bdceéé	253000 83333 83333 83333 253000 516667 0
+P	29	F	1	0	257	corr+:2:éé aéecbécaecbbbacdbcda d dababadd adcad é a baéd eaeccd édeccaeéedbdéd ddceé aeabéeae bdccé edcbédaébd debadadbébeaééaé;bonus:1:adcaceédc ed;corr-:877:ébd;bonus:3089697:éd aeceb	1 3089700 877 0 3088824 257 0
+P	29	F	122000	0	3	-	122000 0 0 0 122000 3 0
+T	57501828444 6008022283 3014610551 60495240176 1116927
+P	31	D	180	0	0	-	0 0 0 0 0 0 0
+P	31	D	2	0	0	-	0 0 0 0 0 0 0
+T	0 0 0 0 0
+P	30	D	1	37	0	bonus:1:dbab	19 1 0 0 20 0 0
+P	30	D	2	60	1	corr+:298000:ecceéc a c beaéedécbaee aceéeccécadcéc c eeé é acbccd abé é bbd daébé aececaccadccbbaa a cadbdeédé deé ceécdbcdd e ed dc	60 298000 0 0 298060 1 0
+P	30	F	83333	0	173000	advance:173000:éaaac ec;corr-:2:bc daaébbdee;bonus:1:cdc ccéé b bb eccé daadd éc bcée éaeécbeédcaccbécddéedb eeebeé acdc eécaeaa déabdccedbcb bedeebedééééd aébé d b aaede cc;corr-:3957830:dac;corr-:1:éeébc adéaéb;bonus:4072110:bébcbcééaécbééccbédcédbccdbaea éedbdécd déc béébceébcé dddeebd cd adabababcaaaad eedbccbceee ccaébaéé aeaaéécébcbébaeéée;bonus:1:bbe;corr+:83333:addacéb ccéd ddébécecdébe abbb cdbéabeab décad éc éc écdae bbcédécebaabébeb c ecdbecaa e ceé é b dc éedéécé b aecée béaa;corr+:83333:edééeééceadé;corr+:281000:dcé;corr+:1:béaa;cut:2:d ea;corr+:3:bccd;corr+:1:aae;corr-:645281:cda	83333 4519783 4603116 0 0 173000 1
+P	30	D	376	60	600000	corr+:999999999:d b	11280 999999999 0 0 1000011279 600000 0
+T	94692 1004817783 4603116 1000309359 773001
+P	29	D	137	0	0	corr+:16000:bééacecé;corr+:999999999:bcccccec;cut:1:édd éé bedéd;corr+:83333:ébece ecd bé;cut:999999999:beddcéadédeceadebbddeé écaéaaeecacc addéé a aée aéécdacddacéda a dccbbéb bacccbeedécéce édbb addéédéaa éecc ébbdébbbddée;corr-:468:cc d	0 1000099332 1000000468 0 98864 0 0
+P	29	D	2	2	600000	corr+:1:éadé	2 1 0 0 3 600000 0
+P	29	F	3	0	0	cut:3:aéé	3 0 3 0 0 0 0
+P	29	D	3	2	600000	corr-:1:ebé c adéccaéddbebaebécé ébdcébéd béa éeaé e b bébbdaaaedbc éé ccaaaaddebééaac ébaaabedddb b eaaéaa bccbbécba aéc ebeb e	3 0 1 0 2 600000 0
+T	8 1000099333 1000000472 98869 1200000
+P	30	F	3	0	600000	bonus:2:dedd;corr+:202000:cba;corr-:166000:aaa c ade a ab d bcabeéccaéaaceéé edca b cbcbaebbbcée cdbe dcéddbaéebééeabédace cb écdceéébe acbeccdébbbbcdcbcbécébdceée;cut:83333:da bb d ébcc;cut:88673:bbccebbd;advance:3:b a;advance:599997:cac;corr+:135000:ee badéedebe;corr+:2:bébeebbéadbé;bonus:260:bdc eéd éeaaébeebc é abced acéedéaébecdcbéd bbébedédcdeée e db be aé éécc bc dbéé eééédédbacac déé décabad debedccdéa ée;bonus:739:e e ddc bc b	3 338003 338006 0 0 600000 1
+T	3 338003 338006 0 600000
+P	28	D	1	10	0	bonus:999999999:bceebeée;bonus:104000:dbé;corr-:1:cea;cut:1:caba;cut:121000:b dacééa;bonus:999999999:caaa;corr-:83333:eac;bonus:144:décb;bonus:3877165:bcbécacacedd;corr-:862:ccéé;corr+:3:e bd;corr+:218000:deadéededcad;bonus:733:dee;corr-:96000:deab ddécaee;cut:83333:ééa	5 2004200043 384530 0 2003815518 0 0
+P	28	D	1	55	0	corr-:1:céeadcaa;corr-:27:b bd	28 0 28 0 0 0 0
+P	28	F	1649441	0	0	bonus:2:é ec	1649441 2 0 0 1649443 0 0
+P	28	D	999999999	30	3	cut:519:debcaéaa	14999999985 0 519 0 14999999466 3 0
+T	15001649459 2004200045 385077 17005464427 3
+P	29	F	1	0	0	bonus:1675390:cd eacébe bédébcce cbdcecb bacébaeb déédccdéadbecbeeeddaa be caéd ceeéédadé c bbeéca adabaeadaeéeé c ééb deé ea a b ébca;cut:3:ceb;corr-:1:debd;corr+:1:edb;corr+:999999999:éédb;bonus:1:caacéddc;cut:152000:dcae dba;corr+:1:ab a;corr-:83333:bec;corr+:3:baeaedaa;bonus:3:b ec;corr+:2:dab;corr-:283:aéc éeb aécd;corr-:3:dacd;corr-:999999999:bebabe ébe a;bonus:6000:cb d	1 1001681400 1000235622 0 1445779 0 0
+P	29	D	2	2	3	advance:3:dccaéa b;corr+:999999999:bcea;corr+:823:cé e;corr+:237000:abe daa dbca;bonus:594337:e cé baé aad;bonus:83333:adeeccadbaécd eceédbbabbbé bc c cédebccaéee d ebcededeaadebddéabéad abecc de aaéacbc edaéaébéaaécceebc b cbcéab daéaaabe;corr-:2:aeb;bonus:1:daéddcc eb a;bonus:1138659:aeea éeaadedccbdaccbéc e edbceéeecccéebd édécae cadd c b ecebbbeae e bde ab eéacebccécdc éce ccéécdaébc bccéédé aa eédea;corr+:151000:abdé;cut:2:edé;corr+:83333:bcd eab ced daeéecaeee éecaé bbd éébéea e ccb baeaeéaébaéebcéeddc aaé eead dbbbéceaedb abbdéédbéa adcc e cd d bécédc c é;bonus:999999999:d db dbbabb ce éa cébdcb abé cdaébccéabécd b bcdcébéddaeaeabééeaeéécé beed bdedeaébébécéabbébbéadébab accdbecbebecad cca;cut:999999999:b d;corr-:25000:ceédaedabbadecébedcébéebdb ebe ecce dca bébade b éb cadééd ede beédeb eacbeaebéé ae éa aééédcéeééccé ddacecbaé eb cde dé;corr-:1:acdcd deébcécdad ceedcedeaébd bcbc éé dcéédcab ceéa a eée écédceddbéadcaéb bce d ccbded ééc e eéeédaééadac dbbabéééa bde;corr+:277258:daec;bonus:3:éda	2 2002565745 1000025007 3 1002540740 0 0
+P	29	D	205	32	600000	bonus:2:éeé	3280 2 0 0 3282 600000 0
+P	29	F	2	0	0	bonus:294:cec;cut:199000:becb écdeacdebeeeb adbbe ebaeceeacacé e aéééadbaeédécdcécbdcd écaeaec aa béc dc dédécbédéa é béddé dbaécéce bb b eedécad;bonus:999999999:eaé	2 1000000293 199000 0 999801295 0 0
+P	29	D	999999999	1	1827577	bonus:2041083:aac;bonus:999999999:écc;corr+:999999999:b é	500000000 2002041081 0 0 2502041081 1827577 0
+P	29	D	3	57	240000	corr+:558:eac acbd	86 558 0 0 644 240000 0
+P	29	D	140000	26	600000	cut:886:eéaa;corr-:526325:ea ddcdédé eédbc dééaddbéédédéceédéecea baedcdcaaeca c becbcé dbdea cedeébbée a eedaabcéc cb ba bbbebdca dddéacé a bcééc	1820000 0 527211 0 1292789 600000 0
+P	29	D	917	2	1	cut:917:eéé édée	917 0 917 0 0 1 0
+T	501824288 6006289079 2000987757 4507125610 3267578
+P	28	D	999999999	37	600000	advance:600000:ada;corr-:83333:a b	18499999982 0 683333 600000 18499316649 0 0
+P	28	F	2	0	600000	corr-:2:é eacaaécéba aedeccabceaecdc é eécde daadé éde eaéccbaébadcéedébé débé écb bdcccebébcdaa adéc édedb dé ébecée cccéécdéaa;corr+:83333:édbédaéd;bonus:83333:bééécbeb	2 166666 2 0 166666 600000 0
+P	28	F	1	0	600000	cut:1:ccé ea adeeé;advance:600000:b c	1 0 1 0 0 600000 1
+P	28	D	999999999	0	1	advance:1:aébc	0 0 0 0 0 1 1
+P	28	D	1916974	55	197000	corr+:83333:debé;corr+:2:eabec dadeéca dcaécé bd a eaéabcédcda éaé déceaaéaébbbbcbdd c ecdbeed dcadecad é c aééé a ée e cébaédac daééeb eée aééec;advance:197000:déb	52716785 83335 197000 197000 52603120 0 0
+P	28	F	83333	0	0	corr-:83333:eac	83333 0 83333 0 0 0 0
+P	28	F	1	0	600000	bonus:2:eébe;advance:171000:c adé aa	1 2 3 3 0 599997 1
+T	18552800104 250003 963672 18552086435 1799998
+P	30	D	731	37	0	bonus:3:bcca;corr-:682:béc deababcd;corr+:999999999:cc dceeé	13524 1000000002 682 0 1000012844 0 0
+P	30	D	2	1	0	bonus:812:écé;cut:76000:edaa;cut:147000:acc;corr+:1:é ec cba;corr+:2462293:bcé;corr+:2:eéd;cut:3:aeéc aebce e;cut:3:ééé;cut:1510481:edeé;bonus:3:déd édécaéédbe ea aaéaéaeedb c écae eéad e be eééccédedccédca deededc ébaececabccddd éeaa cecebbebdéé aadcbaea ebccdaéde;corr-:845629:beebébcc;corr+:116000:caéé;bonus:3:éde;bonus:1:a dc	1 2579115 2579116 0 0 0 0
+P	30	F	2	0	600000	cut:249:eebcaaécccaé;corr+:247:bce caecaéae	2 247 249 0 0 600000 0
+P	30	D	83333	59	83333	cut:705:aacé	2458324 0 705 0 2457619 83333 0
+T	2471851 1002579364 2580752 1002470463 683333
+P	29	D	188000	37	0	bonus:83333:aad ebe aecaaa dddedaedeedéea d cédedaceabcae bdc ceé cbaaeca aé bb acadb ceé ad ébdédbd ae caecbda dd cécbcbac dadacdéd	3478000 83333 0 0 3561333 0 0
+T	3478000 83333 0 3561333 0
+P	28	F	159000	0	0	cut:1:céé;corr-:158999:c é dbcebécécaébéceéaa ebéééeedécédddcdéébdbeeebc eécdaebaé ccca ca bbebcdeébééebé babaé éébaecc bbbc a bcdéacddbbcée bd	159000 0 159000 0 0 0 0
+T	159000 0 159000 0 0
+P	28	D	999999999	1	0	-	500000000 0 0 0 500000000 0 0
+P	28	D	1	56	0	corr+:999999999:bde;corr-:640879:adcbddadeeéé;corr-:3139040:eéc;corr-:3:adcéebce dcd;corr-:433:écbc céaeeccbadéécc cdé aeeceebdaaeeécdéé b bbbéaéaab éecbd a éécbéc dcadbbabbaecd ebbée ee bécee éedéeceaca beb aéddb b;corr-:3:ecaeé aeéd d e éeccabdbebae c eabbeb daééédccd daccééébbéaeeéada c ccaca cdba dceadcacdbeebcadcaedécé ebbébdbeeecbdeec a;corr+:3:deéa;corr-:83333:d é;bonus:916:d ddddcé;cut:2:badc;corr+:2:eeé;corr-:269:e e;bonus:3:b ae;corr-:2:abea;corr-:3:aecé;bonus:3:dc ceéécbédbadcbdc ccda aaé aceédcd baéae cécécédb déeae babécééaéddécébaad c bddbdéaaa eeéea éaedcbc ééaaeecd a ebcd cb	28 1000000926 3863967 0 996136987 0 0
+T	500000028 1000000926 3863967 1496136987 0
+P	29	D	3	2	600000	corr+:999999999:bdec;advance:600000:ceab;corr-:3412175:dbéd	3 999999999 4012175 600000 995987827 0 0
+P	29	F	83333	0	0	bonus:960:e ebcccédcbé;cut:3:ecdéécab ééc;corr+:999999999:b bc	83333 1000000959 3 0 1000084289 0 0
+T	83336 2000000958 4012178 1996072116 0
+P	31	F	83333	0	0	bonus:2862879:e ébadce éaé;bonus:2:cé bée édéba	83333 2862881 0 0 2946214 0 0
+P	31	D	83333	62	0	corr-:3:éca edbd;corr-:1034846:e c;corr+:2:aae;corr-:1548476:ecdé	2583323 2 2583325 0 0 0 0
+P	31	F	3	0	2785556	bonus:2:édébbdé bbad;corr+:83333:bddaéébbeaca eéeceebdeéd d béebédae bé a cc eca aeccedeadccbbdécccbbbbdbead ed bdedbceebeéabddecee eéeeaéadéécéd bccccéb;corr-:1708982:c ec;cut:3:dddec dc;bonus:999999999:edé;cut:3:aac	3 1000083334 1708988 0 998374349 2785556 0
+P	31	D	4782857	1	0	corr-:1:bccc	2391429 0 1 0 2391428 0 0
+T	5058088 1002946217 4292314 1003711991 2785556
+P	30	D	176000	37	4848230	corr+:285:dbbecacd;bonus:1:béa;corr-:929867:cbb;corr-:83333:abecaeéb éedbéé déeeeeebéaeéeebaédécééb deaaddaddecécabccéacécbéeaeéédeca a éc déedaébbe adéabé eéce b eéédécd é bdécaad;corr-:3:cedb cdé;advance:83333:acé;corr-:999999999:daeb;corr+:286:ééa;corr+:152000:edcb;bonus:1:céd;cut:83333:edd ed d aca;corr+:3:aac;bonus:42000:édc;cut:185:écdc;advance:83333:dce;corr-:2354794:eeeabcee;advance:4681564:c ec;bonus:939:édcedaéb abc edéab aécébcéd éce dccbabaebcababebaebdb dbba adéacebdbaabadbd aaéeeeéaaébbcc é ébé adcb acbaea éececeadadb;corr+:999999999:c cdeaca caacaa debc b bdabbeabacd ade ebae ééddécbbad accecb eéccaé daeaéé éaébc cc ébcé éa céc bde a adbeddeeé eceéedc	3256000 1000195514 1003451514 0 0 4848230 1
+P	30	D	999999999	59	600000	advance:1:bcbécabcbéédedebeébe éaaéddeb éea ddaa acbdaédcbbéé abcdéaeb dédadbeccé bceéaacede aécdac ac cdbéace eécé aeccb ééceéééb;corr+:933:ecda;corr-:83333:acd	29499999971 933 83334 1 29499917570 599999 0
+P	30	F	501	0	0	-	501 0 0 0 501 0 0
+P	30	D	1047893	29	999999999	cut:56:éé bacabbc bdéddcbad aécacéd bééeaddédeaad bccéébébé cdd é ebeaécbbdbadeébéaéabccdaédbcéceeéad e aéadédddcb ecécaécaéédc	15194449 0 56 0 15194393 999999999 0
+P	30	D	1	59	600000	corr+:172000:ée ébcdebddb cdédaabaebeb e ééébdccée a daéccae ée bacbdédbéééadecb caeadbécaaéabebéabdeaceddéeacéaeaeéeabdééecaaeebcc b;advance:600000:éabdaadc;corr+:999999999:é e;bonus:36000:é dedb beebe	30 1000207999 600000 600000 999608029 0 0
+P	30	D	3	1	0	corr-:83333:abcad be;bonus:2:ébdc ceé;cut:3:abbdde ééadebéécé edaa c d adébaca bé éddaéae caeeecabec cab aaécddeadéb a b bdée aabeb é eé e aca éedecdebeedaéc éec ac;cut:57595:eddadcaédabcbdedb dbcbdbecaaceécbéeaadaabadcedédcaé cbéeadeaabbccecadababdcd dabdd écaéb acbccaedb aéba béd baeéé éba de;corr+:632:eca;bonus:2:bcc;corr+:6960:deéc;corr+:83333:ba c;bonus:50000:bddb	2 140929 140931 0 0 0 0
+P	30	F	2821785	0	0	-	2821785 0 0 0 2821785 0 0
+T	29521272738 2000545375 1004275835 30517542278 1005448228
+P	28	F	2	0	600000	-	2 0 0 0 2 600000 0
+P	28	D	83333	56	0	bonus:3:baad aead eb;bonus:2:deéca dba b éédcaedéédbadbbe ca bee eéédbeeacbedbbaécbéedebéebc de bbcd ed cbe cd e caéaecaaddédeéebeaabcbacaa édbcbde b;corr-:3:c eb;cut:2680185:déaéé eé;corr+:2:d aa béeeeeécbdeaébbbacacaaa adedeaeaeéeéeeécéec daced ceeddcadb éb eéécaedédeb a d aac ccéaaeceacéc dbbécéaéédb ced aae;bonus:2:dcéacaédéeaecééeaaeadedacdeda bce eéda adc ébabeéccd ad écécb a dee aébdeacébcdc béééaa ea dda éa becebebb dbbcaééc daéé;bonus:185:a acedabbcbd;corr+:1:ddc;corr+:83333:céa;bonus:3:dae;bonus:83333:c d;corr+:180000:caa	2333324 346864 2680188 0 0 0 0
+P	28	D	999999999	1	0	bonus:997:cée;corr+:511:ca dcécd	500000000 1508 0 0 500001508 0 0
+P	28	D	83333	0	600000	cut:1:éed;advance:294000:eéabbdbbbed da d béabea béea acaabbdddaeaéaebcdébeedb écdbc aédacbéaeaadaécéaecd adeééebé eéb éédadaddc éaddcebcaédeeébc;advance:3:cbaeé eceaéd ecééd db bbdé cddbca adacbébeebceéce e éeba ee caéédaeé bcea bccba bcébdbeccaeeaécbdbdcdcdcédbdedb d ded eé;corr-:84198:dc d;corr+:556:cbé;corr+:309:déaeaéba;advance:305997:accéaeeb;corr+:1:déd b d e ab;bonus:83333:aee	0 84199 84199 0 0 600000 1
+T	502333326 432571 2764387 500001510 1200000
+P	30	D	999999999	2	0	-	999999999 0 0 0 999999999 0 0
+P	30	F	3890424	0	0	-	3890424 0 0 0 3890424 0 0
+P	30	F	999999999	0	0	cut:3:éaéé;cut:1:c ca	999999999 0 4 0 999999995 0 0
+P	30	F	999999999	0	3	corr+:140070:bede	999999999 140070 0 0 1000140069 3 0
+P	30	D	3	1	0	-	2 0 0 0 2 0 0
+P	30	D	4501833	2	0	bonus:999999999:dbec;bonus:999999999:éécédéccebbacbdéebacébbeed dé éae bbédébédedeceb bécbbécéadéeabcecebeb e ééée deca cébaébbeac eédaé a déé acédcbccdeacde;cut:83333:éédé;corr-:2:d aaédaa;bonus:2:ed e cbcabcécdbeecb bbeédebdééa ba cc ebb aeb eéaeeb ddd baédcbcbbbcbeéba b bdaabeé bdccdebdebddcbéed e d cbecbeeéd edee;corr+:999999999:bbbadbea	4501833 2999999999 83335 0 3004418497 0 0
+T	3008392256 3000140069 83339 6008448986 3
+P	30	D	2	2	83333	bonus:999999999:ébé;corr+:83333:ea bcccé;bonus:1:ecb	2 1000083333 0 0 1000083335 83333 0
+P	30	D	191000	60	0	-	5730000 0 0 0 5730000 0 0
+P	30	D	456	2	600000	-	456 0 0 0 456 600000 0
+T	5730458 1000083333 0 1005813791 683333
+P	30	F	2	0	999999999	corr+:999999999:e ébaébe eacaé aé d débeébéccacbaéd e ca débdbbbbdécdd bbeb adbéeddédcbbdaaddcdcac c eaeédadeccéc ceéadbe de cdcaeabeé b;corr-:999999999:bbcc;corr+:542:ééaababeb ccddbcdec eaebdcb ceé abebacddacéd dacddébddéddcbdeaceb b bec cdcbceé aebacbdbééccab éébé ceea éeécaabcb edaad;corr+:3:cdee	2 1000000544 999999999 0 547 999999999 0
+P	30	F	999999999	0	0	cut:83333:bcb;corr+:3:cae ecaad db;corr-:83333:aeéa	999999999 3 166666 0 999833336 0 0
+T	1000000001 1000000547 1000166665 999833883 999999999
+P	31	F	286	0	0	-	286 0 0 0 286 0 0
+P	31	D	101000	1	158000	corr+:999999999:cc dceadééee;corr+:742:deéa cebecec;advance:83333:ccdcacéd bcc a cébabébddcédddae c d dbaaé bééécbcaébdccaé dcé ebceda d aacebe baadé é dbeé edc ad aécébbéceeaddeceée c c;corr-:83333:aebd;advance:3:c bd b ébded;corr-:2:d ea	50500 1000000741 166671 83336 999884570 74664 0
+P	31	D	83333	0	600000	corr+:307:éabdcebdaébc;advance:3:éc éc dc	0 307 3 3 304 599997 0
+P	31	D	1	0	2	advance:2:ccécc cd;corr+:999999999:aéabedbadéca	0 999999999 2 2 999999997 0 0
+T	50786 2000001047 166676 1999885157 674661
+P	29	D	764	57	738801	cut:21774:ceec	21774 0 21774 0 0 738801 0
+P	29	D	2	37	600000	cut:3:e céeébb	37 0 3 0 34 600000 0
+P	29	D	1	2	620	cut:3:ébed;advance:620:a b;corr+:2:c bdaa b	1 2 3 0 0 620 1
+P	29	D	245727	57	600000	advance:600000:e eeéédb eba;corr-:404:ée aabbdebea;bonus:83333:aé aécadadaeabeeaaéeeéébbécdéecebdcé b cb baéabdeadcéae baebcc edcecc deéécabdbcccbdecbd cee déadecaéa ebee éddba bcb ca;bonus:3:eéababaa;cut:2007205:éb cacéa	7003220 83336 2607609 600000 4478947 0 0
+P	29	D	633163	37	79000	corr+:3:cdcaéééd;bonus:2896995:ece;cut:1:c e;corr-:83333:abbé;bonus:83333:cé cdbaécdcacdé ea éddécéa aaebdbadaé b aee déaécécaba bbdbebéeccdcea becbccbab e éa adc dbe cdbcad bd aéb eecad dbéeddb;advance:79000:bcé;corr-:1:éédd;corr+:3:bébc;cut:1:caeé;bonus:999999999:bdé;corr-:102000:cced;bonus:1:a b béade ec;bonus:999999999:a daéé é;corr-:2:cdé;corr+:1:ece abcé;corr+:3:bécec caébaé de abebéb cd cbddcdéébdce éédbeb éabcéé ecdedeaebb cébebbcdeéeadbdcbeécc daa b c edeb bcébbadade eéé ce beé;bonus:52:ceb	11713516 2002980389 264338 79000 2014429567 0 0
+T	18738548 2003063727 2893727 2018908548 1339421
+P	30	F	3	0	0	-	3 0 0 0 3 0 0
+P	30	D	212000	0	0	corr-:83333:éab;corr+:116000:bea;corr+:83333:decdéaa e be;bonus:2:ééd;corr-:31000:cdeb	0 199335 114333 0 85002 0 0
+P	30	D	2	37	0	corr+:61000:daebaeae;corr-:2156911:eéb;bonus:348:éb d;corr+:1:éced;corr+:4949024:cbbc;bonus:4008519:dééddddbéccéb dcab caaa bccbddbaéécbaadbebe é cabbdacdeebdceda ebadc ddéaaa ddéce aaa cébdac ced dceac daébcc aébeddbaéa	37 9018892 2156911 0 6862018 0 0
+P	30	D	2	37	2	advance:2:ceddaee adbd	37 0 2 2 35 0 0
+P	30	D	83333	12	0	bonus:1:b a;cut:166000:céd	499998 1 166000 0 333999 0 0
+P	30	D	3	2	0	-	3 0 0 0 3 0 0
+P	30	D	83333	1	999999999	-	41667 0 0 0 41667 999999999 0
+P	30	D	23673	60	999999999	advance:999999999:ebé ébad	710190 0 710190 710190 0 999289809 1
+T	1251935 9218228 3147436 7322727 1999289808
+F	30	D	339027	1	600000	bonus:0:abc	amount
+F	30	D	3	1	0	corr+:1:caé;bonus:0:abc	amount
+F	31	F	645	0	600000	cut:3:c e;bonus:0:abc	amount
+F	28	F	83333	0	4466352	advance:4466352:abe;bonus:0:abc	amount
+F	29	F	3	0	0	corr+:83333:eéda;cut:83336:ced;bonus:0:abc	amount
+F	31	D	62000	62	2	cut:128:dbe;corr+:93000:dccéae d;bonus:1975104:c é;corr-:2:a b;cut:103000:cé beébb;bonus:0:abc	amount
+F	31	D	999999999	61	600000	corr+:1:ddbbdcc cbé da ééeceeééaccebbbec cbcb céé ebc bdcaédbbbbaéaabbd a e dcbebébaadac ééec éaé eéédcdb edéa é caedaacacdce éé;bonus:222000:bdeee eaedbd;cut:83333:aédéb aédéaccéeacdda bc ébééeébda eaa aea cdaedbdcbéééedbde d d e aceééécédceéaéaéddabcédcé ébbdab édc bbaébacaccddeac é;corr-:2:bcdc ecaéeeé;corr-:171:bcdca ecba b;bonus:0:abc	amount
+F	28	D	1	56	600000	corr+:1:aac d bé;bonus:0:abc	amount
+F	30	F	999999999	0	0	bonus:321:a é;bonus:0:abc	amount
+F	31	D	2824445	61	600000	corr-:769:deebaaéa;corr+:83333:c d;bonus:2621686:bé ccaeaeé dd abdc cdbddeeebeédbdécdbecccébdddbdéebbaébacéeéceddddc abéeddeacecbcac d cb bcd ébece bae bcaééee ééad dd é;bonus:0:abc	amount
+F	30	D	0	18	2	advance:2:eeab;corr+:84:eaa;corr-:3:cceéc bbddédda a db édedbé c é dabdd daaae édaéed é aec eédde dd bdéadecccb bacéaccad ab ée cd cddcédadeé bdbebbeeacaéaé;corr+:83333:eacca bé béceabc cd bébdd bée béd ce aé b eaac cdéeceaé céé bbaabdeédb beaéc éééee ceeaécéababee aacéeeeéée a c daaab ae;corr+:956:éddc	amount
+F	29	D	0	1	0	cut:92:eéc;bonus:999999999:ééeb baaaadad de bbca ddéécécdaaaeacbé é a c bbdabe aéddd d daa beacécc dccé éédcbdéddadbébécdaebbcddcébbc ceebédcdéaéba;corr-:999999999:éé ééé d;bonus:83333:eeebc dd;bonus:145000:aea baecabaé	amount
+F	30	F	0	0	999999999	corr+:3:a ad	amount
+F	28	D	0	37	600000	cut:2:dcca;bonus:2:cééd ecd;cut:588:bbabdbcéc ee	amount
+F	30	D	0	37	0	bonus:120000:écéé;bonus:178000:débdd cb	amount
+F	29	D	0	2	0	corr-:167000:ed dea bacdd;corr+:27000:ée bbééee éa;bonus:130:béce;bonus:3:ccbbeb dédéeéébccbdéa abéeddddac é d déb éadbé ddea ééad aadcb ébédéea cad dbd cd acdbaecc éééeadabdcbécé bb b ed caabac	amount
+F	31	F	0	0	0	bonus:3:acé	amount
+F	30	F	0	0	153000	-	amount
+F	29	F	0	0	0	bonus:3:bc cé cec bdaédcabcbb ceeaacceb écébdaaced dbaeaebecebdé ac dad dbé da bdbedabécaeacéa é aéaéaa dcbeccbdécebd édb abcadb;bonus:1:abcé	amount
+F	31	F	0	0	600000	corr-:2664263:adéc;corr+:2663990:caee	amount
+F	31	D	3	63	831082	corr-:3:abc;cut:1:ceda;bonus:83333:edb;corr-:3:éec edééabcéc ad éb c cdé caadabaac éecdadaeéeadécbebaé bbbéb bcééa a céeaae accb é eebéacdceéceb ceéaaadaddbé becaeeecd	days
+F	31	D	83333	63	600000	corr+:999999999:dé e;corr-:3:éeea;corr+:1:aeaa;advance:2:cdécceéé cca b eééa abbeebc caé a b dcéabécbdcdddaaba cae éebc dac éccé dacéécabéecebeécddeeéaddéd éebdé bab cbabceebeac;cut:178000:éb c é éb ee	days
+F	30	D	248	61	87000	bonus:83333:bédeccaaed b;bonus:1:éaaa;cut:985:bc é	days
+F	30	D	318	61	0	corr+:999999999:bé a	days
+F	29	D	168000	59	0	corr+:83333:deebaé a;cut:83333:aeadceécda e	days
+F	31	D	3	63	0	corr+:48933:decé a b;corr-:48935:adéba caaadcaedaéédab a eé e abd edabcddebéc céaébcad aé ééeée éc bdb cabaéccc cébacdadcebdccda b adccé dd dbebccccéecca	days
+F	28	D	153000	57	0	-	days
+F	31	D	2	63	0	cut:999999999:cebadbe edcbaecb bbbcddec adb ccéecaécéa dé ccd bbd a c ebebb dbb adbdecbdb adad beéééddcé ec éaccéebaabeéaac bbédé éaeé;bonus:3584657:bbédccca;corr+:688228:cédb;cut:3810797:cbeeaa eca e;corr+:999999999:déée	days
+F	30	D	528	61	0	corr+:83333:éeé b db	days
+F	29	D	214000	59	83333	cut:1:abé;cut:2:ce é;bonus:2:cé eédc cbéc	days
+F	28	F	2747316	0	1	bonus:5:cbbdbaddeedé cdbca eeabb éaéccadéeda becdbddéebceaaadd bacad aead abéacacéacbedabb baééad dé céeaebcdaeaébebc cceé addeca	reason
+F	31	F	999999999	0	0	cut:2638512:é ecbe eéeeb;bonus:83333:ececcb d;bonus:915650:edddecaabdcd;cut:3:c d;corr+:111000:aea;bonus:5:bbaéb aé bacécbaebcb acbe cdéééa dbedéaéedecbadbdaéébaa babddcddécaceédead éeebddbddccaébeéececdbacdea a cb c eaédbaécebb	reason
+F	30	F	3	0	2	cut:3:ééc;bonus:5:e	reason
+F	31	F	83333	0	2	bonus:5:d	reason
+F	30	F	4032418	0	600000	corr+:129000:aaéb;bonus:5:da	reason
+F	30	F	3	0	0	bonus:999999999:bbéabé eedébeé ddcdd cbbaacdeé daccdéd éeccéédb cé dcdabebeaé ccceébbéédaedcac adb cé ebcbeda d ebe eb décecceccdd eed d;corr+:83333:abcé;bonus:5:é	reason
+F	29	F	2	0	83333	advance:83333:éceea ee;bonus:5:cd	reason
+F	29	D	1	57	0	corr-:2:dcde;corr-:103060:aaeb;cut:3:é c;corr-:184000:daddedaé;bonus:741:c é;bonus:5:acéa bddaédbadcbc beabbd eéaaaé cbedaédédbd db ccecd aced éébe dbddcbéedccacébc eéaédecéeé eddbedé ccé éceédba acdééd éee	reason
+F	30	D	9	0	1	bonus:1246647:a e;cut:369:ééaa;bonus:5:ba	reason
+F	29	F	2	0	600000	bonus:5:a	reason
+F	29	D	4500637	0	0	cut:1:abc	cuts
+F	30	D	83333	60	600000	cut:2499991:abc	cuts
+F	29	D	2	0	999999999	bonus:94000:abe;cut:94001:abc	cuts
+F	30	D	83333	59	600000	cut:2458325:abc	cuts
+F	29	D	153	58	600000	cut:4438:abc	cuts
+F	29	D	1669000	37	999999999	bonus:83333:deda;bonus:3:aecbaca a ab;corr+:3:c a;cut:30959840:abc	cuts
+F	28	D	999999999	34	600000	cut:16999999984:abc	cuts
+F	30	F	141000	0	600000	cut:141001:abc	cuts
+F	28	D	2	30	1	bonus:256000:b eb;cut:256031:abc	cuts
+F	28	D	2	55	999999999	cut:56:abc	cuts
+F	31	D	44000	37	0	corr+:155000:deed;cut:3:acbc;cut:83333:b eeeb b d b;bonus:2:aaa;corr-:83333:bbébecéc;advance:1:abc	advance
+F	31	D	3	37	0	advance:1:abc	advance
+F	30	F	258	0	999999999	bonus:2414354:baé;cut:83333:ébcé;advance:1000000000:abc	advance
+F	31	D	80000	46	600000	cut:3:adcc;corr+:83333:aecad déeece e ec écécec eaeceeeé acéd c ccéccaéé a bécéecdc eeea bdcddcaccce éecdcébécb edbaé dbeéeacbadéebeaa cd de de;corr+:545:eéab;bonus:1:abacbbéééeéecéc b ee ccbc aabbc e e abéééééabacbeeéd déddcd ébéadbeab edébébb bedc dadc bbcbcéaea cab édcedcdcaeé aeé éc;advance:600001:abc	advance
+F	30	D	4057172	1	600000	advance:600001:abc	advance
+F	29	D	1	1	0	advance:1:abc	advance
+F	29	F	3778576	0	600000	advance:600001:abc	advance
+F	28	D	83333	1	0	corr+:3:abbbeéd cddcécéabdedb dé caeecaéac eecc aéaeceaadbcdbdabadd eadeééé bdbecd béde eeé e ccdeédéccddcecbc aabadécdéabe aadé;bonus:142000:acée;corr+:3:é bd;corr+:1125275:deé;advance:1:abc	advance
+F	31	F	555	0	2	corr-:2:bbbb;cut:553:edé;advance:3:abc	advance
+F	28	D	1	55	166000	cut:30:éeaéc éc eddbd ae daédc ecaeab édbbbéééddce dbc bbéacée bbbeeedeeéa ccdeaad aeabca ca ebacecaaaéebdaécabeaa c ééeddd é e;bonus:2:ddeb;advance:166001:abc	advance

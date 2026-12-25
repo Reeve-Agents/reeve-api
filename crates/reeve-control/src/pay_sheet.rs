@@ -511,4 +511,14 @@ mod tests {
             "Only Rp600,000 of advances is open for this person."
         );
     }
+
+    #[test]
+    fn a_person_can_have_twenty_lines_and_not_one_more() {
+        let p = |n| {
+            let lines = (0..n).map(|_| line(Kind::Bonus, 1, "abc")).collect();
+            person("K01", Mode::Fixed { amount: 1 }, lines, 0)
+        };
+        assert_eq!(pay_of(&p(20), 31).unwrap().pay, 21);
+        assert_eq!(pay_of(&p(21), 31), Err(PayFault::TooManyLines));
+    }
 }
