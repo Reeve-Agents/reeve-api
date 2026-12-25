@@ -946,7 +946,16 @@ fn an_address_cannot_add_a_header_or_a_receiver() {
         ],
         "{headers}"
     );
-    assert!(headers.contains("Subject: Not paid yet\r\n"), "{headers}");
+    // The subject is the business and what the mail is: nothing of the person is in it.
+    let subject = "Subject: Kost Contoh: payment reminder\r\n";
+    assert!(headers.contains(subject), "{headers}");
+    // The business name is in the subject, so it is kept as one line.
+    let other = Program::new(true);
+    let setup = json!({"business_name": "Kost\r\nBcc: other@example.org", "language": "en",
+        "owner_code": CODE});
+    other.post("/setup", setup);
+    let name = other.get("/status")["business_name"].clone();
+    assert!(!name.as_str().unwrap().contains(['\r', '\n']), "{name}");
 }
 
 /// What a mail server of our own does with one call.
