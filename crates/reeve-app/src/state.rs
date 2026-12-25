@@ -41,6 +41,9 @@ pub struct State {
     /// The last presses of the owner with their answers, so that none counts twice (T-VF-975).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub presses: Vec<crate::presses::Press>,
+    /// The press that is being written down now. Still here after a start: it was cut off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub doing: Option<crate::presses::Doing>,
     /// The pay of each month and the advances given (T-PL-971).
     #[serde(default)]
     pub pay: crate::pay::PayBook,

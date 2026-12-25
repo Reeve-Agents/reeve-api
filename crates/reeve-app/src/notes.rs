@@ -109,7 +109,13 @@ impl Core {
         Ok(())
     }
 
-    fn close_note(&mut self, n: usize, action: &str, answer: Both, now: u64) -> Result<(), No> {
+    pub(crate) fn close_note(
+        &mut self,
+        n: usize,
+        action: &str,
+        answer: Both,
+        now: u64,
+    ) -> Result<(), No> {
         let note = self.state.notes[n].clone();
         self.note_receipt(&note.id, &note.text, action, now)?;
         self.close(Closed {
@@ -134,6 +140,11 @@ impl Core {
         self.close_old_notes(now)?;
         let mut n = 0;
         while let Some(note) = self.state.notes.get(n).cloned() {
+            // What an erase left (T-PL-969) is not given up: it stays until it is done.
+            if note.automation == crate::erase::NOTE {
+                n += 1;
+                continue;
+            }
             let again = if note.open {
                 note.at + ANSWER_SECS
             } else {

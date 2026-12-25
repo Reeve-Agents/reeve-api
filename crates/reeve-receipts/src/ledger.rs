@@ -10,6 +10,7 @@
 use crate::body::Body;
 use crate::canonical::{canonical_json, sha256_hex, CanonicalError};
 use serde_json::{Map, Value};
+use std::collections::VecDeque;
 use std::fmt;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
@@ -352,6 +353,9 @@ pub enum LedgerError {
     Broken(Break),
     /// The body holds a number that TypeScript and Rust do not hash the same way.
     Canonical(CanonicalError),
+    /// A step that was cut off is done again, and it is not the step whose receipts are there
+    /// ([`Ledger::expect_again`]). Nothing was stored.
+    NotTheSame,
 }
 
 impl LedgerError {
@@ -369,6 +373,7 @@ impl fmt::Display for LedgerError {
             LedgerError::Read(e) => write!(f, "ledger could not be read: {e}"),
             LedgerError::Broken(b) => write!(f, "{b}"),
             LedgerError::Canonical(e) => write!(f, "{e}"),
+            LedgerError::NotTheSame => write!(f, "not the step whose receipts are there"),
         }
     }
 }
@@ -379,6 +384,8 @@ pub struct Ledger<S: Store> {
     store: S,
     last: Option<(i64, String)>,
     paused: bool,
+    /// Stored receipts of a step that is done again, the next one first.
+    again: VecDeque<Entry>,
 }
 
 impl<S: Store> Ledger<S> {
@@ -389,6 +396,7 @@ impl<S: Store> Ledger<S> {
             store,
             last,
             paused: false,
+            again: VecDeque::new(),
         })
     }
 
@@ -426,6 +434,14 @@ impl<S: Store> Ledger<S> {
         if self.paused {
             return Err(LedgerError::Paused);
         }
+        if let Some(there) = self.again.front() {
+            let same = Entry::seal(body, there.seq().unwrap_or(-1), there.prev().unwrap_or(""))
+                .map_err(LedgerError::Canonical)?;
+            if same.entry_hash() != there.entry_hash() {
+                return Err(LedgerError::NotTheSame);
+            }
+            return Ok(self.again.pop_front().expect("it is there"));
+        }
         let (seq, prev) = match &self.last {
             Some((seq, hash)) => (seq + 1, hash.as_str()),
             None => (0, GENESIS),
@@ -443,6 +459,19 @@ impl<S: Store> Ledger<S> {
                 .to_string(),
         ));
         Ok(entry)
+    }
+
+    /// A program ended in the middle of a step, after these receipts of it were stored. The step is
+    /// done again from its start: as long as it asks for exactly these, nothing is stored a second
+    /// time. Another receipt than the next one is refused ([`LedgerError::NotTheSame`]). After the
+    /// last of them it goes on as always.
+    pub fn expect_again(&mut self, receipts: Vec<Entry>) {
+        self.again = receipts.into();
+    }
+
+    /// The step is over. How many of its receipts it did not ask for.
+    pub fn stop_expecting(&mut self) -> usize {
+        std::mem::take(&mut self.again).len()
     }
 
     /// Write-ahead: store the receipt, then run `send`. If the receipt cannot be stored, `send` is

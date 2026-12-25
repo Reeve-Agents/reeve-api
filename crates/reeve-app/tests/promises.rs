@@ -224,6 +224,8 @@ fn a_correction_never_goes_below_what_came_and_one_thing_is_said_at_a_time() {
     );
     // The day was named by the person it was written on before.
     assert_eq!(r["promised"], json!(null));
+    p.post("/promises/promise-5", json!({"kind": "rent"}));
+    assert_eq!(row(&p, "promise-5")["kind"], "rent");
     p.post("/promises/promise-5", json!({"came": 200_000}));
     for no in [
         json!({"amount": 200_000}),

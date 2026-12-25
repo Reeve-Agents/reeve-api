@@ -203,6 +203,8 @@ pub(crate) enum Yet {
     OtherReeve,
     /// Their words may mean stop, and the owner has not said yet (KEP-26).
     MayStop,
+    /// Money may have come in from them that is on no list (T-VF-975).
+    LookFirst,
     /// This number or email got another text about money in the last days (BR-032).
     Rests(Resting),
     Night,
@@ -302,6 +304,13 @@ impl Core {
         // it is looked at here again.
         if self.may_have_stopped(&m.parts.tenant_alias) {
             return Err(Not::Yet(Yet::MayStop));
+        }
+        // By an automation it is held on the people list (`month_due.rs`).
+        let about_money =
+            m.promises.is_some() || m.about.as_deref().is_some_and(|a| a.starts_with("due-"));
+        let unsure = &self.state.promises.look_first;
+        if m.by_hand.is_some() && about_money && unsure.contains(&m.parts.tenant_alias) {
+            return Err(Not::Yet(Yet::LookFirst));
         }
         if let Some(why) = self.over(m, now) {
             return Err(Not::Over(why));

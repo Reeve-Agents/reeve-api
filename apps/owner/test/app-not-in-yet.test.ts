@@ -149,6 +149,23 @@ describe("who owes what", () => {
     await press(c, "promise-1-part");
     expect(c.done.at(-1)).toEqual(["refuse", "promise-1", "needAmount"]);
   });
+
+  it("changes the person and the kind of what was written, and sends only what is different", async () => {
+    const c = context();
+    const row = list.en.rows.find((r: Row) => r.id === "promise-1");
+    const shown = screen(c);
+    for (const [keep, value] of [["who", row.person], ["kind", row.kind]]) {
+      const chosen = all(find(shown, `promise-1-fix-${keep}`)!).filter((n) => n.tag === "option" && n.attrs.selected);
+      expect(chosen.map((n) => n.attrs.value), keep).toEqual([value]);
+    }
+    const other = people.en.people.find((p: Row) => p.alias !== row.person).alias;
+    Object.assign(c.box, { "promise-1-fix-who": row.person, "promise-1-fix-kind": row.kind, "promise-1-fix-what": row.what, "promise-1-fix-amount": String(row.amount), "promise-1-fix-due": row.due });
+    await press(c, "promise-1-fix-save");
+    expect(c.done.at(-1)).toEqual(["refuse", "promise-1", "nothingChanged"]);
+    Object.assign(c.box, { "promise-1-fix-who": other, "promise-1-fix-kind": "rent" });
+    await press(c, "promise-1-fix-save");
+    expect(c.done.at(-1)).toEqual(["/promises/promise-1", { kind: "rent", person: other }]);
+  });
 });
 
 describe("has any of this come in?", () => {
@@ -346,5 +363,22 @@ describe("what came in after a text", () => {
     const c = context();
     c.locked = true;
     expect(all(screen(c)).filter((n) => n.tag === "button").every((n) => n.attrs.disabled === true)).toBe(true);
+  });
+});
+
+describe("money that may have come in and is on no list (T-VF-975)", () => {
+  it("stands in front of the row with the one press that ends it", async () => {
+    for (const lang of ["en", "id"]) {
+      const c = context(lang);
+      c.data = answered(lang, null);
+      const words = "look first";
+      const row = c.data.rows[0];
+      Object.assign(row, { look: true, waits: words });
+      const shown = screen(c);
+      expect(text(shown).split(words).length - 1).toBe(1);
+      expect(keeps(shown).filter((keep) => String(keep).endsWith("-looked"))).toEqual([`${row.id}-looked`]);
+      await (find(shown, `${row.id}-looked`)!.attrs.onclick as () => unknown)();
+      expect(c.done.at(-1)).toEqual([`/promises/${row.id}`, { looked: true }]);
+    }
   });
 });

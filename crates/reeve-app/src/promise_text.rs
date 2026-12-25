@@ -16,7 +16,7 @@ use crate::core::Core;
 use crate::hand::HandKept;
 use crate::leaving::Over;
 use crate::plan::{day_words, Both};
-use crate::promises::Promise;
+use crate::promises::{Promise, LOOK_FIRST};
 use crate::state::No;
 use crate::words::{both, day, lang, pick};
 use reeve_control::amounts_in_text::{amounts_in, Is};
@@ -149,6 +149,9 @@ impl Core {
                 "Everything is paused, so Reeve prepares no text.",
                 "Semua sedang dijeda, jadi Reeve tidak menyiapkan teks.",
             ]));
+        }
+        if self.state.promises.look_first.contains(person) {
+            return Some(No::changed(LOOK_FIRST));
         }
         if self.due_from(person, now).is_empty() {
             let mut all = self.state.promises.promises.iter();

@@ -2295,6 +2295,10 @@ pub struct PromiseRow {
     pub monthly: bool,
     /// Why no text by hand is prepared about it: an approved reminder has it now.
     pub waits: Option<String>,
+    /// Money may have come in from this person that is on no list. The owner looks and says so
+    /// (`looked`); until then no text about money goes to them.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub look: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -2361,6 +2365,9 @@ pub struct ChangePromise {
     pub due: Option<String>,
     /// Another person of the list, as long as no money came.
     pub person: Option<String>,
+    /// The owner looked at a row that says `look`, and wrote down what was missing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub looked: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

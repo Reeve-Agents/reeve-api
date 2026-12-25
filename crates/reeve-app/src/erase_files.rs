@@ -23,7 +23,7 @@ pub struct Kept {
 const RECORDS: (&str, &str) = ("your records", "catatan Anda");
 
 /// Every file that the program writes in the workspace folder.
-pub const FILES: [Kept; 10] = [
+pub const FILES: [Kept; 11] = [
     Kept {
         name: "state.json",
         may_hold_words: true,
@@ -68,6 +68,15 @@ pub const FILES: [Kept; 10] = [
         name: "practice-mail.jsonl",
         may_hold_words: true,
         says: ("the practice mail", "surel latihan"),
+    },
+    // The imported files of the book never change; the erase only looks, by `book_files_with`.
+    Kept {
+        name: "book",
+        may_hold_words: true,
+        says: (
+            "the imported files of your book",
+            "berkas buku yang Anda impor",
+        ),
     },
     // The lock only holds the number of the program that has the folder.
     Kept {
@@ -129,6 +138,14 @@ impl Core {
         let folder = self.workspace.folder();
         let mut found = Vec::new();
         for file in FILES.iter().filter(|f| f.may_hold_words) {
+            // The imported files of the book: only the name of a thing can hold a name, and a file
+            // is never changed.
+            if file.name == "book" {
+                if !who.name.is_empty() && !self.book_files_with(&who.name).is_empty() {
+                    found.push(file);
+                }
+                continue;
+            }
             let Ok(text) = fs::read_to_string(folder.join(file.name)) else {
                 continue;
             };

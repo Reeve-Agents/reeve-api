@@ -173,6 +173,9 @@ fn a_stop_after_the_copy_still_holds_for_the_same_number_after_a_restore() {
     let mut o = old();
     o.p.says("K01", "STOP");
     erase(&o, "K01");
+    // The note next to the copies holds the slow codes, not the number and not the fast code.
+    let note = std::fs::read_to_string(o.spot.0.join("reeve-erased")).unwrap();
+    assert_eq!(note.matches("\"s1:").count(), 2, "{note}");
     let (mut p, _) = back(&o, NOON);
     assert_eq!(names(&p), ["Budi Contoh"]);
     p.post(
@@ -277,4 +280,29 @@ fn the_folder_that_cannot_be_written_is_said() {
     // Nothing is left of them in the files that are there.
     assert!(!all_text(&o.p.folder).contains("sari"));
     std::fs::create_dir_all(&o.spot.0).unwrap();
+}
+
+#[test]
+fn a_folder_that_was_away_keeps_a_thing_on_the_desk_until_the_note_is_written() {
+    let mut o = old();
+    let away = o.spot.0.with_extension("away");
+    let _ = std::fs::remove_dir_all(&away);
+    std::fs::rename(&o.spot.0, &away).unwrap();
+    erase(&o, "K01");
+    let thing = |o: &Old| {
+        let open = o.p.open();
+        open.into_iter().any(|c| c["kind"] == "for_you" && c.to_string().contains("not in the folder of your copies"))
+    };
+    assert!(thing(&o));
+    // Days pass; it is not given up, also after a start again.
+    o.p.wait(5 * DAY);
+    o.p.restart();
+    assert!(thing(&o));
+    assert!(!away.join("reeve-erased").exists());
+    // The folder is there once: the note is written and the thing is gone.
+    std::fs::rename(&away, &o.spot.0).unwrap();
+    o.p.wait(HOUR);
+    assert!(!thing(&o));
+    let note = std::fs::read_to_string(o.spot.0.join("reeve-erased")).unwrap();
+    assert!(note.contains("K01"), "{note}");
 }

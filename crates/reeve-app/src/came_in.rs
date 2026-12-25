@@ -100,6 +100,7 @@ impl Core {
                     .into_iter()
                     .map(|(person, _)| person)
                     .filter(|p| !resting.contains_key(p))
+                    .filter(|p| !self.state.promises.look_first.contains(p))
                     .collect(),
                 Some(_) => Vec::new(),
             },
