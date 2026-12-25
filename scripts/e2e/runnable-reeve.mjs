@@ -270,7 +270,7 @@ class Page {
       const lang = localStorage.getItem("reeve-lang") || "en";
       const answer = await fetch("/api/v1${route}" + (${JSON.stringify(route)}.includes("?") ? "&" : "?") + "lang=" + lang, {
         method: ${body === undefined ? '"GET"' : '"POST"'},
-        headers: { "X-Reeve-Key": sessionStorage.getItem("reeve-key") || "", "Content-Type": "application/json" },
+        headers: { "X-Reeve-Key": sessionStorage.getItem("reeve-key") || "", "X-Reeve-Press": crypto.randomUUID(), "Content-Type": "application/json" },
         body: ${body === undefined ? "undefined" : `JSON.stringify(${JSON.stringify(body)})`},
       });
       return { ok: answer.ok, status: answer.status, data: await answer.json() };
@@ -1545,8 +1545,30 @@ async function payWalk(world) {
     await openAll();
     await page.type("pay-advance-amount", "300000");
     await page.type("pay-advance-reason", "Kasbon");
+    // The answer of this press gets lost after the program did it (T-VF-975): it is written down once.
+    await page.eval(`(() => {
+      const real = window.fetch;
+      window.fetch = async (...asked) => {
+        const answer = await real(...asked);
+        if (asked[1]?.method !== "POST") return answer;
+        window.fetch = real;
+        throw new TypeError("the answer is lost");
+      };
+    })()`);
     await page.click("pay-advance-add");
-    await page.waitText("Kasbon");
+    await page.waitKept("pay-advance-remove-1");
+    const given = async () => (await view()).advances.length;
+    if ((await given()) !== 1) fail(`one press wrote ${await given()} advances down`);
+    // The same money again a moment later is a question, and "it is the same" adds nothing.
+    await openAll();
+    await page.type("pay-advance-amount", "300000");
+    await page.type("pay-advance-reason", "Kasbon");
+    await page.click("pay-advance-add");
+    await page.waitKept("same-money");
+    await snap(world, "13-same-money");
+    await page.click("same-money");
+    await page.waitText(w.sameMoneySaid);
+    if ((await given()) !== 1) fail("the same money was written down twice");
     if ((await of("Dewi Contoh")).pay !== 1815000) fail(`Dewi's pay is ${(await of("Dewi Contoh")).pay}`);
     if (await page.eval(`!!document.querySelector("main img")`)) fail("a reason was read as markup");
     await snap(world, "14-pay-draft");

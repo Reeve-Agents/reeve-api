@@ -94,16 +94,38 @@ const state = { lang: saved === "id" ? "id" : "en", status: null, data: null, of
   // The last time the program heard of a press, and the next time it will.
   told: 0, telling: null };
 
+/** An id that no other press has. */
+const newPress = () => [...crypto.getRandomValues(new Uint8Array(16))].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+
+/** How long to wait before the same press is sent again, when its answer was lost. */
+const AGAIN_AFTER = [300, 900, 2700];
+
+/**
+ * The one door to the program. Every change is a press with an id of its own (T-VF-975): when the
+ * answer is lost it is sent again with the same id, and the program does nothing a second time.
+ */
 async function call(path, body) {
-  const answer = await fetch(`/api/v1${path}?lang=${state.lang}`, {
-    method: body === undefined ? "GET" : "POST",
-    headers: {
-      "X-Reeve-Key": sessionStorage.getItem("reeve-key") || "",
-      ...(body === undefined ? {} : { "Content-Type": "application/json" }),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const got = { ok: answer.ok, data: await answer.json() };
+  const press = body === undefined ? null : newPress();
+  const ask = async () => {
+    const answer = await fetch(`/api/v1${path}?lang=${state.lang}`, {
+      method: press ? "POST" : "GET",
+      headers: {
+        "X-Reeve-Key": sessionStorage.getItem("reeve-key") || "",
+        ...(press ? { "X-Reeve-Press": press, "Content-Type": "application/json" } : {}),
+      },
+      body: press ? JSON.stringify(body) : undefined,
+    });
+    return { ok: answer.ok, data: await answer.json() };
+  };
+  let got;
+  for (let lost = 0; !got; lost += 1) {
+    try {
+      got = await ask();
+    } catch (error) {
+      if (!press || lost === AGAIN_AFTER.length) throw error;
+      await new Promise((done) => setTimeout(done, AGAIN_AFTER[lost]));
+    }
+  }
   if (got.data?.error?.code === "locked") shut();
   return got;
 }
@@ -373,7 +395,8 @@ const actions = {
   },
   /**
    * `id` says which part of the screen shows a refusal. `secrets` are fields to empty after. Gives
-   * back what the program answered, or `false`.
+   * back what the program answered, or `false`. The same money of the same thing a moment ago is a
+   * question first: what was pressed goes on, or not, when the owner has answered it.
    */
   async send(id, path, body, secrets = []) {
     state.problem = null;
@@ -381,6 +404,7 @@ const actions = {
     said.textContent = "";
     render();
     let got = false;
+    let again = null;
     try {
       const done = await call(path, body);
       // An owner code is not kept in the page, right or wrong.
@@ -397,15 +421,23 @@ const actions = {
       said.classList.toggle("unseen", path.startsWith("/tell") || path === "/people-lines" || path === "/promise-lines" || path === "/bills" || path === "/bills/read");
       if (done.ok) said.textContent = done.data.message || "";
       else state.problem = { id, text: `${done.data.error.message} ${done.data.error.next_step}`.trim(), ask: done.data.error.ask };
+      if (state.problem?.ask === "again") again = new Promise((answer) => (state.problem.other = answer));
     } catch (_lost) {
-      state.offline = true;
+      // The change may be done or not: the page says it as soon as the program answers.
+      state.offline = "lost";
     }
     state.busy = false;
     await look(true);
     render();
     // A refused owner code: stay in its field, so the next try is one step away.
     if (!got && secrets.length) kept(secrets[0])?.focus();
-    return got;
+    if (!again) return got;
+    kept("same-money")?.focus();
+    if (await again) return actions.send(id, path, { ...body, again: true }, secrets);
+    state.problem = null;
+    said.textContent = WORDS[state.lang].sameMoneySaid;
+    render();
+    return false;
   },
   async answer(decision, answer) {
     const code = `code-${decision.id}`;
@@ -590,7 +622,7 @@ function render() {
       h("p", {}, `${w.practice} ${status.now.text}`),
       status.mode !== "setup" && ["next_event", "day"].map((to) =>
         h("button", { type: "button", class: "small", "data-keep": `skip-${to}`, disabled: context.locked, onclick: () => actions.send("skip", "/practice/skip", { to }) }, w.skip[to]))),
-    state.offline && h("p", { class: "problem", role: "alert" }, w.offline),
+    state.offline && h("p", { class: "problem", role: "alert" }, state.offline === "lost" ? w.lost : w.offline),
     (status?.notices || []).map((notice) => h("p", { class: "problem" }, notice)),
     h("main", {}, screen)));
   if (state.typed && state.of === name) {

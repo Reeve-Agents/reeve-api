@@ -202,6 +202,8 @@ impl Core {
         if let Some(book) = &mut self.state.restore {
             book.erased = erased;
         }
+        // The presses of the old one say nothing about this one, and may name somebody.
+        self.state.presses.clear();
         self.save()
     }
 

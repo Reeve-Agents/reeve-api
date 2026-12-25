@@ -2,7 +2,7 @@
 // The owner can type what came in that Reeve cannot see (sales), change it or take it away. It is a
 // list of what was written down, not books, not a tax figure and not advice, and it says so. Reeve
 // pays nothing. The shapes are `MonthPage` and friends in crates/reeve-app/src/api.rs.
-import { h } from "./ui.js";
+import { h, refusal } from "./ui.js";
 import { whole } from "./lists.js";
 import { day } from "./hand.js";
 
@@ -35,7 +35,6 @@ const field = (keep, label, value, attrs) =>
 const signed = (text) => text.replace(/^-/, "\u2212");
 
 const count = (w, n) => (n === 1 ? w.month.oneLine : w.month.lines.replace("{n}", n));
-const refusal = (c, id) => c.problem?.id === id && h("p", { class: "problem", role: "alert" }, c.problem.text);
 
 /** One line of a part: the day, who or what, the sum, and what Reeve says of it when it was typed. */
 const line = (c, row) =>

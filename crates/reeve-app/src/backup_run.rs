@@ -110,7 +110,7 @@ impl Core {
         }
     }
 
-    fn receipts_so_far(&self) -> usize {
+    pub(crate) fn receipts_so_far(&self) -> usize {
         self.ledger.as_ref().map_or(0, |l| l.store().known().len())
     }
 

@@ -236,12 +236,16 @@ mod tests {
     /// One call as the window makes it: the status of the answer.
     fn call(running: &Running, first: &str, body: &str) -> String {
         use std::io::{Read, Write};
+        use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+        // Each change is a press of its own.
+        static N: AtomicUsize = AtomicUsize::new(1_000);
         let key = running.address.split_once("key=").unwrap().1;
         let port = running.port;
         let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
         write!(
             stream,
-            "{first} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nX-Reeve-Key: {key}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+            "{first} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nX-Reeve-Key: {key}\r\nX-Reeve-Press: press-{}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+            N.fetch_add(1, SeqCst),
             body.len()
         )
         .unwrap();

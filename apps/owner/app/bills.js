@@ -1,7 +1,7 @@
 // The supplier bills (T-UX-970): paste one, see what Reeve read and what to check, then add it. The
 // week's list with the owner's yes, and what was paid. Reading changes nothing. Reeve pays nothing,
 // and says so.
-import { h } from "./ui.js";
+import { h, refusal } from "./ui.js";
 import { whole } from "./lists.js";
 
 const BOX = "bill-text";
@@ -184,8 +184,6 @@ function adding(c) {
     got?.done && h("p", { class: "attend" }, got.done),
     got?.read && reading(c, got));
 }
-
-const refusal = (c, id) => c.problem?.id === id && h("p", { class: "problem", role: "alert" }, c.problem.text);
 
 /** What is due this week and late, the owner's yes to exactly this list, and the limit that warns. */
 function thisWeek(c, week) {

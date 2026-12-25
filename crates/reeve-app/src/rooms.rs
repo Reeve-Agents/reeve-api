@@ -163,7 +163,7 @@ fn read<T: DeserializeOwned>(call: &Call) -> Result<T, No> {
     })
 }
 
-fn refuse(no: &No, t: Tongue) -> Reply {
+pub(crate) fn refuse(no: &No, t: Tongue) -> Reply {
     let why = no.why.as_deref().map(String::from);
     let (ask, reason) = match no.code {
         ErrorCode::Asked => (why, None),
@@ -601,7 +601,9 @@ impl Rooms for House {
         if let Some(no) = shut(&mut core, call) {
             return refuse(&no, call.lang);
         }
-        answer(&mut core, call).unwrap_or_else(|no| refuse(&no, call.lang))
+        core.once(call, |core| {
+            answer(core, call).unwrap_or_else(|no| refuse(&no, call.lang))
+        })
     }
 
     fn screen(&self, path: &str) -> Option<Reply> {

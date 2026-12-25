@@ -40,6 +40,9 @@ pub struct Typed {
     pub day: Date,
     pub note: String,
     pub amount: i64,
+    /// Unix seconds when it was typed. 0: before this was kept.
+    #[serde(default)]
+    pub at: u64,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -374,6 +377,13 @@ impl Core {
                 "Hanya sebanyak itu baris ketikan yang disimpan Reeve. Hapus satu dulu.",
             ]));
         }
+        let flat = |s: &str| s.to_lowercase();
+        let same = self.state.month.typed.iter().filter(|k| {
+            k.amount == amount
+                && (k.day.year, k.day.month) == (y, m)
+                && flat(&k.note) == flat(&note)
+        });
+        self.other_money(new.amount, same.map(|k| k.at), new.again, now)?;
         let id = self.state.month.given + 1;
         self.month_receipt(
             &format!("typed-{id}"),
@@ -387,6 +397,7 @@ impl Core {
             day,
             note,
             amount,
+            at: now,
         });
         Ok(Both::new(
             "Written down as typed, not checked.",

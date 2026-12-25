@@ -260,6 +260,8 @@ impl Core {
     /// place. A text that waits to leave is not in this list: it is never edited (see
     /// [`Core::reissue_naming`]).
     fn tidy_texts(&mut self, who: &Who, alias: &str) {
+        // The answers to the last presses may name them, and nobody waits for one of those any more.
+        self.state.presses.clear();
         let own = |t: &str| who.clean(t, alias);
         let words = |t: &str| who.clean(t, GONE);
         let both = |b: &mut Both, f: &dyn Fn(&str) -> String| {
