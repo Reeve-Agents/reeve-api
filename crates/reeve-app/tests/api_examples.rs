@@ -103,6 +103,8 @@ fn every_example_has_the_shape_of_its_route() {
     both::<ChangeTyped, Done>(seen, "month-typed-change");
     answer::<Hand>(seen, "hand");
     both::<HandOpenIn, HandOpened>(seen, "hand-open");
+    both::<HandEmailIn, HandEmailed>(seen, "hand-email");
+    both::<HandEmailIn, Done>(seen, "hand-email-undo");
     both::<HandOpenIn, HandOpened>(seen, "hand-open-link");
     both::<HandAnswerIn, Done>(seen, "hand-answer");
     both::<HandCameIn, Done>(seen, "hand-came-in");

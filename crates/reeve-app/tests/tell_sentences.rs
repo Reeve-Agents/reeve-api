@@ -507,6 +507,7 @@ fn a_wish_for_less_asking_never_removes_the_asking() {
 
 fn row(alias: &str, due_day: u8, next_due_at: u64, paid: bool, stopped: bool) -> PersonRow {
     PersonRow {
+        way: Default::default(),
         alias: alias.into(),
         name: format!("{alias} Contoh"),
         due_day,

@@ -512,6 +512,9 @@ pub struct People {
 #[serde(deny_unknown_fields)]
 pub struct PersonRow {
     pub alias: String,
+    /// How a text about money reaches them. Not there for the usual way, chat.
+    #[serde(default, skip_serializing_if = "Way::is_chat")]
+    pub way: Way,
     pub name: String,
     pub due_day: u8,
     pub amount: u64,
@@ -600,10 +603,29 @@ pub struct AddPerson {
     pub agreed: Option<Consent>,
 }
 
+/// How a text about money reaches a person (T-CN-751).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Way {
+    /// The owner opens it in her chat app and sends it herself.
+    #[default]
+    Chat,
+    /// Reeve sends it by email after the owner pressed, once ten minutes have passed. Practice only.
+    Email,
+}
+
+impl Way {
+    pub fn is_chat(&self) -> bool {
+        *self == Way::Chat
+    }
+}
+
 /// What is `null` stays as it is.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct ChangePerson {
+    /// How a text about money reaches them: by chat (the owner sends it by hand) or by email.
+    pub way: Option<Way>,
     pub name: Option<String>,
     pub due_day: Option<u8>,
     pub amount: Option<u64>,
@@ -2001,6 +2023,10 @@ pub enum HandState {
 pub struct HandMessage {
     /// `hand-1`.
     pub id: String,
+    /// Where a text by email is: waiting its ten minutes, sent, or not known. Not there for a text
+    /// that goes by hand.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mail: Option<MailState>,
     /// The code of the person on the list.
     pub person: String,
     pub name: String,
@@ -2062,6 +2088,37 @@ pub struct HandOwes {
 pub struct HandOpenIn {
     /// A second press: yes, open it although it may be out already.
     pub again: bool,
+}
+
+/// A text by email.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MailState {
+    /// The owner pressed. It goes when ten minutes have passed and it is still right; until then it
+    /// can be taken back.
+    Waiting,
+    /// The mail server took it. Not that it arrived or was read.
+    Sent,
+    /// It may be out: the answer of the mail server did not come. Reeve does not try again.
+    Unknown,
+}
+
+/// `POST /hand/{id}/email`: send this text by email (practice only for now).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct HandEmailIn {}
+
+/// What the press for an email gives.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HandEmailed {
+    pub revision: u64,
+    pub id: String,
+    pub to: String,
+    /// When it goes, and until when it can be taken back.
+    pub leaves_at: When,
+    /// "It goes at 14:10. You can take it back until then."
+    pub says: String,
 }
 
 /// What a press gives. In business mode a link, in practice mode a practice page: never both.

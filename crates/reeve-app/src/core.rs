@@ -106,6 +106,8 @@ pub struct Core {
     pub(crate) marker_looked: u64,
     /// How many receipts there were when the money steps were last counted (T-VF-971).
     pub(crate) money_len: usize,
+    /// A mail server on this computer for the texts by email (T-CN-751). None: the practice file.
+    pub(crate) mail_server: Option<String>,
 }
 
 fn random<const N: usize>() -> Result<[u8; N], OpenError> {
@@ -242,6 +244,7 @@ impl Core {
             looked: None,
             marker_looked: 0,
             money_len: 0,
+            mail_server: None,
         };
         // The receipts need a state beside them from the first one on.
         if first && core.ledger.is_some() {
@@ -556,6 +559,7 @@ impl Core {
         self.finish_erasing()?;
         self.listen(now)?;
         self.look_for_lost_money_steps(now);
+        self.send_due_mail(now)?;
         self.close_unanswered(now)?;
         if self.paused() || self.restore_holds() || self.state.backup.retired {
             return Ok(());

@@ -185,6 +185,7 @@ impl Core {
         let now = self.now().unwrap_or_default();
         let row = |p: &crate::plan::Person| PersonRow {
             alias: p.alias.clone(),
+            way: self.way_of(&p.alias),
             name: p.name.clone(),
             due_day: p.due_day,
             amount: p.amount,

@@ -33,6 +33,7 @@ pub mod desk;
 pub mod erase;
 pub mod examples;
 pub mod hand;
+mod hand_mail;
 pub mod hours;
 mod leaving;
 pub mod lists;

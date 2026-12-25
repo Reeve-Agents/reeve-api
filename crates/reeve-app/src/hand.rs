@@ -17,7 +17,7 @@
 
 use crate::api::{
     Hand, HandAnswer, HandAnswerIn, HandCameIn, HandFollow, HandMessage, HandOpenIn, HandOpened,
-    HandOwes, HandPractice, HandState, Tongue,
+    HandOwes, HandPractice, HandState, MailState, Tongue, Way,
 };
 use crate::chat::Channel;
 use crate::core::Core;
@@ -101,6 +101,19 @@ pub struct HandKept {
     pub from: Option<HandFrom>,
     #[serde(default)]
     pub closed: Option<HandClosed>,
+    /// A text that goes by email (T-CN-751): when the owner pressed for it and where it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mail: Option<MailOut>,
+}
+
+/// One text on its way by email.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MailOut {
+    pub staged_at: u64,
+    /// Not before this moment: ten minutes after the press, and then when the hours allow.
+    pub leaves_at: u64,
+    pub state: MailState,
 }
 
 /// What the message was in the outbox: enough to ask later whether it is still true.
@@ -146,15 +159,18 @@ pub struct HandBook {
     pub messages: Vec<HandKept>,
     /// How many were made, so that no id is given twice.
     pub given: u32,
+    /// How a text reaches a person who is not on the usual way (T-CN-751).
+    pub ways: std::collections::BTreeMap<String, Way>,
 }
 
 /// Why a message cannot be opened.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Why {
+pub(crate) enum Why {
     /// It may not leave, by any way.
     Not(Not),
     NoNumber,
     TooLong,
+    NoEmail,
 }
 
 impl Why {
@@ -245,6 +261,10 @@ impl Why {
                 format!("{name} has no valid phone number."),
                 format!("{name} belum punya nomor telepon yang sah."),
             ),
+            Why::NoEmail => (
+                format!("{name} has no valid email address."),
+                format!("{name} belum punya alamat email yang sah."),
+            ),
             Why::TooLong => (
                 format!("This message is too long for a WhatsApp link (more than {LINK_TEXT_MAX} characters). Shorten it."),
                 format!("Pesan ini terlalu panjang untuk tautan WhatsApp (lebih dari {LINK_TEXT_MAX} karakter). Persingkat."),
@@ -329,6 +349,14 @@ impl Core {
 
     /// What a link needs, whatever is in the message.
     fn no_link(&self, person: &str, text: &str) -> Option<Why> {
+        // By email there is no link: it needs an address, and the text is read at the press.
+        if self.way_of(person) == Way::Email {
+            let ok = self.person(person).and_then(|p| p.email.as_deref());
+            return ok
+                .and_then(|e| reeve_connectors::mail_out::EmailAddress::parse(e).ok())
+                .is_none()
+                .then_some(Why::NoEmail);
+        }
         let number = self.person(person).and_then(|p| p.phone.as_deref());
         if number.and_then(digits_of).is_none() {
             return Some(Why::NoNumber);
@@ -337,7 +365,7 @@ impl Core {
     }
 
     /// May this message be opened now? Asked for the list and again at the press.
-    fn hand_clear(&self, m: &HandKept, now: u64) -> Result<Cleared, Why> {
+    pub(crate) fn hand_clear(&self, m: &HandKept, now: u64) -> Result<Cleared, Why> {
         let closed = m.closed.as_ref();
         if let Some(why) = closed.and_then(|c| Over::of_code(&c.why)) {
             return Err(Why::Not(Not::Over(why)));
@@ -350,11 +378,11 @@ impl Core {
         self.no_link(&m.person, &m.text).map_or(Ok(cleared), Err)
     }
 
-    fn hand_why(&self, m: &HandKept, now: u64) -> Option<Why> {
+    pub(crate) fn hand_why(&self, m: &HandKept, now: u64) -> Option<Why> {
         self.hand_clear(m, now).err()
     }
 
-    fn hand_words(&self, m: &HandKept, why: Why) -> Both {
+    pub(crate) fn hand_words(&self, m: &HandKept, why: Why) -> Both {
         if !m.about.is_empty() {
             let words = match why {
                 Why::Not(Not::Over(Over::Changed)) => Some((
@@ -375,7 +403,7 @@ impl Core {
         both(|t| why.words((&name, m.ready_at), &hours, t))
     }
 
-    fn hand_receipt(&mut self, m: &HandKept, action: &str, now: u64) -> Result<(), No> {
+    pub(crate) fn hand_receipt(&mut self, m: &HandKept, action: &str, now: u64) -> Result<(), No> {
         let run = format!("hand-{}", short_id(&sha256_hex(m.key.as_bytes()), 16));
         // The code of the message and a hash of what happened: no name, no number, no text.
         let figures = format!("{action}|{}|{}|{:?}", m.id, m.presses, m.state);
@@ -396,7 +424,7 @@ impl Core {
             .map_err(|e| No::stopped_by(&e))
     }
 
-    fn hand_find(&self, id: &str) -> Result<usize, No> {
+    pub(crate) fn hand_find(&self, id: &str) -> Result<usize, No> {
         self.state
             .hand
             .messages
@@ -439,6 +467,7 @@ impl Core {
             ready_at: now,
             from: None,
             closed: None,
+            mail: None,
         };
         let why = self.hand_why(&kept, now);
         if let Some(why) = why.filter(|w| *w != Why::Not(Not::Yet(Yet::Night))) {
@@ -522,6 +551,7 @@ impl Core {
                         any_hour: m.any_hour,
                     }),
                     closed: None,
+                    mail: None,
                 });
                 // Kept before it leaves the outbox: a program that ends in between finds the
                 // message in one of the two, never in neither.
@@ -654,6 +684,7 @@ impl Core {
             }
         };
         let state_words = match m.state {
+            _ if m.mail.is_some() => self.mail_words(m, t),
             _ if over.is_some() => {
                 let on = day(over.map(|c| c.at));
                 let why = why_not.clone().unwrap_or_default();
@@ -741,12 +772,13 @@ impl Core {
             text: m.text.clone(),
             state: over.map_or(m.state, |_| HandState::Closed),
             state_words,
-            can_open: why.is_none(),
+            can_open: why.is_none() && m.mail.is_none(),
             why_not,
+            mail: m.mail.as_ref().map(|x| x.state),
             warns,
             opened_on: m.opened_at.map(iso),
             answered_on: m.answered_at.map(iso),
-            question: (m.state == HandState::Opened)
+            question: (m.state == HandState::Opened && m.mail.is_none())
                 .then(|| pick(t, "Did you send it?", "Apakah Anda sudah mengirimnya?").into()),
             asks_came_in: asks.then(|| match t {
                 Tongue::En => format!("Has {name} paid since you sent it?"),
@@ -894,6 +926,12 @@ impl Core {
         let at = self.hand_find(id)?;
         let m = self.state.hand.messages[at].clone();
         let name = self.name_of(&m.person);
+        if self.way_of(&m.person) == Way::Email || m.mail.is_some() {
+            return Err(No::not_accepted([
+                "This text goes by email, not by a link. Use the button for email.",
+                "Teks ini dikirim lewat email, bukan lewat tautan. Pakai tombol email.",
+            ]));
+        }
         let cleared = self.hand_clear(&m, now).map_err(|why| {
             let words = self.hand_words(&m, why);
             No::not_accepted([&words.en, &words.id])

@@ -1,0 +1,14 @@
+{
+  "method": "POST",
+  "path": "/api/v1/hand/hand-1/email-undo",
+  "request": {},
+  "status": 200,
+  "en": {
+    "message": "Taken back. Nothing was sent.",
+    "revision": 24
+  },
+  "id": {
+    "message": "Dibatalkan. Tidak ada yang dikirim.",
+    "revision": 24
+  }
+}

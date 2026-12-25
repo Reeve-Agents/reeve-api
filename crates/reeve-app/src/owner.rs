@@ -287,6 +287,7 @@ impl Core {
                 Back::LeftList,
             )?;
             self.state.people.remove(n);
+            self.state.hand.ways.remove(alias);
             let name = person.name.clone();
             self.state.gone.push(person);
             return Ok((
@@ -315,6 +316,9 @@ impl Core {
             ]));
         }
         let permission = Core::change_contact(&mut person, new, now)?;
+        if let Some(way) = new.way {
+            Core::check_way(person.email.as_deref(), way)?;
+        }
         // A STOP stays with them, and with the number it came from. So it does while nobody has
         // said yet whether their words meant stop.
         let stop = self.has_stopped(alias, now)
@@ -376,6 +380,9 @@ impl Core {
             );
         }
         self.state.people[n] = person;
+        if let Some(way) = new.way {
+            self.keep_way(alias, way);
+        }
         self.know_names();
         if let Some(given) = permission {
             self.permission_receipt(alias, given, now)?;
@@ -402,7 +409,9 @@ impl Core {
                 _ => moved && unsure.contains(&i.key),
             })
             .map(|i| &i.parts);
+        // A text of theirs that waits to go by email goes to the address of today.
         cards.chain(leaving).any(|p| p.tenant_alias == alias)
+            || (moved && self.mail_waits_for(alias))
     }
 
     /// They wrote STOP. Words that only may mean it are a question first

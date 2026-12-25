@@ -1,0 +1,26 @@
+{
+  "method": "POST",
+  "path": "/api/v1/hand/hand-1/email",
+  "request": {},
+  "status": 200,
+  "en": {
+    "id": "hand-1",
+    "leaves_at": {
+      "at": 1805196000,
+      "text": "Tuesday 16 March, 09:10"
+    },
+    "revision": 23,
+    "says": "It goes by email at 09:10. You can take it back until then.",
+    "to": "Sari Contoh"
+  },
+  "id": {
+    "id": "hand-1",
+    "leaves_at": {
+      "at": 1805196000,
+      "text": "Selasa 16 Maret, 09:10"
+    },
+    "revision": 23,
+    "says": "Dikirim lewat email pukul 09:10. Anda bisa membatalkannya sampai saat itu.",
+    "to": "Sari Contoh"
+  }
+}

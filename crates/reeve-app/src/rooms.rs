@@ -6,9 +6,9 @@ use crate::api::{
     ApproveWeek, BackupCall, ChangeAdvance, ChangeAnswer, ChangeAutomation, ChangeBill,
     ChangeClass, ChangeCorrection, ChangeFact, ChangePay, ChangePerson, ChangePromise, ChangeRow,
     ChangeTyped, Decide, Done, EraseCall, ErrorCode, GiveAdvance, HandAnswerIn, HandCameIn,
-    HandOpenIn, LanguageChoice, LockCall, MarkPaid, NewCorrection, Pause, PeopleLines, PersonDone,
-    Problem, ReadBill, Recover, Refusal, ReopenPay, RestoreCall, RowDone, Say, Setup, Skip, Tell,
-    TellAnswer, Tongue, WeekLimit,
+    HandEmailIn, HandOpenIn, LanguageChoice, LockCall, MarkPaid, NewCorrection, Pause, PeopleLines,
+    PersonDone, Problem, ReadBill, Recover, Refusal, ReopenPay, RestoreCall, RowDone, Say, Setup,
+    Skip, Tell, TellAnswer, Tongue, WeekLimit,
 };
 use crate::api::{CameIn, MakeText, PromiseLines};
 use crate::core::Core;
@@ -320,6 +320,16 @@ fn answer(core: &mut Core, call: &Call) -> Result<Reply, No> {
                     let mut opened = core.change(|c, now| c.hand_open(id, &said, t, now))?;
                     opened.revision = core.status(None).revision;
                     Ok(Reply::json(200, &opened))
+                }
+                [id, "email"] => {
+                    let said: HandEmailIn = read(call)?;
+                    let mut sent = core.change(|c, now| c.hand_email(id, &said, t, now))?;
+                    sent.revision = core.status(None).revision;
+                    Ok(Reply::json(200, &sent))
+                }
+                [id, "email-undo"] => {
+                    let step = core.change(|c, now| c.hand_email_undo(id, now));
+                    ok(core, step)
                 }
                 [id, "answer"] => {
                     let said: HandAnswerIn = read(call)?;

@@ -22,15 +22,18 @@ enum Way {
     Button,
     /// The same press, for the text to one person about what they owe. No automation is in it.
     OneText,
+    /// The same text for a person who gets email: the press starts ten minutes, then it is asked
+    /// once more and handed to the mail server (practice only).
+    Mail,
 }
 
 impl Way {
-    const ALL: [Way; 3] = [Way::Outbox, Way::Button, Way::OneText];
+    const ALL: [Way; 4] = [Way::Outbox, Way::Button, Way::OneText, Way::Mail];
 
     fn channel(self) -> Channel {
         match self {
             Way::Outbox => Channel::practice(),
-            Way::Button | Way::OneText => Channel::by_hand(),
+            Way::Button | Way::OneText | Way::Mail => Channel::by_hand(),
         }
     }
 
@@ -41,6 +44,18 @@ impl Way {
             Way::Outbox => p.thread("K01").iter().any(|(from, _)| from == "business"),
             Way::Button | Way::OneText => match first(p) {
                 Some(m) => opens(p, &m),
+                None => false,
+            },
+            Way::Mail => match first(p) {
+                Some(m) => {
+                    let before = mails(p);
+                    // Pressed, then ten minutes, then it is asked again and goes.
+                    let pressed = opens(p, &m);
+                    if pressed {
+                        p.wait(11 * 60);
+                    }
+                    pressed && mails(p) > before
+                }
                 None => false,
             },
         }
@@ -85,7 +100,21 @@ fn first(p: &Program) -> Option<Value> {
     hand(p).into_iter().find(|m| m["person"] == "K01")
 }
 
+/// How many mails were handed over in this practice workspace.
+fn mails(p: &Program) -> usize {
+    std::fs::read_to_string(p.folder.join("practice-mail.jsonl")).map_or(0, |t| t.lines().count())
+}
+
 fn opens(p: &Program, m: &Value) -> bool {
+    // A person who gets email has no link: the same press starts the mail.
+    if p.get("/people")["people"][0]["way"] == "email" {
+        let path = format!("/hand/{}/email", m["id"].as_str().unwrap());
+        let (status, got) = p.call_post(&path, json!({}));
+        let can = m["can_open"].as_bool().unwrap();
+        assert_eq!(status == 200, can, "the list and the press differ: {m} {got}");
+        assert!(!got.to_string().contains("wa.me"), "{got}");
+        return can;
+    }
     let path = format!("/hand/{}/open", m["id"].as_str().unwrap());
     let (status, got) = p.call_post(&path, json!({"again": true}));
     let can = m["can_open"].as_bool().unwrap();
@@ -114,6 +143,9 @@ fn approved(way: Way) -> Program {
     if way == Way::OneText {
         return one_text();
     }
+    if way == Way::Mail {
+        return mail_text();
+    }
     let mut p = Program::new(false);
     p.restart_by(way.channel());
     p.approved(&[("Sari Contoh", 1, 1_500_000), ("Budi Contoh", 1, 800_000)]);
@@ -139,6 +171,24 @@ fn one_text() -> Program {
     let owes = json!({"person": "K01", "what": "album", "kind": "service", "amount": 1_500_000, "due": "2027-01-28"});
     p.post("/promises", owes);
     p.post("/people/K01", json!({"phone": "0812-0000-0011"}));
+    let agreed = json!({"aliases": ["K01"], "how": "contract", "words": null});
+    p.post("/people-agreed", agreed);
+    p.post("/came-in", json!({"day": "2027-01-29", "came": []}));
+    p.post("/promise-text", json!({"person": "K01"}));
+    p
+}
+
+/// The same text for Sari, who gets email. Practice only, so that nothing leaves this computer.
+fn mail_text() -> Program {
+    let mut p = Program::new(true);
+    p.restart_by(Channel::by_hand());
+    p.set_up();
+    p.add("Sari Contoh", 20, 5);
+    p.wait(FRIDAY - p.now());
+    let owes = json!({"person": "K01", "what": "album", "kind": "service", "amount": 1_500_000, "due": "2027-01-28"});
+    p.post("/promises", owes);
+    p.post("/people/K01", json!({"phone": "0812-0000-0011", "email": "sari.contoh@example.org"}));
+    p.post("/people/K01", json!({"way": "email"}));
     let agreed = json!({"aliases": ["K01"], "how": "contract", "words": null});
     p.post("/people-agreed", agreed);
     p.post("/came-in", json!({"day": "2027-01-29", "came": []}));
@@ -237,16 +287,16 @@ fn one(way: Way, (what, reason, then): (&str, &str, Then)) {
     }
     let (reason, then) = match (way, what) {
         // No automation made it, and somebody who owes is not taken off the list.
-        (Way::OneText, "automation stopped" | "automation replaced" | "removed") => return,
+        (Way::OneText | Way::Mail, "automation stopped" | "automation replaced" | "removed") => return,
         // The owner makes a new one, after today's answer to "has it come in?".
-        (Way::OneText, "next day") => ("another day", Then::Nothing),
+        (Way::OneText | Way::Mail, "next day") => ("another day", Then::Nothing),
         // Meanwhile the rent of the next months is due from her too.
-        (Way::OneText, "sixty days") => ("changed", Then::Nothing),
-        (Way::OneText, _) => (reason, Then::Nothing),
+        (Way::OneText | Way::Mail, "sixty days") => ("changed", Then::Nothing),
+        (Way::OneText | Way::Mail, _) => (reason, Then::Nothing),
         _ => (reason, then),
     };
     match way {
-        Way::OneText => happens_to_the_list(&mut p, what),
+        Way::OneText | Way::Mail => happens_to_the_list(&mut p, what),
         _ => happens(&mut p, what),
     }
     // Before the program looks at anything again: the press alone has to notice.
@@ -268,7 +318,9 @@ fn one(way: Way, (what, reason, then): (&str, &str, Then)) {
     }
     let why = match way {
         Way::Outbox => lines(&p),
-        Way::Button | Way::OneText => first(&p).unwrap()["why_not"].as_str().unwrap().into(),
+        Way::Button | Way::OneText | Way::Mail => {
+            first(&p).unwrap()["why_not"].as_str().unwrap().into()
+        }
     };
     assert!(why.contains(reason), "{place}: {why}");
     // In the night the outbox asks for the morning, and the button waits for it.
@@ -300,7 +352,7 @@ fn one(way: Way, (what, reason, then): (&str, &str, Then)) {
             assert_eq!(got.len(), 1, "{place}");
             assert!(got[0].1.starts_with(&again[0]), "{place}");
         }
-        Way::OneText => unreachable!("nothing comes back by itself"),
+        Way::OneText | Way::Mail => unreachable!("nothing comes back by itself"),
         Way::Button => {
             let all: Vec<Value> = hand(&p).into_iter().filter(|m| m["person"] == "K01").collect();
             assert_eq!(all.len(), 2, "{place}");
@@ -316,7 +368,7 @@ fn one(way: Way, (what, reason, then): (&str, &str, Then)) {
 /// one place.
 #[test]
 fn every_way_out_is_in_the_table() {
-    let marks = ["wa.me/", "dispatch_due", "mailto:", "smtp", "sms:"];
+    let marks = ["wa.me/", "dispatch_due", "mailto:", "smtp", "sms:", "hand_over"];
     let mut found = Vec::new();
     let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut folders = vec![src];
@@ -339,7 +391,10 @@ fn every_way_out_is_in_the_table() {
         }
     }
     found.sort();
-    assert_eq!(found, ["core.rs dispatch_due", "hand.rs wa.me/"]);
+    assert_eq!(
+        found,
+        ["core.rs dispatch_due", "hand.rs wa.me/", "hand_mail.rs hand_over"]
+    );
 }
 
 fn press(p: &Program, answer: &str) {
