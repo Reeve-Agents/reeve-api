@@ -5,6 +5,7 @@ use crate::api::Tongue;
 use crate::screens::Screens;
 use crate::web::{not_here, Call, Method, Reply, Rooms};
 use serde_json::Value;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 macro_rules! examples {
     ($($name:literal),* $(,)?) => {
@@ -21,6 +22,8 @@ const EXAMPLES: &[(&str, &str)] = examples![
     "lock-open",
     "lock-now",
     "lock-minutes",
+    "lock-still-here",
+    "lock-wrong",
     "home",
     "tell-now",
     "ready",
@@ -43,6 +46,7 @@ const EXAMPLES: &[(&str, &str)] = examples![
     "bills",
     "bill-read",
     "bill-add",
+    "bill-read-free",
     "bill-change",
     "bills-week",
     "bills-week-limit",
@@ -73,7 +77,41 @@ const EXAMPLES: &[(&str, &str)] = examples![
 ];
 
 pub struct Examples {
-    pub screens: Screens,
+    screens: Screens,
+    /// So that the lock can be tried: it is the one thing the examples remember.
+    locked: AtomicBool,
+}
+
+impl Examples {
+    pub fn new(screens: Screens) -> Examples {
+        Examples {
+            screens,
+            locked: AtomicBool::new(false),
+        }
+    }
+
+    /// Which example answers this call, with the lock in front as in the real program.
+    fn answers(&self, call: &Call) -> Option<&'static str> {
+        let name = name_of(call);
+        if !self.locked.load(Ordering::SeqCst) {
+            if name == Some("lock-now") {
+                self.locked.store(true, Ordering::SeqCst);
+            }
+            return name;
+        }
+        let pauses = String::from_utf8_lossy(&call.body).contains("\"on\":true");
+        Some(match name {
+            Some("lock") => "lock-locked",
+            Some("pause") if pauses => "pause",
+            Some("recover") => "recover",
+            Some("lock-open") => {
+                self.locked.store(false, Ordering::SeqCst);
+                "lock-open"
+            }
+            Some("lock-wrong") => "lock-wrong",
+            _ => "error-locked",
+        })
+    }
 }
 
 /// Which example answers this call.
@@ -95,6 +133,9 @@ fn name_of(call: &Call) -> Option<&'static str> {
         (Method::Get, "lists", true) => "lists",
         (Method::Get, "bills", true) => "bills",
         (Method::Get, "bills", false) if rest == "week" => "bills-week",
+        (Method::Post, "bills", false) if rest == "read" && said.contains("nota") => {
+            "bill-read-free"
+        }
         (Method::Post, "bills", false) if rest == "read" => "bill-read",
         (Method::Post, "bills", false) if rest == "week/limit" => "bills-week-limit",
         (Method::Post, "bills", false) if rest == "week/approve" && said.contains("482915") => {
@@ -115,6 +156,11 @@ fn name_of(call: &Call) -> Option<&'static str> {
         (Method::Post, "setup", true) => "setup",
         (Method::Post, "language", true) => "language",
         (Method::Get, "lock", true) => "lock",
+        (Method::Post, "lock", true) if said.contains("\"action\":\"minutes\"") => "lock-minutes",
+        (Method::Post, "lock", true) if said.contains("\"action\":\"lock\"") => "lock-now",
+        (Method::Post, "lock", true) if said.contains("still_here") => "lock-still-here",
+        (Method::Post, "lock", true) if said.contains("482915") => "lock-open",
+        (Method::Post, "lock", true) => "lock-wrong",
         // The owner words pick the example: "make_code" shows the code once; "late" shows a copy that
         // did not work.
         (Method::Get, "backup", true) => "backup",
@@ -122,12 +168,6 @@ fn name_of(call: &Call) -> Option<&'static str> {
         (Method::Post, "backup", true) if said.contains("late") => "backup-late",
         (Method::Post, "backup", true) => "backup-code",
         (Method::Post, "recover", true) => "recover",
-        (Method::Post, "lock", true) if said.contains("\"minutes\":5") => "lock-minutes",
-        (Method::Post, "lock", true) if said.contains("\"lock\"") => "lock-now",
-        (Method::Post, "lock", true) if said.contains("\"open\"") && !said.contains("482915") => {
-            "error"
-        }
-        (Method::Post, "lock", true) => "lock-open",
         // The owner's words pick the example, so that each kind can be tried.
         (Method::Post, "tell", true) if said.contains("customers") => "tell-question",
         (Method::Post, "tell", true) if said.contains("post") => "tell-post-question",
@@ -157,7 +197,8 @@ fn name_of(call: &Call) -> Option<&'static str> {
 
 impl Rooms for Examples {
     fn answer(&self, call: &Call) -> Reply {
-        let example = name_of(call)
+        let example = self
+            .answers(call)
             .and_then(|name| EXAMPLES.iter().find(|(n, _)| *n == name))
             .and_then(|(_, text)| serde_json::from_str::<Value>(text).ok());
         let Some(example) = example else {

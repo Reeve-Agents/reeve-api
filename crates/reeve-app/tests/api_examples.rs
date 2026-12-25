@@ -36,6 +36,15 @@ fn both<R: DeserializeOwned, A: DeserializeOwned + Serialize>(
         .unwrap_or_else(|e| panic!("{name}: {e}"));
 }
 
+/// It has nothing to say, in both languages.
+fn lock_still_here(seen: &mut BTreeSet<String>) {
+    let e = example("lock-still-here");
+    same::<Done>("lock-still-here", &e["en"]);
+    assert_eq!(e["en"], e["id"]);
+    serde_json::from_value::<LockCall>(e["request"].clone()).unwrap();
+    seen.insert("lock-still-here".into());
+}
+
 #[test]
 fn every_example_has_the_shape_of_its_route() {
     let seen = &mut BTreeSet::new();
@@ -47,6 +56,8 @@ fn every_example_has_the_shape_of_its_route() {
     both::<LockCall, Done>(seen, "lock-open");
     both::<LockCall, Done>(seen, "lock-now");
     both::<LockCall, Done>(seen, "lock-minutes");
+    lock_still_here(seen);
+    both::<LockCall, Refusal>(seen, "lock-wrong");
     answer::<Refusal>(seen, "error-locked");
     answer::<Home>(seen, "home");
     answer::<TellNow>(seen, "tell-now");
@@ -69,6 +80,7 @@ fn every_example_has_the_shape_of_its_route() {
     both::<ChangeRow, RowDone>(seen, "lists-change");
     answer::<Bills>(seen, "bills");
     both::<ReadBill, BillRead>(seen, "bill-read");
+    both::<ReadBill, BillRead>(seen, "bill-read-free");
     both::<AddBill, BillAdded>(seen, "bill-add");
     both::<ChangeBill, BillDone>(seen, "bill-change");
     answer::<BillsWeek>(seen, "bills-week");

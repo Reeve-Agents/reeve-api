@@ -65,7 +65,12 @@
       "ok": true,
       "refusals": [],
       "revision": 4,
-      "text_fault": null
+      "text_fault": null,
+      "due_question": null,
+      "parsed": null,
+      "sources": [],
+      "unread": [],
+      "notes": []
     },
     "revision": 4
   },
@@ -129,7 +134,12 @@
       "ok": true,
       "refusals": [],
       "revision": 4,
-      "text_fault": null
+      "text_fault": null,
+      "due_question": null,
+      "parsed": null,
+      "sources": [],
+      "unread": [],
+      "notes": []
     },
     "revision": 4
   }

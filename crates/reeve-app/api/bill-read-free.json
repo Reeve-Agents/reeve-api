@@ -1,0 +1,204 @@
+{
+  "method": "POST",
+  "path": "/api/v1/bills/read",
+  "request": {
+    "text": "Toko Makmur nota M-0413 tgl 10 mar\ntepung 4 sak 350rb = 1,4jt\ngula 10kg @17.500\nragi 2 bks 48.000\ntotal 1.671.000\njatuh tempo 30 mar\nterima kasih"
+  },
+  "status": 200,
+  "en": {
+    "asks": [],
+    "bill": {
+      "bill_date": "2027-03-10",
+      "due_date": "2027-03-30",
+      "due_words": "in 14 days",
+      "lines": [
+        {
+          "line_total_text": "Rp1,400,000",
+          "quantity_text": "4 sak",
+          "unit_price_text": "Rp350,000",
+          "what": "tepung"
+        },
+        {
+          "line_total_text": "Rp175,000",
+          "quantity_text": "10 kg",
+          "unit_price_text": "Rp17,500",
+          "what": "gula"
+        },
+        {
+          "line_total_text": "Rp96,000",
+          "quantity_text": "2 bks",
+          "unit_price_text": "Rp48,000",
+          "what": "ragi"
+        }
+      ],
+      "number": "M-0413",
+      "part": "",
+      "supplier": "Toko Makmur",
+      "total_text": "Rp1,671,000",
+      "written_total_text": "Rp1,671,000"
+    },
+    "checks": [
+      {
+        "code": "new_supplier",
+        "holds": false,
+        "line": null,
+        "words": "A new supplier. There is nothing to compare with yet."
+      },
+      {
+        "code": "unread",
+        "holds": true,
+        "line": null,
+        "words": "Some lines were not read and are shown beside the bill. Add them as lines, or go on without them."
+      }
+    ],
+    "due_question": null,
+    "held": true,
+    "maybe_same": null,
+    "notes": [
+      "Line 3 (ragi): its one amount was read as the price of one, because only then the lines add up to the total you wrote."
+    ],
+    "ok": true,
+    "parsed": {
+      "bill_date": "10 mar",
+      "due": "30 mar",
+      "lines": [
+        {
+          "price": "350rb",
+          "quantity": "4 sak",
+          "total": "1,4jt",
+          "what": "tepung"
+        },
+        {
+          "price": "17.500",
+          "quantity": "10 kg",
+          "total": "",
+          "what": "gula"
+        },
+        {
+          "price": "48.000",
+          "quantity": "2 bks",
+          "total": "",
+          "what": "ragi"
+        }
+      ],
+      "note": "",
+      "number": "M-0413",
+      "part": "",
+      "supplier": "Toko Makmur",
+      "total": "1.671.000"
+    },
+    "refusals": [],
+    "revision": 2,
+    "sources": [
+      "tepung 4 sak 350rb = 1,4jt",
+      "gula 10kg @ 17.500",
+      "ragi 2 bks 48.000"
+    ],
+    "text_fault": null,
+    "unread": [
+      {
+        "line": 7,
+        "text": "terima kasih",
+        "words": "Line 7 was not read: \"terima kasih\". Write it as an item with a quantity and an amount, or leave it out."
+      }
+    ]
+  },
+  "id": {
+    "asks": [],
+    "bill": {
+      "bill_date": "2027-03-10",
+      "due_date": "2027-03-30",
+      "due_words": "14 hari lagi",
+      "lines": [
+        {
+          "line_total_text": "Rp1.400.000",
+          "quantity_text": "4 sak",
+          "unit_price_text": "Rp350.000",
+          "what": "tepung"
+        },
+        {
+          "line_total_text": "Rp175.000",
+          "quantity_text": "10 kg",
+          "unit_price_text": "Rp17.500",
+          "what": "gula"
+        },
+        {
+          "line_total_text": "Rp96.000",
+          "quantity_text": "2 bks",
+          "unit_price_text": "Rp48.000",
+          "what": "ragi"
+        }
+      ],
+      "number": "M-0413",
+      "part": "",
+      "supplier": "Toko Makmur",
+      "total_text": "Rp1.671.000",
+      "written_total_text": "Rp1.671.000"
+    },
+    "checks": [
+      {
+        "code": "new_supplier",
+        "holds": false,
+        "line": null,
+        "words": "Pemasok baru. Belum ada yang bisa dibandingkan."
+      },
+      {
+        "code": "unread",
+        "holds": true,
+        "line": null,
+        "words": "Beberapa baris belum terbaca dan ditampilkan di samping tagihan. Tambahkan sebagai baris, atau lanjut tanpanya."
+      }
+    ],
+    "due_question": null,
+    "held": true,
+    "maybe_same": null,
+    "notes": [
+      "Baris 3 (ragi): satu angkanya dibaca sebagai harga satuan, karena hanya dengan begitu baris-baris cocok dengan total yang Anda tulis."
+    ],
+    "ok": true,
+    "parsed": {
+      "bill_date": "10 mar",
+      "due": "30 mar",
+      "lines": [
+        {
+          "price": "350rb",
+          "quantity": "4 sak",
+          "total": "1,4jt",
+          "what": "tepung"
+        },
+        {
+          "price": "17.500",
+          "quantity": "10 kg",
+          "total": "",
+          "what": "gula"
+        },
+        {
+          "price": "48.000",
+          "quantity": "2 bks",
+          "total": "",
+          "what": "ragi"
+        }
+      ],
+      "note": "",
+      "number": "M-0413",
+      "part": "",
+      "supplier": "Toko Makmur",
+      "total": "1.671.000"
+    },
+    "refusals": [],
+    "revision": 2,
+    "sources": [
+      "tepung 4 sak 350rb = 1,4jt",
+      "gula 10kg @ 17.500",
+      "ragi 2 bks 48.000"
+    ],
+    "text_fault": null,
+    "unread": [
+      {
+        "line": 7,
+        "text": "terima kasih",
+        "words": "Baris 7 belum terbaca: \"terima kasih\". Tulis sebagai barang dengan jumlah dan harga, atau abaikan."
+      }
+    ]
+  }
+}

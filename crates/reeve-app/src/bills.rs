@@ -9,7 +9,7 @@
 use crate::api::{
     AddBill, ApproveWeek, BillAdded, BillAsk, BillCheck, BillDone, BillLine, BillPayment,
     BillPreview, BillRead, BillRow, BillState, BillWordsIn, Bills, BillsDue, BillsWeek, ChangeBill,
-    FieldWords, ReadBill, Tongue, WeekItem, WeekLimit,
+    FieldWords, LineWordsIn, ReadBill, Tongue, UnreadLine, WeekItem, WeekLimit,
 };
 use crate::core::Core;
 use crate::plan::{month_word, Both};
@@ -20,11 +20,13 @@ use reeve_control::bill_check::Code;
 use reeve_control::bill_check::{
     check_bill, check_words, maybe_same_supplier, same_name, same_supplier, Check, Kept,
 };
-use reeve_control::bill_text::{fault_words, read_text};
+use reeve_control::bill_free::{read_free, FreeReading};
+use reeve_control::bill_text::{fault_words, read_text, TextFault};
 use reeve_control::cost_card::rupiah;
 use reeve_control::schedule::{days_from_civil, wib_day, Date};
 use reeve_control::supplier_bill::{
-    ask_words, read_bill, refusal_words, Answer, Ask, Bill, BillWords, Field, LineWords, MAX_AMOUNT,
+    ask_words, due_question_words, read_bill, refusal_words, Answer, Ask, Bill, BillWords, Field,
+    LineWords, MAX_AMOUNT,
 };
 use reeve_receipts::{append_checked, sha256_hex, short_id, Body, DecisionBody};
 use serde::{Deserialize, Serialize};
@@ -109,6 +111,9 @@ pub struct BillBook {
 pub struct ApprovedWeek {
     pub hash: String,
     pub bills: Vec<String>,
+    /// What was open on each bill when the owner said yes: (id, rupiah).
+    #[serde(default)]
+    pub items: Vec<(String, i64)>,
     pub from: Date,
     pub to: Date,
     pub at: u64,
@@ -246,6 +251,8 @@ fn part_text(b: &Bill) -> String {
 }
 
 struct Looked {
+    /// Lines of the pasted text that could not be read: the bill is not added without a yes.
+    unread: bool,
     read: BillRead,
     bill: Option<Bill>,
     checks: Vec<Check>,
@@ -360,14 +367,34 @@ impl Core {
                 checks: Vec::new(),
                 maybe_same: None,
                 held: false,
+                due_question: None,
+                parsed: None,
+                sources: Vec::new(),
+                unread: Vec::new(),
+                notes: Vec::new(),
             },
+            unread: false,
             bill: None,
             checks: Vec::new(),
             said: self.state.bills.same.clone(),
         };
+        // The answers to "is this the price or the total of the line": `row:N`, larger is the total.
+        let rows: Vec<(usize, bool)> = req
+            .answers
+            .iter()
+            .filter_map(|a| Some((a.field.strip_prefix("row:")?.parse().ok()?, a.larger)))
+            .collect();
+        let mut free: Option<FreeReading> = None;
         let words = match (&req.text, &req.words) {
             (Some(text), _) => match read_text(text) {
                 Ok(w) => w,
+                // Not one thing to a line with semicolons: read it as people write it.
+                Err(TextFault::ItemParts(_)) => {
+                    let f = read_free(text, today, &rows);
+                    let w = f.words.clone();
+                    free = Some(f);
+                    w
+                }
                 Err(f) => return none(Some(fault_words(&f, l))),
             },
             (None, Some(w)) => words_of(w),
@@ -421,27 +448,76 @@ impl Core {
             total_text: money(b.total, t),
             written_total_text: b.written_total.map(|w| money(w, t)),
         });
+        // A line that is asked about has no price yet: that is not a second complaint.
+        let asked: Vec<usize> = free
+            .as_ref()
+            .map_or(Vec::new(), |f| f.asks.iter().map(|a| a.row).collect());
         let refusals = reading
             .refusals
             .iter()
+            .filter(|(_, f)| {
+                !matches!(f, Field::Price(i) | Field::LineTotal(i) | Field::Quantity(i) if asked.contains(i))
+            })
             .map(|(r, f)| FieldWords {
                 field: field_name(*f),
                 words: refusal_words(*r, l),
             })
             .collect();
-        let asks = reading.asks.iter().map(|a| ask_row(a, l, t)).collect();
+        let mut asks: Vec<BillAsk> = reading.asks.iter().map(|a| ask_row(a, l, t)).collect();
+        let mut unread = Vec::new();
+        let (mut parsed, mut sources, mut notes) = (None, Vec::new(), Vec::new());
+        if let Some(f) = &free {
+            asks.extend(f.asks.iter().map(|a| row_ask(a, t)));
+            unread = f
+                .unread
+                .iter()
+                .map(|u| UnreadLine {
+                    line: u.line,
+                    text: u.text.clone(),
+                    words: unread_words(u.line, &u.text, t),
+                })
+                .collect();
+            parsed = Some(words_in(&f.words));
+            sources = f.rows.iter().map(|r| r.source.clone()).collect();
+            notes = f
+                .settled
+                .iter()
+                .map(|s| settled_words(s.row, s.as_total, &f.words, t))
+                .collect();
+        }
+        let unread_hold = !unread.is_empty();
+        let mut check_list = check_rows(&checks, t);
+        if unread_hold {
+            check_list.push(BillCheck {
+                code: "unread".into(),
+                holds: true,
+                line: None,
+                words: pick(
+                    t,
+                    "Some lines were not read and are shown beside the bill. Add them as lines, or go on without them.",
+                    "Beberapa baris belum terbaca dan ditampilkan di samping tagihan. Tambahkan sebagai baris, atau lanjut tanpanya.",
+                )
+                .into(),
+            });
+        }
         Looked {
             read: BillRead {
                 revision: self.state.revision,
-                ok: reading.bill.is_some(),
+                ok: reading.bill.is_some() && asks.is_empty(),
                 text_fault: None,
                 bill: preview,
                 refusals,
+                held: unread_hold || checks.iter().any(|c| c.code.holds()),
                 asks,
-                held: checks.iter().any(|c| c.code.holds()),
-                checks: check_rows(&checks, t),
+                checks: check_list,
                 maybe_same,
+                due_question: reading.due_question.then(|| due_question_words(l)),
+                parsed,
+                sources,
+                unread,
+                notes,
             },
+            unread: unread_hold,
             bill: reading.bill,
             checks,
             said,
@@ -512,7 +588,7 @@ impl Core {
             id: None,
             read: looked.read,
         };
-        let Some(bill) = looked.bill.clone() else {
+        let Some(bill) = looked.bill.clone().filter(|_| looked.read.ok) else {
             return Ok(not(
                 looked,
                 "Not added. Reeve could not read all of it.",
@@ -538,7 +614,9 @@ impl Core {
                 || req.accept.iter().any(|a| a == c.code.name())
                 || (reason.is_some() && c.code == Code::SumOff && c.line.is_none())
         };
-        if looked.checks.iter().any(|c| !go_on(c)) {
+        if looked.checks.iter().any(|c| !go_on(c))
+            || (looked.unread && !req.accept.iter().any(|a| a == "unread"))
+        {
             return Ok(not(
                 looked,
                 "Not added. Read what Reeve found, then say to go on.",
@@ -590,6 +668,9 @@ impl Core {
             .iter()
             .map(|c| c.code.name().to_string())
             .collect();
+        let (paid_now, paid_day) = (bill.paid_now, bill.bill_date);
+        let n_new = self.state.bills.bills.len();
+        let paid_code = code.clone();
         self.state.bills.bills.push(KeptBill {
             id: id.clone(),
             supplier_code: code,
@@ -599,11 +680,32 @@ impl Core {
             accepted,
             payments: Vec::new(),
         });
+        let mut message = pick(t, "The bill is on the list.", "Tagihan masuk daftar.").to_string();
+        if paid_now {
+            // A cash purchase: it belongs to the month, so it is written down as paid in one step.
+            let amount = total;
+            let figures = format!("{id}|{paid_code}|1|{amount}|0");
+            self.bill_receipt(&id, Some(&paid_code), &figures, "bill_paid", now)?;
+            self.state.bills.bills[n_new].payments.push(Payment {
+                id: 1,
+                at: now,
+                day: paid_day,
+                amount,
+                taken_back: false,
+                outside_list: false,
+            });
+            message = pick(
+                t,
+                "The bill is on the list, and written down as paid.",
+                "Tagihan masuk daftar, dan dicatat sudah dibayar.",
+            )
+            .to_string();
+        }
         let mut read = looked.read;
         read.revision = self.state.revision;
         Ok(BillAdded {
             revision: self.state.revision,
-            message: pick(t, "The bill is on the list.", "Tagihan masuk daftar.").into(),
+            message,
             id: Some(id),
             read,
         })
@@ -612,6 +714,28 @@ impl Core {
 
 /// Ten minutes to take back what was marked paid (next step of the plan).
 pub(crate) const UNDO_SECS: u64 = 600;
+
+fn words_in(w: &BillWords) -> BillWordsIn {
+    BillWordsIn {
+        supplier: w.supplier.clone(),
+        number: w.number.clone(),
+        part: w.part.clone(),
+        bill_date: w.bill_date.clone(),
+        due: w.due.clone(),
+        total: w.total.clone(),
+        note: w.note.clone(),
+        lines: w
+            .lines
+            .iter()
+            .map(|l| LineWordsIn {
+                what: l.what.clone(),
+                quantity: l.quantity.clone(),
+                price: l.price.clone(),
+                total: l.total.clone(),
+            })
+            .collect(),
+    }
+}
 
 fn ask_row(a: &Ask, l: reeve_verify::Lang, t: Tongue) -> BillAsk {
     let show = |n: i64| {
@@ -807,12 +931,18 @@ impl Core {
             }
         });
         let list_hash = week_hash(&items, today, to);
-        let approved = self
-            .state
-            .bills
-            .approved
-            .as_ref()
-            .is_some_and(|a| a.hash == list_hash);
+        // The yes stays while the list only gets smaller: every bill on it was on the list she
+        // approved, with an open amount that is not higher.
+        let approved = self.state.bills.approved.as_ref().is_some_and(|a| {
+            !items.is_empty()
+                && a.from <= today
+                && today <= a.to
+                && items.iter().all(|i| {
+                    a.items
+                        .iter()
+                        .any(|(bill, open)| *bill == i.bill && i.open <= *open)
+                })
+        });
         Ok(BillsWeek {
             revision: self.state.revision,
             list_hash,
@@ -911,6 +1041,11 @@ impl Core {
         self.state.bills.approved = Some(ApprovedWeek {
             hash: week.list_hash.clone(),
             bills: week.items.iter().map(|i| i.bill.clone()).collect(),
+            items: week
+                .items
+                .iter()
+                .map(|i| (i.bill.clone(), i.open))
+                .collect(),
             from: today,
             to,
             at: now,
@@ -967,5 +1102,50 @@ impl Core {
             overdue: week.items.iter().filter(|i| i.overdue).count(),
             approved: week.approved,
         })
+    }
+}
+
+/// "Is 1.400.000 the price of one, or the total of the line?" The larger answer is the total.
+fn row_ask(a: &reeve_control::bill_free::FreeAsk, t: Tongue) -> BillAsk {
+    let (amount, as_price) = (money(a.amount, t), money(a.as_price, t));
+    BillAsk {
+        field: format!("row:{}", a.row),
+        smaller_text: match t {
+            Tongue::En => format!("The price of one: {amount} (the line comes to {as_price})"),
+            Tongue::Id => format!("Harga satuan: {amount} (barisnya jadi {as_price})"),
+        },
+        larger_text: match t {
+            Tongue::En => format!("The total of the line: {amount}"),
+            Tongue::Id => format!("Total baris: {amount}"),
+        },
+        words: match t {
+            Tongue::En => format!(
+                "Line {}: is {amount} the price of one, or the total of the line?",
+                a.row + 1
+            ),
+            Tongue::Id => format!(
+                "Baris {}: apakah {amount} harga satuan, atau total barisnya?",
+                a.row + 1
+            ),
+        },
+    }
+}
+
+fn unread_words(line: usize, text: &str, t: Tongue) -> String {
+    match t {
+        Tongue::En => format!("Line {line} was not read: \"{text}\". Write it as an item with a quantity and an amount, or leave it out."),
+        Tongue::Id => format!("Baris {line} belum terbaca: \"{text}\". Tulis sebagai barang dengan jumlah dan harga, atau abaikan."),
+    }
+}
+
+/// Says which reading the written total of the bill settled.
+fn settled_words(row: usize, as_total: bool, words: &BillWords, t: Tongue) -> String {
+    let what = words.lines.get(row).map_or("", |l| l.what.as_str());
+    let n = row + 1;
+    match (t, as_total) {
+        (Tongue::En, false) => format!("Line {n} ({what}): its one amount was read as the price of one, because only then the lines add up to the total you wrote."),
+        (Tongue::En, true) => format!("Line {n} ({what}): its one amount was read as the total of the line, because only then the lines add up to the total you wrote."),
+        (Tongue::Id, false) => format!("Baris {n} ({what}): satu angkanya dibaca sebagai harga satuan, karena hanya dengan begitu baris-baris cocok dengan total yang Anda tulis."),
+        (Tongue::Id, true) => format!("Baris {n} ({what}): satu angkanya dibaca sebagai total baris, karena hanya dengan begitu baris-baris cocok dengan total yang Anda tulis."),
     }
 }

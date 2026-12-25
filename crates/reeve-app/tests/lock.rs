@@ -345,7 +345,7 @@ fn before_there_is_a_code_there_is_nothing_to_lock() {
     assert!(view["forgotten"]
         .as_str()
         .unwrap()
-        .contains("Write it down"));
+        .contains("Write the code down"));
     assert_eq!(lock(&p, json!({"action": "lock"})).0, 409);
     p.set_up();
     // Whoever made the code is there.

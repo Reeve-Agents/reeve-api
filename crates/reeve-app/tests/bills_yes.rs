@@ -14,6 +14,8 @@ const DAY: u64 = 86_400;
 const DAY3: &str = "Supplier: Toko Makmur\nNumber: M-0412\nDate: 2027-03-03\nDue: 2027-03-17\nFlour; 4 sack; 350.000";
 const EGGS: &str =
     "Supplier: Pak Joko\nNumber: J-88\nDate: 2027-03-08\nDue: 2027-03-22\nEggs; 12,5 kg; 28.000";
+const EGGS_LATER: &str =
+    "Supplier: Pak Joko\nNumber: J-90\nDate: 2027-03-10\nDue: 2027-03-21\nEggs; 1 kg; 28.000";
 const GAS: &str = "Supplier: Agen Gas Barokah\nNumber: G-7\nDate: 2027-03-12\nDue: 2027-03-26\nGas; 3 tube; 22.000";
 const FAR: &str = "Supplier: Agen Gas Barokah\nNumber: G-9\nDate: 2027-03-12\nDue: 2027-03-28\nGas; 3 tube; 22.000";
 
@@ -108,8 +110,15 @@ fn a_list_that_changed_is_not_the_one_she_looked_at_and_a_new_bill_needs_a_new_y
     p.post("/bills/B002", json!({"pay": 1}));
     assert_eq!(
         p.get("/bills/week")["approved"],
+        true,
+        "a list that gets smaller keeps its yes"
+    );
+    // A bill that was not on it needs a new yes.
+    p.post("/bills", json!({"text": EGGS_LATER}));
+    assert_eq!(
+        p.get("/bills/week")["approved"],
         false,
-        "what is open changed"
+        "a new bill needs a new yes"
     );
     // Nothing to say yes to.
     let p = program(&[GAS]);
@@ -173,5 +182,31 @@ fn the_home_screen_asks_on_mondays_and_when_a_bill_is_near_or_late() {
     assert_eq!(p.get("/home")["bills_due"]["count"], 1, "near the due day");
     // Nothing open: no card.
     p.post("/bills/B001", json!({"pay": 66_000}));
+    assert_eq!(p.get("/home")["bills_due"], Value::Null);
+}
+
+#[test]
+fn paying_from_the_approved_list_does_not_ask_for_the_code_again() {
+    let p = program(&[]);
+    let two = |name: &str, number: &str, price: &str| {
+        format!("Supplier: {name}\nNumber: {number}\nDate: 2027-03-10\nDue: 2027-03-18\nThing; 1; {price}")
+    };
+    p.post("/bills", json!({"text": two("Toko A", "A-1", "300.000")}));
+    p.post("/bills", json!({"text": two("Toko B", "B-1", "200.000")}));
+    yes(&p, &hash(&p));
+    assert_eq!(p.get("/home")["bills_due"]["approved"], true);
+    // A first part, the second one paid off, a rest: still the list she said yes to.
+    p.post("/bills/B001", json!({"pay": 50_000}));
+    assert_eq!(p.get("/bills/week")["approved"], true);
+    assert_eq!(p.get("/home")["bills_due"]["approved"], true);
+    p.post("/bills/B002", json!({"pay": 200_000}));
+    assert_eq!(p.get("/bills/week")["approved"], true);
+    // Taken back, it is the same as it was, and not above it.
+    p.post("/bills/B002", json!({"take_back": 1}));
+    assert_eq!(p.get("/bills/week")["approved"], true);
+    // Everything paid: nothing is left to approve.
+    p.post("/bills/B001", json!({"pay": 250_000}));
+    p.post("/bills/B002", json!({"pay": 200_000}));
+    assert_eq!(p.get("/bills/week")["approved"], false);
     assert_eq!(p.get("/home")["bills_due"], Value::Null);
 }
