@@ -326,7 +326,7 @@ impl Core {
             let lines = String::from_utf8_lossy(&text).into_owned();
             lines.lines().skip(1).any(|l| {
                 let line = serde_json::from_str::<Line>(l).ok();
-                let texts = line.map(|l| [l.thing, l.order]);
+                let texts = line.map(|l| [l.thing, l.name, l.order]);
                 let mut texts = texts.into_iter().flatten().flatten();
                 texts.any(|x| x.to_lowercase().contains(&words))
             })
