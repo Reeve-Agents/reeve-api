@@ -239,7 +239,9 @@ fn one(way: Way, (what, reason, then): (&str, &str, Then)) {
         // No automation made it, and somebody who owes is not taken off the list.
         (Way::OneText, "automation stopped" | "automation replaced" | "removed") => return,
         // The owner makes a new one, after today's answer to "has it come in?".
-        (Way::OneText, "next day" | "sixty days") => ("another day", Then::Nothing),
+        (Way::OneText, "next day") => ("another day", Then::Nothing),
+        // Meanwhile the rent of the next months is due from her too.
+        (Way::OneText, "sixty days") => ("changed", Then::Nothing),
         (Way::OneText, _) => (reason, Then::Nothing),
         _ => (reason, then),
     };

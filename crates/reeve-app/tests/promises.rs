@@ -389,3 +389,189 @@ fn the_program_ends_between_the_receipt_and_the_state() {
         assert_eq!(again, after, "{said}: saying it again gives something else");
     }
 }
+
+/// The row of the people list.
+fn person(p: &Program, alias: &str) -> Value {
+    let all = p.get("/people")["people"].clone();
+    let mut all = all.as_array().unwrap().iter();
+    all.find(|x| x["alias"] == alias).unwrap().clone()
+}
+
+#[test]
+fn rent_and_a_job_of_one_person_are_one_line_with_two_things() {
+    let p = program();
+    p.add("Dewi Contoh", 2, 900_000);
+    // The owner did nothing: the rent of this month is on the list.
+    let rent = row(&p, "month-K01-2027-03-02");
+    assert_eq!(
+        (&rent["amount"], &rent["monthly"]),
+        (&json!(900_000), &json!(true))
+    );
+    p.post("/promises", json!({"person": "K01", "what": "foto", "kind": "service", "amount": 250_000, "due": "2027-03-01"}));
+    on_day(&p, 3);
+    let ask = p.get("/promises")["ask"].clone();
+    assert_eq!(ask["people"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        (&ask["people"][0]["about"], &ask["people"][0]["open"]),
+        (&json!("foto, Monthly, March"), &json!(1_150_000))
+    );
+    p.post("/came-in", json!({"day": "2027-03-03", "came": ["K01"]}));
+    assert_eq!(person(&p, "K01")["last_paid"], true);
+    // Taken back on this list, it is not paid on the other one.
+    p.post("/promises/month-K01-2027-03-02", json!({"take_back": 1}));
+    assert_eq!(person(&p, "K01")["last_paid"], false);
+    assert_eq!(p.get("/promises")["open"], 900_000);
+}
+
+#[test]
+fn rent_follows_the_people_list_until_something_happens_with_it() {
+    let mut p = program();
+    p.add("Dewi Contoh", 9, 900_000);
+    let id = "month-K01-2027-03-09";
+    p.post("/people/K01", json!({"amount": 950_000}));
+    assert_eq!(row(&p, id)["amount"], 950_000);
+    p.post("/people/K01", json!({"due_day": 12}));
+    let open = p.get("/promises");
+    assert_eq!(open["rows"].as_array().unwrap().len(), 1);
+    let id = "month-K01-2027-03-12";
+    p.refused(&format!("/promises/{id}"), json!({"amount": 5}));
+    p.post(&format!("/promises/{id}"), json!({"came": 200_000}));
+    p.post("/people/K01", json!({"amount": 1_000_000}));
+    assert_eq!(row(&p, id)["open"], 750_000);
+    p.restart();
+    p.tick();
+    // Marked as paid there: the rest came in here, once.
+    p.post("/people/K01", json!({"paid": true}));
+    assert_eq!(
+        (&row(&p, id)["state"], &row(&p, id)["open"]),
+        (&json!("paid"), &json!(0))
+    );
+    p.post("/people/K01", json!({"paid": false}));
+    p.tick();
+    assert_eq!(row(&p, id)["open"], 950_000);
+    assert_eq!(person(&p, "K01")["paid"], false);
+    // Nobody touched the rent of the second one: it goes with them.
+    p.add("Budi Contoh", 20, 500_000);
+    assert_eq!(p.get("/promises")["open"], 1_450_000);
+    p.post("/people/K02", json!({"remove": true}));
+    assert_eq!(p.get("/promises")["open"], 950_000);
+}
+
+#[test]
+fn rent_that_is_late_stays_when_the_month_is_over() {
+    let p = program();
+    p.add("Dewi Contoh", 2, 900_000);
+    for day in [3, 20, 32, 45, 63] {
+        on_day(&p, day);
+        p.tick();
+    }
+    // 2 May: March and April are late and still there, May is new. Nothing is there twice.
+    let all = p.get("/promises");
+    let ids: Vec<&str> = all["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        ids,
+        [
+            "month-K01-2027-03-02",
+            "month-K01-2027-04-02",
+            "month-K01-2027-05-02"
+        ]
+    );
+    p.post("/promises/month-K01-2027-03-02", json!({"came": 900_000}));
+    p.tick();
+    assert_eq!(p.get("/promises")["open"], 1_800_000);
+}
+
+#[test]
+fn rent_an_approved_reminder_and_a_text_by_hand_never_go_together() {
+    let p = Program::new(false);
+    p.clock.store(FIRST, Ordering::SeqCst);
+    p.set_up();
+    for (n, name) in ["Sari Contoh", "Budi Contoh", "Dewi Contoh"]
+        .iter()
+        .enumerate()
+    {
+        p.add(name, 5, 1_000_000);
+        p.post(
+            &format!("/people/K0{}", n + 1),
+            json!({"phone": format!("0812-0000-020{n}")}),
+        );
+    }
+    let words = "remind my tenants two days after the rent was due";
+    let told = p.post("/tell", json!({"words": words, "pasted": null}));
+    assert_eq!(told["step"], "proposal", "{told}");
+    let path = format!("/tell/{}", told["id"].as_str().unwrap());
+    p.post(&path, json!({"this_is_it": true}));
+    let card = p.only("approve_automation");
+    p.decide(
+        &card,
+        json!({"answer": "approve", "owner_code": common::CODE}),
+    );
+    // Day 6: one is written to by hand, one paid a part. Day 7: the approved reminder runs.
+    on_day(&p, 6);
+    p.tick();
+    p.post("/came-in", json!({"day": "2027-03-06", "came": []}));
+    let made = p.post("/promise-text", json!({"person": "K01"}));
+    let id = made["id"].as_str().unwrap().to_string();
+    p.post(&format!("/hand/{id}/open"), json!({"again": false}));
+    p.post(&format!("/hand/{id}/answer"), json!({"answer": "sent"}));
+    p.post("/promises/month-K02-2027-03-05", json!({"came": 400_000}));
+    for hour in 0..6 {
+        p.clock
+            .store(FIRST + 6 * DAY + hour * 3_600, Ordering::SeqCst);
+        p.tick();
+    }
+    let card = p.only("send_messages");
+    let to: Vec<&str> = card["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m["to"]["alias"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        to,
+        ["K03"],
+        "not whom a text by hand reached, and no wrong amount"
+    );
+    // The other way round: the reminder has K03, so by hand there is nothing, and the row says why.
+    let ask = p.get("/promises")["ask"].clone();
+    let asked: Vec<&str> = ask["people"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|x| x["person"].as_str().unwrap())
+        .collect();
+    assert_eq!(asked, ["K01", "K02"]);
+    p.post("/came-in", json!({"day": "2027-03-07", "came": []}));
+    let why = "An approved reminder is about this now, so no text by hand goes with it.";
+    assert_eq!(p.refused("/promise-text", json!({"person": "K03"})).1, why);
+    assert_eq!(row(&p, "month-K03-2027-03-05")["waits"], why);
+    p.post("/promise-text", json!({"person": "K02"}));
+}
+
+#[test]
+fn rent_and_parts_are_on_the_month_page_once() {
+    let p = program();
+    p.add("Dewi Contoh", 2, 900_000);
+    p.add("Budi Contoh", 2, 500_000);
+    p.post("/promises", json!({"person": "K01", "what": "foto", "kind": "service", "amount": 250_000, "due": "2027-03-01"}));
+    on_day(&p, 4);
+    // Rent in two parts, one of them by the mark on the people list, and a part of the job.
+    p.post("/promises/month-K01-2027-03-02", json!({"came": 300_000}));
+    p.post("/people/K01", json!({"last_paid": true}));
+    p.post(
+        "/promises/promise-1",
+        json!({"came": 100_000, "came_on": "2027-02-28"}),
+    );
+    p.post("/people/K02", json!({"last_paid": true}));
+    let page = p.get("/month/2027-03");
+    assert_eq!(page["came_in"]["total"], 1_400_000, "{}", page["came_in"]);
+    assert_eq!(p.get("/month/2027-02")["came_in"]["total"], 100_000);
+    // Taken back on the people list: it did not come in.
+    p.post("/people/K01", json!({"last_paid": false}));
+    assert_eq!(p.get("/month/2027-03")["came_in"]["total"], 500_000);
+}

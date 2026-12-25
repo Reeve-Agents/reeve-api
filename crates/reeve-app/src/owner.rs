@@ -213,6 +213,7 @@ impl Core {
             due_day,
             amount,
             paid: BTreeSet::new(),
+            held: BTreeSet::new(),
             paid_days: Default::default(),
             since: Some(wib_day(now).0.to_string()),
         });
@@ -349,6 +350,7 @@ impl Core {
             };
             let due = due.to_string();
             if !paid {
+                self.month_not_paid(alias, &due, now)?;
                 person.paid.remove(&due);
                 person.paid_days.remove(&due);
                 message = Both::new("Marked as not paid.", "Ditandai belum lunas.");

@@ -62,6 +62,8 @@ What came in after a text (`T-DP-751`, `came_after.rs`, `GET /came-after`): the 
 
 The desk (`T-UX-751`, `desk.rs`, `GET /desk`): at most three things that need the owner, always in the same order (money, what ends today, what may be wrong, one proposal), a number for the rest, when Reeve looked last, and what came in after texts. After two days off its first line says so. The screen is not built.
 
+Rent on the same list (`T-PL-751`, `month_due.rs`): each monthly due date of the people list is a line of its own beside the other things of that person, from the first day of its month until it is paid. It follows the people list until something happens with it, and paid on one list is paid on the other. An approved reminder and a text by hand never go to one person about it together: a part, a named day, a dispute or a text of the last three days holds the reminder back, and a reminder that asks, waits or went holds the text back and the line says so. The month page counts each part once.
+
 ## Config
 No secrets and no environment settings. `REEVE_TIMING=1` prints the moment a page has loaded, for measuring the start time, and when the program was held for more than three seconds. A program built for development reads `REEVE_WALK_CLOCK` (a file with the seconds its clock is ahead), for the browser walks; a release build does not.
 
