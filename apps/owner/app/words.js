@@ -41,7 +41,7 @@ export const WORDS = {
     startFrom: "Or start from one of these. You can change the words before you send them.",
     whatCanIAsk: "What can I ask?",
     askedAgain: "Please look at this one",
-    screen: { today: "Today", decisions: "Decisions", promises: "Not in yet", chat: "Chat", people: "People", lists: "Lists", bills: "Bills", pay: "Pay", month: "Month", hand: "Messages to send", page: "Page", backup: "Safe copy", receipts: "Receipts", lock: "Lock" },
+    screen: { desk: "Desk", today: "Today", decisions: "Decisions", promises: "Not in yet", chat: "Chat", people: "People", lists: "Lists", bills: "Bills", pay: "Pay", month: "Month", hand: "Messages to send", page: "Page", backup: "Safe copy", receipts: "Receipts", lock: "Lock" },
     noMessages: "No messages yet. They appear here when Reeve sends one.",
     needMessage: "Write a message first.",
     writeAs: "Write as",
@@ -348,6 +348,12 @@ export const WORDS = {
       who: "Who",
       dayGiven: "The day you gave it (empty means today)",
     },
+    desk: {
+      title: "Your desk today",
+      looked: "Last checked {when}",
+      which: "See which",
+      open: { decision: "Decide", hand: "Answer", bills: "See the bills", promises: "See who owes" },
+    },
     bills: {
       addTitle: "Add a bill from a supplier",
       paste: "Paste or type the bill",
@@ -594,7 +600,7 @@ export const WORDS = {
     startFrom: "Atau mulai dari salah satu ini. Kata-katanya bisa diubah sebelum dikirim.",
     whatCanIAsk: "Apa yang bisa saya minta?",
     askedAgain: "Mohon lihat yang ini",
-    screen: { today: "Hari ini", decisions: "Keputusan", promises: "Belum masuk", chat: "Obrolan", people: "Orang", lists: "Daftar", bills: "Tagihan", pay: "Gaji", month: "Bulan", hand: "Pesan untuk dikirim", page: "Halaman", backup: "Salinan aman", receipts: "Bukti", lock: "Kunci" },
+    screen: { desk: "Meja", today: "Hari ini", decisions: "Keputusan", promises: "Belum masuk", chat: "Obrolan", people: "Orang", lists: "Daftar", bills: "Tagihan", pay: "Gaji", month: "Bulan", hand: "Pesan untuk dikirim", page: "Halaman", backup: "Salinan aman", receipts: "Bukti", lock: "Kunci" },
     noMessages: "Belum ada pesan. Pesan muncul di sini saat Reeve mengirimnya.",
     needMessage: "Tulis pesannya dulu.",
     writeAs: "Tulis sebagai",
@@ -900,6 +906,12 @@ export const WORDS = {
       give: "Catat uang yang Anda berikan",
       who: "Siapa",
       dayGiven: "Hari memberikannya (kosong berarti hari ini)",
+    },
+    desk: {
+      title: "Meja hari ini",
+      looked: "Terakhir dicek {when}",
+      which: "Lihat yang mana",
+      open: { decision: "Putuskan", hand: "Jawab", bills: "Lihat tagihan", promises: "Lihat siapa" },
     },
     bills: {
       addTitle: "Tambah tagihan dari pemasok",
