@@ -209,6 +209,8 @@ impl Core {
         self.earner(who).is_some_and(|e| {
             self.level_of(who) == Level::Ask
                 && (self.half_a_yes(&e.hash) || self.clean(who, &e.hash) >= needed())
+                // Nothing to offer when no answer of this kind could go.
+                && !matches!(who, Who::Answers(class) if self.none_may_go(*class).is_some())
         })
     }
 

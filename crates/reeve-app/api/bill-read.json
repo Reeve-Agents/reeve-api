@@ -62,7 +62,12 @@
     "ok": true,
     "refusals": [],
     "revision": 3,
-    "text_fault": null
+    "text_fault": null,
+    "due_question": null,
+    "parsed": null,
+    "sources": [],
+    "unread": [],
+    "notes": []
   },
   "id": {
     "asks": [],
@@ -121,6 +126,11 @@
     "ok": true,
     "refusals": [],
     "revision": 3,
-    "text_fault": null
+    "text_fault": null,
+    "due_question": null,
+    "parsed": null,
+    "sources": [],
+    "unread": [],
+    "notes": []
   }
 }

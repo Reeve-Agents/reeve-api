@@ -32,6 +32,7 @@ pub struct Kept {
 pub enum Code {
     SumOff,
     Twice,
+    LooksSame,
     PriceUp,
     FarOff,
     TotalFarOff,
@@ -48,6 +49,7 @@ impl Code {
         match self {
             Code::SumOff => "sum_off",
             Code::Twice => "twice",
+            Code::LooksSame => "looks_same",
             Code::PriceUp => "price_up",
             Code::FarOff => "far_off",
             Code::TotalFarOff => "total_far_off",
@@ -80,6 +82,8 @@ pub struct Check {
     /// The id of the other bill, and its number, when the check compares with one.
     pub other_id: Option<String>,
     pub other_number: Option<String>,
+    /// For `looks_same`: how many days the two bills are apart.
+    pub days_apart: Option<i64>,
     pub what: String,
     pub unit: String,
 }
@@ -96,19 +100,42 @@ pub fn same_name(a: &str, b: &str) -> bool {
     flat(a) == flat(b)
 }
 
-/// A kept supplier whose name holds the new one, or the other way round, but is not the same
-/// name: "Makmur" and "Toko Makmur". The owner is asked once.
+fn flat(s: &str) -> String {
+    s.chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
+/// How many letters have to change, be added or be taken away to turn one word into the other.
+fn distance(a: &str, b: &str) -> usize {
+    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+    let mut row: Vec<usize> = (0..=b.len()).collect();
+    for (i, ca) in a.iter().enumerate() {
+        let mut last = row[0];
+        row[0] = i + 1;
+        for (j, cb) in b.iter().enumerate() {
+            let keep = row[j + 1];
+            row[j + 1] = (row[j + 1] + 1)
+                .min(row[j] + 1)
+                .min(last + usize::from(ca != cb));
+            last = keep;
+        }
+    }
+    row[b.len()]
+}
+
+/// A kept supplier whose name holds the new one, or the other way round ("Makmur" and "Toko
+/// Makmur"), or is one or two letters away from it ("Telur Bu Sri" and "Telur Bu Sry"), but is not
+/// the same name. The owner is asked once.
 pub fn maybe_same_supplier<'a>(name: &str, kept: &'a [Kept]) -> Option<&'a str> {
-    let flat = |s: &str| -> String {
-        s.chars()
-            .filter(|c| c.is_alphanumeric())
-            .flat_map(char::to_lowercase)
-            .collect()
-    };
     let n = flat(name);
     kept.iter().map(|k| k.bill.supplier.as_str()).find(|s| {
         let f = flat(s);
-        f != n && f.len().min(n.len()) >= 4 && (f.contains(&n) || n.contains(&f))
+        let short = f.chars().count().min(n.chars().count());
+        f != n
+            && ((short >= 4 && (f.contains(&n) || n.contains(&f)))
+                || (short >= 5 && distance(&f, &n) <= 2))
     })
 }
 
@@ -130,20 +157,33 @@ pub fn same_supplier(a: &str, b: &str, said: Same) -> bool {
         })
 }
 
-fn same_lines(a: &Bill, b: &Bill) -> bool {
-    a.lines.len() == b.lines.len()
-        && a.lines.iter().zip(&b.lines).all(|(x, y)| {
-            norm(&x.what) == norm(&y.what)
-                && norm(&x.unit) == norm(&y.unit)
-                && x.qty_milli == y.qty_milli
-                && x.unit_price == y.unit_price
-        })
+/// A number by its letters and digits only: `M-0391`, `m 0391` and `M0391` are one number.
+fn number_key(s: &str) -> String {
+    flat(s)
+}
+
+fn same_number(new: &Bill, old: &Bill) -> bool {
+    let key = number_key(&new.number);
+    !key.is_empty() && key == number_key(&old.number)
 }
 
 fn is_twice(new: &Bill, old: &Bill) -> bool {
-    let number = norm(&new.number) == norm(&old.number)
-        && (new.part_n, new.part_of) == (old.part_n, old.part_of);
-    number || (new.bill_date == old.bill_date && new.total == old.total && same_lines(new, old))
+    same_number(new, old) && (new.part_n, new.part_of) == (old.part_n, old.part_of)
+}
+
+/// Days under which two bills of one supplier with one total look like one bill. A weekly delivery
+/// of the same sum, exactly seven days apart, is not held.
+pub const LOOKS_SAME_DAYS: i64 = 7;
+
+fn days_between(a: &Bill, b: &Bill) -> i64 {
+    (days_from_civil(a.bill_date) - days_from_civil(b.bill_date)).abs()
+}
+
+/// The same supplier and the same total, a few days apart, whatever the lines or the number say.
+fn looks_same(new: &Bill, old: &Bill) -> bool {
+    let other_part =
+        same_number(new, old) && (new.part_n, new.part_of) != (old.part_n, old.part_of);
+    !other_part && new.total == old.total && days_between(new, old) < LOOKS_SAME_DAYS
 }
 
 fn plain(code: Code, what: &str, unit: &str) -> Check {
@@ -155,6 +195,7 @@ fn plain(code: Code, what: &str, unit: &str) -> Check {
         tenths_of_percent: None,
         other_id: None,
         other_number: None,
+        days_apart: None,
         what: what.to_string(),
         unit: unit.to_string(),
     }
@@ -202,12 +243,16 @@ pub fn check_bill(new: &Bill, earlier: &[Kept], said: Same, today: Date) -> Vec<
         c.other_id = Some(old.id.clone());
         c.other_number = Some(old.bill.number.clone());
         out.push(c);
+    } else if let Some(old) = of_supplier.iter().find(|k| looks_same(new, &k.bill)) {
+        let mut c = plain(Code::LooksSame, "", "");
+        c.other_id = Some(old.id.clone());
+        c.other_number = Some(old.bill.number.clone());
+        c.days_apart = Some(days_between(new, &old.bill));
+        out.push(c);
     }
     if new.part_n > 1
         && !of_supplier.iter().any(|k| {
-            norm(&k.bill.number) == norm(&new.number)
-                && k.bill.part_n == 1
-                && k.bill.part_of == new.part_of
+            same_number(new, &k.bill) && k.bill.part_n == 1 && k.bill.part_of == new.part_of
         })
     {
         out.push(plain(Code::PartMissing, "", ""));
@@ -299,7 +344,10 @@ fn percent(tenths: i64, lang: Lang) -> String {
 /// The sentence the owner reads, in their language.
 pub fn check_words(c: &Check, lang: Lang) -> String {
     let (was, now) = (c.was.unwrap_or(0), c.now.unwrap_or(0));
-    let other = c.other_number.clone().unwrap_or_default();
+    let other = match c.other_number.as_deref() {
+        Some(n) if !n.is_empty() => n.to_string(),
+        _ => pick(lang, "an earlier bill".into(), "tagihan sebelumnya".into()),
+    };
     let what = &c.what;
     let unit = &c.unit;
     match c.code {
@@ -308,6 +356,21 @@ pub fn check_words(c: &Check, lang: Lang) -> String {
             format!("This is the same bill as {other}. It was not added again. Add it only if it is a second bill."),
             format!("Ini tagihan yang sama dengan {other}. Tidak ditambahkan lagi. Tambahkan hanya jika ini tagihan kedua."),
         ),
+        Code::LooksSame => {
+            let n = c.days_apart.unwrap_or(0);
+            let days = match (n, lang) {
+                (0, Lang::English) => "the same day".to_string(),
+                (0, Lang::Indonesian) => "pada hari yang sama".to_string(),
+                (1, Lang::English) => "a day apart".to_string(),
+                (n, Lang::English) => format!("{n} days apart"),
+                (n, Lang::Indonesian) => format!("selisih {n} hari"),
+            };
+            pick(
+                lang,
+                format!("This looks like the same bill as {other}: the same supplier, the same total, {days}. Add it only if it is a second bill."),
+                format!("Ini mirip tagihan {other}: pemasok dan total sama, {days}. Tambahkan hanya jika ini tagihan kedua."),
+            )
+        }
         Code::SumOff if c.line.is_some() => pick(
             lang,
             format!("The line {what} adds up to {}, the bill says {}.", money(was, lang), money(now, lang)),
@@ -481,10 +544,12 @@ mod tests {
         loud.supplier = "TOKO  MAKMUR".into();
         loud.number = "m-0412 ".into();
         assert_eq!(codes(&check_bill(&loud, &kept1, &[], today())), ["twice"]);
-        // No number match, but the same date, total and lines.
+        // No number match, but the same supplier, total and date: it looks like the same bill.
         let mut other = first.clone();
         other.number = "X-9".into();
-        assert_eq!(codes(&check_bill(&other, &kept1, &[], today())), ["twice"]);
+        let cs = check_bill(&other, &kept1, &[], today());
+        assert_eq!(codes(&cs), ["looks_same"]);
+        assert!(check_words(&cs[0], Lang::English).contains("the same day"));
         // Another part of the same number is its own bill.
         let mut part = make(
             "Toko Makmur",
@@ -640,5 +705,84 @@ mod tests {
             codes(&check_bill(&old, &old_flour(), &[], today())),
             ["date_off"]
         );
+    }
+
+    #[test]
+    fn a_number_is_compared_by_its_letters_and_digits_and_a_look_alike_is_held() {
+        let old = vec![kept(
+            "B001",
+            make(
+                "Toko Makmur",
+                "M-0391",
+                "2027-02-03",
+                &[("Flour", "4 sack", "310.000")],
+            ),
+        )];
+        let at = |supplier: &str, number: &str, date: &str, price: &str| {
+            let b = make(supplier, number, date, &[("Flour", "4 sack", price)]);
+            codes(&check_bill(&b, &old, &[], today()))
+        };
+        // The same number written another way is the same bill, also with other words and lines.
+        assert_eq!(
+            at("toko  makmur", "M0391", "2027-02-03", "310.000"),
+            ["twice"]
+        );
+        assert_eq!(
+            at("TOKO MAKMUR", " m 0391 ", "2027-01-20", "320.000"),
+            ["twice"]
+        );
+        // Same supplier, same total, up to six days apart, other number or none: held.
+        assert_eq!(
+            at("Toko Makmur", "X-1", "2027-02-09", "310.000"),
+            ["looks_same"]
+        );
+        assert_eq!(
+            at("Toko Makmur", "", "2027-01-28", "310.000"),
+            ["looks_same"]
+        );
+        // A weekly delivery of the same sum, exactly seven days apart, is not held.
+        assert!(at("Toko Makmur", "X-2", "2027-02-10", "310.000")
+            .iter()
+            .all(|c| *c != "looks_same"));
+        assert!(at("Toko Makmur", "X-2", "2027-01-27", "310.000")
+            .iter()
+            .all(|c| *c != "looks_same"));
+        // Another total, another supplier: nothing.
+        assert!(at("Toko Makmur", "X-3", "2027-02-04", "311.000")
+            .iter()
+            .all(|c| *c != "looks_same"));
+        assert!(!at("Toko Lain", "X-3", "2027-02-04", "310.000").contains(&"looks_same"));
+    }
+
+    #[test]
+    fn a_name_one_or_two_letters_away_is_asked_about() {
+        let eggs = vec![kept(
+            "B001",
+            make(
+                "Telur Bu Sri",
+                "1",
+                "2027-02-03",
+                &[("Telur", "1 kg", "28.000")],
+            ),
+        )];
+        assert_eq!(
+            maybe_same_supplier("Telur Bu Sry", &eggs),
+            Some("Telur Bu Sri")
+        );
+        assert_eq!(
+            maybe_same_supplier("Telor Bu Sry", &eggs),
+            Some("Telur Bu Sri")
+        );
+        assert_eq!(
+            maybe_same_supplier("Telur Bu Sri", &eggs),
+            None,
+            "the same name is not asked"
+        );
+        assert_eq!(maybe_same_supplier("Telur Pak Joko", &eggs), None);
+        let short = vec![kept(
+            "B001",
+            make("Ani", "1", "2027-02-03", &[("Telur", "1 kg", "28.000")]),
+        )];
+        assert_eq!(maybe_same_supplier("Ana", &short), None, "too short to say");
     }
 }

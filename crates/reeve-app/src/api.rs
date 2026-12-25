@@ -1093,7 +1093,8 @@ pub struct LineWordsIn {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AskAnswer {
-    /// The `field` of the ask: `quantity:0`, `price:2`, `line_total:1`, `total`.
+    /// The `field` of the ask: `quantity:0`, `price:2`, `line_total:1`, `total`, or `row:3` for a
+    /// line with one amount: `larger` then means that it is the total of the line.
     pub field: String,
     pub larger: bool,
 }
@@ -1125,6 +1126,26 @@ pub struct BillRead {
     pub maybe_same: Option<String>,
     /// A check holds the bill until the owner says to go on.
     pub held: bool,
+    /// The due day was left out. Ask this, then send `due` as `already paid`, `today` or a date.
+    pub due_question: Option<String>,
+    /// For a text written as people write it: the words as Reeve read them, to show and to correct
+    /// one field at a time (send them back as `words`).
+    pub parsed: Option<BillWordsIn>,
+    /// What stood in the text for each line of `parsed`, in the same order.
+    pub sources: Vec<String>,
+    /// What could not be read, to show beside the bill. The bill is not added until the owner says
+    /// to go on (`accept` `unread`).
+    pub unread: Vec<UnreadLine>,
+    /// Which reading the written total settled, in words.
+    pub notes: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UnreadLine {
+    pub line: usize,
+    pub text: String,
+    pub words: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
