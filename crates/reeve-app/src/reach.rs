@@ -14,9 +14,12 @@ use crate::words::pick;
 use reeve_verify::Lang;
 use std::collections::BTreeSet;
 
-/// The number and the email of an entry, and the ones it had while its STOP stood.
-fn addresses(p: &Person) -> impl Iterator<Item = &String> {
-    p.phone.iter().chain(&p.email).chain(&p.was)
+/// The number and the email of an entry, and the ones it had while its STOP stood, each as the
+/// code that is kept of an address (T-PL-969). A person who was erased has only the codes.
+fn addresses<'a>(key: &'a str, p: &'a Person) -> impl Iterator<Item = String> + 'a {
+    let plain = p.phone.iter().chain(&p.email).chain(&p.was);
+    let coded = plain.map(move |a| crate::erase::key_of(key, a));
+    coded.chain(p.keys.iter().cloned())
 }
 
 impl Core {
@@ -29,17 +32,18 @@ impl Core {
     /// and a number the next two: a STOP goes all the way (T-VF-956).
     pub(crate) fn same_person(&self, alias: &str) -> Vec<String> {
         let mut same = vec![alias.to_string()];
-        let mut known: BTreeSet<&String> = BTreeSet::new();
+        let key = self.state.chat_key.as_str();
+        let mut known: BTreeSet<String> = BTreeSet::new();
         let mut next = 0;
         while let Some(one) = same.get(next).cloned() {
             next += 1;
             known.extend(
                 self.entries()
                     .filter(|p| p.alias == one)
-                    .flat_map(addresses),
+                    .flat_map(|p| addresses(key, p)),
             );
             for p in self.entries() {
-                if !same.contains(&p.alias) && addresses(p).any(|a| known.contains(a)) {
+                if !same.contains(&p.alias) && addresses(key, p).any(|a| known.contains(&a)) {
                     same.push(p.alias.clone());
                 }
             }

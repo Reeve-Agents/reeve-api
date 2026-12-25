@@ -536,6 +536,7 @@ impl Core {
 
     fn work(&mut self, now: u64) -> Result<(), No> {
         self.follow_the_channel(now)?;
+        self.finish_erasing()?;
         self.listen(now)?;
         self.look_for_lost_money_steps(now);
         self.close_unanswered(now)?;

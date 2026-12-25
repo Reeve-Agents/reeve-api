@@ -1068,7 +1068,7 @@ impl Core {
         ledger.is_some_and(|l| unsure_since(l, alias).is_ok_and(|at| at.is_some()))
     }
 
-    fn stop_questions(&self) -> Vec<StopQuestion> {
+    pub(crate) fn stop_questions(&self) -> Vec<StopQuestion> {
         let ledger = self.ledger.as_ref();
         ledger
             .and_then(|l| self.day.stops.open(l).ok())

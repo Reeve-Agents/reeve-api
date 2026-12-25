@@ -109,6 +109,14 @@ pub struct Person {
     /// Addresses they had while their STOP stood: it stays with them.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub was: BTreeSet<String>,
+    /// Erased at their request (T-PL-969): only the code is left of them. Nothing is written to
+    /// them, and nothing of them is shown.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub erased: bool,
+    /// Of a person who had stopped and was erased: one keyed code for each address they had, so
+    /// that nobody writes to the same number again. The address cannot be read back from it.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub keys: BTreeSet<String>,
 }
 
 /// What the owner wrote down about a permission.
