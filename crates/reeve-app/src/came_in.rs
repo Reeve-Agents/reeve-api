@@ -21,7 +21,7 @@ pub(crate) fn may_ask(p: &Promise, today: Date) -> bool {
 
 impl Core {
     /// What is due from each person now, the oldest day first.
-    fn due_now(&self, today: Date) -> Vec<(String, Vec<&Promise>)> {
+    pub(crate) fn due_now(&self, today: Date) -> Vec<(String, Vec<&Promise>)> {
         let all = self.state.promises.promises.iter();
         let mut due: Vec<&Promise> = all.filter(|p| may_ask(p, today)).collect();
         due.sort_by_key(|p| (p.due, p.added));
@@ -39,7 +39,7 @@ impl Core {
     pub(crate) fn came_in_question(&self, now: u64, t: Tongue) -> Option<PromiseAsk> {
         let today = wib_day(now).0;
         let due = self.due_now(today);
-        if due.is_empty() || self.state.promises.answered == Some(today) {
+        if self.paused() || due.is_empty() || self.state.promises.answered == Some(today) {
             return None;
         }
         let people = due.iter().map(|(person, of)| {
@@ -70,6 +70,12 @@ impl Core {
         let due = self.due_now(today);
         let no = if due.is_empty() {
             None
+        } else if self.paused() {
+            Some(pick(
+                t,
+                "Everything is paused, so Reeve prepares no text.",
+                "Semua sedang dijeda, jadi Reeve tidak menyiapkan teks.",
+            ))
         } else if self.state.promises.answered != Some(today) {
             Some(pick(
                 t,
@@ -87,10 +93,15 @@ impl Core {
         };
         PromiseTexts {
             people: match no {
-                None => due.into_iter().map(|(person, _)| person).collect(),
+                None => due
+                    .into_iter()
+                    .map(|(person, _)| person)
+                    .filter(|p| self.rests_until(p, now).is_none())
+                    .collect(),
                 Some(_) => Vec::new(),
             },
             why_not: no.map(Into::into),
+            left_out: self.left_out(t),
         }
     }
 

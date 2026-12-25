@@ -1,0 +1,426 @@
+//! T-CT-750 (INC-10): one text for one person, sent by the owner's hands. The story is the one of
+//! `INC-10-backlog.md`. Synthetic names, numbers and sums only.
+
+mod common;
+
+use common::Program;
+use serde_json::{json, Value};
+use std::sync::atomic::Ordering;
+
+const DAY: u64 = 86_400;
+/// Monday 1 March 2027, 09:00 in Jakarta.
+const FIRST: u64 = 1_803_866_400;
+
+/// Monday 1 March is day 1.
+fn on_day(p: &Program, day: u64) {
+    p.clock.store(FIRST + (day - 1) * DAY, Ordering::SeqCst);
+}
+
+/// People of the list get a number and a permission.
+fn may_write(p: &Program, people: &[&str]) {
+    for (n, k) in people.iter().enumerate() {
+        p.post(
+            &format!("/people/{k}"),
+            json!({"phone": format!("0812-0000-01{n:02}")}),
+        );
+    }
+    p.post(
+        "/people-agreed",
+        json!({"aliases": people, "how": "contract", "words": null}),
+    );
+}
+
+fn owes(p: &Program, lines: &str) {
+    let n = lines.lines().count();
+    let done = p.post(
+        "/promise-lines",
+        json!({"text": lines, "kind": "service", "add": true}),
+    );
+    assert_eq!(done["added"], n, "{done}");
+}
+
+/// The five things of the story.
+fn story() -> Program {
+    let p = Program::new(false);
+    p.set_up();
+    on_day(&p, 1);
+    owes(&p, "Rina Contoh, foto nikah, 1.500.000, 1\nBudi Contoh, sisa kursi trip, 350rb, 2\nKopi Tiga, video, 500rb, 3\nDewi Contoh, sewa Maret, 900rb, 5\nAndi Contoh, dua kotak kue, 170rb, 6");
+    may_write(&p, &["K01", "K02", "K03", "K04", "K05"]);
+    p
+}
+
+fn came_in(p: &Program, day: u64, came: &[&str]) {
+    p.post(
+        "/came-in",
+        json!({"day": format!("2027-03-{day:02}"), "came": came}),
+    );
+}
+
+fn text(p: &Program, person: &str) -> String {
+    let made = p.post("/promise-text", json!({"person": person}));
+    made["id"].as_str().unwrap().into()
+}
+
+fn open(p: &Program, id: &str) -> String {
+    let opened = p.post(&format!("/hand/{id}/open"), json!({"again": false}));
+    opened["link"].as_str().unwrap().into()
+}
+
+fn say(p: &Program, id: &str, answer: &str) {
+    p.post(&format!("/hand/{id}/answer"), json!({ "answer": answer }));
+}
+
+fn send(p: &Program, person: &str) -> String {
+    let id = text(p, person);
+    open(p, &id);
+    say(p, &id, "sent");
+    id
+}
+
+fn came(p: &Program, promise: &str, amount: u64) {
+    p.post(&format!("/promises/{promise}"), json!({ "came": amount }));
+}
+
+fn ready_for(p: &Program) -> Value {
+    p.get("/promises")["texts"]["people"].clone()
+}
+
+#[test]
+fn the_story_of_two_weeks_ends_with_its_figures() {
+    let mut p = story();
+    assert_eq!(p.get("/promises")["open"], 3_420_000);
+    on_day(&p, 2);
+    came_in(&p, 2, &[]);
+    send(&p, "K01");
+    on_day(&p, 3);
+    p.post("/promises/promise-2", json!({"promised": "2027-03-06"}));
+    on_day(&p, 4);
+    came_in(&p, 4, &[]);
+    assert_eq!(
+        ready_for(&p),
+        json!(["K03"]),
+        "Rina rests, Budi named a day"
+    );
+    let kopi = text(&p, "K03");
+    open(&p, &kopi);
+    assert_eq!(p.get("/promises")["rows"][2]["text"]["state"], "opened");
+    on_day(&p, 5);
+    say(&p, &kopi, "sent");
+    came(&p, "promise-1", 500_000);
+    on_day(&p, 6);
+    p.post(
+        "/promises/promise-4",
+        json!({"came": 900_000, "came_on": "2027-03-05"}),
+    );
+    p.refused("/promise-text", json!({"person": "K04"}));
+    on_day(&p, 7);
+    came_in(&p, 7, &["K02"]);
+    send(&p, "K05");
+    p.restart();
+    on_day(&p, 8);
+    p.post("/promises/promise-5", json!({"disputed": true}));
+    on_day(&p, 10);
+    p.post("/promises/promise-5", json!({"disputed": false}));
+    came_in(&p, 10, &[]);
+    send(&p, "K01");
+    on_day(&p, 11);
+    came(&p, "promise-3", 500_000);
+    on_day(&p, 12);
+    came(&p, "promise-1", 1_000_000);
+    on_day(&p, 14);
+    p.restart();
+    assert_eq!(p.get("/promises")["open"], 170_000);
+    // Budi never got a text.
+    let hand = p.get("/hand");
+    assert!(hand["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|m| m["person"] != "K02"));
+    let sent = |m: &&Value| m["state"] == "sent";
+    assert_eq!(
+        hand["messages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(sent)
+            .count(),
+        4
+    );
+}
+
+#[test]
+fn two_things_are_one_text_and_only_the_last_one_waits() {
+    let p = story();
+    owes(
+        &p,
+        "Rina Contoh, album, 400rb, 2\nRina Contoh, cetak, 75rb, 20",
+    );
+    on_day(&p, 3);
+    came_in(&p, 3, &[]);
+    came(&p, "promise-1", 500_000);
+    let made = p.post("/promise-text", json!({"person": "K01"}));
+    // The print is due on the 20th and is not asked for.
+    assert_eq!(
+        made["text"],
+        "Hello Rina Contoh, this is Kost Contoh. Not paid yet:\n- foto nikah: Rp1,000,000 left of Rp1,500,000, due 1 March 2027\n- album: Rp400,000, due 2 March 2027\nTogether Rp1,400,000. If you have already paid, please let us know. Thank you."
+    );
+    text(&p, "K01");
+    let hand = p.get("/hand");
+    assert_eq!(hand["messages"].as_array().unwrap().len(), 1);
+    assert_eq!(p.get("/promises")["rows"][0]["text"]["state"], "ready");
+}
+
+#[test]
+fn an_amount_that_is_not_on_the_list_a_link_and_a_number_are_held() {
+    let p = story();
+    on_day(&p, 2);
+    came_in(&p, 2, &[]);
+    for (words, why) in [
+        (
+            "Halo Rina, sisa foto Rp1.600.000 ya",
+            "Rp1,600,000 is in the text",
+        ),
+        (
+            "Halo Rina, sisa foto 1,6jt ya",
+            "Rp1,600,000 is in the text",
+        ),
+        (
+            "Halo Rina, sisa foto 15.000.000 ya",
+            "Rp15,000,000 is in the text",
+        ),
+        (
+            "Halo Rina, bayar di bayar-cepat.xyz ya",
+            "There is a web address",
+        ),
+        ("Halo Rina, hubungi 081200000099 ya", "There is a number"),
+        ("   ", "The text is empty"),
+    ] {
+        let (_, said) = p.refused("/promise-text", json!({"person": "K01", "text": words}));
+        assert!(said.starts_with(why), "{words}: {said}");
+    }
+    let long = "a ".repeat(600);
+    p.refused("/promise-text", json!({"person": "K01", "text": long}));
+    let own = "Halo Kak Rina, sisa foto nikah 1,5jt ya. Ke rekening biasa.";
+    let made = p.post("/promise-text", json!({"person": "K01", "text": own}));
+    assert_eq!(made["text"], own);
+    assert_eq!(p.get("/hand")["messages"].as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn br_033_no_answer_no_permission_and_no_night() {
+    let p = Program::new(false);
+    p.set_up();
+    on_day(&p, 1);
+    owes(&p, "Rina Contoh, foto, 1jt, 1");
+    on_day(&p, 2);
+    let (_, why) = p.refused("/promise-text", json!({"person": "K01"}));
+    assert!(why.starts_with("First say what has come in"), "{why}");
+    came_in(&p, 2, &[]);
+    let (_, why) = p.refused("/promise-text", json!({"person": "K01"}));
+    assert!(
+        why.contains("permission") || why.contains("number"),
+        "{why}"
+    );
+    may_write(&p, &["K01"]);
+    let id = text(&p, "K01");
+    p.clock.fetch_add(13 * 3_600, Ordering::SeqCst);
+    p.refused(&format!("/hand/{id}/open"), json!({"again": false}));
+    // The next morning the answer of yesterday is worth nothing, also for a text that is ready: it was for its day.
+    on_day(&p, 3);
+    let (_, why) = p.refused(&format!("/hand/{id}/open"), json!({"again": false}));
+    assert!(why.contains("First say what has come in today"), "{why}");
+    came_in(&p, 3, &[]);
+    p.refused(&format!("/hand/{id}/open"), json!({"again": false}));
+    let id = text(&p, "K01");
+    assert!(open(&p, &id).starts_with("https://wa.me/6281200000100?text="));
+}
+
+#[test]
+fn br_033_a_text_that_became_untrue_cannot_be_opened() {
+    let changes = [
+        json!({"came": 500_000}),
+        json!({"came": 1_500_000}),
+        json!({"given_up": true}),
+        json!({"promised": "2027-03-09"}),
+        json!({"amount": 1_400_000}),
+    ];
+    for change in changes {
+        let mut p = story();
+        on_day(&p, 2);
+        came_in(&p, 2, &[]);
+        let id = text(&p, "K01");
+        p.post("/promises/promise-1", change.clone());
+        p.restart();
+        let (_, why) = p.refused(&format!("/hand/{id}/open"), json!({"again": false}));
+        let says = if change == json!({"came": 1_500_000}) {
+            "Rina Contoh has paid."
+        } else {
+            "The list has changed"
+        };
+        assert!(why.starts_with(says), "{change}: {why}");
+        let row = p.get("/hand")["messages"][0].clone();
+        assert_eq!(
+            (&row["can_open"], &row["why_not"]),
+            (&json!(false), &json!(why))
+        );
+    }
+}
+
+#[test]
+fn br_032_three_days_of_rest_after_opened_sent_and_not_known() {
+    for answer in [None, Some("sent"), Some("not_sent"), Some("later")] {
+        let mut p = story();
+        on_day(&p, 2);
+        came_in(&p, 2, &[]);
+        let id = text(&p, "K01");
+        open(&p, &id);
+        if let Some(answer) = answer {
+            say(&p, &id, answer);
+        }
+        let rests = matches!(answer, None | Some("sent"));
+        p.restart();
+        for day in [2, 4, 5] {
+            on_day(&p, day);
+            if day > 2 {
+                came_in(&p, day, &[]);
+            }
+            let free = !rests || day == 5;
+            assert_eq!(
+                ready_for(&p).as_array().unwrap().contains(&json!("K01")),
+                free,
+                "{answer:?}, day {day}"
+            );
+            if !free {
+                let (_, why) = p.refused("/promise-text", json!({"person": "K01"}));
+                assert!(why.contains("less than three days ago"), "{why}");
+            }
+        }
+        // What was opened once is never lost, only what never went out is replaced.
+        text(&p, "K01");
+        let hand = p.get("/hand");
+        assert_eq!(hand["messages"].as_array().unwrap().len(), 2, "{answer:?}");
+    }
+}
+
+#[test]
+fn no_name_no_number_and_no_word_of_the_text_is_in_a_receipt() {
+    let p = story();
+    on_day(&p, 2);
+    came_in(&p, 2, &[]);
+    send(&p, "K01");
+    let receipts = std::fs::read_to_string(p.folder.join("receipts.jsonl")).unwrap();
+    for word in ["Rina", "81200000", "foto nikah", "wa.me"] {
+        assert!(!receipts.contains(word), "{word}");
+    }
+}
+
+#[test]
+fn br_032_br_033_paused_there_is_no_question_no_text_and_no_link() {
+    let mut p = story();
+    on_day(&p, 2);
+    came_in(&p, 2, &[]);
+    let id = text(&p, "K01");
+    on_day(&p, 3);
+    assert!(p.get("/promises")["ask"].is_object());
+    p.post("/pause", json!({"on": true}));
+    p.restart();
+    let all = p.get("/promises");
+    assert_eq!(
+        (&all["ask"], &all["texts"]["people"]),
+        (&Value::Null, &json!([]))
+    );
+    let paused = "Everything is paused, so Reeve prepares no text.";
+    assert_eq!(all["texts"]["why_not"], paused);
+    // The old link, and a new text.
+    let (_, why) = p.refused(&format!("/hand/{id}/open"), json!({"again": false}));
+    assert!(why.starts_with("Everything is paused"), "{why}");
+    assert_eq!(
+        p.refused("/promise-text", json!({"person": "K01"})).1,
+        paused
+    );
+    // Money can still be written down. After the pause the old text is not for this day.
+    came(&p, "promise-2", 350_000);
+    p.post("/pause", json!({"on": false, "owner_code": common::CODE}));
+    came_in(&p, 3, &[]);
+    let (_, why) = p.refused(&format!("/hand/{id}/open"), json!({"again": false}));
+    assert!(why.starts_with("This text was for another day."), "{why}");
+    let id = text(&p, "K01");
+    open(&p, &id);
+}
+
+#[test]
+fn a_business_in_indonesian_writes_in_indonesian() {
+    let p = Program::new(false);
+    p.post(
+        "/setup",
+        json!({"business_name": "Sari Foto", "language": "id", "owner_code": common::CODE}),
+    );
+    on_day(&p, 1);
+    owes(&p, "Rina Contoh, foto nikah, 1.500.000, 1");
+    may_write(&p, &["K01"]);
+    on_day(&p, 2);
+    came_in(&p, 2, &[]);
+    let words = |p: &Program| p.post("/promise-text", json!({"person": "K01"}))["text"].clone();
+    assert_eq!(words(&p), "Halo Rina Contoh, ini Sari Foto. Yang belum masuk: foto nikah, Rp1.500.000, jatuh tempo 1 Maret 2027. Kalau sudah ditransfer, mohon kabari ya. Terima kasih.");
+    came(&p, "promise-1", 500_000);
+    owes(&p, "Rina Contoh, album, 400rb, 1 Maret");
+    assert_eq!(words(&p), "Halo Rina Contoh, ini Sari Foto. Yang belum masuk:\n- foto nikah: sisa Rp1.000.000 dari Rp1.500.000, jatuh tempo 1 Maret 2027\n- album: Rp400.000, jatuh tempo 1 Maret 2027\nTotalnya Rp1.400.000. Kalau sudah ditransfer, mohon kabari ya. Terima kasih.");
+}
+
+#[test]
+fn a_disputed_thing_is_held_and_not_the_person() {
+    let mut p = story();
+    owes(&p, "Rina Contoh, album, 400rb, 1 Maret");
+    on_day(&p, 2);
+    came_in(&p, 2, &[]);
+    let id = text(&p, "K01");
+    let done = p.post("/promises/promise-1", json!({"disputed": true}));
+    assert_eq!(
+        done["message"],
+        "No text names this until you decide. The text that was ready does not name it any more. Read it again."
+    );
+    p.restart();
+    let hand = p.get("/hand")["messages"][0].clone();
+    assert_eq!((&hand["id"], &hand["can_open"]), (&json!(id), &json!(true)));
+    assert_eq!(
+        hand["text"],
+        "Hello Rina Contoh, this is Kost Contoh. Not paid yet: album, Rp400,000, due 1 March 2027. If you have already paid, please let us know. Thank you."
+    );
+    // The owner reads what is left out before the button, also when the text is made again.
+    let left_out = "Rina Contoh says this is wrong: foto nikah. The text leaves it out.";
+    let texts = p.get("/promises")["texts"].clone();
+    assert_eq!(
+        texts["left_out"],
+        json!([{"person": "K01", "words": left_out}])
+    );
+    let made = p.post("/promise-text", json!({"person": "K01"}));
+    assert_eq!(made["left_out"], left_out);
+    // Also not in the owner's own words: its amount is not one of this text.
+    p.refused(
+        "/promise-text",
+        json!({"person": "K01", "text": "Foto nikah Rp1.500.000 ya"}),
+    );
+    // Opened, and then the album is wrong too: it may be out, and that is said.
+    let id = made["id"].as_str().unwrap();
+    open(&p, id);
+    let done = p.post("/promises/promise-6", json!({"disputed": true}));
+    let said = done["message"].as_str().unwrap();
+    assert!(said.ends_with("It may be out already."), "{said}");
+    assert_eq!(p.get("/hand")["messages"][0]["state"], "opened");
+    // No text that is still there names the photos.
+    assert_eq!(p.get("/promises")["rows"][0]["text"], Value::Null);
+}
+
+#[test]
+fn a_ready_text_about_nothing_else_goes_away_with_the_dispute() {
+    let p = story();
+    on_day(&p, 2);
+    came_in(&p, 2, &[]);
+    text(&p, "K01");
+    p.post("/promises/promise-1", json!({"disputed": true}));
+    assert_eq!(p.get("/hand")["messages"], json!([]));
+    p.refused("/promise-text", json!({"person": "K01"}));
+    p.post("/promises/promise-1", json!({"disputed": false}));
+    text(&p, "K01");
+}

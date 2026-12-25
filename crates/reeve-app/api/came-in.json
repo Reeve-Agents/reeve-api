@@ -1,11 +1,11 @@
 {
   "en": {
     "message": "Rp500,000 came in. You can take it back for ten minutes.",
-    "revision": 11
+    "revision": 25
   },
   "id": {
     "message": "Rp500.000 masuk. Bisa dibatalkan dalam sepuluh menit.",
-    "revision": 11
+    "revision": 25
   },
   "method": "POST",
   "path": "/api/v1/came-in",

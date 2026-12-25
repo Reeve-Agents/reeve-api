@@ -175,6 +175,9 @@ pub(crate) struct Leaving {
     pub at: u64,
     /// The owner's own answer to somebody who wrote: also outside the hours.
     pub any_hour: bool,
+    /// Not from an automation: the things on the list of what people owe that it names, and the hash
+    /// of what the list said about them (T-CT-750).
+    pub promises: Option<(Vec<String>, String)>,
 }
 
 /// Why a message does not leave now.
@@ -330,6 +333,7 @@ impl Core {
             text: item.text.clone(),
             at: item.due_at,
             any_hour: Core::any_hour(item),
+            promises: None,
         }
     }
 
@@ -525,6 +529,12 @@ impl Core {
             if self.may_have_stopped_elsewhere(to) {
                 return Some(Over::MaybeStop);
             }
+        }
+        if let Some((ids, facts)) = &m.promises {
+            if self.person(to).is_some_and(|p| p.agreed.is_none()) {
+                return Some(Over::NoPermission);
+            }
+            return self.promises_over(to, ids, facts, now);
         }
         if let Who::Answers(class) = Who::of_workflow(&m.parts.workflow_id) {
             let same = self.earner(&Who::Answers(class));
