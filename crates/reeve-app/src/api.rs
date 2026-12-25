@@ -2433,6 +2433,67 @@ pub struct PromisePerson {
     pub about: String,
 }
 
+// ---- GET /came-after (T-DP-751) ----
+
+/// What came in within 14 days after a text the owner says was sent. The word is "after".
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CameAfter {
+    pub revision: u64,
+    pub window_days: u32,
+    /// Everything of the list that came in, whole rupiah.
+    pub came: u64,
+    pub came_text: String,
+    /// The part of it that came within the days after a text.
+    pub after: u64,
+    /// "Rp2.000.000 came in within 14 days after a text you sent."
+    pub after_text: String,
+    pub texts: CameTexts,
+    /// How many days late things were paid, before the first text and since. `null`: nothing yet.
+    pub before_first_text: Option<CameDays>,
+    pub since_first_text: Option<CameDays>,
+    /// The last twelve weeks in which something came in or was sent, the newest last.
+    pub weeks: Vec<CameWeek>,
+    /// Parts that are on the list and have no receipt. They are not counted. Not 0: something is
+    /// wrong with the records.
+    pub without_receipt: u32,
+    /// Always the same plain sentence about what this figure does not show.
+    pub says: String,
+}
+
+/// Texts about money, by what the owner said about them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CameTexts {
+    pub sent: u32,
+    pub ready: u32,
+    pub not_sent: u32,
+    /// Opened, and the owner has not said whether it was sent.
+    pub not_known: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CameDays {
+    /// The middle one, in days after the due day.
+    pub middle: u32,
+    /// Over how many things.
+    pub things: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CameWeek {
+    /// The Monday, `YYYY-MM-DD`.
+    pub from: String,
+    pub from_text: String,
+    pub came: u64,
+    pub came_text: String,
+    pub after: u64,
+    pub after_text: String,
+    pub sent: u32,
+}
+
 // ---- POST /promise-text (T-CT-750) ----
 
 /// One text for one person, about everything that is due from them.

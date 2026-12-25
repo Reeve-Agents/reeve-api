@@ -53,6 +53,10 @@ pub struct Promise {
     pub parts: Vec<Part>,
     #[serde(default)]
     pub mark: Option<Mark>,
+    /// When it was disputed: from, and until the owner decided. The days it is open do not run
+    /// meanwhile (`came_after.rs`).
+    #[serde(default)]
+    pub disputes: Vec<(Date, Option<Date>)>,
     /// Unix seconds when it was written down.
     pub added: u64,
 }
@@ -102,6 +106,13 @@ impl Promise {
         match self.mark {
             Some(Mark::GivenUp) => 0,
             _ => self.amount.saturating_sub(self.came()),
+        }
+    }
+
+    /// The dispute that runs, if one does, is over.
+    fn decided(&mut self, today: Date) {
+        if let Some((_, until @ None)) = self.disputes.last_mut() {
+            *until = Some(today);
         }
     }
 
@@ -400,6 +411,7 @@ impl Core {
             promised: None,
             parts: Vec::new(),
             mark: None,
+            disputes: Vec::new(),
             added: now,
         });
         Ok(id)
@@ -637,6 +649,12 @@ impl Core {
         let figures = format!("{}|{}|{}", p.id, p.person, p.open());
         self.promise_receipt(&p.id, &p.person, &figures, action, now)?;
         p.mark = mark;
+        let today = wib_day(now).0;
+        if disputed {
+            p.disputes.push((today, None));
+        } else {
+            p.decided(today);
+        }
         Ok(if disputed {
             Both::new(
                 "No text names this until you decide.",
@@ -664,6 +682,7 @@ impl Core {
         let figures = format!("{}|{}|{left}", p.id, p.person);
         self.promise_receipt(&p.id, &p.person, &figures, action, now)?;
         p.mark = given_up.then_some(Mark::GivenUp);
+        p.decided(wib_day(now).0);
         Ok(if given_up {
             Both::new(
                 "You let it go. It stays in the list of what is done.",

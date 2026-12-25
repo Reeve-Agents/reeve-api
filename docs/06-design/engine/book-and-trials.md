@@ -62,7 +62,7 @@ may_text(person)   = the owner was asked "has it come in?" since the last change
                      and permission, no STOP, allowed hours
 ```
 
-One text holds everything of one person for which `may_ask` holds. What is not due yet, disputed, or promised for a later day is not in it. All of this is looked at again when the owner presses the button. "Came in after a text" counts a part when its day is 0 to 14 days after the last text the owner called "sent", once for each part.
+One text holds everything of one person for which `may_ask` holds. What is not due yet, disputed, or promised for a later day is not in it. All of this is looked at again when the owner presses the button. The days a thing is open do not run while it is disputed. "Came in after a text" counts a part when its day is 0 to 14 days after the last text the owner called "sent", once for each part.
 
 ```mermaid
 stateDiagram-v2

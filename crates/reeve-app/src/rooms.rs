@@ -75,6 +75,7 @@ pub const ROUTES: &[(Method, &str, bool)] = &[
     (Method::Post, "promise-lines", false),
     (Method::Post, "came-in", false),
     (Method::Post, "promise-text", false),
+    (Method::Get, "came-after", false),
     (Method::Post, "promises", true),
     (Method::Post, "bills", true),
     (Method::Post, "hand", true),
@@ -231,6 +232,7 @@ fn answer(core: &mut Core, call: &Call) -> Result<Reply, No> {
         (Method::Get, "people", None) => return Ok(Reply::json(200, &core.people(t))),
         (Method::Get, "lists", None) => return Ok(Reply::json(200, &core.lists_view(t))),
         (Method::Get, "bills", None) => return Ok(Reply::json(200, &core.bills_view(t))),
+        (Method::Get, "came-after", None) => return Ok(Reply::json(200, &core.came_after_view(t))),
         (Method::Get, "promises", None) => return Ok(Reply::json(200, &core.promises_view(t))),
         (Method::Get, "hand", None) => return Ok(Reply::json(200, &core.hand_view(t))),
         (Method::Get, "month", Some(month)) => {
