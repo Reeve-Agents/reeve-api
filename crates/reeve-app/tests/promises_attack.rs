@@ -13,7 +13,7 @@ use reeve_app::chat::Channel;
 use reeve_app::core::{Core, Options};
 use reeve_app::tell::Rules;
 use serde_json::{json, Value};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
 
 const HOUR: u64 = 3_600;
@@ -440,6 +440,19 @@ fn body<T: serde::de::DeserializeOwned>(value: Value) -> T {
     serde_json::from_value(value).unwrap()
 }
 
+/// A folder for one shop. Linux has a disk in memory: there a receipt does not wait for a real one.
+fn shop_folder() -> std::path::PathBuf {
+    static MADE: AtomicUsize = AtomicUsize::new(0);
+    let memory = std::path::Path::new("/dev/shm");
+    if !memory.is_dir() {
+        return Program::new_folder();
+    }
+    let n = MADE.fetch_add(1, Ordering::SeqCst);
+    let folder = memory.join(format!("reeve-orders-{}-{n}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    folder
+}
+
 /// The core alone, in a folder of its own: no door and no second program.
 struct Shop {
     core: Core,
@@ -449,7 +462,7 @@ struct Shop {
 
 impl Shop {
     fn new() -> Shop {
-        let folder = Program::new_folder();
+        let folder = shop_folder();
         let clock = Arc::new(AtomicU64::new(FIRST));
         let read = clock.clone();
         let mut core = Core::open(
