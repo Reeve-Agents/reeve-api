@@ -295,6 +295,10 @@ async function setView(page) {
 
 async function startChrome(profile) {
   const port = await freePort();
+  // The walk types codes that are on lists of leaked passwords: Chrome's warning about that would
+  // swallow every press after it.
+  fs.mkdirSync(path.join(profile, "Default"), { recursive: true });
+  fs.writeFileSync(path.join(profile, "Default", "Preferences"), JSON.stringify({ credentials_enable_service: false, profile: { password_manager_leak_detection: false } }));
   const argv = [
     `--remote-debugging-port=${port}`,
     `--user-data-dir=${profile}`,
@@ -1021,6 +1025,17 @@ async function examples(world) {
     const held = await page.eval(`document.documentElement.outerHTML + JSON.stringify([localStorage, sessionStorage])`);
     if (held.includes("wa.me")) fail("a link is in the page or in its storage");
   });
+  await step("the pay month shows each person, a slip on the press, and takes the yes with the code", async () => {
+    await world.nav("pay");
+    await page.waitText(file("pay").says);
+    await page.click("pay-slip-pay-1");
+    await page.waitText(file("pay-slip").text.split("\n")[0]);
+    await page.eval(`document.querySelectorAll("details").forEach((d) => (d.open = true))`);
+    await snap(world, "pay");
+    await page.type("pay-code", "482915");
+    await page.click("pay-yes");
+    await page.waitText(file("pay-approve").message);
+  });
   await step("the example program has the practice clock", async () => {
     const status = await world.status();
     if (!status.practice_clock) fail("the example program has no practice clock");
@@ -1427,6 +1442,95 @@ async function byHandWalk(world) {
     await page.waitText((await hand()).follow.came_in_text);
     await noLink();
     await snap(world, "13-by-hand-came-in");
+  });
+}
+
+/** Pay (T-UX-971): the real program works out the month; the owner says yes, pays herself, and says so. */
+async function payWalk(world) {
+  const { page, w } = world;
+  // A long name and a reason that looks like markup stay words on the screen.
+  // The longest name the program takes is 60 letters, in one word that cannot break by itself.
+  const long = "Panjangsekali".repeat(5).slice(0, 60);
+  const reason = "<img src=x onerror=alert(1)> lembur";
+  const view = async () => get(world, `/pay/${new Date(((await world.status()).now.at + 7 * 3600) * 1000).toISOString().slice(0, 7)}`);
+  const of = async (name) => (await view()).people.find((p) => p.name === name);
+  const openAll = () => page.eval(`document.querySelectorAll("details").forEach((d) => (d.open = true))`);
+  await begin(world);
+
+  await step("with no pay list the month says what it needs; with one it shows each person and two sums that agree", async () => {
+    await world.nav("pay");
+    await page.waitText(w.pay.noList);
+    await page.click("pay-to-lists");
+    await page.waitKept("add-pay-name");
+    await addRow(world, "pay", { name: "Dewi Contoh", number: 2340000 });
+    await addRow(world, "pay", { name: long, number: 1500000 });
+    await world.nav("pay");
+    await page.waitText(w.pay.agree);
+    await page.waitText(long);
+  });
+
+  await step("days, an advance and a bonus with its reason are typed and the pay follows them", async () => {
+    const { id } = await of("Dewi Contoh");
+    const at = `pay-${(await view()).month}-${id}`;
+    await openAll();
+    await page.choose(`${at}-kind`, "daily");
+    // Picking it brings up the boxes for a day's rate and the days.
+    await page.eval(`document.querySelector('[data-keep="${at}-kind"]').dispatchEvent(new Event("change"))`);
+    await page.type(`${at}-rate`, "90.000");
+    await page.type(`${at}-days`, "18,5");
+    await page.click(`${at}-save`);
+    await page.until(`document.querySelector("main").innerText.includes(${JSON.stringify("1.665.000")}) || document.querySelector("main").innerText.includes("1,665,000")`, "the pay by the day");
+    await openAll();
+    await page.type(`${at}-line-amount`, "150000");
+    await page.type(`${at}-line-reason`, reason);
+    await page.click(`${at}-line-add`);
+    await page.waitText(reason);
+    await openAll();
+    await page.type("pay-advance-amount", "300000");
+    await page.type("pay-advance-reason", "Kasbon");
+    await page.click("pay-advance-add");
+    await page.waitText("Kasbon");
+    if ((await of("Dewi Contoh")).pay !== 1815000) fail(`Dewi's pay is ${(await of("Dewi Contoh")).pay}`);
+    if (await page.eval(`!!document.querySelector("main img")`)) fail("a reason was read as markup");
+    await snap(world, "14-pay-draft");
+  });
+
+  await step("the yes needs the code; after it each person is marked paid one by one, and the slip is the owner's", async () => {
+    await page.type("pay-code", "111111");
+    await page.click("pay-yes");
+    await page.until(`!!document.querySelector('[role=alert]')`, "the refusal", 40000);
+    await page.type("pay-code", CODE);
+    await page.click("pay-yes");
+    await page.waitText(w.pay.saidYes, 40000);
+    // The screen is drawn once more when the program has answered: a press between the two is lost.
+    await sleep(500);
+    const { id } = await of("Dewi Contoh");
+    await page.click(`pay-paid-${id}`);
+    await page.waitKept(`pay-unpaid-${id}`);
+    if (!(await of("Dewi Contoh")).paid_on) fail("the pay is not written down as paid");
+    await page.click(`pay-slip-${id}`);
+    await page.waitKept("pay-slip-close");
+    await page.waitText("Dewi Contoh - ");
+    await snap(world, "15-pay-paid-and-slip");
+    await page.click("pay-slip-close");
+  });
+
+  await step("a mistake in a pay that was said yes to is written down and offered in the next month", async () => {
+    const { id } = await of("Dewi Contoh");
+    const month = (await view()).month;
+    await openAll();
+    await page.type(`pay-${month}-${id}-fix-amount`, "25000");
+    await page.type(`pay-${month}-${id}-fix-reason`, "Lembur terlewat");
+    await page.click(`pay-${month}-${id}-fix-save`);
+    await page.until(`document.querySelector('[data-keep="pay-${month}-${id}-fix-amount"]')?.value === ""`, "the correction to be written down");
+    await page.click("pay-after");
+    await page.waitText(w.pay.earlier);
+    await page.waitText("Lembur terlewat");
+    await snap(world, "16-pay-next-month");
+    await page.eval(`document.querySelector('[data-keep^="pay-use-"]').scrollIntoView()`);
+    await page.click(await page.eval(`document.querySelector('[data-keep^="pay-use-"]').dataset.keep`));
+    await page.until(`!document.querySelector('[data-keep^="pay-use-"]')`, "the correction to be put in");
+    await page.waitText(w.pay.kinds.correction_adds);
   });
 }
 
@@ -2006,7 +2110,7 @@ async function lockWalk(world) {
   });
 }
 
-const SCENARIOS = { lock: lockWalk, examples, main: mainPath, "crash-with-cards": crashWithCards, "leave-one-out": leaveOne, "paid-and-take-back": paidAndTakeBack, pause: pauseAndResume, "no-answer": noAnswer, "two-windows": twoWindows, "walk-kinds": walkKinds, "walk-runs": walkRuns, "walk-answers": walkAnswers, "by-hand": byHandWalk };
+const SCENARIOS = { lock: lockWalk, examples, main: mainPath, "crash-with-cards": crashWithCards, "leave-one-out": leaveOne, "paid-and-take-back": paidAndTakeBack, pause: pauseAndResume, "no-answer": noAnswer, "two-windows": twoWindows, "walk-kinds": walkKinds, "walk-runs": walkRuns, "walk-answers": walkAnswers, "by-hand": byHandWalk, pay: payWalk };
 
 async function run() {
   if (!fs.existsSync(BIN)) {
