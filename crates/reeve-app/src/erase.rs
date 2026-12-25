@@ -552,6 +552,9 @@ impl Core {
         // Only the code is left of them, and the keys of the addresses of somebody who stopped.
         let mut tomb = person.clone();
         tomb.name = alias.to_string();
+        tomb.paid_kept
+            .values_mut()
+            .for_each(|k| k.name = alias.to_string());
         tomb.phone = None;
         tomb.email = None;
         tomb.was = BTreeSet::new();

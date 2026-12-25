@@ -90,6 +90,10 @@ pub struct Part {
     /// amount. It goes when the mark goes; what the owner wrote stays.
     #[serde(default)]
     pub by_mark: bool,
+    /// The name of the person when it was written down, so that a month that is over keeps its
+    /// words when the name is changed later. `None`: before this was kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub named: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -591,6 +595,7 @@ impl Core {
             at: now,
             taken_back: false,
             by_mark: false,
+            named: Some(self.name_of(&p.person)),
         };
         let figures = part_figures(p, &part);
         self.promise_receipt(&p.id, &p.person, &figures, "money_came", now)?;

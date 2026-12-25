@@ -37,6 +37,7 @@ fn history(line: &Value) -> (PromiseBook, Vec<Sent>) {
                     at: 0,
                     taken_back: x[2].as_bool().unwrap(),
                     by_mark: false,
+                    named: None,
                 })
                 .collect(),
             mark: None,

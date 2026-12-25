@@ -49,6 +49,8 @@ Ibu Sari has the bakery Roti Sari. She has three helpers, two cafes that buy on 
 
 **The month page of day 31.** Money counts in the month in which it left or came, not in the month it is for.
 
+A month that is over does not move. The mark "paid" under People keeps the amount, the name and the day of the moment of the press (also when it comes from the morning question, the card before a reminder or "came in?"), and each part of rent keeps the name of the day it was written down. The page counts what is kept, never the amount or the name of today. A new amount counts from the next due date that is not paid yet. Taking a person off the list or a new name does not change an earlier month; an erased person stays as a line with their code instead of the name. A due date that is paid already keeps its first press: pressing it again moves nothing. A mark from before this was kept takes the person's amount once at the next start and keeps it. Test: 200 random months with changes afterwards, every earlier page the same byte for byte (`crates/reeve-app/tests/month_kept.rs`).
+
 | | Rp |
 |---|---|
 | Came in: Cafe Melati 1.800.000, Warung Tini 1.200.000, counter sales typed by Sari 11.350.000 (shown as "typed, not checked") | 14.350.000 |

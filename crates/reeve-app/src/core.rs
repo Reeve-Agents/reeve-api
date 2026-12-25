@@ -261,6 +261,7 @@ impl Core {
         // What was said yes to is kept as it was (the pay of a month). Only what is new is saved.
         if core.broken.is_none() && !core.trouble {
             core.keep_approved_months();
+            core.keep_paid_marks();
             if let Err(no) = core.save() {
                 core.fall_back(&no);
             }
