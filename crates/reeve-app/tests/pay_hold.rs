@@ -341,6 +341,38 @@ fn a_clipped_advance_of_an_older_program_does_not_turn_the_month_into_a_fault() 
     assert!(p.get("/status")["notices"].as_array().unwrap().is_empty());
 }
 
+/// FINDING: the hash of a draft holds who is paid how, the lines and the pay of each person, and not
+/// what is still open of the advances. Dewi looks at March (Rina has Rp200,000 open after it). In
+/// another window Rina is given another Rp100,000 on the 20th. The page now says Rp300,000, and the hash
+/// is the same: the yes with the old hash goes through and keeps Rp300,000, which the owner never saw.
+/// The pay does not move; the open advance on the slip and in the kept month does.
+#[test]
+#[ignore = "finding T-VF-973: the hash of a draft does not hold the advances that are open"]
+fn an_advance_given_between_the_look_and_the_yes_changes_the_hash() {
+    let p = draft();
+    let seen = view(&p, "2027-03");
+    assert_eq!(seen["people"][2]["advance_open_after_text"], "Rp200,000");
+    let body = json!({"person": "pay-3", "amount": 100_000, "reason": "Advance in cash", "date": "2027-03-20"});
+    p.post("/pay/advances", body);
+    let now = view(&p, "2027-03");
+    assert_eq!(now["people"][2]["advance_open_after_text"], "Rp300,000");
+    assert_ne!(now["hash"], seen["hash"], "the owner looked at another page");
+}
+
+/// FINDING: a reason is 3 to 120 characters after the spaces are made single, in both computations and
+/// in the third. Three zero-width spaces are three characters: the line is accepted, and the owner cannot
+/// read why on the slip.
+#[test]
+#[ignore = "finding T-VF-973: a reason of invisible characters is a reason"]
+fn a_reason_that_cannot_be_seen_is_not_a_reason() {
+    let p = draft();
+    for reason in ["\u{200b}\u{200b}\u{200b}", "\u{1c}\u{1c}\u{1c}", "\u{200b}a\u{200b}"] {
+        let line = json!({"add_line": {"kind": "bonus", "amount": 1_000, "reason": reason}});
+        let (status, said) = p.call_post("/pay/2027-03/person/pay-2", line);
+        assert_eq!(status, 422, "{reason:?}: {said}");
+    }
+}
+
 static SPOTS: AtomicUsize = AtomicUsize::new(0);
 
 #[test]
