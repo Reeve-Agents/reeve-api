@@ -118,6 +118,15 @@ impl Core {
         }
     }
 
+    /// The text with the line about STOP under it, as the first message to an address goes. For
+    /// measuring what a link carries.
+    pub(crate) fn with_stop_line(&self, text: &str, language: Lang) -> String {
+        match self.first_words(language) {
+            Some(words) => format!("{text}\n{words}"),
+            None => text.into(),
+        }
+    }
+
     /// A message with those words left: the address is not new any more.
     pub(crate) fn greet(&mut self, alias: &str, text: &str) {
         let said = [Lang::English, Lang::Indonesian]
