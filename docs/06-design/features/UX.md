@@ -92,3 +92,22 @@ Owner-facing examples are synthetic. All new flows are planned; a partial or bui
 - **Decision message:** "Save your setup and continue later?" Options: Save and continue later (recommended: saving avoids re-entering the details); Discard draft; Explain first. Impact: setup remains incomplete until reviewed. Risk: a saved draft may be stale later. Cost and time: [AWAITING DATA: measured cost in rupiah and time in minutes]. Default if unanswered by [AWAITING DECISION: deadline]: do not activate any workflow. Undo: delete or edit the draft before approval.
 - **Today:** Partial. Bilingual guided setup and mock connection setup view data (`T-UX-921`, `T-UX-922`) exist in `crates/reeve-control/src/guided_setup.rs` and `crates/reeve-control/src/connection_setup.rs` for the D-07 Option B stack; rendering in the native web/Tauri 2 shell and end-to-end UI tests stay open (`T-UX-906`, `T-UX-009`). Sequence SEQ-UX-09.
 
+## F-UX-10 The desk: one order of decisions
+
+- **Who:** Owner.
+- **Trigger:** Reeve is opened, or something new needs a decision.
+- **Outcome:** one page with at most three things on top, in one order: money that did not come in, what ends today, one proposal. Below: how much came in after texts in 14 days, what is running until when, and "everything else is fine, looked at 09:40". The rest is one press away.
+- **Data touched:** open decisions, promises, trials, faults, the time of the last look.
+- **Failure cases:** nothing to decide (one line, no filler), more than three (a count, never hidden), a figure that is not known (the word "unknown", never Rp0), the last look is older than a day (said first).
+- **Decision messages:** each thing on the desk is its own decision message; the desk adds none.
+- **Today:** planned. It extends Home (F-UX-01) and does not replace it. Sequence SEQ-UX-10.
+
+## F-UX-11 Places: what Reeve may read and change
+
+- **Who:** Owner.
+- **Trigger:** the owner opens "Places", connects something or wants to leave.
+- **Outcome:** every place on a line: what Reeve reads, what it may change ("nothing" is the start), until when the key works, last look, what it costs. A press opens the card with the terms, the way back and "remove". Places that cannot be connected are there too, with the reason and the way by hand.
+- **Data touched:** cards and states of places (F-CN-24).
+- **Failure cases:** key gone (says since when figures are old), a place that cannot be asked ("not known", not "fine"), removing while something runs (names what stops).
+- **Decision messages:** "Remove this shop? Two automations stop. Your figures up to today stay." Options: keep (recommended when something is open), remove, explain first. Default: keep. Undo: connect again.
+- **Today:** planned. Sequence SEQ-UX-11.
