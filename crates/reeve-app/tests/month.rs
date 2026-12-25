@@ -375,3 +375,96 @@ fn the_page_changes_nothing_and_no_money_moves() {
     assert_eq!(p.get("/status")["revision"], revision);
     assert_eq!(std::fs::read(p.folder.join("state.json")).unwrap(), before);
 }
+
+/// (what, day, amount, words) of everything that came in.
+fn came(p: &Program, month: &str) -> Vec<(String, String, u64, String)> {
+    let page = p.get(&format!("/month/{month}"));
+    let word = |v: &Value| v.as_str().unwrap_or("").to_string();
+    let all = page["came_in"]["rows"].as_array().unwrap().iter();
+    let all: Vec<_> = all
+        .map(|r| {
+            (
+                word(&r["what"]),
+                word(&r["day"]),
+                r["amount"].as_u64().unwrap(),
+                word(&r["words"]),
+            )
+        })
+        .collect();
+    let sum: u64 = all.iter().map(|r| r.2).sum();
+    assert_eq!(page["came_in"]["total"], sum);
+    all
+}
+
+#[test]
+fn a_part_of_what_somebody_owed_counts_in_the_month_of_its_own_day() {
+    let p = Program::new(false);
+    p.set_up();
+    on(&p, 5);
+    let owes = |name: &str, what: &str, amount: u64| {
+        let new = json!({"name": name, "what": what, "kind": "service", "amount": amount, "due": "2027-03-01"});
+        p.post("/promises", new)
+    };
+    owes("Rina Contoh", "foto nikah", 1_500_000);
+    owes("Budi Contoh", "trip", 350_000);
+    owes("Kopi Tiga", "video", 500_000);
+    assert_eq!(came(&p, "2027-03"), []);
+    p.post("/promises/promise-1", json!({"came": 500_000}));
+    p.post(
+        "/promises/promise-1",
+        json!({"came": 400_000, "came_on": "2027-02-27"}),
+    );
+    // Let go and disputed: only what really came.
+    p.post("/promises/promise-2", json!({"came": 100_000}));
+    p.post("/promises/promise-2", json!({"given_up": true}));
+    p.post("/promises/promise-3", json!({"came": 200_000}));
+    p.post("/promises/promise-3", json!({"disputed": true}));
+    let row = |what: &str, day: &str, amount| {
+        (
+            what.to_string(),
+            day.to_string(),
+            amount,
+            "from what they owed".to_string(),
+        )
+    };
+    let mut march = came(&p, "2027-03");
+    march.sort();
+    assert_eq!(
+        march,
+        [
+            row("Budi Contoh, trip", "2027-03-05", 100_000),
+            row("Kopi Tiga, video", "2027-03-05", 200_000),
+            row("Rina Contoh, foto nikah", "2027-03-05", 500_000),
+        ]
+    );
+    assert_eq!(
+        came(&p, "2027-02"),
+        [row("Rina Contoh, foto nikah", "2027-02-27", 400_000)]
+    );
+    // Taken back within ten minutes: gone from the page.
+    p.post("/promises/promise-1", json!({"take_back": 1}));
+    assert_eq!(came(&p, "2027-03").len(), 2);
+}
+
+#[test]
+fn rent_written_down_twice_is_two_rows_that_say_which_is_which() {
+    let p = Program::new(false);
+    p.set_up();
+    on(&p, 3);
+    p.add("Dewi Contoh", 4, 900_000);
+    p.add("Budi Contoh", 4, 500_000);
+    p.post("/promises", json!({"person": "K01", "what": "sewa Maret", "kind": "rent", "amount": 900_000, "due": "2027-03-04"}));
+    on(&p, 5);
+    for k in ["K01", "K02"] {
+        p.post(&format!("/people/{k}"), json!({"last_paid": true}));
+    }
+    // One of the two alone: nothing to tell apart.
+    assert!(came(&p, "2027-03").iter().all(|r| r.3.is_empty()));
+    p.post("/promises/promise-1", json!({"came": 900_000}));
+    let all = came(&p, "2027-03");
+    let words: Vec<(&str, &str)> = all.iter().map(|r| (r.0.as_str(), r.3.as_str())).collect();
+    assert_eq!(all.len(), 3);
+    assert!(words.contains(&("Dewi Contoh, sewa Maret", "from what they owed")));
+    assert!(words.contains(&("Dewi Contoh", "marked as paid under People")));
+    assert!(words.contains(&("Budi Contoh", "")));
+}

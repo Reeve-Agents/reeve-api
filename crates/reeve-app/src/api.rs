@@ -2392,7 +2392,7 @@ pub struct MonthPage {
     /// `YYYY-MM`.
     pub month: String,
     pub month_text: String,
-    /// People marked as paid, and what was typed.
+    /// People marked as paid, parts of what people owed, and what was typed.
     pub came_in: MonthPart,
     /// Bills paid, and the pay marked as paid, and the advances given, each on its own day.
     pub went_out_bills: MonthPart,
@@ -2443,7 +2443,8 @@ pub struct MonthRow {
     pub amount_text: String,
     /// The number of a typed line, to change or remove it.
     pub typed_id: Option<u32>,
-    /// "typed, not checked" for what the owner typed.
+    /// Where it was written down: "typed, not checked" for what the owner typed, "from what they
+    /// owed" for a part of a promise.
     pub words: Option<String>,
 }
 
