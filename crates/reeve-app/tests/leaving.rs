@@ -163,6 +163,8 @@ fn check(hold: Hold, what: &str, reason: &str) {
     let past = hold.long() > 3 * DAY;
     let late = !past && hold.long() >= 16 * HOUR;
     let everyone_off = what == "automation stopped";
+    // The same reminder with other words: asked again, and it needs a yes of its own.
+    let new_words = !past && ["amount", "name"].contains(&what);
     let after = |p: &Program| {
         p.tick();
         p.clock.fetch_add(601, Ordering::SeqCst);
@@ -194,13 +196,12 @@ fn check(hold: Hold, what: &str, reason: &str) {
                 .iter()
                 .map(|m| m["to"]["alias"].as_str().unwrap())
                 .collect();
-            let both = what == "nothing";
+            let both = what == "nothing" || new_words;
             assert_eq!(to.contains(&"K01"), both, "{place}");
             assert!(to.contains(&"K02"), "{place}");
-            assert!(card["about"][0]["text"]
-                .as_str()
-                .unwrap()
-                .contains("could not leave on its day"));
+            let about = card["about"].to_string();
+            assert!(about.contains("could not leave on its day"), "{place}");
+            assert_eq!(about.contains("with the new text"), new_words, "{place}");
             p.decide(card, json!({"answer": "send"}));
             after(&p);
             if hold.long() == 20 * HOUR {
@@ -210,7 +211,17 @@ fn check(hold: Hold, what: &str, reason: &str) {
             }
         }
     }
-    let sari = usize::from(what == "nothing" && !past);
+    let new_yes = new_words && (late || matches!(hold, Hold::Crash(_)));
+    let sari = usize::from((what == "nothing" && !past) || new_yes);
+    if new_yes {
+        let word = if what == "name" {
+            "Sari Baru"
+        } else {
+            "Rp900,000"
+        };
+        let old = |(from, text): &(String, String)| from == "business" && !text.contains(word);
+        assert!(!p.thread("K01").iter().any(old), "{place}: the old words");
+    }
     assert_eq!(got(&p, "K01"), sari, "{place}: {}", lines(&p));
     let budi = usize::from(!everyone_off && !past);
     assert_eq!(got(&p, "K02"), budi, "{place}: {}", lines(&p));

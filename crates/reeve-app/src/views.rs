@@ -431,6 +431,10 @@ fn in_words(e: &Entry, t: Tongue) -> String {
                 "You said you will send a message by hand later",
                 "Anda bilang akan mengirim satu pesan sendiri nanti",
             ),
+            "hand_closed" => (
+                "A message by hand was closed, because it is not right any more",
+                "Satu pesan yang dikirim sendiri ditutup, karena isinya sudah tidak tepat",
+            ),
             "hand_said_came_in" => (
                 "You said the money came in after a message by hand",
                 "Anda bilang uangnya masuk setelah satu pesan yang dikirim sendiri",

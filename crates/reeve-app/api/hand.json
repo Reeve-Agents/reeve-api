@@ -74,6 +74,23 @@
         "question": null,
         "asks_came_in": null,
         "came_in_on": null
+      },
+      {
+        "id": "hand-5",
+        "person": "K06",
+        "name": "Tono Contoh",
+        "text": "Halo Tono, ini pengingat dari Kost Contoh: sewa Maret Rp1.250.000 jatuh tempo 5 April. Terima kasih.",
+        "about": "Rent for March, Rp1,250,000",
+        "state": "closed",
+        "state_words": "Closed on 27 March. Tono Contoh has paid.",
+        "can_open": false,
+        "why_not": "Tono Contoh has paid.",
+        "warns": null,
+        "opened_on": null,
+        "answered_on": null,
+        "question": null,
+        "asks_came_in": null,
+        "came_in_on": null
       }
     ],
     "follow": {
@@ -179,6 +196,23 @@
         "state_words": "Siap, tetapi belum bisa dibuka.",
         "can_open": false,
         "why_not": "Budi belum punya izin tertulis untuk menerima pesan.",
+        "warns": null,
+        "opened_on": null,
+        "answered_on": null,
+        "question": null,
+        "asks_came_in": null,
+        "came_in_on": null
+      },
+      {
+        "id": "hand-5",
+        "person": "K06",
+        "name": "Tono Contoh",
+        "text": "Halo Tono, ini pengingat dari Kost Contoh: sewa Maret Rp1.250.000 jatuh tempo 5 April. Terima kasih.",
+        "about": "Sewa Maret, Rp1.250.000",
+        "state": "closed",
+        "state_words": "Ditutup pada 27 Maret. Tono Contoh sudah bayar.",
+        "can_open": false,
+        "why_not": "Tono Contoh sudah bayar.",
         "warns": null,
         "opened_on": null,
         "answered_on": null,
