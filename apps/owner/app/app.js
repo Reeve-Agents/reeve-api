@@ -9,6 +9,7 @@ import { tell } from "./tell.js";
 import { people } from "./people.js";
 import { chat } from "./chat.js";
 import { lists } from "./lists.js";
+import { backup } from "./backup.js";
 import { page } from "./page.js";
 import { receipts } from "./receipts.js";
 import { answers } from "./answers.js";
@@ -38,7 +39,7 @@ takeKey();
  * is reached from another screen and has no link of its own.
  */
 const SCREENS = {
-  today: { read: ["/home", "/tell", "/ready"], view: ([home, telling, start], c) => today(home, telling.current, c, { ready: start.sentences, rest: telling.rest }) },
+  today: { read: ["/home", "/tell", "/ready", "/backup"], view: ([home, telling, start, copies], c) => today(home, telling.current, c, { ready: start.sentences, rest: telling.rest, copies }) },
   tell: { read: ["/tell", "/people", "/lists", "/ready"], hidden: true, view: ([telling, list, numbers, start], c) => tell(telling.current, list.people, c, numbers.lists, { ready: start.sentences, rest: telling.rest }) },
   decisions: { read: ["/decisions"], view: ([data], c) => inbox(data, c, c.w, c) },
   chat: { read: ["/chat"], view: ([data], c) => chat(data, c) },
@@ -48,6 +49,7 @@ const SCREENS = {
   page: { read: ["/page"], extra: true, view: ([data], c) => page(data, c) },
   // Reached from the day. A program without this part answers "not here".
   answers: { read: ["/answers"], hidden: true, later: true, view: ([data], c) => answers(data, c) },
+  backup: { read: ["/backup"], extra: true, view: ([data], c) => backup(data, c) },
   receipts: { read: ["/receipts"], extra: true, view: ([data], c) => receipts(data, c) },
   lock: { read: ["/lock"], extra: true, view: ([data], c) => lockChoices(data, c) },
 };
@@ -57,7 +59,7 @@ const said = document.getElementById("said");
 const soon = document.getElementById("soon");
 const saved = localStorage.getItem("reeve-lang");
 const route = () => (Object.hasOwn(SCREENS, location.hash.slice(1)) ? location.hash.slice(1) : "today");
-const state = { lang: saved === "id" ? "id" : "en", status: null, data: null, of: null, error: null, offline: false, more: false, chosen: null, writing: null, problem: null, several: null, check: null, busy: false,
+const state = { lang: saved === "id" ? "id" : "en", status: null, data: null, of: null, error: null, offline: false, more: false, chosen: null, writing: null, problem: null, several: null, check: null, recovery: null, busy: false,
   // While Reeve is locked: what `GET /lock` said. Nothing else that was read is kept then.
   lock: null,
   // What the owner was typing when it locked, and where. In this window's memory and nowhere else.
@@ -93,7 +95,7 @@ function shut() {
   state.typed ??= { route: route(), chosen: state.chosen, writing: state.writing, focus: document.activeElement?.dataset?.keep, fields: typedIn(root) };
   Object.assign(state, {
     lock: { business_name: state.status?.business_name, choices: [] },
-    status: null, data: null, of: null, error: null, problem: null, several: null, check: null, chosen: null, writing: null, more: false, lockAt: null,
+    status: null, data: null, of: null, error: null, problem: null, several: null, check: null, recovery: null, chosen: null, writing: null, more: false, lockAt: null,
   });
   said.textContent = "";
   soon.textContent = "";
@@ -277,6 +279,15 @@ const actions = {
   redraw() {
     render();
   },
+  /** The recovery code while it is on the screen. It is kept nowhere else (T-UX-964). */
+  keepCode(value) {
+    state.recovery = value;
+    // The card says it: the words at the top are only read out. Written down, they go with it.
+    if (value) said.classList.add("unseen");
+    else said.textContent = "";
+    render();
+    if (value) root.querySelector("h1")?.focus();
+  },
   /** An address that would change, old and new, until the owner has said which. */
   keepCheck(value) {
     state.check = value;
@@ -443,6 +454,7 @@ function render() {
     problem: state.problem,
     several: state.several,
     check: state.check,
+    recovery: state.recovery,
     locked: state.busy || state.offline || status?.mode === "stopped",
   };
   let screen;
@@ -485,7 +497,7 @@ addEventListener("hashchange", async () => {
   takeKey();
   // Locked, no address shows anything, the one before this one neither.
   if (state.lock) return void lookAtLock();
-  Object.assign(state, { typed: null, more: false, problem: null, several: null, check: null, chosen: state.opening || null, opening: null, writing: null, of: null });
+  Object.assign(state, { typed: null, more: false, problem: null, several: null, check: null, recovery: null, chosen: state.opening || null, opening: null, writing: null, of: null });
   render();
   await look(true);
   // It may have locked meanwhile: then the cursor stays in the field for the code.

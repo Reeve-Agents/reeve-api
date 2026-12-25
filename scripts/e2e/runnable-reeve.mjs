@@ -924,6 +924,7 @@ async function examples(world) {
     chat: () => file("chat").threads[0].person.name,
     people: () => file("people").people[0].name,
     receipts: () => file("receipts").receipts[0].text,
+    backup: () => file("backup").last_worked.text,
   };
   for (const [name, expected] of Object.entries(screens)) {
     await step(`the ${name} screen shows what its example file says`, async () => {
@@ -943,6 +944,24 @@ async function examples(world) {
     await page.type("unlock-code", "482915");
     await page.click("unlock");
     await page.waitText(file("lock").choices[1].text);
+  });
+  await step("a new recovery code is shown once, fits, and nothing of it is left after it was written down", async () => {
+    await world.nav("backup");
+    await page.waitKept("copy-new-code");
+    await page.eval(`document.querySelectorAll("details").forEach((d) => (d.open = true))`);
+    await snap(world, "backup");
+    await page.type("copy-owner-code", CODE);
+    await page.click("copy-new-code");
+    await page.waitKept("copy-written");
+    await snap(world, "backup-code");
+    await page.click("copy-written");
+    await page.waitKept("copy-new-code");
+    const left = await page.eval(`(() => {
+      const code = ${JSON.stringify(file("backup-code").code)};
+      const held = document.documentElement.outerHTML + JSON.stringify([localStorage, sessionStorage]) + [...document.querySelectorAll("input")].map((e) => e.value).join(" ");
+      return code.split("-").filter((group) => held.includes(group));
+    })()`);
+    if (left.length) fail(`${left.length} groups of the recovery code are still in the page or its storage`);
   });
   await step("the example program has the practice clock", async () => {
     const status = await world.status();
