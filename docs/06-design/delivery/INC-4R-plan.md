@@ -448,7 +448,7 @@ Rows T-PL-964 and T-PL-965, from point 3 of "Before a real customer". This is th
 
 ### What is in the copy, and what is not
 
-One file holds what is needed to go on: `receipts.jsonl` as it is, `state.json` as it was last saved (with its first line), and in practice mode `mock-chat.jsonl`, because that file stands for the outside world. Inside is a small manifest: the number of receipts, the last receipt, the SHA-256 of the state, when the copy was taken, the generation (1, 2, 3 ...), and the lineage (a random number made at the first start, so that copies of one Reeve can be told from another).
+One file holds what is needed to go on: `receipts.jsonl` as it is, `state.json` as it was last saved (with its first line), and in practice mode `mock-chat.jsonl`, because that file stands for the outside world. Since INC-11 the files of the book that are on the list in the state come along (`book/<hash>.jsonl`), and nothing else of that folder. Inside is a small manifest: the number of receipts, the last receipt, the SHA-256 of the state, when the copy was taken, the generation (1, 2, 3 ...), and the lineage (a random number made at the first start, so that copies of one Reeve can be told from another).
 
 Not in it: `reeve.lock`, `state.previous.json`, half-written files, and **the recovery code**. The owner code is in the state only as its salted hash, as it is today. The key of the chat (`chat_key`) is in the state, so it is inside the locked file and nowhere else.
 

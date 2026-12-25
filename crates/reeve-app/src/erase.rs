@@ -333,7 +333,8 @@ impl Needles {
 }
 
 /// What the state keeps outside of its lists of people: the keys that are not touched.
-const UNTOUCHED: [&str; 5] = ["people", "gone", "chat_key", "setup", "backup"];
+/// The list of the book holds hashes and codes, and has to stay equal to its files.
+const UNTOUCHED: [&str; 6] = ["people", "gone", "chat_key", "setup", "backup", "book"];
 
 impl Core {
     /// The same normalised words as the saved answers use, for "is this their question".

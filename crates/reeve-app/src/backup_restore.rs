@@ -9,12 +9,14 @@
 
 use crate::backup_file::{self, Manifest, OpenError, MOST_BYTES};
 use crate::backup_write::{self as disk, step};
+use crate::book_store::{self, is_book_path};
 use crate::core::{Core, Options};
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-/// The files of a copy that a folder may hold. Nothing else is written, whatever the file says.
+/// The files of a copy that a folder may hold, besides the files of the book. Nothing else is
+/// written, whatever the file says.
 const FILES: [&str; 3] = ["state.json", "receipts.jsonl", crate::chat::FILE];
 
 /// Why a copy was not put back. Fixed words: the text of an error is never shown.
@@ -144,8 +146,14 @@ fn build(
     }
     for (name, bytes) in files {
         // A name that is not one of ours is not written, and does not make a path.
-        if !FILES.contains(&name.as_str()) {
+        let of_the_book = is_book_path(name);
+        if !of_the_book && !FILES.contains(&name.as_str()) {
             return Err(RestoreError::Damaged);
+        }
+        let folder = partial.join(book_store::FOLDER);
+        if of_the_book && !folder.is_dir() {
+            step().map_err(|e| disk_error(&e))?;
+            fs::create_dir(&folder).map_err(|e| disk_error(&e))?;
         }
         step().map_err(|e| disk_error(&e))?;
         let path = partial.join(name);
@@ -157,6 +165,10 @@ fn build(
         disk::owner_only(&path).map_err(|e| disk_error(&e))?;
         file.write_all(bytes).map_err(|e| disk_error(&e))?;
         file.sync_all().map_err(|e| disk_error(&e))?;
+    }
+    let folder = partial.join(book_store::FOLDER);
+    if folder.is_dir() {
+        disk::sync_dir(&folder).map_err(|e| disk_error(&e))?;
     }
     disk::sync_dir(partial).map_err(|e| disk_error(&e))?;
     step().map_err(|e| disk_error(&e))?;
