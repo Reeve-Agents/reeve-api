@@ -153,6 +153,7 @@ fn payouts(days: std::ops::RangeInclusive<i64>) -> NewImport {
             source: "shopee-payout-file".into(),
             version: 1,
             once: Once::Rows,
+            bank: false,
             as_of: day(last),
             lines: lines.len() as u32,
         },

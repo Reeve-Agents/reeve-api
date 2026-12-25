@@ -63,7 +63,7 @@ The shape is frozen in `crates/reeve-control/src/book/line.rs`, with one file ea
 
 So an overlapping period adds nothing, the order in which files are read does not matter, and an import that is taken out leaves the book as if it had never been read. Had the second file been stored without the rows of the first, taking out the first would have lost them.
 
-Not solved by this rule: two different transfers of the same amount on one day, one in each of two files, look like one. The reader of a bank statement puts what tells its rows apart (a reference, or the balance after it) into the order number (T-CN-758). An order file and a payout file are two sources: which kinds each of them gives is decided in T-DP-755, so that a sale is not taken from both.
+Not solved by this rule: two different transfers of the same amount on one day, one in each of two files, look like one. The reader of a bank statement puts what tells its rows apart (a reference, or the balance after it) into the order number (T-CN-758). An order file and a payout file are two sources: which of them counts is decided by BR-034, below.
 
 No field is for a person. What is about a buyer all the same goes out before anything is kept (`crates/reeve-control/src/book/buyers.rs`), and the result says how many it was, never what:
 
@@ -124,7 +124,7 @@ stateDiagram-v2
 
 The state of a **text** is separate: ready, opened, sent, not sent, later, not known (channel by hand, T-CN-980).
 
-### The book and the month page: proposed, not built
+### The book and the month page (BR-034)
 
 The month page counts what the owner told Reeve; the book holds what files say. Today the page does not read the book. If it simply added the book, this would be counted twice:
 
@@ -139,15 +139,15 @@ The month page counts what the owner told Reeve; the book holds what files say. 
 | Ads paid from the bank | An ad report, or an amount typed for the period | A bank statement, as money out |
 | A deposit | A deposit in a sheet of a trip | A promise of the same guest, or a bank statement |
 
-**Proposed rule:**
+**The rule, decided on 2026-12-26.** Points 1 to 4 are in code for the sources of the book (`crates/reeve-control/src/book/once.rs`: `book`, `payouts`, `seen_in_the_bank`). The month page does not read the book yet; point 5 and the questions on the screen come with the row that joins the two.
 
 1. **A bank statement confirms, it does not add.** Each of its lines is matched with one thing that is known: the same amount, the same direction, and a day from 0 to 3 days after it. One line confirms one thing, and one thing is confirmed once. A confirmed thing stays counted where it was, and says "seen in the bank".
-2. **What matches nothing is a question, not a figure:** "Rp250.000 came in on 3 December. What is it?" Two candidates are a question too. Until it is answered the page shows it on a line of its own, "in the bank, not explained", outside the sums.
+2. **What matches nothing is a question, not a figure:** "Rp250.000 came in on 3 December. What is it?" Two candidates are a question too, unless everybody can be joined with nobody left over: two parts of Rp400.000 and two lines of Rp400.000 are both seen, whichever is whose. Until it is answered the page shows it on a line of its own, "in the bank, not explained", outside the sums.
 3. **A payout is the bridge.** The bank line of a payout matches the sum of the payout file, and the sales and fees come from the file. The page counts a sale on the day it was paid out, because it counts money in the month in which it came in.
 4. **One source for each kind and place.** Where a payout file and an order file tell about the same order, the payout file gives the money and the order file only what is not paid out yet.
 5. **A typed line and a file for the same place and month never add up by themselves.** The owner is asked once whether the typed line was that shop's money; "yes" takes the typed line out of the sum.
 
-Three days is a starting value `[AWAITING DATA: bank days of the first real files]`. The rule is for the row that joins the two (after T-DP-755 and T-CN-758); it needs the owner's yes before it is built.
+Three days is a starting value `[AWAITING DATA: bank days of the first real files]`. 
 
 ### Profit and its mark (INC-11)
 

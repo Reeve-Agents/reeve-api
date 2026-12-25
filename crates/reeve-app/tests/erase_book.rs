@@ -44,6 +44,7 @@ fn import() -> NewImport {
             source: "shopee-payout-file".into(),
             version: 1,
             once: Once::Rows,
+            bank: false,
             as_of: day(2),
             lines: 3,
         },

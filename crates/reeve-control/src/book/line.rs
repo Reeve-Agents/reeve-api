@@ -203,6 +203,9 @@ pub struct Head {
     pub source: String,
     pub version: u32,
     pub once: Once,
+    /// A statement of an account: it confirms money that is known and adds none (BR-034).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub bank: bool,
     /// The day the file was made; if nobody knows, the last day in it. The newest one is right.
     pub as_of: Day,
     /// How many money lines follow.

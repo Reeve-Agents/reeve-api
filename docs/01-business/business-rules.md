@@ -283,6 +283,14 @@ A department is one example of a workflow the user builds. These rules cover any
 - **Tests:** `[UNCOVERED: proved by the Rust tests in crates/reeve-app/tests/came_in.rs and crates/reeve-app/tests/promise_text.rs, whose test names start with br_033_ where they prove this rule; this check reads only TypeScript and Python tests]`
 - **Decided:** 2026-12-25, Hans (KEP-39).
 
+### BR-034: The same money counts once
+- **Rule:** Money that several sources tell about is in a sum once. A bank statement confirms and does not add: each of its lines is joined with one thing that Reeve knows, of the same amount and direction and from 0 to 3 days before it. What matches nothing, or could be more than one thing, is a question to the owner and stands outside the sums until it is answered. Of an order that is in a payout file and in an order file, the payout file gives the money, and the order file counts only for what is not paid out yet. A typed line and a file for the same shop and month never add up by themselves: the owner is asked once whether it is the same money.
+- **Example:** A payout of Rp262.000 on 5 December is in the payout file, and Rp262.000 comes into the bank on 6 December. The month shows Rp262.000, "seen in the bank". Rp250.000 that nobody knows is asked about: "Rp250.000 came in on 3 December. What is it?"
+- **Exception:** none. Three days is a starting value until the bank days of the first real files are known.
+- **Code:** `crates/reeve-control/src/book/once.rs`, `crates/reeve-control/src/book/count.rs`. The questions themselves, and the one about a typed line, come with the row that joins the book and the month page.
+- **Tests:** `[UNCOVERED: proved by the Rust tests in crates/reeve-control/tests/book_once.rs, whose test names start with br_034_; this check reads only TypeScript and Python tests]` `[NOT BUILT: the question about a typed line and a file of the same month; joins the month page after T-CN-758]`
+- **Decided:** 2026-12-26 (the rule of T-DP-755).
+
 ## Gaps
 
 - **Finance department:** no department code exists. Finance-like behavior lives only in BR-005 to BR-008 (billing, fees, deposits) inside the property product. A finance department rule waits for code. `[AWAITING DECISION: Hans decides whether finance becomes a department]`

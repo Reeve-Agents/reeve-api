@@ -8,6 +8,7 @@
 //! | [`lines`] | Turns the named rows of a file into money lines, as the card of the form says |
 //! | [`payout`] | Compares them with what was paid out, to the rupiah |
 //! | [`count`] | Which lines count when several files tell about the same rows |
+//! | [`once`] | Which source is in a sum when an order file, a payout and the bank tell about the same money |
 //!
 //! **The fact that makes it safe:** a file of an import holds everything that was read, also what an
 //! earlier import holds. What counts is decided when the book is read, from the imports that are
@@ -20,4 +21,5 @@ pub mod buyers;
 pub mod count;
 pub mod line;
 pub mod lines;
+pub mod once;
 pub mod payout;
