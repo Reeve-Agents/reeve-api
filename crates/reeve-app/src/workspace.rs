@@ -303,9 +303,15 @@ impl Workspace {
     }
 
     /// The files that a copy holds, as they are now: the state (with its first line), the receipts
-    /// as far as they are confirmed, and in practice the chat that stands for the outside world.
-    /// Nothing is written while it reads: call it between two saves.
-    pub fn copy_files(&self, receipts_length: u64) -> io::Result<Vec<(String, Vec<u8>)>> {
+    /// as far as they are confirmed, in practice the chat that stands for the outside world, and the
+    /// files of the book that are on its list (`book/<hash>.jsonl`). One of these that is not there is
+    /// not in the copy either: the owner was told of it at the start, and everything else is still
+    /// worth a copy. Nothing is written while it reads: call it between two saves.
+    pub fn copy_files(
+        &self,
+        receipts_length: u64,
+        book: &[String],
+    ) -> io::Result<Vec<(String, Vec<u8>)>> {
         let read = |name: &str| fs::read(self.folder.join(name));
         let mut files = vec![(STATE.to_string(), read(STATE)?)];
         let mut receipts = match read(RECEIPTS) {
@@ -314,10 +320,12 @@ impl Workspace {
         };
         receipts.truncate(usize::try_from(receipts_length).unwrap_or(usize::MAX));
         files.push((RECEIPTS.to_string(), receipts));
-        match read(crate::chat::FILE) {
-            Ok(chat) => files.push((crate::chat::FILE.to_string(), chat)),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-            Err(e) => return Err(e),
+        for name in std::iter::once(crate::chat::FILE).chain(book.iter().map(String::as_str)) {
+            match read(name) {
+                Ok(bytes) => files.push((name.to_string(), bytes)),
+                Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+                Err(e) => return Err(e),
+            }
         }
         Ok(files)
     }

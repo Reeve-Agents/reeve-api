@@ -224,7 +224,7 @@ impl Core {
         };
         let files = self
             .workspace
-            .copy_files(known.map_or(0, |k| k.length()))
+            .copy_files(known.map_or(0, |k| k.length()), &self.state.book.paths())
             .map_err(|_| "other")?;
         let sealed = backup_file::seal(manifest, files, &key.public).map_err(|_| "other")?;
         let name = disk::name_of(now, generation, book.epoch, &lineage);
@@ -306,7 +306,7 @@ impl Core {
 
     // ---- what the owner asks for ----
 
-    pub(crate) fn backup_call(&mut self, said: &BackupCall, now: u64) -> Result<BackupDone, No> {
+    pub fn backup_call(&mut self, said: &BackupCall, now: u64) -> Result<BackupDone, No> {
         self.must_be_set_up()?;
         let asked = [
             said.folder.is_some(),
