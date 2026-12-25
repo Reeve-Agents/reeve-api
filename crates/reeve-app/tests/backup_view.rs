@@ -1,5 +1,5 @@
 //! T-PL-964, the first step: the shapes of the backup are fixed and read right (`GET /backup`), and
-//! what is not switched on yet (a new code, the check of the code, the way back) says so in words. The day asks for a copy once the first automation
+//! a call with a field nobody knows is not read. The day asks for a copy once the first automation
 //! is approved, and not before. All names are invented.
 
 mod common;
@@ -30,27 +30,16 @@ fn nothing_is_set_up_and_the_day_asks_only_after_the_first_approval() {
 }
 
 #[test]
-fn what_is_not_switched_on_yet_says_so_and_changes_nothing() {
+fn a_call_with_a_field_nobody_knows_is_not_read_at_all() {
     let p = Program::new(true);
     p.set_up();
     let before = p.get("/backup");
-    for (path, body) in [
-        ("/backup", json!({"new_code": true, "owner_code": "482915"})),
-        (
-            "/backup",
-            json!({"check_code": "AAAA-AAAA-AAAA-AAAA-AAAA-AAAA"}),
-        ),
-        (
-            "/recover",
-            json!({"recovery_code": "AAAA-AAAA-AAAA-AAAA-AAAA-AAAA", "new_owner_code": "739104"}),
-        ),
-    ] {
-        let (status, said) = p.refused(path, body);
-        assert_eq!(status, 422);
-        assert!(said.contains("not switched on"), "{said}");
-    }
-    assert_eq!(p.get("/backup"), before);
-    // A call with a field nobody knows is not read at all.
     let (status, _) = p.refused("/backup", json!({"copy_everything": true}));
     assert_eq!(status, 400);
+    let (status, _) = p.refused(
+        "/recover",
+        json!({"recovery_code": "x", "new_owner_code": "739104", "more": 1}),
+    );
+    assert_eq!(status, 400);
+    assert_eq!(p.get("/backup"), before);
 }

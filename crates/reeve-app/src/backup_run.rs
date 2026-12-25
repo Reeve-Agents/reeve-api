@@ -9,7 +9,7 @@
 //! - A folder that is not there for more than a day means that Reeve cannot know if another one took
 //!   over from a copy. Then nothing leaves until the owner says that this is the only Reeve.
 
-use crate::api::{BackupCall, BackupDone, Choice, CopyKind, ErrorCode, Question, Tongue};
+use crate::api::{BackupCall, BackupDone, Choice, CopyKind, ErrorCode, Question, Recover, Tongue};
 use crate::backup::{Copy, Key, LATER_SECS};
 use crate::backup_file::{self, Manifest, PRODUCTION_COST, TEST_COST};
 use crate::backup_write as disk;
@@ -18,6 +18,8 @@ use crate::owner_code::{CLOSED_SECS, ROUNDS, TRIES};
 use crate::plan::Both;
 use crate::state::No;
 use crate::words::pick;
+use reeve_api::requests::wib_timestamp;
+use reeve_receipts::{append_checked, sha256_hex, Body, DecisionBody};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
@@ -336,7 +338,7 @@ impl Core {
             ));
         }
         if said.make_code {
-            let code = self.make_code(now)?;
+            let code = self.make_code(now, false)?;
             return Ok(done(
                 self,
                 "Write this recovery code down now. It is shown only once. Then type it back.",
@@ -407,10 +409,23 @@ impl Core {
                 ))
             };
         }
-        Err(refuse([
-            "Copies are not switched on in this version yet.",
-            "Salinan belum bisa dinyalakan di versi ini.",
-        ]))
+        if let Some(typed) = &said.check_code {
+            let message = self.check_copy_code(typed, now)?;
+            return Ok(BackupDone {
+                revision: self.state.revision,
+                message,
+                code: None,
+            });
+        }
+        // `new_code`: only the owner may change the way the copies are locked.
+        self.check_code(said.owner_code.as_deref())?;
+        let code = self.make_code(now, true)?;
+        Ok(done(
+            self,
+            "Write this new recovery code down now. It is shown only once. Then type it back. Copies from then on need it; the old copies still need the old code.",
+            "Tulis kode pemulihan baru ini sekarang. Kode ini hanya ditampilkan sekali. Lalu ketik kembali. Salinan berikutnya memakai kode ini; salinan lama tetap memakai kode lama.",
+            Some(code),
+        ))
     }
 
     fn choose_folder(&mut self, text: &str, now: u64) -> Result<(), No> {
@@ -443,7 +458,7 @@ impl Core {
         Ok(())
     }
 
-    fn make_code(&mut self, now: u64) -> Result<String, No> {
+    fn make_code(&mut self, now: u64, again: bool) -> Result<String, No> {
         let book = &self.state.backup;
         if book.folder.is_none() {
             return Err(refuse([
@@ -451,10 +466,16 @@ impl Core {
                 "Pilih dulu folder untuk salinan.",
             ]));
         }
-        if !book.keys.is_empty() {
+        if !book.keys.is_empty() && !again {
             return Err(refuse([
                 "There is a recovery code already.",
                 "Sudah ada kode pemulihan.",
+            ]));
+        }
+        if book.keys.is_empty() && again {
+            return Err(refuse([
+                "There is no recovery code yet. Make the first one.",
+                "Belum ada kode pemulihan. Buat yang pertama.",
             ]));
         }
         let code = backup_file::new_code().map_err(|e| No::stopped_by(&e))?;
@@ -471,17 +492,12 @@ impl Core {
         Ok(code)
     }
 
-    /// The code typed back. Five wrong ones close it for five minutes, as the owner code does, and
-    /// the time is the real one.
-    fn typed_back(&mut self, typed: &str, now: u64) -> Result<(), No> {
+    /// One try at a recovery code against these keys. Five wrong ones close it for five minutes, as
+    /// the owner code does, and the time is the real one. The caller saves after every try, so
+    /// ending the program gives no new tries. Returns the key that the code made.
+    fn try_recovery(&mut self, typed: &str, keys: &[Key]) -> Result<Key, No> {
         let real = self.real_now().ok_or_else(No::stopped)?;
         let book = &mut self.state.backup;
-        let Some(pending) = book.pending.clone() else {
-            return Err(refuse([
-                "There is no new code to type back. Make one first.",
-                "Belum ada kode baru untuk diketik kembali. Buat dulu.",
-            ]));
-        };
         if let Some(until) = book.typed_closed_until {
             let until = until.min(real + CLOSED_SECS);
             if real < until {
@@ -491,34 +507,157 @@ impl Core {
             book.typed_closed_until = None;
             book.typed_wrong = 0;
         }
-        let right = backup_file::public_of(typed, pending.cost).as_deref() == Some(&pending.public);
-        if !right {
-            book.typed_wrong += 1;
-            if book.typed_wrong >= TRIES {
-                book.typed_wrong = 0;
-                book.typed_closed_until = Some(real + CLOSED_SECS);
-                return Err(locked_words(CLOSED_SECS));
+        let mut made: Vec<(u8, Option<String>)> = Vec::new();
+        let mut right = None;
+        for key in keys {
+            let public = match made.iter().find(|(cost, _)| *cost == key.cost) {
+                Some((_, public)) => public.clone(),
+                None => {
+                    let public = backup_file::public_of(typed, key.cost);
+                    made.push((key.cost, public.clone()));
+                    public
+                }
+            };
+            if public.as_deref() == Some(key.public.as_str()) {
+                right = Some(key.clone());
             }
-            let left = TRIES - book.typed_wrong;
-            return Err(No {
-                code: ErrorCode::CodeWrong,
-                message: Both::new(
-                    "That is not the recovery code. Nothing was changed.",
-                    "Itu bukan kode pemulihannya. Tidak ada yang diubah.",
-                ),
-                next: Both {
-                    en: format!("Look at what you wrote down. Tries left: {left}."),
-                    id: format!("Lihat lagi yang Anda tulis. Sisa percobaan: {left}."),
-                },
-                why: None,
-            });
         }
-        book.typed_wrong = 0;
-        book.pending = None;
-        book.keys.push(pending);
+        if let Some(key) = right {
+            book.typed_wrong = 0;
+            return Ok(key);
+        }
+        book.typed_wrong += 1;
+        if book.typed_wrong >= TRIES {
+            book.typed_wrong = 0;
+            book.typed_closed_until = Some(real + CLOSED_SECS);
+            return Err(locked_words(CLOSED_SECS));
+        }
+        let left = TRIES - book.typed_wrong;
+        Err(No {
+            code: ErrorCode::CodeWrong,
+            message: Both::new(
+                "That is not the recovery code. Nothing was changed.",
+                "Itu bukan kode pemulihannya. Tidak ada yang diubah.",
+            ),
+            next: Both {
+                en: format!("Look at what you wrote down. Tries left: {left}."),
+                id: format!("Lihat lagi yang Anda tulis. Sisa percobaan: {left}."),
+            },
+            why: None,
+        })
+    }
+
+    /// The code typed back: from now on copies are locked with it.
+    fn typed_back(&mut self, typed: &str, now: u64) -> Result<(), No> {
+        let Some(pending) = self.state.backup.pending.clone() else {
+            return Err(refuse([
+                "There is no new code to type back. Make one first.",
+                "Belum ada kode baru untuk diketik kembali. Buat dulu.",
+            ]));
+        };
+        self.try_recovery(typed, std::slice::from_ref(&pending))?;
+        let first = self.state.backup.keys.is_empty();
+        self.state.backup.pending = None;
+        self.state.backup.keys.push(pending);
+        // Typing it back is the first check that it was written down right.
+        self.state.backup.checked = Some(now);
+        self.backup_receipt(
+            if first {
+                "backup_started"
+            } else {
+                "backup_code_changed"
+            },
+            now,
+        )?;
         // The copy comes with it, and a failure of it is told, not hidden.
         let _ = self.copy_now(now);
         Ok(())
+    }
+
+    /// The code typed, to see that it still opens the newest copy. Nothing is changed but the day.
+    fn check_copy_code(&mut self, typed: &str, now: u64) -> Result<String, No> {
+        let Some(key) = self.state.backup.keys.last().cloned() else {
+            return Err(refuse([
+                "Copies are not set up yet.",
+                "Salinan belum disiapkan.",
+            ]));
+        };
+        self.try_recovery(typed, std::slice::from_ref(&key))?;
+        let book = &self.state.backup;
+        let (Some(newest), Some(folder)) = (book.copies.last(), book.folder.as_deref()) else {
+            return Err(refuse([
+                "There is no copy to look at yet.",
+                "Belum ada salinan untuk dilihat.",
+            ]));
+        };
+        let bytes = std::fs::read(Path::new(folder).join(&newest.name))
+            .map_err(|e| refuse(why_words(disk::reason_of(&e))))?;
+        let identity = backup_file::identity_of(typed, key.cost).ok_or_else(No::stopped)?;
+        match backup_file::open_with(&bytes, &identity) {
+            Ok(_) => {
+                self.state.backup.checked = Some(now);
+                let t = self.language();
+                Ok(pick(
+                    t,
+                    "It opens: the newest copy can be read with this code.",
+                    "Bisa dibuka: salinan terbaru bisa dibaca dengan kode ini.",
+                )
+                .to_string())
+            }
+            Err(backup_file::OpenError::WrongCode) => Err(refuse([
+                "The newest copy was locked with an older code.",
+                "Salinan terbaru dikunci dengan kode yang lebih lama.",
+            ])),
+            Err(_) => Err(refuse([
+                "The newest copy does not open: it is damaged. Make a copy now.",
+                "Salinan terbaru tidak bisa dibuka: rusak. Buat salinan sekarang.",
+            ])),
+        }
+    }
+
+    /// The owner code is forgotten: the recovery code makes a new one. Everything that ran by itself
+    /// asks again, and Reeve stays locked. Five wrong recovery codes close it for five minutes.
+    pub(crate) fn recover_call(&mut self, said: &Recover, now: u64) -> Result<Both, No> {
+        self.must_be_set_up()?;
+        if self.state.backup.keys.is_empty() {
+            return Err(refuse([
+                "No recovery code was made, so there is nothing to make a new owner code with.",
+                "Belum ada kode pemulihan, jadi tidak ada yang bisa membuat kode pemilik baru.",
+            ]));
+        }
+        let keys = self.state.backup.keys.clone();
+        self.try_recovery(&said.recovery_code, &keys)?;
+        let new = self.choose_owner_code(&said.new_owner_code)?;
+        self.state
+            .setup
+            .as_mut()
+            .ok_or_else(No::not_here)?
+            .owner_code = new;
+        self.backup_receipt("owner_code_recovered", now)?;
+        self.everything_asks_again(now)?;
+        Ok(Both::new(
+            "You have a new owner code. Everything that ran by itself asks you again. Open Reeve with the new code.",
+            "Kode pemilik baru sudah dibuat. Semua yang tadinya jalan sendiri bertanya lagi. Buka Reeve dengan kode baru.",
+        ))
+    }
+
+    /// The receipt of a step of the copies: what, and when. Nothing of the code.
+    fn backup_receipt(&mut self, action: &str, now: u64) -> Result<(), No> {
+        let ledger = self.ledger.as_mut().ok_or_else(|| No::stopped())?;
+        let body = Body::Decision(DecisionBody {
+            at: wib_timestamp(now as i64),
+            workspace: "backup".into(),
+            run_id: format!("backup-{action}-{now}"),
+            agent: "backup".into(),
+            conversation_id: "owner".into(),
+            trace_hash: sha256_hex(action.as_bytes()),
+            action: Some(action.into()),
+            action_class: None,
+            subject: None,
+        });
+        append_checked(ledger, &self.scanner, &body)
+            .map(|_| ())
+            .map_err(|e| No::stopped_by(&e))
     }
 }
 
