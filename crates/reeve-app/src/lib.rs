@@ -48,6 +48,7 @@ mod pay_second;
 pub mod plan;
 pub mod plan_check;
 pub mod promise_lines;
+pub mod promise_reader;
 pub mod promises;
 mod reach;
 pub mod ready;
