@@ -7,6 +7,29 @@ The measuring tool: files in, one book, what is left for each thing, and how sur
 - **Rows:** 17 (2 S, 10 M, 5 L; S about 150 changed lines, M about 300, L about 500, estimates and not measured).
 - **For every row:** practice mode and invented data only; the first PR freezes the shapes with example files; a rule of "Rules this design adds" gets its number in the business rules in the PR that builds it; both languages; a restart between every two writes; nobody checks a row they built. The habits are in [worker checks](../../runbooks/worker-checks.md).
 
+## Decided before building
+
+Answers to what a builder asked about rows picked at random (2026-12-26, decided by the orchestrator, KEP-24). To undo one, change its line here and the row it names.
+
+**T-CN-755**
+
+- `id`, `version` and `lane` are three fields with one test each. The full names and types of all parts are fixed by this task, in its first PR.
+- The recorded answers lie in a folder beside the card with the name of its `id`, so a card stays readable.
+- "Something changed" is measured against `crates/reeve-connectors/cards/accepted.json`: id, version and the hash of the card, made over the same canonical form as the receipts. A new hash with an old version is refused.
+- **The age of the terms is judged when Reeve runs, by its own clock, never by `npm run check`.** A check that starts to fail by itself after 90 days would stop work that has nothing to do with it; there it is only a line of information.
+- The Rust code decides what a good card is. `check-cards.mjs` only runs that and compares `accepted.json`; it has no rules of its own.
+- No real card ships with this task: one invented place, good and broken, for the tests. The first real ones come with T-CN-757.
+
+**T-DP-756**
+
+- "Sell most" is by rupiah over the last 30 days with refunds taken off: that is where a missing cost bends the result most.
+- At most ten questions for each file that is read. A thing answered with "unknown" is asked again after 30 days, not sooner.
+- The first day may be in the past, and "since the first day of this file" is offered. Otherwise all earlier sales would stay unknown for good.
+- Rp0 is allowed after one more question ("It costs you nothing?"). Unknown is never Rp0.
+- The cost is for the unit in which the thing is sold in the file: piece, kg or pack. A service may be marked "has no cost of its own".
+- Prices on supplier bills (INC-5) are offered as an answer when the names match, with the bill named. They are never filled in without a press.
+- The rule and the sums live in `reeve-control`, the route and the state in `reeve-app`. Joining two names is part of this task, because its check asks for it.
+
 ## Tasks
 
 | ID | Element | Task: what and why | Input and output | Where in the code | Done when | Needs | Ref | Owner | Size | Status |
