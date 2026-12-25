@@ -291,6 +291,12 @@ impl Core {
         }
         for p in &mut state.promises.promises {
             p.what = words(&p.what);
+            // The name each part kept: their code for theirs, as the month page says it.
+            let mine = p.person == alias;
+            for part in &mut p.parts {
+                let named = part.named.take();
+                part.named = named.map(|n| if mine { alias.to_string() } else { words(&n) });
+            }
         }
         for typed in &mut state.month.typed {
             typed.note = words(&typed.note);
@@ -645,6 +651,9 @@ impl Core {
         // Only the code is left of them, and the keys of the addresses of somebody who stopped.
         let mut tomb = person.clone();
         tomb.name = alias.to_string();
+        tomb.paid_kept
+            .values_mut()
+            .for_each(|k| k.name = alias.to_string());
         tomb.phone = None;
         tomb.email = None;
         tomb.was = BTreeSet::new();

@@ -444,11 +444,63 @@ impl Core {
             Both::new("Marked as paid", "Ditandai lunas"),
             Back::Paid,
         )?;
-        if let Some(p) = self.state.people.iter_mut().find(|p| p.alias == alias) {
-            p.paid.insert(due.into());
+        // A date that is paid already keeps the day, the amount and the name of its first press.
+        let first = self.person(alias).filter(|p| !p.paid.contains(due));
+        let worth = first.map(|p| self.worth_of(p, due));
+        if let (Some(worth), Some(p)) = (
+            worth,
+            self.state.people.iter_mut().find(|p| p.alias == alias),
+        ) {
+            p.paid_kept.insert(due.into(), worth);
             p.paid_days.insert(due.into(), wib_day(now).0.to_string());
         }
+        if let Some(p) = self.state.people.iter_mut().find(|p| p.alias == alias) {
+            p.paid.insert(due.into());
+        }
         Ok(())
+    }
+
+    /// What a due date of this person is worth at the moment of the press: what was due for it
+    /// (the month on the list of what is owed keeps its own amount once its day is over), and the
+    /// name now. The month page counts this and never looks at the person's amount again.
+    pub(crate) fn worth_of(&self, p: &crate::plan::Person, due: &str) -> crate::plan::PaidKept {
+        let own = self
+            .state
+            .promises
+            .promises
+            .iter()
+            .find(|x| x.month && x.person == p.alias && x.due.to_string() == due);
+        crate::plan::PaidKept {
+            amount: own.map_or(p.amount, |x| x.amount),
+            name: p.name.clone(),
+        }
+    }
+
+    /// A mark from before the amount was kept takes the amount and the name of the person once,
+    /// and keeps them. Called at the start.
+    pub(crate) fn keep_paid_marks(&mut self) {
+        let todo: Vec<(String, String)> = self
+            .state
+            .people
+            .iter()
+            .chain(&self.state.gone)
+            .flat_map(|p| {
+                let open = p.paid.iter().filter(|d| !p.paid_kept.contains_key(*d));
+                open.map(|d| (p.alias.clone(), d.clone()))
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        for (alias, due) in todo {
+            let all = self.state.people.iter().chain(&self.state.gone);
+            let Some(p) = all.into_iter().find(|p| p.alias == alias) else {
+                continue;
+            };
+            let worth = self.worth_of(p, &due);
+            let all = self.state.people.iter_mut().chain(&mut self.state.gone);
+            if let Some(p) = all.into_iter().find(|p| p.alias == alias) {
+                p.paid_kept.insert(due, worth);
+            }
+        }
     }
 
     fn close_who_paid(&mut self, n: usize, answer: Both, now: u64) -> Result<(), No> {
@@ -487,5 +539,68 @@ impl Core {
             let none = Both::new("No answer", "Tidak dijawab");
             self.end_who_paid(n, plan, none, now);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::chat::Channel;
+    use crate::core::Options;
+
+    /// A mark from before the amount was kept takes the amount of the person once, at the start,
+    /// and keeps it: a later change of the amount does not reach it.
+    #[test]
+    fn an_old_mark_takes_the_amount_once_and_keeps_it() {
+        let folder = std::env::temp_dir().join(format!("reeve-oldmark-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        let mut core = Core::open(
+            &folder,
+            Options {
+                practice: false,
+                clock: Box::new(|| Some(1_800_842_400)),
+                proposer: Box::new(crate::tell::Rules),
+                rounds: 2,
+                channel: Channel::practice(),
+            },
+        )
+        .unwrap();
+        let setup = crate::api::Setup {
+            business_name: "Kost Contoh".into(),
+            language: Tongue::En,
+            owner_code: "482915".into(),
+        };
+        core.change(|c, _| c.set_up(&setup)).unwrap();
+        let new = crate::api::AddPerson {
+            phone: None,
+            email: None,
+            agreed: None,
+            name: "Dewi Contoh".into(),
+            due_day: 1,
+            amount: 1_500_000,
+        };
+        core.change(|c, now| c.add_person(&new, now)).unwrap();
+        // A mark as the old program wrote it: a day, and nothing else.
+        let p = &mut core.state.people[0];
+        p.paid.insert("2027-03-01".into());
+        p.paid_days.insert("2027-03-01".into(), "2027-03-02".into());
+        p.paid_kept.clear();
+        core.keep_paid_marks();
+        let kept = &core.state.people[0].paid_kept["2027-03-01"];
+        assert_eq!(
+            (kept.amount, kept.name.as_str()),
+            (1_500_000, "Dewi Contoh")
+        );
+        // Later changes and a second look at the start do not change it.
+        core.state.people[0].amount = 1_800_000;
+        core.state.people[0].name = "Dewi Baru".into();
+        core.keep_paid_marks();
+        let kept = &core.state.people[0].paid_kept["2027-03-01"];
+        assert_eq!(
+            (kept.amount, kept.name.as_str()),
+            (1_500_000, "Dewi Contoh")
+        );
+        drop(core);
+        let _ = std::fs::remove_dir_all(&folder);
     }
 }

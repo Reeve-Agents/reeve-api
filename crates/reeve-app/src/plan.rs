@@ -76,6 +76,16 @@ pub struct Plan {
     pub by: Option<String>,
 }
 
+/// What a paid mark kept at the moment of the press.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PaidKept {
+    /// Whole rupiah that was due then.
+    pub amount: u64,
+    /// The name then. Of somebody who was erased it is the code.
+    pub name: String,
+}
+
 /// One person on the owner's list.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -93,6 +103,11 @@ pub struct Person {
     /// date.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub paid_days: std::collections::BTreeMap<String, String>,
+    /// What each paid due date was worth when it was marked: the amount and the name of that
+    /// moment (due date, kept). The month page counts this, never the amount or the name of today,
+    /// so that a month that is over does not move.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub paid_kept: std::collections::BTreeMap<String, PaidKept>,
     /// Due dates about which no reminder may go now, although they are not paid: made new at each
     /// look from the list of what is owed (`month_due.rs`).
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]

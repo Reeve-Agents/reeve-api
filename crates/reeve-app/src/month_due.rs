@@ -202,6 +202,7 @@ impl Core {
         if let Some(w) = all.iter_mut().find(|w| w.alias == p.person) {
             w.paid.remove(&p.due.to_string());
             w.paid_days.remove(&p.due.to_string());
+            w.paid_kept.remove(&p.due.to_string());
         }
     }
 

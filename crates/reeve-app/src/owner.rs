@@ -217,6 +217,7 @@ impl Core {
             paid: BTreeSet::new(),
             held: BTreeSet::new(),
             paid_days: Default::default(),
+            paid_kept: Default::default(),
             since: Some(wib_day(now).0.to_string()),
         });
         self.know_names();
@@ -366,13 +367,20 @@ impl Core {
                 self.month_not_paid(alias, &due, now)?;
                 person.paid.remove(&due);
                 person.paid_days.remove(&due);
+                person.paid_kept.remove(&due);
                 message = Both::new("Marked as not paid.", "Ditandai belum lunas.");
                 continue;
             }
             self.mark_paid(alias, &due, now)?;
-            person
-                .paid_days
-                .insert(due.clone(), wib_day(now).0.to_string());
+            // A date that is paid already keeps the day, the amount and the name of its first
+            // press. What it is worth now is taken with the amount and the name of this request.
+            if !person.paid.contains(&due) {
+                let worth = self.worth_of(&person, &due);
+                person.paid_kept.insert(due.clone(), worth);
+                person
+                    .paid_days
+                    .insert(due.clone(), wib_day(now).0.to_string());
+            }
             person.paid.insert(due);
             message = Both::new(
                 "Marked as paid. No reminder for this date.",
