@@ -40,7 +40,8 @@ export async function walkMonth(world, { step, snap, fail, begin, CODE }) {
     const text = await page.text();
     const now = await api(`/month/${ym}`);
     for (const words of [now.went_out_text, now.left_text, now.went_out_bills.total_text, now.went_out_pay.total_text, now.open_pay.total_text, now.open_bills.total_text]) {
-      if (!text.includes(words)) fail(`"${words}" is not on the screen`);
+      // A sum below nothing is drawn with a real minus sign.
+      if (!text.includes(words.replace(/^-/, "\u2212"))) fail(`"${words}" is not on the screen`);
     }
     if (!text.includes(m.nextBills.replace("{n}", now.open_bills.count))) fail("the next step does not say how many bills are open");
     await snap(world, "2-counted");
