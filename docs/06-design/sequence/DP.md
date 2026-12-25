@@ -668,7 +668,7 @@ sequenceDiagram
       API->>Ledger: Receipt, agreed, code and amount
   end
   opt She does not answer until the day
-      API->>API: Not known counts as spent until the owner says no
+      API->>API: The text left, so it counts as spent until the owner says no
       App-->>Owner: DM "Did Dewi agree?" recommend: ask her before anybody else
   end
   Owner->>App: Her ten photos are here
