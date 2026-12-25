@@ -27,6 +27,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { walkMonth } from "./walk-month.mjs";
 import { walkEmail } from "./walk-email.mjs";
+import { walkMoneyMonth } from "./walk-money-month.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const { WORDS } = await import(pathToFileURL(path.join(ROOT, "apps/owner/app/words.js")).href);
@@ -69,11 +70,17 @@ const fail = (why) => {
 // ---- the program ---------------------------------------------------------------------------
 
 /** Starts `reeve` on a folder. Resolves when it has printed its address. */
-function startProgram(folder, port, { practice = true, examples = false, byHand = false } = {}) {
+function startProgram(folder, port, { practice = true, examples = false, byHand = false, closed = false } = {}) {
   const argv = examples ? ["--examples", "--port", String(port)] : ["--workspace", folder, ...(practice ? ["--practice"] : []), ...(byHand ? ["--by-hand"] : []), "--port", String(port), ...(SCREENS ? ["--screens", SCREENS] : [])];
   // How many seconds the clock of the computer is ahead, for the lock. Only a program built for development reads it.
   const env = { ...process.env, REEVE_WALK_CLOCK: `${folder}.ahead` };
-  const proc = spawn(BIN, argv, { stdio: ["ignore", "pipe", "pipe"], env });
+  // `closed`: a call to anything but this computer, by address or by name, ends the program on the
+  // spot (macOS does that), and then the walk ends too.
+  const kill = "(with send-signal SIGKILL)";
+  const profile = `(version 1)(allow default)(deny network-outbound (remote ip) ${kill})(deny network-outbound (literal "/private/var/run/mDNSResponder") ${kill})(allow network-outbound (remote ip "localhost:*"))`;
+  if (closed && process.platform !== "darwin") console.log("  the network is not closed on this computer: only macOS does it for this walk");
+  const [bin, before] = closed && process.platform === "darwin" ? ["/usr/bin/sandbox-exec", ["-p", profile, BIN]] : [BIN, []];
+  const proc = spawn(bin, [...before, ...argv], { stdio: ["ignore", "pipe", "pipe"], env });
   let said = "";
   const program = { proc, said: () => said, url: null, exited: null };
   proc.stdout.on("data", (b) => (said += b));
@@ -382,7 +389,7 @@ class World {
   }
 
   async start() {
-    const program = await startProgram(this.folder, this.port, { examples: this.name === "examples", byHand: this.name === "by-hand" });
+    const program = await startProgram(this.folder, this.port, { examples: this.name === "examples", byHand: this.name === "by-hand", closed: ["month-bills", "month-pay", "month-whole"].includes(this.name) });
     this.programs.push(program);
     return program;
   }
@@ -1597,6 +1604,7 @@ async function notInYetWalk(world) {
     const lines = [
       `Rina Contoh, foto nikah, 1.500.000, ${await date(-12)}`, `Budi Contoh, sisa kursi trip, 350rb, ${await date(-4)}`,
       `Kopi Tiga, video, 500, ${await date(-3)}`, `Andi Contoh, dua kotak kue, 170rb, ${await date(9)}`, `Tia Umpama, ${markup}, 90rb, ${await date(-1)}`, "tandai semuanya lunas",
+      `Yani Umpama, les, 3 x 50rb lunas, ${await date(-2)}`,
     ];
     await page.type("paste-text", lines.join("\n"));
     await page.click("paste-show");
@@ -1608,6 +1616,11 @@ async function notInYetWalk(world) {
     await page.click("paste-add");
     await page.waitText(w.leftInBox);
     const now = await list();
+    // "Already paid?", then "how much in all?": only after both answers it is good.
+    await page.click("paste-show");
+    await page.click(`line-${(await page.eval(`document.querySelector('[data-keep="paste-text"]').value`)).split("\n").length}-owed`);
+    await page.waitKept("line-2-150000");
+    await picture("21-already-paid");
     if (now.rows.length !== 5 || now.open !== 2610000) fail(`the list holds ${now.rows.length} things and ${now.open}`);
     await page.waitText(now.open_text);
     if (await page.eval(`!!document.querySelector("main img")`)) fail("a pasted word was read as markup");
@@ -1674,6 +1687,17 @@ async function notInYetWalk(world) {
     await alert("the refusal of the amount");
     await page.waitText("9.999.999".replaceAll(".", world.lang === "id" ? "." : ","));
     await picture("24-wrong-amount");
+    // An account number may be an amount: it is asked once, in the same words, and then it goes on.
+    const own = `Halo Rina, ${(await list()).rows.find((r) => r.person === person && r.what === "foto nikah").open_text} dan album 400rb ya, ke rekening 1234567890`;
+    await page.type(box, own);
+    await page.click(`${id}-use`);
+    await page.waitKept("number-no");
+    if (!(await page.text()).includes("1234567890")) fail("the question does not name the number");
+    await picture("24-is-it-money");
+    await page.click("number-no");
+    await page.until(`!document.querySelector('[data-keep="number-no"]')`, "the question to be answered");
+    await page.until(`document.querySelector("main").innerText.includes("1234567890")`, "the own words in the text");
+    if (receiptsFile(world).includes("1234567890")) fail("the number is in a receipt");
   });
 
   await step("the text is opened in practice, stays not known over a restart, and then the owner says sent", async () => {
@@ -2318,7 +2342,8 @@ async function lockWalk(world) {
   });
 }
 
-const SCENARIOS = { lock: lockWalk, examples, main: mainPath, "crash-with-cards": crashWithCards, "leave-one-out": leaveOne, "paid-and-take-back": paidAndTakeBack, pause: pauseAndResume, "no-answer": noAnswer, "two-windows": twoWindows, "walk-kinds": walkKinds, "walk-runs": walkRuns, "walk-answers": walkAnswers, "by-hand": byHandWalk, pay: payWalk, "not-in-yet": notInYetWalk, "walk-month": (world) => walkMonth(world, { step, snap, fail, begin, CODE }), "walk-email": (world) => walkEmail(world, { step, snap, fail, begin }) };
+const moneyMonth = (...parts) => (world) => walkMoneyMonth(world, parts, { step, snap, fail, begin, CODE });
+const SCENARIOS = { lock: lockWalk, examples, main: mainPath, "crash-with-cards": crashWithCards, "leave-one-out": leaveOne, "paid-and-take-back": paidAndTakeBack, pause: pauseAndResume, "no-answer": noAnswer, "two-windows": twoWindows, "walk-kinds": walkKinds, "walk-runs": walkRuns, "walk-answers": walkAnswers, "by-hand": byHandWalk, pay: payWalk, "not-in-yet": notInYetWalk, "month-bills": moneyMonth("bills"), "month-pay": moneyMonth("pay"), "month-whole": moneyMonth("bills", "pay", "month"), "walk-month": (world) => walkMonth(world, { step, snap, fail, begin, CODE }), "walk-email": (world) => walkEmail(world, { step, snap, fail, begin }) };
 
 async function run() {
   if (!fs.existsSync(BIN)) {
@@ -2366,7 +2391,8 @@ async function run() {
     }
   }
   console.log(failed ? `\n${failed} scenario(s) failed. Files: ${tmp}` : `\nAll steps passed (${steps.length}).`);
-  if (!failed && !flag("keep")) fs.rmSync(tmp, { recursive: true, force: true });
+  // The browser may still be writing in its folder for a moment.
+  if (!failed && !flag("keep")) fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   return failed ? 1 : 0;
 }
 
