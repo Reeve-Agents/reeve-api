@@ -13,7 +13,10 @@ export const pieces = (text) => String(text).split(FIGURE);
 function words(text, doc) {
   const all = pieces(text);
   if (all.length === 1) return [doc.createTextNode(all[0])];
-  return all.map((part, i) => (i % 2 === 0 ? doc.createTextNode(part) : draw(h("span", { class: "figure" }, part), doc, true)));
+  // One wrapper, so that a box that stacks its parts (a button, a line of a list) keeps the sentence whole.
+  const whole = doc.createElement("span");
+  whole.append(...all.map((part, i) => (i % 2 === 0 ? doc.createTextNode(part) : draw(h("span", { class: "figure" }, part), doc, true))));
+  return [whole];
 }
 
 export function draw(node, doc = document, whole = false) {

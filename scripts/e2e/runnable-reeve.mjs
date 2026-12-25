@@ -925,6 +925,7 @@ async function examples(world) {
     people: () => file("people").people[0].name,
     receipts: () => file("receipts").receipts[0].text,
     backup: () => file("backup").last_worked.text,
+    bills: () => file("bills").bills[0].supplier,
   };
   for (const [name, expected] of Object.entries(screens)) {
     await step(`the ${name} screen shows what its example file says`, async () => {
@@ -962,6 +963,14 @@ async function examples(world) {
       return code.split("-").filter((group) => held.includes(group));
     })()`);
     if (left.length) fail(`${left.length} groups of the recovery code are still in the page or its storage`);
+  });
+  await step("a pasted bill with a discount and a fee is shown line by line, and fits", async () => {
+    await world.nav("bills");
+    await page.type("bill-text", "nota\nDiskon 50.000");
+    await page.click("bill-read");
+    await page.waitText(file("bill-read-signed").bill.lines[1].sign_words);
+    await page.eval(`document.querySelectorAll("details").forEach((d) => (d.open = true))`);
+    await snap(world, "bills");
   });
   await step("the example program has the practice clock", async () => {
     const status = await world.status();
