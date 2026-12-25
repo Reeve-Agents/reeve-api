@@ -115,6 +115,19 @@ fn a_month_that_took_an_advance_keeps_it_reserved_until_a_new_yes_replaces_it() 
     assert_ne!(status, 200);
 }
 
+#[test]
+fn what_a_later_month_has_taken_is_not_open_in_an_earlier_one() {
+    let p = program(&[("Sari", 2_600_000)]);
+    p.post(
+        "/pay/advances",
+        json!({"person": "pay-1", "amount": 400_000, "reason": "Kasbon", "date": "2027-02-10"}),
+    );
+    line(&p, "2027-03", "pay-1", "advance", 400_000);
+    assert_eq!(yes(&p, "2027-03").0, 200);
+    // February is earlier and the money was given in it, but March has it already.
+    assert_eq!(row(&p, "2027-02", 0)["advance_open_text"], "Rp0");
+}
+
 /// What the program has kept: the months with what they took, and the advances given.
 fn kept(p: &Program) -> Value {
     // The first line is a header; the state is the line after it.

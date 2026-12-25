@@ -142,3 +142,15 @@ fn nothing_but_a_get_can_ask_for_a_slip() {
     let (status, _) = p.refused("/pay/2027-03/slip/pay-1", json!({}));
     assert!(status == 404 || status == 400, "{status}");
 }
+
+#[test]
+fn a_person_whose_figures_do_not_hold_has_no_slip() {
+    let p = program();
+    assert_eq!(p.call_get("/pay/2027-03/slip/pay-1").0, 200);
+    // The advance goes off the list while the line still takes it off the pay.
+    p.post("/pay/advances/1", json!({"remove": true}));
+    assert!(p.get("/pay/2027-03")["people"][0]["fault"].is_string());
+    let (status, body) = p.call_get("/pay/2027-03/slip/pay-1");
+    assert_ne!(status, 200, "{body}");
+    assert!(body.to_string().contains("No slip yet"), "{body}");
+}
