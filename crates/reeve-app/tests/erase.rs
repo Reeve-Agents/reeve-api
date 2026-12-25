@@ -417,7 +417,7 @@ fn a_name_that_is_also_a_word_of_the_program_is_erased_like_any_other() {
         assert_eq!(p.get("/people")["people"][0], before, "{name}");
         assert_eq!(
             lines_of(&p, "K02"),
-            [format!("Boleh bayar tanggal 5? Sama seperti [dihapus], ya")],
+            ["Boleh bayar tanggal 5? Sama seperti [dihapus], ya"],
             "{name}"
         );
     }
