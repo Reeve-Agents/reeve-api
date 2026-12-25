@@ -289,6 +289,12 @@ impl Core {
         }
         for p in &mut state.promises.promises {
             p.what = words(&p.what);
+            // The name each part kept: their code for theirs, as the month page says it.
+            let mine = p.person == alias;
+            for part in &mut p.parts {
+                let named = part.named.take();
+                part.named = named.map(|n| if mine { alias.to_string() } else { words(&n) });
+            }
         }
         for typed in &mut state.month.typed {
             typed.note = words(&typed.note);
