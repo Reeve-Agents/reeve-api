@@ -122,6 +122,7 @@ Equal things are ordered by day and then by id, so that the same data always giv
 
 ```text
 left(month) = budget - sum(reserved, spent, not known)
+text left   = opened, sent or not known
 reserve     = same key: the reserve that exists; left < price: refused; else written before any text
 free        = answer "no", or the day passed and the text was never opened
 ```
@@ -174,7 +175,7 @@ Only words: a shorter text, a kinder sentence, another title. It never decides w
 
 | Need | On this computer already | Not there, and what we do |
 |---|---|---|
-| Open xlsx | `zip`, `quick-xml`, `flate2` | `calamine` is not there: the small reader of the trial is written in Rust |
+| Open xlsx | `zip` 9.4 (MIT), `quick-xml` 0.41 (MIT), `flate2` with its Rust backend: built together without internet on 2026-12-25 | `calamine` is not there: the small reader of the trial is written in Rust. `zip` with its usual options does not build here; only `deflate-flate2` plus `flate2/rust_backend` does |
 | Sign calls to TikTok Shop and Shopee | `hmac`, `sha2` | none |
 | Call an interface | `ureq`, `reqwest` | The call stays behind the vault and the list of addresses |
 | A database | none (`rusqlite` is not there) | Not needed: files as above. If one import a day for years becomes slow, months are joined into one file |

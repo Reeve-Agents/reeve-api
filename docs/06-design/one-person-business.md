@@ -158,7 +158,7 @@ Taken from the direction of 2026-12-25. Nothing is left out without a line.
 | ID | The owner gets | Feature | Process | DFD | Sequence | Step | How we know |
 |---|---|---|---|---|---|---|---|
 | REQ-31 | A job written for one person, with a price inside a budget that is reserved first | F-DP-17, F-CT-08 | BP-6.6.1, BP-6.6.2 | DFD-2.6 | SEQ-CT-08 | INC-15 | 10,000 tries with 8 at once and crashes: never over the budget, never the same job twice |
-| REQ-32 | The ladder: every job asks at first; after enough clean jobs "ask only if unusual" for known people, a known kind of job and a price inside the budget | F-DP-17, F-CT-02 | BP-6.6.4 | DFD-2.6 | SEQ-DP-17 | INC-15 | A new person, a new kind of job, a higher price or a refused subject always asks |
+| REQ-32 | The ladder: every job asks at first; after 50 clean jobs (the rule for money) "ask only if unusual" for known people, a known kind of job and a price inside the budget | F-DP-17, F-CT-02 | BP-6.6.4 | DFD-2.6 | SEQ-DP-17 | INC-15 | A new person, a new kind of job, a higher price or a refused subject always asks |
 | REQ-33 | Proof of the work, "done", and a note that the owner pays | F-DP-17 | BP-6.6.3 | DFD-2.8 | SEQ-DP-17 | INC-15 | No path in Reeve moves money to the person |
 | REQ-34 | A list of jobs Reeve never passes on | F-DP-17 | BP-6.6.1 | DFD-2.6 | SEQ-DP-17 | INC-15 | Identity or bank data, access to accounts, false reviews, following people, anything unlawful or dangerous |
 
@@ -194,8 +194,8 @@ Taken from the direction of 2026-12-25. Nothing is left out without a line.
 
 | ID | The owner gets | Feature | Process | DFD | Sequence | Step | How we know |
 |---|---|---|---|---|---|---|---|
-| REQ-48 | INC-10 to INC-12 work without internet, except opening the chat app | F-DP-14 to F-DP-16 | BP-1.6 | DFD-2.9 | SEQ-DP-15 | INC-10 | The program makes no network call in these steps |
-| REQ-49 | A computer that stops in the middle leaves no half figure, no double job and no double change | F-WF-06, F-CT-08, F-CT-09 | BP-13.3 | DFD-2.6, DFD-2.9 | SEQ-CT-08 | INC-10 | Killed between every two writes, in every suite |
+| REQ-48 | INC-10 to INC-12 work without internet, except email and opening the chat app | F-DP-14 to F-DP-16 | BP-1.6 | DFD-2.9 | SEQ-DP-15 | INC-10 | Without email switched on, the program makes no network call in these steps |
+| REQ-49 | A computer that stops in the middle leaves no half figure, no double job and no double change | F-WF-06, F-CT-08, F-CT-09 | BP-13.3 | DFD-2.6, DFD-2.9 | SEQ-CT-08 | INC-10 and every later step | Killed between every two writes, in every suite |
 | REQ-50 | Data about buyers, travellers, helpers and keys stays on the owner's computer | F-VF-07, F-PL-06 | BP-8.3 | DFD-2.9 | SEQ-CN-19 | INC-10 | Invented names planted in files are not in receipts, texts for a model or logs |
 
 ## Rules this design adds
@@ -278,5 +278,6 @@ One hypothesis, marked as such. No price is announced or built before the talks.
 - `[AWAITING DATA: real order and payout files, also from a shop that buys ads]`
 - `[AWAITING DECISION: the two letters to the platforms, only before INC-13]`
 - `[AWAITING DECISION: whether many approved messages in few runs may count instead of 20 clean runs]`
+- `[AWAITING DECISION: 50 clean jobs with one person are years for one owner. A lower number for small amounts would change BR-001, so it is asked and not assumed]`
 - `[AWAITING DATA: a tax adviser reads the wording for paying a person, before INC-15]`
 - `[AWAITING DATA: the first day on which each marketplace withholds income tax; the tax office lists Blibli, Shopee, Tokopedia and Lazada as appointed on 2026-07-01, and sources disagree on the start]`. Reeve reads the deduction from the file and never computes it.
