@@ -383,6 +383,18 @@ impl Core {
         };
         let (clean, needed) = (self.clean(who, &earner.hash), needed());
         let alone = self.level_of(who) > Level::Ask;
+        // A yes to the kind changes nothing while every answer of it is one that always asks.
+        if let Who::Answers(class) = who {
+            if let Some(why) = self.none_may_go(*class) {
+                return Trust {
+                    level: TrustLevel::AlwaysAsks,
+                    clean,
+                    needed,
+                    text: pick(t, why.words().0, why.words().1).into(),
+                    can_step_back: alone,
+                };
+            }
+        }
         let (en, id) = COUNTED[usize::from(matches!(who, Who::Answers(_)))];
         let text = match (who, alone) {
             (Who::Automation(_), true) => (

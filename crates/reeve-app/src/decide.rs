@@ -1260,10 +1260,11 @@ impl Core {
             n => format!("{run_id}-again-{n}"),
         };
         let asked_key = self.submit_once(now, &submit, &about)?;
-        if let Kept::Right(_, class) = &kept {
+        if let Kept::Right(words, class) = &kept {
             let who = Whose::Answers(*class);
             if said.answer == "first" {
                 self.note_message(&who, &run_id, (asked.alias.clone(), Vec::new()), None, now);
+                self.not_a_step(*class, &run_id, &asked.text, words);
             } else {
                 // Not what Reeve would have said.
                 self.setback(&[who], &run_id, RunOutcome::OtherAnswer, now)?;

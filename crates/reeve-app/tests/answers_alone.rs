@@ -233,7 +233,7 @@ fn a_price_a_date_or_a_promise_never_goes_by_itself() {
                     again(&p, n, question);
                 }
                 let rises = !matches!(kind, "price" | "bill" | "other");
-                assert_eq!(offer(&p).is_some(), rises, "{question}");
+                assert_eq!(offer(&p), None, "{question}");
                 if !rises {
                     let trust = class(&p, kind);
                     assert_eq!(
@@ -242,8 +242,14 @@ fn a_price_a_date_or_a_promise_never_goes_by_itself() {
                     );
                     return;
                 }
-                // Even with a yes to the kind, this answer asks.
-                yes(&p);
+                // Not counted, and the list says why it asks.
+                let trust = class(&p, kind);
+                assert_eq!(
+                    (&trust["level"], &trust["clean"]),
+                    (&json!("always_asks"), &json!(0)),
+                    "{question}"
+                );
+                assert!(trust["text"].as_str().unwrap().starts_with("Always asks: "));
                 p.post("/practice/skip", json!({"to": "day"}));
                 assert!(asks(&p, "K02", question).is_some(), "{question}");
                 assert!(leaving(&p).is_empty(), "{question}");
@@ -567,9 +573,7 @@ fn still_asks_after_the_yes(question: &str, answer: &str) {
     for n in 0..20 {
         again(&p, n, question);
     }
-    if offer(&p).is_some() {
-        yes(&p);
-    }
+    assert_eq!(offer(&p), None, "{question} {answer}");
     p.post("/practice/skip", json!({"to": "day"}));
     assert!(asks(&p, "K02", question).is_some(), "{question} {answer}");
     assert!(leaving(&p).is_empty(), "{question} {answer}");
@@ -617,7 +621,17 @@ fn a_price_kept_as_a_fact_never_goes_by_itself() {
                 for n in 0..20 {
                     again(&p, n, "Ada parkir?");
                 }
-                yes(&p);
+                assert_eq!(offer(&p), None, "{price}");
+                let trust = class(&p, "facilities");
+                assert_eq!(
+                    (&trust["level"], &trust["clean"], &trust["text"]),
+                    (
+                        &json!("always_asks"),
+                        &json!(0),
+                        &json!("Always asks: it names money")
+                    ),
+                    "{price}"
+                );
                 p.post("/practice/skip", json!({"to": "day"}));
                 assert!(asks(&p, "K02", "Ada parkir?").is_some(), "{price}");
                 assert!(leaving(&p).is_empty(), "{price}");
@@ -635,7 +649,11 @@ fn an_answer_with_the_first_name_of_a_customer_never_goes_by_itself() {
     for n in 0..20 {
         again(&p, n, HOURS);
     }
-    yes(&p);
+    assert_eq!(offer(&p), None);
+    assert_eq!(
+        class(&p, "hours")["text"],
+        "Always asks: it names somebody on your lists"
+    );
     p.post("/practice/skip", json!({"to": "day"}));
     assert!(asks(&p, "K03", HOURS).is_some());
     assert!(leaving(&p).is_empty());
@@ -827,4 +845,24 @@ fn an_answer_that_names_a_customer_is_not_kept() {
     assert_eq!(p.get("/answers")["classes"], json!([]));
     let card = asks(&p, "K02", HOURS).unwrap();
     assert_eq!(card["customer"]["from_before"], false);
+}
+
+/// Twenty good answers and then words that never go alone: no offer comes for them, and a yes that
+/// was given before changes nothing while only such answers are kept.
+#[test]
+fn an_answer_that_now_names_money_takes_the_offer_away() {
+    let p = almost();
+    again(&p, 0, HOURS);
+    let card = offer(&p).unwrap();
+    p.post(
+        "/answers/answer-1",
+        json!({"text": "Buka pagi, parkir lima ribu."}),
+    );
+    p.tick();
+    assert_eq!(offer(&p), None);
+    let path = format!("/decisions/{}", card["id"].as_str().unwrap());
+    p.refused(&path, json!({"answer": "approve", "owner_code": CODE}));
+    assert_eq!(class(&p, "hours")["text"], "Always asks: it names money");
+    let listed = p.get("/answers").to_string();
+    assert!(listed.contains("Always asks: it names money"), "{listed}");
 }
