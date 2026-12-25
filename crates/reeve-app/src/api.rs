@@ -1454,7 +1454,11 @@ pub struct PayLine {
     pub index: usize,
     /// `bonus`, `cut`, `advance`, `correction_adds` or `correction_takes_off`.
     pub kind: String,
+    /// What the line really adds or takes off: of an advance only what the pay can carry.
     pub amount_text: String,
+    /// "of Rp600.000": the amount that was typed, when less than that was taken off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub typed_text: Option<String>,
     pub reason: String,
 }
 
@@ -1493,6 +1497,9 @@ pub struct SlipLine {
     /// `+` or `-`.
     pub sign: String,
     pub amount_text: String,
+    /// "of Rp600.000", as on [`PayLine`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub typed_text: Option<String>,
     pub reason: String,
 }
 

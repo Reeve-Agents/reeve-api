@@ -301,3 +301,50 @@ fn the_first_step_of_money_in_a_new_workspace_is_noticed_when_the_program_stops_
     let said = p.get("/home")["attention"].to_string();
     assert!(said.contains("stopped in the middle"), "{said}");
 }
+
+/// The month of the plan, said yes to by the Reeve that still showed the typed Rp600,000 on Rina's
+/// line. It opens, its hash and its figures are the same, and only the line reads differently.
+#[test]
+fn a_month_approved_before_the_lines_said_what_was_taken_off_keeps_its_hash_and_figures() {
+    /// From `api/pay.json` as it was before that change.
+    const WAS: &str = "4e7ea204fb26d7d9";
+    let mut p = Program::new(false);
+    p.set_up();
+    p.clock.store(DAY28, Ordering::SeqCst);
+    for (name, n) in [("Dewi", 2_340_000), ("Budi", 1_500_000), ("Rina", 400_000)] {
+        p.post("/lists/pay", json!({"name": name, "number": n}));
+    }
+    for (id, n, day) in [("pay-1", 300_000, 8), ("pay-3", 600_000, 14)] {
+        p.post("/pay/advances", json!({"person": id, "amount": n, "reason": format!("Advance of the {day}th"), "date": format!("2027-03-{day:02}")}));
+    }
+    let daily = |rate: u64, halves: u32| json!({"mode": {"kind": "daily", "rate": rate, "halves": halves}});
+    let line = |kind: &str, n: u64, why: &str| json!({"add_line": {"kind": kind, "amount": n, "reason": why}});
+    for (id, body) in [
+        ("pay-1", daily(90_000, 52)),
+        ("pay-1", line("bonus", 150_000, "Wedding weekend")),
+        ("pay-1", line("advance", 300_000, "Advance of the 8th")),
+        ("pay-2", daily(83_333, 37)),
+        ("pay-2", line("cut", 25_000, "Left early on the 12th, agreed")),
+        ("pay-3", daily(80_000, 10)),
+        ("pay-3", line("advance", 600_000, "Advance of the 14th")),
+    ] {
+        p.post(&format!("/pay/2027-03/person/{id}"), body);
+    }
+    assert_eq!(yes(&p, "2027-03").0, 200);
+    // Also when that Reeve was so old that it kept no copy of the month.
+    for change in [|_: &mut Value| {}, forget_kept] {
+        edit_state(&mut p, |state| {
+            assert_eq!(state["pay"]["months"][0]["approved"]["hash"], WAS);
+            change(state);
+        });
+        let view = p.get("/pay/2027-03");
+        assert_eq!((&view["hash"], &view["state"]), (&json!(WAS), &json!("approved")));
+        assert_eq!(view["totals"]["pay"], 3_706_661);
+        let rina = &view["people"][2];
+        assert_eq!(rina["pay_text"], "Rp0");
+        assert_eq!(rina["advance_open_after_text"], "Rp200,000");
+        assert_eq!(rina["lines"][0]["amount_text"], "Rp400,000");
+        assert_eq!(rina["lines"][0]["typed_text"], "of Rp600,000");
+        assert!(p.get("/status")["notices"].as_array().unwrap().is_empty());
+    }
+}

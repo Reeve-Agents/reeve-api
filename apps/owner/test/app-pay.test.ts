@@ -73,6 +73,8 @@ describe("the pay of a month", () => {
         for (const words of [p.name, p.base_text, p.pay_text, ...p.lines.map((line: { reason: string }) => line.reason)]) expect(seen).toContain(words);
       }
       expect(seen).toContain(month[lang].totals.pay_text);
+      // Of an advance bigger than the pay: what was taken off, and what was typed beside it.
+      expect(seen).toContain({ en: "Advance taken off: Rp400,000 (of Rp600,000)", id: "Kasbon dipotong: Rp400.000 (dari Rp600.000)" }[lang]);
       expect(seen).toContain(WORDS[lang].pay.clipped);
       expect(main(screen(c, month[lang]))).toEqual(["pay-yes"]);
     }
