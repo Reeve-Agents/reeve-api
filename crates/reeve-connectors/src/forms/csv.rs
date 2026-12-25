@@ -2,7 +2,10 @@
 //! line ending, and the delimiter found from the first line. A value that is not closed at the end
 //! of the file means the file was cut.
 
-use super::sheet::{Book, Cell, Kind, Limits, Refused, Row, Sheet, MAX_CELL_CHARS, MAX_COLUMNS};
+use super::format;
+use super::sheet::{
+    Book, Cell, Kind, Limits, Refused, Row, Sheet, SheetKind, Shown, MAX_CELL_CHARS, MAX_COLUMNS,
+};
 use std::borrow::Cow;
 
 /// The row being read, and the rows that are done.
@@ -25,9 +28,14 @@ impl Lines<'_> {
             if self.column > MAX_COLUMNS {
                 return Err(Refused::OutOfRange);
             }
+            let text = std::mem::take(&mut self.field);
+            // What a value is comes from its form only: a day stays a text, because which part of
+            // it is the month is asked later, and a number with dots or commas stays a text too.
             self.cells.push(Cell {
                 column: self.column,
-                text: std::mem::take(&mut self.field),
+                kind: format::csv_kind(&text),
+                text,
+                unsure: false,
             });
         }
         self.chars = 0;
@@ -49,6 +57,7 @@ impl Lines<'_> {
             }
             self.rows.push(Row {
                 number: self.number,
+                hidden: false,
                 cells: std::mem::take(&mut self.cells),
             });
         }
@@ -125,10 +134,15 @@ pub(super) fn open(bytes: &[u8], limits: &Limits) -> Result<Book, Refused> {
         kind: Kind::Csv,
         sheets: vec![Sheet {
             name: String::new(),
+            kind: SheetKind::Cells,
+            shown: Shown::Visible,
             rows: lines.rows,
+            merged: Vec::new(),
+            hidden_columns: Vec::new(),
         }],
         rows: lines.count,
         bytes: bytes.len() as u64,
+        calendar_1904: false,
     })
 }
 

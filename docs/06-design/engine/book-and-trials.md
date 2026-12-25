@@ -96,6 +96,31 @@ stateDiagram-v2
 
 The state of a **text** is separate: ready, opened, sent, not sent, later, not known (channel by hand, T-CN-980).
 
+### The book and the month page: proposed, not built
+
+The month page counts what the owner told Reeve; the book holds what files say. Today the page does not read the book. If it simply added the book, this would be counted twice:
+
+| The same money | Known to Reeve already | Comes again in |
+|---|---|---|
+| A customer paid | A promise with a part that came, or a person marked as paid | A bank statement, as money in |
+| The owner paid a supplier | A bill marked as paid | A bank statement, as money out |
+| Pay and advances | A pay marked as paid, an advance given | A bank statement, as money out |
+| Something the owner typed | A typed line, often "sales of the shop" | A payout file, a bank statement, or both |
+| A payout of a shop | Sales and fees in a payout file | A bank statement, as one amount in |
+| The sale itself | An order file | A payout file of the same shop |
+| Ads paid from the bank | An ad report, or an amount typed for the period | A bank statement, as money out |
+| A deposit | A deposit in a sheet of a trip | A promise of the same guest, or a bank statement |
+
+**Proposed rule:**
+
+1. **A bank statement confirms, it does not add.** Each of its lines is matched with one thing that is known: the same amount, the same direction, and a day from 0 to 3 days after it. One line confirms one thing, and one thing is confirmed once. A confirmed thing stays counted where it was, and says "seen in the bank".
+2. **What matches nothing is a question, not a figure:** "Rp250.000 came in on 3 December. What is it?" Two candidates are a question too. Until it is answered the page shows it on a line of its own, "in the bank, not explained", outside the sums.
+3. **A payout is the bridge.** The bank line of a payout matches the sum of the payout file, and the sales and fees come from the file. The page counts a sale on the day it was paid out, because it counts money in the month in which it came in.
+4. **One source for each kind and place.** Where a payout file and an order file tell about the same order, the payout file gives the money and the order file only what is not paid out yet.
+5. **A typed line and a file for the same place and month never add up by themselves.** The owner is asked once whether the typed line was that shop's money; "yes" takes the typed line out of the sum.
+
+Three days is a starting value `[AWAITING DATA: bank days of the first real files]`. The rule is for the row that joins the two (after T-DP-755 and T-CN-758); it needs the owner's yes before it is built.
+
 ### Profit and its mark (INC-11)
 
 ```text
@@ -243,4 +268,29 @@ What `zip` 9.4 does that a reader must know: `name()` of a part gives a result (
 The same 13,000 rows in the debug build of the test: 230 ms. The 300 MB file of the acceptance test (under 2 MB packed) and the file of 100,001 rows are built and refused in about half a second together, so they run everywhere.
 
 How the reader keeps to this: every part is unpacked through a counter that stops at 200 MB in all parts together, or at 1,000 times the packed size; sheets are read row by row and never held as xml; only the rows with a cell in them are kept; a size or a range that the file claims is never used to make room. Two parts with one name, a list of parts that does not match its end, a checksum that is wrong, an entity that the file made up, a row that goes back, a cell on the wrong row: each is refused in its own words.
+
+### What a cell is (third PR of T-CN-756, 2026-12-26)
+
+A cell keeps the text of the file, and says what it is beside it (`CellKind`). Nothing is made up from the words of a text: a text that looks like a number or a day stays a text.
+
+| Kind | When | Text of the cell | Beside it |
+|---|---|---|---|
+| text | words, shared or inside the cell, rich text in pieces, a formula's text result; also digits that are an identifier (`081234567890`) | the text | |
+| number | a number whose digits before the point are 15 or fewer | the digits of the file | |
+| long number | more than 15 digits before the point (`5.760123456789012e+17`): the last digits are lost in the file | the digits of the file | |
+| day / day with time / time | a number with a format that shows a day or a time, in the calendar of 1900 or of 1904 | the number of the file | `2026-12-26`, `2026-12-26 10:20` (seconds only when there are some), `10:20` |
+| percent | a number with a percent format | the number of the file (`0.1`) | `10%`, made by moving the point, never by arithmetic |
+| yes or no | `t="b"` | `1` or `0` | the answer |
+| error of the sheet | `t="e"` | `#REF!`, `#N/A` | |
+| formula | a formula with no result in the file (the sum is missing, not empty) | the formula | |
+
+A mark `unsure` stands on a number whose style could not be read: a format that no program knows, hours past 24 (`[h]:mm`), a style that is not in the list or not in the file, a serial number that is not a day. It stays a number. A styles part that is broken, declares entities, or holds more than 65,536 styles or 10,000 formats is refused (`Damaged`, `TooMuchInside`). The false 29 February of 1900 is serial 60, shown as that day; a number that is below 1, negative, or past the year 9999 is not a day.
+
+The format is read by what is outside quotes, brackets, `\x`, `_x` and `*x`: `"Rp"#,##0` and `0.0"m"` are numbers whatever letters are inside. A format counts a day when it has a `y`, a `d` or a month `m`, and a time when it has an `h`, an `s`, or an `m` after an `h` or before an `s`. A formula with a result is the result (`<f>` is ignored); a formula whose result is the empty text is an empty cell.
+
+Sheets say how they are: `shown` (visible, hidden, very hidden), `kind` (cells, a chart sheet, other), merged ranges as written, hidden columns, and each row says if it is hidden. All of them are read.
+
+A csv has the same kinds from the form of the value alone: number, long number, percent (`10%`), yes or no (`TRUE`, `false`), error (`#N/A`), formula (`=...`); a day, a number with a comma or two dots, and a number with a zero in front stay text (which part is the month, and which sign is the point, is asked later, once).
+
+Programs. Files were built by hand in the tests from what these write: Excel (shared texts, rich text with the sound of the words, `spans`, cells with a style and no value, shared formulas, hidden and very hidden sheets, a chart sheet), LibreOffice (flags as `true` and `false`, `TRUE()` with its result, errors with their formula, `E+017`, merged cells, own formats with backslashes), openpyxl (inline texts, `t="n"` on every number, formulas with an empty `<v>`), Google Sheets and SheetJS (`t="d"` with a `Z`, formats with backslashes), XlsxWriter (a formula that nobody calculated has the result 0, which cannot be told from a result) and Apache POI (a formula with no `<v>`). Really run on this computer: **openpyxl 3.1.5** (wrote the files) and **LibreOffice** (`soffice --convert-to xlsx` on them), whose files were read with `sheet_measure kinds`. **Not tried with a real program: Microsoft Excel, Google Sheets, Numbers, WPS, XlsxWriter, Apache POI and SheetJS.** A file of any of them that reads wrong is a defect to be reported with the file.
 
