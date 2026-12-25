@@ -5,6 +5,7 @@ import { asking } from "./answers.js";
 import { lockNow } from "./lock.js";
 import { backupLine } from "./backup.js";
 import { restoreLine } from "./restore.js";
+import { handLine } from "./hand.js";
 
 const button = (c, keep, label, act, main) =>
   h("button", { type: "button", class: main ? "btn btn-main" : "btn", "data-keep": keep, disabled: c.locked, onclick: act }, label);
@@ -90,16 +91,17 @@ function byItself(c, data) {
     ]));
 }
 
-export function today(data, telling, c, { ready, rest, copies, back } = {}) {
+export function today(data, telling, c, { ready, rest, copies, back, byHand } = {}) {
   const { w, status } = c;
   const open = status.open_decisions;
   // What was dropped or cannot be done is over: the owner may say something else.
   const busy = telling && !["dropped", "not_possible"].includes(telling.step);
+  const held = restoreLine(back, c);
   return h("section", { class: "stack" },
     h("h1", { tabindex: "-1" }, data.title),
     h("p", { class: "quiet" }, data.summary),
     // A Reeve that was put back holds everything: that is said before anything else.
-    restoreLine(back, c),
+    held,
     // Paused is said first, with the way back on. Otherwise the button to pause waits at the end.
     status.mode === "paused" && pause(c),
     open > 0 && h("a", { class: "btn btn-main", href: "#decisions", "data-keep": "to-decisions" }, `${w.answerNow} (${open})`),
@@ -112,6 +114,7 @@ export function today(data, telling, c, { ready, rest, copies, back } = {}) {
       h("ul", { class: "plain" }, data.leaving_soon.map((l) => leaving(c, l)))),
     // What did not happen comes before what did. It is marked, but not as a mistake of the owner.
     data.attention.length > 0 && h("section", { class: "stack" }, h("h2", { class: "label" }, w.attention), lines(data.attention, "line attend")),
+    handLine(byHand, c, !held),
     data.bills_due && h("div", { class: data.bills_due.overdue > 0 ? "attend stack" : "card" },
       h("p", {}, data.bills_due.text),
       data.bills_due.approved && h("p", { class: "quiet" }, w.bills.saidYes),
