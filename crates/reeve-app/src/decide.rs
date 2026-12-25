@@ -212,6 +212,12 @@ struct Carrier {
     version: String,
 }
 
+/// Said instead of a time, when the date in it will have passed before it may leave.
+const TOO_LATE: (&str, &str) = (
+    "Nothing goes out in the night, and by the morning its date has passed, so it will not be sent.",
+    "Tidak ada yang terkirim di malam hari, dan besok pagi tanggalnya sudah lewat, jadi tidak akan dikirim.",
+);
+
 impl Core {
     // ---- the customer writes ----
 
@@ -922,6 +928,16 @@ impl Core {
         if self.paused() {
             return Ok(paused_yes());
         }
+        let late = yes.iter().all(|(key, _)| {
+            let item = self.day.outbox.get(key);
+            item.is_some_and(|i| {
+                let run = self.run_of_message(i).unwrap_or_default();
+                self.too_late_by_then(&run, i.order_ref.as_deref(), now)
+            })
+        });
+        if late {
+            return Ok(Both::new(TOO_LATE.0, TOO_LATE.1));
+        }
         let due = yes.iter().filter_map(|(key, _)| self.day.outbox.get(key));
         let due = due.map(|i| i.due_at).max();
         let at = Core::leaves_words(due.unwrap_or(now + UNDO_WINDOW_SECS), now);
@@ -1521,6 +1537,8 @@ impl Core {
             fact("For", "Untuk", words.readers.get(lang(t)).into()),
         ]);
         about.extend(self.channel_line(&plan, t));
+        let warn = self.may_mean_somebody(&plan, t);
+        about.extend(warn.map(|w| fact("Check", "Periksa", w)));
         about.extend([
             fact("Text", "Teks", plan.message().to_string()),
             fact(
@@ -1587,6 +1605,12 @@ impl Core {
         let night = (!run.starts_with(REPLY))
             .then(|| self.night_words(t))
             .flatten();
+        let late = self.now().is_some_and(|now| {
+            cards
+                .iter()
+                .all(|c| self.too_late_by_then(run, c.order_ref.as_deref(), now))
+        });
+        let night = night.map(|words| if late { say(TOO_LATE) } else { words });
         let undo = match night {
             Some(_) => (
                 "You can take it back until then.",
@@ -1601,7 +1625,11 @@ impl Core {
             id: run_decision(run),
             kind: DecisionKind::SendMessages,
             question: run_question(first, cards.len()).get(lang(t)).into(),
-            about: self.why_asked(run, cards, t),
+            about: self
+                .why_asked(run, cards, t)
+                .into_iter()
+                .chain(self.name_warning(run, t))
+                .collect(),
             reach: self.reach(cards.iter().map(|c| &c.parts.tenant_alias), t),
             first_words: None,
             messages: cards
@@ -1633,6 +1661,15 @@ impl Core {
     }
 
     /// Why a card comes a second time, or comes at all when the others went by themselves.
+    /// On the card of a post with a word that is also a name.
+    fn name_warning(&self, run: &str, t: Tongue) -> Option<Fact> {
+        let (plan, _) = self.plan_of_run(run)?;
+        Some(Fact {
+            label: pick(t, "Check", "Periksa").into(),
+            text: self.may_mean_somebody(&plan, t)?,
+        })
+    }
+
     fn why_asked(&self, run: &str, cards: &[&PendingApproval], t: Tongue) -> Vec<Fact> {
         let why = |c: &&PendingApproval| {
             let about = c.order_ref.as_deref().unwrap_or("");

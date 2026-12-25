@@ -153,6 +153,18 @@ impl Over {
     }
 }
 
+/// The date in it has passed on `today`. `due` is the due date it is about, for a customer.
+fn date_over(plan: &Plan, run_day: &str, due: Option<&str>, today: &str) -> bool {
+    match due {
+        // A post: only one that names the day of its run.
+        None => plan.message().contains("{date}") && run_day < today,
+        Some(due) => {
+            let side = Side::Before;
+            matches!(plan.parts.when, When::Due { side: s, .. } if s == side) && due < today
+        }
+    }
+}
+
 /// The code of a receipt for a message that ended here, in plain words.
 pub(crate) fn in_words(code: &str) -> Option<(&'static str, &'static str)> {
     Some(match code {
@@ -399,8 +411,8 @@ impl Core {
             if self.names_somebody(&plan, &item.text) {
                 return Some(Over::Named);
             }
-            let dated = plan.message().contains("{date}");
-            return (dated && run_day.to_string() < today).then_some(Over::Past);
+            let past = date_over(&plan, &run_day.to_string(), None, &today);
+            return past.then_some(Over::Past);
         }
         let due = item
             .order_ref
@@ -412,14 +424,7 @@ impl Core {
         if self.person(to).is_some_and(|p| p.paid.contains(due)) {
             return Some(Over::Paid);
         }
-        let before = matches!(
-            plan.parts.when,
-            When::Due {
-                side: Side::Before,
-                ..
-            }
-        );
-        if before && *due < *today {
+        if date_over(&plan, &run_day.to_string(), Some(due), &today) {
             return Some(Over::Past);
         }
         // The same run once more, with the lists of now: it has to come to the same words.
@@ -432,6 +437,17 @@ impl Core {
             i.to == to && whole && i.about == [format!("due-{due}")]
         });
         (!same).then_some(Over::Changed)
+    }
+
+    /// For a yes now to what a run asks: nothing goes out in the night, and by the time it may,
+    /// its date has passed. Then the card must not name a time (T-VF-953).
+    pub(crate) fn too_late_by_then(&self, run: &str, about: Option<&str>, now: u64) -> bool {
+        let Some((plan, at)) = self.plan_of_run(run) else {
+            return false;
+        };
+        let due = about.and_then(|a| a.strip_prefix("due-")?.get(..10));
+        let leaves = wib_day(self.leaves_when(now)).0.to_string();
+        date_over(&plan, &wib_day(at).0.to_string(), due, &leaves)
     }
 
     fn items_of(&self, plan: &Plan, day: reeve_control::schedule::Date) -> Vec<crate::plan::Item> {

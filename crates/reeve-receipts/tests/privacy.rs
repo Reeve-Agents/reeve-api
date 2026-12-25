@@ -308,3 +308,18 @@ fn no_id_made_from_a_hash_looks_like_a_number() {
     }
     assert!(changed > 50 && plain > 900_000, "{changed} {plain}");
 }
+
+/// An address at the end of a sentence is an address all the same (T-VF-953).
+#[test]
+fn an_email_before_a_full_stop_is_found() {
+    let scanner = scanner();
+    for text in [
+        "Write to kue@contoh.example.",
+        "kue@contoh.example...",
+        "(kue@contoh.co.id.)",
+        "mail kue@contoh.example-",
+    ] {
+        assert_eq!(scanner.scan_str(text).len(), 1, "{text}");
+    }
+    assert!(scanner.scan_str("2 @ 5.000. and @warung.").is_empty());
+}

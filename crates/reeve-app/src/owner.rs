@@ -1018,6 +1018,7 @@ impl Core {
         let mut notes: Vec<String> = notes.iter().map(|n| n.text(t)).collect();
         let schedule = plan.parts.when.schedule(plan.parts.minute, t);
         notes.extend(self.rival_notes(plan, t));
+        notes.extend(self.may_mean_somebody(plan, t));
         for a in plan.people() {
             let Some(p) = self.person(a) else { continue };
             if let Some(due) = plan.before_they_came(p, now) {

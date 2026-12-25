@@ -1111,7 +1111,7 @@ impl Core {
             && covered
             && calm
             && !self.answered_today(&earner.id, alias, now)
-            && !self.names_a_part(&a.answer)
+            && self.name_word_in(&a.answer).is_none()
             && fit_to_go(a.class, text, a, &self.state.answers))
         .then(|| (a.class, with_label(&a.answer, self.language())))
     }
@@ -1142,17 +1142,21 @@ impl Core {
         })
     }
 
-    /// One word of a name on the lists, such as a first name, is a name too. Keeping and offering
-    /// such an answer is the owner's choice; sending it unasked is not.
-    fn names_a_part(&self, answer: &str) -> bool {
+    /// The first word of a name on the lists, such as a first name, that is in this text, as it
+    /// stands on the list. Keeping and offering such an answer is the owner's choice; sending it
+    /// unasked is not.
+    pub(crate) fn name_word_in(&self, text: &str) -> Option<String> {
         let people = self.state.people.iter().chain(&self.state.gone);
-        let names = people.map(|p| &p.name).chain(&self.state.lists.names);
-        let small = |w: &String| SMALL.split_whitespace().any(|s| s == w);
-        let parts: BTreeSet<String> = names
-            .flat_map(|name| all_words(name))
-            .filter(|w| w.chars().count() > 2 && !small(w))
-            .collect();
-        all_words(answer).iter().any(|w| parts.contains(w))
+        let mut names = people.map(|p| &p.name).chain(&self.state.lists.names);
+        let small = |w: &str| SMALL.split_whitespace().any(|s| s == w);
+        let words: BTreeSet<String> = all_words(text).into_iter().collect();
+        names.find_map(|name| {
+            let parts = name.split(|c: char| !c.is_alphanumeric());
+            parts.map(str::to_string).find(|part| {
+                let low = part.to_lowercase();
+                low.chars().count() > 2 && !small(&low) && words.contains(&low)
+            })
+        })
     }
 
     /// Puts an answer in its ten minutes without a question.
