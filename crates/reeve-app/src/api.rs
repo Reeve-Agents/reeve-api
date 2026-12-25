@@ -1419,8 +1419,12 @@ pub struct SlipView {
     pub month_text: String,
     pub id: String,
     pub name: String,
-    /// A slip of a draft says so; only an approved pay is final.
+    /// A slip of a draft says so; only an approved pay is final. A person who was marked paid
+    /// stays approved when somebody else's pay is changed.
     pub state: PayState,
+    /// The day the owner said she paid this person, `YYYY-MM-DD`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paid_on: Option<String>,
     pub base_text: String,
     pub days_text: Option<String>,
     pub lines: Vec<SlipLine>,

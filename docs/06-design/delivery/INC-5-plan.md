@@ -135,6 +135,7 @@ New code goes where the owner of the rule already is. The rules that decide go i
 | A name on the last line, no supplier found yet | Asked: "Is Bu Sri the supplier?" Never taken. As the first line it is the supplier, as before. |
 | `Pagi bu, ini tagihannya ya`, `Terima kasih` | Passed over, not listed as unread. A line with a number in it is never passed over. |
 | `Toko Plastik: kresek 10 pak 8.500, ..., ongkir 15rb. total 390rb` | An unknown word before a colon is the supplier when goods follow. A sentence ends after a word with a number and a point. |
+| A last line of one amount and no quantity that equals the sum of all lines before it (with their signs), such as `sisa 72.100`, `yang harus dibayar`, `balance due` | The **total of the bill**, not an item, whatever it is called; compared like a written total (one rupiah allowance) and said in the notes. A written total that differs: asked. Not the last line, or with a quantity: an item. |
 | `listrik bulan ini 450rb` | One thing for that amount. Only "Who do you pay?" is missing. |
 
 **The limit.** This list stops here. What the rules cannot read stays as text beside the bill and the owner fills in the fields. Reading more of what people write is work for a real AI model behind "Tell Reeve" (point 10 of "Before a real customer" in `INC-4R-plan.md`), not for a longer list of words. Each new word added to the list is one more case that can be read wrongly without a sound.

@@ -169,34 +169,64 @@ impl Core {
         self.state.pay.months.iter().find(|m| m.month == key)
     }
 
-    /// What is open of the advances of a person for this month: what was given up to the end of it,
-    /// less what the months approved before it have taken off.
+    /// What is open of the advances of a person for this month. The advances given up to the end
+    /// of it, less what the earlier months have taken off, and never so much that a later month
+    /// that was approved would have taken off more than was given by its end. What a month took
+    /// when it was approved stays reserved, also while it is a draft again after a change, until
+    /// a new yes replaces it. The month itself is not counted against itself.
     fn advance_open(&self, id: &str, y: i64, m: u32) -> i64 {
-        let end = Date {
-            year: y,
-            month: m,
-            day: days_in_month(y, m),
-        };
         let key = month_key(y, m);
-        let given: i64 = self
-            .state
-            .pay
-            .advances
+        let given_by = |end_key: &str| -> i64 {
+            let Ok((ey, em)) = parse_month(end_key) else {
+                return 0;
+            };
+            let end = Date {
+                year: ey,
+                month: em,
+                day: days_in_month(ey, em),
+            };
+            self.state
+                .pay
+                .advances
+                .iter()
+                .filter(|a| a.person == id && a.day <= end)
+                .map(|a| a.amount)
+                .sum()
+        };
+        let taken = |p: &PayMonth| -> i64 {
+            p.advance_taken
+                .iter()
+                .filter(|(who, _)| who == id)
+                .map(|(_, n)| *n)
+                .sum()
+        };
+        let months = &self.state.pay.months;
+        let before: i64 = months.iter().filter(|p| p.month < key).map(taken).sum();
+        let mut open = given_by(&key) - before;
+        for later in months.iter().filter(|p| p.month > key && taken(p) > 0) {
+            let up_to: i64 = months
+                .iter()
+                .filter(|q| q.month <= later.month && q.month != key)
+                .map(taken)
+                .sum();
+            open = open.min(given_by(&later.month) - up_to);
+        }
+        open.max(0)
+    }
+
+    /// What each person would have taken off of advances in this month, as the pay is now.
+    fn advances_of(&self, y: i64, m: u32) -> Vec<(String, i64)> {
+        let dim = days_in_month(y, m);
+        let key = month_key(y, m);
+        let stored = self.pay_month_at(&key);
+        self.rows(ListId::Pay)
             .iter()
-            .filter(|a| a.person == id && a.day <= end)
-            .map(|a| a.amount)
-            .sum();
-        let taken: i64 = self
-            .state
-            .pay
-            .months
-            .iter()
-            .filter(|p| p.month < key)
-            .flat_map(|p| p.advance_taken.iter())
-            .filter(|(who, _)| who == id)
-            .map(|(_, n)| *n)
-            .sum();
-        (given - taken).max(0)
+            .filter_map(|row| {
+                let config = stored.and_then(|p| p.people.iter().find(|c| c.id == row.id));
+                let pay = pay_of(&self.input_of(&row.id, row.number, config, y, m), dim).ok()?;
+                (pay.advance_taken > 0).then(|| (row.id.clone(), pay.advance_taken))
+            })
+            .collect()
     }
 
     fn input_of(
@@ -424,12 +454,22 @@ impl Core {
                 row.advance_open_after_text
             ));
         }
-        if view.state == PayState::Draft {
-            text.push_str(pick(
+        let state = if row.paid_on.is_some() {
+            PayState::Approved
+        } else {
+            view.state
+        };
+        match &row.paid_on {
+            Some(day) => text.push_str(&format!(
+                "{} {day}.\n",
+                pick(t, "Marked as paid on", "Ditandai sudah dibayar pada")
+            )),
+            None if state == PayState::Draft => text.push_str(pick(
                 t,
                 "Draft: not said yes to yet.\n",
                 "Draf: belum disetujui.\n",
-            ));
+            )),
+            None => {}
         }
         text.push_str(says);
         Ok(SlipView {
@@ -438,7 +478,8 @@ impl Core {
             month_text: view.month_text.clone(),
             id: row.id.clone(),
             name: row.name.clone(),
-            state: view.state,
+            state,
+            paid_on: row.paid_on.clone(),
             base_text: row.base_text.clone(),
             days_text: row.days_text.clone(),
             lines,
@@ -608,12 +649,12 @@ impl Core {
             Some(slot) => *slot = config,
             None => book.months[at].people.push(config),
         }
-        // A change after the yes is a new version: it needs a new yes, and takes back what the old
-        // version had taken off of the advances.
+        // A change after the yes is a new version and needs a new yes. What the old version took
+        // off of the advances stays reserved until the new yes replaces it: no other month can
+        // use it in between, and a person who was paid keeps what was taken for them.
         let month = &mut book.months[at];
         if month.approved.take().is_some() {
             month.version += 1;
-            month.advance_taken.clear();
         }
         let _ = t;
         Ok(message)
@@ -753,19 +794,54 @@ impl Core {
             ));
         }
         self.check_code(said.owner_code.as_deref())?;
-        let taken: Vec<(String, i64)> = {
-            let dim = days_in_month(y, m);
-            let stored = self.pay_month_at(&key);
-            self.rows(ListId::Pay)
+        let taken = self.advances_of(y, m);
+        // A yes for this month must not make another approved month wrong: with what this month
+        // would reserve, every other approved month has to take off what it was approved with.
+        let kept = self.state.pay.months.clone();
+        match self.state.pay.months.iter_mut().find(|p| p.month == key) {
+            Some(p) => p.advance_taken = taken.clone(),
+            None => self.state.pay.months.push(PayMonth {
+                month: key.clone(),
+                people: Vec::new(),
+                advance_taken: taken.clone(),
+                version: 0,
+                approved: None,
+                paid: Vec::new(),
+            }),
+        }
+        let wrong = self.state.pay.months.iter().find_map(|p| {
+            let (py, pm) = parse_month(&p.month).ok()?;
+            if p.month == key || p.approved.is_none() {
+                return None;
+            }
+            let mut now = self.advances_of(py, pm);
+            let mut was = p.advance_taken.clone();
+            now.sort();
+            was.sort();
+            let who = was
                 .iter()
-                .filter_map(|row| {
-                    let config = stored.and_then(|p| p.people.iter().find(|c| c.id == row.id));
-                    let pay =
-                        pay_of(&self.input_of(&row.id, row.number, config, y, m), dim).ok()?;
-                    (pay.advance_taken > 0).then(|| (row.id.clone(), pay.advance_taken))
-                })
-                .collect()
-        };
+                .chain(now.iter())
+                .map(|(who, _)| who.clone())
+                .find(|who| {
+                    now.iter().find(|(w, _)| w == who) != was.iter().find(|(w, _)| w == who)
+                })?;
+            Some((p.month.clone(), who))
+        });
+        self.state.pay.months = kept;
+        if let Some((other, who)) = wrong {
+            let (oy, om) = parse_month(&other)?;
+            let name = self.pay_name(&who);
+            return Err(No::not_accepted([
+                &format!(
+                    "No: this yes would change {} {oy} for {name}, whose month was already approved. Nothing was changed.",
+                    month_word(om, lang(Tongue::En))
+                ),
+                &format!(
+                    "Tidak bisa: persetujuan ini akan mengubah {} {oy} untuk {name}, yang bulannya sudah disetujui. Tidak ada yang diubah.",
+                    month_word(om, lang(Tongue::Id))
+                ),
+            ]));
+        }
         let figures = format!(
             "{}|{}|{}|{}",
             view.hash,
