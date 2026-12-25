@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::{Program, CODE};
+use common::Program;
 use reeve_app::chat::Channel;
 use serde_json::{json, Value};
 use std::sync::atomic::Ordering;
@@ -200,13 +200,10 @@ fn what_the_owner_says_is_all_that_is_known_and_not_answered_is_not_known() {
     assert!(!words.contains("Reeve sent"));
     let m = hand(&p)["messages"][0].clone();
     assert_eq!(m["state"], "sent");
-    assert_eq!(
-        m["state_words"]
-            .as_str()
-            .unwrap()
-            .starts_with("You say you sent it on"),
-        true
-    );
+    assert!(m["state_words"]
+        .as_str()
+        .unwrap()
+        .starts_with("You say you sent it on"));
     // Answered once.
     let (status, _) = p.refused(&format!("/hand/{id}/answer"), json!({"answer": "not_sent"}));
     assert_eq!(status, 422);
@@ -502,4 +499,23 @@ fn numbers_in_every_way_of_writing_make_the_same_kind_of_link_and_a_bad_one_is_n
         .as_str()
         .unwrap()
         .contains("no valid phone number"));
+}
+
+#[test]
+fn a_later_press_and_not_sent_do_not_take_back_that_it_was_said_once() {
+    let p = business(false);
+    run_and_yes(&p);
+    let id = first_id(&p);
+    p.post(&format!("/hand/{id}/open"), json!({"again": false}));
+    p.post(&format!("/hand/{id}/answer"), json!({"answer": "sent"}));
+    p.clock.fetch_add(60, Ordering::SeqCst);
+    p.post(&format!("/hand/{id}/open"), json!({"again": true}));
+    p.post(&format!("/hand/{id}/answer"), json!({"answer": "not_sent"}));
+    let text = std::fs::read_to_string(p.folder.join("state.json")).unwrap();
+    let state: Value =
+        serde_json::from_str(text.lines().filter(|l| !l.is_empty()).nth(1).unwrap()).unwrap();
+    let kept = &state["hand"]["messages"][0];
+    assert_eq!(kept["state"], "not_sent");
+    assert!(kept["sent_at"].as_u64().is_some(), "{kept}");
+    assert!(kept["sent_at"].as_u64() < kept["opened_at"].as_u64());
 }

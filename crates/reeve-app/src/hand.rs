@@ -72,6 +72,10 @@ pub struct HandKept {
     pub opened_at: Option<u64>,
     pub answered_at: Option<u64>,
     pub came_in_at: Option<u64>,
+    /// The press that the owner said she sent: its time. Set on the answer "sent" and never
+    /// cleared, so that a later press and "not sent" do not take back that it was said once.
+    #[serde(default)]
+    pub sent_at: Option<u64>,
     /// The owner said "not yet" to "has it come in?" at this time.
     #[serde(default)]
     pub not_yet_at: Option<u64>,
@@ -282,6 +286,7 @@ impl Core {
             answered_at: None,
             came_in_at: None,
             not_yet_at: None,
+            sent_at: None,
             presses: 0,
         });
         Ok(id)
@@ -332,6 +337,7 @@ impl Core {
                     answered_at: None,
                     came_in_at: None,
                     not_yet_at: None,
+                    sent_at: None,
                     presses: 0,
                 });
                 // Kept before it leaves the outbox: a program that ends in between finds the
@@ -684,6 +690,9 @@ impl Core {
         let mut kept = m.clone();
         kept.state = state;
         kept.answered_at = Some(now);
+        if said.answer == HandAnswer::Sent {
+            kept.sent_at = kept.opened_at;
+        }
         self.hand_receipt(&kept, action, now)?;
         self.state.hand.messages[at] = kept;
         Ok(words)
