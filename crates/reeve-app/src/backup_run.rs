@@ -642,7 +642,7 @@ impl Core {
     }
 
     /// The receipt of a step of the copies: what, and when. Nothing of the code.
-    fn backup_receipt(&mut self, action: &str, now: u64) -> Result<(), No> {
+    pub(crate) fn backup_receipt(&mut self, action: &str, now: u64) -> Result<(), No> {
         let ledger = self.ledger.as_mut().ok_or_else(|| No::stopped())?;
         let body = Body::Decision(DecisionBody {
             at: wib_timestamp(now as i64),

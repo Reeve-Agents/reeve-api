@@ -525,7 +525,7 @@ impl Core {
         self.follow_the_channel(now)?;
         self.listen(now)?;
         self.close_unanswered(now)?;
-        if self.paused() {
+        if self.paused() || self.restore_holds() {
             return Ok(());
         }
         self.settle_replaced(now)?;
@@ -621,6 +621,11 @@ impl Core {
             let last_moment = moments.last().map(|(at, _)| *at);
             let mut waits = None;
             for (at, mut items) in moments {
+                // What the owner said left, or did not answer, after a restore, is not brought again.
+                items.retain(|i| !self.restore_skips(&plan.id, i));
+                if items.is_empty() {
+                    continue;
+                }
                 // Nobody else waits for what is for the owner, so the last one still comes.
                 let late = plan.parts.place == Place::Inbox && Some(at) == last_moment;
                 if at >= today || late {

@@ -59,7 +59,7 @@ pub fn steps_so_far() -> usize {
 }
 
 /// `true` when this step is the one that lies.
-fn step() -> io::Result<bool> {
+pub(crate) fn step() -> io::Result<bool> {
     let fault = SEAM.with(|s| {
         let mut s = s.borrow_mut();
         s.steps += 1;
@@ -85,23 +85,23 @@ pub fn reason_of(e: &io::Error) -> &'static str {
 }
 
 #[cfg(unix)]
-fn owner_only(path: &Path) -> io::Result<()> {
+pub(crate) fn owner_only(path: &Path) -> io::Result<()> {
     use std::os::unix::fs::PermissionsExt;
     fs::set_permissions(path, fs::Permissions::from_mode(0o600))
 }
 
 #[cfg(not(unix))]
-fn owner_only(_path: &Path) -> io::Result<()> {
+pub(crate) fn owner_only(_path: &Path) -> io::Result<()> {
     Ok(())
 }
 
 #[cfg(unix)]
-fn sync_dir(folder: &Path) -> io::Result<()> {
+pub(crate) fn sync_dir(folder: &Path) -> io::Result<()> {
     File::open(folder)?.sync_all()
 }
 
 #[cfg(not(unix))]
-fn sync_dir(_folder: &Path) -> io::Result<()> {
+pub(crate) fn sync_dir(_folder: &Path) -> io::Result<()> {
     Ok(())
 }
 
