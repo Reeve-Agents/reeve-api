@@ -198,3 +198,142 @@ An agent department adds a written contract (BR-022): what it may do, what it is
 | Processes served | BP-11.1, BP-11.2, BP-10.3 |
 | Sequence | SEQ-DP-13 |
 | Today | Planned. The pack contract (F-DP-01) and the department contract rules (BR-022) exist; defining new packs from a description is not built. |
+
+## Departments for a one-person business
+
+F-DP-14 to F-DP-22 serve [one person, one whole digital business](../one-person-business.md). They are packs like the others: nouns, states and limits on the same engine.
+
+## F-DP-14 Money that has not come in yet
+
+| Field | Detail |
+|---|---|
+| Who | SH-01 Owner, SH-03 Customer (client, traveller, brand, tenant), SH-07 Crew |
+| Trigger | A day on which money was due has passed, the owner adds something that is owed, or 14 days went by after a text |
+| Outcome in plain words | One list says who owes what since when, for services, trips, brand work, pre-orders and rent. Reeve writes the text for one person, the owner reads it, presses the link and sends it in the own chat app, then tells Reeve "sent" or "not sent". Before anybody is reminded again Reeve asks "has it come in?". Parts and a promised day are written down. After 14 days the owner sees how much came in after the texts. Reeve says "after", not "because of". |
+| Data touched | Promises (who owes, what for, amount, day, promised day), money that came in (amount, day, how known), texts prepared and their state, the person's code. Names and numbers stay in the state on the owner's computer; receipts hold codes and sums. |
+| Failure cases | (1) The person paid yesterday and nobody told Reeve: the question comes before the text; without an answer the text by hand is not prepared. (2) The owner pressed the link and closed the chat: the state is "not known", Reeve asks once and never says "sent". (3) Two debts of one person: one text with both. (4) More came in than was owed: held, "what is the rest for?". (5) The person says they never ordered: the promise is marked "disputed" and gets no text. |
+| Decision messages | "Three people owe Rp2.350.000. Write to them?" (options: show the texts, only the oldest, not today; recommend show the texts; default: nothing is prepared; undo: a prepared text can be thrown away). "Has one of these come in?" (options: a press beside each person, none yet; default: ask again tomorrow, no text). |
+| Processes served | BP-5.7, BP-5.1, BP-1.6 |
+| Business rules | BR-001, BR-005, BR-011, BR-012; "by hand means unknown" and "ask before asking again" |
+| Sequence | SEQ-DP-14 |
+| Today | Partial. `crates/reeve-app/src/who_paid.rs` asks before a reminder goes, `reach.rs` and `contact.rs` hold permission and address, `parts.rs` knows a due day. The people list has one day a month and one amount for a person; a promise with its own day, several promises for a person, parts and the 14 day sum are not built. The channel by hand is being built by Worker 2 and is taken as given. |
+
+## F-DP-15 One book and what each thing really earns
+
+| Field | Detail |
+|---|---|
+| Who | SH-01 Owner, SH-07 Crew |
+| Trigger | A file was read, a place was read, or the owner typed a cost |
+| Outcome in plain words | One book holds what came in and what it cost, whatever the business is. For each thing sold the owner sees what is left after the fees of the platform and the own cost, with one of three marks: **sure** (paid out and every cost known), **provisional** (sold, not paid out or can still be returned) and **unknown** (a cost is missing). While the ad spend of the period is not known, the figure is called "before ads". A press on a figure opens the lines it came from. |
+| Data touched | Money lines with kind, amount, day, place, source and origin (file and cell, or the name of the rule and its inputs), things sold, costs with the day they start, ad spend for a period and place. No buyer data. |
+| Failure cases | (1) The rows do not add up to the payout: the difference is a line of its own and no proposal is made. (2) A deduction with a name nobody knows: it is counted and shown by its name. (3) The same period twice, or two files that overlap: each row counts once by its number. (4) A cost changed on the 10th: earlier sales keep the old one. (5) Ads were paid outside the payout: "before ads" until typed or read. |
+| Decision messages | "Did you buy ads in November?" (options: type the amount, no ads, I do not know; no recommendation without a reason, default: "before ads"). "What did one piece cost you?" for at most ten things at a time (options: type it, unknown; default: unknown). |
+| Processes served | BP-5.8, BP-9.2 |
+| Business rules | "Before ads", "payout is the judge" |
+| Sequence | SEQ-DP-15 |
+| Today | Planned. A trial script showed one form for six sources with three repairs, now part of this design: the place is kept apart from the source (Tokopedia arrives through TikTok Shop), a computed figure names its inputs and its rule, and a deposit is not a sale before the work is done. |
+
+## F-DP-16 Propose, measure, keep or go back
+
+| Field | Detail |
+|---|---|
+| Who | SH-01 Owner, SH-07 Crew, SH-06 Auditor agent |
+| Trigger | Once a week, when the book has something new; or the promised day of a trial |
+| Outcome in plain words | Six steps: write down, compare, propose, approve, measure, keep or go back. Reeve shows at most one new proposal a week with its evidence, its cost and the sentence "it worked if ... by ...". The owner approves the change and the limit together. On the promised day Reeve says keep, go back, or "not enough data", and offers the way back with one press. What was learned is a list the owner can read, correct and delete, in three kinds: measured facts, what the owner said, and trials. |
+| Data touched | Proposal, evidence (lines of the book), limit, days, people or orders needed, result, lesson with kind and source. |
+| Failure cases | (1) Too little data: no proposal, and the owner sees what is missing. (2) A habit is only proposed after at least 5 cases with at least 75% in the same direction; a weaker rule gave more than 5% false proposals in our trial. (3) Somebody looks before the promised day: the figure is hidden behind "runs until ...", because looking daily made 15 of 100 wins false. (4) Something else changed at the same time (a sale day): the result is "not comparable". (5) The figure is "before ads": no proposal to keep, raise or stop. |
+| Decision messages | "Try this until 14 January? It worked if at least 12 more are sold." (options: try it, not now, never this kind; recommend by evidence; default: not tried; undo: the old state is written down first). "It did not reach the limit. Go back?" (options: go back, keep it anyway; recommend go back; default: go back when it is one press inside Reeve, otherwise ask again). |
+| Processes served | BP-9.5, BP-9.6, BP-9.4 |
+| Business rules | "Limit first"; BR-001 |
+| Sequence | SEQ-DP-16 |
+| Today | Planned. The trial script on 1,000 invented businesses gave a gain of 2.5% to 2.9% and false proposals in at most 0.4%; real businesses are less tidy. This is the way every proposal works, not what we sell. |
+
+## F-DP-17 Help from people within a budget
+
+| Field | Detail |
+|---|---|
+| Who | SH-01 Owner, SH-14 Helper |
+| Trigger | The owner or a proposal needs something an AI cannot do: a photo of goods, a parcel handed over, a look at a place |
+| Outcome in plain words | The owner sets a budget for a month. Reeve writes the job in plain words with a price, a day and what counts as done, reserves the money in the budget and prepares the text for one person the owner knows. The owner sends it. The helper answers in the chat, the owner tells Reeve, the photo or answer is put beside the job, the owner says "done" and pays directly. At first every job is asked. After enough clean jobs the owner may allow "ask only if unusual" for a known person, a known kind of job and a price inside the budget. |
+| Data touched | Job (kind, text, price, day, state), code of the helper, budget and reserve, proof as a file, times the owner confirmed. No identity number, no bank account, no place where the helper is. |
+| Failure cases | (1) No answer: the job ends on its day and the reserve is free again. (2) Not sure whether the person agreed: it counts as spent and nobody else is asked. (3) The result is poor: "ask for a better one" once, then the owner decides the pay. (4) The kind is on the list of refusals: Reeve says so and names the reason. (5) The person asks for more money: a new price is a new yes. |
+| Decision messages | "Ask Dewi to photograph ten items for Rp75.000 by Friday?" (options: show the text, change, no; default: nothing is prepared; undo: until the text is sent). "Dewi has done 20 clean jobs like this. Ask only if something is unusual?" (options: keep asking, only if unusual; recommend keep asking until the owner knows the cost of an error; default: keep asking). |
+| Processes served | BP-6.6, BP-5.2 |
+| Business rules | BR-001, BR-003, BR-009; "reserve first" |
+| Sequence | SEQ-DP-17 |
+| Today | Planned. The reserve passed a trial with 10,000 tries. Tax on pay to a person has to be read by an adviser before INC-15. |
+
+## F-DP-18 Trips and seats
+
+| Field | Detail |
+|---|---|
+| Who | SH-01 Owner who runs trips, SH-03 Traveller, SH-04 Boat, driver or guide |
+| Trigger | The owner plans a trip, somebody asks for a seat, a deposit arrives, or the go or no-go day comes |
+| Outcome in plain words | A trip has seats, a price, a deposit, a lowest number and a day on which it is decided. Reeve keeps who holds which seat until when, what each traveller still has to hand in, what the suppliers want and by when, and what is left if it goes with the present number. The rest payments are promises in F-DP-14. |
+| Data touched | Trip, seats, holds, deposits (kept apart from sales), supplier costs with their last free day of cancelling, a tick for each document ("seen", never the number). |
+| Failure cases | (1) Two people for the last seat: the first deposit written down holds it, the other is told by a text the owner sends. (2) Below the lowest number on the day: a proposal with three figures (go, move, cancel) and what each costs. (3) A traveller leaves: the rule for the deposit that was written before is shown, Reeve does not judge. (4) The boat raises its price: the margin of each seat is shown again. |
+| Decision messages | "Seven of ten seats are taken. Go on 12 January?" (options: go, move, cancel; the figures under each; no default, asked again the next morning until the day ends, then nothing is confirmed to anybody). |
+| Processes served | BP-3.6, BP-5.7 |
+| Business rules | BR-001; Reeve sells no travel in its own name |
+| Sequence | SEQ-DP-18 |
+| Today | Planned. The seat rules can reuse `crates/reeve-control/src/booking_slot.rs` and `booking_take.rs`. |
+
+## F-DP-19 Creator desk: content, brands, own results
+
+| Field | Detail |
+|---|---|
+| Who | SH-01 Owner who makes content, SH-03 Brand or viewer, SH-07 Crew |
+| Trigger | An idea, a brand that writes, a finished cut, or the week after a post |
+| Outcome in plain words | One desk for a person who lives from content. **Edit:** text, pictures and cuts are versions beside each other, with a note what changed; Reeve proposes a shorter text, another title or a cut list, and the owner decides. **Brands:** offer, what was promised (how many, where, until when, how long the brand may use it), delivery, invoice, and then the list of money that has not come in. **Learn:** what worked in the own posts, with the same rule as every proposal. |
+| Data touched | Drafts and versions, files on the owner's computer, brand work with its promises, own figures for each post. |
+| Failure cases | (1) The brand asks for one more change than agreed: Reeve shows the promise and prepares the answer. (2) A post for money without the word that it is an ad: held. (3) A version was changed after the yes: it needs a new yes. (4) Too few posts: "not enough data". (5) The brand has not paid on the day: the promise appears in F-DP-14 by itself. |
+| Decision messages | "Which title do you want to use?" (2 to 3 versions with the reason; default: the present one). "The brand asks for a third correction. Two were agreed. Offer it for Rp300.000?" (options: offer, do it for free, say no; default: nothing is sent). |
+| Processes served | BP-2.6, BP-7.7, BP-7.2 |
+| Business rules | BR-024 to BR-027 |
+| Sequence | SEQ-DP-19 |
+| Today | Planned. The loop of drafts exists in TypeScript (F-DP-03). Pictures and video come from F-AS-01 and F-AS-02; cutting a video is a list of cuts at first, not an editor. |
+
+## F-DP-20 Look after the whole business
+
+| Field | Detail |
+|---|---|
+| Who | SH-01 Owner, SH-07 Crew, SH-15 Platform |
+| Trigger | A round once a day while the computer is on, or a fault that a place reports |
+| Outcome in plain words | One round looks at everything the owner runs: the own site (does it open, does the order form work, does the certificate end soon), the shops (sold out, text missing, price differs from the book), the accounts (key ends, permission taken away), files that are late, and copies of the data. What is fine is one line. What is not is a thing to do with who can do it: Reeve after a yes, or the owner by hand with the steps. |
+| Data touched | List of checks for each place, last result and time, faults with their state. No content of buyers. |
+| Failure cases | (1) The computer was off: the round says "not looked since ...", it never says "fine". (2) A place does not answer: tried again, after three times a card. (3) The same fault each day: told once, then in the weekly review. (4) A check itself is broken: "cannot check", not "fine". |
+| Decision messages | "Your order form gives an error since this morning. Go back to the version of Monday?" (options: go back, I look myself, later; recommend go back when that version was approved; default: only told). |
+| Processes served | BP-1.6, BP-14.3, BP-7.4 |
+| Business rules | BR-019; a check never repairs without a yes |
+| Sequence | SEQ-DP-20 |
+| Today | Planned. `crates/reeve-control/src/connector_health.rs` and `self_check.rs` hold parts of it in practice mode. |
+
+## F-DP-21 Being found: search words and page health
+
+| Field | Detail |
+|---|---|
+| Who | SH-01 Owner, SH-03 Buyer who searches |
+| Trigger | The weekly round, or a new page or listing |
+| Outcome in plain words | Reeve reads the owner's own pages and listings as a buyer and a search engine would: title, description, words for pictures, size of pictures, broken links, price that is visible, address and hours. It proposes one better text at a time through F-DP-16. Which words brought people comes from the owner's own search report, as a file or with an own key. |
+| Data touched | Own pages and listings, the owner's own search report, proposals. |
+| Failure cases | (1) No report: only the health of the page is checked. (2) A page is new: "too early to say". (3) Somebody promises the first place: Reeve never does. (4) A listing rule of the marketplace forbids a word: the proposal leaves it out and says why. |
+| Decision messages | "People find you with 'nasi kotak rapat', your title does not say it. Change the title?" (options: try it for four weeks, not now; default: unchanged). |
+| Processes served | BP-7.8, BP-9.5 |
+| Business rules | "Limit first"; no copied texts, no bought links |
+| Sequence | SEQ-DP-21 |
+| Today | Planned. |
+
+## F-DP-22 Change a fact once, everywhere
+
+| Field | Detail |
+|---|---|
+| Who | SH-01 Owner, SH-15 Platform |
+| Trigger | The owner changes a fact (name, price, photo, hours, stock) in the book or on one place |
+| Outcome in plain words | The fact is changed once. Reeve lists every place that shows the old one, with old and new beside each other. The owner approves by name of the place. Where Reeve may write, it changes it once behind the brake. Where it may not, the owner gets the text and the steps for doing it by hand, and Reeve asks whether it was done. |
+| Data touched | Fact with its versions, places that show it, state for each place. |
+| Failure cases | (1) One place refuses: the others stay, this one is a thing to do. (2) Prices differ on purpose: "this place has its own price" is remembered. (3) The place shows something else than after the last change: somebody changed it by hand, Reeve asks which is right. (4) Moving a whole list of products from one marketplace to another: not offered, Shopee's rules do not allow it. |
+| Decision messages | "The price of Kue Lapis is now Rp85.000. Three places still say Rp80.000. Change them?" (options: all three, choose, not now; recommend choose when a price rises more than 10%; default: unchanged; undo: the old price is kept for one press). |
+| Processes served | BP-7.9, BP-14.8, BP-3.2 |
+| Business rules | BR-019, BR-026; "the brake is elsewhere" |
+| Sequence | SEQ-DP-22 |
+| Today | Planned. `crates/reeve-control/src/place_sync.rs` keeps the stock number of invented places in step and is the pattern. |

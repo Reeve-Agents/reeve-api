@@ -14,6 +14,15 @@ All examples are invented. Every slice uses English and Indonesian owner screens
 | INC-7 | Installed apps and offline drafts | Use Reeve on phone and desktop with clear offline status |
 | INC-8 | Reusable recipes and broader tools | Reuse safe recipes and connect more business tools |
 | INC-9 | Public proof | Let an owner share independently checkable proof |
+| INC-10 | Money that has not come in | Know who owes, write with one press, and see what came in |
+| INC-11 | Honest numbers from files | See what each thing really earns, and how sure that is |
+| INC-12 | Propose and measure | Try one change, check it, keep it or go back; trips, brands and calls by hand |
+| INC-13 | Own places, reading | Shops, web shop and social accounts are read without downloading files |
+| INC-14 | Do what was approved in a place | An approved change happens once in the place, behind a brake |
+| INC-15 | Help from people within a budget | Give a job to a person without going over the budget |
+| INC-16 | Outside sources | Ask search, news and official figures, one source at a time |
+
+INC-10 to INC-16 build [one person, one whole digital business](../one-person-business.md) (KEP-37 to KEP-39, steps OPC-0 to OPC-5 and the outside sources). Their order is by gate, not by number: INC-10 needs nothing of INC-6 to INC-9 and may come before them.
 
 ## INC-2: Safe daily view
 
@@ -103,6 +112,83 @@ All examples are invented. Every slice uses English and Indonesian owner screens
 - **Size:** M, a planning estimate, not measured effort.
 - **Target window:** after Hult; [AWAITING DATA: dates set at INC-1 review].
 
+## INC-10: Money that has not come in
+
+- **Owner example:** A wedding photographer has three clients who owe Rp4.500.000, sends two texts with an own press, and writes down on Friday that Rp1.500.000 came in.
+- **Scope:** F-DP-14, F-UX-10, F-CN-02, F-CN-03; BP-5.7, BP-1.6.1, BP-1.6.3; DFD-2.9, DFD-2.8.
+- **Exit criteria:** Five kinds of business (service, trip, brand work, pre-order, rent) enter one list; Reeve never says "sent" or "paid" by itself; nobody who paid or promised a later day gets a text; the sum of 14 days equals a second computation from the receipts; two real owners use it for two weeks.
+- **Auditor suites:** promises and parts, by-hand states, repeated and late answers, crash between every two writes, no name in receipts, and planted-defect suites. Each suite uses independent checks and planted defects; none may survive.
+- **Gate:** may start when the orchestrator has read the design. It is the first thing offered (KEP-39).
+- **Depends on:** INC-4, and the channel by hand.
+- **Size:** M, a planning estimate, not measured effort.
+- **Target window:** [AWAITING DATA: set when its gate opens].
+
+## INC-11: Honest numbers from files
+
+- **Owner example:** A baker drops two payout files on the window, types what ten cakes cost and sees that two of them lose money "before ads".
+- **Scope:** F-CN-19, F-CN-24, F-DP-15; BP-5.8, BP-14.9, BP-16.6; DFD-2.9.
+- **Exit criteria:** All rows equal the payout to the rupiah; no buyer data kept; 10 of 10 broken files refused with a reason; 10,000 rows under 5 seconds; a shop with ads outside the payout is "before ads"; at least two real sets of files read right.
+- **Auditor suites:** payout arithmetic with a second computation, ads outside the file, overlapping periods, hostile files, buyer data, jump of a figure, and planted-defect suites. Each suite uses independent checks and planted defects; none may survive.
+- **Gate:** real files from at least two owners, buyers removed. Without them it stays a trial with invented files.
+- **Depends on:** INC-10.
+- **Size:** L, a planning estimate, not measured effort.
+- **Target window:** [AWAITING DATA: set when its gate opens].
+
+## INC-12: Propose and measure
+
+- **Owner example:** A trip organiser tries a deposit of 30% for the next two trips, and three weeks later sees that seats filled five days earlier: keep.
+- **Scope:** F-DP-16, F-DP-18, F-DP-19, F-CN-25, F-AG-06; BP-9.5, BP-9.6, BP-3.6, BP-2.6, BP-7.7, BP-4.6; DFD-2.10.
+- **Exit criteria:** The limit is older than the change in the receipts; at most 5% false proposals on data without a pattern; looking early changes nothing; "before ads" leads to no advice; no seat twice; a deposit is no profit before the trip; 3 of 5 owners approve one proposal and look at its result.
+- **Auditor suites:** false patterns, early looking, too little data, two changes at once, seats at the same moment, deleted lessons, and planted-defect suites. Each suite uses independent checks and planted defects; none may survive.
+- **Gate:** INC-11 is done and fewer than 3 of 5 owners call their present tool enough.
+- **Depends on:** INC-11.
+- **Size:** L, a planning estimate, not measured effort.
+- **Target window:** [AWAITING DATA: set when its gate opens].
+
+## INC-13: Own places, reading
+
+- **Owner example:** An owner connects an own web shop with a key that can only read, and Reeve says next morning that the order form is broken.
+- **Scope:** F-CN-20, F-CN-21, F-CN-22, F-DP-20, F-DP-21, F-UX-11; BP-14.6, BP-1.6.2, BP-7.8; DFD-2.6, DFD-2.9.
+- **Exit criteria:** Orders neither doubled nor lost with 20% repeated hints; killed at 200 points while a key is renewed: never lost without a card; after "remove" no further call; no write leaves; planted faults in a test shop and a test page all found.
+- **Auditor suites:** signing against the printed examples, key renewal with crashes, hints, limits of the platforms, jump of a figure, revoke, and planted-defect suites. Each suite uses independent checks and planted defects; none may survive.
+- **Gate:** Hans allows real accounts, and the platforms have answered the letters or the place needs no answer (own web shop).
+- **Depends on:** INC-11.
+- **Size:** L, a planning estimate, not measured effort.
+- **Target window:** [AWAITING DATA: set when its gate opens].
+
+## INC-14: Do what was approved in a place
+
+- **Owner example:** An owner changes a price once, approves two of three places, and the third gets the steps for doing it by hand.
+- **Scope:** F-CT-09, F-DP-22; BP-14.8, BP-7.9; DFD-2.6.
+- **Exit criteria:** A change happens once or not at all, or a card says "not sure"; a price of Rp1 is refused whoever asks; the limits cannot be changed by the part that proposes; the old value returns with one press; posts first, stock second, prices last.
+- **Auditor suites:** lost answers, changed values since the yes, brake with a hostile proposer, wrong visibility, and planted-defect suites. Each suite uses independent checks and planted defects; none may survive.
+- **Gate:** 30 days of reading without a wrong figure.
+- **Depends on:** INC-13.
+- **Size:** L, a planning estimate, not measured effort.
+- **Target window:** [AWAITING DATA: set when its gate opens].
+
+## INC-15: Help from people within a budget
+
+- **Owner example:** An owner sets Rp300.000 for a month and asks a neighbour to photograph ten items for Rp75.000 by Friday.
+- **Scope:** F-DP-17, F-CT-08; BP-6.6; DFD-2.6.
+- **Exit criteria:** 10,000 tries with 8 at once and crashes: never over the budget and never the same job twice; a new person, kind or price always asks; every subject on the list of refusals is refused; no path moves money.
+- **Auditor suites:** reserve with crashes, ladder for people, refusals, no payment, privacy of helpers, and planted-defect suites. Each suite uses independent checks and planted defects; none may survive.
+- **Gate:** a tax adviser has read the wording, and Hans allows jobs for real people.
+- **Depends on:** INC-12.
+- **Size:** M, a planning estimate, not measured effort.
+- **Target window:** [AWAITING DATA: set when its gate opens].
+
+## INC-16: Outside sources
+
+- **Owner example:** A baker asks what flour cost in the official price list last month and gets the figure with its source and day.
+- **Scope:** F-CN-23; BP-14.7; DFD-2.6, DFD-2.9.
+- **Exit criteria:** With the switch off no call leaves; no call without a known price; each answer has source, day and cost; text of a page never becomes an order; no source for data of Shopee or TikTok.
+- **Auditor suites:** instructions hidden in pages, price limits, forbidden sites, sources that disagree, and planted-defect suites. Each suite uses independent checks and planted defects; none may survive.
+- **Gate:** the terms of that one source are read and on its card.
+- **Depends on:** INC-13.
+- **Size:** M, a planning estimate, not measured effort.
+- **Target window:** [AWAITING DATA: set when its gate opens].
+
 ## Dependency graph
 
 ```mermaid
@@ -116,6 +202,10 @@ flowchart LR
   I3 --> I8[INC-8]
   I4 --> I8
   I2 --> I9[INC-9]
+  I4 --> I10[INC-10] --> I11[INC-11] --> I12[INC-12]
+  I11 --> I13[INC-13] --> I14[INC-14]
+  I12 --> I15[INC-15]
+  I13 --> I16[INC-16]
 ```
 
 ## Feature mapping
@@ -220,6 +310,26 @@ A feature may have a limited first slice in its mapped increment; full support s
 | Defaults and deadlines for unanswered decisions (F-DC-04) | INC-2 |
 | Ask Reeve: conversation about the business (F-DC-05) | INC-4 |
 | Notification and digest preferences (F-DC-06) | INC-3 |
+| Money that has not come in yet (F-DP-14) | INC-10 |
+| The desk: one order of decisions (F-UX-10) | INC-10 |
+| Files of shops, bank and own lists (F-CN-19) | INC-11 |
+| Connection cards and the map of places (F-CN-24) | INC-11 |
+| One book and what each thing really earns (F-DP-15) | INC-11 |
+| Propose, measure, keep or go back (F-DP-16) | INC-12 |
+| Trips and seats (F-DP-18) | INC-12 |
+| Creator desk: content, brands, own results (F-DP-19) | INC-12 |
+| Calls the owner makes, prepared by Reeve (F-CN-25) | INC-12 |
+| Marketplace accounts with the owner's own key (F-CN-20) | INC-13 |
+| The owner's own web shop (F-CN-21) | INC-13 |
+| The owner's own social accounts (F-CN-22) | INC-13 |
+| Look after the whole business (F-DP-20) | INC-13 |
+| Being found: search words and page health (F-DP-21) | INC-13 |
+| Places: what Reeve may read and change (F-UX-11) | INC-13 |
+| Brake on changes in outside places (F-CT-09) | INC-14 |
+| Change a fact once, everywhere (F-DP-22) | INC-14 |
+| Help from people within a budget (F-DP-17) | INC-15 |
+| Promises to outsiders: reserve first (F-CT-08) | INC-15 |
+| Outside sources: search, news, official figures (off by default) (F-CN-23) | INC-16 |
 
 ## Level 1 process mapping
 
