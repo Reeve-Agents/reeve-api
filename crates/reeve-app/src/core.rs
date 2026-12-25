@@ -46,6 +46,11 @@ use std::path::Path;
 pub const CHAT_SOURCE: &str = "mock-chat";
 /// An open card is declined after this time.
 pub const ANSWER_SECS: u64 = 24 * 3_600;
+/// More than this between two looks is a time in which Reeve did not run (the same as for the
+/// question of who has paid).
+const AWAY_SECS: u64 = crate::who_paid::WAS_AWAY;
+/// The time of the last look is kept at most this often, so the disk is not written each second.
+const LOOK_EVERY_SECS: u64 = 60;
 const DAY: u64 = 86_400;
 /// How far ahead the next run is looked for: a due day comes every month.
 const LOOK_AHEAD_DAYS: u64 = 62;
@@ -410,6 +415,7 @@ impl Core {
         if self.trouble && !self.recover() {
             return Err(self.still_stopped());
         }
+        self.questions_while_away();
         if let Err(no) = self.follow_the_channel(now).and_then(|()| self.save()) {
             self.fall_back(&no);
             return Err(no);
@@ -504,6 +510,7 @@ impl Core {
     pub fn tick(&mut self) {
         // Seen here too, so that a clock that is set back later does not open it.
         self.is_locked();
+        self.questions_while_away();
         if self.broken.is_some() || (self.trouble && !self.recover()) {
             return;
         }
@@ -1070,6 +1077,28 @@ impl Core {
     }
 
     // ---- cards nobody answered ----
+
+    /// A customer's question that nobody answers ends after 24 hours in which Reeve runs. The time
+    /// of the last look is kept (at most each minute) while a question is open; when more than a
+    /// short while passed since, the time is given back to every open question. A clock that was set
+    /// back gives nothing and takes nothing.
+    pub(crate) fn questions_while_away(&mut self) {
+        let Some(real) = self.real_now() else { return };
+        if self.day.questions.open_ids().is_empty() {
+            self.state.looked_real = None;
+            return;
+        }
+        match self.state.looked_real {
+            Some(last) if real < last => self.state.looked_real = Some(real),
+            Some(last) if real - last > AWAY_SECS => {
+                self.day.questions.give_time(real - last);
+                self.state.looked_real = Some(real);
+            }
+            Some(last) if real - last >= LOOK_EVERY_SECS => self.state.looked_real = Some(real),
+            None => self.state.looked_real = Some(real),
+            Some(_) => {}
+        }
+    }
 
     fn close_unanswered(&mut self, now: u64) -> Result<(), No> {
         let late: Vec<IdempotencyKey> = self

@@ -418,6 +418,14 @@ impl QuestionDesk {
         Ok(())
     }
 
+    /// Every open question waits this many seconds longer: Reeve was not running, and only the time
+    /// in which it runs counts as the 24 hours. A question that is closed does not change.
+    pub fn give_time(&mut self, secs: u64) {
+        for p in self.items.iter_mut().filter(|p| p.state == State::Open) {
+            p.deadline = p.deadline.saturating_add(secs);
+        }
+    }
+
     /// Decline every open question whose 24 hours have passed. Returns how many.
     pub fn sweep<S: Store>(
         &mut self,

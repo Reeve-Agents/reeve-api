@@ -41,6 +41,10 @@ pub struct State {
     /// The locked copies of the records (T-PL-964): where, with which keys, how it went. No secret.
     #[serde(default)]
     pub backup: crate::backup::BackupBook,
+    /// The last time Reeve was seen running, by the real clock, kept only while a customer's question
+    /// is open: the time away is given back to the question (T-WF-961).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub looked_real: Option<u64>,
     /// Set when this Reeve was put back from a copy (T-PL-965): what the owner has to see first.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub restore: Option<crate::restore::RestoreBook>,
