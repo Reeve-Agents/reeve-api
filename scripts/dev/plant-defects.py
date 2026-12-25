@@ -23,6 +23,7 @@ RUN = {
     "pay": "sh scripts/dev/rust-queue.sh test -p reeve-control --locked --lib -- pay_ && sh scripts/dev/rust-queue.sh test -p reeve-control --locked --test all -- pay_ && sh scripts/dev/rust-queue.sh test -p reeve-app --locked --test all -- pay ${SKIP:+--skip pay_random:: --skip pay_hold::}",
     # T-VF-975, with SPECS=docs/06-design/delivery/INC-5-planted-defects.jsonl.
     "money": "sh scripts/dev/rust-queue.sh test -p reeve-app --locked --test all -- money_attack::",
+    "audit5": "sh scripts/dev/rust-queue.sh test -p reeve-app --locked --test all -- audit_inc5::",
     "control": "cargo test -p reeve-control --locked --test all",
     "verify": "cargo test -p reeve-verify --locked",
     # The suites of T-VF-940 alone: a defect is only counted when one of them turns red.
