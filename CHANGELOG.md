@@ -10,6 +10,8 @@ All notable changes to reeve-api. Format: [Keep a Changelog](https://keepachange
 ## [Unreleased]
 
 ### Added
+- **Reeve locks its window**: at every start and after 15 minutes without use (5, 15 or 60) it asks for the owner code. Locked, it shows only the name of the business and how many things wait; pausing always works, and approved automations go on. What the owner was typing is still there after opening (`T-UX-963`, `KEP-34`).
+- Supplier bills without a number or a due day are taken: Reeve asks "When do you pay this?", and "already paid" adds the bill with its payment (`T-CN-971`, `T-DP-970`).
 - **Nothing leaves without a permission**: Reeve sends nothing it starts by itself to somebody without a written permission, and the day says why. One STOP counts for every entry with the same number. The first message to a new address names the business and says how to stop (`T-PL-966`, `T-CN-956`).
 - **Supplier bills can be paid off in the books**: mark a bill as paid in parts, take a mark back within ten minutes, see what is due this week with a limit that only warns, and say yes to the list with the owner code. Reeve pays nothing. No screen yet (`T-DP-970`, `T-CT-970`).
 - The program can lock itself and open with the owner code; pausing always works without it. It is switched on together with its screen (`T-PL-967`).
@@ -50,6 +52,9 @@ All notable changes to reeve-api. Format: [Keep a Changelog](https://keepachange
 - The old made-up day of the owner app and its page (`T-PL-961`).
 
 ### Fixed
+- The same supplier bill in another spelling is held instead of added twice, and a supplier name one letter away is asked about (`T-CN-971`). An approved week list keeps its yes while it only gets smaller (`T-CT-970`).
+- A public post never says who owes money by a first name; a word that is only like a name gets a warning. A yes that comes too late no longer promises a time (`T-VF-953`).
+- An answer that names money or a promise is no longer counted or offered to go by itself, and the list says why (`T-VF-955`).
 - A public post may not promise a discount, a percentage, something free with a purchase or "the best", in English and Indonesian alike (`BR-012`, `T-WF-956`).
 - A reminder is no longer lost when the channel is changed there and back twice on one day (`T-WF-961`).
 - **Answers by itself stay inside their rules**: money written in words, a promise, a question about somebody's own order and an answer during a pause always ask the owner. What was on its way comes back as a question after a complaint, also when it had to be tried again (`T-VF-955`, 68 planted defects).
