@@ -1,0 +1,16 @@
+{
+  "method": "POST",
+  "path": "/api/v1/hand/hand-3/came-in",
+  "request": {
+    "paid": true
+  },
+  "status": 200,
+  "en": {
+    "message": "Written down: Dewi paid.",
+    "revision": 24
+  },
+  "id": {
+    "message": "Dicatat: Dewi sudah membayar.",
+    "revision": 24
+  }
+}

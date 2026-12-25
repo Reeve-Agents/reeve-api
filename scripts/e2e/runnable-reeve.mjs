@@ -946,6 +946,23 @@ async function examples(world) {
     await page.click("unlock");
     await page.waitText(file("lock").choices[1].text);
   });
+  await step("a forgotten owner code is made new on the locked examples, and nothing of the recovery code stays", async () => {
+    await world.nav("lock");
+    await page.click("lock-now");
+    await page.waitText(file("lock-locked").waiting);
+    await page.eval(`document.querySelectorAll("details").forEach((d) => (d.open = true))`);
+    await page.type("recover-code", file("backup-code").code);
+    await page.type("recover-new", "739104");
+    await page.type("recover-again", "739104");
+    await snap(world, "lock-recover");
+    await page.click("recover");
+    await page.waitText(file("recover").message);
+    const left = await page.eval(`[...document.querySelectorAll("input")].map((e) => e.value).join("")`);
+    if (left) fail("a code is still in a box after the new owner code was made");
+    await page.type("unlock-code", "482915");
+    await page.click("unlock");
+    await page.waitText(file("lock").choices[1].text);
+  });
   await step("a new recovery code is shown once, fits, and nothing of it is left after it was written down", async () => {
     await world.nav("backup");
     await page.waitKept("copy-new-code");

@@ -174,5 +174,7 @@ function steps(view, c) {
 
 export function backup(view, c) {
   if (c.recovery) return shown(view, c);
-  return h("section", { class: "stack" }, h("h1", { tabindex: "-1" }, c.w.screen.backup), steps(view, c));
+  return h("section", { class: "stack" }, h("h1", { tabindex: "-1" }, c.w.screen.backup), steps(view, c),
+    // What does not work yet is said, so that nobody counts on it.
+    view.mode !== "retired" && h("p", { class: "quiet" }, c.w.backup.noRestore));
 }

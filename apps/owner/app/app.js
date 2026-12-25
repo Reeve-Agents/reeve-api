@@ -14,7 +14,7 @@ import { bills } from "./bills.js";
 import { page } from "./page.js";
 import { receipts } from "./receipts.js";
 import { answers } from "./answers.js";
-import { countdown, lockChoices, lockScreen, putBack, typedIn } from "./lock.js";
+import { countdown, lockChoices, lockScreen, putBack, recoverBody, typedIn } from "./lock.js";
 
 // The key comes behind the "#" of the address the program prints. It is kept for this tab and taken
 // out of the address, so it is not in the history and not in a shared link. It can also arrive in
@@ -382,6 +382,29 @@ const actions = {
     if (open) return reopen();
     render();
     kept("unlock-code")?.focus();
+    await lookAtLock();
+  },
+  /** A new owner code, made with the recovery code. Reeve stays locked until it is typed. */
+  async recover() {
+    if (state.busy) return;
+    const made = recoverBody({ recovery: actions.value("recover-code"), code: actions.value("recover-new"), again: actions.value("recover-again") });
+    if (made.missing) return actions.refuse("recover", made.missing, made.field);
+    Object.assign(state, { busy: true, problem: null });
+    render();
+    let done = false;
+    try {
+      const got = await call("/recover", made.body);
+      done = got.ok;
+      if (done) said.textContent = got.data.message;
+      else state.problem = { id: "recover", text: `${got.data.error.message} ${got.data.error.next_step}` };
+    } catch (_lost) {
+      state.offline = true;
+    }
+    state.busy = false;
+    // An owner code is not kept in the page, and the recovery code goes too once it has done its work.
+    for (const name of done ? ["recover-code", "recover-new", "recover-again"] : ["recover-new", "recover-again"]) if (kept(name)) kept(name).value = "";
+    render();
+    kept(done ? "unlock-code" : "recover-code")?.focus();
     await lookAtLock();
   },
   /** Anybody may pause: it can only make things safer. */
