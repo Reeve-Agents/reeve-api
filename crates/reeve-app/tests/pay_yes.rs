@@ -43,6 +43,18 @@ fn said_yes(p: &Program) -> usize {
 }
 
 #[test]
+fn the_pay_of_one_is_said_as_one_person() {
+    let p = Program::new(false);
+    p.set_up();
+    p.clock.store(DAY28, Ordering::SeqCst);
+    p.post("/lists/pay", json!({"name": "Dewi", "number": 2_340_000}));
+    assert_eq!(
+        yes(&p)["message"],
+        "Yes, written down: Rp2,340,000 for 1 person. Reeve pays nothing. You pay, and tell Reeve."
+    );
+}
+
+#[test]
 fn the_yes_needs_the_owner_code_and_the_pay_she_looked_at() {
     let mut p = program();
     let h = hash(&p);

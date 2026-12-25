@@ -828,3 +828,20 @@ fn every_room_speaks_both_languages_and_never_says_passkey() {
         (422, &json!("Ubah lalu coba lagi."))
     );
 }
+
+#[test]
+fn stopping_with_one_text_waiting_says_one_text() {
+    let p = Program::new(false);
+    p.approved(&[("Sari Contoh", 5, 1_500_000)]);
+    let home = p.get("/home");
+    let at = home["automations"][0]["next_run"]["at"].as_u64().unwrap();
+    p.clock.store(at, std::sync::atomic::Ordering::SeqCst);
+    p.tick();
+    p.decide(&p.only("send_messages"), json!({"answer": "send"}));
+    let id = home["automations"][0]["id"].as_str().unwrap();
+    let said = p.post(&format!("/automations/{id}"), json!({"action": "stop"}));
+    assert_eq!(
+        said["message"],
+        "Stopped. Nothing more is sent; 1 waiting text was taken back."
+    );
+}

@@ -519,3 +519,29 @@ fn a_later_press_and_not_sent_do_not_take_back_that_it_was_said_once() {
     assert!(kept["sent_at"].as_u64().is_some(), "{kept}");
     assert!(kept["sent_at"].as_u64() < kept["opened_at"].as_u64());
 }
+
+/// The yes does not say that anything goes out, and counts only who can be opened.
+#[test]
+fn the_yes_says_what_will_be_ready_and_what_cannot_be_opened() {
+    let p = business(true);
+    let mut card = None;
+    for _ in 0..40 {
+        card = p.open().into_iter().find(|c| c["kind"] == "send_messages");
+        if card.is_some() {
+            break;
+        }
+        p.post("/practice/skip", json!({"to": "next_event"}));
+    }
+    let done = p.decide(&card.expect("no run"), json!({"answer": "send"}));
+    let said = done["message"].as_str().unwrap();
+    assert!(!said.contains("go out"), "{said}");
+    assert!(
+        said.starts_with("1 message will be ready ")
+            && said.contains(" for you to send in WhatsApp."),
+        "{said}"
+    );
+    assert!(
+        said.ends_with("1 cannot be opened yet: the list of messages to send says why."),
+        "{said}"
+    );
+}
