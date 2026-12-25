@@ -1004,6 +1004,23 @@ async function examples(world) {
     await page.click("restore-go");
     await page.waitText(file("restore-answer").message);
   });
+  await step("a message to send by hand is shown exactly, a press shows the practice page and opens nothing", async () => {
+    await world.nav("today");
+    await page.click("to-hand");
+    const [first, second] = file("hand").messages;
+    await page.waitText(second.question);
+    await page.waitText(first.text);
+    await page.click("hand-1-open");
+    await page.waitText(file("hand-open").practice.says);
+    // A second press asks again before anything is done; here the owner leaves it.
+    await page.click("hand-2-open");
+    await page.waitText(second.warns);
+    await page.click("hand-2-leave");
+    await page.eval(`document.querySelectorAll("details").forEach((d) => (d.open = true))`);
+    await snap(world, "hand");
+    const held = await page.eval(`document.documentElement.outerHTML + JSON.stringify([localStorage, sessionStorage])`);
+    if (held.includes("wa.me")) fail("a link is in the page or in its storage");
+  });
   await step("the example program has the practice clock", async () => {
     const status = await world.status();
     if (!status.practice_clock) fail("the example program has no practice clock");
