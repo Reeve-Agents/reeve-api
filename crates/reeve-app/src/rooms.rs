@@ -6,10 +6,10 @@ use crate::api::{
     AddBill, AddFact, AddPerson, AddPromise, AddRow, AddTyped, AddressChange, AgreeAll, ApprovePay,
     ApproveWeek, BackupCall, ChangeAdvance, ChangeAnswer, ChangeAutomation, ChangeBill,
     ChangeClass, ChangeCorrection, ChangeFact, ChangePay, ChangePerson, ChangePromise, ChangeRow,
-    ChangeTyped, Decide, Done, ErrorCode, GiveAdvance, HandAnswerIn, HandCameIn, HandOpenIn,
-    LanguageChoice, LockCall, MarkPaid, NewCorrection, Pause, PeopleLines, PersonDone, Problem,
-    PromiseLines, ReadBill, Recover, Refusal, RestoreCall, RowDone, Say, Setup, Skip, Tell,
-    TellAnswer, Tongue, WeekLimit,
+    ChangeTyped, Decide, Done, EraseCall, ErrorCode, GiveAdvance, HandAnswerIn, HandCameIn,
+    HandOpenIn, LanguageChoice, LockCall, MarkPaid, NewCorrection, Pause, PeopleLines, PersonDone,
+    Problem, PromiseLines, ReadBill, Recover, Refusal, RestoreCall, RowDone, Say, Setup, Skip,
+    Tell, TellAnswer, Tongue, WeekLimit,
 };
 use crate::core::Core;
 use crate::lock::shut;
@@ -35,6 +35,7 @@ pub const ROUTES: &[(Method, &str, bool)] = &[
     (Method::Get, "lock", false),
     (Method::Get, "backup", false),
     (Method::Get, "restore", false),
+    (Method::Get, "erase", true),
     (Method::Get, "home", false),
     (Method::Get, "tell", false),
     (Method::Get, "ready", false),
@@ -57,6 +58,7 @@ pub const ROUTES: &[(Method, &str, bool)] = &[
     (Method::Post, "backup", false),
     (Method::Post, "recover", false),
     (Method::Post, "restore", false),
+    (Method::Post, "erase", true),
     (Method::Post, "tell", false),
     (Method::Post, "tell", true),
     (Method::Post, "people", false),
@@ -207,6 +209,14 @@ fn answer(core: &mut Core, call: &Call) -> Result<Reply, No> {
         (Method::Post, "recover", None) => {
             let said: Recover = read(call)?;
             let step = core.change(|c, now| c.recover_call(&said, now));
+            return ok(core, step);
+        }
+        (Method::Get, "erase", Some(alias)) => {
+            return Ok(Reply::json(200, &core.erase_view(alias, t)?))
+        }
+        (Method::Post, "erase", Some(alias)) => {
+            let _said: EraseCall = read(call)?;
+            let step = core.change(|c, _| c.erase_call(alias));
             return ok(core, step);
         }
         (Method::Get, "restore", None) => return Ok(Reply::json(200, &core.restore_view(t))),
