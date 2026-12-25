@@ -10,6 +10,9 @@ All notable changes to reeve-api. Format: [Keep a Changelog](https://keepachange
 ## [Unreleased]
 
 ### Added
+- **Reeve keeps working when its window is closed**: an icon in the menu bar shows how many things wait and offers pause and quit; quitting names what stands still, and a run that was missed is explained and asked about (`T-PL-968`, `KEP-36`).
+- **The pay of a month, for the owner's eyes**: Reeve works it out from the pay list (days in halves, bonus, cut, advance, correction), the owner says yes with the owner code and marks each person paid. No money moves and no screen yet (`T-DP-971`, `T-PL-971`, `T-CT-971`).
+- A bill is read the way people write it (nota, tgl, jatuh tempo, or one sentence); Reeve asks when an amount can mean two things (`T-CN-974`).
 - **Reeve locks its window**: at every start and after 15 minutes without use (5, 15 or 60) it asks for the owner code. Locked, it shows only the name of the business and how many things wait; pausing always works, and approved automations go on. What the owner was typing is still there after opening (`T-UX-963`, `KEP-34`).
 - Supplier bills without a number or a due day are taken: Reeve asks "When do you pay this?", and "already paid" adds the bill with its payment (`T-CN-971`, `T-DP-970`).
 - **Nothing leaves without a permission**: Reeve sends nothing it starts by itself to somebody without a written permission, and the day says why. One STOP counts for every entry with the same number. The first message to a new address names the business and says how to stop (`T-PL-966`, `T-CN-956`).
@@ -52,6 +55,7 @@ All notable changes to reeve-api. Format: [Keep a Changelog](https://keepachange
 - The old made-up day of the owner app and its page (`T-PL-961`).
 
 ### Fixed
+- A card counts and promises only the people who can really get the message; when nobody has given a permission there is no send button (`T-PL-966`).
 - The same supplier bill in another spelling is held instead of added twice, and a supplier name one letter away is asked about (`T-CN-971`). An approved week list keeps its yes while it only gets smaller (`T-CT-970`).
 - A public post never says who owes money by a first name; a word that is only like a name gets a warning. A yes that comes too late no longer promises a time (`T-VF-953`).
 - An answer that names money or a promise is no longer counted or offered to go by itself, and the list says why (`T-VF-955`).
