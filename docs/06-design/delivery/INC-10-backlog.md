@@ -2,7 +2,7 @@
 
 The first thing offered (KEP-39): who owes, a text ready to send by hand, "has it come in?", and what came in within 14 days. Part of [one person, one whole digital business](../one-person-business.md); scope and exit criteria are in the [increment plan](increments.md). Shapes and rules in code: [the book, promises and trials](../engine/book-and-trials.md); places: [the map and the card](../connectors/places.md); words on screens: [one desk](../ux/one-desk.md).
 
-- **Gate:** The orchestrator has read phases A to C. T-CT-750 also needs the channel by hand (T-CN-980).
+- **Gate:** The design was read and accepted on 2026-12-25, so rows may start. T-CT-750 and everything after it need the channel by hand (T-CN-980).
 - **Order:** T-PL-750, then T-CN-750 and T-WF-750 side by side, T-CT-750, the rest. T-DC-750 needs Hans.
 - **Rows:** 15 (5 S, 7 M, 3 L; S about 150 changed lines, M about 300, L about 500, estimates and not measured).
 - **For every row:** practice mode and invented data only; the first PR freezes the shapes with example files; a rule of "Rules this design adds" gets its number in the business rules in the PR that builds it; both languages; a restart between every two writes; nobody checks a row they built. The habits are in [worker checks](../../runbooks/worker-checks.md).

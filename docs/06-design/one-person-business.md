@@ -41,7 +41,7 @@ The design for KEP-37 to KEP-39. It extends the pack: features, processes, data 
 
 | Step | Increment | In plain words | The gate that opens it |
 |---|---|---|---|
-| OPC-0 | INC-10 | Money that has not come in | The orchestrator has read this design; the channel "by hand" exists |
+| OPC-0 | INC-10 | Money that has not come in | The design was accepted on 2026-12-25; the channel "by hand" exists (T-CN-980) |
 | OPC-1 | INC-11 | Honest numbers from files | At least two real sets of files, with buyers removed, read without a wrong rupiah |
 | OPC-2 | INC-12 | Propose and measure; trips, creators and calls by hand | INC-11 done, and 3 of 5 owners do not call their present tool "enough" |
 | OPC-3 | INC-13 | Your own places, reading only | Hans allows real accounts; the platforms' answer on own keys is in, or the owner's place needs none |
@@ -125,7 +125,7 @@ Taken from the direction of 2026-12-25. Nothing is left out without a line.
 | REQ-16 | The own web shop: WooCommerce and Shopify by their interface, others by the bridge as the last way | F-CN-21 | BP-14.6 | DFD-2.6, DFD-2.9 | SEQ-CN-21 | INC-13 | No write leaves while the place is on "read" |
 | REQ-17 | Own results from Instagram, YouTube and TikTok | F-CN-22 | BP-14.6 | DFD-2.6, DFD-2.9 | SEQ-CN-22 | INC-13 | Only the owner's own accounts; the live limit of the platform is asked, not assumed |
 | REQ-18 | Keys stay on the owner's computer, and taking one back stops Reeve at the next call | F-CN-24, F-PL-06 | BP-14.6.3 | DFD-2.6 | SEQ-CN-24 | INC-13 | After "remove", the count of calls to that place is 0 |
-| REQ-19 | A map that says for each place what Reeve may read, may change, what it costs and what stays when the place is gone | F-CN-24, F-UX-11 | BP-16.6 | DFD-2.6 | SEQ-UX-11 | INC-11 | No place is connected without a complete card |
+| REQ-19 | A map that says for each place what Reeve may read, may change, what it costs and what stays when the place is gone | F-CN-24, F-UX-11 | BP-16.6 | DFD-2.6 | SEQ-UX-11 | INC-11 (files, by hand), INC-13 (own places) | No place is connected without a complete card |
 | REQ-20 | Reeve stops and asks when a place changes what its figures mean | F-CN-24 | BP-16.6 | DFD-2.9 | SEQ-CN-24 | INC-11 | A middle price that jumps more than 5 times stops the import, also when the version stayed the same |
 
 ### Do what was approved
@@ -176,7 +176,7 @@ Taken from the direction of 2026-12-25. Nothing is left out without a line.
 | ID | The owner gets | Feature | Process | DFD | Sequence | Step | How we know |
 |---|---|---|---|---|---|---|---|
 | REQ-39 | Upkeep of the own site and the shops: what is broken, out of date, out of stock or about to end | F-DP-20 | BP-1.6 | DFD-2.10 | SEQ-DP-20 | INC-13 | Planted faults are found within one round; the same fault is told once |
-| REQ-40 | One desk with one order of decisions: money first, then what ends today, then proposals | F-UX-10 | BP-1.6.1 | DFD-2.8 | SEQ-UX-10 | INC-12 | At most three things on top; the rest is one press away |
+| REQ-40 | One desk with one order of decisions: money first, then what ends today, then proposals | F-UX-10 | BP-1.6.1 | DFD-2.8 | SEQ-UX-10 | INC-10 (money), INC-12 (the rest) | At most three things on top; the rest is one press away |
 | REQ-41 | Pause everything, also trials, places, jobs and outside sources | F-CT-04 | BP-1.5 | DFD-2.6 | SEQ-CT-04 | INC-10 | While paused no call and no text leaves |
 | REQ-42 | Take everything along and leave | F-PL-08, F-CN-24 | BP-15.4 | DFD-2.9 | SEQ-UX-11 | INC-11 | The export opens without Reeve; removing a place deletes its key and says what stays |
 
@@ -282,6 +282,6 @@ One hypothesis, marked as such. No price is announced or built before the talks.
 - `[AWAITING DATA: real order and payout files, also from a shop that buys ads]`
 - `[AWAITING DECISION: the two letters to the platforms, only before INC-13]`
 - `[AWAITING DECISION: whether many approved messages in few runs may count instead of 20 clean runs]`
-- `[AWAITING DECISION: 50 clean jobs with one person are years for one owner. A lower number for small amounts would change BR-001, so it is asked and not assumed]`
+- `[AWAITING DECISION: 50 clean jobs with one person are years for one owner. A lower number for small amounts would change BR-001. It stays 50 (orchestrator, 2026-12-25) and is asked again before INC-15 with real numbers of jobs]`
 - `[AWAITING DATA: a tax adviser reads the wording for paying a person, before INC-15]`
 - `[AWAITING DATA: the first day on which each marketplace withholds income tax; the tax office lists Blibli, Shopee, Tokopedia and Lazada as appointed on 2026-07-01, and sources disagree on the start]`. Reeve reads the deduction from the file and never computes it.
