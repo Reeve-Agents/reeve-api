@@ -276,7 +276,7 @@ A department is one example of a workflow the user builds. These rules cover any
 - **Decided:** 2026-12-25, Hans (KEP-39).
 
 ### BR-033: Ask before asking again
-- **Rule:** Nobody gets a text about money they still owe before the owner was asked on that day whether it has come in, and has answered. Without an answer no text is prepared, on that day and on the next. What is disputed, let go, not due yet or promised for a later day is in no text. Other things of the same person may still be in one, and before the button the owner reads what was left out because it is disputed. A text that was right when it was written is looked at again when the owner opens it. After a text the person rests for three days.
+- **Rule:** Nobody gets a text about money they still owe before the owner was asked on that day whether it has come in, and has answered. Without an answer no text is prepared, on that day and on the next. What is disputed, let go, not due yet or promised for a later day is in no text. Other things of the same person may still be in one, and before the button the owner reads what was left out because it is disputed. A text that was right when it was written is looked at again when the owner opens it. After a text the person rests for three days, and so does everybody on the list with the same number or email, as with a STOP.
 - **Example:** Rina paid on Friday evening. On Saturday Reeve first asks "has any of this come in?". The owner presses Rina's name, and no text to Rina exists.
 - **Exception:** An approved automation about a monthly due date asks on the morning of its run and then goes as approved (`crates/reeve-app/src/who_paid.rs`).
 - **Code:** `crates/reeve-app/src/came_in.rs`, `crates/reeve-app/src/promise_text.rs`.

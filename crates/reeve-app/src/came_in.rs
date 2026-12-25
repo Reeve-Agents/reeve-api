@@ -93,12 +93,13 @@ impl Core {
         } else {
             None
         };
+        let resting = self.resting(None, now);
         PromiseTexts {
             people: match no {
                 None => due
                     .into_iter()
                     .map(|(person, _)| person)
-                    .filter(|p| self.rests_until(p, now).is_none())
+                    .filter(|p| !resting.contains_key(p))
                     .collect(),
                 Some(_) => Vec::new(),
             },

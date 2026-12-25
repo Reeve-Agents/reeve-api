@@ -207,12 +207,13 @@ impl Core {
 
     /// The due dates about which no approved reminder may go to this person now: a part came, so
     /// its amount is wrong; a day was named; it is disputed or let go; or a text by hand was opened
-    /// in the last days.
+    /// in the last days, for this person or for somebody with the same number or email.
     fn hold_back(&mut self, now: u64) {
         let today = wib_day(now).0;
+        let resting = self.resting(None, now);
         let mut held: Vec<BTreeSet<String>> = vec![BTreeSet::new(); self.state.people.len()];
         for (n, w) in self.state.people.iter().enumerate() {
-            let rests = self.rests_until(&w.alias, now).is_some();
+            let rests = resting.contains_key(&w.alias);
             let months = self.state.promises.promises.iter();
             for p in months.filter(|p| p.month && p.person == w.alias) {
                 let part = p.came() > 0 && p.open() > 0;

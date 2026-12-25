@@ -491,14 +491,18 @@ fn rent_an_approved_reminder_and_a_text_by_hand_never_go_together() {
     let p = Program::new(false);
     p.clock.store(FIRST, Ordering::SeqCst);
     p.set_up();
-    for (n, name) in ["Sari Contoh", "Budi Contoh", "Dewi Contoh"]
-        .iter()
-        .enumerate()
-    {
+    // Sari's office has Sari's number.
+    let people = [
+        ("Sari Contoh", 0),
+        ("Budi Contoh", 1),
+        ("Dewi Contoh", 2),
+        ("Sari Kantor", 0),
+    ];
+    for (n, (name, number)) in people.iter().enumerate() {
         p.add(name, 5, 1_000_000);
         p.post(
             &format!("/people/K0{}", n + 1),
-            json!({"phone": format!("0812-0000-020{n}")}),
+            json!({"phone": format!("0812-0000-020{number}")}),
         );
     }
     let words = "remind my tenants two days after the rent was due";
@@ -535,7 +539,7 @@ fn rent_an_approved_reminder_and_a_text_by_hand_never_go_together() {
     assert_eq!(
         to,
         ["K03"],
-        "not whom a text by hand reached, and no wrong amount"
+        "not a number that a text by hand reached, and no wrong amount"
     );
     // The other way round: the reminder has K03, so by hand there is nothing, and the row says why.
     let ask = p.get("/promises")["ask"].clone();
@@ -545,7 +549,7 @@ fn rent_an_approved_reminder_and_a_text_by_hand_never_go_together() {
         .iter()
         .map(|x| x["person"].as_str().unwrap())
         .collect();
-    assert_eq!(asked, ["K01", "K02"]);
+    assert_eq!(asked, ["K01", "K02", "K04"]);
     p.post("/came-in", json!({"day": "2027-03-07", "came": []}));
     let why = "An approved reminder is about this now, so no text by hand goes with it.";
     assert_eq!(p.refused("/promise-text", json!({"person": "K03"})).1, why);

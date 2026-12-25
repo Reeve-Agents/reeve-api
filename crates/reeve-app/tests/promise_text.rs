@@ -643,3 +643,142 @@ fn br_033_own_words_that_were_right_are_looked_at_again_at_the_button() {
     let (status, _) = own(&p, "1,9jt", json!({}));
     assert_eq!(status, 422);
 }
+
+/// Rina (K01) and Rina's office (K02) have one number, and both owe something since the day before.
+fn one_number() -> Program {
+    let p = Program::new(false);
+    p.set_up();
+    on_day(&p, 1);
+    owes(
+        &p,
+        "Rina Umpama, foto, 1jt, 1\nKantor Umpama, album, 400rb, 1\nBudi Contoh, kue, 90rb, 1",
+    );
+    may_write(&p, &["K01", "K02", "K03"]);
+    moves(&p, "K02", json!({"phone": "0812-0000-0100", "seen": true}));
+    on_day(&p, 2);
+    came_in(&p, 2, &[]);
+    p
+}
+
+/// Changes a number or an email that is there already, after the owner saw the old and the new one.
+fn moves(p: &Program, person: &str, to: Value) {
+    let done = p.post(&format!("/people/{person}"), to);
+    assert_eq!(done["check"], json!([]), "{done}");
+    let agreed = json!({"aliases": [person], "how": "contract", "words": null});
+    p.call_post("/people-agreed", agreed);
+}
+
+const RESTS: &str = "This number just got a text for Rina Umpama. The next one can go from Friday 5 March.";
+
+/// Neither the list, nor a new text, nor the button lets a text go to this person.
+fn rests(p: &Program, person: &str, why: &str) {
+    assert!(!ready_for(p).as_array().unwrap().contains(&json!(person)));
+    assert_eq!(p.refused("/promise-text", json!({"person": person})).1, why);
+    let rows = p.get("/promises")["rows"].clone();
+    let row = rows.as_array().unwrap().iter().find(|r| r["person"] == person);
+    assert_eq!(row.unwrap()["waits"], why);
+}
+
+#[test]
+fn br_032_the_rest_is_of_the_number_when_a_text_is_made() {
+    let mut p = one_number();
+    let id = text(&p, "K01");
+    assert_eq!(ready_for(&p), json!(["K01", "K02", "K03"]), "nothing was opened yet");
+    open(&p, &id);
+    rests(&p, "K02", RESTS);
+    say(&p, &id, "sent");
+    p.restart();
+    rests(&p, "K02", RESTS);
+    let said = p.call(
+        reeve_app::web::Method::Post,
+        "/promise-text",
+        reeve_app::api::Tongue::Id,
+        json!({"person": "K02"}),
+    );
+    assert_eq!(
+        said.1["error"]["message"],
+        "Nomor ini baru dapat teks untuk Rina Umpama. Berikutnya bisa mulai Jumat 5 Maret."
+    );
+    // Budi has another number. The person itself reads the words about itself, and no "waits".
+    open(&p, &text(&p, "K03"));
+    let (_, why) = p.refused("/promise-text", json!({"person": "K01"}));
+    assert!(why.starts_with("A text to this person was opened"), "{why}");
+    assert_eq!(p.get("/promises")["rows"][0]["waits"], Value::Null);
+    for (day, free) in [(4, false), (5, true)] {
+        on_day(&p, day);
+        came_in(&p, day, &[]);
+        assert_eq!(ready_for(&p).as_array().unwrap().contains(&json!("K02")), free);
+    }
+    // Two entries, two texts, never joined.
+    let made = p.post("/promise-text", json!({"person": "K02"}));
+    assert!(!made["text"].as_str().unwrap().contains("foto"));
+}
+
+#[test]
+fn br_032_two_prepared_texts_to_one_number_cannot_both_go() {
+    let mut p = one_number();
+    let (one, two) = (text(&p, "K01"), text(&p, "K02"));
+    open(&p, &one);
+    for _ in 0..2 {
+        for again in [false, true] {
+            let press = p.refused(&format!("/hand/{two}/open"), json!({ "again": again }));
+            assert_eq!(press.1, RESTS);
+        }
+        p.restart();
+    }
+    let row = p.get("/hand")["messages"][1].clone();
+    assert_eq!((&row["can_open"], &row["why_not"]), (&json!(false), &json!(RESTS)));
+    // The one that was opened can be opened again after its own question, as before.
+    p.post(&format!("/hand/{one}/open"), json!({"again": true}));
+    // It stayed here: the number has got nothing.
+    say(&p, &one, "not_sent");
+    open(&p, &two);
+    let (_, why) = p.refused(&format!("/hand/{one}/open"), json!({"again": false}));
+    assert!(why.starts_with("This number just got a text for Kantor Umpama."), "{why}");
+}
+
+#[test]
+fn br_032_two_texts_to_one_person_cannot_both_go() {
+    let p = one_number();
+    let one = text(&p, "K01");
+    open(&p, &one);
+    say(&p, &one, "later");
+    let two = text(&p, "K01");
+    open(&p, &one);
+    let (_, why) = p.refused(&format!("/hand/{two}/open"), json!({"again": false}));
+    assert!(why.starts_with("A text to this person was opened"), "{why}");
+}
+
+#[test]
+fn br_032_a_number_that_moves_to_another_entry_takes_its_rest_along() {
+    let mut p = one_number();
+    moves(&p, "K02", json!({"phone": "0812-0000-0200", "seen": true}));
+    let ready = text(&p, "K02");
+    open(&p, &text(&p, "K01"));
+    // Another number: free, until it becomes one that rests.
+    assert!(ready_for(&p).as_array().unwrap().contains(&json!("K02")));
+    moves(&p, "K02", json!({"phone": "+62 812 0000 0100", "seen": true}));
+    p.restart();
+    rests(&p, "K02", RESTS);
+    let press = p.refused(&format!("/hand/{ready}/open"), json!({"again": false}));
+    assert_eq!(press.1, RESTS);
+    // Rina gets a new number: she still rests, and so does the number she had.
+    moves(&p, "K01", json!({"phone": "0812-0000-0300", "seen": true}));
+    p.restart();
+    rests(&p, "K02", RESTS);
+    p.refused("/promise-text", json!({"person": "K01"}));
+    let state = std::fs::read_to_string(p.folder.join("state.json")).unwrap();
+    let kept = &state[state.find("\"messages\"").unwrap()..];
+    let kept = &kept[..kept.find(']').unwrap()];
+    assert!(!kept.contains("81200000100"), "the number is kept only as a code");
+}
+
+#[test]
+fn br_032_the_same_email_is_the_same_person() {
+    let p = one_number();
+    moves(&p, "K02", json!({"phone": "0812-0000-0200", "email": "rina@example.test", "seen": true}));
+    moves(&p, "K01", json!({"email": "rina@example.test", "seen": true}));
+    open(&p, &text(&p, "K01"));
+    let why = "Rina Umpama has the same number or email and just got a text. The next one can go from Friday 5 March.";
+    rests(&p, "K02", why);
+}
