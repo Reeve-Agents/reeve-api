@@ -52,6 +52,9 @@ header > div { display: grid; flex: 1 1 12rem; min-width: 0; }
 .attend { padding: 0.75rem 1rem; background: var(--fill-2); border-left: 4px solid var(--accent); border-radius: 12px; }
 .said:not(:empty) { margin-bottom: 1rem; padding: 0.875rem 1rem; color: var(--on-accent); background: var(--accent); border-radius: 14px; font-weight: 700; }
 
+/* Said a minute before Reeve locks. It stays in sight on a long screen. */
+.soon:not(:empty) { position: sticky; top: 0; z-index: 1; margin-bottom: 0.75rem; padding: 0.5rem 1rem; color: var(--label); background: var(--fill-2); border-radius: 10px; font-size: 0.9375rem; }
+
 .facts { display: grid; gap: 0.125rem; }
 .facts dt { font-size: 0.8125rem; color: var(--label-2); }
 .facts dd { margin: 0 0 0.5rem; }

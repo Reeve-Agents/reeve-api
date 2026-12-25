@@ -61,6 +61,7 @@ impl Core {
             now: moment(self.now().unwrap_or_default(), t),
             practice_clock: self.state.practice.is_some(),
             open_decisions: self.open_decisions() as u32,
+            locks_in: self.locks_in(),
         }
     }
 

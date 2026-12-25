@@ -37,7 +37,7 @@ export function setup(c) {
       field("setup-name", w.businessName, { type: "text" }),
       field("setup-code", w.code, code),
       field("setup-again", w.codeAgain, code),
-      h("p", { id: "not-passkey", class: "quiet" }, `${w.sixDigits} ${w.notPasskey}`),
+      h("p", { id: "not-passkey", class: "quiet" }, `${w.sixDigits} ${w.notPasskey} ${w.writeItDown}`),
       c.problem?.id === "setup" && h("p", { class: "problem", role: "alert" }, c.problem.text),
       h("button", { type: "button", class: "btn btn-main", "data-keep": "setup-start", disabled: c.locked, onclick: () => c.start() }, w.begin)));
 }

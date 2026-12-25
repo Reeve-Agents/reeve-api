@@ -4,7 +4,7 @@
 //
 //   cargo build -p reeve-app --bin reeve
 //   node scripts/e2e/runnable-reeve.mjs [--lang en|id|both] [--only <scenario>] [--headless] [--keep]
-//                                       [--view desktop|phone|phone-big] [--pictures <folder>]
+//                                       [--view desktop|phone|phone-big] [--pictures <folder>] [--screens <folder>]
 //
 // `--view phone` is a 390 px wide window; `phone-big` is the same with the text at double size (the
 // root text size at 200%, which every size on the screens follows). `--pictures` keeps a picture
@@ -36,6 +36,8 @@ const LANGS = option("lang", "both") === "both" ? ["en", "id"] : [option("lang",
 const ONLY = option("only", null)?.split(",") ?? null;
 const VIEW = option("view", "desktop");
 const PICTURES = option("pictures", null);
+// Other screens than the ones in the program: for trying a planted fault.
+const SCREENS = option("screens", null);
 const BIN = path.resolve(ROOT, option("bin", "target/debug/reeve"));
 const CHROME = option(
   "chrome",
@@ -66,8 +68,10 @@ const fail = (why) => {
 
 /** Starts `reeve` on a folder. Resolves when it has printed its address. */
 function startProgram(folder, port, { practice = true, examples = false } = {}) {
-  const argv = examples ? ["--examples", "--port", String(port)] : ["--workspace", folder, ...(practice ? ["--practice"] : []), "--port", String(port)];
-  const proc = spawn(BIN, argv, { stdio: ["ignore", "pipe", "pipe"] });
+  const argv = examples ? ["--examples", "--port", String(port)] : ["--workspace", folder, ...(practice ? ["--practice"] : []), "--port", String(port), ...(SCREENS ? ["--screens", SCREENS] : [])];
+  // How many seconds the clock of the computer is ahead, for the lock. Only a program built for development reads it.
+  const env = { ...process.env, REEVE_WALK_CLOCK: `${folder}.ahead` };
+  const proc = spawn(BIN, argv, { stdio: ["ignore", "pipe", "pipe"], env });
   let said = "";
   const program = { proc, said: () => said, url: null, exited: null };
   proc.stdout.on("data", (b) => (said += b));
@@ -222,6 +226,28 @@ class Page {
     if (text) await this.send("Input.insertText", { text });
   }
 
+  /** A real key. */
+  async key(key) {
+    const code = { Enter: 13, " ": 32 }[key];
+    const text = { Enter: "\r", " ": " " }[key];
+    const which = { key, code: key === " " ? "Space" : key, windowsVirtualKeyCode: code };
+    await this.send("Input.dispatchKeyEvent", { type: "keyDown", text, ...which });
+    await this.send("Input.dispatchKeyEvent", { type: "keyUp", ...which });
+  }
+
+  /** The name of the field or button that has the cursor. */
+  focused() {
+    return this.eval("document.activeElement?.dataset?.keep ?? document.activeElement?.tagName");
+  }
+
+  /** Everything a stranger could read here: the source, what is kept, and what a screen reader is told. */
+  async everything() {
+    const page = await this.eval(`JSON.stringify([document.documentElement.outerHTML, document.body.innerText, location.href, document.title,
+      { ...localStorage }, { ...sessionStorage, "reeve-key": "" }, document.cookie, history.state, [...document.querySelectorAll("input,textarea")].map((e) => e.value)])`);
+    const { nodes } = await this.send("Accessibility.getFullAXTree");
+    return page + JSON.stringify(nodes);
+  }
+
   /** Picks a choice in a box. */
   async choose(keep, value) {
     await this.waitKept(keep);
@@ -365,6 +391,24 @@ class World {
     this.program = await this.start();
     // The new address carries a new key: the page takes it from there.
     await this.page.goto(this.program.url);
+    await this.unlock();
+  }
+
+  /** Every start is locked, once there is an owner code. */
+  async unlock(page = this.page) {
+    await page.until(`!!document.querySelector('[data-keep="unlock-code"], [data-keep="setup-name"]')`, "the lock, or the first start", 15000);
+    if (await page.has("setup-name")) return;
+    await page.type("unlock-code", CODE);
+    await page.key("Enter");
+    await page.waitKept("nav-today", 40000);
+  }
+
+  /** The clock of the computer goes on by this many seconds, for the program. The page's own does not. */
+  ahead(seconds) {
+    const file = `${this.folder}.ahead`;
+    const now = fs.existsSync(file) ? Number(fs.readFileSync(file, "utf8")) : 0;
+    fs.writeFileSync(`${file}.new`, String(now + seconds));
+    fs.renameSync(`${file}.new`, file);
   }
 
   /** A second window of the same browser, with the same program address (and key). */
@@ -882,6 +926,19 @@ async function examples(world) {
       await page.waitText(expected());
     });
   }
+  await step("the lock can be tried on the examples: a wrong code, the example code", async () => {
+    await world.nav("lock");
+    await page.waitText(file("lock").choices[1].text);
+    await page.click("lock-now");
+    await page.waitText(file("lock-locked").waiting);
+    if ((await page.text()).includes(file("people").people[0].name)) fail("a name is on the locked example");
+    await page.type("unlock-code", "111111");
+    await page.key("Enter");
+    await page.waitText(file("lock-wrong").error.next_step);
+    await page.type("unlock-code", "482915");
+    await page.click("unlock");
+    await page.waitText(file("lock").choices[1].text);
+  });
   await step("the example program has the practice clock", async () => {
     const status = await world.status();
     if (!status.practice_clock) fail("the example program has no practice clock");
@@ -1540,7 +1597,237 @@ async function walkAnswers(world) {
   });
 }
 
-const SCENARIOS = { examples, main: mainPath, "crash-with-cards": crashWithCards, "leave-one-out": leaveOne, "paid-and-take-back": paidAndTakeBack, pause: pauseAndResume, "no-answer": noAnswer, "two-windows": twoWindows, "walk-kinds": walkKinds, "walk-runs": walkRuns, "walk-answers": walkAnswers };
+// ---- the lock (T-UX-963) -------------------------------------------------------------------
+
+/** The locked window, after a look at all of it: nothing of a customer, and nothing the owner typed. */
+async function lockedClean(world, secrets, page = world.page) {
+  await page.waitKept("unlock-code", 15000);
+  await page.waitText(world.w.lockedTitle);
+  const all = (await page.everything()).toLowerCase();
+  for (const secret of secrets) if (all.includes(secret.toLowerCase())) fail(`the locked window holds "${secret}"`);
+  const open = (await page.kept()).filter((k) => !["language", "unlock-code", "unlock", "pause", "forgot-code"].includes(k));
+  if (open.length) fail(`the locked window has more than the lock: ${open.join(", ")}`);
+}
+
+async function lockWalk(world) {
+  const { page, w, lang } = world;
+  await prepare(world);
+  const words = { en: "May I bring my rainbow cat?", id: "Boleh bawa kucing pelangi?" }[lang];
+  const draft = { en: "Only the small cat, please", id: "Hanya kucing yang kecil ya" }[lang];
+  const secrets = ["Sari", "Budi", "K01", "K02", "1500000", "1.500.000", "1,500,000", "1250000", words, draft];
+
+  await step("the first start says that the code opens Reeve; the lock has its place behind More", async () => {
+    await customerSays(world, "K01", words);
+    await world.nav("lock");
+    await page.waitText(w.lockExplains);
+    if (!(await page.eval(`document.querySelector('[data-keep="lock-after-15"]').getAttribute("aria-pressed") === "true"`))) fail("15 minutes is not the usual one");
+    await snap(world, "1-lock-after");
+  });
+
+  await step("a quarter of an hour on the Chat screen: a line one minute before, and then nothing of a customer is left", async () => {
+    await world.nav("chat");
+    await page.waitText(words);
+    await page.type("say-K01", draft);
+    await world.status();
+    world.ahead(14 * 60 + 5);
+    await page.waitText(w.lockSoon);
+    if (!(await page.text()).includes(words)) fail("the screen went before its time");
+    await snap(world, "2-one-minute-before");
+    world.ahead(60);
+    await lockedClean(world, secrets);
+    const said = await page.eval(`document.getElementById("said").textContent + document.getElementById("soon").textContent`);
+    if (said) fail(`the last words are still read out: ${said}`);
+    await snap(world, "3-locked");
+  });
+
+  await step("back, forward and another address show nothing", async () => {
+    for (const go of ["history.back()", "history.back()", "history.forward()", `location.hash = "chat"`, `location.hash = "people"`]) {
+      await page.eval(go);
+      await sleep(300);
+      await lockedClean(world, secrets);
+    }
+  });
+
+  await step("with the keyboard alone: the cursor stands in the field, a wrong code says how many tries are left, Enter opens", async () => {
+    if ((await page.focused()) !== "unlock-code") fail(`the cursor is on ${await page.focused()}`);
+    await page.key("Enter");
+    await page.waitText(w.needCode);
+    await page.send("Input.insertText", { text: "135790" });
+    await page.key("Enter");
+    await page.waitText("4.", 40000);
+    if ((await page.focused()) !== "unlock-code") fail("the cursor left the field after a wrong code");
+    if (await page.eval(`document.querySelector('[data-keep="unlock-code"]').value`)) fail("a wrong code stays in the field");
+    await page.send("Input.insertText", { text: CODE });
+    await page.key("Enter");
+    await page.waitKept("say-K01", 40000);
+  });
+
+  await step("the owner is where they were, and their words are still there", async () => {
+    await page.waitText(words);
+    const value = await page.eval(`document.querySelector('[data-keep="say-K01"]').value`);
+    if (value !== draft) fail(`the words are "${value}"`);
+    await page.until(`document.activeElement?.dataset?.keep === "say-K01"`, "the cursor in their words");
+    await snap(world, "4-open-again");
+  });
+
+  await step("a key keeps it open: the line goes, and the quarter of an hour starts again", async () => {
+    // At most twice a minute the program hears of a key.
+    await sleep(500);
+    world.ahead(14 * 60 + 5);
+    await page.waitText(w.lockSoon, 40000);
+    await page.key(" ");
+    await page.until(`!document.getElementById("soon").textContent`, "the line to go", 40000);
+    if ((await world.status()).locks_in < 14 * 60) fail("the time did not start again");
+    // What the page reads by itself is no key.
+    const before = (await world.status()).locks_in;
+    await sleep(4500);
+    if ((await world.status()).locks_in >= before) fail("reading keeps it open");
+  });
+
+  await step("own words on a card and a pasted list wait too", async () => {
+    await world.nav("people");
+    await page.waitKept("several-text");
+    await page.eval(`document.querySelector('[data-keep="several-text"]').closest("details").open = true`);
+    await page.type("several-text", "Rina Umpama, 5, 900000");
+    // A field that only stands there after a choice in another one.
+    await page.choose("add-agreed", "other");
+    await page.eval(`document.querySelector('[data-keep="add-agreed"]').dispatchEvent(new Event("change", { bubbles: true }))`);
+    await page.type("add-agreed-words", "Rina told me at the gate");
+    world.ahead(16 * 60);
+    await lockedClean(world, [...secrets, "Rina", "900000"]);
+    await world.unlock();
+    await page.waitKept("several-text");
+    if ((await page.eval(`document.querySelector('[data-keep="several-text"]').value`)) !== "Rina Umpama, 5, 900000") fail("the pasted list is gone");
+    await page.until(`document.querySelector('[data-keep="several-text"]').getClientRects().length > 0`, "the list to be in sight");
+    if ((await page.eval(`document.querySelector('[data-keep="add-agreed-words"]')?.value`)) !== "Rina told me at the gate") fail("the words about the permission are gone");
+    const card = await cardOf(world, "customer_asks")();
+    await showCard(world, card);
+    await page.click(`answer-${card.id}-own_words`);
+    await page.type(`text-${card.id}`, draft);
+    world.ahead(16 * 60);
+    await lockedClean(world, secrets);
+    await world.unlock();
+    await page.waitKept(`text-${card.id}`);
+    if ((await page.eval(`document.querySelector('[data-keep="text-${card.id}"]').value`)) !== draft) fail("the own words are gone");
+  });
+
+  await step("a tab that went to another site comes back empty when Reeve has locked meanwhile", async () => {
+    await world.nav("chat");
+    await page.waitText(words);
+    await page.send("Page.navigate", { url: "about:blank" });
+    await page.until(`location.href === "about:blank"`, "the other site");
+    world.ahead(16 * 60);
+    const { currentIndex, entries } = await page.send("Page.getNavigationHistory");
+    await page.send("Page.navigateToHistoryEntry", { entryId: entries[currentIndex - 1].id });
+    await page.until(`location.href !== "about:blank" && !!document.getElementById("app")`, "Reeve again");
+    // At once, not only after the first look.
+    if ((await page.text()).includes(words)) fail("the old screen came back for a moment");
+    await lockedClean(world, secrets);
+    await world.unlock();
+    // A browser may put the page aside as it is and bring it back. This one does not while it is steered, so it is told.
+    await world.nav("chat");
+    await page.waitText(words);
+    const turn = (what) => page.eval(`dispatchEvent(new PageTransitionEvent("${what}", { persisted: true })), document.body.innerText`);
+    if ((await turn("pagehide")).includes(words)) fail("the page is put aside with everything on it");
+    await turn("pageshow");
+    await page.waitText(words);
+  });
+
+  await step("two tabs lock together and open together", async () => {
+    const other = await world.newWindow();
+    await other.waitKept("nav-chat");
+    await other.click("nav-people");
+    await other.waitText("Sari Contoh");
+    await page.send("Page.bringToFront");
+    await world.nav("today");
+    await page.click("lock-now");
+    // The tab behind it is empty too, before anybody looks at it.
+    await lockedClean(world, secrets, other);
+    await lockedClean(world, secrets);
+    await world.unlock();
+    await other.send("Page.bringToFront");
+    await other.until(`!!document.querySelector('[data-keep="nav-chat"]')`, "the other tab to open", 20000);
+    await other.send("Page.close");
+    await page.send("Page.bringToFront");
+  });
+
+  await step("anybody can pause a locked Reeve, and nobody can switch it on again there", async () => {
+    await world.nav("today");
+    await page.click("lock-now");
+    await page.waitText(w.lockedRuns);
+    await page.click("pause");
+    await page.waitText(w.lockedPaused);
+    await lockedClean(world, secrets);
+    if (await page.has("pause")) fail("the pause is offered twice");
+    const go = await page.api("/pause", { on: false, owner_code: CODE });
+    if (go.status !== 423) fail(`going on answered ${go.status}`);
+    await snap(world, "5-locked-and-paused");
+    await world.unlock();
+    await world.nav("today");
+    await page.type("resume-code", CODE);
+    await page.click("resume");
+    await page.waitKept("pause", 40000);
+  });
+
+  await step("the program gone: the page covers itself when its time is over", async () => {
+    await world.nav("lock");
+    await page.click("lock-after-5");
+    await page.until(`document.querySelector('[data-keep="lock-after-5"]')?.getAttribute("aria-pressed") === "true"`, "5 minutes");
+    await world.nav("people");
+    await page.waitText("Sari Contoh");
+    world.ahead(5 * 60 - 6);
+    await page.waitText(w.lockSoon);
+    world.program.proc.kill("SIGSTOP");
+    try {
+      await lockedClean(world, secrets);
+    } finally {
+      world.program.proc.kill("SIGCONT");
+    }
+    world.ahead(10);
+    await sleep(2500);
+    await lockedClean(world, secrets);
+  });
+
+  await step("the language button works on the lock, and what a forgotten code means is said there", async () => {
+    await page.click("language");
+    const others = WORDS[lang === "en" ? "id" : "en"];
+    await page.waitText(others.lockedTitle);
+    await page.click("language");
+    await page.waitText(w.lockedTitle);
+    await page.eval(`document.querySelector('[data-keep="forgot-code"] summary').focus()`);
+    await page.key("Enter");
+    await page.waitText((await page.api("/lock")).data.forgotten);
+    await snap(world, "6-forgot-the-code");
+  });
+
+  await step("five wrong codes: how long to wait, counting down, also after a new start; then the right one opens", async () => {
+    for (let n = 0; n < 5; n++) {
+      await page.waitKept("unlock-code", 40000);
+      await page.until(`!document.querySelector('[data-keep="unlock"]').disabled`, "the button", 40000);
+      await page.type("unlock-code", "135790");
+      await page.key("Enter");
+      if (n < 4) await page.waitText(`${4 - n}.`, 40000);
+    }
+    await page.until(`/^[45]:[0-5][0-9]$/.test(document.getElementById("wait-clock")?.textContent)`, "the time to wait", 40000);
+    const first = await page.eval(`document.getElementById("wait-clock").textContent`);
+    await sleep(2100);
+    const later = await page.eval(`document.getElementById("wait-clock").textContent`);
+    if (!(later < first)) fail(`the wait went from ${first} to ${later}`);
+    if (await page.has("unlock-code")) fail("the field is there while no code is taken");
+    await snap(world, "7-five-wrong-codes");
+    await world.crash();
+    world.program = await world.start();
+    await page.goto(world.program.url);
+    await page.until(`!!document.getElementById("wait-clock")?.textContent`, "the wait after a new start");
+    world.ahead(301);
+    await page.waitKept("unlock-code");
+    if ((await page.focused()) !== "unlock-code") fail("the cursor is not in the field when the wait is over");
+    await world.unlock();
+    await page.waitKept("nav-today");
+  });
+}
+
+const SCENARIOS = { lock: lockWalk, examples, main: mainPath, "crash-with-cards": crashWithCards, "leave-one-out": leaveOne, "paid-and-take-back": paidAndTakeBack, pause: pauseAndResume, "no-answer": noAnswer, "two-windows": twoWindows, "walk-kinds": walkKinds, "walk-runs": walkRuns, "walk-answers": walkAnswers };
 
 async function run() {
   if (!fs.existsSync(BIN)) {

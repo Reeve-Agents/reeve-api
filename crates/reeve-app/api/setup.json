@@ -9,10 +9,10 @@
   "status": 200,
   "en": {
     "revision": 1,
-    "message": "Reeve is ready. It starts empty."
+    "message": "Reeve is ready. It starts empty. From now on your owner code opens it."
   },
   "id": {
     "revision": 1,
-    "message": "Reeve siap. Mulai dari kosong."
+    "message": "Reeve siap. Mulai dari kosong. Mulai sekarang kode pemilik Anda yang membukanya."
   }
 }

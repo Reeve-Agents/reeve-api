@@ -296,6 +296,7 @@ Today every customer is invented and every chat is the mock chat. This is what I
 **7. Somebody else at the owner's computer.** The owner code is asked for a new automation, for "by itself" and after a pause. Seen: writing any words to a customer needs no code. Neither do sending a waiting card and changing a fact. The files are readable for every program that runs as the owner.
 - *What can go wrong:* an employee, or a child, writes to a customer in the name of the business. Somebody who opens the laptop copies all names and amounts.
 - *Has to be true:* the window locks after a few minutes and opens with the fingerprint or password of the computer. Own words to a customer and changing an address ask who is there. The files are encrypted with a key from the keychain. A real passkey for the big yes, and the receipt says who it was. A helper has a login of their own that can do less.
+- *Built:* the lock (T-PL-967, T-UX-963). *Still to say to the owner* at the start for their business, not in practice: "The files of Reeve on this computer are not locked by Reeve itself. Switch on FileVault (System Settings, Privacy & Security), so that nobody can read them when the computer is lost." FileVault covers the lost laptop, the locked backup (T-PL-964) covers the copy; a program that runs as the owner can still read the files.
 - *Prove it by:* each route once from a locked window, and the folder read by another program: nothing useful comes out.
 - *Only Hans:* the Apple and Windows signing that a passkey and an installer need, with their yearly cost.
 
@@ -392,9 +393,16 @@ The first half of point 7 above. The program is locked, not the picture: while i
 | Inside an open window | As before: own words to a customer, a fact, an address and a waiting card need no code; a new version, "by itself" and going on after a pause do |
 | Before the first start | There is no code yet, and nothing to lock |
 
-Examples: `lock.json`, `lock-locked.json`, `lock-open.json`, `lock-now.json`, `lock-minutes.json`, `error-locked.json`. Until the screens can open it (T-UX-963), only `reeve --lock` locks; the row for the screens moves `with_lock()` into `start::open_house` and takes the option away.
+Examples: `lock.json`, `lock-locked.json`, `lock-open.json`, `lock-now.json`, `lock-minutes.json`, `error-locked.json`. `lock-wrong.json`, `lock-still-here.json`. In `reeve --examples` the lock can be tried with the code 482915.
 
 **A forgotten code.** There is no way back today. Decided (KEP-35): the recovery code of the backup (T-PL-964) opens it and sets a new owner code, and everything earned goes back to asking; that is the one route that will be let through beside these. `LockView.forgotten` says so, for the moment the code is made and under "Forgot your code?".
+
+**On the screens (T-UX-963).** `apps/owner/app/lock.js` draws it, `app.js` holds the state. It is on for every start, also in practice (`start::open_house_at`).
+
+- The page is emptied first and asks the program afterwards, also when the program does not answer: the page counts the time itself. Other tabs are told at once.
+- What the owner was typing waits in the memory of that window only, never a code, and is put back in the same field. What the program had written there is not kept.
+- A minute before it locks a line says so. A key or a press is told to the program at most twice a minute; what the page reads by itself is not.
+- "Lock now" stands on the day beside the pause; 5, 15 or 60 minutes under More, in Lock.
 
 Open: the files can be read on the disk by whoever runs programs as the owner (the second half of point 7, with the keychain). A stopped Reeve writes nothing, so there a new start gives five new tries.
 
