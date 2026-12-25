@@ -12,6 +12,8 @@ use reeve_control::cost_card::rupiah;
 use reeve_verify::validator::rupiah_in;
 
 const MAX_ROWS: usize = 200;
+/// People in one pay month (INC-5 plan, "Limits").
+const MAX_PAID: usize = 60;
 const MAX_UNIT: usize = 12;
 
 impl ListId {
@@ -155,7 +157,14 @@ impl Core {
 
     pub fn add_row(&mut self, list: ListId, new: &AddRow) -> Result<(Both, String), No> {
         self.must_be_set_up()?;
-        if self.rows(list).len() >= MAX_ROWS {
+        let rows = self.rows(list).len();
+        if list == ListId::Pay && rows >= MAX_PAID {
+            return Err(No::not_accepted([
+                "The pay list is full: Reeve works out the pay of at most 60 people.",
+                "Daftar gaji penuh: Reeve menghitung gaji paling banyak 60 orang.",
+            ]));
+        }
+        if rows >= MAX_ROWS {
             return Err(No::not_accepted([
                 "The list is full: it holds 200 rows.",
                 "Daftar penuh: daftar ini memuat 200 baris.",
