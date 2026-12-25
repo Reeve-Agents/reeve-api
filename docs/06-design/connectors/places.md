@@ -102,6 +102,30 @@ Frozen in the first PR of T-CN-755 (`crates/reeve-connectors/src/cards/card.rs`;
 
 Two invented cards freeze the shapes and are used by the tests: `crates/reeve-connectors/cards/examples/invented-payout-file.json` (a file place, lane 1, counted by rows) and `invented-key-shop.json` (a place with a key, lane 2, counted by orders, with a change, speed and a cost), each with six recorded answers in a folder of its own name. The real cards go in `crates/reeve-connectors/cards/` and not in `examples/`. The column names in them are invented until a real file was seen: `[AWAITING DATA: one real payout file of each platform, buyers removed]`.
 
+### The check
+
+`crates/reeve-connectors/src/cards/check.rs` is the one place that decides whether a card is good; `scripts/checks/check-cards.mjs` (third PR) only runs it. A card is refused by the name of the part, with a sentence for a builder, and nothing is repaired. One test for each part is in `crates/reeve-connectors/tests/cards_check.rs`.
+
+| Part | Refused when (in addition to the shapes of "Names and types") |
+|---|---|
+| `id`, `version`, `lane` | `id` is not lower case letters, digits and single dashes from a letter (64 at most); `version` is 0; lane 1 with a way that calls; the file is not named after the card |
+| `right` | `who` or `proof` is empty |
+| `way` | A file without `form`, or a `form` on another way; a way that calls without an address, or a file or a hand with one; an address without `https://`, with a wildcard, a path, a user, a capital letter, a single label (`localhost`) or a bad port; a demand with a bad name, twice, or without a sentence |
+| `asks` | A demand with no question; a question that settles a demand the place does not have; fewer than two answers; a name twice |
+| `read` | A kept field of kind `person`, or one whose name says it holds a person (`name`, `phone`, `email`, `address`, `note`, `buyer`, `customer`, `recipient`, in English and Indonesian, also in `customerName` and `shipping-address`); a field both kept and dropped; a thing that keeps nothing |
+| `change` | A file with a change; a way back that is empty, or "none" without a reason of ten characters; no limit; a step outside 1 to 100 percent; a thing twice |
+| `count` | No `unique` field or no `newer`; one of them is not a kept field of a thing that is read |
+| `money` | Missing while a kept field is money; a deduction without field or name, or twice |
+| `usual` | The factor is 0 or above 5; an empty `version_field` |
+| `speed` | Missing for a way that calls; present for one that does not; a minute or a day with 0 calls, or a day below a minute |
+| `cost` | `rupiah` with neither a price for a call nor for a month |
+| `terms` | The link is not a whole `https://` address; `read_on` is not a day or has not come; an empty rule |
+| `gone` | Empty |
+| `recorded` | A kind with no file; a name that is not plain, does not start with its kind, or is used twice; a file that is not in the folder `<id>/` beside the card |
+| `words` | A sentence without its Indonesian, or with the same text; a sentence twice; words for a sentence the card does not have |
+
+**Not a refusal:** terms read more than 90 days ago. The card still reads; `Verdict::changing` is false and a line says that the card is due. The day comes in as a number, so that the age is judged at run time by Reeve's own clock and never by `npm run check`. Lane 3 with `no_price_found` is a good card that stays off (`Verdict::reading` is false).
+
 ## Life of a place
 
 ```mermaid
