@@ -14,7 +14,7 @@
 
 use crate::parts::{ListId, Place, Weekday};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The language of one answer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -2232,4 +2232,88 @@ pub struct PromiseDone {
     pub id: String,
     /// The code of the person.
     pub person: String,
+}
+
+// ---- POST /promise-lines (T-CN-750) ----
+
+/// Many lines from a chat or a sheet: a name, what it is for, an amount and a day.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PromiseLines {
+    pub text: String,
+    /// One kind for the whole paste.
+    pub kind: PromiseKind,
+    /// For lines at `amount`: the line's number and the amount meant.
+    #[serde(default)]
+    pub amounts: BTreeMap<u32, u64>,
+    /// For lines at `who`: the line's number and the code of the person, or `new`.
+    #[serde(default)]
+    pub who: BTreeMap<u32, String>,
+    /// Lines at `same` that are a second thing and not the same one.
+    #[serde(default)]
+    pub again: BTreeSet<u32>,
+    /// `false`: only read and show. `true`: add the good lines, all in one step.
+    pub add: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PromisesRead {
+    pub revision: u64,
+    /// One line for the owner about all of it.
+    pub message: String,
+    /// How days are read, so that the owner looks at them.
+    pub says: String,
+    pub lines: Vec<PromiseLine>,
+    /// How many lines can be added.
+    pub good: u32,
+    /// How many were added by this call.
+    pub added: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PromiseLine {
+    /// Its place in the pasted text, from 1.
+    pub number: u32,
+    pub text: String,
+    pub state: PromiseLineState,
+    pub name: Option<String>,
+    /// The code of somebody on the people list. `null` in a good line: a new person.
+    pub person: Option<String>,
+    pub what: Option<String>,
+    pub amount: Option<u64>,
+    pub amount_text: Option<String>,
+    /// `YYYY-MM-DD`.
+    pub due: Option<String>,
+    pub due_text: Option<String>,
+    /// The question, or why it is not added. `null` for a good line.
+    pub problem: Option<String>,
+    /// Set at `amount`: the two ways it can be read.
+    pub choices: Vec<AmountChoice>,
+    /// Set at `who`: the people with this name.
+    pub people: Vec<PromisePerson>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PromiseLineState {
+    /// Will be added.
+    Good,
+    /// The amount can be read two ways.
+    Amount,
+    /// More than one person has this name.
+    Who,
+    /// The same person, amount and day is on the list, or further up in the paste.
+    Same,
+    Unreadable,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PromisePerson {
+    pub person: String,
+    pub name: String,
+    /// What tells them apart: something they owe.
+    pub about: String,
 }
