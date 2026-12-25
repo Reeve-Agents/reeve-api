@@ -377,7 +377,7 @@ const actions = {
       // The same for a list of people: what Reeve read, and what it added, is on the screen.
       said.classList.toggle("unseen", path.startsWith("/tell") || path === "/people-lines" || path === "/promise-lines" || path === "/bills" || path === "/bills/read");
       if (done.ok) said.textContent = done.data.message || "";
-      else state.problem = { id, text: `${done.data.error.message} ${done.data.error.next_step}` };
+      else state.problem = { id, text: `${done.data.error.message} ${done.data.error.next_step}`.trim(), ask: done.data.error.ask };
     } catch (_lost) {
       state.offline = true;
     }

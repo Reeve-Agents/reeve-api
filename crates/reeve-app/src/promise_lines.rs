@@ -152,8 +152,18 @@ impl Core {
         if let Due::Is(due) = parts.due {
             line.is_due(due, today, t);
         }
-        if let [amount] = parts.amounts[..] {
-            line.is_worth(amount, t);
+        if let ([amount], true) = (&parts.amounts[..], parts.sure) {
+            line.is_worth(*amount, t);
+        }
+        // What is paid is never written down as owed. The other questions come after a "not yet".
+        if parts.paid && !said.owed.contains(&line.number) {
+            line.state = State::Paid;
+            return Err(pick(
+                t,
+                "Is this already paid? Then leave it out.",
+                "Ini sudah dibayar? Kalau sudah, tidak perlu dicatat.",
+            )
+            .into());
         }
         let (name, what) = match parts.whose {
             Whose::Sure { name, what } => (name, what),
@@ -201,6 +211,14 @@ impl Core {
                     text: rupiah(*n, lang(t)),
                 };
                 line.choices = parts.amounts.iter().map(choice).collect();
+                if !parts.sure {
+                    return Err(pick(
+                        t,
+                        "Something else stands beside the amount. How much is still to come in in all? If it is not here, write the whole amount in the line.",
+                        "Ada tulisan lain di samping jumlahnya. Berapa semuanya yang belum masuk? Kalau tidak ada di sini, tulis jumlah lengkapnya di baris itu.",
+                    )
+                    .into());
+                }
                 return Err(pick(
                     t,
                     "Which amount is still to come in?",

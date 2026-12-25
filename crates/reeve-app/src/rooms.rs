@@ -164,6 +164,11 @@ fn read<T: DeserializeOwned>(call: &Call) -> Result<T, No> {
 }
 
 fn refuse(no: &No, t: Tongue) -> Reply {
+    let why = no.why.as_deref().map(String::from);
+    let (ask, reason) = match no.code {
+        ErrorCode::Asked => (why, None),
+        _ => (None, why),
+    };
     Reply::json(
         status_of(no.code),
         &Refusal {
@@ -171,7 +176,8 @@ fn refuse(no: &No, t: Tongue) -> Reply {
                 code: no.code,
                 message: no.message.get(lang(t)).into(),
                 next_step: no.next.get(lang(t)).into(),
-                reason: no.why.as_deref().map(String::from),
+                reason,
+                ask,
             },
         },
     )

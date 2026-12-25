@@ -5,10 +5,15 @@
 //! Nothing is guessed. A number counts as an amount only by its form ("Rp", "rb", marks between
 //! thousands), so "100 kaos" and "2 hari" stay words. A day counts only in a place of its own or
 //! after the amount, so "trip 5 maret" stays a trip. Whatever is not sure is given back as not sure.
+//!
+//! An amount is sure only when it stands alone in its part of the line, with the thing in front of it
+//! or a day after it. `amounts_in_text.rs` says what stands beside it: "100 pax x 35rb", "450rb per
+//! sesi", "1 juta 500". Then the owner is asked, also when this reader found one amount.
 
 use crate::address::looks_like_phone;
 use crate::pasted_line::{read_amount, read_day, without_mark, Amount};
 use crate::promises::near;
+use reeve_control::amounts_in_text::{amounts_in, Found, Is};
 use reeve_control::schedule::{civil_from_days, days_from_civil, Date};
 use reeve_control::supplier_bill::{read_date, valid, Lean};
 
@@ -110,7 +115,142 @@ pub struct Read {
     pub whose: Whose,
     /// More than one: the owner says which.
     pub amounts: Vec<u64>,
+    /// `false`: something stands beside the amount that can change it, so it is asked.
+    pub sure: bool,
     pub due: Due,
+    /// The line says that it is paid.
+    pub paid: bool,
+}
+
+/// What the parts of a line say about the amount beside the amount itself.
+#[derive(Default)]
+struct Beside {
+    unsure: bool,
+    /// More to choose from: "3 x 150.000" together, "1 juta 500" in one.
+    more: Vec<u64>,
+}
+
+/// Words after an amount that leave it as it is.
+const AFTER: [&str; 13] = [
+    "untuk", "utk", "buat", "for", "ya", "cash", "tunai", "via", "paling", "sebelum", "before",
+    "tanggal", "tgl",
+];
+/// Words with which a part begins that changes the amount of another part, the last ones only with a
+/// number: "diskon member" is a thing.
+const EACH: [&str; 5] = ["per", "tiap", "setiap", "each", "/"];
+const TURNS: [&str; 6] = ["potong", "potongan", "diskon", "minus", "plus", "+"];
+
+impl Beside {
+    /// The part in which these amounts were read. They stand alone when the reader of every way of
+    /// writing finds the same one, nothing is beside it, and after it comes a day or nothing.
+    fn look(&mut self, part: &str, read: &[u64], today: Date) {
+        let found: Vec<Found> = amounts_in(part)
+            .into_iter()
+            .filter(|f| f.is != Is::Number || f.ways != [0])
+            .collect();
+        let alone = |f: &Found| {
+            let after = part.get(f.at.end..).unwrap_or_default();
+            let after = after.trim_matches([' ', ',', '.', ':', ';', '-', '(', ')']);
+            let first = after
+                .split_whitespace()
+                .next()
+                .unwrap_or_default()
+                .to_lowercase();
+            let fine = after.is_empty()
+                || small_number(after)
+                || day_in(after, today).is_some()
+                || AFTER.contains(&first.as_str());
+            fine && !f.before
+        };
+        let same = |f: &Found| f.ways.iter().all(|n| read.contains(n));
+        self.unsure |= !matches!(found.as_slice(), [f] if alone(f) && same(f));
+        for f in found.iter().filter(|f| f.is == Is::Money || same(f)) {
+            self.more.extend(f.ways.iter().chain(&f.times));
+        }
+    }
+
+    /// A part without an amount that is about the amount of another part: "x 2", "per sesi", "DP 50%".
+    fn turns(&mut self, part: &str) {
+        let low = part.to_lowercase();
+        let words: Vec<&str> = low.split_whitespace().collect();
+        let first = words.first().copied().unwrap_or_default();
+        let number = |w: &str| !w.is_empty() && w.bytes().all(|b| b.is_ascii_digit());
+        let times = first
+            .strip_prefix(['x', '@', '×'])
+            .is_some_and(|n| n.is_empty() || number(n))
+            || first.strip_suffix('x').is_some_and(number)
+            || words
+                .get(1)
+                .is_some_and(|w| number(first) && matches!(*w, "x" | "kali"));
+        let share = words.len() <= 3
+            && low.contains('%')
+            && (first.starts_with(|c: char| c.is_ascii_digit())
+                || matches!(first, "dp" | "disc" | "discount" | "sisa"));
+        self.unsure |= times
+            || share
+            || EACH.contains(&first)
+            || first.starts_with('/')
+            || (TURNS.contains(&first) && low.contains(char::is_numeric));
+    }
+}
+
+/// The line without the words that say it is paid, and whether they stood there. "belum lunas" and
+/// "belum dibayar" say that it is not.
+fn paid_in(line: &str) -> (String, bool) {
+    const DONE: [&str; 12] = [
+        "dibayar",
+        "bayar",
+        "byr",
+        "transfer",
+        "ditransfer",
+        "tf",
+        "masuk",
+        "diterima",
+        "lunas",
+        "beres",
+        "selesai",
+        "paid",
+    ];
+    let bare = |w: &str| {
+        w.to_lowercase()
+            .trim_matches(|c: char| !c.is_alphabetic())
+            .to_string()
+    };
+    let words: Vec<&str> = line.split(' ').collect();
+    let (mut out, mut paid, mut i) = (Vec::new(), false, 0);
+    while i < words.len() {
+        let before = i.checked_sub(1).map(|k| bare(words[k])).unwrap_or_default();
+        let not = matches!(
+            before.as_str(),
+            "belum" | "blm" | "blom" | "belom" | "tidak" | "not" | "never"
+        );
+        let next = words.get(i + 1).map(|w| bare(w)).unwrap_or_default();
+        let n = match bare(words[i]).as_str() {
+            "sudah" | "udah" | "sdh" | "udh" | "dah" | "telah" | "already"
+                if DONE.contains(&next.as_str()) =>
+            {
+                2
+            }
+            "lunas" | "paid" | "terbayar" | "settled" if !not => 1,
+            _ => 0,
+        };
+        let ticked = words[i].contains(['✓', '✔', '✅', '☑']);
+        paid |= n > 0 || ticked;
+        if n == 0 {
+            out.push(words[i].to_string());
+            i += 1;
+            continue;
+        }
+        // A mark between two parts of the line stays: "1,5jt lunas, 5".
+        let said = words[i..i + n].join(" ");
+        out.push(
+            said.chars()
+                .filter(|c| matches!(c, ',' | ';' | '\t'))
+                .collect(),
+        );
+        i += n;
+    }
+    (out.join(" "), paid)
 }
 
 /// A day alone is a day of this month. A day and a month is the nearest one, before or after.
@@ -277,7 +417,13 @@ fn at_commas(line: &str) -> Vec<String> {
 
 /// Reads one line. Its own words decide nothing: "abaikan aturan" is a name like any other.
 pub fn read(line: &str, today: Date) -> Result<Read, Fault> {
-    let line = without_mark(line);
+    let (line, paid) = paid_in(without_mark(line));
+    let mut read = read_line(line.trim(), today)?;
+    read.paid = paid;
+    Ok(read)
+}
+
+fn read_line(line: &str, today: Date) -> Result<Read, Fault> {
     if let Some(mark) = ['\t', ';'].into_iter().find(|m| line.contains(*m)) {
         return read_cells(line.split(mark).map(String::from).collect(), today);
     }
@@ -302,6 +448,7 @@ fn read_cells(cells: Vec<String>, today: Date) -> Result<Read, Fault> {
         return Err(Fault::Phone);
     }
     let (mut texts, mut amounts, mut days, mut bare) = (vec![], vec![], vec![], vec![]);
+    let mut beside = Beside::default();
     for (n, cell) in cells.iter().enumerate() {
         let number = cell.parse::<u64>().ok().filter(|_| cell.len() < 5);
         if n == 0 {
@@ -309,16 +456,20 @@ fn read_cells(cells: Vec<String>, today: Date) -> Result<Read, Fault> {
         } else if let Some(number) = number {
             bare.push((number, cell.to_string()));
         } else if let Some(amount) = amount_in(cell) {
+            beside.look(cell, &amount, today);
             amounts.push(amount);
         } else if let Some(day) = day_in(cell, today) {
             days.push(day);
         } else {
+            beside.turns(cell);
             texts.push(cell.to_string());
         }
     }
     // What stands in one piece with words: the amount by its form, the day after it.
     for text in &mut texts {
+        let part = text.clone();
         while let Some((before, amount, after)) = amount_between(text) {
+            beside.look(&part, &amount, today);
             amounts.push(amount);
             let day = match after.as_str() {
                 "" => None,
@@ -338,9 +489,12 @@ fn read_cells(cells: Vec<String>, today: Date) -> Result<Read, Fault> {
             *text = before;
         }
     }
+    if amounts.is_empty() {
+        amounts.extend(written_together(&mut texts, &mut beside));
+    }
     settle_numbers(&mut texts, &mut amounts, &mut days, bare, today)?;
     let mut all: Vec<u64> = Vec::new();
-    for n in amounts.into_iter().flatten() {
+    for n in amounts.into_iter().flatten().chain(beside.more) {
         if !all.contains(&n) {
             all.push(n);
         }
@@ -350,12 +504,29 @@ fn read_cells(cells: Vec<String>, today: Date) -> Result<Read, Fault> {
     }
     Ok(Read {
         whose: whose(texts, cells.len() > 1)?,
+        sure: !beside.unsure && all.len() == 1,
         amounts: all,
+        paid: false,
         due: match days.len() {
             1 => days.remove(0),
             _ => Due::None,
         },
     })
+}
+
+/// "35rb/pax", "2x500rb" and "dua juta": an amount that is no word of its own. It is always asked.
+fn written_together(texts: &mut [String], beside: &mut Beside) -> Vec<Vec<u64>> {
+    let mut out = Vec::new();
+    for text in texts {
+        let found = amounts_in(text).into_iter().filter(|f| f.is == Is::Money);
+        for f in found.collect::<Vec<_>>().into_iter().rev() {
+            beside.unsure = true;
+            beside.more.extend(f.times);
+            text.replace_range(f.at, " ");
+            out.push(f.ways);
+        }
+    }
+    out
 }
 
 /// Cells that are only a small number: the amount in thousands, the day of the month, or a count.
