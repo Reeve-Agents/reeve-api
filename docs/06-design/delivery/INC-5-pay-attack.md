@@ -67,6 +67,8 @@ Two months (March with a clipped advance, April that takes what is left open) op
 
 ## Findings
 
+**All repaired on 2026-12-26 (Worker 7); each test below runs.** (1) and (2): a month without a copy is worked out as it was at its yes: what was said yes to, or written down, afterwards is not in it, in both computations. (3): the open advances are in the hash of a draft; a month that was said yes to with the older hash still opens. (4): a reason needs 3 characters that can be seen (`crates/reeve-control/src/seen.rs`, the one piece that both computations share). The second computation now also compares `advance_clipped` and the sentence beside an advance line. Below is what was found.
+
 None of these changes the pay of a person. Each has a test that is ignored until it is fixed; the fix goes to the builder.
 
 1. **A month of an older program that kept no copy shows other open advances** when a later month took some (`pay_hold::two_months_of_an_older_program_without_a_kept_copy_open_the_same`). The month is worked out again when the program starts and April's yes is counted against it: Dewi had Rp400,000 open and Rp100,000 left, and it now says Rp300,000 and Rp0. The pay and the hash do not move; the wrong numbers are kept from then on. Fix: keep an older month with what was open when it was said yes to (the months before it, and not the later ones).

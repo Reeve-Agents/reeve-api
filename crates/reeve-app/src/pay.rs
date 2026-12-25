@@ -288,8 +288,17 @@ impl Core {
     /// that was approved would have taken off more than was given by its end. What a month took
     /// when it was approved stays reserved, also while it is a draft again after a change, until
     /// a new yes replaces it. The month itself is not counted against itself.
+    ///
+    /// A month that was said yes to by an older program, which kept no copy, is worked out as it was
+    /// at that yes: what was said yes to or written down afterwards is not in it (T-VF-973).
     fn advance_open(&self, id: &str, y: i64, m: u32) -> i64 {
         let key = month_key(y, m);
+        let old = self.pay_month_at(&key).filter(|p| p.kept.is_none());
+        let yes_at = old.and_then(|p| p.approved.as_ref()).map(|a| a.at);
+        let known = |p: &&PayMonth| match (yes_at, &p.approved) {
+            (Some(at), Some(other)) => other.at <= at,
+            _ => true,
+        };
         let given_by = |end_key: &str| -> i64 {
             let Ok((ey, em)) = parse_month(end_key) else {
                 return 0;
@@ -304,6 +313,7 @@ impl Core {
                 .advances
                 .iter()
                 .filter(|a| a.person == id && a.day <= end)
+                .filter(|a| yes_at.is_none_or(|at| a.at <= at))
                 .map(|a| a.amount)
                 .sum()
         };
@@ -314,14 +324,18 @@ impl Core {
                 .map(|(_, n)| *n)
                 .sum()
         };
-        let months = &self.state.pay.months;
-        let before: i64 = months.iter().filter(|p| p.month < key).map(taken).sum();
+        let months: Vec<&PayMonth> = self.state.pay.months.iter().filter(known).collect();
+        let before: i64 = months
+            .iter()
+            .filter(|p| p.month < key)
+            .map(|p| taken(p))
+            .sum();
         let mut open = given_by(&key) - before;
         for later in months.iter().filter(|p| p.month > key && taken(p) > 0) {
             let up_to: i64 = months
                 .iter()
                 .filter(|q| q.month <= later.month && q.month != key)
-                .map(taken)
+                .map(|q| taken(q))
                 .sum();
             open = open.min(given_by(&later.month) - up_to);
         }
@@ -370,6 +384,12 @@ impl Core {
     }
 
     pub fn pay_view(&self, month: &str, t: Tongue) -> Result<PayMonthView, No> {
+        self.pay_view_as(month, t, false)
+    }
+
+    /// `old_hash`: the hash as it was before the open advances were in it, for a month that was said
+    /// yes to then.
+    fn pay_view_as(&self, month: &str, t: Tongue, old_hash: bool) -> Result<PayMonthView, No> {
         let (y, m) = parse_month(month)?;
         let key = month_key(y, m);
         let stored = self.pay_month_at(&key);
@@ -450,6 +470,10 @@ impl Core {
                     })
                     .unwrap_or_default()
             ));
+            if !old_hash {
+                // It is on the page and in what is kept at the yes.
+                hash_parts.push(format!("open {}", input.advance_open));
+            }
             people.push(PayRow {
                 id: row.id.clone(),
                 name: row.name.clone(),
@@ -672,15 +696,16 @@ impl Core {
             let Ok((y, m)) = parse_month(&key) else {
                 continue;
             };
-            let now_hash = self.pay_view(&key, Tongue::En).map(|v| v.hash);
+            let hashes = [false, true].map(|old| {
+                let view = self.pay_view_as(&key, Tongue::En, old);
+                view.map(|v| v.hash).ok()
+            });
             let was = self
                 .pay_month_at(&key)
                 .and_then(|p| p.approved.as_ref())
                 .map(|a| a.hash.clone());
-            let kept = match (&now_hash, &was) {
-                (Ok(a), Some(b)) if a == b => self.keep_month(y, m).ok(),
-                _ => None,
-            };
+            let same = was.is_some() && hashes.contains(&was);
+            let kept = same.then(|| self.keep_month(y, m).ok()).flatten();
             if let Some(p) = self.state.pay.months.iter_mut().find(|p| p.month == key) {
                 match kept {
                     Some(k) => p.kept = Some(k),
