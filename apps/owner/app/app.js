@@ -14,6 +14,7 @@ import { bills } from "./bills.js";
 import { month, monthPath } from "./month.js";
 import { restored } from "./restore.js";
 import { hand } from "./hand.js";
+import { desk } from "./desk.js";
 import { pay, today as dayOf } from "./pay.js";
 import { promises } from "./promises.js";
 import { page } from "./page.js";
@@ -45,13 +46,14 @@ takeKey();
  * is reached from another screen and has no link of its own.
  */
 const SCREENS = {
+  desk: { read: ["/desk", "/home", "/tell", "/ready", "/restore"], timely: true, view: ([view, home, telling, start, back], c) => desk(view, c, { home, telling: telling.current, ready: start.sentences, rest: telling.rest, back }) },
   today: { read: ["/home", "/tell", "/ready", "/backup", "/restore", "/hand"], view: ([home, telling, start, copies, back, byHand], c) => today(home, telling.current, c, { ready: start.sentences, rest: telling.rest, copies, back, byHand }) },
   tell: { read: ["/tell", "/people", "/lists", "/ready"], hidden: true, view: ([telling, list, numbers, start], c) => tell(telling.current, list.people, c, numbers.lists, { ready: start.sentences, rest: telling.rest }) },
   decisions: { read: ["/decisions"], view: ([data], c) => inbox(data, c, c.w, c) },
   promises: { read: ["/promises", "/hand", "/came-after", "/people"], timely: true, view: ([data, byHand, cameAfter, list], c) => promises(data, byHand, cameAfter, list, c) },
-  chat: { read: ["/chat"], view: ([data], c) => chat(data, c) },
-  people: { read: ["/people"], view: ([data], c) => people(data, c) },
-  // `extra` screens are behind "More" on a phone or a narrow window.
+  // `extra` screens are behind "More".
+  chat: { read: ["/chat"], extra: true, view: ([data], c) => chat(data, c) },
+  people: { read: ["/people"], extra: true, view: ([data], c) => people(data, c) },
   bills: { read: ["/bills", "/bills/week"], extra: true, view: ([data, week], c) => bills(data, week, c) },
   // `read` as a function: the month asked for, or the month the business is in.
   pay: { read: () => [`/pay/${state.month || dayOf(state.status.now.at).slice(0, 7)}`], extra: true, view: ([data], c) => pay(data, c) },
@@ -73,7 +75,7 @@ const root = document.getElementById("app");
 const said = document.getElementById("said");
 const soon = document.getElementById("soon");
 const saved = localStorage.getItem("reeve-lang");
-const route = () => (Object.hasOwn(SCREENS, location.hash.slice(1)) ? location.hash.slice(1) : "today");
+const route = () => (Object.hasOwn(SCREENS, location.hash.slice(1)) ? location.hash.slice(1) : "desk");
 const state = { lang: saved === "id" ? "id" : "en", status: null, data: null, of: null, error: null, offline: false, more: false, chosen: null, writing: null, problem: null, several: null, check: null, recovery: null, bill: null, restore: null, hand: null, promises: null, month: null, slip: null, busy: false, readAt: 0,
   // While Reeve is locked: what `GET /lock` said. Nothing else that was read is kept then.
   lock: null,
@@ -263,6 +265,8 @@ const actions = {
   go(name) {
     location.hash = name;
   },
+  /** Whether this program's screens have the one asked for. */
+  has: (name) => Object.hasOwn(SCREENS, name),
   /** The decision to put in front on the inbox. */
   open(id) {
     state.opening = id;

@@ -45,7 +45,7 @@ function automation(c, a, above) {
 }
 
 /** Pausing is one press. Switching on again needs the owner code. */
-function pause(c) {
+export function pause(c) {
   if (c.status.mode === "paused") {
     return h("div", { class: "card" },
       h("h2", {}, c.w.paused),

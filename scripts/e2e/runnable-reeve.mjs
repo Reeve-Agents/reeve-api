@@ -444,12 +444,18 @@ class World {
 
   /** Goes to a screen with the links the owner sees. A press that lands while the page draws again is made again. */
   async nav(name) {
-    const there = `location.hash === "#${name}" || ("${name}" === "today" && (location.hash === "" || location.hash === "#today"))`;
+    const there = `location.hash === "#${name}" || ("${name}" === "desk" && location.hash === "")`;
     for (let attempt = 0; attempt < 4; attempt++) {
       // The links behind "More" are hidden while it is closed.
       const hidden = `(() => { const e = document.querySelector('[data-keep="nav-${name}"]'); return !!e && e.getClientRects().length === 0; })()`;
       if (await this.page.eval(hidden)) await this.page.click("nav-more");
-      await this.page.click(`nav-${name}`);
+      try {
+        await this.page.click(`nav-${name}`);
+      } catch (error) {
+        // "More" closes as the screen before it is drawn: it is opened again.
+        if (attempt === 3) throw error;
+        continue;
+      }
       for (let i = 0; i < 20; i++) {
         if (await this.page.eval(there)) return;
         await sleep(100);
@@ -926,6 +932,15 @@ async function crashWithCards(world) {
 async function examples(world) {
   const { page, lang } = world;
   const file = (name) => JSON.parse(fs.readFileSync(path.join(ROOT, `crates/reeve-app/api/${name}.json`), "utf8"))[lang];
+  await step("the example program opens on the desk: the things in order, and what came in after texts", async () => {
+    await page.waitKept("nav-desk");
+    if ((await page.eval("document.documentElement.lang")) !== lang) await page.click("language");
+    await page.until(`document.documentElement.lang === "${lang}"`, "the language");
+    for (const thing of file("desk").things) await page.waitText(thing.title);
+    await page.waitText(file("desk").after_text);
+    await snap(world, "desk");
+    await world.nav("today");
+  });
   await step("the example screens open on the example day, in the wanted language", async () => {
     await page.waitKept("nav-today");
     if ((await page.eval("document.documentElement.lang")) !== lang) await page.click("language");
@@ -1434,6 +1449,13 @@ async function byHandWalk(world) {
     await noLink();
     await world.crash();
     await world.restart();
+    // The desk asks about it first, and its button leads to the message.
+    await world.nav("desk");
+    const asked = (await get(world, "/desk")).things.find((t) => t.id === id);
+    await page.waitText(asked.title);
+    await snap(world, "desk-by-hand");
+    await page.click(`desk-${id}`);
+    await page.waitText(w.screen.hand);
     await open();
     const sari = await of("Sari Contoh");
     await page.waitText(sari.state_words);
@@ -2251,6 +2273,7 @@ async function lockWalk(world) {
   await step("two tabs lock together and open together", async () => {
     const other = await world.newWindow();
     await other.waitKept("nav-chat");
+    await other.click("nav-more");
     await other.click("nav-people");
     await other.waitText("Sari Contoh");
     await page.send("Page.bringToFront");

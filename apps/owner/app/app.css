@@ -98,7 +98,9 @@ nav { display: flex; flex-wrap: wrap; gap: 0.375rem; }
 nav a, nav .more { position: relative; display: flex; justify-content: center; align-items: center; gap: 0.375rem; min-height: 48px; padding: 0 0.625rem; color: var(--label); background: var(--neutral); border-radius: 999px; font-weight: 700; text-decoration: none; }
 nav a { flex: 1 0 auto; }
 nav a[aria-current], nav .more.here { color: var(--on-accent); background: var(--label); }
-nav .more { display: none; }
+/* The screens used less often are behind "More". */
+nav .extra { display: none; }
+nav.open .extra { display: flex; }
 .count { min-width: 1.5rem; padding: 0 0.375rem; color: var(--on-accent); background: var(--accent); border-radius: 999px; text-align: center; font-size: 0.875rem; }
 a.btn { color: var(--label); background: var(--neutral); text-decoration: none; font-weight: 700; }
 .small { padding: 0 1rem; border-radius: 999px; font-size: 0.875rem; }
@@ -163,9 +165,6 @@ details > p, details > ul { padding-bottom: 0.5rem; }
   nav a, nav .more { flex: 1 0 auto; padding: 0 0.3125rem; font-size: 0.875rem; }
   /* The number sits on the corner, so five buttons fit in one row in both languages. */
   nav .count { position: absolute; top: -0.375rem; right: -0.125rem; min-width: 1.25rem; font-size: 0.75rem; }
-  nav .more { display: flex; }
-  nav .extra { display: none; }
-  nav.open .extra { display: flex; }
   .decision { gap: 0.625rem; padding: 1rem; }
   .decision .bubble { padding: 0.5rem 0.75rem; font-size: 1rem; line-height: 1.4; }
   .decision .tick { min-height: 44px; }

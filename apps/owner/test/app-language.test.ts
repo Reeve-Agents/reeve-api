@@ -147,7 +147,7 @@ async function screens(fragment: string, computer: string, status: object, poste
   vi.stubGlobal("addEventListener", () => {});
   vi.stubGlobal("setInterval", () => 0);
   // The status as given; the day, which a running business reads next, from the frozen examples.
-  const day = (url: string) => example(url.includes("/home") ? "home" : "tell-now").en;
+  const day = (url: string) => example(url.includes("/home") ? "home" : url.includes("/desk") ? "desk" : "tell-now").en;
   vi.stubGlobal("fetch", async (url: string, asked?: { method: string; body?: string }) => {
     if (asked?.method === "POST") posted.push([url.split("?")[0], JSON.parse(asked.body!)]);
     return { ok: true, json: async () => (url.includes("/status") ? status : day(url)) };
