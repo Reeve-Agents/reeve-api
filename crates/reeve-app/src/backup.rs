@@ -6,9 +6,7 @@
 //! change something answer in words that they are not switched on.
 
 use crate::api::Tongue;
-use crate::api::{
-    BackupCall, BackupDone, BackupMode, BackupView, CodeRow, CopyKind, CopyRow, Recover,
-};
+use crate::api::{BackupMode, BackupView, CodeRow, CopyKind, CopyRow, Recover};
 use crate::core::Core;
 use crate::plan::Both;
 use crate::state::No;
@@ -26,8 +24,8 @@ pub const LATER_SECS: u64 = 7 * 86_400;
 pub struct Key {
     /// The public half, as `age` writes it.
     pub public: String,
-    /// The salt of the slow function that made the key pair from the code.
-    pub salt: String,
+    /// The cost of the slow function that made the key pair from the code (a power of two).
+    pub cost: u8,
     pub since: u64,
 }
 
@@ -63,6 +61,19 @@ pub struct BackupBook {
     pub copies: Vec<Copy>,
     /// Another Reeve took over from a copy: this one writes nothing (T-PL-965).
     pub retired: bool,
+    /// Random, made with the first copy: copies of one Reeve are told from another.
+    pub lineage: Option<String>,
+    /// How many times the lineage was restored (T-PL-965).
+    pub epoch: u64,
+    /// How many receipts the last copy held: more receipts is something that matters.
+    pub copied_receipts: usize,
+    /// Wrong tries at typing the new code back, and until when none is taken.
+    pub typed_wrong: u8,
+    pub typed_closed_until: Option<u64>,
+    /// Since when the folder could not be found.
+    pub gone_since: Option<u64>,
+    /// A copy is made at the next look, whatever the schedule says.
+    pub due_now: bool,
 }
 
 impl Core {
@@ -90,6 +101,37 @@ impl Core {
             && one_approved
             && book.later_until.is_none_or(|until| now >= until)
             || matches!(mode, BackupMode::Late);
+        let late = if matches!(mode, BackupMode::Late) {
+            let never = book.last_worked.is_none();
+            let how = match (never, book.reason.as_deref()) {
+                (_, Some("folder_gone")) => (
+                    "the folder is not there. Choose the folder again, or plug the disk in.",
+                    "foldernya tidak ada. Pilih folder lagi, atau sambungkan disknya.",
+                ),
+                (_, Some("disk_full")) => (
+                    "the disk is full. Make room, or choose another folder.",
+                    "disknya penuh. Kosongkan ruang, atau pilih folder lain.",
+                ),
+                (_, Some("no_right")) => (
+                    "Reeve may not write in the folder. Choose another folder.",
+                    "Reeve tidak boleh menulis di folder itu. Pilih folder lain.",
+                ),
+                _ => ("choose the folder again.", "pilih folder lagi."),
+            };
+            let (en, id) = if never {
+                ("No copy has worked yet", "Belum ada salinan yang berhasil")
+            } else {
+                (
+                    "No copy has worked for 3 days",
+                    "Sudah 3 hari tidak ada salinan yang berhasil",
+                )
+            };
+            format!("{}: {}", pick(t, en, id), pick(t, how.0, how.1))
+                .replace(": choose", ". Choose")
+                .replace(": pilih", ". Pilih")
+        } else {
+            String::new()
+        };
         let message = match mode {
             BackupMode::Off => pick(
                 t,
@@ -111,28 +153,7 @@ impl Core {
                 "Your records are copied each day, and again within the hour after something that matters.",
                 "Catatan Anda disalin tiap hari, dan lagi dalam satu jam setelah sesuatu yang penting.",
             ),
-            BackupMode::Late => match book.reason.as_deref() {
-                Some("folder_gone") => pick(
-                    t,
-                    "No copy has worked for 3 days: the folder is not there. Choose the folder again, or plug the disk in.",
-                    "Sudah 3 hari tidak ada salinan yang berhasil: foldernya tidak ada. Pilih folder lagi, atau sambungkan disknya.",
-                ),
-                Some("disk_full") => pick(
-                    t,
-                    "No copy has worked for 3 days: the disk is full. Make room, or choose another folder.",
-                    "Sudah 3 hari tidak ada salinan yang berhasil: disknya penuh. Kosongkan ruang, atau pilih folder lain.",
-                ),
-                Some("no_right") => pick(
-                    t,
-                    "No copy has worked for 3 days: Reeve may not write in the folder. Choose another folder.",
-                    "Sudah 3 hari tidak ada salinan yang berhasil: Reeve tidak boleh menulis di folder itu. Pilih folder lain.",
-                ),
-                _ => pick(
-                    t,
-                    "No copy has worked for 3 days. Choose the folder again.",
-                    "Sudah 3 hari tidak ada salinan yang berhasil. Pilih folder lagi.",
-                ),
-            },
+            BackupMode::Late => late.as_str(),
             BackupMode::Retired => pick(
                 t,
                 "Another Reeve took over from a copy. This one writes no copies and sends nothing.",
@@ -183,11 +204,11 @@ impl Core {
             message,
             asks,
             folder: book.folder.clone(),
-            warning: None,
+            warning: self.backup_warning(t),
             last_worked: book.last_worked.map(day),
             last_try: book.last_try.map(day),
             reason: book.reason.clone(),
-            next_copy: None,
+            next_copy: self.next_copy_at(now).map(day),
             copies,
             codes,
             checked: book.checked.map(day),
@@ -195,15 +216,9 @@ impl Core {
                 && book
                     .checked
                     .is_none_or(|at| now.saturating_sub(at) > 30 * 86_400),
-            question: None,
+            question: self.backup_question(now, t),
             lost_code: lost_code(t).into(),
         }
-    }
-
-    /// Not switched on yet: the shapes are fixed first, so that the screens can be made.
-    pub(crate) fn backup_call(&mut self, _said: &BackupCall) -> Result<BackupDone, No> {
-        self.must_be_set_up()?;
-        Err(not_yet())
     }
 
     pub(crate) fn recover_call(&mut self, _said: &Recover) -> Result<Both, No> {
@@ -217,6 +232,23 @@ fn not_yet() -> No {
         "Copies of your records are not switched on in this version yet.",
         "Salinan catatan Anda belum bisa dinyalakan di versi ini.",
     ])
+}
+
+impl Core {
+    /// The folder is on the disk that Reeve lives on: a lost disk takes the copies with it.
+    fn backup_warning(&self, t: Tongue) -> Option<String> {
+        let folder = self.state.backup.folder.as_deref()?;
+        let same =
+            crate::backup_write::same_disk(std::path::Path::new(folder), self.workspace.folder())?;
+        same.then(|| {
+            pick(
+                t,
+                "This folder is on the same disk as Reeve. If that disk is lost or broken, the copies are lost with it. A folder that a cloud service already syncs is safer.",
+                "Folder ini ada di disk yang sama dengan Reeve. Jika disk itu hilang atau rusak, salinannya ikut hilang. Folder yang sudah disinkronkan layanan cloud lebih aman.",
+            )
+            .to_string()
+        })
+    }
 }
 
 /// What happens when the recovery code is lost. Shown before the code and after it.

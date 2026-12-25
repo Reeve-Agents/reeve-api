@@ -511,7 +511,12 @@ impl Core {
         if self.state.setup.is_none() {
             return;
         }
-        if let Err(no) = self.work(now).and_then(|()| self.save()) {
+        let done = self.work(now).and_then(|()| self.save()).and_then(|()| {
+            // A copy that fails never stops Reeve: it is written down, and the day tells of it.
+            self.backup_pass(now);
+            self.save()
+        });
+        if let Err(no) = done {
             self.fall_back(&no);
         }
     }
@@ -1197,6 +1202,10 @@ impl Core {
     // ---- sending ----
 
     fn send(&mut self, now: u64) -> Result<(), No> {
+        // The folder of the copies cannot be seen for a day: another Reeve may have taken over.
+        if self.backup_holds_sending(now) {
+            return Ok(());
+        }
         self.look_before_leaving(now)?;
         let outbox = &self.day.outbox;
         let again = outbox

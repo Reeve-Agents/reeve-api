@@ -47,6 +47,11 @@ impl Receipts {
     pub fn known(&self) -> &[Entry] {
         &self.known
     }
+
+    /// How long the file is when it holds exactly what is known.
+    pub fn length(&self) -> u64 {
+        self.length
+    }
 }
 
 impl Store for Receipts {
@@ -295,6 +300,26 @@ impl Workspace {
 
     pub fn folder(&self) -> &Path {
         &self.folder
+    }
+
+    /// The files that a copy holds, as they are now: the state (with its first line), the receipts
+    /// as far as they are confirmed, and in practice the chat that stands for the outside world.
+    /// Nothing is written while it reads: call it between two saves.
+    pub fn copy_files(&self, receipts_length: u64) -> io::Result<Vec<(String, Vec<u8>)>> {
+        let read = |name: &str| fs::read(self.folder.join(name));
+        let mut files = vec![(STATE.to_string(), read(STATE)?)];
+        let mut receipts = match read(RECEIPTS) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Vec::new(),
+            other => other?,
+        };
+        receipts.truncate(usize::try_from(receipts_length).unwrap_or(usize::MAX));
+        files.push((RECEIPTS.to_string(), receipts));
+        match read(crate::chat::FILE) {
+            Ok(chat) => files.push((crate::chat::FILE.to_string(), chat)),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e),
+        }
+        Ok(files)
     }
 
     /// Saves the whole state. There is a whole state file at every moment: the new one is written
