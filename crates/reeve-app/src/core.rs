@@ -557,6 +557,7 @@ impl Core {
         self.settle_months(now)?;
         self.follow_the_channel(now)?;
         self.finish_erasing()?;
+        self.write_pending_erased(now)?;
         self.listen(now)?;
         self.look_for_lost_money_steps(now);
         self.send_due_mail(now)?;

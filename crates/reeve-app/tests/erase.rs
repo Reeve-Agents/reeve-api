@@ -10,6 +10,7 @@ use serde_json::{json, Value};
 use std::path::Path;
 
 const DAY: u64 = 86_400;
+const HOUR: u64 = 3_600;
 const NAME: &str = "Sari Contoh";
 const PHONE: &str = "+62 812-0000-0001";
 const EMAIL: &str = "sari@example.test";
@@ -110,6 +111,7 @@ fn no_file_holds_them_after_the_erase_or_after_a_restart() {
     assert_eq!(found(&p), Vec::new());
     p.restart();
     assert_eq!(found(&p), Vec::new());
+    only_listed_files(&p);
     // Nobody else lost anything.
     let people = p.get("/people");
     let rows = people["people"].as_array().unwrap();
@@ -346,4 +348,242 @@ fn what_the_owner_said_she_sent_stays_as_a_fact_without_its_text() {
     let row = hand["messages"].as_array().unwrap().iter().find(|m| m["person"] == "K01");
     assert_eq!(row.unwrap()["text"], "");
     assert_eq!(found(&p), Vec::new());
+}
+
+fn person(p: &Program, name: &str, phone: &str) -> String {
+    let agreed = json!({"how": "said_so", "words": null});
+    let new = json!({"name": name, "due_day": 1, "amount": 700_000, "phone": phone,
+        "email": null, "agreed": agreed});
+    p.post("/people", new)["alias"].as_str().unwrap().into()
+}
+
+fn lines_of(p: &Program, alias: &str) -> Vec<String> {
+    p.thread(alias).into_iter().map(|(_, t)| t).collect()
+}
+
+#[test]
+fn what_others_wrote_about_them_changes_in_the_name_the_number_and_the_email_only() {
+    let mut p = program();
+    // A person whose name holds theirs.
+    let dua = person(&p, "Sari Contoh Dua", "+62 812-0000-0003");
+    p.says(
+        "K02",
+        "Tolong cek Sari Contoh di 0812-0000-0001, atau sari@example.test ya, terima kasih",
+    );
+    p.says(&dua, "Halo Sari Contoh Dua dan Sari Contoh, terima kasih");
+    p.says("K01", "Terima kasih");
+    erase(&p, "K01");
+    assert_eq!(
+        lines_of(&p, "K02"),
+        ["Tolong cek [dihapus] di [dihapus], atau [dihapus] ya, terima kasih"]
+    );
+    assert_eq!(
+        lines_of(&p, &dua),
+        ["Halo Sari Contoh Dua dan [dihapus], terima kasih"]
+    );
+    // The name of the other person is the one it was, also on the list and after a start.
+    let mut p = p;
+    p.restart();
+    assert!(names(&p).contains(&"Sari Contoh Dua".to_string()));
+    // Nothing of them is left: the search finds only the longer name of the other person.
+    for (file, needle) in found(&p) {
+        assert_eq!(needle, "sari", "{file}");
+    }
+}
+
+fn names(p: &Program) -> Vec<String> {
+    let all = p.get("/people");
+    let rows = all["people"].as_array().unwrap().iter();
+    rows.map(|r| r["name"].as_str().unwrap().to_string()).collect()
+}
+
+#[test]
+fn a_name_that_is_also_a_word_of_the_program_is_erased_like_any_other() {
+    for name in ["Pay Contoh", "Sent Contoh", "Rent Contoh", "Chat Contoh", "Rina"] {
+        let mut p = Program::new(true);
+        p.set_up();
+        let agreed = json!({"how": "said_so", "words": null});
+        for (who, phone) in [(name, "+62 812-0000-0005"), ("Budi Contoh", "+62 812-0000-0002")] {
+            let new = json!({"name": who, "due_day": 1, "amount": 700_000, "phone": phone,
+                "email": null, "agreed": agreed});
+            p.post("/people", new);
+        }
+        p.says("K02", &format!("Boleh bayar tanggal 5? Sama seperti {name}, ya"));
+        let before = p.get("/people")["people"][1].clone();
+        let done = p.post("/erase/K01", json!({"owner_code": CODE}));
+        assert!(done["message"].as_str().unwrap().contains("is erased"), "{name}: {done}");
+        // The program still reads its own records, and the other person is as they were.
+        p.restart();
+        assert_eq!(p.get("/people")["people"][0], before, "{name}");
+        assert_eq!(
+            lines_of(&p, "K02"),
+            [format!("Boleh bayar tanggal 5? Sama seperti [dihapus], ya")],
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn a_text_that_waits_to_leave_for_somebody_else_is_never_edited() {
+    let mut p = program();
+    p.wait(DAY);
+    // Budi asks something, and the owner answers in words that name Sari. The answer waits ten
+    // minutes before it leaves.
+    p.says("K02", "Buka jam berapa ya kak?");
+    let card = p
+        .open()
+        .into_iter()
+        .rfind(|c| c["kind"] == "customer_asks" && c["customer"]["person"]["alias"] == "K02")
+        .unwrap();
+    p.decide(
+        &card,
+        json!({"answer": "own_words", "text": "Kami buka jam 8. Sari Contoh juga tanya hal yang sama."}),
+    );
+    // What waits to leave is in the saved work of the desks.
+    let waiting = |p: &Program| -> usize {
+        let text = std::fs::read_to_string(p.folder.join("state.json")).unwrap();
+        let state: Value = serde_json::from_str(text.lines().nth(1).unwrap()).unwrap();
+        state["work"].to_string().matches("Sari Contoh juga tanya").count()
+    };
+    assert!(waiting(&p) >= 1);
+    erase(&p, "K01");
+
+    // It is not edited and not sent: it is closed, and Budi's question is asked again.
+    assert_eq!(waiting(&p), 0);
+    p.wait(HOUR);
+    let said: Vec<String> = lines_of(&p, "K02");
+    assert!(
+        said.iter().all(|t| !t.contains("Sari") && !t.contains("dihapus")),
+        "{said:?}"
+    );
+    assert_eq!(said, ["Buka jam berapa ya kak?"]);
+    assert!(p
+        .open()
+        .iter()
+        .any(|c| c["kind"] == "customer_asks" && c["customer"]["person"]["alias"] == "K02"));
+    assert_eq!(found(&p), Vec::new());
+}
+
+#[test]
+fn what_is_left_is_said_in_plain_words_and_kept_on_the_desk() {
+    let p = program();
+    // The owner wrote the name in a bill, which the erase does not touch.
+    p.post(
+        "/bills",
+        json!({"text": "Supplier: Sari Contoh\nNumber: M-0391\nDate: 2027-01-05\nDue: 2027-01-19\nFlour; 4 sack; 310.000"}),
+    );
+    let said = erase(&p, "K01");
+    let message = said["message"].as_str().unwrap();
+    assert!(
+        message.contains("mostly erased") && message.contains("still in: your records"),
+        "{message}"
+    );
+    // The desk keeps it, until the owner has looked.
+    let notes = p.open();
+    assert!(
+        notes.iter().any(|c| c["kind"] == "for_you" && c.to_string().contains("still in")),
+        "{notes:#?}"
+    );
+    // The files say the same: the name is in the bill, and nowhere else.
+    let hits = found(&p);
+    assert!(hits.iter().all(|(f, _)| f.starts_with("state")), "{hits:?}");
+}
+
+#[test]
+fn a_text_by_hand_for_somebody_else_that_names_them_is_closed_and_not_edited() {
+    use std::sync::atomic::Ordering;
+    // Monday 1 March 2027, 09:00 in Jakarta.
+    const FIRST: u64 = 1_803_866_400;
+    let p = Program::new(false);
+    p.set_up();
+    p.clock.store(FIRST, Ordering::SeqCst);
+    let lines = "Rina Contoh, foto nikah, 1.500.000, 1\nBudi Contoh, sisa kursi trip, 350rb, 1";
+    p.post("/promise-lines", json!({"text": lines, "kind": "service", "add": true}));
+    for (k, n) in [("K01", 0), ("K02", 1)] {
+        let phone = format!("0812-0000-01{n:02}");
+        p.post(&format!("/people/{k}"), json!({"phone": phone, "seen": true}));
+        p.post("/people-agreed", json!({"aliases": [k], "how": "contract", "words": null}));
+    }
+    p.clock.store(FIRST + 3 * DAY, Ordering::SeqCst);
+    p.tick();
+    p.post("/came-in", json!({"day": "2027-03-04", "came": []}));
+    let words = "Halo Budi, soal sisa kursi trip. Rina Contoh sudah bayar ya, tinggal kamu.";
+    let (status, made) = p.call_post("/promise-text", json!({"person": "K02", "text": words}));
+    assert_eq!(status, 200, "{made}");
+    let id = made["id"].as_str().unwrap().to_string();
+    let row = |p: &Program| -> Value {
+        let all = p.get("/hand")["messages"].as_array().unwrap().clone();
+        all.into_iter().find(|m| m["id"] == id).unwrap()
+    };
+    assert_eq!(row(&p)["state"], "ready");
+    // Rina's money came, so that she can be erased.
+    p.post("/promises/promise-1", json!({"came": 1_500_000}));
+    erase(&p, "K01");
+    let after = row(&p);
+    assert_eq!(after["state"], "closed", "{after}");
+    // The text itself was not changed.
+    assert!(after["text"].as_str().unwrap().contains("Rina Contoh"), "{after}");
+    assert!(!after["text"].as_str().unwrap().contains("dihapus"));
+    // It cannot be opened, so nothing that names her goes out.
+    assert_eq!(after["can_open"], false);
+}
+
+#[test]
+fn the_practice_mail_to_them_is_emptied_and_the_mail_to_others_loses_only_their_name() {
+    use std::sync::atomic::Ordering;
+    const FIRST: u64 = 1_803_866_400;
+    let p = Program::new(true);
+    p.set_up();
+    p.clock.store(FIRST, Ordering::SeqCst);
+    let lines = "Rina Contoh, foto nikah, 1.500.000, 1\nBudi Contoh, sisa kursi trip, 350rb, 1";
+    p.post("/promise-lines", json!({"text": lines, "kind": "service", "add": true}));
+    for (k, n, mail) in [("K01", 0, "rina.contoh@example.org"), ("K02", 1, "budi.contoh@example.org")] {
+        let phone = format!("0812-0000-01{n:02}");
+        p.post(&format!("/people/{k}"), json!({"phone": phone, "email": mail, "seen": true}));
+        p.post("/people-agreed", json!({"aliases": [k], "how": "contract", "words": null}));
+        p.post(&format!("/people/{k}"), json!({"way": "email"}));
+    }
+    p.clock.store(FIRST + DAY, Ordering::SeqCst);
+    p.tick();
+    p.post("/came-in", json!({"day": "2027-03-02", "came": []}));
+    let first = p.post("/promise-text", json!({"person": "K01"}))["id"].as_str().unwrap().to_string();
+    let words = "Halo Budi, soal sisa kursi trip. Rina Contoh sudah bayar ya.";
+    let second = p.post("/promise-text", json!({"person": "K02", "text": words}))["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    for id in [&first, &second] {
+        p.post(&format!("/hand/{id}/email"), json!({}));
+    }
+    p.clock.fetch_add(11 * 60, Ordering::SeqCst);
+    p.tick();
+    let mail = |p: &Program| std::fs::read_to_string(p.folder.join("practice-mail.jsonl")).unwrap();
+    assert!(mail(&p).contains("rina.contoh@example.org"));
+    assert!(mail(&p).contains("Rina Contoh sudah bayar"));
+    p.post("/promises/promise-1", json!({"came": 1_500_000}));
+    erase(&p, "K01");
+    let after = mail(&p);
+    assert!(!after.to_lowercase().contains("rina"), "{after}");
+    assert!(after.contains("[dihapus] sudah bayar ya"), "{after}");
+    // Budi's own mail is as it was.
+    assert!(after.contains("budi.contoh@example.org") && after.contains("Halo Budi, soal sisa kursi trip"));
+    let first_line: Value = serde_json::from_str(after.lines().next().unwrap()).unwrap();
+    assert_eq!(first_line["to"], "K01");
+    assert_eq!(first_line["text"], "");
+    // The row of the text that went to them keeps no words, also not the line about STOP.
+    let hand = p.get("/hand");
+    let rows = hand["messages"].as_array().unwrap();
+    let hers = rows.iter().find(|m| m["person"] == "K01").unwrap();
+    assert_eq!(hers["text"], "", "{hers}");
+    only_listed_files(&p);
+}
+
+/// The program writes no file that is not on the list of files that may hold words of a customer:
+/// a new file has to be put there, and so looked at by the erase, before this passes.
+fn only_listed_files(p: &Program) {
+    let listed: Vec<&str> = reeve_app::erase_files::FILES.iter().map(|f| f.name).collect();
+    for entry in std::fs::read_dir(&p.folder).unwrap() {
+        let name = entry.unwrap().file_name().to_string_lossy().to_string();
+        assert!(listed.contains(&name.as_str()), "{name} is not on the list of files");
+    }
 }

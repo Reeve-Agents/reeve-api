@@ -309,6 +309,10 @@ pub struct Saved {
     /// The words that matter, so that the same question is found again.
     pub words: BTreeSet<String>,
     pub question: String,
+    /// The customers who asked it (their codes), so that an erase of one of them finds what was
+    /// made from their words (T-PL-969).
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub asked_by: BTreeSet<String>,
     /// The owner's words, without the label.
     pub answer: String,
     pub given: u32,
@@ -718,7 +722,13 @@ impl Core {
 
     /// Keeps what the owner just answered in own words. Nothing about the customer goes with it: a
     /// question or answer with a name in it is not kept at all.
-    pub(crate) fn keep_answer(&mut self, question: &str, answer: &str, now: u64) -> Result<(), No> {
+    pub(crate) fn keep_answer(
+        &mut self,
+        question: &str,
+        asked_by: &str,
+        answer: &str,
+        now: u64,
+    ) -> Result<(), No> {
         let words = words_that_matter(question);
         let names = |t: &str| !self.scanner.scan_str(t).is_empty();
         if words.is_empty() || !is_common(question) || names(question) || names(answer) {
@@ -730,6 +740,7 @@ impl Core {
         let says = self.state.answers.facts_in(answer);
         let book = &mut self.state.answers;
         if let Some(a) = book.answers.iter_mut().find(|a| a.words == words) {
+            a.asked_by.insert(asked_by.to_string());
             if a.answer == answer {
                 a.given += 1;
             } else {
@@ -752,6 +763,7 @@ impl Core {
             class: Class::of(question),
             words,
             question: question.trim().to_string(),
+            asked_by: BTreeSet::from([asked_by.to_string()]),
             answer: answer.to_string(),
             given: 1,
             says,

@@ -22,6 +22,10 @@
         "text": "1 message or question for them is taken back. It does not leave."
       },
       {
+        "label": "What others wrote about them",
+        "text": "In what other people wrote, their name, number and email become [dihapus]. A text that waits to leave and names them is closed and made again without them."
+      },
+      {
         "label": "Saved answers",
         "text": "An answer that you saved from their own question goes too. The others stay."
       }
@@ -58,6 +62,10 @@
       {
         "label": "Yang menunggu",
         "text": "1 pesan atau pertanyaan untuk mereka ditarik kembali. Tidak dikirim."
+      },
+      {
+        "label": "Yang ditulis orang lain tentang mereka",
+        "text": "Di tulisan orang lain, nama, nomor dan email mereka menjadi [dihapus]. Teks yang menunggu dikirim dan menyebut mereka ditutup dan dibuat lagi tanpa mereka."
       },
       {
         "label": "Jawaban tersimpan",

@@ -62,9 +62,9 @@ fn read(dir: &Path, chat_key: &str) -> Vec<Entry> {
 impl Core {
     /// Writes down in the folder of the copies that this person was erased. Best effort: when the
     /// folder cannot be written the owner is told, because an old copy would bring them back.
-    pub(crate) fn write_erased(&mut self, alias: &str, now: u64) {
+    pub(crate) fn write_erased(&mut self, alias: &str, at: u64, now: u64) -> bool {
         let Some(dir) = self.state.backup.folder.clone() else {
-            return;
+            return true;
         };
         let keys: Vec<String> = self
             .state
@@ -76,10 +76,10 @@ impl Core {
         let key = self.state.chat_key.clone();
         let mut entries = read(Path::new(&dir), &key);
         entries.retain(|e| e.alias != alias);
-        let mac = mac_of(&key, alias, now, &keys);
+        let mac = mac_of(&key, alias, at, &keys);
         entries.push(Entry {
             alias: alias.to_string(),
-            at: now,
+            at,
             keys,
             mac,
         });
@@ -92,13 +92,33 @@ impl Core {
                     id: format!("{alias} sudah dihapus, tetapi folder salinan Anda tidak bisa ditulis. Jika Anda memulihkan salinan lama, hapus mereka lagi."),
                 },
             );
+            return false;
         }
+        true
+    }
+
+    /// The note of somebody who was erased while the folder of the copies was away is written as
+    /// soon as the folder is there again. Looked at every tick; it costs one look at the folder.
+    pub(crate) fn write_pending_erased(&mut self, now: u64) -> Result<(), No> {
+        let Some(dir) = self.state.backup.folder.clone() else {
+            return Ok(());
+        };
+        if self.state.erased_note.is_empty() || !Path::new(&dir).is_dir() {
+            return Ok(());
+        }
+        for (alias, at) in self.state.erased_note.clone() {
+            if self.write_erased(&alias, at, now) {
+                self.state.erased_note.remove(&alias);
+                self.save()?;
+            }
+        }
+        Ok(())
     }
 
     /// Of a copy that was put back: erases again everybody whom the file next to the copy names and
     /// who was erased after the copy was made. Returns how many.
     pub(crate) fn erase_again(&mut self, dir: &Path, taken: u64, now: u64) -> Result<u32, No> {
-        let mut count = 0;
+        let mut done = Vec::new();
         for entry in read(dir, &self.state.chat_key) {
             let here = self.state.people.iter().chain(&self.state.gone);
             let person = here.into_iter().find(|p| p.alias == entry.alias);
@@ -119,8 +139,13 @@ impl Core {
                 settle_maybe_stopped(&mut book, &entry.alias, true, now)
                     .map_err(|e| No::stopped_by(&e))?;
             }
-            self.erase_now(&entry.alias, person, now, &keys)?;
-            count += 1;
+            let erased = self.erase_now(&entry.alias, person, now, &keys)?;
+            done.push((entry.alias.clone(), erased));
+        }
+        self.finish_erasing_with(false)?;
+        let count = u32::try_from(done.len()).unwrap_or(u32::MAX);
+        for (alias, erased) in done {
+            self.verify_erased(&alias, erased, now)?;
         }
         Ok(count)
     }

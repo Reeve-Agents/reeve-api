@@ -9,13 +9,17 @@
 
 use crate::api::{EraseCall, EraseView, ErrorCode, Fact, Person, Tongue};
 use crate::core::Core;
-use crate::leaving::Back;
+use crate::erase_files::windows_of;
+use crate::erase_words::{digits_of, Who};
+use crate::leaving::{Back, Leaving, Over};
 use crate::plan::Both;
 use crate::state::No;
 use crate::words::pick;
 use hmac::{Hmac, Mac};
 use reeve_api::requests::wib_timestamp;
 use reeve_control::memory_facts::ReceiptBook;
+use reeve_control::outbox::{ItemStatus, OutboxItem};
+use reeve_control::outbox_gate::Answer;
 use reeve_control::role::Role;
 use reeve_control::stop_question::StopAnswer;
 use reeve_receipts::{append_checked, sha256_hex, Body, DecisionBody};
@@ -144,6 +148,15 @@ impl Core {
                 },
             ),
             fact(
+                pick(t, "What others wrote about them", "Yang ditulis orang lain tentang mereka"),
+                pick(
+                    t,
+                    "In what other people wrote, their name, number and email become [dihapus]. A text that waits to leave and names them is closed and made again without them.",
+                    "Di tulisan orang lain, nama, nomor dan email mereka menjadi [dihapus]. Teks yang menunggu dikirim dan menyebut mereka ditutup dan dibuat lagi tanpa mereka.",
+                )
+                .into(),
+            ),
+            fact(
                 pick(t, "Saved answers", "Jawaban tersimpan"),
                 pick(
                     t,
@@ -201,180 +214,21 @@ impl Core {
     }
 }
 
-/// What is looked for in the state and what it is changed to.
-struct Needles {
-    code: String,
-    names: Vec<String>,
-    /// Numbers: compared by their digits, however they were written.
-    numbers: Vec<String>,
-    emails: Vec<String>,
-    /// Words of the chat of this person, long enough to be theirs and nobody else's.
-    words: Vec<String>,
+/// What stands where a name, a number or an email of somebody who is erased stood, in what others
+/// wrote.
+const GONE: &str = "[dihapus]";
+
+/// What an erase gives back: what to say, and what to look for afterwards.
+pub(crate) struct Erased {
+    pub done: Both,
+    who: Who,
+    windows: Vec<String>,
 }
-
-/// Digits of a phone number with the country as `0`: `+6281200000011` and `081200000011` match.
-fn digits_of(s: &str) -> String {
-    let digits: String = s.chars().filter(char::is_ascii_digit).collect();
-    match digits.strip_prefix("62") {
-        Some(rest) => format!("0{rest}"),
-        None => digits,
-    }
-}
-
-fn is_word_char(c: char) -> bool {
-    c.is_alphanumeric()
-}
-
-/// Replaces every whole-word occurrence of `needle` (any case) in `text`.
-fn replace_words(text: &str, needle: &str, with: &str) -> String {
-    let want: Vec<char> = needle.chars().flat_map(char::to_lowercase).collect();
-    if want.is_empty() {
-        return text.to_string();
-    }
-    let chars: Vec<(usize, char)> = text.char_indices().collect();
-    let mut out = String::new();
-    let mut i = 0;
-    while i < chars.len() {
-        let mut j = i;
-        let mut k = 0;
-        while j < chars.len() && k < want.len() {
-            let lower: Vec<char> = chars[j].1.to_lowercase().collect();
-            if lower.len() != 1 || lower[0] != want[k] {
-                break;
-            }
-            j += 1;
-            k += 1;
-        }
-        let before_ok = i == 0 || !is_word_char(chars[i - 1].1);
-        let after_ok = j >= chars.len() || !is_word_char(chars[j].1);
-        let edge = |c: char| !is_word_char(c);
-        let free_before = before_ok || edge(want[0]);
-        let free_after = after_ok || edge(want[want.len() - 1]);
-        if k == want.len() && free_before && free_after {
-            out.push_str(with);
-            i = j;
-        } else {
-            out.push(chars[i].1);
-            i += 1;
-        }
-    }
-    out
-}
-
-/// Replaces a number however it is written: runs of digits with spaces, dashes, dots, brackets and
-/// a plus.
-fn replace_numbers(text: &str, number: &str, with: &str) -> String {
-    let chars: Vec<char> = text.chars().collect();
-    let mut out = String::new();
-    let mut i = 0;
-    let joins = |c: char| matches!(c, ' ' | '-' | '.' | '(' | ')' | '+');
-    while i < chars.len() {
-        if chars[i].is_ascii_digit() || chars[i] == '+' || chars[i] == '(' {
-            let mut j = i;
-            while j < chars.len() && (chars[j].is_ascii_digit() || joins(chars[j])) {
-                j += 1;
-            }
-            // Not the spaces and dots that follow the number.
-            while j > i && !chars[j - 1].is_ascii_digit() {
-                j -= 1;
-            }
-            let run: String = chars[i..j].iter().collect();
-            if j > i && digits_of(&run) == number {
-                out.push_str(with);
-                i = j;
-                continue;
-            }
-        }
-        out.push(chars[i]);
-        i += 1;
-    }
-    out
-}
-
-impl Needles {
-    fn clean(&self, text: &str) -> String {
-        let mut text = text.to_string();
-        for words in &self.words {
-            if text.contains(words.as_str()) {
-                text = text.replace(words.as_str(), "(erased)");
-            }
-        }
-        for name in &self.names {
-            text = replace_words(&text, name, &self.code);
-        }
-        for email in &self.emails {
-            text = replace_words(&text, email, &self.code);
-        }
-        for number in &self.numbers {
-            text = replace_numbers(&text, number, &self.code);
-        }
-        text
-    }
-
-    fn walk(&self, value: &mut Value) {
-        match value {
-            Value::String(text) => {
-                let cleaned = self.clean(text);
-                if cleaned != *text {
-                    *text = cleaned;
-                }
-            }
-            Value::Array(all) => all.iter_mut().for_each(|v| self.walk(v)),
-            Value::Object(map) => {
-                let all = std::mem::take(map);
-                for (key, mut one) in all {
-                    self.walk(&mut one);
-                    map.insert(self.clean(&key), one);
-                }
-            }
-            _ => {}
-        }
-    }
-}
-
-/// What the state keeps outside of its lists of people: the keys that are not touched.
-const UNTOUCHED: [&str; 5] = ["people", "gone", "chat_key", "setup", "backup"];
 
 impl Core {
-    /// The same normalised words as the saved answers use, for "is this their question".
-    fn is_their_question(question: &str, words: &[String]) -> bool {
-        let q = question.trim().to_lowercase();
-        words.iter().any(|w| {
-            let w = w.trim().to_lowercase();
-            let (short, long) = if q.len() <= w.len() {
-                (&q, &w)
-            } else {
-                (&w, &q)
-            };
-            short.chars().count() >= 12 && long.contains(short.as_str())
-        })
-    }
-
-    /// Their whole name, and each word of it that nobody else on the lists has in their name
-    /// ("Halo Sari" is theirs; "Contoh" may be somebody else's too).
-    fn names_to_take_out(&self, person: &crate::plan::Person) -> Vec<String> {
-        let others = self.state.people.iter().chain(&self.state.gone);
-        let others: Vec<&crate::plan::Person> =
-            others.filter(|p| p.alias != person.alias).collect();
-        let mut names = Vec::new();
-        if person.name.chars().count() >= 2 {
-            names.push(person.name.clone());
-        }
-        for word in person.name.split(|c: char| !c.is_alphanumeric()) {
-            let shared = others.iter().any(|o| {
-                let theirs = o.name.split(|c: char| !c.is_alphanumeric());
-                theirs.into_iter().any(|w| w.eq_ignore_ascii_case(word))
-            });
-            if word.chars().count() >= 3 && !shared && !names.iter().any(|n| n == word) {
-                names.push(word.to_string());
-            }
-        }
-        names
-    }
-
-    fn needles_of(&self, person: &crate::plan::Person) -> Needles {
-        let own = self.chat.words_of(&person.alias);
-        let long = own.into_iter().filter(|w| w.chars().count() >= 12);
+    /// Who is looked for: the name, the numbers and the emails they had, and the names of other
+    /// people that hold theirs.
+    fn who_of(&self, person: &crate::plan::Person) -> Who {
         let mut emails: Vec<String> = person.email.iter().cloned().collect();
         let mut numbers: Vec<String> = person.phone.iter().map(|p| digits_of(p)).collect();
         for old in &person.was {
@@ -384,33 +238,220 @@ impl Core {
                 numbers.push(digits_of(old));
             }
         }
-        Needles {
-            code: person.alias.clone(),
-            names: self.names_to_take_out(person),
+        let mut who = Who {
+            name: person.name.clone(),
             numbers: numbers.into_iter().filter(|n| n.len() >= 7).collect(),
             emails,
-            words: long.collect(),
-        }
+            protect: Vec::new(),
+        };
+        let others = self.state.people.iter().chain(&self.state.gone);
+        let others = others.filter(|o| o.alias != person.alias && !o.erased);
+        let names = others.map(|o| o.name.clone());
+        let names = names.chain(self.state.lists.names.iter().cloned());
+        let holders: Vec<String> = names
+            .filter(|n| *n != person.name && who.is_in(n))
+            .collect();
+        who.protect = holders;
+        who
     }
 
-    /// Goes through every string of the state and takes out their name, their addresses and what
-    /// they wrote. The lists of people are not touched here.
-    fn clean_state(&mut self, needles: &Needles) -> Result<(), No> {
-        let broken = |e: &dyn std::fmt::Display| No::stopped_for(format!("erase: {e}"));
-        let mut value = serde_json::to_value(&self.state).map_err(|e| broken(&e))?;
-        if let Value::Object(top) = &mut value {
-            for (key, one) in top.iter_mut() {
-                if !UNTOUCHED.contains(&key.as_str()) {
-                    needles.walk(one);
+    /// What Reeve itself says (the lines of the day, what was closed, the notes) names them by
+    /// their code afterwards. What the owner and others wrote about them has `[dihapus]` in its
+    /// place. A text that waits to leave is not in this list: it is never edited (see
+    /// [`Core::reissue_naming`]).
+    fn tidy_texts(&mut self, who: &Who, alias: &str) {
+        let own = |t: &str| who.clean(t, alias);
+        let words = |t: &str| who.clean(t, GONE);
+        let both = |b: &mut Both, f: &dyn Fn(&str) -> String| {
+            b.en = f(&b.en);
+            b.id = f(&b.id);
+        };
+        let state = &mut self.state;
+        for line in &mut state.lines {
+            both(&mut line.text, &own);
+        }
+        for closed in &mut state.closed {
+            both(&mut closed.question, &own);
+            both(&mut closed.answer, &own);
+        }
+        for note in &mut state.notes {
+            note.text = own(&note.text);
+            both(&mut note.name, &own);
+        }
+        if let Some(telling) = &mut state.telling {
+            telling.words = words(&telling.words);
+        }
+        state.rest = state.rest.take().map(|r| words(&r));
+        for a in &mut state.automations {
+            if let Some(w) = &mut a.waiting {
+                w.telling = w.telling.take().map(|t| words(&t));
+            }
+        }
+        for p in &mut state.promises.promises {
+            p.what = words(&p.what);
+        }
+        for typed in &mut state.month.typed {
+            typed.note = words(&typed.note);
+        }
+        for p in state.people.iter_mut().chain(&mut state.gone) {
+            if p.alias != alias {
+                if let Some(agreed) = &mut p.agreed {
+                    agreed.words = agreed.words.take().map(|w| words(&w));
                 }
             }
         }
-        self.state = serde_json::from_value(value).map_err(|e| broken(&e))?;
+    }
+
+    /// A text that waits to leave for somebody else and names the person who is erased is never
+    /// edited: it is closed as changed, and made new or asked again, with the lists as they are
+    /// now. Looked at: messages in their ten minutes, cards that wait for a yes, texts that wait
+    /// for the owner's hands, and mail in its ten minutes.
+    fn reissue_naming(&mut self, who: &Who, alias: &str, now: u64) -> Result<(), No> {
+        let why = Over::Changed;
+        let waiting: Vec<OutboxItem> = self
+            .day
+            .outbox
+            .items()
+            .iter()
+            .filter(|i| matches!(i.status, ItemStatus::Staged | ItemStatus::Failed))
+            .filter(|i| i.parts.tenant_alias != alias && who.is_in(&i.text))
+            .cloned()
+            .collect();
+        for item in waiting {
+            let reply = self.reply_in(&item);
+            let leaving = self.leaving(&item);
+            let key = item.key.as_str().to_string();
+            self.end_message(&item, why.code(), now)?;
+            self.tell_over(&item, why, now);
+            match reply {
+                // Whoever asked waits for an answer again; the words that named somebody are not offered.
+                Some(reply) => self.answer_over(Some(reply), Over::Answer, now)?,
+                None => self.ask_with_new_words(&leaving, &key, now)?,
+            }
+        }
+        let cards: Vec<_> = self
+            .day
+            .approvals
+            .pending()
+            .iter()
+            .filter(|p| p.parts.tenant_alias != alias && who.is_in(&p.text))
+            .map(|p| {
+                let key = p.key.clone();
+                let reply = self.reply_of(&p.parts, &p.run_id, &p.text);
+                let leaving = Leaving {
+                    parts: p.parts.clone(),
+                    run: Some(p.run_id.clone()),
+                    about: p.order_ref.clone(),
+                    text: p.text.clone(),
+                    at: p.asked_at,
+                    any_hour: false,
+                    promises: None,
+                    by_hand: None,
+                };
+                (key, reply, leaving)
+            })
+            .collect();
+        for (key, reply, leaving) in cards {
+            let words = Both::new(
+                "It named somebody who was erased",
+                "Menyebut orang yang sudah dihapus",
+            );
+            self.close_runs(std::slice::from_ref(&key), now, words, Answer::Replaced)?;
+            match reply {
+                // Whoever asked waits for an answer again; the words that named somebody are not offered.
+                Some(reply) => self.answer_over(Some(reply), Over::Answer, now)?,
+                None => self.ask_with_new_words(&leaving, key.as_str(), now)?,
+            }
+        }
+        for at in 0..self.state.hand.messages.len() {
+            let m = self.state.hand.messages[at].clone();
+            let waits = m.person != alias
+                && m.closed.is_none()
+                && matches!(
+                    m.state,
+                    crate::api::HandState::Ready
+                        | crate::api::HandState::Opened
+                        | crate::api::HandState::Later
+                );
+            let mail_waits = m
+                .mail
+                .as_ref()
+                .is_some_and(|x| x.state == crate::api::MailState::Waiting);
+            if !(waits || mail_waits) || !who.is_in(&m.text) {
+                continue;
+            }
+            self.hand_receipt(&m, "hand_closed", now)?;
+            let kept = &mut self.state.hand.messages[at];
+            if mail_waits {
+                kept.mail = None;
+                kept.line = None;
+            }
+            kept.closed = Some(crate::hand::HandClosed {
+                why: why.code().into(),
+                at: now,
+                done: false,
+            });
+        }
         Ok(())
     }
 
+    /// The practice mail: what went to them is emptied, and what names them in mail to others is
+    /// changed. Written beside the old file and renamed.
+    fn tidy_mail_file(&self, who: &Who, alias: &str, emails: &[String]) -> std::io::Result<()> {
+        let path = self
+            .workspace
+            .folder()
+            .join(crate::hand_mail::PRACTICE_MAIL);
+        let Ok(text) = std::fs::read_to_string(&path) else {
+            return Ok(());
+        };
+        let mut out = String::new();
+        let mut changed = false;
+        for line in text.lines() {
+            let Ok(Value::Object(mut mail)) = serde_json::from_str::<Value>(line) else {
+                out.push_str(line);
+                out.push('\n');
+                continue;
+            };
+            let to = mail
+                .get("to")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_lowercase();
+            if emails.iter().any(|e| *e == to) {
+                mail.insert("to".into(), Value::String(alias.into()));
+                mail.insert("subject".into(), Value::String(String::new()));
+                mail.insert("text".into(), Value::String(String::new()));
+                changed = true;
+            } else {
+                for field in ["to", "subject", "text"] {
+                    let old = mail
+                        .get(field)
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .to_string();
+                    let new = who.clean(&old, GONE);
+                    if new != old {
+                        mail.insert(field.into(), Value::String(new));
+                        changed = true;
+                    }
+                }
+            }
+            out.push_str(&Value::Object(mail).to_string());
+            out.push('\n');
+        }
+        if !changed {
+            return Ok(());
+        }
+        let next = path.with_extension("jsonl.erasing");
+        std::fs::write(&next, out)?;
+        std::fs::File::open(&next)?.sync_all()?;
+        std::fs::rename(&next, &path)
+    }
+
     /// The erase of one customer (T-PL-969). One saved step; the rest follows from the mark
-    /// `erasing`.
+    /// `erasing`. It looks for them in every file afterwards, and says that all is gone only when
+    /// nothing is found.
     pub(crate) fn erase_call(
         &mut self,
         alias: &str,
@@ -441,11 +482,64 @@ impl Core {
         }
         self.check_code(said.owner_code.as_deref())?;
 
-        let done = self.erase_now(alias, person, now, &BTreeSet::new())?;
-        if !END_BEFORE_FINISH.with(Cell::get) {
-            self.finish_erasing()?;
+        let erased = self.erase_now(alias, person, now, &BTreeSet::new())?;
+        if END_BEFORE_FINISH.with(Cell::get) {
+            return Ok(erased.done);
         }
-        Ok(done)
+        self.finish_erasing()?;
+        self.verify_erased(alias, erased, now)
+    }
+
+    /// Looks in every file for what was erased. Once more when something is found, and when it
+    /// is still there the owner is told which kind of file holds it, and the desk keeps a note.
+    pub(crate) fn verify_erased(
+        &mut self,
+        alias: &str,
+        erased: Erased,
+        now: u64,
+    ) -> Result<Both, No> {
+        let Erased { done, who, windows } = erased;
+        let mut left = self.files_that_hold(&who, &windows, alias);
+        if !left.is_empty() {
+            self.tidy_texts(&who, alias);
+            self.chat
+                .edit_others(alias, &|t| who.clean(t, GONE))
+                .map_err(|e| No::stopped_by(&e))?;
+            self.chat
+                .erase_words_of(alias)
+                .map_err(|e| No::stopped_by(&e))?;
+            self.save()?;
+            left = self.files_that_hold(&who, &windows, alias);
+        }
+        if left.is_empty() {
+            return Ok(done);
+        }
+        let kinds = |pick: fn(&crate::erase_files::Kept) -> &'static str| -> String {
+            let mut all: Vec<&str> = left.iter().map(|k| pick(k)).collect();
+            all.dedup();
+            all.join(", ")
+        };
+        let en = format!(
+            "{alias} is mostly erased, but something of them is still in: {}. Look there and take it out by hand.",
+            kinds(|k| k.says.0)
+        );
+        let id = format!(
+            "{alias} sebagian besar sudah dihapus, tetapi masih ada yang tersisa di: {}. Lihat di sana dan hapus sendiri.",
+            kinds(|k| k.says.1)
+        );
+        self.state.notes.push(crate::state::Note {
+            id: format!("note-erase-{alias}"),
+            automation: "erase".into(),
+            name: Both::new("Erase", "Hapus"),
+            draft: false,
+            text: en.clone(),
+            shortages: BTreeSet::new(),
+            at: now,
+            open: true,
+            unanswered: 0,
+        });
+        self.save()?;
+        Ok(Both { en, id })
     }
 
     /// The erase itself, after the checks: also for a restore that erases again whom the owner
@@ -456,12 +550,14 @@ impl Core {
         person: crate::plan::Person,
         now: u64,
         more_keys: &BTreeSet<String>,
-    ) -> Result<Both, No> {
+    ) -> Result<Erased, No> {
         // Words that may mean stop, and a STOP that was written, stay as a code of the address.
         let stopped = self.has_stopped(alias, now)
             || self.may_have_stopped(alias)
             || self.may_have_stopped_elsewhere(alias);
-        let needles = self.needles_of(&person);
+        let who = self.who_of(&person);
+        let own_words = self.chat.words_of(alias);
+        let windows = windows_of(&own_words);
         let mut addresses: BTreeSet<String> = person.phone.iter().cloned().collect();
         addresses.extend(person.email.iter().cloned());
         addresses.extend(person.was.iter().cloned());
@@ -507,7 +603,8 @@ impl Core {
                 .map_err(|e| No::stopped_by(&e))?;
         }
 
-        // Their words, wherever the desks and the answers kept them.
+        // What belongs to them, found by their code: their questions, the answers made from
+        // them, their texts by hand, the addresses that were greeted.
         let lines = self.chat.lines_of(alias);
         let events: BTreeSet<String> = lines.iter().map(|n| format!("chat-{n}")).collect();
         let ids: BTreeSet<String> = events
@@ -515,38 +612,33 @@ impl Core {
             .map(|e| reeve_control::owner_question::question_id(e))
             .collect();
         self.day.forget_customer(alias, &events);
-        let words = self.chat.words_of(alias);
+        // What only they asked is gone; what others asked as well stays.
         let book = &mut self.state.answers;
-        book.answers
-            .retain(|a| !Core::is_their_question(&a.question, &words));
-        book.reopened.retain(|id, kept| {
-            !ids.contains(id)
-                && kept
-                    .as_ref()
-                    .is_none_or(|k| !Core::is_their_question(&k.question, &words))
+        book.answers.retain_mut(|a| {
+            let theirs = a.asked_by.remove(alias);
+            !(theirs && a.asked_by.is_empty())
         });
-        // A message that waits for the owner's hands is no longer wanted. What she said she sent
-        // stays as a fact about money, without its text and number.
+        book.reopened.retain(|id, _| !ids.contains(id));
         let hand = &mut self.state.hand.messages;
         hand.retain(|m| m.person != alias || m.state == crate::api::HandState::Sent);
         for kept in hand.iter_mut().filter(|m| m.person == alias) {
             kept.text.clear();
             kept.to.clear();
+            kept.line = None;
         }
-        let gone_addresses = &addresses;
-        self.state.greeted.retain(|a| !gone_addresses.contains(a));
-        for closed in &mut self.state.closed {
-            let names_them = |t: &str| t.contains(alias) || t.contains(&person.name);
-            if closed.kind == crate::api::DecisionKind::CustomerAsks
-                && (names_them(&closed.question.en) || names_them(&closed.question.id))
-            {
-                closed.question = Both::new(
-                    "A question from a customer (erased)",
-                    "Pertanyaan dari seorang pelanggan (dihapus)",
-                );
-            }
-        }
-        self.clean_state(&needles)?;
+        self.state.greeted.retain(|a| !addresses.contains(a));
+
+        // What others wrote that names them, and what waits to leave for others that names them.
+        self.reissue_naming(&who, alias, now)?;
+        let edit = |t: &str| who.clean(t, GONE);
+        self.day.edit_others_words(alias, &events, &edit);
+        self.chat
+            .edit_others(alias, &edit)
+            .map_err(|e| No::stopped_by(&e))?;
+        let mails: Vec<String> = addresses.iter().map(|a| a.to_lowercase()).collect();
+        self.tidy_mail_file(&who, alias, &mails)
+            .map_err(|e| No::stopped_by(&e))?;
+        self.tidy_texts(&who, alias);
 
         // Only the code is left of them, and the keys of the addresses of somebody who stopped.
         let mut tomb = person.clone();
@@ -569,7 +661,7 @@ impl Core {
         self.erase_receipt(alias, lines.len(), now)?;
         // The step is on the disk before anything outside the state is changed.
         self.save()?;
-        Ok(Both {
+        let done = Both {
             en: format!(
                 "{} is erased. Their name, numbers and words are gone. The receipts without a name stay, and so does a STOP, if they had one.",
                 person.name
@@ -578,7 +670,8 @@ impl Core {
                 "{} sudah dihapus. Nama, nomor dan kata-katanya hilang. Catatan bukti tanpa nama tetap ada, begitu juga STOP jika ada.",
                 person.name
             ),
-        })
+        };
+        Ok(Erased { done, who, windows })
     }
 
     /// The questions "did they ask us to stop?" that name this person.
@@ -623,8 +716,8 @@ impl Core {
             self.chat
                 .erase_words_of(&alias)
                 .map_err(|e| No::stopped_by(&e))?;
-            if note {
-                self.write_erased(&alias, now);
+            if note && !self.write_erased(&alias, now, now) {
+                self.state.erased_note.insert(alias.clone(), now);
             }
         }
         self.state.erasing.clear();
@@ -635,47 +728,6 @@ impl Core {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_name_is_taken_out_as_a_whole_word_in_any_case() {
-        let t = "Halo SARI, ini sari contoh. Bukan Sarinah atau Asari.";
-        assert_eq!(
-            replace_words(t, "Sari Contoh", "K01"),
-            "Halo SARI, ini K01. Bukan Sarinah atau Asari."
-        );
-        assert_eq!(
-            replace_words(t, "Sari", "K01"),
-            "Halo K01, ini K01 contoh. Bukan Sarinah atau Asari."
-        );
-        assert_eq!(
-            replace_words("a@example.test!", "a@example.test", "K01"),
-            "K01!"
-        );
-        assert_eq!(replace_words("nothing here", "", "K01"), "nothing here");
-    }
-
-    #[test]
-    fn a_number_is_taken_out_however_it_was_written() {
-        let n = digits_of("+6281200000001");
-        assert_eq!(n, "081200000001");
-        for written in [
-            "+62 812-0000-0001",
-            "0812-0000-0001",
-            "081200000001",
-            "(0812) 0000 0001",
-            "62812 0000 0001",
-        ] {
-            let text = format!("call {written}. Thanks");
-            assert_eq!(
-                replace_numbers(&text, &n, "K01"),
-                "call K01. Thanks",
-                "{written}"
-            );
-        }
-        // Another number, an amount and a date stay.
-        let other = "Rp1.500.000 on 2027-02-01, or 0812-0000-0002";
-        assert_eq!(replace_numbers(other, &n, "K01"), other);
-    }
 
     #[test]
     fn the_key_of_an_address_depends_on_the_key_and_the_address_only() {
