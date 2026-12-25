@@ -4,7 +4,8 @@
 //! Reeve sends nothing here and never says that something was sent.
 //!
 //! No text is made without today's answer to "has it come in?" (`came_in.rs`), and none while an
-//! earlier one may have reached the person in the last three days. Both are looked at again when
+//! earlier one may have reached the person in the last three days. The three days are of the number
+//! and the email, not of the entry on the list: two entries can be one person. Both are looked at again when
 //! the owner presses the button, because the money may have come in since the text was written.
 
 use crate::api::{
@@ -23,7 +24,7 @@ use reeve_control::cost_card::rupiah;
 use reeve_control::schedule::wib_day;
 use reeve_receipts::sha256_hex;
 use reeve_verify::validator::{validate, Facts};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Days after a press in which the person gets no other text. Also when the owner has not said what
 /// happened: not known counts as sent.
@@ -32,6 +33,14 @@ const DAY: u64 = 86_400;
 const MAX_TEXT: usize = 1_000;
 /// Length, links, and numbers of cards, papers and phones. Amounts have a reader of their own.
 const RULES: [&str; 3] = ["R19", "R22", "R24"];
+
+/// Until when nobody with this number gets another text, and which message it is because of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Resting {
+    pub until: u64,
+    /// Its place in the kept messages.
+    by: usize,
+}
 
 /// The owner opened it and did not say that it stayed unsent.
 fn may_be_out(m: &HandKept) -> Option<u64> {
@@ -61,11 +70,76 @@ impl Core {
         all.filter(move |m| m.person == person && !m.about.is_empty())
     }
 
-    /// Until when this person rests after the last text, in unix seconds.
-    pub(crate) fn rests_until(&self, person: &str, now: u64) -> Option<u64> {
-        let last = self.promise_messages(person).filter_map(may_be_out).max()?;
-        let until = last + REST_DAYS * DAY;
-        (now < until).then_some(until)
+    /// Everybody who rests now, with the last text that made it so. The days count for the number
+    /// and the email, as a STOP does (`reach.rs`): the ones it was opened to, the ones its person
+    /// has now, and every entry that shares one of them. `but` is a message that does not count.
+    pub(crate) fn resting(&self, but: Option<&str>, now: u64) -> BTreeMap<String, Resting> {
+        let all = self.state.hand.messages.iter().enumerate();
+        let texts = all.filter(|(_, m)| !m.about.is_empty() && Some(m.id.as_str()) != but);
+        let last = texts.filter_map(|(by, m)| {
+            let until = may_be_out(m)? + REST_DAYS * DAY;
+            (now < until).then_some((m, Resting { until, by }))
+        });
+        let last: Vec<_> = last.collect();
+        let mut out: BTreeMap<String, Resting> = BTreeMap::new();
+        if last.is_empty() {
+            return out;
+        }
+        let addresses = self.addresses_of_all();
+        for (m, rest) in last {
+            let mut known: BTreeSet<&String> = m.to.iter().collect();
+            let mut same = BTreeSet::from([m.person.as_str()]);
+            loop {
+                let before = (same.len(), known.len());
+                for (alias, theirs) in &addresses {
+                    if same.contains(alias) || theirs.iter().any(|a| known.contains(a)) {
+                        same.insert(alias);
+                        known.extend(theirs);
+                    }
+                }
+                if (same.len(), known.len()) == before {
+                    break;
+                }
+            }
+            for alias in same {
+                let kept = out.entry(alias.to_string()).or_insert(rest);
+                if rest.until > kept.until {
+                    *kept = rest;
+                }
+            }
+        }
+        out
+    }
+
+    /// The text went to another entry than this one.
+    pub(crate) fn rest_of_other(&self, person: &str, rest: Resting) -> bool {
+        let m = self.state.hand.messages.get(rest.by);
+        m.is_some_and(|m| m.person != person)
+    }
+
+    /// Why this person gets no text now, and from which day.
+    pub(crate) fn rest_words(&self, person: &str, rest: Resting) -> Both {
+        let other = self.state.hand.messages.get(rest.by);
+        let other = other.filter(|_| self.rest_of_other(person, rest));
+        let phone = self.person(person).and_then(|p| p.phone.as_deref());
+        let code = phone.map(|p| crate::erase::key_of(&self.state.chat_key, p));
+        both(|t| {
+            let on = day(rest.until, t).text;
+            let Some(m) = other else {
+                return match t {
+                    Tongue::En => format!("A text to this person was opened less than three days ago. The next one can go from {on}."),
+                    Tongue::Id => format!("Teks untuk orang ini dibuka kurang dari tiga hari lalu. Berikutnya bisa mulai {on}."),
+                };
+            };
+            let name = self.name_of(&m.person);
+            let number = code.as_ref().is_some_and(|c| m.to.contains(c));
+            match (t, number) {
+                (Tongue::En, true) => format!("This number just got a text for {name}. The next one can go from {on}."),
+                (Tongue::Id, true) => format!("Nomor ini baru dapat teks untuk {name}. Berikutnya bisa mulai {on}."),
+                (Tongue::En, false) => format!("{name} has the same number or email and just got a text. The next one can go from {on}."),
+                (Tongue::Id, false) => format!("{name} memakai nomor atau email yang sama dan baru dapat teks. Berikutnya bisa mulai {on}."),
+            }
+        })
     }
 
     /// Why no text may be made for this person now.
@@ -93,14 +167,8 @@ impl Core {
                 "Katakan dulu apa yang sudah masuk hari ini. Setelah itu Reeve menyiapkan teksnya.",
             ]));
         }
-        let until = self.rests_until(person, now)?;
-        let words = both(|t| {
-            let on = day(until, t).text;
-            match t {
-                Tongue::En => format!("A text to this person was opened less than three days ago. The next one can go from {on}."),
-                Tongue::Id => format!("Teks untuk orang ini dibuka kurang dari tiga hari lalu. Berikutnya bisa mulai {on}."),
-            }
-        });
+        let rest = self.resting(None, now).remove(person)?;
+        let words = self.rest_words(person, rest);
         Some(No::changed([&words.en, &words.id]))
     }
 

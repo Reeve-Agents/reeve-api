@@ -509,11 +509,12 @@ impl Core {
                     .is_none_or(|k| !Core::is_their_question(&k.question, &words))
         });
         // A message that waits for the owner's hands is no longer wanted. What she said she sent
-        // stays as a fact about money, without its text.
+        // stays as a fact about money, without its text and number.
         let hand = &mut self.state.hand.messages;
         hand.retain(|m| m.person != alias || m.state == crate::api::HandState::Sent);
         for kept in hand.iter_mut().filter(|m| m.person == alias) {
             kept.text.clear();
+            kept.to.clear();
         }
         let gone_addresses = &addresses;
         self.state.greeted.retain(|a| !gone_addresses.contains(a));

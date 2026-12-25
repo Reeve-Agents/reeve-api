@@ -245,7 +245,18 @@ impl Core {
             .filter(|p| p.due < today)
             .map(|p| p.open())
             .sum();
-        let row = |p: &&Promise| self.promise_row(p, today, now, t);
+        let resting = self.resting(None, now);
+        let row = |p: &&Promise| {
+            let mut row = self.promise_row(p, today, now, t);
+            // Somebody with the same number got a text: the owner reads why this one waits.
+            let rest = resting
+                .get(&p.person)
+                .filter(|_| p.open() > 0 && p.due <= today);
+            let other = rest.filter(|r| self.rest_of_other(&p.person, **r));
+            let words = other.map(|r| self.rest_words(&p.person, *r));
+            row.waits = row.waits.or(words.map(|w| w.get(lang(t)).into()));
+            row
+        };
         Promises {
             revision: self.state.revision,
             people: people.len() as u32,

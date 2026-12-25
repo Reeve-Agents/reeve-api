@@ -104,6 +104,10 @@ pub struct HandKept {
     /// A text that goes by email (T-CN-751): when the owner pressed for it and where it is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mail: Option<MailOut>,
+    /// The numbers it was opened to, each as the code that is kept of an address. The days of rest
+    /// are of the number, also after somebody else on the list has it.
+    #[serde(default)]
+    pub to: Vec<String>,
 }
 
 /// One text on its way by email.
@@ -244,6 +248,11 @@ impl Why {
                     format!("Words from {name} may mean stop, and you have not said yet. Look at them first."),
                     format!("Kata-kata {name} mungkin berarti berhenti, dan Anda belum menjawab. Lihat dulu."),
                 ),
+                // Said with the name and the day in `hand_words`.
+                Yet::Rests(_) => (
+                    "This number got a text in the last three days.".into(),
+                    "Nomor ini dapat teks dalam tiga hari terakhir.".into(),
+                ),
                 Yet::Night => (
                     format!(
                         "Messages are opened only from {} to {}.",
@@ -344,6 +353,7 @@ impl Core {
             at: m.ready_at,
             any_hour: from.any_hour,
             promises,
+            by_hand: Some(m.id.clone()),
         })
     }
 
@@ -383,6 +393,9 @@ impl Core {
     }
 
     pub(crate) fn hand_words(&self, m: &HandKept, why: Why) -> Both {
+        if let Why::Not(Not::Yet(Yet::Rests(rest))) = why {
+            return self.rest_words(&m.person, rest);
+        }
         if !m.about.is_empty() {
             let words = match why {
                 Why::Not(Not::Over(Over::Changed)) => Some((
@@ -468,6 +481,7 @@ impl Core {
             from: None,
             closed: None,
             mail: None,
+            to: Vec::new(),
         };
         let why = self.hand_why(&kept, now);
         if let Some(why) = why.filter(|w| *w != Why::Not(Not::Yet(Yet::Night))) {
@@ -552,6 +566,7 @@ impl Core {
                     }),
                     closed: None,
                     mail: None,
+                    to: Vec::new(),
                 });
                 // Kept before it leaves the outbox: a program that ends in between finds the
                 // message in one of the two, never in neither.
@@ -952,12 +967,14 @@ impl Core {
                 ),
             ]));
         }
-        let digits = self
-            .person(&m.person)
-            .and_then(|p| p.phone.as_deref())
-            .and_then(digits_of)
-            .ok_or_else(No::not_here)?;
+        let phone = self.person(&m.person).and_then(|p| p.phone.clone());
+        let phone = phone.ok_or_else(No::not_here)?;
+        let digits = digits_of(&phone).ok_or_else(No::not_here)?;
         let mut kept = m.clone();
+        let code = crate::erase::key_of(&self.state.chat_key, &phone);
+        if !kept.to.contains(&code) {
+            kept.to.push(code);
+        }
         kept.state = HandState::Opened;
         kept.opened_at = Some(now);
         // The answer to this press. What was said about an earlier one stays (`sent_at`).
