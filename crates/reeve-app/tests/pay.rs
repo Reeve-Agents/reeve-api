@@ -278,3 +278,27 @@ fn the_pay_and_the_advances_are_still_there_after_a_restart() {
         "a mode that was set stays"
     );
 }
+
+/// The plan says at most 60 people in a pay month, and the owner reads it at the 61st.
+#[test]
+fn the_pay_list_holds_sixty_people_and_says_so() {
+    let p = Program::new(false);
+    p.set_up();
+    let add = |n: usize| {
+        let row = json!({"name": format!("Orang {}", "a".repeat(n % 30 + 1) + &"b".repeat(n / 30)), "number": 1_000_000});
+        p.call_post("/lists/pay", row)
+    };
+    for n in 0..60 {
+        assert_eq!(add(n).0, 200, "{n}");
+    }
+    let (status, no) = add(60);
+    assert_eq!(status, 422);
+    let words = no["error"]["message"].as_str().unwrap();
+    assert!(words.contains("at most 60 people"), "{words}");
+    let first = p.get("/lists")["lists"][1]["rows"][0]["id"].clone();
+    // Somebody who left makes room for one more.
+    let row = format!("/lists/pay/{}", first.as_str().unwrap());
+    p.post(&row, json!({"remove": true}));
+    assert_eq!(add(60).0, 200);
+    assert_eq!(add(61).0, 422);
+}
