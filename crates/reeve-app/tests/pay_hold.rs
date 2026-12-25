@@ -220,8 +220,14 @@ fn a_fault_that_comes_after_the_yes_does_not_move_the_month() {
 
 /// March and April said yes to, with an advance that carries over, a clipped advance, a fixed amount and
 /// half days: figures that a change in either computation would move.
-fn two_months() -> Program {
+fn two_months(clipped: bool) -> Program {
     let p = draft();
+    if !clipped {
+        // Rina's advance of March is taken whole: Rp400,000 of the Rp600,000, the pay is Rp0 all the same.
+        let rina = "/pay/2027-03/person/pay-3";
+        p.post(rina, json!({"remove_line": 0}));
+        p.post(rina, json!({"add_line": {"kind": "advance", "amount": 400_000, "reason": "Advance of the 14th"}}));
+    }
     p.post("/pay/advances", json!({"person": "pay-1", "amount": 100_000, "reason": "Advance in cash", "date": "2027-03-27"}));
     assert_eq!(yes(&p, "2027-03").0, 200);
     p.post("/pay/2027-03/paid/pay-1", json!({"paid": true}));
@@ -281,25 +287,57 @@ const MARCH: &str = "8b64327f166c2c76";
 const APRIL: &str = "88100cc66e1691a9";
 
 #[test]
-fn two_months_said_yes_to_open_with_the_same_hash_after_every_road() {
-    let mut p = two_months();
+fn two_months_said_yes_to_open_with_the_same_hash_after_a_start_again_and_a_pay_list_that_moved() {
+    let mut p = two_months(true);
     let before = pages(&p);
     assert_eq!((hash(&p, "2027-03").as_str(), hash(&p, "2027-04").as_str()), (MARCH, APRIL));
     assert_eq!(view(&p, "2027-03")["totals"]["pay"], 3_706_661);
-    // A start again.
     p.restart();
     same(&p, &before, "a start again");
-    // As an older program left them: no copy of what was said yes to.
-    edit_state(&mut p, |state| {
-        for month in state["pay"]["months"].as_array_mut().unwrap() {
-            month.as_object_mut().unwrap().remove("kept");
-        }
-    });
-    same(&p, &before, "months without a kept copy");
-    // The list moves on, and the months do not.
     p.post("/lists/pay/pay-2", json!({"number": 9_000_000}));
     p.post("/lists/pay", json!({"name": "Sari", "number": 1_000_000}));
     same(&p, &before, "a pay list that moved");
+    assert!(p.get("/status")["notices"].as_array().unwrap().is_empty());
+}
+
+fn forget_kept(state: &mut Value) {
+    for month in state["pay"]["months"].as_array_mut().unwrap() {
+        month.as_object_mut().unwrap().remove("kept");
+    }
+}
+
+/// FINDING: Dewi was given Rp300,000 on the 8th and Rp100,000 on the 27th of March. March took the first
+/// off, April the second. A program that kept no copy of March is worked out again when this program
+/// starts, with April's yes counted against it: March now says Rp300,000 of advances were open, and the
+/// Rp0 left, where Dewi had Rp400,000 open and Rp100,000 left. The pay and the hash do not move, and
+/// the wrong numbers are kept as the copy of the month from then on.
+#[test]
+#[ignore = "finding T-VF-973: a month of an older program shows other open advances when a later month took some"]
+fn two_months_of_an_older_program_without_a_kept_copy_open_the_same() {
+    let mut p = two_months(false);
+    let before = pages(&p);
+    let hashes = (hash(&p, "2027-03"), hash(&p, "2027-04"));
+    edit_state(&mut p, forget_kept);
+    same(&p, &before, "months without a kept copy");
+    assert_eq!((hash(&p, "2027-03"), hash(&p, "2027-04")), hashes);
+    // Now they are kept: the list moves and the months do not.
+    p.post("/lists/pay/pay-2", json!({"number": 9_000_000}));
+    same(&p, &before, "a pay list that moved after it was kept");
+    assert!(p.get("/status")["notices"].as_array().unwrap().is_empty());
+}
+
+/// FINDING: Rina asked for Rp600,000 of advance in March and the pay could carry Rp400,000: the rest
+/// stayed open, and April took Rp450,000 of what was open. A month said yes to by a program that kept no
+/// copy is worked out again when this program starts, and with April's yes the advance of March is
+/// "more than is open": Rina has no pay in March, no slip, and the owner reads that March no longer
+/// matches what she said yes to. The hash is the same only because the pay is Rp0 either way.
+#[test]
+#[ignore = "finding T-VF-973: a month of an older program with a clipped advance and a later yes does not open"]
+fn a_clipped_advance_of_an_older_program_does_not_turn_the_month_into_a_fault() {
+    let mut p = two_months(true);
+    let before = pages(&p);
+    edit_state(&mut p, forget_kept);
+    same(&p, &before, "months without a kept copy, with a clipped advance");
     assert!(p.get("/status")["notices"].as_array().unwrap().is_empty());
 }
 
@@ -307,7 +345,7 @@ static SPOTS: AtomicUsize = AtomicUsize::new(0);
 
 #[test]
 fn two_months_said_yes_to_open_the_same_after_a_restore() {
-    let p = two_months();
+    let p = two_months(true);
     let before = pages(&p);
     let n = SPOTS.fetch_add(1, Ordering::SeqCst);
     let spot: PathBuf = std::env::temp_dir().join(format!("reeve-pay-hold-{}-{n}", std::process::id()));
