@@ -1,0 +1,19 @@
+{
+  "method": "POST",
+  "path": "/api/v1/pay/advances",
+  "request": {
+    "amount": 300000,
+    "date": "2027-03-08",
+    "person": "pay-1",
+    "reason": "Advance of the 8th"
+  },
+  "status": 200,
+  "en": {
+    "message": "Written down as money given. It counts on the day you gave it.",
+    "revision": 6
+  },
+  "id": {
+    "message": "Dicatat sebagai uang yang diberikan. Dihitung pada hari Anda memberikannya.",
+    "revision": 6
+  }
+}
