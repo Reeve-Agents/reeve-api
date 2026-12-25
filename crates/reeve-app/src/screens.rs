@@ -9,7 +9,13 @@ const JS: &str = "text/javascript; charset=utf-8";
 const CSS: &str = "text/css; charset=utf-8";
 
 /// Address, file in `apps/owner/app`, kind, content.
-const FILES: [(&str, &str, &str, &str); 22] = [
+const FILES: [(&str, &str, &str, &str); 23] = [
+    (
+        "/pay.js",
+        "pay.js",
+        JS,
+        include_str!("../../../apps/owner/app/pay.js"),
+    ),
     (
         "/hand.js",
         "hand.js",

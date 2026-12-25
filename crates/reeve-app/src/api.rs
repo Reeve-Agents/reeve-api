@@ -2183,6 +2183,10 @@ pub struct PromiseRow {
     pub parts: Vec<PromisePart>,
     /// The last text about it. The text itself is in `GET /hand`.
     pub text: Option<PromiseText>,
+    /// The monthly amount of the people list: its amount and day are changed there.
+    pub monthly: bool,
+    /// Why no text by hand is prepared about it: an approved reminder has it now.
+    pub waits: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -2524,6 +2528,50 @@ pub struct PromiseText {
     pub id: String,
     pub state: HandState,
     pub words: String,
+}
+
+// ---- GET /desk (T-UX-751) ----
+
+/// What needs the owner now: at most three things in a fixed order, and how many more there are.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Desk {
+    pub revision: u64,
+    /// When Reeve looked last.
+    pub looked: When,
+    /// Set on the day Reeve is back after two days off or more. It stands first.
+    pub away: Option<String>,
+    pub paused: Option<String>,
+    /// Set when there is nothing to decide.
+    pub nothing: Option<String>,
+    pub things: Vec<DeskThing>,
+    pub more: u32,
+    /// "4 more can wait".
+    pub more_text: Option<String>,
+    /// The same figure as in `GET /came-after`.
+    pub after: u64,
+    /// `null` until the owner has sent a first text.
+    pub after_text: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeskThing {
+    /// The id of the decision or of the text by hand; `promises` and `bills` for those screens.
+    pub id: String,
+    pub kind: DeskKind,
+    pub title: String,
+    pub line: String,
+}
+
+/// Which screen a press opens.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DeskKind {
+    Promises,
+    Hand,
+    Bills,
+    Decision,
 }
 
 // ---- The month page (T-CN-972) ----

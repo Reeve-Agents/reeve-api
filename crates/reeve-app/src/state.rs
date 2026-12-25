@@ -32,6 +32,9 @@ pub struct State {
     /// The money that has not come in yet (T-PL-750).
     #[serde(default)]
     pub promises: crate::promises::PromiseBook,
+    /// When Reeve ran (T-UX-751).
+    #[serde(default)]
+    pub ran: crate::desk::Ran,
     /// The pay of each month and the advances given (T-PL-971).
     #[serde(default)]
     pub pay: crate::pay::PayBook,

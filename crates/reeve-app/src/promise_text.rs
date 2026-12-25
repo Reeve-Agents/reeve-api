@@ -24,7 +24,7 @@ use reeve_verify::validator::{rupiah_in, validate, Facts};
 
 /// Days after a press in which the person gets no other text. Also when the owner has not said what
 /// happened: not known counts as sent.
-const REST_DAYS: u64 = 3;
+pub(crate) const REST_DAYS: u64 = 3;
 const DAY: u64 = 86_400;
 const MAX_TEXT: usize = 1_000;
 /// Figures, length, links, and numbers of cards, papers and phones.
@@ -65,7 +65,7 @@ impl Core {
         let today = wib_day(now).0;
         let all = self.state.promises.promises.iter();
         let mut due: Vec<_> = all
-            .filter(|p| p.person == person && may_ask(p, today))
+            .filter(|p| p.person == person && may_ask(p, today) && !self.automation_has(p, now))
             .collect();
         due.sort_by_key(|p| (p.due, p.added));
         due
@@ -93,6 +93,11 @@ impl Core {
             ]));
         }
         if self.due_from(person, now).is_empty() {
+            let mut all = self.state.promises.promises.iter();
+            let theirs = |p: &&Promise| p.person == person && may_ask(p, wib_day(now).0);
+            if let Some(why) = all.find(theirs).and_then(|p| self.why_it_waits(p, now)) {
+                return Some(No::changed([&why.en, &why.id]));
+            }
             return Some(No::changed([
                 "Nothing is due from this person now.",
                 "Tidak ada yang jatuh tempo dari orang ini sekarang.",

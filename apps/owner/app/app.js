@@ -13,6 +13,7 @@ import { backup } from "./backup.js";
 import { bills } from "./bills.js";
 import { restored } from "./restore.js";
 import { hand } from "./hand.js";
+import { pay, today as dayOf } from "./pay.js";
 import { page } from "./page.js";
 import { receipts } from "./receipts.js";
 import { answers } from "./answers.js";
@@ -49,6 +50,8 @@ const SCREENS = {
   people: { read: ["/people"], view: ([data], c) => people(data, c) },
   // `extra` screens are behind "More" on a phone or a narrow window.
   bills: { read: ["/bills", "/bills/week"], extra: true, view: ([data, week], c) => bills(data, week, c) },
+  // `read` as a function: the month asked for, or the month the business is in.
+  pay: { read: () => [`/pay/${state.month || dayOf(state.status.now.at).slice(0, 7)}`], extra: true, view: ([data], c) => pay(data, c) },
   lists: { read: ["/lists"], extra: true, view: ([data], c) => lists(data, c) },
   page: { read: ["/page"], extra: true, view: ([data], c) => page(data, c) },
   // `timely`: what can be pressed goes by the hour, so it is read again every minute.
@@ -67,7 +70,7 @@ const said = document.getElementById("said");
 const soon = document.getElementById("soon");
 const saved = localStorage.getItem("reeve-lang");
 const route = () => (Object.hasOwn(SCREENS, location.hash.slice(1)) ? location.hash.slice(1) : "today");
-const state = { lang: saved === "id" ? "id" : "en", status: null, data: null, of: null, error: null, offline: false, more: false, chosen: null, writing: null, problem: null, several: null, check: null, recovery: null, bill: null, restore: null, hand: null, busy: false, readAt: 0,
+const state = { lang: saved === "id" ? "id" : "en", status: null, data: null, of: null, error: null, offline: false, more: false, chosen: null, writing: null, problem: null, several: null, check: null, recovery: null, bill: null, restore: null, hand: null, month: null, slip: null, busy: false, readAt: 0,
   // While Reeve is locked: what `GET /lock` said. Nothing else that was read is kept then.
   lock: null,
   // What the owner was typing when it locked, and where. In this window's memory and nowhere else.
@@ -103,7 +106,7 @@ function shut() {
   state.typed ??= { route: route(), chosen: state.chosen, writing: state.writing, focus: document.activeElement?.dataset?.keep, fields: typedIn(root) };
   Object.assign(state, {
     lock: { business_name: state.status?.business_name, choices: [] },
-    status: null, data: null, of: null, error: null, problem: null, several: null, check: null, recovery: null, bill: null, restore: null, hand: null, chosen: null, writing: null, more: false, lockAt: null,
+    status: null, data: null, of: null, error: null, problem: null, several: null, check: null, recovery: null, bill: null, restore: null, hand: null, slip: null, chosen: null, writing: null, more: false, lockAt: null,
   });
   said.textContent = "";
   soon.textContent = "";
@@ -223,7 +226,8 @@ async function look(again) {
     }
     if (!changed) return;
     if (status.data.mode !== "setup") {
-      const pages = await Promise.all(SCREENS[name].read.map((path) => call(path)));
+      const reads = typeof SCREENS[name].read === "function" ? SCREENS[name].read() : SCREENS[name].read;
+      const pages = await Promise.all(reads.map((path) => call(path)));
       if (state.lock) return lookAtLock();
       // Another screen was opened while this one was being read: its own look draws it.
       if (name !== route()) return;
@@ -297,6 +301,20 @@ const actions = {
   keepHand(value) {
     state.hand = value;
     render();
+  },
+  /** Another month of pay. */
+  payMonth(month) {
+    Object.assign(state, { month, slip: null, problem: null });
+    look(true);
+  },
+  /** A slip while it is on the screen. It is for the owner's eyes and is kept nowhere else. */
+  keepSlip(value) {
+    state.slip = value;
+    render();
+  },
+  /** To the computer's own clipboard, on the owner's press. Where that is not allowed, the words are on the screen. */
+  copy(text) {
+    navigator.clipboard?.writeText(text).then(() => (said.textContent = WORDS[state.lang].pay.copied), () => {});
   },
   /**
    * A tab for the link of one press, asked for while the press still counts. In practice nothing is
@@ -477,6 +495,7 @@ const actions = {
     state.several = null;
     state.bill = null;
     state.hand = null;
+    state.slip = null;
     state.check = null;
     said.textContent = "";
     state.problem = null;
@@ -513,6 +532,7 @@ function render() {
     bill: state.bill,
     restore: state.restore,
     hand: state.hand,
+    slip: state.slip,
     check: state.check,
     recovery: state.recovery,
     locked: state.busy || state.offline || status?.mode === "stopped",
@@ -557,7 +577,7 @@ addEventListener("hashchange", async () => {
   takeKey();
   // Locked, no address shows anything, the one before this one neither.
   if (state.lock) return void lookAtLock();
-  Object.assign(state, { typed: null, more: false, problem: null, several: null, check: null, recovery: null, bill: null, restore: null, hand: null, chosen: state.opening || null, opening: null, writing: null, of: null });
+  Object.assign(state, { typed: null, more: false, problem: null, several: null, check: null, recovery: null, bill: null, restore: null, hand: null, month: null, slip: null, chosen: state.opening || null, opening: null, writing: null, of: null });
   render();
   await look(true);
   // It may have locked meanwhile: then the cursor stays in the field for the code.

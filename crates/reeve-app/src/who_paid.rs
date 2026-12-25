@@ -207,6 +207,24 @@ impl Core {
         runs.flatten().flatten().collect()
     }
 
+    /// An automation that goes without a question has this person and this due date today: it asked
+    /// who has paid, or asks before it goes.
+    pub(crate) fn asks_who_paid_today(&self, alias: &str, due: Date, now: u64) -> bool {
+        let today = wib_day(now).0;
+        self.state.automations.iter().any(|a| {
+            let Some(plan) = a.runs().and_then(|v| v.plan()) else {
+                return false;
+            };
+            let about = format!("due-{due}");
+            self.goes_alone(a, &plan)
+                && plan.people().contains(alias)
+                && self
+                    .run_of_day(&plan, today)
+                    .iter()
+                    .any(|i| i.to == alias && i.about.contains(&about))
+        })
+    }
+
     fn open_who_paid(&self) -> Vec<(usize, u64)> {
         let now = self.now().unwrap_or_default();
         let all = self.state.automations.iter().enumerate();
