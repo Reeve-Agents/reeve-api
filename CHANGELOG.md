@@ -10,18 +10,23 @@ All notable changes to reeve-api. Format: [Keep a Changelog](https://keepachange
 ## [Unreleased]
 
 ### Added
-- **What is not in yet, one text for one person**: Reeve writes one text about everything one person owes that is due, and the owner sends it by hand. It is refused without a written permission, for somebody who paid, with a wrong amount, and within three days of the last one (`T-CT-750`, `T-CT-751`, `BR-032`, `BR-033`). No screen yet.
-- Once a day Reeve asks whether money that is due has come in, and prepares no text before that is answered (`T-WF-750`). No screen yet.
-- Reeve says how much came in within 14 days after a text the owner sent, and that part of it may have come in without one (`T-DP-751`). No screen yet.
-- The desk: at most three things that need the owner, always in the same order (`T-UX-751`). No screen yet.
+- **The screen "Not in yet"**: who owes what, the question of the day, one text for one person, and what was written can be changed later: who, what kind, what for, amount and day (`T-UX-750`).
+- **An empty Reeve shows four ways to start**, in the owner's words; each opens the right screen and fills nothing in (`T-UX-751`).
+- A person can get the text about money by email, in practice mode, after ten minutes in which the owner can take it back (`T-CN-751`, `T-UX-753`).
+- The first text about money to a new number or email address names the business and says how to stop.
+- **INC-11 has begun.** Reeve can open an xlsx or csv file to its real end, says for each cell if it is a day, a percent, a long number or a formula without a result, and refuses a broken or hostile file with a sentence of its own (`T-CN-756`). The book keeps an import whole or not at all, counts each row once, and goes into the locked copy (`T-PL-755`). Rows of five kinds of business become money lines, and a payout that is one rupiah off is found (`T-DP-755`, first part). The card of a place has its names and types (`T-CN-755`, first part). Nothing of it is on a screen yet.
+- **What is not in yet, one text for one person**: Reeve writes one text about everything one person owes that is due, and the owner sends it by hand. It is refused without a written permission, for somebody who paid, with a wrong amount, and within three days of the last one (`T-CT-750`, `T-CT-751`, `BR-032`, `BR-033`). Shown on the screen "Not in yet" (`T-UX-750`).
+- Once a day Reeve asks whether money that is due has come in, and prepares no text before that is answered (`T-WF-750`).
+- Reeve says how much came in within 14 days after a text the owner sent, and that part of it may have come in without one (`T-DP-751`).
+- **Reeve opens on a desk**: at most three things that need the owner, always in the same order; what ends today always has a place, and the less used screens are behind "More" (`T-UX-751`).
 - Rent and other monthly amounts stand on the list of what is not in yet, beside the other things of the same person; an approved reminder and a text by hand never go together (`T-PL-751`).
-- Many things people owe can be pasted at once, with a dash, a colon or only spaces between the parts; what is not clear is asked (`T-CN-750`). No screen yet.
-- **The month page** counts what came in and went out in the month it happened, with typed lines, what is still open, and money for things people owed (`T-CN-972`). No screen yet.
+- Many things people owe can be pasted at once, with a dash, a colon or only spaces between the parts; what is not clear is asked (`T-CN-750`).
+- **The month page** counts what came in and went out in the month it happened, with typed lines, what is still open, and money for things people owed (`T-CN-972`). A screen shows it, with the month as plain text to copy (`T-UX-972`).
 - Screen for messages the owner sends by hand, with what the owner says happened and what is still to come in (`T-UX-980`).
 - Screen for the pay of a month (`T-UX-971`).
 - A pay mistake in an earlier month can be written down; Reeve suggests it in the next pay draft, once (`T-DP-974`).
 - **Two Reeves never both send**: a Reeve put back from a copy tells the old one, through the folder of the copies, to send nothing and write no copies (`T-PL-965`).
-- A card that tells what erasing one customer removes and what stays (`T-PL-969`). Nothing is erased yet.
+- **Erase a customer for good**: a card tells what goes and what stays; then the name, the numbers and the words are gone from every file, also after an older copy is put back, and a STOP stays as a code that is slow to test. Texts for other people are never edited (`T-PL-969`).
 - Rust builds and tests of all projects on the development Mac take one queue with a smaller share of the processor; the app tests are one program and keep their files in memory.
 - **Sending by hand**: Reeve prepares the WhatsApp message, the owner sends it herself and says whether she did; days later Reeve asks whether the money came in. Reeve never claims that a message was sent or arrived. No screen yet (`T-CN-980`, `KEP-39`).
 - **Money that has not come in yet**: one person can owe several things, each with its own day; money comes in parts, a part can be taken back for ten minutes, and "disputed" and "given up" have their own words. No screen yet (`T-PL-750`).
@@ -83,6 +88,19 @@ All notable changes to reeve-api. Format: [Keep a Changelog](https://keepachange
 - The old made-up day of the owner app and its page (`T-PL-961`).
 
 ### Fixed
+- **The same press sent twice no longer counts money twice**, and the same sum for the same thing within ten minutes is asked about first (`T-VF-975`).
+- **Money that was written down is not lost when the program ends in that moment**: the next start finishes it (`T-VF-975`).
+- A month that is over keeps its figures when an amount or a name is changed later (`T-VF-975`).
+- An amount in a pasted line or in the owner's own text counts only when it is clear and on the list; "3 x 150.000", "1 juta 500" and "lunas" are asked about (`T-CN-750`, `T-CT-750`).
+- After a text about money, everybody on the list with the same number or email rests for three days (`BR-033`).
+- Taking back "paid" for a rent keeps the part that was written down before (`T-PL-751`).
+- The lines of a pay slip add up to the pay, also when an advance is bigger than the pay (`T-DP-973`).
+- The pay list takes at most 60 people, as planned.
+- A run that goes by itself asks when a person's name changed since the last message.
+- By hand, Reeve says that messages get ready for the owner to send, not that they go out.
+- A text by hand is measured with the line about STOP when it is drafted, and a text that is too long says where to shorten it.
+- A restored Reeve no longer says that anything goes on before its card is answered.
+- A bill that is pasted twice names the first one with its number and day; paid bills are behind a fold.
 - A message to send by hand opens only while it is still true; what changed is closed with its reason and needs a new yes (`T-CN-980`).
 - An approved pay no longer moves when the pay list changes; opening it again is a deliberate step with the owner code (`T-VF-973`).
 - A first number can no longer be added under a waiting message that does not say how to stop.
