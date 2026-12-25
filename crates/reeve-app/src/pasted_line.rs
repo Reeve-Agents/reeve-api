@@ -34,8 +34,8 @@ fn contact(part: &str) -> bool {
     email(part).is_some() || looks_like_phone(part)
 }
 
-/// Takes a line apart, without a list mark in front. An amount may hold commas itself.
-pub fn parts(line: &str) -> Result<Line, Fault> {
+/// The line without "- ", "• " or "12. " in front.
+pub fn without_mark(line: &str) -> &str {
     let mut line = line.trim();
     for mark in ["- ", "• ", "* "] {
         line = line.strip_prefix(mark).unwrap_or(line);
@@ -45,6 +45,12 @@ pub fn parts(line: &str) -> Result<Line, Fault> {
             line = rest.trim();
         }
     }
+    line
+}
+
+/// Takes a line apart. An amount may hold commas itself.
+pub fn parts(line: &str) -> Result<Line, Fault> {
+    let line = without_mark(line);
     let mark = ['\t', ';'].into_iter().find(|m| line.contains(*m));
     let mut all: Vec<&str> = match mark {
         Some(mark) => line.split(mark).filter(|p| !p.trim().is_empty()).collect(),

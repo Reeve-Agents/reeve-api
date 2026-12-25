@@ -20,7 +20,7 @@ use std::collections::BTreeSet;
 /// How many lines one paste may hold.
 pub const MAX_PASTED: usize = 200;
 /// How much of a line is given back.
-const SHOWN: usize = 120;
+pub(crate) const SHOWN: usize = 120;
 
 fn say(t: Tongue, en: &str, id: &str) -> String {
     Both::new(en, id).get(lang(t)).to_string()

@@ -6,8 +6,8 @@ use crate::api::{
     ApproveWeek, BackupCall, ChangeAdvance, ChangeAnswer, ChangeAutomation, ChangeBill,
     ChangeClass, ChangeFact, ChangePay, ChangePerson, ChangePromise, ChangeRow, ChangeTyped,
     Decide, Done, ErrorCode, GiveAdvance, HandAnswerIn, HandCameIn, HandOpenIn, LanguageChoice,
-    LockCall, MarkPaid, Pause, PeopleLines, PersonDone, Problem, ReadBill, Recover, Refusal,
-    RestoreCall, RowDone, Say, Setup, Skip, Tell, TellAnswer, Tongue, WeekLimit,
+    LockCall, MarkPaid, Pause, PeopleLines, PersonDone, Problem, PromiseLines, ReadBill, Recover,
+    Refusal, RestoreCall, RowDone, Say, Setup, Skip, Tell, TellAnswer, Tongue, WeekLimit,
 };
 use crate::core::Core;
 use crate::lock::shut;
@@ -68,6 +68,7 @@ pub const ROUTES: &[(Method, &str, bool)] = &[
     (Method::Post, "facts", true),
     (Method::Post, "bills", false),
     (Method::Post, "promises", false),
+    (Method::Post, "promise-lines", false),
     (Method::Post, "promises", true),
     (Method::Post, "bills", true),
     (Method::Post, "hand", true),
@@ -388,6 +389,16 @@ fn answer(core: &mut Core, call: &Call) -> Result<Reply, No> {
             };
             done.revision = core.status(None).revision;
             Ok(Reply::json(200, &done))
+        }
+        (Method::Post, "promise-lines", None) => {
+            let said: PromiseLines = read(call)?;
+            let mut all = if said.add {
+                core.change(|c, now| c.add_promises(&said, now, t))?
+            } else {
+                core.read_promises(&said, t)?
+            };
+            all.revision = core.status(None).revision;
+            Ok(Reply::json(200, &all))
         }
         (Method::Post, "people-lines", None) => {
             let said: PeopleLines = read(call)?;
