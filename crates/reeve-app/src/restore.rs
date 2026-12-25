@@ -13,9 +13,11 @@ use crate::backup_file::Manifest;
 use crate::core::Core;
 use crate::plan::Both;
 use crate::state::No;
+use crate::trust::ASK;
 use crate::words::{moment, pick};
 use reeve_control::contact_stop::{mark_maybe_stopped, settle_maybe_stopped};
 use reeve_control::memory_facts::ReceiptBook;
+use reeve_control::outbox::{ItemStatus, OutboxItem};
 use serde::{Deserialize, Serialize};
 
 /// One message that was due between the copy and the restore.
@@ -245,7 +247,21 @@ impl Core {
             answered: false,
         });
         self.backup_receipt("restored_from_copy", now)?;
-        self.everything_asks_again(now)
+        self.everything_asks_again(now)?;
+        // A message that waited out its ten minutes in the copy may have left from the old Reeve in
+        // the meantime, also one that the owner said yes to: it is asked again, and does not leave.
+        let waiting: Vec<OutboxItem> = self
+            .day
+            .outbox
+            .items()
+            .iter()
+            .filter(|i| matches!(i.status, ItemStatus::Staged | ItemStatus::Failed))
+            .cloned()
+            .collect();
+        for item in &waiting {
+            self.ask_again(item, ASK, "ask_again", now)?;
+        }
+        Ok(())
     }
 
     /// The owner's answers on the card. The owner code is needed because this lets messages leave.

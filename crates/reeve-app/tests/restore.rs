@@ -450,3 +450,106 @@ fn everything_asks_again_after_a_restore() {
         .unwrap()
         .contains("restored_from_copy"));
 }
+
+#[test]
+fn a_message_that_waited_in_the_copy_asks_again_and_does_not_leave_by_itself() {
+    let o = old();
+    // Friday 08:00: the owner says send. The ten minutes are running when the copy is made.
+    o.p.wait(4 * DAY - HOUR);
+    let card = o.p.only("send_messages");
+    o.p.decide(&card, json!({"answer": "send"}));
+    o.p.post("/backup", json!({"now": true}));
+    // The old one goes on, and sends it.
+    o.p.wait(HOUR);
+    assert_eq!(sent(&o.p, "K01"), 1);
+    // The copy of the moment of the yes (08:00), not the one that was made after it left.
+    let waiting = o
+        .spot
+        .files()
+        .into_iter()
+        .find(|f| f.to_string_lossy().contains("-0800-g"))
+        .unwrap();
+    let into = Program::new_folder();
+    let clock = Arc::new(AtomicU64::new(NOON));
+    restore(&waiting, &o.code, TEST_COST, &into, options(&clock)).unwrap();
+    let p = Program::existing(into, NOON);
+    // What the copy holds of the chat is history: nothing is added to it.
+    let before = sent(&p, "K01") + sent(&p, "K02");
+    p.post(
+        "/restore",
+        json!({"nobody_stopped": true, "owner_code": CODE}),
+    );
+    p.wait(2 * HOUR);
+    // It does not leave by itself: it is a question again, and only the owner's yes sends it.
+    assert_eq!(sent(&p, "K01") + sent(&p, "K02"), before);
+    let again = p.only("send_messages");
+    assert_eq!(again["messages"].as_array().unwrap().len(), 2, "{again}");
+}
+
+#[test]
+fn a_message_that_is_not_answered_does_not_go_and_a_copy_that_does_not_match_itself_is_refused() {
+    let o = old();
+    let (p, _) = back(&o, NOON);
+    // Only Sari's is answered ("it left"). Budi's is not: it does not go either.
+    let said = json!({"lines": [{"id": "due-1", "answer": "left"}], "nobody_stopped": true, "owner_code": CODE});
+    p.post("/restore", said);
+    assert_eq!(p.get("/restore")["lines"][1]["answer"], "open");
+    p.wait(2 * HOUR);
+    assert!(
+        p.open().iter().all(|c| c["kind"] != "send_messages"),
+        "{:#?}",
+        p.open()
+    );
+    assert_eq!(sent(&p, "K01") + sent(&p, "K02"), 0);
+    // A copy whose manifest says more receipts than the file holds is damaged, also when it opens.
+    let plain = reeve_app::backup_file::open(
+        &std::fs::read(&o.spot.files()[0]).unwrap(),
+        &o.code,
+        TEST_COST,
+    )
+    .unwrap();
+    let mut manifest = plain.manifest.clone();
+    manifest.receipts += 1;
+    let public = reeve_app::backup_file::public_of(&o.code, TEST_COST).unwrap();
+    let forged = reeve_app::backup_file::seal(manifest, plain.files.clone(), &public).unwrap();
+    let bad = Spot::new();
+    let file = bad.0.join("forged.age");
+    std::fs::write(&file, forged).unwrap();
+    let into = Program::new_folder();
+    let clock = Arc::new(AtomicU64::new(NOON));
+    let why = restore(&file, &o.code, TEST_COST, &into, options(&clock)).unwrap_err();
+    assert_eq!(why, RestoreError::Damaged);
+    assert!(!into.exists());
+}
+
+#[test]
+fn an_answer_of_the_owner_that_waited_in_the_copy_does_not_leave_by_itself_either() {
+    let mut o = old();
+    o.p.says("K01", "Boleh bayar tanggal 5?");
+    let ask =
+        o.p.open()
+            .into_iter()
+            .find(|c| c["customer"]["wrote"] == "Boleh bayar tanggal 5?")
+            .unwrap();
+    o.p.decide(
+        &ask,
+        json!({"answer": "own_words", "text": "Boleh, tidak apa-apa."}),
+    );
+    // The ten minutes are running when the copy is made; the old one never gets to send it here.
+    o.p.post("/backup", json!({"now": true}));
+    let newest = o.spot.files().pop().unwrap();
+    let into = Program::new_folder();
+    let clock = Arc::new(AtomicU64::new(NOON));
+    restore(&newest, &o.code, TEST_COST, &into, options(&clock)).unwrap();
+    let p = Program::existing(into, NOON);
+    let before = sent(&p, "K01");
+    p.post(
+        "/restore",
+        json!({"nobody_stopped": true, "owner_code": CODE}),
+    );
+    p.wait(2 * HOUR);
+    assert_eq!(sent(&p, "K01"), before, "{:?}", p.thread("K01"));
+    let again = p.only("send_messages");
+    let text = again["messages"][0]["text"].as_str().unwrap();
+    assert!(text.starts_with("Boleh, tidak apa-apa."), "{again}");
+}

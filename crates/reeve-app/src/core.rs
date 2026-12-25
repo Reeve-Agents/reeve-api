@@ -1208,7 +1208,7 @@ impl Core {
 
     fn send(&mut self, now: u64) -> Result<(), No> {
         // The folder of the copies cannot be seen for a day: another Reeve may have taken over.
-        if self.backup_holds_sending(now) || self.restore_holds() {
+        if self.backup_holds_sending(now) {
             return Ok(());
         }
         self.look_before_leaving(now)?;
