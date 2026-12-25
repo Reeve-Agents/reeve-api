@@ -149,8 +149,8 @@ The sample has no Indonesian app. The list below is what the team expects Indone
 | Area | Connector | What we know | Open |
 |---|---|---|---|
 | Chat | WhatsApp Business | Official Meta WhatsApp Cloud API selected as INC-3 default (KEP-20); sign-ups and keys wait for Hans. Approved message templates apply. Unofficial gateways (e.g. OpenWA) are R&D only on a dedicated test number, never default (`RQ-055`). | [AWAITING DATA: share of target owners who use WhatsApp Business as their main customer channel] [AWAITING DATA: price per conversation for Indonesia] |
-| Marketplace | Tokopedia | Not in the ranked sample. | [AWAITING DATA: official seller API access and rules for small sellers] |
-| Marketplace | Shopee | Not in the ranked sample. | [AWAITING DATA: official seller API access and rules for small sellers] |
+| Marketplace | Tokopedia and TikTok Shop | Read 2026-12-25: a local seller with one shop may make an own app; asking by the clock is an official way. Limits and lanes: [places](places.md). | [AWAITING DATA: price of the interface; whether ad spend is in the payout file] |
+| Marketplace | Shopee | Read 2026-12-25: own app only for the own shop, and only for Mall, Managed or 30 orders in 30 days; no automatic chat replies. Files work for every seller. Limits and lanes: [places](places.md). | [AWAITING DATA: written answers to the prepared letter] |
 | Payments | QRIS | Local standard for QR payment. | [AWAITING DATA: which payment providers expose QRIS for test mode and for small business] |
 | Payments | Xendit | A rail already exists in `reeve-payments` (test mode). | [AWAITING DATA: fees and which payment methods work for a one-person business] |
 | Payments | Midtrans | No rail in the repo. | [AWAITING DECISION: build a second Indonesian rail or stay with Xendit] |
@@ -176,6 +176,10 @@ How to read the table against the repo: a row whose app is in Composio needs sig
 - **INC-3 real channels:** both official WhatsApp Cloud API (`F-CN-02`, default; prices `[AWAITING DATA]`, sign-ups and keys wait for Hans) and email via the owner's own mail account (SMTP) or a free-tier provider (`F-CN-03`; `[AWAITING DATA: email provider limits]`). Unofficial WhatsApp gateways (for example OpenWA) are R&D only on a dedicated test number, never a customer's main number and never default (`RQ-055`).
 - **Installed agent bridge tools:** `duozokker/bridge-anything` (MIT) and REA (`rea-agents`, MIT) are installed for agents to bridge software outside prepared connectors along the access ladder (vendor API, then interface files, then read-only DB user, then UI automation), with writes only through the software's own path and a legal gate first.
 - **Desktop UI-automation candidate:** `lymvista/DeskDive` (Rust, MIT OR Apache-2.0, native desktop control with local Confirm gate) is a candidate for the UI-automation rung (`RQ-054`); it is not installed and Hans has not approved an install.
+
+## Places of a one-person business
+
+Shops, own web shop, social accounts, files, outside sources and helpers are described place by place in [places.md](places.md), with the card that every new place gets (F-CN-24).
 
 ## Decision messages for connectors
 

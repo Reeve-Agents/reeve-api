@@ -1,0 +1,183 @@
+# The book, promises and trials
+
+System design for [one person, one whole digital business](../one-person-business.md): the parts, what they keep, the rules that code decides, and what happens when something goes wrong. Data flows are in [DFD-2.9 and DFD-2.10](../dfd/level-2.md), the card of a place in [places.md](../connectors/places.md). Written before any code; shapes are frozen in the first PR of each increment.
+
+## Parts
+
+| Part | Does | Lives in | Uses |
+|---|---|---|---|
+| Promises | Who owes what, parts, promised days, "not known" | `crates/reeve-app` (new `promises.rs`), rules in `crates/reeve-control` | `who_paid.rs`, `reach.rs`, `contact.rs`, channel by hand |
+| Form reader | Opens a file safely and recognises its form | `crates/reeve-connectors` (new `forms/`) | `zip`, `quick-xml`; both are on this computer, nothing is downloaded |
+| Cards | Reads, checks and plays the card of a place | `crates/reeve-connectors` (new `cards/`) | `pinning.rs`, `consent.rs`, `vault.rs` |
+| Book | Money lines, costs, ad spend, profit with its mark | `crates/reeve-control` (new `book/`), files in `crates/reeve-app` | integer rupiah only |
+| Trials | Reason, limit, wait, result, lesson | `crates/reeve-control` (new `trials/`) | the book, `schedule.rs` |
+| Reserve and brake | Budget for outsiders, limits for changes | `crates/reeve-control` (new `reserve.rs`, `brake.rs`) | `spend_limit.rs` as the pattern |
+| Desk | Order of decisions, what came in | `crates/reeve-app` (new `desk.rs`) | everything above, reading only |
+
+The folder of the program and its rules stay as they are ([INC-4R plan](../delivery/INC-4R-plan.md)): one program at a time on one folder, receipts win over the state, an answer in both languages.
+
+## Where the data is
+
+| Data | Where | Why |
+|---|---|---|
+| Promises, jobs, seats, trials, lessons, state of places | `state.json`, like people and bills today | Small, changed often, must change together with a receipt |
+| Money lines | One file for each import: `book/<hash>.jsonl`, never changed after it was written | 10,000 orders are about 60,000 lines; rewriting them at every press would be slow and easy to break |
+| List of imports with days, rows, sums and hash | `state.json` | An import exists when it is in this list. The file is written, flushed and renamed first, then the list, then the receipt |
+| Files of the owner | Stay where the owner put them. Reeve keeps the hash, not a copy | Buyers' data in the original is the owner's; Reeve must not multiply it |
+| Proof of a job, versions of content | `files/` in the folder, by hash | The owner can open them without Reeve |
+| Keys | The vault (F-PL-06), never in the folder | A copied folder must not open a shop |
+| Limits of the brake | `limits.json`, written only by the route behind the owner code | The part that proposes has no way to write it |
+
+A book file without an entry in the list is a rest of a stopped import: it is deleted at the next start, after its name was compared with the pattern above. The locked copy (KEP-35) takes `book/`, `files/` and `limits.json` along.
+
+## Shapes
+
+Amounts are whole rupiah. An amount is never negative; its kind says the direction. Every line names where it came from.
+
+| Thing | Parts |
+|---|---|
+| **Promise** | id; person (code); for what (up to 80 characters); kind of source (service, trip, brand work, pre-order, rent, other); amount; day due; promised day; parts that came (amount, day, receipt); state |
+| **Money line** | import id and row; **kind**; amount; day it counts; day it was paid out; order number; thing; **place**; **source**; origin (file hash with sheet and cell, or rule name with its inputs) |
+| **Thing** | id; name; names it has in each place; costs with the first day of each |
+| **Ad spend** | place; first and last day; amount; by thing, or "spread"; from file or typed |
+| **Trial** | id; what changes; old state; measured by which figure; limit; floor; days or cases needed; day of the answer; state; result; receipts |
+| **Lesson** | one sentence; kind (measured, said, tried); source; since; asked again on; used in |
+| **Job** | id; kind; text; person (code); price; day; "done" sentence; reserve key; state |
+| **Reserve** | key; month; amount; state; receipt |
+| **Seat** | trip; number; holder (code); held until; deposit; ticks |
+| **Place** | card id and version; state; last good reading (day, rows, middle price); key ends on |
+
+**Kinds of a money line:** `sale`, `deposit`, `refund`, `platform_fee`, `shipping`, `voucher`, `tax_withheld`, `ad`, `cost`, `other_in`, `other_out`, `difference`. Three repairs came out of the trial with six sources: place and source are two fields (Tokopedia arrives through TikTok Shop); an origin can be a rule with several inputs; a deposit is a kind of its own and becomes a sale only when the work was done.
+
+## Rules in code
+
+### Who gets a text (INC-10)
+
+```text
+open(promise)      = amount - sum(parts) > 0 and state is not disputed, given up or paid
+may_ask(promise)   = open and today > due day and (no promised day or today > promised day)
+may_text(person)   = the owner was asked "has it come in?" since the last change of day
+                     and answered, and may_ask holds for at least one promise,
+                     and no text in state "opened" or "not known" from the last 3 days,
+                     and permission, no STOP, allowed hours
+```
+
+One text holds all open things of one person. "Came in after a text" counts a part when its day is 0 to 14 days after the last text the owner called "sent", once for each part.
+
+```mermaid
+stateDiagram-v2
+  [*] --> open
+  open --> open: a part came, or a day was promised
+  open --> paid: all of it came
+  open --> disputed: the person says it is wrong
+  disputed --> open: the owner says it is right
+  disputed --> given_up
+  open --> given_up: the owner lets it go
+  paid --> open: taken back within ten minutes
+  paid --> [*]
+  given_up --> [*]
+```
+
+The state of a **text** is separate: ready, opened, sent, not sent, later, not known (channel by hand, T-CN-980).
+
+### Profit and its mark (INC-11)
+
+```text
+left(thing, period)   = sales - refunds - fees - shipping - vouchers - tax withheld - ads - cost
+payout check          = sum of all lines of a payout = paid out amount in the file, to the rupiah
+```
+
+| Mark | When |
+|---|---|
+| unknown | A cost is missing, or the payout check failed for an order in it |
+| provisional | Something is not paid out yet, or can still be returned |
+| sure | Paid out, every cost known, payout check equal |
+| before ads (beside the mark) | No amount and no "no ads" for that place and period |
+
+A sum has the worst mark of its parts. "Spread" ads are divided by sales in the period; the remaining rupiah go to the largest thing, so that the parts add up. Tax withheld is read from the file and never computed. Division happens last, in whole rupiah, half up.
+
+### Reason, limit, answer (INC-12)
+
+```text
+reason     = at least 5 cases, and at least 3 of 4 in the same direction
+no advice  = mark is "unknown", or "before ads", or a difference is open in the period
+limit      = written as figure, direction, amount and day, with a receipt before the change
+answer     = on the day only: reached, not reached, or not enough (fewer cases than written)
+not comparable = another change of the same thing, a sale day, or an import taken out
+```
+
+The rule of 5 and 3 of 4 gave at most 0.4% false proposals in the trial; the first rule (5 cases and a middle difference of one day) gave 6.8% and was thrown away. Comparing two pictures needs a number of visitors that is fixed before; watching every day and stopping at a win made 15 of 100 wins false.
+
+### Order on the desk
+
+1. Money: something came in to confirm, then who owes, highest amount first.
+2. What ends today: seats, jobs, promised days, keys of places.
+3. A fault that costs sales.
+4. A result of a trial.
+5. One proposal.
+
+Equal things are ordered by day and then by id, so that the same data always gives the same desk.
+
+### Reserve (INC-15)
+
+```text
+left(month) = budget - sum(reserved, spent, not known)
+text left   = opened, sent or not known
+reserve     = same key: the reserve that exists; left < price: refused; else written before any text
+free        = answer "no", or the day passed and the text was never opened
+```
+
+All changes of the reserve go through one writer. "Not known" stays counted until the owner answers.
+
+### Brake (INC-14)
+
+| Question | No when |
+|---|---|
+| May this place be changed? | State is not "may change", terms older than 90 days, or paused |
+| Was exactly this approved? | Hash of place, thing, old and new value differs from the yes |
+| Inside the limits? | Below the lowest price (at the start: cost plus fees), a step above 20%, more than 10 changes a day |
+| Is the lowest price known? | The cost is unknown: no price change at all |
+| Does the place still show the old value? | Something else is shown now |
+| Is the way back written down? | The receipt with the old value is not there |
+
+The numbers 20% and 10 are starting values the owner can change with the owner code.
+
+## When something goes wrong
+
+| What | What Reeve does |
+|---|---|
+| Stopped while reading a file | The import does not exist; the file can be read again |
+| Stopped after a text was opened | "Not known", asked once |
+| Stopped while a key is renewed | "Allow again" card; never silence |
+| Stopped during a change in a place | Reads the place first, then says what it found |
+| Two programs on one folder | The second one does not start (already so) |
+| The clock jumps back | No text, no answer of a trial, no new month for a budget until time passed the last receipt |
+| Disk full | The step is refused in words; nothing half written is counted |
+| An import is taken out | Profit is computed again; trials that used it are "not comparable" |
+| A restore from the locked copy | Nothing leaves, no place is read and no change is made until the owner says which Reeve is the right one (KEP-35) |
+
+## Sizes and speed
+
+| What | Limit | Reason |
+|---|---|---|
+| Rows in one file | 100,000 | Above it: "take a shorter period" |
+| File unpacked | 200 MB | A small file can unpack to a very large one |
+| Reading 10,000 orders | 5 seconds; the trial needed 4.1 for 13,119 rows in Python | The owner waits for it |
+| Open promises | 2,000 | One person's business |
+| Places | 20 | Same |
+| Memory while reading | `[AWAITING DATA: measured in the first PR of INC-11]` | Small computers |
+
+## What a model may do
+
+Only words: a shorter text, a kinder sentence, another title. It never decides who gets a text, what a figure is, whether a trial worked, or what a card allows. Names are replaced before (BR-014), the text passes the Validator (BR-012), and everything works without a model.
+
+## Technology that was checked
+
+| Need | On this computer already | Not there, and what we do |
+|---|---|---|
+| Open xlsx | `zip` 9.4 (MIT), `quick-xml` 0.41 (MIT), `flate2` with its Rust backend: built together without internet on 2026-12-25 | `calamine` is not there: the small reader of the trial is written in Rust. `zip` with its usual options does not build here; only `deflate-flate2` plus `flate2/rust_backend` does |
+| Sign calls to TikTok Shop and Shopee | `hmac`, `sha2` | none |
+| Call an interface | `ureq`, `reqwest` | The call stays behind the vault and the list of addresses |
+| A database | none (`rusqlite` is not there) | Not needed: files as above. If one import a day for years becomes slow, months are joined into one file |
+
+Nothing is added to the program without a word to Hans.
