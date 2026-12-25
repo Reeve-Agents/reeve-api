@@ -1,7 +1,5 @@
 //! T-VF-975: money in the whole increment, attacked: supplier bills, pay, the month page and money
-//! that came in for what people owe. The tests that run hold today. Each ignored one is a fault
-//! found: it says what is wrong, fails now, and runs again once it is fixed. All names, numbers and
-//! amounts are invented.
+//! that came in for what people owe. All names, numbers and amounts are invented.
 
 mod common;
 
@@ -433,7 +431,6 @@ fn a_crash_between_receipt_and_state_is_told_for_bills_pay_and_month() {
 }
 
 #[test]
-#[ignore = "fault: money that came in is lost without a word when the program ends before the save"]
 fn a_crash_between_receipt_and_state_is_told_for_money_that_came_in() {
     let mut p = shop();
     let owed = format!("/promises/{}", owed_id(&p));
@@ -503,7 +500,6 @@ fn a_clock_that_goes_back_pays_nothing_twice_and_stays_running() {
 }
 
 #[test]
-#[ignore = "fault: the pay takes and approves a 61st person, the plan says at most 60"]
 fn a_pay_month_has_at_most_sixty_people() {
     let p = Program::new(false);
     p.set_up();
