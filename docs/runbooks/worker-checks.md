@@ -44,7 +44,7 @@ Until 24 December 2026 a full run of the `reeve-control` tests used all ten core
 
 `scripts/dev/test-turn.sh` also makes test programs wait for each other, across all worktrees of this Mac, at a lower priority. It needs nothing from you. `cargo run` is not held back. `REEVE_NO_TURN=1` switches it off.
 
-The same script gives the tests a small disk in memory for their temporary files (`/Volumes/ReeveTests`, 256 MB at most, a full run used 5; made when needed, gone after a restart). The receipts are written to the disk with a real "stored" answer each time, and the tests spent most of their time waiting for that: ten tests took 13.2 s on the SSD and 0.5 s in memory (26 December 2026). The program itself is not changed and still waits for the real disk. `REEVE_TEST_SSD=1` runs the tests on the SSD.
+The same script gives the tests a small disk in memory for their temporary files (`/Volumes/ReeveTests`, 256 MB at most, a full run used 5; made when needed, gone after a restart). The receipts are written to the disk with a real "stored" answer each time, and the tests spent most of their time waiting for that: ten tests took 13.2 s on the SSD and 0.5 s in memory (26 December 2026). The program itself is not changed and still waits for the real disk. `REEVE_TEST_SSD=1` runs the tests on the SSD. A test program that hangs is ended after 10 minutes, so that it cannot hold up the other worktrees.
 
 After you take this change your next build is a full one. Run one `cargo clean` first, so that the old files do not stay on the disk.
 

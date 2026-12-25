@@ -98,11 +98,23 @@ impl FakeHttpServer {
 
 impl Drop for FakeHttpServer {
     fn drop(&mut self) {
-        self.stop.store(true, Ordering::SeqCst);
-        let _ = TcpStream::connect(self.addr);
-        if let Some(t) = self.thread.take() {
-            let _ = t.join();
+        end(self.addr, &self.stop, self.thread.take());
+    }
+}
+
+/// Ends the thread of a fake server. It waits for a connection, so one is made to wake it up. That
+/// connection can fail when the computer is busy, so it is tried again; after two seconds the thread
+/// is left alone, because a test that waits for ever stops every other test run on this computer.
+pub(crate) fn end(addr: SocketAddr, stop: &AtomicBool, thread: Option<JoinHandle<()>>) {
+    stop.store(true, Ordering::SeqCst);
+    let Some(thread) = thread else { return };
+    for _ in 0..200 {
+        let _ = TcpStream::connect_timeout(&addr, Duration::from_millis(100));
+        if thread.is_finished() {
+            let _ = thread.join();
+            return;
         }
+        std::thread::sleep(Duration::from_millis(10));
     }
 }
 
@@ -151,4 +163,31 @@ fn read_request(stream: &mut TcpStream) -> Option<Recorded> {
 
 fn find(hay: &[u8], needle: &[u8]) -> Option<usize> {
     hay.windows(needle.len()).position(|w| w == needle)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_server_that_cannot_be_woken_does_not_stop_the_tests() {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let nobody = listener.local_addr().unwrap();
+        drop(listener);
+        let stop = AtomicBool::new(false);
+        let stuck = std::thread::spawn(|| std::thread::park_timeout(Duration::from_secs(60)));
+        let start = std::time::Instant::now();
+        end(nobody, &stop, Some(stuck));
+        assert!(start.elapsed() < Duration::from_secs(30));
+        assert!(stop.load(Ordering::SeqCst));
+    }
+
+    #[test]
+    fn a_server_ends_with_its_thread() {
+        let start = std::time::Instant::now();
+        for _ in 0..20 {
+            drop(FakeHttpServer::start(vec![]).unwrap());
+        }
+        assert!(start.elapsed() < Duration::from_secs(20));
+    }
 }

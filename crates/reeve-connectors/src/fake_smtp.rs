@@ -91,11 +91,7 @@ impl FakeSmtpServer {
 
 impl Drop for FakeSmtpServer {
     fn drop(&mut self) {
-        self.stop.store(true, Ordering::SeqCst);
-        let _ = TcpStream::connect(self.addr);
-        if let Some(t) = self.thread.take() {
-            let _ = t.join();
-        }
+        crate::fake_server::end(self.addr, &self.stop, self.thread.take());
     }
 }
 

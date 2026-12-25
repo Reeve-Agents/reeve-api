@@ -45,9 +45,10 @@ fi
 "$1" --list >/dev/null 2>&1
 
 # -k keeps the lock file, so two waiting programs can never hold two different files.
-# After 5 minutes of waiting the test runs anyway: a stuck program must not stop the others. The
-# longest test program takes about two minutes.
-/usr/bin/lockf -k -s -t 300 "$turn" /usr/bin/nice -n 10 "$@"
+# A program that hangs is ended after 10 minutes (the longest takes about two), and after 5 minutes of
+# waiting a test runs anyway: a stuck program must not stop the others.
+set -- /usr/bin/perl -e 'alarm shift; exec @ARGV' 600 /usr/bin/nice -n 10 "$@"
+/usr/bin/lockf -k -s -t 300 "$turn" "$@"
 code=$?
-[ "$code" -eq 75 ] && exec /usr/bin/nice -n 10 "$@"
+[ "$code" -eq 75 ] && exec "$@"
 exit "$code"
