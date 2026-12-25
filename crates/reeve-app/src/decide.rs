@@ -1800,6 +1800,18 @@ impl Core {
         cards.iter().filter_map(why).collect()
     }
 
+    /// "Waiting since Monday 25 January, 21:00", when Reeve was not running for some of the time:
+    /// the question is still here, and the owner sees how long it has been.
+    fn waited_longer(&self, asked: &Said, deadline: u64, t: Tongue) -> Vec<Fact> {
+        if deadline <= asked.at.saturating_add(ANSWER_SECS + 60) {
+            return Vec::new();
+        }
+        vec![Fact {
+            label: pick(t, "Waiting since", "Menunggu sejak").into(),
+            text: moment(asked.at, t).text,
+        }]
+    }
+
     fn customer_card(&self, id: &str, t: Tongue) -> Option<Decision> {
         let asked = self.asked_in(id)?;
         let (texts, deadline) = self.day.questions.offer_of(id)?;
@@ -1836,7 +1848,7 @@ impl Core {
             id: Core::ask_id(id, &kept),
             kind: DecisionKind::CustomerAsks,
             question: asks_question(&name).get(lang(t)).into(),
-            about: Vec::new(),
+            about: self.waited_longer(asked, deadline, t),
             messages: Vec::new(),
             reach: Vec::new(),
             unpaid: Vec::new(),

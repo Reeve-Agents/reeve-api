@@ -155,6 +155,13 @@ impl Program {
         self.house.as_ref().unwrap()
     }
 
+    /// When the question of the open card of a customer ends (its deadline).
+    pub fn deadline_of_question(&self) -> u64 {
+        let open = self.open();
+        let card = open.iter().find(|c| c["kind"] == "customer_asks").unwrap();
+        card["deadline"]["at"].as_u64().unwrap()
+    }
+
     pub fn tick(&self) {
         self.house.as_ref().unwrap().tick();
     }
