@@ -988,6 +988,9 @@ async function examples(world) {
     await page.waitText(file("bill-read-signed").bill.lines[1].sign_words);
     await page.eval(`document.querySelectorAll("details").forEach((d) => (d.open = true))`);
     await snap(world, "bills");
+    await page.type("bill-week-code", "482915");
+    await page.click("bill-week-yes");
+    await page.waitText(file("bills-week-approve").message);
   });
   await step("the example program has the practice clock", async () => {
     const status = await world.status();
@@ -1671,8 +1674,11 @@ async function lockedClean(world, secrets, page = world.page) {
   await page.waitText(world.w.lockedTitle);
   const all = (await page.everything()).toLowerCase();
   for (const secret of secrets) if (all.includes(secret.toLowerCase())) fail(`the locked window holds "${secret}"`);
-  const open = (await page.kept()).filter((k) => !["language", "unlock-code", "unlock", "pause", "forgot-code"].includes(k));
+  // Under "Forgot the code?" stand the boxes for a new owner code (KEP-35). They hold nothing by themselves.
+  const way = ["recover-code", "recover-new", "recover-again", "recover"];
+  const open = (await page.kept()).filter((k) => !["language", "unlock-code", "unlock", "pause", "forgot-code", ...way].includes(k));
   if (open.length) fail(`the locked window has more than the lock: ${open.join(", ")}`);
+  if (await page.eval(`[...document.querySelectorAll('[data-keep^="recover-"]')].some((e) => e.value)`)) fail("a box for a new owner code is filled");
 }
 
 async function lockWalk(world) {

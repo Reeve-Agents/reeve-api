@@ -109,6 +109,10 @@ export function today(data, telling, c, { ready, rest, copies } = {}) {
       h("ul", { class: "plain" }, data.leaving_soon.map((l) => leaving(c, l)))),
     // What did not happen comes before what did. It is marked, but not as a mistake of the owner.
     data.attention.length > 0 && h("section", { class: "stack" }, h("h2", { class: "label" }, w.attention), lines(data.attention, "line attend")),
+    data.bills_due && h("div", { class: data.bills_due.overdue > 0 ? "attend stack" : "card" },
+      h("p", {}, data.bills_due.text),
+      data.bills_due.approved && h("p", { class: "quiet" }, w.bills.saidYes),
+      h("button", { type: "button", class: "btn", "data-keep": "to-bills", disabled: c.locked, onclick: () => c.go("bills") }, w.bills.see)),
     backupLine(copies, c),
     byItself(c, data),
     h("section", { class: "stack" },
