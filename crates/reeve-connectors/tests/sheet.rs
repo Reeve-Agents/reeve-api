@@ -800,14 +800,10 @@ fn thirteen_thousand_rows_open_in_a_few_seconds() {
     assert!(took.as_secs_f32() < 5.0, "{took:?}");
 }
 
-/// The big ones are for GitHub (`CI` is set there): a file of 100,001 rows, and one that unpacks
-/// to 300 MB from a few hundred kilobytes.
+/// The real limits: a file of 100,001 rows, and one that unpacks to 300 MB from under 2 MB. Both
+/// take about half a second, so they run everywhere.
 #[test]
 fn the_real_limits_hold_on_big_files() {
-    if std::env::var_os("CI").is_none() {
-        eprintln!("skipped here: set CI=1 to run the files of 100,001 rows and 300 MB");
-        return;
-    }
     let mut sheet = String::from("<worksheet><sheetData>");
     for n in 1..=100_001u32 {
         sheet.push_str(&format!(
@@ -839,6 +835,6 @@ fn the_real_limits_hold_on_big_files() {
     }
     zip.write_all(b"</sheetData></worksheet>").unwrap();
     let bomb = zip.finish().unwrap().into_inner();
-    assert!(bomb.len() < 1_000_000, "{}", bomb.len());
+    assert!(bomb.len() < 2_000_000, "{}", bomb.len());
     assert_eq!(refused(&bomb, "bomb.xlsx"), Refused::TooLargeUnpacked);
 }

@@ -222,7 +222,7 @@ What `zip` 9.4 does that a reader must know: `name()` of a part gives a result (
 | 100,000 rows of 29 cells, 900,000 shared texts (the heaviest the limits allow) | 13.6 MB | 138 MB | 0.8 s | 211 MB |
 | 100,000 rows of 31 cells | 14.3 MB | | refused: too many cells | |
 
-The same 13,000 rows in the debug build of the test: 230 ms. The 300 MB file of the acceptance test is built and refused on GitHub only (`CI` is set there); here the same refusal is tested with a limit of 1 MB.
+The same 13,000 rows in the debug build of the test: 230 ms. The 300 MB file of the acceptance test (under 2 MB packed) and the file of 100,001 rows are built and refused in about half a second together, so they run everywhere.
 
 How the reader keeps to this: every part is unpacked through a counter that stops at 200 MB in all parts together, or at 1,000 times the packed size; sheets are read row by row and never held as xml; only the rows with a cell in them are kept; a size or a range that the file claims is never used to make room. Two parts with one name, a list of parts that does not match its end, a checksum that is wrong, an entity that the file made up, a row that goes back, a cell on the wrong row: each is refused in its own words.
 
