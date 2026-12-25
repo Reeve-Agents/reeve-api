@@ -187,6 +187,7 @@ fn invented(plan: &Plan, calendar: &Calendar) -> Business {
                     .step_by(3)
                     .map(|d| calendar.date(*d).to_string())
                     .collect(),
+                paid_days: Default::default(),
                 // Every other one came in the middle of a February.
                 since: (n % 2 == 1).then(|| "2027-02-10".to_string()),
                 alias,

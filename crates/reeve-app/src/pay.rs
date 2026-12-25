@@ -117,7 +117,7 @@ fn kind_of(word: &str) -> Option<Kind> {
     })
 }
 
-fn parse_month(month: &str) -> Result<(i64, u32), No> {
+pub(crate) fn parse_month(month: &str) -> Result<(i64, u32), No> {
     let bad = || {
         No::not_accepted([
             "A month is written like 2027-03.",
@@ -131,7 +131,7 @@ fn parse_month(month: &str) -> Result<(i64, u32), No> {
         .ok_or_else(bad)
 }
 
-fn month_key(y: i64, m: u32) -> String {
+pub(crate) fn month_key(y: i64, m: u32) -> String {
     format!("{y:04}-{m:02}")
 }
 
@@ -513,7 +513,7 @@ impl Core {
         })
     }
 
-    fn pay_name(&self, id: &str) -> String {
+    pub(crate) fn pay_name(&self, id: &str) -> String {
         self.rows(ListId::Pay)
             .iter()
             .find(|r| r.id == id)

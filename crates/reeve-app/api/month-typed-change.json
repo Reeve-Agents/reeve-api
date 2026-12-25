@@ -1,0 +1,16 @@
+{
+  "method": "POST",
+  "path": "/api/v1/month/2027-03/typed/1",
+  "request": {
+    "amount": 12000000
+  },
+  "status": 200,
+  "en": {
+    "message": "Changed.",
+    "revision": 31
+  },
+  "id": {
+    "message": "Diubah.",
+    "revision": 31
+  }
+}

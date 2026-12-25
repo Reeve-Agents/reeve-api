@@ -32,6 +32,7 @@ pub mod hours;
 mod leaving;
 pub mod lists;
 pub mod lock;
+pub mod month;
 pub mod names;
 pub mod notes;
 mod offer;

@@ -1,0 +1,356 @@
+{
+  "method": "GET",
+  "path": "/api/v1/month/2027-03",
+  "request": null,
+  "status": 200,
+  "en": {
+    "came_in": {
+      "count": 3,
+      "rows": [
+        {
+          "amount": 1800000,
+          "amount_text": "Rp1,800,000",
+          "day": "2027-03-05",
+          "typed_id": null,
+          "what": "Cafe Melati",
+          "words": null
+        },
+        {
+          "amount": 1200000,
+          "amount_text": "Rp1,200,000",
+          "day": "2027-03-09",
+          "typed_id": null,
+          "what": "Warung Tini",
+          "words": null
+        },
+        {
+          "amount": 11350000,
+          "amount_text": "Rp11,350,000",
+          "day": "2027-03-30",
+          "typed_id": 1,
+          "what": "Counter sales",
+          "words": "typed, not checked"
+        }
+      ],
+      "total": 14350000,
+      "total_text": "Rp14,350,000"
+    },
+    "empty": false,
+    "left": 7806339,
+    "left_if_paid": 7346339,
+    "left_if_paid_text": "Rp7,346,339",
+    "left_text": "Rp7,806,339",
+    "month": "2027-03",
+    "month_text": "March 2027",
+    "open_bills": {
+      "count": 2,
+      "rows": [
+        {
+          "amount": 150000,
+          "amount_text": "Rp150,000",
+          "day": "2027-03-22",
+          "typed_id": null,
+          "what": "Pak Joko",
+          "words": null
+        },
+        {
+          "amount": 310000,
+          "amount_text": "Rp310,000",
+          "day": "2027-03-30",
+          "typed_id": null,
+          "what": "Pak Joko",
+          "words": null
+        }
+      ],
+      "total": 460000,
+      "total_text": "Rp460,000"
+    },
+    "open_pay": {
+      "count": 0,
+      "rows": [],
+      "total": 0,
+      "total_text": "Rp0"
+    },
+    "revision": 30,
+    "says": "This is a list of what you told Reeve. It is not your books, not a tax figure and not advice. Sales you did not type are not here.",
+    "staff_owe": {
+      "count": 1,
+      "rows": [
+        {
+          "amount": 200000,
+          "amount_text": "Rp200,000",
+          "day": "2027-03-14",
+          "typed_id": null,
+          "what": "Rina",
+          "words": null
+        }
+      ],
+      "total": 200000,
+      "total_text": "Rp200,000"
+    },
+    "text": "March 2027\nCame in: Rp14,350,000\n  2027-03-05 Cafe Melati: Rp1,800,000\n  2027-03-09 Warung Tini: Rp1,200,000\n  2027-03-30 Counter sales: Rp11,350,000 (typed, not checked)\nWent out, bills: Rp1,937,000\n  2027-03-17 Toko Makmur: Rp1,671,000\n  2027-03-22 Pak Joko: Rp200,000\n  2027-03-26 Agen Gas: Rp66,000\nWent out, pay: Rp3,706,661\n  2027-03-28 Budi: Rp1,516,661\n  2027-03-28 Dewi: Rp2,190,000\n  2027-03-28 Rina: Rp0\nWent out, advances: Rp900,000\n  2027-03-08 Dewi: Rp300,000\n  2027-03-14 Rina: Rp600,000\nWent out together: Rp6,543,661\nCame in minus went out: Rp7,806,339\nStill open, bills: Rp460,000\n  2027-03-22 Pak Joko: Rp150,000\n  2027-03-30 Pak Joko: Rp310,000\nCame in minus went out, if the open bills are paid: Rp7,346,339\nStaff owe you (not counted above): Rp200,000\n  2027-03-14 Rina: Rp200,000\nThis is a list of what you told Reeve. It is not your books, not a tax figure and not advice. Sales you did not type are not here.",
+    "went_out": 6543661,
+    "went_out_advances": {
+      "count": 2,
+      "rows": [
+        {
+          "amount": 300000,
+          "amount_text": "Rp300,000",
+          "day": "2027-03-08",
+          "typed_id": null,
+          "what": "Dewi",
+          "words": null
+        },
+        {
+          "amount": 600000,
+          "amount_text": "Rp600,000",
+          "day": "2027-03-14",
+          "typed_id": null,
+          "what": "Rina",
+          "words": null
+        }
+      ],
+      "total": 900000,
+      "total_text": "Rp900,000"
+    },
+    "went_out_bills": {
+      "count": 3,
+      "rows": [
+        {
+          "amount": 1671000,
+          "amount_text": "Rp1,671,000",
+          "day": "2027-03-17",
+          "typed_id": null,
+          "what": "Toko Makmur",
+          "words": null
+        },
+        {
+          "amount": 200000,
+          "amount_text": "Rp200,000",
+          "day": "2027-03-22",
+          "typed_id": null,
+          "what": "Pak Joko",
+          "words": null
+        },
+        {
+          "amount": 66000,
+          "amount_text": "Rp66,000",
+          "day": "2027-03-26",
+          "typed_id": null,
+          "what": "Agen Gas",
+          "words": null
+        }
+      ],
+      "total": 1937000,
+      "total_text": "Rp1,937,000"
+    },
+    "went_out_pay": {
+      "count": 3,
+      "rows": [
+        {
+          "amount": 1516661,
+          "amount_text": "Rp1,516,661",
+          "day": "2027-03-28",
+          "typed_id": null,
+          "what": "Budi",
+          "words": null
+        },
+        {
+          "amount": 2190000,
+          "amount_text": "Rp2,190,000",
+          "day": "2027-03-28",
+          "typed_id": null,
+          "what": "Dewi",
+          "words": null
+        },
+        {
+          "amount": 0,
+          "amount_text": "Rp0",
+          "day": "2027-03-28",
+          "typed_id": null,
+          "what": "Rina",
+          "words": null
+        }
+      ],
+      "total": 3706661,
+      "total_text": "Rp3,706,661"
+    },
+    "went_out_pay_and_advances_text": "Rp4,606,661",
+    "went_out_text": "Rp6,543,661"
+  },
+  "id": {
+    "came_in": {
+      "count": 3,
+      "rows": [
+        {
+          "amount": 1800000,
+          "amount_text": "Rp1.800.000",
+          "day": "2027-03-05",
+          "typed_id": null,
+          "what": "Cafe Melati",
+          "words": null
+        },
+        {
+          "amount": 1200000,
+          "amount_text": "Rp1.200.000",
+          "day": "2027-03-09",
+          "typed_id": null,
+          "what": "Warung Tini",
+          "words": null
+        },
+        {
+          "amount": 11350000,
+          "amount_text": "Rp11.350.000",
+          "day": "2027-03-30",
+          "typed_id": 1,
+          "what": "Counter sales",
+          "words": "diketik, tidak diperiksa"
+        }
+      ],
+      "total": 14350000,
+      "total_text": "Rp14.350.000"
+    },
+    "empty": false,
+    "left": 7806339,
+    "left_if_paid": 7346339,
+    "left_if_paid_text": "Rp7.346.339",
+    "left_text": "Rp7.806.339",
+    "month": "2027-03",
+    "month_text": "Maret 2027",
+    "open_bills": {
+      "count": 2,
+      "rows": [
+        {
+          "amount": 150000,
+          "amount_text": "Rp150.000",
+          "day": "2027-03-22",
+          "typed_id": null,
+          "what": "Pak Joko",
+          "words": null
+        },
+        {
+          "amount": 310000,
+          "amount_text": "Rp310.000",
+          "day": "2027-03-30",
+          "typed_id": null,
+          "what": "Pak Joko",
+          "words": null
+        }
+      ],
+      "total": 460000,
+      "total_text": "Rp460.000"
+    },
+    "open_pay": {
+      "count": 0,
+      "rows": [],
+      "total": 0,
+      "total_text": "Rp0"
+    },
+    "revision": 30,
+    "says": "Ini daftar apa yang Anda sampaikan kepada Reeve. Ini bukan pembukuan, bukan angka pajak dan bukan saran. Penjualan yang tidak Anda ketik tidak ada di sini.",
+    "staff_owe": {
+      "count": 1,
+      "rows": [
+        {
+          "amount": 200000,
+          "amount_text": "Rp200.000",
+          "day": "2027-03-14",
+          "typed_id": null,
+          "what": "Rina",
+          "words": null
+        }
+      ],
+      "total": 200000,
+      "total_text": "Rp200.000"
+    },
+    "text": "Maret 2027\nMasuk: Rp14.350.000\n  2027-03-05 Cafe Melati: Rp1.800.000\n  2027-03-09 Warung Tini: Rp1.200.000\n  2027-03-30 Counter sales: Rp11.350.000 (diketik, tidak diperiksa)\nKeluar, tagihan: Rp1.937.000\n  2027-03-17 Toko Makmur: Rp1.671.000\n  2027-03-22 Pak Joko: Rp200.000\n  2027-03-26 Agen Gas: Rp66.000\nKeluar, gaji: Rp3.706.661\n  2027-03-28 Budi: Rp1.516.661\n  2027-03-28 Dewi: Rp2.190.000\n  2027-03-28 Rina: Rp0\nKeluar, kasbon: Rp900.000\n  2027-03-08 Dewi: Rp300.000\n  2027-03-14 Rina: Rp600.000\nKeluar seluruhnya: Rp6.543.661\nMasuk dikurangi keluar: Rp7.806.339\nMasih terbuka, tagihan: Rp460.000\n  2027-03-22 Pak Joko: Rp150.000\n  2027-03-30 Pak Joko: Rp310.000\nMasuk dikurangi keluar, jika tagihan terbuka dibayar: Rp7.346.339\nKaryawan berutang pada Anda (tidak dihitung di atas): Rp200.000\n  2027-03-14 Rina: Rp200.000\nIni daftar apa yang Anda sampaikan kepada Reeve. Ini bukan pembukuan, bukan angka pajak dan bukan saran. Penjualan yang tidak Anda ketik tidak ada di sini.",
+    "went_out": 6543661,
+    "went_out_advances": {
+      "count": 2,
+      "rows": [
+        {
+          "amount": 300000,
+          "amount_text": "Rp300.000",
+          "day": "2027-03-08",
+          "typed_id": null,
+          "what": "Dewi",
+          "words": null
+        },
+        {
+          "amount": 600000,
+          "amount_text": "Rp600.000",
+          "day": "2027-03-14",
+          "typed_id": null,
+          "what": "Rina",
+          "words": null
+        }
+      ],
+      "total": 900000,
+      "total_text": "Rp900.000"
+    },
+    "went_out_bills": {
+      "count": 3,
+      "rows": [
+        {
+          "amount": 1671000,
+          "amount_text": "Rp1.671.000",
+          "day": "2027-03-17",
+          "typed_id": null,
+          "what": "Toko Makmur",
+          "words": null
+        },
+        {
+          "amount": 200000,
+          "amount_text": "Rp200.000",
+          "day": "2027-03-22",
+          "typed_id": null,
+          "what": "Pak Joko",
+          "words": null
+        },
+        {
+          "amount": 66000,
+          "amount_text": "Rp66.000",
+          "day": "2027-03-26",
+          "typed_id": null,
+          "what": "Agen Gas",
+          "words": null
+        }
+      ],
+      "total": 1937000,
+      "total_text": "Rp1.937.000"
+    },
+    "went_out_pay": {
+      "count": 3,
+      "rows": [
+        {
+          "amount": 1516661,
+          "amount_text": "Rp1.516.661",
+          "day": "2027-03-28",
+          "typed_id": null,
+          "what": "Budi",
+          "words": null
+        },
+        {
+          "amount": 2190000,
+          "amount_text": "Rp2.190.000",
+          "day": "2027-03-28",
+          "typed_id": null,
+          "what": "Dewi",
+          "words": null
+        },
+        {
+          "amount": 0,
+          "amount_text": "Rp0",
+          "day": "2027-03-28",
+          "typed_id": null,
+          "what": "Rina",
+          "words": null
+        }
+      ],
+      "total": 3706661,
+      "total_text": "Rp3.706.661"
+    },
+    "went_out_pay_and_advances_text": "Rp4.606.661",
+    "went_out_text": "Rp6.543.661"
+  }
+}

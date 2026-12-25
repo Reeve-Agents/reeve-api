@@ -59,6 +59,9 @@ const EXAMPLES: &[(&str, &str)] = examples![
     "bills-week-approve",
     "pay",
     "pay-slip",
+    "month",
+    "month-typed",
+    "month-typed-change",
     "hand",
     "hand-open",
     "hand-open-link",
@@ -160,6 +163,9 @@ fn name_of(call: &Call) -> Option<&'static str> {
         (Method::Post, "promise-lines", true) => "promise-lines",
         (Method::Get, "bills", false) if rest == "week" => "bills-week",
         (Method::Get, "pay", false) if rest.contains("/slip/") => "pay-slip",
+        (Method::Get, "month", false) => "month",
+        (Method::Post, "month", false) if rest.contains("/typed/") => "month-typed-change",
+        (Method::Post, "month", false) => "month-typed",
         (Method::Get, "hand", true) => "hand",
         (Method::Post, "hand", false) if rest.ends_with("/open") && rest.starts_with("hand-2") => {
             "hand-open-link"

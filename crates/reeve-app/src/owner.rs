@@ -213,6 +213,7 @@ impl Core {
             due_day,
             amount,
             paid: BTreeSet::new(),
+            paid_days: Default::default(),
             since: Some(wib_day(now).0.to_string()),
         });
         self.know_names();
@@ -347,10 +348,14 @@ impl Core {
             let due = due.to_string();
             if !paid {
                 person.paid.remove(&due);
+                person.paid_days.remove(&due);
                 message = Both::new("Marked as not paid.", "Ditandai belum lunas.");
                 continue;
             }
             self.mark_paid(alias, &due, now)?;
+            person
+                .paid_days
+                .insert(due.clone(), wib_day(now).0.to_string());
             person.paid.insert(due);
             message = Both::new(
                 "Marked as paid. No reminder for this date.",
