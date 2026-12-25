@@ -84,13 +84,16 @@ describe("the supplier bills", () => {
   it("reads again when the box or a field changed, and keeps the lines it could not read in sight", async () => {
     const c = context(free.en);
     await paste(c, free.request.text);
-    c.box["bill-supplier"] = "Toko Makmur Jaya";
+    c.box["bill-1-supplier"] = "Toko Makmur Jaya";
     await press(c, "bill-add");
     const [where, body] = c.sent.at(-1) as [string, any];
     expect(where).toBe("/bills/read");
     expect(body.words.supplier).toBe("Toko Makmur Jaya");
     expect(c.bill!.unread).toEqual(free.en.unread);
-    delete c.box["bill-supplier"];
+    // Read again: the boxes have new names, so nothing of the reading before is taken for a change.
+    c.answer = { id: "B009", message: "The bill is on the list." };
+    expect(all(screen(c)).some((n) => n.attrs["data-keep"] === "bill-2-supplier")).toBe(true);
+    c.answer = free.en;
     c.box["bill-text"] = "something else";
     await press(c, "bill-add");
     expect(c.sent.at(-1)).toEqual(["/bills/read", { text: "something else" }]);

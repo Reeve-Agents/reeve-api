@@ -11,24 +11,30 @@ const field = (keep, label, value, attrs) =>
   h("div", { class: "field" }, h("label", { for: keep }, label),
     h("input", { id: keep, "data-keep": keep, type: "text", autocomplete: "off", value, ...attrs }));
 
+// The screen keeps what a box holds when it is drawn again, also a box that Reeve has filled anew. So
+// the boxes of each reading have their own names.
+const next = (c) => (c.bill?.n || 0) + 1;
+const at = (got, name) => `bill-${got.n}-${name}`;
+
 /** Reads a bill again. What the owner answered before goes with it, and the box it was read from. */
 async function read(c, box, request, unread) {
   const got = await c.send("bill", "/bills/read", request);
   if (!got) return;
   // Words that were corrected by hand carry no unread lines: the ones from before stay in sight.
-  c.keepBill({ box, request, read: got, unread: request.words ? unread : got.unread });
+  c.keepBill({ n: next(c), box, request, read: got, unread: request.words ? unread : got.unread });
 }
 
 const HEADS = ["supplier", "number", "part", "bill_date", "due", "total", "note"];
 const CELLS = ["what", "quantity", "price", "total"];
 
 /** The words of each field as they stand on the screen now. */
-function corrected(c, parsed) {
+function corrected(c, got) {
+  const { parsed } = got.read;
   const words = { ...parsed };
-  for (const key of HEADS) words[key] = c.value(`bill-${key}`) ?? parsed[key];
+  for (const key of HEADS) words[key] = c.value(at(got, key)) ?? parsed[key];
   words.lines = parsed.lines.map((line, i) => {
     const changed = { ...line };
-    for (const key of CELLS) changed[key] = c.value(`bill-${i}-${key}`) ?? line[key];
+    for (const key of CELLS) changed[key] = c.value(at(got, `${i}-${key}`)) ?? line[key];
     return changed;
   });
   return words;
@@ -63,7 +69,7 @@ function preview(c, bill) {
       bill.part && [h("dt", {}, w.bills.part), h("dd", {}, bill.part)],
       h("dt", {}, w.bills.date), h("dd", {}, bill.bill_date),
       h("dt", {}, w.bills.due), h("dd", {}, bill.due_words ? `${bill.due_date} (${bill.due_words})` : bill.due_date)),
-    h("ul", { class: "plain" }, bill.lines.map((line) => h("li", { class: "line" }, h("span", {}, lineText(line))))),
+    h("ul", { class: "plain" }, bill.lines.map((line) => h("li", { class: "line" }, lineText(line)))),
     h("p", {}, h("b", {}, `${w.bills.total} ${bill.total_text}`), written && written !== bill.total_text && ` · ${w.bills.written} ${written}`),
   ];
 }
@@ -75,15 +81,15 @@ function correct(c, got) {
   if (!parsed) return null;
   const names = { supplier: w.bills.supplier, number: w.bills.number, part: w.bills.part, bill_date: w.bills.date, due: w.bills.due, total: w.bills.total, note: w.bills.note };
   const cells = { what: w.bills.what, quantity: w.bills.quantity, price: w.bills.price, total: w.bills.lineTotal };
-  const again = () => read(c, got.box, fromWords(got, corrected(c, parsed)), got.unread);
+  const again = () => read(c, got.box, fromWords(got, corrected(c, got)), got.unread);
   return h("details", { "data-keep": "bill-correct" },
     h("summary", {}, w.bills.correct),
     h("div", { class: "stack" },
-      HEADS.map((key) => field(`bill-${key}`, names[key], parsed[key])),
+      HEADS.map((key) => field(at(got, key), names[key], parsed[key])),
       parsed.lines.map((line, i) =>
         h("div", { class: "stack" },
-          h("p", { class: "label" }, `${w.bills.line} ${i + 1}${sources[i] ? `: ${sources[i]}` : ""}`),
-          Object.entries(cells).map(([key, label]) => field(`bill-${i}-${key}`, `${label} (${w.bills.line} ${i + 1})`, line[key])))),
+          h("p", { class: "quiet" }, `${w.bills.line} ${i + 1}${sources[i] ? `: ${sources[i]}` : ""}`),
+          Object.entries(cells).map(([key, label]) => field(at(got, `${i}-${key}`), `${label} (${w.bills.line} ${i + 1})`, line[key])))),
       button(c, "bill-again", w.bills.readAgain, again)));
 }
 
@@ -127,25 +133,25 @@ function reading(c, got) {
     // What was read is what gets added. After a change in the box or in a field, it is read again.
     const box = c.value(BOX) || "";
     if (box !== got.box) return read(c, box, { text: box });
-    const words = r.parsed && corrected(c, r.parsed);
+    const words = r.parsed && corrected(c, got);
     if (words && JSON.stringify(words) !== JSON.stringify(r.parsed)) return read(c, box, fromWords(got, words), got.unread);
     const reason = sumOff ? (c.value("bill-reason") || "").trim() : "";
     const done = await c.send("bill", "/bills", addBody(got, reason));
     if (!done) return;
-    if (!done.id) return c.keepBill({ ...got, read: done.read, refused: done.message });
+    if (!done.id) return c.keepBill({ ...got, n: next(c), read: done.read, refused: done.message });
     c.fill(BOX, "");
     c.keepBill({ done: done.message });
   };
   return [
     r.text_fault && h("p", { class: "problem", role: "alert" }, r.text_fault),
     r.bill && preview(c, r.bill),
-    r.refusals.length > 0 && h("ul", { class: "plain" }, r.refusals.map((refusal) => h("li", { class: "line attend" }, h("span", {}, refusal.words)))),
+    r.refusals.length > 0 && h("ul", { class: "plain" }, r.refusals.map((refusal) => h("li", { class: "line attend" }, refusal.words))),
     questions(c, got),
     r.notes.map((note) => h("p", { class: "quiet" }, note)),
     (got.unread || []).length > 0 && h("div", { class: "attend" },
       h("p", {}, h("b", {}, w.bills.unread)),
       h("ul", { class: "plain" }, got.unread.map((line) => h("li", {}, line.words)))),
-    r.checks.length > 0 && h("ul", { class: "plain" }, r.checks.map((check) => h("li", { class: check.holds ? "line attend" : "line" }, h("span", {}, check.words)))),
+    r.checks.length > 0 && h("ul", { class: "plain" }, r.checks.map((check) => h("li", { class: check.holds ? "line attend" : "line" }, check.words))),
     correct(c, got),
     got.refused && h("p", { class: "problem", role: "alert" }, got.refused),
     ready && sumOff && field("bill-reason", w.bills.keepWritten, ""),
@@ -183,7 +189,7 @@ function row(c, bill) {
     h("details", { "data-keep": `bill-lines-${bill.id}` },
       h("summary", {}, w.bills.details),
       h("p", { class: "quiet" }, `${w.bills.date} ${bill.bill_date} · ${w.bills.due} ${bill.due_date}`),
-      h("ul", { class: "plain" }, bill.lines.map((line) => h("li", { class: "line" }, h("span", {}, lineText(line))))),
+      h("ul", { class: "plain" }, bill.lines.map((line) => h("li", { class: "line" }, lineText(line)))),
       bill.kept_written && h("p", {}, `${w.bills.keptBecause} ${bill.kept_written}`),
       bill.checks.map((check) => h("p", { class: "quiet" }, check.words))));
 }
@@ -194,7 +200,7 @@ export function bills(list, c) {
     h("h1", { tabindex: "-1" }, w.screen.bills),
     h("p", { class: "attend" }, list.says),
     adding(c),
-    h("h2", { class: "label" }, list.bills.length > 0 ? `${w.bills.yours} · ${w.bills.stillOpen} ${list.open_text}` : w.bills.yours),
+    h("h2", {}, list.bills.length > 0 ? `${w.bills.yours} · ${w.bills.stillOpen} ${list.open_text}` : w.bills.yours),
     list.bills.length === 0 && h("p", {}, w.bills.none),
     h("ul", { class: "plain stack" }, list.bills.map((bill) => row(c, bill))));
 }
