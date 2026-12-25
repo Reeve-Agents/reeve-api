@@ -125,6 +125,26 @@ describe("the pay of a month", () => {
     ]);
   });
 
+  it("keeps what was said yes to until it is opened again with the code, and not after a payment", async () => {
+    const c = context();
+    const kept = keeps(screen(c, approved));
+    for (const keep of ["pay-2027-03-pay-1-save", "pay-2027-03-pay-1-line-add", "pay-2027-03-pay-1-remove-0", "pay-yes"]) expect(kept).not.toContain(keep);
+    await press(c, "pay-reopen", approved);
+    c.boxes["pay-reopen-code"] = "482915";
+    await press(c, "pay-reopen", approved);
+    expect(c.done).toEqual([["refused", "needCode", "pay-reopen-code"], ["/pay/2027-03/reopen", { owner_code: "482915" }]]);
+    const paid = { ...approved, people: approved.people.map((p: object, i: number) => (i === 0 ? { ...p, paid_on: "2027-03-28" } : p)) };
+    expect(keeps(screen(c, paid))).not.toContain("pay-reopen");
+    expect(text(screen(c, paid))).toContain(WORDS.en.pay.somePaid);
+  });
+
+  it("offers no yes before the month has begun", () => {
+    const c = context();
+    const next = { ...month.en, month: "2027-04" };
+    expect(keeps(screen(c, next))).not.toContain("pay-yes");
+    expect(text(screen(c, next))).toContain(WORDS.en.pay.early);
+  });
+
   it("writes down money given before pay", async () => {
     const c = context({ "pay-advance-person": "pay-3", "pay-advance-amount": "100000", "pay-advance-reason": "Medicine" });
     await press(c, "pay-advance-add");

@@ -118,7 +118,7 @@ function waiting(c, view) {
       h("li", { class: "line" },
         h("b", {}, `${r.name} · ${r.adds ? "+" : "-"} ${r.amount_text}`),
         h("small", {}, `${r.for_month_text}: ${r.reason}`),
-        button(c, `pay-use-${r.id}`, w.pay.use, () => c.send("earlier", person(view, r.person), { use_correction: r.id })),
+        view.state !== "approved" && button(c, `pay-use-${r.id}`, w.pay.use, () => c.send("earlier", person(view, r.person), { use_correction: r.id })),
         button(c, `pay-drop-${r.id}`, w.pay.remove, () => c.send("earlier", `/pay/corrections/${r.id}`, { remove: true }))))),
     refusal(c, "earlier"));
 }
@@ -134,7 +134,9 @@ function slipOf(c, slip) {
 
 function card(c, view, p, main) {
   const { w, lang } = c;
+  // What was said yes to stays as it is until she opens it again on purpose.
   const approved = view.state === "approved";
+  const open = !approved && !p.paid_on;
   const show = async () => {
     const got = await c.send(p.id, `/pay/${view.month}/slip/${encodeURIComponent(p.id)}`);
     if (got) c.keepSlip(got);
@@ -156,11 +158,11 @@ function card(c, view, p, main) {
       h("li", { class: "line" },
         h("span", {}, `${w.pay.kinds[line.kind] || line.kind}: ${line.amount_text}`),
         h("small", {}, line.reason),
-        !p.paid_on && button(c, `pay-${view.month}-${p.id}-remove-${line.index}`, w.pay.remove, () => c.send(p.id, person(view, p.id), { remove_line: line.index }))))),
+        open && button(c, `pay-${view.month}-${p.id}-remove-${line.index}`, w.pay.remove, () => c.send(p.id, person(view, p.id), { remove_line: line.index }))))),
     p.paid_on && h("p", {}, h("b", {}, w.pay.paidOn.replace("{day}", day(p.paid_on, lang)))),
     p.paid_on === today(c.status.now.at) && button(c, `pay-unpaid-${p.id}`, w.takeBack, paid(false)),
     approved && !p.paid_on && button(c, `pay-paid-${p.id}`, w.pay.iPaid.replace("{amount}", p.pay_text), paid(true), main),
-    !p.paid_on && [howPaid(c, view, p), newLine(c, view, p)],
+    open && [howPaid(c, view, p), newLine(c, view, p)],
     approved && fixLater(c, view, p),
     button(c, `pay-slip-${p.id}`, w.pay.slip, show),
     c.slip?.id === p.id && c.slip.month === view.month && slipOf(c, c.slip),
@@ -199,9 +201,28 @@ function advances(c, view) {
     refusal(c, "advance"));
 }
 
+/** Taking the yes back, on purpose and with the code. Not once somebody is marked as paid. */
+function again(c, view) {
+  const { w } = c;
+  if (view.people.some((p) => p.paid_on)) return h("p", { class: "quiet" }, w.pay.somePaid);
+  const reopen = () => {
+    const code = (c.value("pay-reopen-code") || "").trim();
+    if (!code) return c.refuse("reopen", "needCode", "pay-reopen-code");
+    return c.send("reopen", `/pay/${view.month}/reopen`, { owner_code: code }, ["pay-reopen-code"]);
+  };
+  return h("details", { "data-keep": "pay-reopen-box" },
+    h("summary", {}, w.pay.change),
+    h("div", { class: "stack" },
+      h("p", { class: "quiet" }, w.pay.changeWhy),
+      field("pay-reopen-code", w.code, "", { type: "password", inputmode: "numeric" }),
+      button(c, "pay-reopen", w.pay.takeYesBack, reopen),
+      refusal(c, "reopen")));
+}
+
 /** The whole month, the two counts, and the yes to exactly these figures. */
 function total(c, view) {
   const { w } = c;
+  const early = view.month > today(c.status.now.at).slice(0, 7);
   const yes = () => {
     const code = (c.value("pay-code") || "").trim();
     if (!code) return c.refuse("pay", "needCode", "pay-code");
@@ -210,8 +231,9 @@ function total(c, view) {
   return h("div", { class: "card" },
     h("h2", {}, `${w.pay.together} ${view.totals.pay_text}`),
     h("p", { class: view.check.agrees ? "quiet" : "problem" }, view.check.agrees ? w.pay.agree : w.pay.differ),
-    view.state === "approved" && h("p", {}, w.pay.saidYes),
-    view.state !== "approved" && view.ready && view.check.agrees && [
+    view.state === "approved" && [h("p", {}, w.pay.saidYes), again(c, view)],
+    view.state !== "approved" && early && h("p", { class: "quiet" }, w.pay.early),
+    view.state !== "approved" && !early && view.ready && view.check.agrees && [
       view.version > 1 && h("p", {}, w.pay.changed),
       field("pay-code", w.code, "", { type: "password", inputmode: "numeric" }),
       button(c, "pay-yes", w.pay.yes, yes, true),

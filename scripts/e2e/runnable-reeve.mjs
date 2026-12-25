@@ -1025,16 +1025,15 @@ async function examples(world) {
     const held = await page.eval(`document.documentElement.outerHTML + JSON.stringify([localStorage, sessionStorage])`);
     if (held.includes("wa.me")) fail("a link is in the page or in its storage");
   });
-  await step("the pay month shows each person, a slip on the press, and takes the yes with the code", async () => {
+  await step("the pay month shows each person and a slip on the press, and no yes before it has begun", async () => {
     await world.nav("pay");
     await page.waitText(file("pay").says);
     await page.click("pay-slip-pay-1");
     await page.waitText(file("pay-slip").text.split("\n")[0]);
     await page.eval(`document.querySelectorAll("details").forEach((d) => (d.open = true))`);
     await snap(world, "pay");
-    await page.type("pay-code", "482915");
-    await page.click("pay-yes");
-    await page.waitText(file("pay-approve").message);
+    // The example month has not begun on the example day: no yes yet.
+    await page.waitText(world.w.pay.early);
   });
   await step("the example program has the practice clock", async () => {
     const status = await world.status();
@@ -1502,6 +1501,16 @@ async function payWalk(world) {
     await page.type("pay-code", CODE);
     await page.click("pay-yes");
     await page.waitText(w.pay.saidYes, 40000);
+    // What was said yes to stays: it is changed only after the yes is taken back with the code.
+    const { id: first } = await of("Dewi Contoh");
+    if (await page.has(`pay-${(await view()).month}-${first}-line-add`)) fail("an approved pay can still be changed");
+    await openAll();
+    await page.type("pay-reopen-code", CODE);
+    await page.click("pay-reopen");
+    await page.waitKept("pay-yes");
+    await page.type("pay-code", CODE);
+    await page.click("pay-yes");
+    await page.waitKept(`pay-paid-${first}`);
     // The screen is drawn once more when the program has answered: a press between the two is lost.
     await sleep(500);
     const { id } = await of("Dewi Contoh");
