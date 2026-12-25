@@ -28,6 +28,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { walkMonth } from "./walk-month.mjs";
 import { walkEmail } from "./walk-email.mjs";
 import { walkMoneyMonth } from "./walk-money-month.mjs";
+import { walkTwoWeeks } from "./walk-two-weeks.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const { WORDS } = await import(pathToFileURL(path.join(ROOT, "apps/owner/app/words.js")).href);
@@ -389,7 +390,7 @@ class World {
   }
 
   async start() {
-    const program = await startProgram(this.folder, this.port, { examples: this.name === "examples", byHand: this.name === "by-hand", closed: ["month-bills", "month-pay", "month-whole"].includes(this.name) });
+    const program = await startProgram(this.folder, this.port, { examples: this.name === "examples", byHand: this.name === "by-hand", closed: ["two-weeks", "month-bills", "month-pay", "month-whole"].includes(this.name) });
     this.programs.push(program);
     return program;
   }
@@ -2366,7 +2367,7 @@ async function lockWalk(world) {
 }
 
 const moneyMonth = (...parts) => (world) => walkMoneyMonth(world, parts, { step, snap, fail, begin, CODE });
-const SCENARIOS = { lock: lockWalk, examples, main: mainPath, "crash-with-cards": crashWithCards, "leave-one-out": leaveOne, "paid-and-take-back": paidAndTakeBack, pause: pauseAndResume, "no-answer": noAnswer, "two-windows": twoWindows, "walk-kinds": walkKinds, "walk-runs": walkRuns, "walk-answers": walkAnswers, "by-hand": byHandWalk, pay: payWalk, "not-in-yet": notInYetWalk, "month-bills": moneyMonth("bills"), "month-pay": moneyMonth("pay"), "month-whole": moneyMonth("bills", "pay", "month"), "walk-month": (world) => walkMonth(world, { step, snap, fail, begin, CODE }), "walk-email": (world) => walkEmail(world, { step, snap, fail, begin }) };
+const SCENARIOS = { lock: lockWalk, examples, main: mainPath, "crash-with-cards": crashWithCards, "leave-one-out": leaveOne, "paid-and-take-back": paidAndTakeBack, pause: pauseAndResume, "no-answer": noAnswer, "two-windows": twoWindows, "walk-kinds": walkKinds, "walk-runs": walkRuns, "walk-answers": walkAnswers, "by-hand": byHandWalk, pay: payWalk, "not-in-yet": notInYetWalk, "two-weeks": (world) => walkTwoWeeks(world, { step, snap, fail, begin }), "month-bills": moneyMonth("bills"), "month-pay": moneyMonth("pay"), "month-whole": moneyMonth("bills", "pay", "month"), "walk-month": (world) => walkMonth(world, { step, snap, fail, begin, CODE }), "walk-email": (world) => walkEmail(world, { step, snap, fail, begin }) };
 
 async function run() {
   if (!fs.existsSync(BIN)) {

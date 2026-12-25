@@ -196,6 +196,9 @@ export const WORDS = {
       oneWaits: "1 message waits for you to send it.",
       waiting: "{n} messages wait for you to send them.",
       asksMoney: "Reeve asks if money came in.",
+      soon: "Soon ready for you to send",
+      readyAt: "Ready",
+      held: "Waiting while Reeve is paused",
     },
     mail: {
       send: "Send by email",
@@ -755,6 +758,9 @@ export const WORDS = {
       oneWaits: "1 pesan menunggu Anda kirim.",
       waiting: "{n} pesan menunggu Anda kirim.",
       asksMoney: "Reeve bertanya apakah uangnya sudah masuk.",
+      soon: "Segera siap untuk Anda kirim",
+      readyAt: "Siap",
+      held: "Menunggu selama Reeve dijeda",
     },
     mail: {
       send: "Kirim lewat email",

@@ -27,14 +27,43 @@ pub const MAX_SHEETS: usize = 50;
 pub const MAX_COLUMNS: u32 = 16_384;
 /// Characters in one cell (the limit of a sheet program).
 pub const MAX_CELL_CHARS: usize = 32_767;
-/// Shared texts of one workbook. Starting value, to be measured with the reader.
-/// `[AWAITING DATA: measured in the second PR of T-CN-756]`
+/// Cells with something in them, in all sheets. Each one costs memory in Reeve, whatever the file
+/// says: 3,000,000 cells are about 200 MB. Measured in the second PR of T-CN-756.
+pub const MAX_CELLS: usize = 3_000_000;
+/// Shared texts of one workbook. A file with 900,000 of them and 2,900,000 cells was read in 0.8
+/// seconds with 211 MB (measured 2026-12-26).
 pub const MAX_SHARED_TEXTS: usize = 1_000_000;
 /// How much of one packed part may be larger than the packed size, as a factor. A part that unpacks
 /// to more than this many times its packed size is refused before the size limit is reached.
-/// Starting value, to be measured with the reader.
-/// `[AWAITING DATA: measured in the second PR of T-CN-756]`
+/// Sheets of orders unpack to 7 to 12 times their packed size (measured 2026-12-26); a part of
+/// nothing but spaces to about 1,000 times, which is the most deflate can do.
 pub const MAX_RATIO: u64 = 1_000;
+
+/// How far a file may go. The starting values are the constants above; a test may use smaller ones.
+#[derive(Debug, Clone)]
+pub struct Limits {
+    pub rows: usize,
+    pub cells: usize,
+    pub unpacked: u64,
+    pub parts: usize,
+    pub sheets: usize,
+    pub shared_texts: usize,
+    pub ratio: u64,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Limits {
+            rows: MAX_ROWS,
+            cells: MAX_CELLS,
+            unpacked: MAX_UNPACKED_BYTES,
+            parts: MAX_PARTS,
+            sheets: MAX_SHEETS,
+            shared_texts: MAX_SHARED_TEXTS,
+            ratio: MAX_RATIO,
+        }
+    }
+}
 
 /// The kind of a file, found from its first bytes, never from its name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -156,7 +185,7 @@ pub enum Refused {
     /// A cell or a row outside what a sheet may hold (a column past `XFD`, a text over
     /// [`MAX_CELL_CHARS`], a row number that goes back).
     OutOfRange,
-    /// Far more parts, sheets or shared texts than a real workbook has.
+    /// Far more parts, sheets, shared texts or cells than a real workbook has.
     TooMuchInside,
     /// A csv file that is not text (bytes that no text form explains).
     NotText,
@@ -223,13 +252,76 @@ impl Refused {
                 id: "File ini punya sel atau baris di tempat yang tidak mungkin ada di lembar, jadi Reeve tidak memercayainya. Ekspor lagi dari tempat asalnya.",
             },
             Refused::TooMuchInside => Words {
-                en: "This file has far more parts, sheets or texts than a real one. Reeve does not open it. Export it again from the place it came from.",
-                id: "File ini punya jauh lebih banyak bagian, lembar, atau teks daripada file biasa. Reeve tidak membukanya. Ekspor lagi dari tempat asalnya.",
+                en: "This file has far more parts, sheets, texts or cells than a real one. Reeve does not open it. Take a shorter period, or export it again from the place it came from.",
+                id: "File ini punya jauh lebih banyak bagian, lembar, teks, atau sel daripada file biasa. Reeve tidak membukanya. Ambil periode yang lebih pendek, atau ekspor lagi dari tempat asalnya.",
             },
             Refused::NotText => Words {
                 en: "This file is not plain text, so it is not a .csv file. Save it as .csv or .xlsx and try again.",
                 id: "File ini bukan teks biasa, jadi bukan file .csv. Simpan sebagai .csv atau .xlsx lalu coba lagi.",
             },
         }
+    }
+}
+
+/// The endings of names that Reeve reads. A name with no ending is read by what is inside.
+const READ_ENDINGS: [&str; 5] = ["xlsx", "xlsm", "csv", "tsv", "txt"];
+/// What stands in the first bytes of a file that is not a sheet file.
+const OTHER_FILES: [&[u8]; 9] = [
+    b"%PDF",
+    b"\x1f\x8b",
+    b"MZ",
+    b"\x7fELF",
+    b"\x89PNG",
+    b"GIF8",
+    b"\xff\xd8\xff",
+    b"Rar!",
+    b"7z\xbc\xaf",
+];
+
+/// Opens a sheet file: what it is comes from its bytes, and a name that says another thing is
+/// refused. Reads to the real end, within the limits of [`Limits::default`].
+pub fn open(bytes: &[u8], file_name: &str) -> Result<Book, Refused> {
+    open_with(bytes, file_name, &Limits::default())
+}
+
+/// [`open`] with other limits.
+pub fn open_with(bytes: &[u8], file_name: &str, limits: &Limits) -> Result<Book, Refused> {
+    if bytes.iter().all(u8::is_ascii_whitespace) {
+        return Err(Refused::Empty);
+    }
+    let ending = match file_name.rsplit_once('.') {
+        Some((_, ending)) => ending.to_ascii_lowercase(),
+        None => String::new(),
+    };
+    // An old form, or another one: said by the name, and the bytes are not asked.
+    if !ending.is_empty() && !READ_ENDINGS.contains(&ending.as_str()) {
+        return Err(Refused::WrongEnding);
+    }
+    if bytes.len() as u64 > limits.unpacked {
+        return Err(Refused::TooLargeUnpacked);
+    }
+    let zip = bytes.starts_with(b"PK\x03\x04") || bytes.starts_with(b"PK\x05\x06");
+    // The old container of the sheet programs: a workbook with a password is packed in it.
+    if bytes.starts_with(&[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]) {
+        let name = "EncryptedPackage"
+            .encode_utf16()
+            .flat_map(u16::to_le_bytes)
+            .collect::<Vec<u8>>();
+        let locked = bytes.windows(name.len()).any(|w| w == name.as_slice());
+        return Err(if locked {
+            Refused::Password
+        } else {
+            Refused::WrongEnding
+        });
+    }
+    if OTHER_FILES.iter().any(|magic| bytes.starts_with(magic)) {
+        return Err(Refused::WrongEnding);
+    }
+    let sheet_ending = matches!(ending.as_str(), "xlsx" | "xlsm");
+    let text_ending = matches!(ending.as_str(), "csv" | "tsv" | "txt");
+    match (zip, sheet_ending, text_ending) {
+        (true, _, true) | (false, true, _) => Err(Refused::WrongEnding),
+        (true, _, _) => super::xlsx::open(bytes, limits),
+        (false, _, _) => super::csv::open(bytes, limits),
     }
 }

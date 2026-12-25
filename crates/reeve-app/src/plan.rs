@@ -15,6 +15,7 @@ use reeve_control::cost_card::rupiah;
 use reeve_control::dispatch::MOCK_CHANNEL;
 use reeve_control::limits::{ActionClass, Level};
 use reeve_control::outbox::class_name;
+pub use reeve_control::schedule::month_word;
 use reeve_control::schedule::{due_date, reminder_date, wib_day, Date, QUIET_UNTIL_SECS};
 use reeve_control::workflow_scope::{ApprovedScope, ScopeLimits};
 use reeve_verify::validator::{validate, Facts, AI_LABEL, AI_LABEL_EN};
@@ -285,29 +286,6 @@ impl PlanError {
             Lang::English => en,
             Lang::Indonesian => id,
         }
-    }
-}
-
-const MONTHS: [(&str, &str); 12] = [
-    ("January", "Januari"),
-    ("February", "Februari"),
-    ("March", "Maret"),
-    ("April", "April"),
-    ("May", "Mei"),
-    ("June", "Juni"),
-    ("July", "Juli"),
-    ("August", "Agustus"),
-    ("September", "September"),
-    ("October", "Oktober"),
-    ("November", "November"),
-    ("December", "Desember"),
-];
-
-pub fn month_word(month: u32, lang: Lang) -> &'static str {
-    let month = MONTHS[(month as usize).clamp(1, 12) - 1];
-    match lang {
-        Lang::English => month.0,
-        Lang::Indonesian => month.1,
     }
 }
 

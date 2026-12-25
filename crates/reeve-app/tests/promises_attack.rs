@@ -3,7 +3,8 @@
 //! (`docs/06-design/delivery/INC-10-planted-defects.jsonl`). The last one presses 10,000 random
 //! orders and never may get a link for somebody who has paid. All names are invented.
 //!
-//! "A person with email and chat gets one text" is not here: it needs T-CN-751, which is not built.
+//! The second half attacks the same text by email (T-CN-751): one text for a person, a mail server
+//! that is late or cuts the line, addresses that try to add a header or a receiver.
 
 mod common;
 
@@ -12,7 +13,10 @@ use reeve_app::api::Tongue;
 use reeve_app::chat::Channel;
 use reeve_app::core::{Core, Options};
 use reeve_app::tell::Rules;
+use reeve_connectors::fake_smtp::{FakeSmtpServer, SmtpBehavior};
 use serde_json::{json, Value};
+use std::io::{BufRead, BufReader, Write};
+use std::net::TcpListener;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
@@ -737,4 +741,321 @@ fn two_hundred_random_orders_through_the_routes_give_no_link_to_who_paid() {
         }
     }
     assert!(links > 20, "{links} links");
+}
+
+// ---- the same text by email (T-CN-751), practice only ----
+
+const EMAIL: &str = "rina.contoh@example.org";
+/// The ten minutes in which a mail can be taken back.
+const TAKE_BACK: u64 = 600;
+
+/// Rina and Budi owe since 1 March, both agreed and have a number and an email. It is 2 March and
+/// the owner said that nothing came in.
+fn mailing(server: Option<String>, budi_email: &str) -> Program {
+    let mut p = Program::new(true);
+    p.mail = server;
+    p.restart();
+    p.set_up();
+    p.clock.store(FIRST, Ordering::SeqCst);
+    owes(
+        &p,
+        "Rina Contoh, foto nikah, 1.500.000, 1\nBudi Contoh, sisa kursi trip, 350rb, 1",
+    );
+    for (k, number, email) in [
+        ("K01", "0812-0000-0101", EMAIL),
+        ("K02", "0812-0000-0102", budi_email),
+    ] {
+        p.post(
+            &format!("/people/{k}"),
+            json!({"phone": number, "email": email, "seen": true}),
+        );
+    }
+    p.post(
+        "/people-agreed",
+        json!({"aliases": ["K01", "K02"], "how": "contract", "words": null}),
+    );
+    p.clock.store(FIRST + DAY, Ordering::SeqCst);
+    came_in(&p, 2, &[]);
+    p
+}
+
+fn way(p: &Program, person: &str, way: &str) {
+    p.post(&format!("/people/{person}"), json!({ "way": way }));
+}
+
+fn press_email(p: &Program, id: &str) -> (u16, Value) {
+    p.call_post(&format!("/hand/{id}/email"), json!({}))
+}
+
+fn later(p: &Program, seconds: u64) {
+    p.clock.fetch_add(seconds, Ordering::SeqCst);
+    p.tick();
+}
+
+/// The text of this person that waits for its mail, is out, or is unknown.
+fn mail_state(p: &Program, id: &str) -> Value {
+    let all = p.get("/hand")["messages"].as_array().unwrap().clone();
+    all.into_iter().find(|m| m["id"] == id).unwrap()["mail"].clone()
+}
+
+fn practice_mail(p: &Program) -> String {
+    let file = p.folder.join("practice-mail.jsonl");
+    std::fs::read_to_string(file).unwrap_or_default()
+}
+
+/// Whatever the order of presses, ways, restarts and waits, inside three days a person is reached
+/// by one text: by the chat or by one mail, never by both and never by two.
+#[test]
+fn whatever_is_pressed_a_person_gets_one_text_by_one_way() {
+    let mut r = Random(0x2027_0751);
+    let (mut mails, mut links) = (0, 0);
+    for order in 0..150 {
+        let mut p = mailing(None, "budi.contoh@example.org");
+        way(&p, "K01", if r.below(2) == 0 { "email" } else { "chat" });
+        let mut id = text(&p, "K01");
+        let mut chats = std::collections::BTreeSet::new();
+        let mut trace = Vec::new();
+        for _ in 0..12 {
+            let step = r.below(8);
+            trace.push(step);
+            match step {
+                0 => way(&p, "K01", "email"),
+                1 => way(&p, "K01", "chat"),
+                2 => {
+                    press_email(&p, &id);
+                }
+                3 => {
+                    if open(&p, &id).0 == 200 {
+                        chats.insert(id.clone());
+                    }
+                }
+                4 => {
+                    p.call_post(&format!("/hand/{id}/email-undo"), json!({}));
+                }
+                5 => p.restart(),
+                6 => later(&p, [1, 599, 600, 3_600][r.below(4) as usize]),
+                _ => {
+                    let (status, made) = p.call_post("/promise-text", json!({"person": "K01"}));
+                    if status == 200 {
+                        id = made["id"].as_str().unwrap().into();
+                    }
+                }
+            }
+        }
+        later(&p, TAKE_BACK);
+        let sent = practice_mail(&p).lines().count();
+        assert!(
+            sent + chats.len() <= 1,
+            "order {order} {trace:?}: {sent} mail and {} by chat",
+            chats.len()
+        );
+        mails += sent;
+        links += chats.len();
+    }
+    // The orders did reach both ways.
+    assert!(mails > 10 && links > 10, "{mails} mails, {links} by chat");
+}
+
+#[test]
+fn it_is_taken_back_in_the_last_second_and_not_after_it_went() {
+    for before_the_look in [TAKE_BACK - 1, TAKE_BACK] {
+        let p = mailing(None, "budi.contoh@example.org");
+        way(&p, "K01", "email");
+        let id = text(&p, "K01");
+        assert_eq!(press_email(&p, &id).0, 200);
+        // The clock is at the end of the ten minutes, and the program has not looked yet.
+        p.clock.fetch_add(before_the_look, Ordering::SeqCst);
+        p.post(&format!("/hand/{id}/email-undo"), json!({}));
+        later(&p, 3_600);
+        assert_eq!(practice_mail(&p), "", "after {before_the_look}");
+    }
+    let p = mailing(None, "budi.contoh@example.org");
+    way(&p, "K01", "email");
+    let id = text(&p, "K01");
+    assert_eq!(press_email(&p, &id).0, 200);
+    later(&p, TAKE_BACK);
+    let (status, body) = p.call_post(&format!("/hand/{id}/email-undo"), json!({}));
+    assert_ne!(status, 200, "{body}");
+    assert_eq!(practice_mail(&p).lines().count(), 1);
+}
+
+/// Two entries with one email, written in another way: one text, whoever is pressed first and by
+/// whichever way the second is tried. Both texts were ready before anything was pressed.
+#[test]
+fn two_entries_with_one_email_get_one_text() {
+    for second_by_chat in [false, true] {
+        let p = mailing(None, "Rina.Contoh@Example.ORG");
+        way(&p, "K01", "email");
+        if !second_by_chat {
+            way(&p, "K02", "email");
+        }
+        let (first, second) = (text(&p, "K01"), text(&p, "K02"));
+        assert_eq!(press_email(&p, &first).0, 200);
+        let (status, body) = if second_by_chat {
+            open(&p, &second)
+        } else {
+            press_email(&p, &second)
+        };
+        assert_eq!(status, 422, "by chat: {second_by_chat}: {body}");
+        later(&p, TAKE_BACK);
+        assert_eq!(practice_mail(&p).lines().count(), 1);
+    }
+}
+
+#[test]
+fn an_address_cannot_add_a_header_or_a_receiver() {
+    let server = FakeSmtpServer::start(vec![SmtpBehavior::Accept]).unwrap();
+    let p = mailing(Some(server.url()), "budi.contoh@example.org");
+    for bad in [
+        "rina.contoh@example.org\r\nBcc: other@example.org",
+        "rina.contoh@example.org\nRCPT TO:<other@example.org>",
+        "rina.contoh@example.org, other@example.org",
+        "rina.contoh@example.org;other@example.org",
+        "rina.contoh@example.org other@example.org",
+        "<rina.contoh@example.org> <other@example.org>",
+        "rina.contoh@example.org\u{0}@other.example",
+    ] {
+        let (status, body) = p.call_post("/people/K01", json!({"email": bad, "seen": true}));
+        assert_ne!(status, 200, "{bad:?} {body}");
+    }
+    // A name with a line break never reaches a header either: the subject is Reeve's own.
+    p.call_post("/people/K01", json!({"name": "Rina\r\nBcc: somebody"}));
+    way(&p, "K01", "email");
+    let id = text(&p, "K01");
+    assert_eq!(press_email(&p, &id).0, 200);
+    later(&p, TAKE_BACK);
+    let sessions = server.sessions();
+    assert_eq!(sessions.len(), 1, "{sessions:?}");
+    assert_eq!(sessions[0].rcpt_to, vec![EMAIL.to_string()]);
+    let data = sessions[0].data.clone().unwrap();
+    let headers = data.split("\r\n\r\n").next().unwrap();
+    let names: Vec<&str> = headers
+        .lines()
+        .map(|l| l.split(':').next().unwrap())
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "From",
+            "To",
+            "Subject",
+            "Message-ID",
+            "MIME-Version",
+            "Content-Type",
+            "Content-Transfer-Encoding"
+        ],
+        "{headers}"
+    );
+    // The subject is the business and what the mail is: nothing of the person is in it.
+    let subject = "Subject: Kost Contoh: payment reminder\r\n";
+    assert!(headers.contains(subject), "{headers}");
+    // The business name is in the subject, so it is kept as one line.
+    let other = Program::new(true);
+    let setup = json!({"business_name": "Kost\r\nBcc: other@example.org", "language": "en",
+        "owner_code": CODE});
+    other.post("/setup", setup);
+    let name = other.get("/status")["business_name"].clone();
+    assert!(!name.as_str().unwrap().contains(['\r', '\n']), "{name}");
+}
+
+/// What a mail server of our own does with one call.
+#[derive(Clone, Copy)]
+enum Rude {
+    /// Takes the whole mail and answers after the client has stopped waiting.
+    LateAnswer,
+    /// Cuts the line while the mail text is on its way.
+    CutInTheMiddle,
+    /// Cuts the line before the mail text is asked for.
+    CutBeforeTheText,
+}
+
+/// A server on this computer that behaves so once for each entry, and takes all that comes after.
+/// Gives its address and a count of the calls that reached the mail text.
+fn rude_server(how: Vec<Rude>) -> (String, Arc<AtomicU64>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("smtp://{}", listener.local_addr().unwrap());
+    let texts = Arc::new(AtomicU64::new(0));
+    let count = texts.clone();
+    std::thread::spawn(move || {
+        let mut how = how.into_iter();
+        for stream in listener.incoming() {
+            let Ok(stream) = stream else { break };
+            let rude = how.next();
+            let count = count.clone();
+            std::thread::spawn(move || {
+                let mut out = stream.try_clone().unwrap();
+                let mut lines = BufReader::new(stream).lines();
+                let mut say =
+                    |words: &str| out.write_all(format!("{words}\r\n").as_bytes()).is_ok();
+                say("220 rude.invalid");
+                while let Some(Ok(line)) = lines.next() {
+                    if line.starts_with("DATA") {
+                        if matches!(rude, Some(Rude::CutBeforeTheText)) {
+                            return;
+                        }
+                        say("354 go on");
+                        count.fetch_add(1, Ordering::SeqCst);
+                        while let Some(Ok(line)) = lines.next() {
+                            if matches!(rude, Some(Rude::CutInTheMiddle)) {
+                                return;
+                            }
+                            if line == "." {
+                                break;
+                            }
+                        }
+                        if matches!(rude, Some(Rude::LateAnswer)) {
+                            std::thread::sleep(std::time::Duration::from_secs(7));
+                        }
+                        say("250 taken");
+                    } else if line.starts_with("QUIT") {
+                        say("221 bye");
+                        return;
+                    } else {
+                        say("250 fine");
+                    }
+                }
+            });
+        }
+    });
+    (url, texts)
+}
+
+/// The server may have the mail: it is "not known", and never handed over a second time.
+#[test]
+fn a_server_that_is_late_or_cuts_the_text_is_not_tried_again() {
+    for how in [Rude::LateAnswer, Rude::CutInTheMiddle] {
+        let (url, texts) = rude_server(vec![how]);
+        let mut p = mailing(Some(url), "budi.contoh@example.org");
+        way(&p, "K01", "email");
+        let id = text(&p, "K01");
+        assert_eq!(press_email(&p, &id).0, 200);
+        later(&p, TAKE_BACK);
+        assert_eq!(mail_state(&p, &id), "unknown");
+        p.restart();
+        later(&p, 3_600);
+        later(&p, 3_600);
+        assert_eq!(texts.load(Ordering::SeqCst), 1);
+        assert_ne!(press_email(&p, &id).0, 200);
+    }
+}
+
+/// Nothing reached the server: it is tried again, once, and then it is out.
+#[test]
+fn a_server_that_cuts_before_the_text_gets_it_once_later() {
+    let (url, texts) = rude_server(vec![Rude::CutBeforeTheText]);
+    let p = mailing(Some(url), "budi.contoh@example.org");
+    way(&p, "K01", "email");
+    let id = text(&p, "K01");
+    assert_eq!(press_email(&p, &id).0, 200);
+    later(&p, TAKE_BACK);
+    assert_eq!(
+        (mail_state(&p, &id), texts.load(Ordering::SeqCst)),
+        (json!("waiting"), 0)
+    );
+    later(&p, 300);
+    later(&p, 3_600);
+    assert_eq!(
+        (mail_state(&p, &id), texts.load(Ordering::SeqCst)),
+        (json!("sent"), 1)
+    );
 }

@@ -108,7 +108,7 @@ impl Core {
                 }
                 .into(),
                 does: match self.level(a) {
-                    reeve_control::limits::Level::Ask => say::does(&plan, t),
+                    reeve_control::limits::Level::Ask => say::does(&plan, t, self.by_hand()),
                     _ => say::does_by_itself(&plan, t),
                 },
                 next_run: on
@@ -166,6 +166,7 @@ impl Core {
             attention: lines(true),
             activity: lines(false),
             leaving_soon: leaving,
+            by_hand: self.by_hand(),
             by_itself: alone.collect(),
             bills_due: self.bills_due_card(t),
         }

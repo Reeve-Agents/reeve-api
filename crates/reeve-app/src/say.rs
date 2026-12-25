@@ -46,9 +46,19 @@ fn list(t: Tongue, all: &[(&str, &str)]) -> Vec<String> {
 }
 
 /// The lines under an automation on the day.
-pub(crate) fn does(plan: &Plan, t: Tongue) -> Vec<String> {
+pub(crate) fn does(plan: &Plan, t: Tongue, by_hand: bool) -> Vec<String> {
     let mut lines = vec![what_it_does(plan, t)];
     lines.extend(match plan.parts.place {
+        Place::Chat if by_hand => list(
+            t,
+            &[
+                (
+                    "Gets the reminders of that day ready for you to send",
+                    "Menyiapkan pengingat hari itu untuk Anda kirim",
+                ),
+                ("Answers a customer", "Menjawab pelanggan"),
+            ],
+        ),
         Place::Chat => list(
             t,
             &[
@@ -206,8 +216,23 @@ pub(crate) struct About {
     pub explain: Both,
 }
 
-pub(crate) fn approval(place: Place, names: &str) -> About {
+pub(crate) fn approval(place: Place, names: &str, by_hand: bool) -> About {
     match place {
+        Place::Chat if by_hand => About {
+            readers: Both::new(names, names),
+            reason: Both::new(
+                "It does what you wrote, and it asks you again before every run.",
+                "Ini sesuai yang Anda tulis, dan Reeve bertanya lagi setiap kali.",
+            ),
+            risk: Both::new(
+                "A wrong amount or day in your list would be in the draft you see before you send it.",
+                "Jumlah atau tanggal yang salah di daftar Anda akan muncul di rancangan yang Anda lihat sebelum Anda mengirimnya.",
+            ),
+            explain: Both::new(
+                "Reeve looks at your list each day and gets the reminders of that day ready. You send each one yourself. It only writes to the people named here, with this text.",
+                "Reeve melihat daftar Anda setiap hari dan menyiapkan pengingat hari itu. Anda sendiri yang mengirim tiap pesan. Reeve hanya menulis untuk orang yang disebut di sini, dengan teks ini.",
+            ),
+        },
         Place::Chat => About {
             readers: Both::new(names, names),
             reason: Both::new(
@@ -260,8 +285,14 @@ pub(crate) fn approval(place: Place, names: &str) -> About {
 }
 
 /// The question of the card of one run.
-pub(crate) fn run_question(first_reader: &str, count: usize) -> Both {
+pub(crate) fn run_question(first_reader: &str, count: usize, by_hand: bool) -> Both {
     match (first_reader, count) {
+        (PAGE, _) if by_hand => run_question(PAGE, count, false),
+        (_, 1) if by_hand => Both::new("Get this message ready?", "Siapkan pesan ini?"),
+        (_, n) if by_hand => Both {
+            en: format!("Get these {n} messages ready?"),
+            id: format!("Siapkan {n} pesan ini?"),
+        },
         (PAGE, _) => Both::new(
             "Put this post on your page?",
             "Pasang unggahan ini di halaman Anda?",
@@ -285,7 +316,23 @@ pub(crate) struct Run {
     pub silent: (&'static str, &'static str),
 }
 
-pub(crate) fn run(on_page: bool) -> Run {
+pub(crate) fn run(on_page: bool, by_hand: bool) -> Run {
+    if by_hand && !on_page {
+        return Run {
+            impact: (
+                "Ten minutes after your yes this exact text is ready for you to send.",
+                "Sepuluh menit setelah Anda setuju, teks ini siap untuk Anda kirim.",
+            ),
+            risk: (
+                "If someone paid and it is not marked yet, a reminder is ready that is not needed.",
+                "Jika ada yang sudah bayar tetapi belum ditandai, tersiap pengingat yang tidak perlu.",
+            ),
+            yes: ("Get them ready", "Siapkan"),
+            no: ("Not these", "Jangan siapkan"),
+            silent: ("No message is prepared.", "Tidak ada pesan yang disiapkan."),
+            ..run(false, false)
+        };
+    }
     if on_page {
         return Run {
             reason: (

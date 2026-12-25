@@ -30,7 +30,7 @@ use crate::run_start::{
 };
 use crate::workflow_scope::{RunPlan, ScopeBook, ScopeRefusal};
 use reeve_receipts::{Ledger, LifecycleEvent, PiiScanner, Store};
-use reeve_verify::VersionAuditError;
+use reeve_verify::{Lang, VersionAuditError};
 use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 use std::sync::{Arc, Mutex};
@@ -59,6 +59,29 @@ pub struct Date {
 impl fmt::Display for Date {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{:04}-{:02}-{:02}", self.year, self.month, self.day)
+    }
+}
+
+const MONTHS: [(&str, &str); 12] = [
+    ("January", "Januari"),
+    ("February", "Februari"),
+    ("March", "Maret"),
+    ("April", "April"),
+    ("May", "Mei"),
+    ("June", "Juni"),
+    ("July", "Juli"),
+    ("August", "Agustus"),
+    ("September", "September"),
+    ("October", "Oktober"),
+    ("November", "November"),
+    ("December", "Desember"),
+];
+
+pub fn month_word(month: u32, lang: Lang) -> &'static str {
+    let month = MONTHS[(month as usize).clamp(1, 12) - 1];
+    match lang {
+        Lang::English => month.0,
+        Lang::Indonesian => month.1,
     }
 }
 

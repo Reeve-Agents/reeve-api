@@ -18,10 +18,10 @@ const lines = (rows, look = "line") =>
 /** A pause can hold a message past its ten minutes: its time is then not a promise any more. */
 const held = (c, l) => c.status.mode === "paused" && l.leaves.at <= c.status.now.at;
 
-/** A message in its ten minutes: the one thing that cannot wait. */
-const leaving = (c, l) =>
+/** A message in its ten minutes: the one thing that cannot wait. By hand it gets ready, it does not leave. */
+const leaving = (c, l, byHand) =>
   h("li", { class: "card" },
-    h("p", { class: "label" }, `${held(c, l) ? c.w.heldByPause : `${c.w.leavesAt} ${l.leaves.text}`} · ${l.to.name}`),
+    h("p", { class: "label" }, `${held(c, l) ? (byHand ? c.w.hand.held : c.w.heldByPause) : `${byHand ? c.w.hand.readyAt : c.w.leavesAt} ${l.leaves.text}`} · ${l.to.name}`),
     h("p", { class: "bubble kept-lines" }, l.text),
     l.by_itself && h("p", { class: "quiet" }, c.w.notAsked),
     refusal(c, `undo-${l.id}`),
@@ -110,8 +110,8 @@ export function today(data, telling, c, { ready, rest, copies, back, byHand } = 
     // With nothing running yet, the one box is what the day is about. A second wish brings it back.
     (data.automations.length === 0 || rest) && !busy && box(c, "h2", { ready, rest, open: data.automations.length === 0 }),
     data.leaving_soon.length > 0 && h("section", { class: "stack" },
-      h("h2", { class: "label" }, w.aboutToLeave),
-      h("ul", { class: "plain" }, data.leaving_soon.map((l) => leaving(c, l)))),
+      h("h2", { class: "label" }, data.by_hand ? w.hand.soon : w.aboutToLeave),
+      h("ul", { class: "plain" }, data.leaving_soon.map((l) => leaving(c, l, data.by_hand)))),
     // What did not happen comes before what did. It is marked, but not as a mistake of the owner.
     data.attention.length > 0 && h("section", { class: "stack" }, h("h2", { class: "label" }, w.attention), lines(data.attention, "line attend")),
     handLine(byHand, c, !held),
