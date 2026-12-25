@@ -7,7 +7,7 @@
     "business_name": "Kost Contoh",
     "waiting": "2 things wait for you.",
     "mode": "running",
-    "language": "id",
+    "language": "en",
     "chosen_language": null,
     "locks_in": 870,
     "minutes": 15,
@@ -26,7 +26,8 @@
       }
     ],
     "wait": null,
-    "forgotten": "Nobody can look this code up or make a new one, also not the makers of Reeve. Without it you cannot open Reeve or approve anything. Write it down and keep it in a safe place, not next to this computer."
+    "wait_secs": null,
+    "forgotten": "There is no way back yet: nobody can look your code up, also not the makers of Reeve. What you approved goes on running, and you can still pause everything. Write the code down and keep it in a safe place, not next to this computer."
   },
   "id": {
     "locked": false,
@@ -52,6 +53,7 @@
       }
     ],
     "wait": null,
-    "forgotten": "Tidak ada yang bisa melihat kode ini atau membuat yang baru, juga bukan pembuat Reeve. Tanpa kode ini Anda tidak bisa membuka Reeve atau menyetujui apa pun. Tulis dan simpan di tempat aman, bukan di dekat komputer ini."
+    "wait_secs": null,
+    "forgotten": "Belum ada jalan kembali: tidak ada yang bisa melihat kode Anda, juga bukan pembuat Reeve. Yang sudah Anda setujui tetap berjalan, dan Anda masih bisa menjeda semuanya. Tulis kodenya dan simpan di tempat aman, bukan di dekat komputer ini."
   }
 }

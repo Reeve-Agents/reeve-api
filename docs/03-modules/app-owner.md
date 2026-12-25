@@ -34,8 +34,10 @@ Under the empty box stand sentences that are known to work (`GET /ready`, `crate
 
 Many people can come in one paste (`POST /people-lines`, `bulk.rs`; one line is read in `pasted_line.rs`). `add: false` only reads and says per line what would happen; `add: true` writes every good line in one save. The text is data: a line is read by the place of its three things, never by what it says. An amount that can be two numbers is asked about (`chosen`). A phone number and an email may stand after the amount; their form is checked (`address.rs`) and they are kept in the state only. Permission is written by the owner only (`contact.rs`, `POST /people-agreed` for many at once); an address that would change is first shown old and new (`PersonDone.check`), and a receipt names the person by code. On the screens: `consent.js` (one question, how), the people list, **Add several** (asked once for the paste) and the cards (`Decision.reach`). Sending (`leaving.rs`, `reach.rs`): nothing that Reeve starts leaves without a permission; the owner's own answer and an answer to somebody who wrote still go. One number or email on two entries is one person for STOP, also after a change. The first message to a new address says who writes and how to stop, and that run asks. On the screen this is **Add several** (`apps/owner/app/several.js`), in People and where Reeve asks who it is for; what was shown is what gets added.
 
+Reeve is locked at every start and after a while without a press (`KEP-34`, `crates/reeve-app/src/lock.rs`; screens in `lock.js`). The program refuses every call then, so the page forgets all it had read and shows only `GET /lock`. What the owner was typing stays in the memory of the window (`typedIn`, `putBack`), never in the storage of the browser. Closing the app's window ends the program, so the next window is locked.
+
 ## Config
-No secrets and no environment settings. `REEVE_TIMING=1` prints the moment a page has loaded, for measuring the start time.
+No secrets and no environment settings. `REEVE_TIMING=1` prints the moment a page has loaded, for measuring the start time. A program built for development reads `REEVE_WALK_CLOCK` (a file with the seconds its clock is ahead), for the browser walks; a release build does not.
 
 ## Tests
 - `apps/owner/test/app-*.test.ts` (screens and start page)
@@ -53,3 +55,4 @@ No secrets and no environment settings. `REEVE_TIMING=1` prints the moment a pag
 ## History
 - 2026-12-21: daily view renderer and Tauri 2 shell (`T-UX-906`).
 - 2026-12-24: the app runs the real program (`T-PL-961`).
+- 2026-12-25: the window locks (`T-UX-963`).

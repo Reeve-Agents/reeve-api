@@ -233,6 +233,47 @@ mod tests {
         assert_eq!(again.en, "Reeve is already open with this folder.");
     }
 
+    /// One call as the window makes it: the status of the answer.
+    fn call(running: &Running, first: &str, body: &str) -> String {
+        use std::io::{Read, Write};
+        let key = running.address.split_once("key=").unwrap().1;
+        let port = running.port;
+        let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+        write!(
+            stream,
+            "{first} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nX-Reeve-Key: {key}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+            body.len()
+        )
+        .unwrap();
+        let mut all = String::new();
+        stream.read_to_string(&mut all).unwrap();
+        all.split(' ').nth(1).unwrap().to_string()
+    }
+
+    /// Closing the window ends the program, so the next window meets a new start of it.
+    #[test]
+    fn every_window_after_the_first_day_starts_locked() {
+        let f = Folder::new("lock");
+        let first = start(&f.0, Kind::Practice).unwrap();
+        let setup = r#"{"business_name":"Kos Test","language":"en","owner_code":"482915"}"#;
+        assert_eq!(call(&first, "POST /api/v1/setup", setup), "200");
+        assert_eq!(call(&first, "GET /api/v1/people", ""), "200");
+        // What the next start finds. The first one still holds its own folder here.
+        let next = f.0.join("next/Reeve-practice");
+        fs::create_dir_all(&next).unwrap();
+        for file in ["state.json", "receipts.jsonl"] {
+            let from = f.0.join("Reeve-practice").join(file);
+            if from.exists() {
+                fs::copy(from, next.join(file)).unwrap();
+            }
+        }
+        let again = start(&f.0.join("next"), Kind::Practice).unwrap();
+        assert_eq!(call(&again, "GET /api/v1/people", ""), "423");
+        let open = r#"{"action":"open","owner_code":"482915"}"#;
+        assert_eq!(call(&again, "POST /api/v1/lock", open), "200");
+        assert_eq!(call(&again, "GET /api/v1/people", ""), "200");
+    }
+
     #[test]
     fn a_folder_that_cannot_be_made_says_so_in_both_languages() {
         let f = Folder::new("nofolder");

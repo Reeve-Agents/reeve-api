@@ -84,8 +84,8 @@ impl Core {
             owner_code,
         });
         Ok(Both::new(
-            "Reeve is ready. It starts empty.",
-            "Reeve siap. Mulai dari kosong.",
+            "Reeve is ready. It starts empty. From now on your owner code opens it.",
+            "Reeve siap. Mulai dari kosong. Mulai sekarang kode pemilik Anda yang membukanya.",
         ))
     }
 

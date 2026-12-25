@@ -93,6 +93,14 @@ impl Running {
         assert_eq!(status, 200, "{answer}");
     }
 
+    /// Every start is locked (T-UX-963).
+    fn open(&self) {
+        let body = r#"{"action":"open","owner_code":"482915"}"#;
+        assert_eq!(self.call("GET", "/people", "").unwrap().0, 423);
+        let (status, answer) = self.call("POST", "/lock", body).unwrap();
+        assert_eq!(status, 200, "{answer}");
+    }
+
     /// The program's own word on itself. A stopped program has read something it cannot trust.
     fn status(&self) -> String {
         let (status, answer) = self.call("GET", "/status", "").unwrap();
@@ -116,6 +124,7 @@ fn started_and_stopped_over_and_over_it_finds_everything_again() {
     first.kill();
     for _ in 0..8 {
         let program = Running::start(&f.0);
+        program.open();
         let status = program.status();
         assert!(status.contains("Kos Test"), "{status}");
         assert!(status.contains("\"notices\":[]"), "{status}");
@@ -158,6 +167,7 @@ fn killed_in_the_middle_of_its_work_it_does_not_stop() {
     let mut added = 0;
     for round in 0..8u64 {
         let program = Running::start(&f.0);
+        program.open();
         let port = program.port;
         let key = program.key.clone();
         let writer = std::thread::spawn(move || {
@@ -178,6 +188,7 @@ fn killed_in_the_middle_of_its_work_it_does_not_stop() {
         added += writer.join().unwrap();
 
         let again = Running::start(&f.0);
+        again.open();
         again.status();
         let (status, people) = again.call("GET", "/people", "").unwrap();
         assert_eq!(status, 200);
