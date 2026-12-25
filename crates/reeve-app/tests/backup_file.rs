@@ -134,7 +134,9 @@ fn nothing_inside_can_be_read_in_the_file() {
         "482915",
         "owner-code",
         "owner_code",
-        "812",
+        // Long forms of the number: a short digit string can show up in random bytes by chance.
+        "81200000001",
+        "812-0000-0001",
         "0001",
         "receipts",
         "state.json",
