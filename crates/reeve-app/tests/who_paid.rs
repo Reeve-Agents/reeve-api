@@ -13,10 +13,12 @@ const MINUTE: u64 = 60;
 const HOUR: u64 = 3_600;
 const DAY: u64 = 24 * HOUR;
 
+type Files = (Vec<(String, Vec<u8>)>, u64);
+
 /// The files of a business with three people, all due on the first, whose reminders go by themselves.
 /// Practised with the practice clock; the time of the program when they were taken.
-fn files() -> &'static (Vec<(String, Vec<u8>)>, u64) {
-    static FILES: OnceLock<(Vec<(String, Vec<u8>)>, u64)> = OnceLock::new();
+fn files() -> &'static Files {
+    static FILES: OnceLock<Files> = OnceLock::new();
     FILES.get_or_init(|| {
         let p = Program::new(true);
         p.approved(&[
