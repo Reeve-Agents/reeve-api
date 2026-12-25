@@ -172,8 +172,12 @@ fn for_month_of(key: &str) -> (i64, u32) {
 /// The words in front of a correction's reason when it is a line, in the longer of the two
 /// languages, and so how much of a line's 120 characters are left for the reason.
 fn line_reason_room((y, m): (i64, u32)) -> usize {
-    let en = format!("Fix for {} {y}: ", month_word(m, Lang::English)).chars().count();
-    let id = format!("Koreksi {} {y}: ", month_word(m, Lang::Indonesian)).chars().count();
+    let en = format!("Fix for {} {y}: ", month_word(m, Lang::English))
+        .chars()
+        .count();
+    let id = format!("Koreksi {} {y}: ", month_word(m, Lang::Indonesian))
+        .chars()
+        .count();
     120 - en.max(id)
 }
 
@@ -651,7 +655,9 @@ impl Core {
             .map(|p| p.month.clone())
             .collect();
         for key in todo {
-            let Ok((y, m)) = parse_month(&key) else { continue };
+            let Ok((y, m)) = parse_month(&key) else {
+                continue;
+            };
             let now_hash = self.pay_view(&key, Tongue::En).map(|v| v.hash);
             let was = self
                 .pay_month_at(&key)
@@ -1066,7 +1072,10 @@ impl Core {
                 "Katakan satu hal sekali: cara orang ini dibayar, baris yang ditambah, koreksi yang dimasukkan, atau baris yang dihapus.",
             ]));
         }
-        if self.pay_month_at(&key).is_some_and(|p| p.approved.is_some()) {
+        if self
+            .pay_month_at(&key)
+            .is_some_and(|p| p.approved.is_some())
+        {
             return Err(No::not_accepted([
                 "This pay was said yes to and stays as it is. To change it, open it again first (only if nobody is marked as paid). Somebody who was paid is fixed with a correction in the next month.",
                 "Gaji ini sudah disetujui dan tidak berubah. Untuk mengubahnya, buka dulu lagi (hanya kalau belum ada yang ditandai dibayar). Orang yang sudah dibayar diperbaiki dengan koreksi di bulan berikutnya.",
@@ -1374,7 +1383,13 @@ impl Core {
             ));
         }
         // A month is said yes to from its first day on, not before.
-        if wib_day(now).0 < (Date { year: y, month: m, day: 1 }) {
+        if wib_day(now).0
+            < (Date {
+                year: y,
+                month: m,
+                day: 1,
+            })
+        {
             return Err(No::not_accepted([
                 "You can say yes to the pay of a month from its first day on.",
                 "Anda bisa menyetujui gaji sebuah bulan mulai hari pertamanya.",
@@ -1515,7 +1530,12 @@ impl Core {
             ]));
         }
         let version = self.state.pay.months[at].version + 1;
-        self.pay_receipt(&format!("{key}-v{version}"), &format!("{key}|{version}"), "pay_reopened", now)?;
+        self.pay_receipt(
+            &format!("{key}-v{version}"),
+            &format!("{key}|{version}"),
+            "pay_reopened",
+            now,
+        )?;
         let month = &mut self.state.pay.months[at];
         month.approved = None;
         month.kept = None;

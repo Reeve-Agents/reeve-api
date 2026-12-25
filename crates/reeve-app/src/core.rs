@@ -189,12 +189,20 @@ impl Core {
         let first = state.is_none();
         let state = match state {
             Some(state) => state,
-            None => State {
-                chat_key: hex(&random::<32>()?),
-                practice: options.practice.then_some(0),
-                channel: crate::channel::kept(options.channel.id),
-                ..State::default()
-            },
+            None => {
+                let mut fresh = State {
+                    chat_key: hex(&random::<32>()?),
+                    practice: options.practice.then_some(0),
+                    channel: crate::channel::kept(options.channel.id),
+                    ..State::default()
+                };
+                // A new workspace has had no step of money: it counts from nothing, so that a stop
+                // right after the first receipt is noticed. Only an old one is "not counted yet".
+                fresh.bills.steps = Some(0);
+                fresh.pay.steps = Some(0);
+                fresh.month.steps = Some(0);
+                fresh
+            }
         };
         let notices = notices
             .into_iter()
@@ -239,11 +247,16 @@ impl Core {
         if first && core.ledger.is_some() {
             core.write_state().map_err(OpenError::Folder)?;
         }
-        // What was said yes to is kept as it was (the pay of a month).
-        core.keep_approved_months();
         if let Err(no) = core.build_desks() {
             core.trouble = true;
             core.trouble_why = no.why.as_deref().map(String::from);
+        }
+        // What was said yes to is kept as it was (the pay of a month). Only what is new is saved.
+        if core.broken.is_none() && !core.trouble {
+            core.keep_approved_months();
+            if let Err(no) = core.save() {
+                core.fall_back(&no);
+            }
         }
         Ok(core)
     }

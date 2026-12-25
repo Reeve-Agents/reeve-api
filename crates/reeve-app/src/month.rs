@@ -235,7 +235,11 @@ impl Core {
         // What staff still owe: given by the end of the month, less what the pay took off.
         let mut owe = Vec::new();
         // Everybody who was given an advance, also somebody who is off the pay list now.
-        let mut who: Vec<String> = self.rows(ListId::Pay).iter().map(|r| r.id.clone()).collect();
+        let mut who: Vec<String> = self
+            .rows(ListId::Pay)
+            .iter()
+            .map(|r| r.id.clone())
+            .collect();
         for a in &self.state.pay.advances {
             if !who.contains(&a.person) {
                 who.push(a.person.clone());

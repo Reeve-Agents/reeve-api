@@ -218,3 +218,86 @@ fn the_reason_of_a_correction_fits_the_line_it_becomes() {
     );
     assert_eq!(status, 200);
 }
+
+/// Changes the state on the disk while the program is off, as an older Reeve would have left it.
+fn edit_state(p: &mut Program, change: impl Fn(&mut Value)) {
+    p.off();
+    let path = p.folder.join("state.json");
+    let text = std::fs::read_to_string(&path).unwrap();
+    let mut lines = text.lines().filter(|l| !l.is_empty());
+    let mut label: Value = serde_json::from_str(lines.next().unwrap()).unwrap();
+    let mut state: Value = serde_json::from_str(lines.next().unwrap()).unwrap();
+    change(&mut state);
+    let state = serde_json::to_string(&state).unwrap();
+    label["sha256"] = json!(reeve_receipts::sha256_hex(state.as_bytes()));
+    std::fs::write(&path, format!("{label}\n{state}\n")).unwrap();
+    let _ = std::fs::remove_file(p.folder.join("state.previous.json"));
+    p.restart();
+}
+
+fn forget_kept(state: &mut Value) {
+    for month in state["pay"]["months"].as_array_mut().unwrap() {
+        month.as_object_mut().unwrap().remove("kept");
+    }
+}
+
+#[test]
+fn a_month_approved_before_this_is_kept_once_if_it_still_matches_what_was_approved() {
+    let mut p = march();
+    let before = march_as_bytes(&p);
+    edit_state(&mut p, forget_kept);
+    same(&p, &before, "a month without a kept copy");
+    // Now it is kept: the list moves and the month does not.
+    p.post("/lists/pay/pay-2", json!({"number": 9_000_000}));
+    same(&p, &before, "a change after it was kept");
+    assert!(p.get("/status")["notices"].as_array().unwrap().is_empty());
+}
+
+#[test]
+fn a_month_approved_before_this_that_no_longer_matches_is_told_and_not_repaired() {
+    let mut p = march();
+    edit_state(&mut p, |state| {
+        forget_kept(state);
+        // The pay list was changed behind the yes, as the old program allowed.
+        state["lists"]["pay"][0]["number"] = json!(200_000);
+    });
+    let notices = p.get("/status")["notices"].to_string();
+    assert!(
+        notices.contains("no longer matches what you said yes to") && notices.contains("March 2027"),
+        "{notices}"
+    );
+    // It is still said yes to, and nothing was put right silently.
+    assert_eq!(p.get("/pay/2027-03")["state"], "approved");
+    // A yes for April must not make March wrong: this one would change March for Dewi.
+    p.clock.store(APRIL1, Ordering::SeqCst);
+    let (status, said) = yes(&p, "2027-04");
+    assert_eq!(status, 422, "{said}");
+    assert!(
+        said["error"]["message"].as_str().unwrap().contains("would change March 2027 for Dewi"),
+        "{said}"
+    );
+    // Said once, in the other language too.
+    p.restart();
+    assert!(p.get("/status")["notices"].to_string().contains("March 2027"));
+}
+
+#[test]
+fn the_first_step_of_money_in_a_new_workspace_is_noticed_when_the_program_stops_after_its_receipt() {
+    let mut p = Program::new(false);
+    p.set_up();
+    p.clock.store(DAY28, Ordering::SeqCst);
+    p.post("/lists/pay", json!({"name": "Dewi", "number": 2_340_000}));
+    // Nothing of money has had a receipt yet. The program stops after the receipt of the first advance
+    // and before the state: the state is the old one.
+    let before = std::fs::read(p.folder.join("state.json")).unwrap();
+    p.post("/pay/advances", json!({"person": "pay-1", "amount": 300_000, "reason": "Advance of the 8th", "date": "2027-03-08"}));
+    let receipts = std::fs::read(p.folder.join("receipts.jsonl")).unwrap();
+    p.off();
+    std::fs::write(p.folder.join("state.json"), before).unwrap();
+    std::fs::write(p.folder.join("receipts.jsonl"), receipts).unwrap();
+    let _ = std::fs::remove_file(p.folder.join("state.previous.json"));
+    p.restart();
+    p.tick();
+    let said = p.get("/home")["attention"].to_string();
+    assert!(said.contains("stopped in the middle"), "{said}");
+}
