@@ -1,0 +1,17 @@
+//! T-PL-755: the book. One form for the money of a shop, a service, a trip, content and rent
+//! (`docs/06-design/engine/book-and-trials.md`).
+//!
+//! | Part | Does |
+//! |---|---|
+//! | [`line`] | What a money line is, the file one import is kept in, and what may not be in it |
+//! | [`count`] | Which lines count when several files tell about the same rows |
+//!
+//! **The fact that makes it safe:** a file of an import holds everything that was read, also what an
+//! earlier import holds. What counts is decided when the book is read, from the imports that are
+//! there. So the book depends on nothing but these imports: an overlapping period adds nothing, and
+//! an import that is taken out leaves the book as if it had never been read.
+//!
+//! No clock, no disk, no network. Keeping the files is `reeve_app::book_store`.
+
+pub mod count;
+pub mod line;
