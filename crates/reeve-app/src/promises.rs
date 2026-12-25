@@ -25,9 +25,9 @@ use reeve_receipts::{append_checked, sha256_hex, short_id, Body, DecisionBody};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
-const MAX_WHAT: usize = 80;
+pub(crate) const MAX_WHAT: usize = 80;
 /// Things that are open at one time. Paid and given up ones do not count.
-const MAX_OPEN: usize = 2_000;
+pub(crate) const MAX_OPEN: usize = 2_000;
 /// How many paid and given up things the view shows, the newest first.
 const SHOWN_CLOSED: usize = 50;
 /// A day may be this far back or ahead, so that a wrong year is seen.
@@ -113,7 +113,7 @@ impl Promise {
     }
 }
 
-fn same_words(a: &str, b: &str) -> bool {
+pub(crate) fn same_words(a: &str, b: &str) -> bool {
     let words = |s: &str| {
         s.split_whitespace()
             .map(str::to_lowercase)
@@ -130,7 +130,7 @@ pub(crate) fn date_of(text: &str) -> Option<Date> {
     valid(i64::from(year), month, day)
 }
 
-fn near(date: Date, today: Date) -> bool {
+pub(crate) fn near(date: Date, today: Date) -> bool {
     (days_from_civil(date) - days_from_civil(today)).abs() <= FAR
 }
 
@@ -266,7 +266,7 @@ impl Core {
         }
     }
 
-    fn promise_row(&self, p: &Promise, today: Date, now: u64, t: Tongue) -> PromiseRow {
+    pub(crate) fn promise_row(&self, p: &Promise, today: Date, now: u64, t: Tongue) -> PromiseRow {
         PromiseRow {
             id: p.id.clone(),
             person: p.person.clone(),
@@ -358,23 +358,7 @@ impl Core {
             Whose::Known(alias) => alias,
             Whose::New(name) => self.put_on_list(name, 1, 0, now),
         };
-        let given = self.state.promises.given + 1;
-        let id = format!("promise-{given}");
-        let figures = format!("{id}|{alias}|{amount}|{due}");
-        self.promise_receipt(&id, &alias, &figures, "promise_added", now)?;
-        self.state.promises.given = given;
-        self.state.promises.promises.push(Promise {
-            id: id.clone(),
-            person: alias.clone(),
-            what,
-            kind: new.kind,
-            amount,
-            due,
-            promised: None,
-            parts: Vec::new(),
-            mark: None,
-            added: now,
-        });
+        let id = self.write_promise(&alias, what, new.kind, amount, due, now)?;
         let name = self.name_of(&alias);
         let message = both(|t| {
             let amount = rupiah(amount, lang(t));
@@ -384,6 +368,36 @@ impl Core {
             }
         });
         Ok(self.promise_done(&id, &alias, &message, t))
+    }
+
+    /// Everything was checked before. The receipt first, then the list.
+    pub(crate) fn write_promise(
+        &mut self,
+        alias: &str,
+        what: String,
+        kind: PromiseKind,
+        amount: u64,
+        due: Date,
+        now: u64,
+    ) -> Result<String, No> {
+        let given = self.state.promises.given + 1;
+        let id = format!("promise-{given}");
+        let figures = format!("{id}|{alias}|{amount}|{due}");
+        self.promise_receipt(&id, alias, &figures, "promise_added", now)?;
+        self.state.promises.given = given;
+        self.state.promises.promises.push(Promise {
+            id: id.clone(),
+            person: alias.into(),
+            what,
+            kind,
+            amount,
+            due,
+            promised: None,
+            parts: Vec::new(),
+            mark: None,
+            added: now,
+        });
+        Ok(id)
     }
 
     fn whose_promise(&self, new: &AddPromise) -> Result<Whose, No> {
