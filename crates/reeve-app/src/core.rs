@@ -1212,6 +1212,10 @@ impl Core {
             return Ok(());
         }
         self.look_before_leaving(now)?;
+        // By hand nothing is sent: what is due and still true waits for the owner's hands.
+        if self.channel.id == crate::hand::BY_HAND {
+            self.take_by_hand(now)?;
+        }
         let outbox = &self.day.outbox;
         let again = outbox
             .items()

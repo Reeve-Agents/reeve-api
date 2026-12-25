@@ -129,6 +129,34 @@ impl Core {
         }
     }
 
+    /// By hand a message travels in a link, and a link carries only so much: a plan whose text
+    /// would be longer for somebody on the list is refused when it is drafted, never cut later.
+    pub(crate) fn fits_the_link(&self, plan: &Plan) -> Result<(), No> {
+        if self.channel.id != crate::hand::BY_HAND || plan.parts.place != crate::parts::Place::Chat
+        {
+            return Ok(());
+        }
+        let today = reeve_control::schedule::wib_day(self.now().unwrap_or(0)).0;
+        let too_long = self
+            .state
+            .people
+            .iter()
+            .any(|p| !crate::hand::fits_a_link(&plan.text_for(p, today)));
+        if too_long {
+            return Err(No::not_accepted([
+                &format!(
+                    "This message is too long for a WhatsApp link (more than {} characters, with the name and the amount in it). Shorten it.",
+                    crate::hand::LINK_TEXT_MAX
+                ),
+                &format!(
+                    "Pesan ini terlalu panjang untuk tautan WhatsApp (lebih dari {} karakter, dengan nama dan jumlahnya). Persingkat.",
+                    crate::hand::LINK_TEXT_MAX
+                ),
+            ]));
+        }
+        Ok(())
+    }
+
     // ---- setting one up ----
 
     /// "Reeve sends nothing after 20:00. Which time should it be?" with the nearest good time first.

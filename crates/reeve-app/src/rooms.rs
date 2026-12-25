@@ -272,7 +272,8 @@ fn answer(core: &mut Core, call: &Call) -> Result<Reply, No> {
             match parts[..] {
                 [id, "open"] => {
                     let said: HandOpenIn = read(call)?;
-                    let opened = core.change(|c, now| c.hand_open(id, &said, t, now))?;
+                    let mut opened = core.change(|c, now| c.hand_open(id, &said, t, now))?;
+                    opened.revision = core.status(None).revision;
                     Ok(Reply::json(200, &opened))
                 }
                 [id, "answer"] => {

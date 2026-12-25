@@ -30,12 +30,24 @@ pub fn open_house_at(
     screens: Screens,
     clock: Clock,
 ) -> Result<House, Both> {
+    open_house_in(folder, practice, screens, clock, Channel::practice())
+}
+
+/// The same, with messages to customers travelling by this channel (`Channel::by_hand()`: the owner
+/// sends them herself).
+pub fn open_house_in(
+    folder: &Path,
+    practice: bool,
+    screens: Screens,
+    clock: Clock,
+    channel: Channel,
+) -> Result<House, Both> {
     let options = Options {
         practice,
         clock,
         proposer: Box::new(Rules),
         rounds: ROUNDS,
-        channel: Channel::practice(),
+        channel,
     };
     let core = Core::open(folder, options).map_err(|why| match why {
         OpenError::AlreadyOpen => Both::new(
