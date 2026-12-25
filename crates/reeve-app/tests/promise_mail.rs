@@ -218,6 +218,9 @@ fn a_server_that_does_not_answer_is_not_known_and_not_tried_again() {
     after(&p, 3_600);
     assert_eq!(server.sessions().len(), 1, "never tried again");
     assert_eq!(row(&p, &id)["mail"], "unknown");
+    // The screen asks what is in the mailbox, and the text of the mail stays on the card.
+    let asked = row(&p, &id)["question"].as_str().unwrap().to_string();
+    assert!(asked.contains("mailbox") || asked.contains("kotak email"), "{asked}");
     // The owner says what she finds, as for a text by hand.
     p.post(&format!("/hand/{id}/answer"), json!({"answer": "sent"}));
     assert_eq!(row(&p, &id)["state"], "sent");
@@ -291,6 +294,78 @@ fn a_way_needs_a_valid_address_and_email_goes_out_in_practice_only() {
     let (status, said) = b.call_post(&format!("/hand/{id}/email"), json!({}));
     assert_ne!(status, 200, "{said}");
     assert!(said["error"]["message"].as_str().unwrap().contains("practice only"), "{said}");
+}
+
+#[test]
+fn before_the_press_the_card_has_the_address_the_subject_and_what_the_press_does() {
+    let server = FakeSmtpServer::start(vec![SmtpBehavior::Accept]).unwrap();
+    let p = story(Some(&server));
+    // A person who gets texts by chat has none of it.
+    let chat = text(&p);
+    assert!(row(&p, &chat).get("by_email").is_none(), "{}", row(&p, &chat));
+    by_email(&p);
+    let card = row(&p, &chat)["by_email"].clone();
+    assert_eq!(card["to"], EMAIL, "{card}");
+    assert_eq!(card["subject"], "Not paid yet");
+    assert_eq!(card["practice"], true);
+    assert_eq!(card["can_send"], true);
+    assert!(card["says"].as_str().unwrap().contains("nothing really leaves"), "{card}");
+    assert!(card["leaves_at"].is_null());
+    // After the press: the time it goes, and no second press.
+    p.post(&format!("/hand/{chat}/email"), json!({}));
+    let waiting = row(&p, &chat)["by_email"].clone();
+    assert!(waiting["leaves_at"]["text"].as_str().unwrap().contains("09:10"), "{waiting}");
+    assert_eq!(waiting["can_send"], false);
+    p.post(&format!("/hand/{chat}/email-undo"), json!({}));
+    assert_eq!(row(&p, &chat)["by_email"]["can_send"], true);
+    assert!(row(&p, &chat)["by_email"]["leaves_at"].is_null());
+}
+
+#[test]
+fn an_address_that_is_not_valid_has_no_press_and_business_mode_says_so() {
+    let p = story(None);
+    by_email(&p);
+    let id = text(&p);
+    p.post("/people/K01", json!({"email": "", "seen": true}));
+    let card = row(&p, &id)["by_email"].clone();
+    assert!(card["to"].is_null(), "{card}");
+    assert_eq!(card["can_send"], false);
+}
+
+#[test]
+fn the_practice_clock_stops_where_the_mail_goes() {
+    let p = story(None);
+    by_email(&p);
+    let id = text(&p);
+    let sent = p.post(&format!("/hand/{id}/email"), json!({}));
+    let at = sent["leaves_at"]["at"].as_u64().unwrap();
+    p.post("/practice/skip", json!({"to": "next_event"}));
+    assert_eq!(p.get("/status")["now"]["at"], at, "the clock goes to where it leaves");
+    p.tick();
+    assert_eq!(row(&p, &id)["mail"], "sent");
+}
+
+#[test]
+fn the_words_around_a_text_by_email_do_not_tell_the_owner_to_open_a_chat_app() {
+    let p = story(None);
+    by_email(&p);
+    let made = p.post("/promise-text", json!({"person": "K01"}));
+    let said = made["message"].as_str().unwrap();
+    assert!(said.contains("Send by email") && !said.contains("chat app"), "{said}");
+    let hand = p.get("/hand")["says"].as_str().unwrap().to_string();
+    assert!(hand.contains("email") && hand.contains("take it back"), "{hand}");
+}
+
+#[test]
+fn the_row_of_the_promise_says_handed_over_and_never_that_the_owner_said_she_sent_it() {
+    let p = story(None);
+    by_email(&p);
+    let id = text(&p);
+    let words = |p: &Program| p.get("/promises")["rows"][0]["text"]["words"].as_str().unwrap().to_string();
+    p.post(&format!("/hand/{id}/email"), json!({}));
+    assert_eq!(words(&p), "Waits to go by email");
+    after(&p, 600);
+    assert!(words(&p).starts_with("Handed to the mail server on"), "{}", words(&p));
 }
 
 /// Two entries with one address, both by email: the ten minutes of the first are enough.

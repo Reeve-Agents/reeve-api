@@ -390,10 +390,17 @@ impl Core {
             // Whatever was opened once stays, so that a day on which it was sent is never lost.
             !(mine && m.state == HandState::Ready && m.opened_at.is_none())
         });
-        let message = Both::new(
-            "The text is ready. Read it, then open it in your chat app and send it yourself.",
-            "Teksnya siap. Baca dulu, lalu buka di aplikasi chat Anda dan kirim sendiri.",
-        );
+        let message = if self.way_of(person) == crate::api::Way::Email {
+            Both::new(
+                "The text is ready. Read it, then press Send by email. It goes after ten minutes, and you can take it back until then.",
+                "Teksnya siap. Baca dulu, lalu tekan Kirim lewat email. Email dikirim setelah sepuluh menit, dan Anda bisa membatalkannya sampai saat itu.",
+            )
+        } else {
+            Both::new(
+                "The text is ready. Read it, then open it in your chat app and send it yourself.",
+                "Teksnya siap. Baca dulu, lalu buka di aplikasi chat Anda dan kirim sendiri.",
+            )
+        };
         Ok(TextMade {
             revision: self.state.revision,
             id,
@@ -446,6 +453,22 @@ impl Core {
             _ => m.state,
         };
         let words = match (state, t) {
+            // By email it is not the owner's word: Reeve handed it over, or does not know.
+            _ if m.mail.is_some() && state != HandState::Closed => {
+                match (m.mail.as_ref().map(|x| x.state), t) {
+                    (Some(crate::api::MailState::Waiting), _) => {
+                        pick(t, "Waits to go by email", "Menunggu dikirim lewat email").into()
+                    }
+                    (Some(crate::api::MailState::Sent), Tongue::En) => {
+                        format!("Handed to the mail server on {}", on(m.sent_at))
+                    }
+                    (_, Tongue::En) => "Email: not known if it went out".into(),
+                    (Some(crate::api::MailState::Sent), Tongue::Id) => {
+                        format!("Diserahkan ke server email {}", on(m.sent_at))
+                    }
+                    (_, Tongue::Id) => "Email: belum tahu apakah terkirim".into(),
+                }
+            }
             (HandState::Closed, _) => {
                 pick(t, "Text is not right any more", "Teks sudah tidak tepat").into()
             }
