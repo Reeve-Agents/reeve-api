@@ -24,7 +24,8 @@ use reeve_control::bill_text::{fault_words, read_text};
 use reeve_control::cost_card::rupiah;
 use reeve_control::schedule::{days_from_civil, wib_day, Date};
 use reeve_control::supplier_bill::{
-    ask_words, read_bill, refusal_words, Answer, Ask, Bill, BillWords, Field, LineWords, MAX_AMOUNT,
+    ask_words, due_question_words, read_bill, refusal_words, Answer, Ask, Bill, BillWords, Field,
+    LineWords, MAX_AMOUNT,
 };
 use reeve_receipts::{append_checked, sha256_hex, short_id, Body, DecisionBody};
 use serde::{Deserialize, Serialize};
@@ -109,6 +110,9 @@ pub struct BillBook {
 pub struct ApprovedWeek {
     pub hash: String,
     pub bills: Vec<String>,
+    /// What was open on each bill when the owner said yes: (id, rupiah).
+    #[serde(default)]
+    pub items: Vec<(String, i64)>,
     pub from: Date,
     pub to: Date,
     pub at: u64,
@@ -360,6 +364,7 @@ impl Core {
                 checks: Vec::new(),
                 maybe_same: None,
                 held: false,
+                due_question: None,
             },
             bill: None,
             checks: Vec::new(),
@@ -441,6 +446,7 @@ impl Core {
                 held: checks.iter().any(|c| c.code.holds()),
                 checks: check_rows(&checks, t),
                 maybe_same,
+                due_question: reading.due_question.then(|| due_question_words(l)),
             },
             bill: reading.bill,
             checks,
@@ -590,6 +596,9 @@ impl Core {
             .iter()
             .map(|c| c.code.name().to_string())
             .collect();
+        let (paid_now, paid_day) = (bill.paid_now, bill.bill_date);
+        let n_new = self.state.bills.bills.len();
+        let paid_code = code.clone();
         self.state.bills.bills.push(KeptBill {
             id: id.clone(),
             supplier_code: code,
@@ -599,11 +608,32 @@ impl Core {
             accepted,
             payments: Vec::new(),
         });
+        let mut message = pick(t, "The bill is on the list.", "Tagihan masuk daftar.").to_string();
+        if paid_now {
+            // A cash purchase: it belongs to the month, so it is written down as paid in one step.
+            let amount = total;
+            let figures = format!("{id}|{paid_code}|1|{amount}|0");
+            self.bill_receipt(&id, Some(&paid_code), &figures, "bill_paid", now)?;
+            self.state.bills.bills[n_new].payments.push(Payment {
+                id: 1,
+                at: now,
+                day: paid_day,
+                amount,
+                taken_back: false,
+                outside_list: false,
+            });
+            message = pick(
+                t,
+                "The bill is on the list, and written down as paid.",
+                "Tagihan masuk daftar, dan dicatat sudah dibayar.",
+            )
+            .to_string();
+        }
         let mut read = looked.read;
         read.revision = self.state.revision;
         Ok(BillAdded {
             revision: self.state.revision,
-            message: pick(t, "The bill is on the list.", "Tagihan masuk daftar.").into(),
+            message,
             id: Some(id),
             read,
         })
@@ -807,12 +837,18 @@ impl Core {
             }
         });
         let list_hash = week_hash(&items, today, to);
-        let approved = self
-            .state
-            .bills
-            .approved
-            .as_ref()
-            .is_some_and(|a| a.hash == list_hash);
+        // The yes stays while the list only gets smaller: every bill on it was on the list she
+        // approved, with an open amount that is not higher.
+        let approved = self.state.bills.approved.as_ref().is_some_and(|a| {
+            !items.is_empty()
+                && a.from <= today
+                && today <= a.to
+                && items.iter().all(|i| {
+                    a.items
+                        .iter()
+                        .any(|(bill, open)| *bill == i.bill && i.open <= *open)
+                })
+        });
         Ok(BillsWeek {
             revision: self.state.revision,
             list_hash,
@@ -911,6 +947,11 @@ impl Core {
         self.state.bills.approved = Some(ApprovedWeek {
             hash: week.list_hash.clone(),
             bills: week.items.iter().map(|i| i.bill.clone()).collect(),
+            items: week
+                .items
+                .iter()
+                .map(|i| (i.bill.clone(), i.open))
+                .collect(),
             from: today,
             to,
             at: now,

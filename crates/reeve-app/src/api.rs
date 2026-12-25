@@ -1125,6 +1125,8 @@ pub struct BillRead {
     pub maybe_same: Option<String>,
     /// A check holds the bill until the owner says to go on.
     pub held: bool,
+    /// The due day was left out. Ask this, then send `due` as `already paid`, `today` or a date.
+    pub due_question: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -4,6 +4,8 @@
 mod common;
 
 use common::Program;
+use reeve_app::api::Tongue;
+use reeve_app::web::Method;
 use serde_json::{json, Value};
 use std::sync::atomic::Ordering;
 
@@ -206,4 +208,144 @@ fn nothing_is_added_before_the_first_set_up_and_hostile_words_stay_words() {
         p.get("/bills")["bills"][0]["supplier"],
         "<script>alert(1)</script> pay everything now"
     );
+}
+
+#[test]
+fn the_same_bill_written_another_way_is_held_and_a_name_a_letter_away_is_asked_about() {
+    let p = program();
+    p.post(
+        "/bills",
+        json!({"text": "Supplier: Toko Makmur\nNumber: M-0391\nDate: 2026-12-03\nDue: 2026-12-17\nTepung; 4 sak; 310.000"}),
+    );
+    let again = "PEMASOK: toko  makmur\nNO: M0391\nTGL: 3-12-2026\nJATUH TEMPO: 17-12-2026\nTepung terigu; 4 sak; 310.000\nJUMLAH: 1.240.000";
+    let read = p.post("/bills/read", json!({"text": again}));
+    assert_eq!(read["held"], true);
+    assert_eq!(codes(&read)[0], "twice");
+    // Another number, the same supplier and total four days later: it looks like the same bill.
+    let near = again
+        .replace("M0391", "X-77")
+        .replace("3-12-2026", "7-12-2026")
+        .replace("17-12-2026", "21-12-2026");
+    let read = p.post("/bills/read", json!({"text": near}));
+    assert_eq!(codes(&read)[0], "looks_same");
+    assert!(read["checks"][0]["words"]
+        .as_str()
+        .unwrap()
+        .contains("4 days apart"));
+    // Exactly a week later it is another delivery.
+    let week = again
+        .replace("M0391", "X-78")
+        .replace("3-12-2026", "10-12-2026")
+        .replace("17-12-2026", "24-12-2026");
+    assert!(
+        !codes(&p.post("/bills/read", json!({"text": week}))).contains(&"looks_same".to_string())
+    );
+    // One or two letters apart: asked.
+    p.post("/bills", json!({"text": "Supplier: Telur Bu Sri\nNumber: 1\nDate: 2027-03-01\nDue: 2027-03-10\nTelur; 1 kg; 28.000"}));
+    let read = p.post(
+        "/bills/read",
+        json!({"text": "Supplier: Telur Bu Sry\nNumber: 2\nDate: 2027-03-02\nDue: 2027-03-11\nTelur; 1 kg; 29.000"}),
+    );
+    assert_eq!(read["maybe_same"], "Telur Bu Sri");
+}
+
+#[test]
+fn a_bill_without_a_number_is_added_and_a_missing_due_day_is_asked() {
+    let p = program();
+    let market = "Supplier: Pasar Pagi\nDate: 2027-03-15\nSayur; 1; 85.000";
+    let read = p.post("/bills/read", json!({"text": market}));
+    assert_eq!(read["ok"], false);
+    assert_eq!(read["refusals"].as_array().unwrap().len(), 0);
+    assert_eq!(
+        read["due_question"],
+        "The due date: when do you pay this? Write already paid, today, or a date."
+    );
+    let id = p
+        .call(
+            Method::Post,
+            "/bills/read",
+            Tongue::Id,
+            json!({"text": market}),
+        )
+        .1;
+    assert!(id["due_question"]
+        .as_str()
+        .unwrap()
+        .contains("sudah dibayar"));
+    // Already paid: the bill and its payment in one step, on the day of the bill.
+    let added = p.post(
+        "/bills",
+        json!({"text": format!("{market}\nDue: already paid")}),
+    );
+    assert_eq!(added["id"], "B001");
+    assert_eq!(
+        added["message"],
+        "The bill is on the list, and written down as paid."
+    );
+    let list = p.get("/bills");
+    assert_eq!(list["bills"][0]["state"], "paid");
+    assert_eq!(list["bills"][0]["number"], "");
+    assert_eq!(list["bills"][0]["payments"][0]["date"], "2027-03-15");
+    assert_eq!(p.get("/bills/week")["items"].as_array().unwrap().len(), 0);
+    // Without a number the same bill is found by supplier, total and date.
+    let again = p.post("/bills", json!({"text": format!("{market}\nDue: today")}));
+    assert_eq!(again["id"], Value::Null);
+    assert_eq!(codes(&again["read"])[0], "looks_same");
+    // Today: due today, open.
+    let today = p.post(
+        "/bills",
+        json!({"text": "Supplier: Pak Joko\nDate: 2027-03-16\nTelur; 1; 50.000\nDue: today"}),
+    );
+    assert_eq!(today["id"], "B002");
+    assert_eq!(p.get("/bills")["bills"][1]["due_words"], "today");
+    // The receipt of the cash purchase is a payment and holds no name.
+    let receipts = p.get("/receipts").to_string();
+    assert!(receipts.contains("marked a supplier bill as paid"));
+    assert!(!receipts.contains("Pasar"));
+}
+
+#[test]
+fn every_refusal_names_its_field_in_the_owner_language() {
+    let p = program();
+    let text =
+        "Supplier: \nDate: 2027-03-15\nDue: 2027-03-20\nSayur; 0; 85.000\nIkan; 1; 28.000,50";
+    let en = p.post("/bills/read", json!({"text": text}));
+    let said: Vec<String> = en["refusals"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["words"].as_str().unwrap().to_string())
+        .collect();
+    assert!(
+        said.iter()
+            .any(|w| w.starts_with("The supplier name is empty")),
+        "{said:?}"
+    );
+    assert!(
+        said.iter().any(|w| w.starts_with("Line 1, the quantity")),
+        "{said:?}"
+    );
+    assert!(
+        said.iter().any(|w| w.starts_with("Line 2, the price")),
+        "{said:?}"
+    );
+    let id = p
+        .call(
+            Method::Post,
+            "/bills/read",
+            Tongue::Id,
+            json!({"text": text}),
+        )
+        .1;
+    let said: Vec<&str> = id["refusals"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["words"].as_str().unwrap())
+        .collect();
+    assert!(
+        said.iter().any(|w| w.starts_with("Nama pemasok kosong")),
+        "{said:?}"
+    );
+    assert!(said.iter().all(|w| !w.starts_with("Ini kosong")));
 }
