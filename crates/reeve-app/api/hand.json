@@ -1,0 +1,228 @@
+{
+  "method": "GET",
+  "path": "/api/v1/hand",
+  "request": null,
+  "status": 200,
+  "en": {
+    "revision": 21,
+    "open": 3,
+    "messages": [
+      {
+        "id": "hand-1",
+        "person": "K01",
+        "name": "Sari Contoh",
+        "text": "Halo Sari, ini pengingat dari Kost Contoh: sewa Maret Rp1.500.000 jatuh tempo 5 April. Terima kasih.",
+        "about": "Rent for March, Rp1,500,000",
+        "state": "ready",
+        "state_words": "Ready. Nothing was opened yet.",
+        "can_open": true,
+        "why_not": null,
+        "warns": null,
+        "opened_on": null,
+        "answered_on": null,
+        "question": null,
+        "asks_came_in": null,
+        "came_in_on": null
+      },
+      {
+        "id": "hand-2",
+        "person": "K02",
+        "name": "Joko Contoh",
+        "text": "Halo Joko, ini pengingat dari Kost Contoh: sewa Maret Rp1.200.000 jatuh tempo 5 April. Terima kasih.",
+        "about": "Rent for March, Rp1,200,000",
+        "state": "opened",
+        "state_words": "Opened on 28 March. Not known if you sent it.",
+        "can_open": true,
+        "why_not": null,
+        "warns": "You opened this on 28 March. It may be out already.",
+        "opened_on": "2027-03-28",
+        "answered_on": null,
+        "question": "Did you send it?",
+        "asks_came_in": null,
+        "came_in_on": null
+      },
+      {
+        "id": "hand-3",
+        "person": "K03",
+        "name": "Dewi Contoh",
+        "text": "Halo Dewi, ini pengingat dari Kost Contoh: sewa Maret Rp1.350.000 jatuh tempo 5 April. Terima kasih.",
+        "about": "Rent for March, Rp1,350,000",
+        "state": "sent",
+        "state_words": "You say you sent it on 25 March.",
+        "can_open": true,
+        "why_not": null,
+        "warns": "You said you sent this on 25 March. It may be out already.",
+        "opened_on": "2027-03-25",
+        "answered_on": "2027-03-25",
+        "question": null,
+        "asks_came_in": "Has Dewi paid since you sent it?",
+        "came_in_on": null
+      },
+      {
+        "id": "hand-4",
+        "person": "K04",
+        "name": "Budi Contoh",
+        "text": "Halo Budi, ini pengingat dari Kost Contoh: sewa Maret Rp1.100.000 jatuh tempo 5 April. Terima kasih.",
+        "about": "Rent for March, Rp1,100,000",
+        "state": "ready",
+        "state_words": "Ready, but it cannot be opened.",
+        "can_open": false,
+        "why_not": "Budi has no written permission to get messages.",
+        "warns": null,
+        "opened_on": null,
+        "answered_on": null,
+        "question": null,
+        "asks_came_in": null,
+        "came_in_on": null
+      }
+    ],
+    "follow": {
+      "window_days": 14,
+      "still_open": [
+        {
+          "person": "K02",
+          "name": "Joko Contoh",
+          "amount": 1200000,
+          "amount_text": "Rp1,200,000",
+          "due": "2027-04-05",
+          "sent_on": null,
+          "came_in_on": null
+        },
+        {
+          "person": "K03",
+          "name": "Dewi Contoh",
+          "amount": 1350000,
+          "amount_text": "Rp1,350,000",
+          "due": "2027-04-05",
+          "sent_on": "2027-03-25",
+          "came_in_on": null
+        }
+      ],
+      "still_open_text": "Rp2,550,000 is still open for 2 people.",
+      "came_in": [
+        {
+          "person": "K05",
+          "name": "Rina Contoh",
+          "amount": 900000,
+          "amount_text": "Rp900,000",
+          "due": "2027-03-05",
+          "sent_on": "2027-03-02",
+          "came_in_on": "2027-03-09"
+        }
+      ],
+      "came_in_text": "Rp900,000 came in within 14 days after a message, from 1 person."
+    },
+    "says": "Reeve prepares the message. You send it yourself in WhatsApp and tell Reeve. Reeve cannot see whether it was sent or whether it arrived."
+  },
+  "id": {
+    "revision": 21,
+    "open": 3,
+    "messages": [
+      {
+        "id": "hand-1",
+        "person": "K01",
+        "name": "Sari Contoh",
+        "text": "Halo Sari, ini pengingat dari Kost Contoh: sewa Maret Rp1.500.000 jatuh tempo 5 April. Terima kasih.",
+        "about": "Sewa Maret, Rp1.500.000",
+        "state": "ready",
+        "state_words": "Siap. Belum dibuka.",
+        "can_open": true,
+        "why_not": null,
+        "warns": null,
+        "opened_on": null,
+        "answered_on": null,
+        "question": null,
+        "asks_came_in": null,
+        "came_in_on": null
+      },
+      {
+        "id": "hand-2",
+        "person": "K02",
+        "name": "Joko Contoh",
+        "text": "Halo Joko, ini pengingat dari Kost Contoh: sewa Maret Rp1.200.000 jatuh tempo 5 April. Terima kasih.",
+        "about": "Sewa Maret, Rp1.200.000",
+        "state": "opened",
+        "state_words": "Dibuka pada 28 Maret. Belum diketahui apakah Anda sudah mengirimnya.",
+        "can_open": true,
+        "why_not": null,
+        "warns": "Anda membukanya pada 28 Maret. Mungkin sudah terkirim.",
+        "opened_on": "2027-03-28",
+        "answered_on": null,
+        "question": "Apakah Anda sudah mengirimnya?",
+        "asks_came_in": null,
+        "came_in_on": null
+      },
+      {
+        "id": "hand-3",
+        "person": "K03",
+        "name": "Dewi Contoh",
+        "text": "Halo Dewi, ini pengingat dari Kost Contoh: sewa Maret Rp1.350.000 jatuh tempo 5 April. Terima kasih.",
+        "about": "Sewa Maret, Rp1.350.000",
+        "state": "sent",
+        "state_words": "Anda bilang sudah mengirimnya pada 25 Maret.",
+        "can_open": true,
+        "why_not": null,
+        "warns": "Anda bilang sudah mengirim ini pada 25 Maret. Mungkin sudah terkirim.",
+        "opened_on": "2027-03-25",
+        "answered_on": "2027-03-25",
+        "question": null,
+        "asks_came_in": "Apakah Dewi sudah membayar sejak Anda mengirimnya?",
+        "came_in_on": null
+      },
+      {
+        "id": "hand-4",
+        "person": "K04",
+        "name": "Budi Contoh",
+        "text": "Halo Budi, ini pengingat dari Kost Contoh: sewa Maret Rp1.100.000 jatuh tempo 5 April. Terima kasih.",
+        "about": "Sewa Maret, Rp1.100.000",
+        "state": "ready",
+        "state_words": "Siap, tetapi belum bisa dibuka.",
+        "can_open": false,
+        "why_not": "Budi belum punya izin tertulis untuk menerima pesan.",
+        "warns": null,
+        "opened_on": null,
+        "answered_on": null,
+        "question": null,
+        "asks_came_in": null,
+        "came_in_on": null
+      }
+    ],
+    "follow": {
+      "window_days": 14,
+      "still_open": [
+        {
+          "person": "K02",
+          "name": "Joko Contoh",
+          "amount": 1200000,
+          "amount_text": "Rp1.200.000",
+          "due": "2027-04-05",
+          "sent_on": null,
+          "came_in_on": null
+        },
+        {
+          "person": "K03",
+          "name": "Dewi Contoh",
+          "amount": 1350000,
+          "amount_text": "Rp1.350.000",
+          "due": "2027-04-05",
+          "sent_on": "2027-03-25",
+          "came_in_on": null
+        }
+      ],
+      "still_open_text": "Rp2.550.000 masih terbuka untuk 2 orang.",
+      "came_in": [
+        {
+          "person": "K05",
+          "name": "Rina Contoh",
+          "amount": 900000,
+          "amount_text": "Rp900.000",
+          "due": "2027-03-05",
+          "sent_on": "2027-03-02",
+          "came_in_on": "2027-03-09"
+        }
+      ],
+      "came_in_text": "Rp900.000 masuk dalam 14 hari setelah pesan, dari 1 orang."
+    },
+    "says": "Reeve menyiapkan pesannya. Anda mengirimnya sendiri lewat WhatsApp lalu memberi tahu Reeve. Reeve tidak bisa melihat apakah pesan terkirim atau sampai."
+  }
+}

@@ -89,6 +89,11 @@ fn every_example_has_the_shape_of_its_route() {
     both::<ApproveWeek, Done>(seen, "bills-week-approve");
     answer::<PayMonthView>(seen, "pay");
     answer::<SlipView>(seen, "pay-slip");
+    answer::<Hand>(seen, "hand");
+    both::<HandOpenIn, HandOpened>(seen, "hand-open");
+    both::<HandOpenIn, HandOpened>(seen, "hand-open-link");
+    both::<HandAnswerIn, Done>(seen, "hand-answer");
+    both::<HandCameIn, Done>(seen, "hand-came-in");
     both::<ChangePay, Done>(seen, "pay-change");
     both::<GiveAdvance, Done>(seen, "pay-advance");
     both::<ChangeAdvance, Done>(seen, "pay-advance-change");

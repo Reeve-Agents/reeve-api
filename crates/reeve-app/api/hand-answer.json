@@ -1,0 +1,16 @@
+{
+  "method": "POST",
+  "path": "/api/v1/hand/hand-2/answer",
+  "request": {
+    "answer": "sent"
+  },
+  "status": 200,
+  "en": {
+    "message": "Written down: you say you sent it. Reeve cannot see whether it arrived.",
+    "revision": 23
+  },
+  "id": {
+    "message": "Dicatat: Anda bilang sudah mengirimnya. Reeve tidak bisa melihat apakah pesannya sampai.",
+    "revision": 23
+  }
+}
