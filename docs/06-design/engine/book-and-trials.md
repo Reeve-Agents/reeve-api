@@ -168,10 +168,11 @@ The numbers 20% and 10 are starting values the owner can change with the owner c
 |---|---|---|
 | Rows in one file | 100,000 | Above it: "take a shorter period" |
 | File unpacked | 200 MB | A small file can unpack to a very large one |
-| Reading 10,000 orders | 5 seconds; the trial needed 4.1 for 13,119 rows in Python | The owner waits for it |
+| Reading 10,000 orders | 5 seconds; the trial needed 4.1 for 13,119 rows in Python. Measured: 13,000 rows in 22 ms (release) and 230 ms (debug); 100,000 rows in 0.17 s; 2,900,000 cells in 0.8 s | The owner waits for it |
 | Open promises | 2,000 | One person's business |
 | Places | 20 | Same |
-| Memory while reading | `[AWAITING DATA: measured in the first PR of INC-11]` | Small computers |
+| Cells with something in them | 3,000,000 | Each cell costs memory in Reeve whatever the file says (below) |
+| Memory while reading | 12 MB for 13,000 rows of 6 cells; 50 MB for 100,000 rows of 6 cells; 211 MB at 2,900,000 cells (measured 2026-12-26) | Small computers |
 
 ## What a model may do
 
@@ -209,4 +210,19 @@ All other packages these need (`crc32fast`, `memchr`, `indexmap`, `libc`, `getra
 `cargo audit --no-fetch` with the advisory database of 2026-12-24 (1,691 advisories, in `~/.cargo/advisory-db`): no advisory and no warning on any of these nine packages or on the five that were there. The workspace had 48 vulnerabilities and 4 warnings before the PR and has the same ones after it (`wasmtime`, `wasmtime-wasi`, `curve25519-dalek`, `crypto-bigint`, and four unmaintained packages): none comes from this PR. `[AWAITING HANS: legal check]` is not needed: all licences are permissive.
 
 What `zip` 9.4 does that a reader must know: `name()` of a part gives a result (a name that is not valid is an error), a size in the list of parts is a claim of the file, and the list is read from the end of the file, so a file that is cut has none.
+
+### Measured with the reader (second PR of T-CN-756, 2026-12-26)
+
+`cargo run --release -p reeve-connectors --example sheet_measure` makes a workbook of invented orders and reads it; `/usr/bin/time -l` gives the largest memory (Apple M5, release build, the whole file in memory as bytes, one run after another, three runs each, within 2% of each other).
+
+| File | Packed | Unpacked | Time | Largest memory |
+|---|---|---|---|---|
+| 13,000 rows of 6 cells | 0.39 MB | 3.0 MB | 22 ms | 12 MB |
+| 100,000 rows of 6 cells | 3.0 MB | 24 MB | 166 ms | 50 MB |
+| 100,000 rows of 29 cells, 900,000 shared texts (the heaviest the limits allow) | 13.6 MB | 138 MB | 0.8 s | 211 MB |
+| 100,000 rows of 31 cells | 14.3 MB | | refused: too many cells | |
+
+The same 13,000 rows in the debug build of the test: 230 ms. The 300 MB file of the acceptance test is built and refused on GitHub only (`CI` is set there); here the same refusal is tested with a limit of 1 MB.
+
+How the reader keeps to this: every part is unpacked through a counter that stops at 200 MB in all parts together, or at 1,000 times the packed size; sheets are read row by row and never held as xml; only the rows with a cell in them are kept; a size or a range that the file claims is never used to make room. Two parts with one name, a list of parts that does not match its end, a checksum that is wrong, an entity that the file made up, a row that goes back, a cell on the wrong row: each is refused in its own words.
 
