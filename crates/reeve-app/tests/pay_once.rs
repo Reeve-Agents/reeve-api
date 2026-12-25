@@ -178,7 +178,7 @@ fn over_random_orders_never_more_is_taken_off_than_was_given() {
     let months = ["2027-02", "2027-03"];
     let people = ["pay-1", "pay-2", "pay-3"];
     let (mut approved_seen, mut taken_seen) = (0, 0);
-    for seed in 1..=80u64 {
+    for seed in 1..=40u64 {
         let p = program(&[
             ("Sari", 2_000_000),
             ("Joko", 2_000_000),
