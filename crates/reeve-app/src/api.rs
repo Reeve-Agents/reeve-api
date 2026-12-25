@@ -1051,11 +1051,18 @@ pub struct BillRow {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BillLine {
+    /// `takes` for a discount, a return or a deposit and `adds` for a delivery, a tax or a fee.
+    /// Left out for goods.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub kind: String,
     pub what: String,
     /// "12,5 kg".
     pub quantity_text: String,
     pub unit_price_text: String,
     pub line_total_text: String,
+    /// For a line with a sign, in words: "Potongan Rp50.000". Never compared as a price.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub sign_words: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1101,6 +1108,9 @@ pub struct BillWordsIn {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct LineWordsIn {
+    /// `takes` or `adds`; empty for goods.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub kind: String,
     pub what: String,
     /// "12,5 kg".
     pub quantity: String,

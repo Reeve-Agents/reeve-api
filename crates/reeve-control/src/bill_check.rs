@@ -9,7 +9,7 @@
 
 use crate::cost_card::rupiah;
 use crate::schedule::{days_from_civil, Date};
-use crate::supplier_bill::{Bill, Line, MAX_DAYS_TO_DUE};
+use crate::supplier_bill::{Bill, Line, LineKind, MAX_DAYS_TO_DUE};
 use reeve_verify::Lang;
 
 /// A price up by this many tenths of a percent or more is mentioned (10%).
@@ -218,7 +218,7 @@ fn last_price<'a>(
             .bill
             .lines
             .iter()
-            .filter(|l| norm(&l.what) == norm(&line.what))
+            .filter(|l| l.kind == LineKind::Goods && norm(&l.what) == norm(&line.what))
         {
             if norm(&l.unit) != norm(&line.unit) {
                 other_unit = true;
@@ -293,6 +293,10 @@ pub fn check_bill(new: &Bill, earlier: &[Kept], said: Same, today: Date) -> Vec<
         out.push(plain(Code::DateOff, "", ""));
     }
     for (i, l) in new.lines.iter().enumerate() {
+        // A discount, a delivery or a tax is not a price of goods: it is never compared.
+        if l.kind != LineKind::Goods {
+            continue;
+        }
         let (last, other_unit) = last_price(l, new, earlier, said);
         let mut c = plain(Code::PriceUp, &l.what, &l.unit);
         c.line = Some(i);
@@ -431,7 +435,7 @@ pub fn check_words(c: &Check, lang: Lang) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::supplier_bill::{read_bill, BillWords, LineWords};
+    use crate::supplier_bill::{read_bill, BillWords, LineKind, LineWords};
 
     fn today() -> Date {
         Date {
@@ -450,6 +454,7 @@ mod tests {
             lines: lines
                 .iter()
                 .map(|(what, q, p)| LineWords {
+                    kind: Default::default(),
                     what: what.to_string(),
                     quantity: q.to_string(),
                     price: p.to_string(),
@@ -582,12 +587,14 @@ mod tests {
             total: "320.000".into(),
             lines: vec![
                 LineWords {
+                    kind: Default::default(),
                     what: "Eggs".into(),
                     quantity: "10 kg".into(),
                     price: "28.000".into(),
                     total: "280.000".into(),
                 },
                 LineWords {
+                    kind: Default::default(),
                     what: "Boxes".into(),
                     quantity: "20".into(),
                     price: "1.500".into(),
@@ -784,5 +791,50 @@ mod tests {
             make("Ani", "1", "2027-02-03", &[("Telur", "1 kg", "28.000")]),
         )];
         assert_eq!(maybe_same_supplier("Ana", &short), None, "too short to say");
+    }
+
+    #[test]
+    fn a_discount_or_a_delivery_is_never_compared_as_a_price() {
+        let with = |supplier: &str, number: &str, date: &str, off: &str, send: &str| {
+            let w = BillWords {
+                supplier: supplier.into(),
+                number: number.into(),
+                bill_date: date.into(),
+                due: date.into(),
+                lines: vec![
+                    LineWords {
+                        kind: LineKind::Goods,
+                        what: "Flour".into(),
+                        quantity: "4 sack".into(),
+                        price: "310.000".into(),
+                        total: String::new(),
+                    },
+                    LineWords {
+                        kind: LineKind::Takes,
+                        what: "Diskon".into(),
+                        quantity: String::new(),
+                        price: off.into(),
+                        total: String::new(),
+                    },
+                    LineWords {
+                        kind: LineKind::Adds,
+                        what: "Ongkir".into(),
+                        quantity: String::new(),
+                        price: send.into(),
+                        total: String::new(),
+                    },
+                ],
+                ..Default::default()
+            };
+            read_bill(&w, &[], today()).bill.expect("a good bill")
+        };
+        let old = vec![kept(
+            "B001",
+            with("Toko Makmur", "M-1", "2027-02-03", "10.000", "10.000"),
+        )];
+        let new = with("Toko Makmur", "M-2", "2027-03-03", "50.000", "100.000");
+        assert_eq!(new.total, 4 * 310_000 - 50_000 + 100_000);
+        let cs = check_bill(&new, &old, &[], today());
+        assert!(cs.is_empty(), "{:?}", codes(&cs));
     }
 }

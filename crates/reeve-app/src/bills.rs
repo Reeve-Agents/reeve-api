@@ -20,13 +20,13 @@ use reeve_control::bill_check::Code;
 use reeve_control::bill_check::{
     check_bill, check_words, maybe_same_supplier, same_name, same_supplier, Check, Kept,
 };
-use reeve_control::bill_free::{read_free, FreeReading};
+use reeve_control::bill_free::{read_free_with, FreeReading};
 use reeve_control::bill_text::{fault_words, read_text, TextFault};
 use reeve_control::cost_card::rupiah;
 use reeve_control::schedule::{days_from_civil, wib_day, Date};
 use reeve_control::supplier_bill::{
     ask_words, due_question_words, read_bill, refusal_words, Answer, Ask, Bill, BillWords, Field,
-    LineWords, MAX_AMOUNT,
+    LineKind, LineWords, MAX_AMOUNT,
 };
 use reeve_receipts::{append_checked, sha256_hex, short_id, Body, DecisionBody};
 use serde::{Deserialize, Serialize};
@@ -171,6 +171,7 @@ fn words_of(w: &BillWordsIn) -> BillWords {
             .lines
             .iter()
             .map(|l| LineWords {
+                kind: LineKind::from_name(&l.kind),
                 what: l.what.clone(),
                 quantity: l.quantity.clone(),
                 price: l.price.clone(),
@@ -222,6 +223,23 @@ fn line_rows(lines: &[reeve_control::supplier_bill::Line], t: Tongue) -> Vec<Bil
     lines
         .iter()
         .map(|l| BillLine {
+            kind: match l.kind {
+                LineKind::Goods => String::new(),
+                other => other.name().to_string(),
+            },
+            sign_words: match l.kind {
+                LineKind::Goods => String::new(),
+                LineKind::Takes => format!(
+                    "{} {}",
+                    pick(t, "Taken off", "Potongan"),
+                    money(l.line_total, t)
+                ),
+                LineKind::Adds => format!(
+                    "{} {}",
+                    pick(t, "Added", "Tambahan"),
+                    money(l.line_total, t)
+                ),
+            },
             what: l.what.clone(),
             quantity_text: quantity_text(l.qty_milli, &l.unit, t),
             unit_price_text: money(l.unit_price, t),
@@ -384,13 +402,27 @@ impl Core {
             .iter()
             .filter_map(|a| Some((a.field.strip_prefix("row:")?.parse().ok()?, a.larger)))
             .collect();
+        // "Is Bu Sri the supplier?": `supplier_guess`, larger is yes.
+        let guess = req
+            .answers
+            .iter()
+            .find(|a| a.field == "supplier_guess")
+            .map(|a| a.larger);
         let mut free: Option<FreeReading> = None;
         let words = match (&req.text, &req.words) {
             (Some(text), _) => match read_text(text) {
                 Ok(w) => w,
                 // Not one thing to a line with semicolons: read it as people write it.
+                // A line with a name and a colon that is no label ("Toko Plastik: kresek ...") is
+                // read the same way: one line never turns down a whole paste.
                 Err(TextFault::ItemParts(_)) => {
-                    let f = read_free(text, today, &rows);
+                    let f = read_free_with(text, today, &rows, guess);
+                    let w = f.words.clone();
+                    free = Some(f);
+                    w
+                }
+                Err(TextFault::UnknownLabel(n)) if goods_follow_the_colon(text, n) => {
+                    let f = read_free_with(text, today, &rows, guess);
                     let w = f.words.clone();
                     free = Some(f);
                     w
@@ -452,11 +484,13 @@ impl Core {
         let asked: Vec<usize> = free
             .as_ref()
             .map_or(Vec::new(), |f| f.asks.iter().map(|a| a.row).collect());
+        let guessed = free.as_ref().is_some_and(|f| f.supplier_guess.is_some());
         let refusals = reading
             .refusals
             .iter()
             .filter(|(_, f)| {
                 !matches!(f, Field::Price(i) | Field::LineTotal(i) | Field::Quantity(i) if asked.contains(i))
+                    && !(guessed && *f == Field::Supplier)
             })
             .map(|(r, f)| FieldWords {
                 field: field_name(*f),
@@ -468,6 +502,9 @@ impl Core {
         let (mut parsed, mut sources, mut notes) = (None, Vec::new(), Vec::new());
         if let Some(f) = &free {
             asks.extend(f.asks.iter().map(|a| row_ask(a, t)));
+            if let Some(name) = &f.supplier_guess {
+                asks.push(guess_ask(name, t));
+            }
             unread = f
                 .unread
                 .iter()
@@ -728,6 +765,10 @@ fn words_in(w: &BillWords) -> BillWordsIn {
             .lines
             .iter()
             .map(|l| LineWordsIn {
+                kind: match l.kind {
+                    LineKind::Goods => String::new(),
+                    other => other.name().to_string(),
+                },
                 what: l.what.clone(),
                 quantity: l.quantity.clone(),
                 price: l.price.clone(),
@@ -1102,6 +1143,36 @@ impl Core {
             overdue: week.items.iter().filter(|i| i.overdue).count(),
             approved: week.approved,
         })
+    }
+}
+
+/// Line `n` (of the lines with words) is "a name: goods ...": a number comes after the colon.
+fn goods_follow_the_colon(text: &str, n: usize) -> bool {
+    text.lines()
+        .filter(|l| !l.trim().is_empty())
+        .nth(n.saturating_sub(1))
+        .and_then(|l| l.split_once(':'))
+        .is_some_and(|(_, tail)| tail.chars().any(|c| c.is_ascii_digit()))
+}
+
+/// "Is Bu Sri the supplier?" The larger answer is yes.
+fn guess_ask(name: &str, t: Tongue) -> BillAsk {
+    BillAsk {
+        field: "supplier_guess".into(),
+        smaller_text: pick(
+            t,
+            "No, that is not the supplier",
+            "Bukan, itu bukan pemasoknya",
+        )
+        .into(),
+        larger_text: match t {
+            Tongue::En => format!("Yes, {name} is the supplier"),
+            Tongue::Id => format!("Ya, {name} pemasoknya"),
+        },
+        words: match t {
+            Tongue::En => format!("Is {name} the supplier?"),
+            Tongue::Id => format!("Apakah {name} pemasoknya?"),
+        },
     }
 }
 

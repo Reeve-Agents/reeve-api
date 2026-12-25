@@ -283,6 +283,68 @@ pub fn read_date(words: &str, today: Date, lean: Lean) -> Option<Date> {
     }
 }
 
+/// How far from the bill date a due day is written: "2 minggu", "30 hari", "14 days", "net 14",
+/// "tempo 30 hari", "in 2 weeks", "1 bulan". Days and weeks are days, months are calendar months.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Distance {
+    Days(i64),
+    Months(i64),
+}
+
+/// A distance, or `None` when the words are not one. A bare number is a day of the month, not a
+/// distance, unless "net" stands before it.
+pub fn read_distance(words: &str) -> Option<Distance> {
+    let s = words.trim().to_lowercase();
+    let mut toks: Vec<&str> = s.split_whitespace().collect();
+    let mut net = false;
+    while let Some(first) = toks.first() {
+        if matches!(
+            *first,
+            "net" | "in" | "dalam" | "tempo" | "after" | "setelah" | "+"
+        ) {
+            net |= *first == "net";
+            toks.remove(0);
+        } else {
+            break;
+        }
+    }
+    let (n, unit) = match toks.as_slice() {
+        [one] => one.split_at(one.find(|c: char| !c.is_ascii_digit()).unwrap_or(one.len())),
+        [n, unit] => (*n, *unit),
+        _ => return None,
+    };
+    if n.is_empty() || n.len() > 4 || !n.chars().all(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    let n: i64 = n.parse().ok()?;
+    match unit {
+        "hari" | "hr" | "day" | "days" => Some(Distance::Days(n)),
+        "minggu" | "mgg" | "week" | "weeks" | "wk" => Some(Distance::Days(n * 7)),
+        "bulan" | "bln" | "month" | "months" => Some(Distance::Months(n)),
+        "" if net => Some(Distance::Days(n)),
+        _ => None,
+    }
+}
+
+/// The date at a distance from another.
+pub fn add_distance(from: Date, by: Distance) -> Date {
+    match by {
+        Distance::Days(n) => civil_from_days(days_from_civil(from) + n),
+        Distance::Months(n) => {
+            let total = from.year * 12 + i64::from(from.month) - 1 + n;
+            let (year, month) = (
+                total.div_euclid(12),
+                u32::try_from(total.rem_euclid(12) + 1).unwrap_or(1),
+            );
+            Date {
+                year,
+                month,
+                day: from.day.min(days_in_month(year, month)),
+            }
+        }
+    }
+}
+
 pub fn read_part(words: &str) -> Option<(u8, u8)> {
     let s = words.trim().to_lowercase();
     if s.is_empty() {
@@ -314,8 +376,49 @@ pub struct BillWords {
     pub lines: Vec<LineWords>,
 }
 
+/// What a line of a bill is. Goods are bought and have a price. A discount, a return or a deposit
+/// takes away; a delivery, a tax, an admin fee or parking adds. Those two are lines with a sign,
+/// never goods, and never compared with an earlier price.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LineKind {
+    #[default]
+    Goods,
+    Takes,
+    Adds,
+}
+
+impl LineKind {
+    pub fn name(self) -> &'static str {
+        match self {
+            LineKind::Goods => "goods",
+            LineKind::Takes => "takes",
+            LineKind::Adds => "adds",
+        }
+    }
+
+    pub fn from_name(name: &str) -> LineKind {
+        match name {
+            "takes" => LineKind::Takes,
+            "adds" => LineKind::Adds,
+            _ => LineKind::Goods,
+        }
+    }
+
+    /// +1 for goods and added lines, -1 for lines that take away.
+    pub fn sign(self) -> i64 {
+        if self == LineKind::Takes {
+            -1
+        } else {
+            1
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LineWords {
+    /// Goods unless the line is a discount, a delivery and the like.
+    pub kind: LineKind,
     pub what: String,
     /// "12,5 kg": a number and, after it, the unit.
     pub quantity: String,
@@ -333,6 +436,8 @@ pub struct Answer {
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Line {
+    #[serde(default)]
+    pub kind: LineKind,
     pub what: String,
     pub qty_milli: i64,
     pub unit: String,
@@ -352,7 +457,7 @@ pub struct Bill {
     pub bill_date: Date,
     pub due_date: Date,
     pub lines: Vec<Line>,
-    /// The sum of the line totals.
+    /// The sum of the line totals, with lines that take away taken off.
     pub total: i64,
     pub written_total: Option<i64>,
     pub note: String,
@@ -450,6 +555,8 @@ pub fn read_bill(words: &BillWords, answers: &[Answer], today: Date) -> Reading 
     let paid_now = PAID_WORDS.contains(&due_words.as_str());
     let due = if paid_now {
         bill_date
+    } else if let Some(by) = read_distance(&words.due) {
+        bill_date.map(|b| add_distance(b, by))
     } else {
         read_date(&words.due, today, Lean::Forward)
     };
@@ -473,12 +580,15 @@ pub fn read_bill(words: &BillWords, answers: &[Answer], today: Date) -> Reading 
     let mut sum: i64 = 0;
     for (i, w) in words.lines.iter().take(MAX_LINES).enumerate() {
         if let Some(line) = read_line(i, w, answers, &mut refusals, &mut asks) {
-            sum = sum.saturating_add(line.line_total);
+            sum = sum.saturating_add(line.kind.sign() * line.line_total);
             lines.push(line);
         }
     }
     if sum > MAX_AMOUNT {
         refusals.push((Refusal::TooBig(Field::Total), Field::Total));
+    } else if sum < 0 {
+        // The lines that take away come to more than the goods: that is not a bill to pay.
+        refusals.push((Refusal::TooSmall(Field::Total), Field::Total));
     }
     let mut written_total = None;
     if !words.total.trim().is_empty() {
@@ -535,7 +645,9 @@ fn read_line(
     let before = refusals.len();
     let what = within(&w.what, Field::What(i), MAX_NAME, refusals);
     let qf = Field::Quantity(i);
+    let one_thing = w.kind != LineKind::Goods;
     let quantity = match read_quantity(&w.quantity) {
+        _ if one_thing => Some((1000, String::new())),
         None => {
             refusals.push((Refusal::Unreadable(qf), qf));
             None
@@ -628,6 +740,7 @@ fn read_line(
         _ => computed,
     };
     Some(Line {
+        kind: w.kind,
         what,
         qty_milli,
         unit,
@@ -945,6 +1058,7 @@ mod bill_tests {
 
     fn line(what: &str, q: &str, price: &str, total: &str) -> LineWords {
         LineWords {
+            kind: LineKind::Goods,
             what: what.into(),
             quantity: q.into(),
             price: price.into(),

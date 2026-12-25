@@ -117,6 +117,7 @@ pub fn read_text(text: &str) -> Result<BillWords, TextFault> {
             return Err(TextFault::TooManyItems);
         }
         out.lines.push(LineWords {
+            kind: Default::default(),
             what: parts[0].clone(),
             quantity: parts[1].clone(),
             price: parts[2].clone(),

@@ -1,0 +1,188 @@
+{
+  "method": "POST",
+  "path": "/api/v1/bills/read",
+  "request": {
+    "text": "Toko Makmur nota M-0414 tgl 10 mar\ntepung 4 sak @350rb\nDiskon 50.000\nongkir 15rb\ntotal 1.365.000\ntempo 2 minggu"
+  },
+  "status": 200,
+  "en": {
+    "asks": [],
+    "bill": {
+      "bill_date": "2027-03-10",
+      "due_date": "2027-03-24",
+      "due_words": "in 8 days",
+      "lines": [
+        {
+          "line_total_text": "Rp1,400,000",
+          "quantity_text": "4 sak",
+          "unit_price_text": "Rp350,000",
+          "what": "tepung"
+        },
+        {
+          "kind": "takes",
+          "line_total_text": "Rp50,000",
+          "quantity_text": "1",
+          "sign_words": "Taken off Rp50,000",
+          "unit_price_text": "Rp50,000",
+          "what": "Diskon"
+        },
+        {
+          "kind": "adds",
+          "line_total_text": "Rp15,000",
+          "quantity_text": "1",
+          "sign_words": "Added Rp15,000",
+          "unit_price_text": "Rp15,000",
+          "what": "ongkir"
+        }
+      ],
+      "number": "M-0414",
+      "part": "",
+      "supplier": "Toko Makmur",
+      "total_text": "Rp1,365,000",
+      "written_total_text": "Rp1,365,000"
+    },
+    "checks": [
+      {
+        "code": "new_supplier",
+        "holds": false,
+        "line": null,
+        "words": "A new supplier. There is nothing to compare with yet."
+      }
+    ],
+    "due_question": null,
+    "held": false,
+    "maybe_same": null,
+    "notes": [],
+    "ok": true,
+    "parsed": {
+      "bill_date": "10 mar",
+      "due": "2 minggu",
+      "lines": [
+        {
+          "price": "350rb",
+          "quantity": "4 sak",
+          "total": "",
+          "what": "tepung"
+        },
+        {
+          "kind": "takes",
+          "price": "50.000",
+          "quantity": "1",
+          "total": "",
+          "what": "Diskon"
+        },
+        {
+          "kind": "adds",
+          "price": "15rb",
+          "quantity": "1",
+          "total": "",
+          "what": "ongkir"
+        }
+      ],
+      "note": "",
+      "number": "M-0414",
+      "part": "",
+      "supplier": "Toko Makmur",
+      "total": "1.365.000"
+    },
+    "refusals": [],
+    "revision": 2,
+    "sources": [
+      "tepung 4 sak @ 350rb",
+      "Diskon 50.000",
+      "ongkir 15rb"
+    ],
+    "text_fault": null,
+    "unread": []
+  },
+  "id": {
+    "asks": [],
+    "bill": {
+      "bill_date": "2027-03-10",
+      "due_date": "2027-03-24",
+      "due_words": "8 hari lagi",
+      "lines": [
+        {
+          "line_total_text": "Rp1.400.000",
+          "quantity_text": "4 sak",
+          "unit_price_text": "Rp350.000",
+          "what": "tepung"
+        },
+        {
+          "kind": "takes",
+          "line_total_text": "Rp50.000",
+          "quantity_text": "1",
+          "sign_words": "Potongan Rp50.000",
+          "unit_price_text": "Rp50.000",
+          "what": "Diskon"
+        },
+        {
+          "kind": "adds",
+          "line_total_text": "Rp15.000",
+          "quantity_text": "1",
+          "sign_words": "Tambahan Rp15.000",
+          "unit_price_text": "Rp15.000",
+          "what": "ongkir"
+        }
+      ],
+      "number": "M-0414",
+      "part": "",
+      "supplier": "Toko Makmur",
+      "total_text": "Rp1.365.000",
+      "written_total_text": "Rp1.365.000"
+    },
+    "checks": [
+      {
+        "code": "new_supplier",
+        "holds": false,
+        "line": null,
+        "words": "Pemasok baru. Belum ada yang bisa dibandingkan."
+      }
+    ],
+    "due_question": null,
+    "held": false,
+    "maybe_same": null,
+    "notes": [],
+    "ok": true,
+    "parsed": {
+      "bill_date": "10 mar",
+      "due": "2 minggu",
+      "lines": [
+        {
+          "price": "350rb",
+          "quantity": "4 sak",
+          "total": "",
+          "what": "tepung"
+        },
+        {
+          "kind": "takes",
+          "price": "50.000",
+          "quantity": "1",
+          "total": "",
+          "what": "Diskon"
+        },
+        {
+          "kind": "adds",
+          "price": "15rb",
+          "quantity": "1",
+          "total": "",
+          "what": "ongkir"
+        }
+      ],
+      "note": "",
+      "number": "M-0414",
+      "part": "",
+      "supplier": "Toko Makmur",
+      "total": "1.365.000"
+    },
+    "refusals": [],
+    "revision": 2,
+    "sources": [
+      "tepung 4 sak @ 350rb",
+      "Diskon 50.000",
+      "ongkir 15rb"
+    ],
+    "text_fault": null,
+    "unread": []
+  }
+}
