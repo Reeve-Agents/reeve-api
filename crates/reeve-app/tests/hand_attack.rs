@@ -12,10 +12,6 @@ const DAY: u64 = 86_400;
 const NUMBER: &str = "0812-0000-0011";
 const DIGITS: &str = "6281200000011";
 
-fn now(p: &Program) -> u64 {
-    p.get("/status")["now"]["at"].as_u64().unwrap()
-}
-
 /// A business of two people with a rent due on the fifth, whose reminder has been approved for
 /// the channel by hand. Sari has a number; Budi has none.
 fn business(practice: bool) -> Program {
@@ -186,6 +182,30 @@ fn money_said_to_have_come_in_is_marked_paid_on_the_list() {
     assert_eq!(paid(), true);
 }
 
+/// The program ends after the state has the message and before the receipt that it left the outbox:
+/// the state one step back and the last receipt not written. The next run finds the message there
+/// and does not make it a second time.
+#[test]
+fn a_program_that_ends_before_a_message_has_left_makes_it_once() {
+    let mut p = business(false);
+    run_and_yes(&p);
+    let file = p.folder.join("receipts.jsonl");
+    let receipts = std::fs::read_to_string(&file).unwrap();
+    let mut lines: Vec<&str> = receipts.lines().collect();
+    let last = lines.pop().unwrap();
+    assert!(last.contains("by_hand"), "{last}");
+    std::fs::write(&file, format!("{}\n", lines.join("\n"))).unwrap();
+    std::fs::copy(
+        p.folder.join("state.previous.json"),
+        p.folder.join("state.json"),
+    )
+    .unwrap();
+    p.restart_by(Channel::by_hand());
+    p.tick();
+    let after = hand(&p)["messages"].as_array().unwrap().clone();
+    assert_eq!(after.len(), 2, "{after:?}");
+}
+
 /// The program ends after the receipt of a message that left the outbox and before the state after
 /// it was written: the state one step back. The message is there once, not lost and not twice.
 #[test]
@@ -254,6 +274,37 @@ fn a_plan_whose_text_does_not_fit_a_link_is_refused_when_it_is_drafted() {
         "{changed:?} {why}"
     );
     assert!(p.open().iter().all(|c| c["kind"] != "approve_automation"));
+}
+
+/// Own words close to what a link carries, and then the line about STOP under the first message.
+/// Refusing it at the draft is right; if it gets further, the press refuses it. No link too long.
+#[test]
+fn a_text_that_is_too_long_with_the_stop_line_under_it_never_becomes_a_link() {
+    let mut p = Program::new(false);
+    p.restart_by(Channel::by_hand());
+    p.set_up();
+    p.add("Sari Contoh", 5, 1_500_000);
+    p.post("/people/K01", json!({"phone": NUMBER}));
+    let told = p.post(
+        "/tell",
+        json!({"words": "remind my tenants three days before the rent is due", "pasted": null}),
+    );
+    let path = format!("/tell/{}", told["id"].as_str().unwrap());
+    let own = format!(
+        "Hello {{name}}, {{amount}} is due on {{due_date}}. {} (Made with AI assistance)",
+        "\u{1F600}".repeat(110)
+    );
+    p.post(&path, json!({"change": {"message": own}}));
+    if p.call_post(&path, json!({"this_is_it": true})).0 != 200 {
+        return;
+    }
+    let card = p.only("approve_automation");
+    p.decide(&card, json!({"answer": "approve", "owner_code": CODE}));
+    run_and_yes(&p);
+    let m = message(&p, "K01");
+    let (status, body) = open(&p, &m, false);
+    assert_eq!(status, 422, "{body}");
+    assert!(body.to_string().contains("too long"), "{body}");
 }
 
 /// The number is on the list and nowhere else; the name and the words of the message are in the
