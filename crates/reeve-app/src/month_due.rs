@@ -15,9 +15,10 @@ use crate::api::{PromiseKind, Tongue};
 use crate::core::Core;
 use crate::plan::{month_word, Both, Person};
 use crate::promise_text::REST_DAYS;
-use crate::promises::{Mark, Promise};
+use crate::promises::{Mark, Part, Promise};
 use crate::state::No;
 use crate::words::{both, lang, pick};
+use reeve_control::cost_card::rupiah;
 use reeve_control::outbox::ItemStatus;
 use reeve_control::schedule::{wib_day, Date};
 use std::collections::BTreeSet;
@@ -144,7 +145,7 @@ impl Core {
             let marked = self.person(&alias).is_some_and(|w| w.paid.contains(&due));
             if open > 0 && marked {
                 let mut p = p.clone();
-                self.money_came(&mut p, open, None, today, now)?;
+                self.rest_came(&mut p, today, now)?;
                 self.state.promises.promises[n] = p;
             } else if open == 0 && !marked {
                 self.mark_paid(&alias, &due, now)?;
@@ -153,19 +154,45 @@ impl Core {
         Ok(())
     }
 
-    /// The owner takes back "paid" on one of the lists: it is taken back on both.
-    pub(crate) fn month_not_paid(&mut self, alias: &str, due: &str, now: u64) -> Result<(), No> {
+    fn month_of(&self, alias: &str, due: &str) -> Option<usize> {
         let of = |p: &Promise| p.month && p.person == alias && p.due.to_string() == due;
-        let Some(n) = self.state.promises.promises.iter().position(of) else {
+        self.state.promises.promises.iter().position(of)
+    }
+
+    /// Why "paid" cannot be taken back: the amounts that the owner wrote are all of it, and what the
+    /// owner wrote is never lost by a mark.
+    pub(crate) fn paid_stays(&self, alias: &str, due: &str) -> Option<No> {
+        let p = &self.state.promises.promises[self.month_of(alias, due)?];
+        let written = p.parts.iter().filter(|x| !x.taken_back && !x.by_mark);
+        let written: u64 = written.map(|x| x.amount).sum();
+        if written < p.amount {
+            return None;
+        }
+        let words = both(|t| {
+            let sum = rupiah(written, lang(t));
+            match t {
+                Tongue::En => format!("You wrote down that {sum} came in for this date, under Not in yet. That stays, so it is paid."),
+                Tongue::Id => format!("Anda mencatat {sum} masuk untuk tanggal ini, di Belum masuk. Catatan itu tetap ada, jadi ini lunas."),
+            }
+        });
+        Some(No::changed([&words.en, &words.id]))
+    }
+
+    /// The owner takes back "paid" on the people list: the part that the mark added is taken back here
+    /// too. An amount that the owner wrote came in, whatever its age, and stays.
+    pub(crate) fn month_not_paid(&mut self, alias: &str, due: &str, now: u64) -> Result<(), No> {
+        let Some(n) = self.month_of(alias, due) else {
             return Ok(());
         };
         let p = self.state.promises.promises[n].clone();
-        for part in p.parts.iter().filter(|x| !x.taken_back) {
+        let mark = |x: &Part| x.by_mark && !x.taken_back;
+        for part in p.parts.iter().filter(|x| mark(x)) {
             let figures = format!("{}|{}|{}|{}", p.id, p.person, part.id, part.amount);
             self.promise_receipt(&p.id, &p.person, &figures, "money_taken_back", now)?;
         }
         let parts = &mut self.state.promises.promises[n].parts;
-        parts.iter_mut().for_each(|x| x.taken_back = true);
+        let of_mark = parts.iter_mut().filter(|x| mark(x));
+        of_mark.for_each(|x| x.taken_back = true);
         Ok(())
     }
 

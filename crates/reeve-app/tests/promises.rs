@@ -448,13 +448,13 @@ fn rent_follows_the_people_list_until_something_happens_with_it() {
     );
     p.post("/people/K01", json!({"paid": false}));
     p.tick();
-    assert_eq!(row(&p, id)["open"], 950_000);
+    assert_eq!(row(&p, id)["open"], 750_000, "the part that came stays");
     assert_eq!(person(&p, "K01")["paid"], false);
     // Nobody touched the rent of the second one: it goes with them.
     p.add("Budi Contoh", 20, 500_000);
-    assert_eq!(p.get("/promises")["open"], 1_450_000);
+    assert_eq!(p.get("/promises")["open"], 1_250_000);
     p.post("/people/K02", json!({"remove": true}));
-    assert_eq!(p.get("/promises")["open"], 950_000);
+    assert_eq!(p.get("/promises")["open"], 750_000);
 }
 
 #[test]
@@ -571,7 +571,137 @@ fn rent_and_parts_are_on_the_month_page_once() {
     let page = p.get("/month/2027-03");
     assert_eq!(page["came_in"]["total"], 1_400_000, "{}", page["came_in"]);
     assert_eq!(p.get("/month/2027-02")["came_in"]["total"], 100_000);
-    // Taken back on the people list: it did not come in.
+    // Taken back on the people list: the rest did not come in. What was written down did.
     p.post("/people/K01", json!({"last_paid": false}));
-    assert_eq!(p.get("/month/2027-03")["came_in"]["total"], 500_000);
+    assert_eq!(p.get("/month/2027-03")["came_in"]["total"], 800_000);
+}
+
+const MARCH: &str = "month-K01-2027-03-02";
+
+/// Dewi owes Rp1.400.000 since 2 March, and Rp500.000 of it came on 3 March.
+fn half_paid() -> Program {
+    let p = program();
+    p.add("Dewi Contoh", 2, 1_400_000);
+    on_day(&p, 3);
+    p.post(&format!("/promises/{MARCH}"), json!({"came": 500_000}));
+    on_day(&p, 5);
+    p
+}
+
+/// Only what was typed is there: on the list, on the month page and in the figures after a text.
+fn only_the_part_stays(p: &Program, road: &str) {
+    p.tick();
+    let rent = row(p, MARCH);
+    assert_eq!((&rent["state"], &rent["open"]), (&json!("open"), &json!(900_000)), "{road}");
+    assert_eq!(person(p, "K01")["last_paid"], false, "{road}");
+    assert_eq!(p.get("/month/2027-03")["came_in"]["total"], 500_000, "{road}");
+    assert_eq!(p.get("/came-after")["came"], 500_000, "{road}");
+    assert_eq!(p.get("/came-after")["without_receipt"], 0, "{road}");
+    assert_eq!(p.get("/receipts")["adds_up"], true, "{road}");
+}
+
+#[test]
+fn rent_taking_back_paid_never_takes_back_a_part_that_the_owner_wrote() {
+    for road in ["the people list", "has it come in?", "a restart between"] {
+        let mut p = half_paid();
+        if road == "has it come in?" {
+            p.post("/came-in", json!({"day": "2027-03-05", "came": ["K01"]}));
+        } else {
+            p.post("/people/K01", json!({"last_paid": true}));
+        }
+        assert_eq!(row(&p, MARCH)["state"], "paid", "{road}");
+        assert_eq!(p.get("/month/2027-03")["came_in"]["total"], 1_400_000);
+        // Also long after the ten minutes.
+        on_day(&p, 9);
+        if road == "a restart between" {
+            p.restart();
+        }
+        p.post("/people/K01", json!({"last_paid": false}));
+        only_the_part_stays(&p, road);
+        // And once more there and back: nothing is lost and nothing is doubled.
+        for paid in [true, false] {
+            p.post("/people/K01", json!({"last_paid": paid}));
+        }
+        p.restart();
+        only_the_part_stays(&p, road);
+    }
+}
+
+#[test]
+fn rent_of_the_present_month_keeps_its_part_too() {
+    let p = program();
+    p.add("Dewi Contoh", 20, 1_400_000);
+    let id = "month-K01-2027-03-20";
+    p.post(&format!("/promises/{id}"), json!({"came": 500_000}));
+    for paid in [true, false] {
+        p.post("/people/K01", json!({"paid": paid}));
+        p.tick();
+    }
+    assert_eq!(row(&p, id)["open"], 900_000);
+    assert_eq!(person(&p, "K01")["paid"], false);
+}
+
+#[test]
+fn rent_that_is_all_typed_stays_paid_and_the_refusal_says_why() {
+    let p = half_paid();
+    p.post(&format!("/promises/{MARCH}"), json!({"came": 900_000}));
+    let before = (person(&p, "K01"), row(&p, MARCH));
+    let (status, why) = p.refused("/people/K01", json!({"last_paid": false, "paid": false}));
+    assert_eq!(status, 409, "{why}");
+    assert!(why.starts_with("You wrote down that Rp1,400,000 came in for this date"), "{why}");
+    p.tick();
+    assert_eq!((person(&p, "K01"), row(&p, MARCH)), before);
+    // In its ten minutes the last part is taken back where it was written.
+    p.post(&format!("/promises/{MARCH}"), json!({"take_back": 2}));
+    only_the_part_stays(&p, "taken back on the list");
+}
+
+#[test]
+fn rent_somebody_who_goes_and_comes_back_brings_no_mark_and_loses_no_money() {
+    let p = half_paid();
+    // Money is open: they do not go off the list.
+    p.refused("/people/K01", json!({"remove": true}));
+    p.post("/people/K01", json!({"last_paid": true}));
+    p.post("/people/K01", json!({"remove": true}));
+    p.tick();
+    assert_eq!(p.get("/month/2027-03")["came_in"]["total"], 1_400_000);
+    // The same name again is a new entry: its marks do not reach the money of the old one.
+    p.add("Dewi Contoh", 2, 1_400_000);
+    for paid in [true, false] {
+        p.post("/people/K02", json!({"paid": paid}));
+        p.tick();
+    }
+    assert_eq!(p.get("/month/2027-03")["came_in"]["total"], 1_400_000);
+}
+
+/// "Who has paid?" of an approved reminder marks the date as paid: the same road back.
+#[test]
+fn rent_marked_by_who_has_paid_gives_back_only_the_rest() {
+    let p = program();
+    p.add("Dewi Contoh", 2, 1_400_000);
+    p.post("/people/K01", json!({"phone": "0812-0000-0201"}));
+    let words = "remind my tenants two days after the rent was due";
+    let told = p.post("/tell", json!({"words": words, "pasted": null}));
+    let path = format!("/tell/{}", told["id"].as_str().unwrap());
+    p.post(&path, json!({"this_is_it": true}));
+    let yes = json!({"answer": "approve", "owner_code": common::CODE});
+    p.decide(&p.only("approve_automation"), yes);
+    on_day(&p, 4);
+    let card = (0..8).find_map(|_| {
+        p.tick();
+        let open = p.open();
+        let card = open.into_iter().find(|c| ["who_paid", "send_messages"].contains(&c["kind"].as_str().unwrap()));
+        p.clock.fetch_add(3_600, Ordering::SeqCst);
+        card
+    });
+    let card = card.expect("no card of the reminder");
+    let id = card["id"].as_str().unwrap();
+    // A part comes in while the question is open.
+    p.post(&format!("/promises/{MARCH}"), json!({"came": 500_000}));
+    let paid = json!({"answer": "paid", "text": null, "leave_out": [], "owner_code": null, "paid": ["K01"]});
+    p.post(&format!("/decisions/{id}"), paid);
+    p.tick();
+    assert_eq!(row(&p, MARCH)["state"], "paid", "{}", card["kind"]);
+    p.post("/people/K01", json!({"last_paid": false}));
+    only_the_part_stays(&p, "who has paid?");
 }
