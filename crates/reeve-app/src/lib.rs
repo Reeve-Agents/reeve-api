@@ -45,6 +45,7 @@ mod reach;
 pub mod ready;
 mod reopen;
 pub mod replace;
+pub mod restore;
 pub mod rooms;
 pub mod say;
 pub mod screens;

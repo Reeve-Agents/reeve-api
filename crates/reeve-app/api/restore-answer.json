@@ -1,0 +1,33 @@
+{
+  "method": "POST",
+  "path": "/api/v1/restore",
+  "request": {
+    "lines": [
+      {
+        "id": "due-1",
+        "answer": "did_not"
+      },
+      {
+        "id": "due-2",
+        "answer": "left"
+      }
+    ],
+    "people": [
+      {
+        "alias": "K01",
+        "stopped": false
+      }
+    ],
+    "nobody_stopped": false,
+    "owner_code": "482915"
+  },
+  "status": 200,
+  "en": {
+    "revision": 58,
+    "message": "Reeve goes on. What did not leave asks you as usual. Budi Contoh gets nothing until you have said if they wrote STOP."
+  },
+  "id": {
+    "revision": 58,
+    "message": "Reeve melanjutkan. Yang belum terkirim ditanyakan seperti biasa. Budi Contoh tidak menerima apa pun sampai Anda mengatakan apakah mereka menulis STOP."
+  }
+}
