@@ -179,8 +179,10 @@ pub fn put(folder: &Path, name: &str, bytes: &[u8]) -> io::Result<()> {
     let partial = folder.join(format!("{name}{PARTIAL}"));
     let done = put_steps(folder, &partial, &last, bytes);
     if done.is_err() {
-        // A disk that is full gets its room back. A crash never gets here.
+        // A disk that is full gets its room back, and a copy that is not sure of itself does not
+        // stay. A crash never gets here: its leftovers are cleaned at the next pass.
         let _ = fs::remove_file(&partial);
+        let _ = fs::remove_file(&last);
     }
     done
 }
@@ -205,7 +207,6 @@ fn put_steps(folder: &Path, partial: &Path, last: &Path, bytes: &[u8]) -> io::Re
     step()?;
     let back = fs::read(last)?;
     if back != bytes {
-        let _ = fs::remove_file(last);
         return Err(io::Error::other(
             "what was read back is not what was written",
         ));

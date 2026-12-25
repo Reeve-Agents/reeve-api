@@ -36,7 +36,10 @@ fn what_is_not_switched_on_yet_says_so_and_changes_nothing() {
     let before = p.get("/backup");
     for (path, body) in [
         ("/backup", json!({"new_code": true, "owner_code": "482915"})),
-        ("/backup", json!({"check_code": "AAAA-AAAA-AAAA-AAAA-AAAA-AAAA"})),
+        (
+            "/backup",
+            json!({"check_code": "AAAA-AAAA-AAAA-AAAA-AAAA-AAAA"}),
+        ),
         (
             "/recover",
             json!({"recovery_code": "AAAA-AAAA-AAAA-AAAA-AAAA-AAAA", "new_owner_code": "739104"}),

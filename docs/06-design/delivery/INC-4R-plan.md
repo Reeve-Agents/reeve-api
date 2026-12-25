@@ -412,24 +412,29 @@ The copy is made inside one step of the core, from the same memory that writes t
 
 ### How it is locked
 
-**Write with a public key, read with the code.** Reeve never keeps the code. At the first setup it makes a recovery code, 24 characters of an alphabet without look-alikes in six groups (120 bits from the system's random source), shows it once, and the owner types it back before the first copy is written: that is the one time it is checked. From the code a slow function (scrypt, 2^17, r 8, p 1, about a second on a small laptop) makes a 32-byte seed, and the seed makes an X25519 key pair. Only the **public** key is kept in the state, with the salt and the cost. Every copy is locked to that public key. So the computer can write copies all day and cannot read one; the code can read them, anywhere.
+**Write with a public key, read with the code.** Reeve never keeps the code. At the first setup it makes a recovery code, 24 characters of an alphabet without look-alikes in six groups (120 bits from the system's random source), shows it once, and the owner types it back before the first copy is written: that is the one time it is checked. From the code a slow function (scrypt, 2^17, r 8, p 1, about a second on a small laptop) makes a 32-byte seed, and the seed makes an X25519 key pair. Only the **public** key is kept in the state, with the cost and the day it was made. The salt is one fixed name of ours: the code is random, so a salt of its own adds nothing. Every copy is locked to that public key. So the computer can write copies all day and cannot read one; the code can read them, anywhere.
 
 **The format is `age`** (age-encryption.org/v1: X25519, HKDF, ChaCha20-Poly1305 in 64 KiB chunks), used through the `age` crate, which is the reference implementation of a public, reviewed format. We write no cipher and no mode of our own. The version of the format is in the first line of the file, and a developer can open a copy with the `age` tool and the key made from the code even if Reeve is gone. Our own part is the plain list of files and the manifest inside, with `format: 1` in it. A cut file fails the last chunk, a changed byte fails its chunk, and a wrong code gives a key that opens nothing: Reeve says "wrong code" when the header's key does not match, and "damaged" in every other case, and applies nothing in either.
 
-What is readable without the code: the file name (`reeve-backup-2027-01-25-0900-g12.age`: a date and a number), its size, and that it is an age file. Nothing else: no name, no number, no business name, no owner code.
+What is readable without the code: the file name (`reeve-backup-2027-01-25-0900-g12-3fa9c1d2.age`: a date, a minute, a number, and the start of the lineage), its size, and that it is an age file. Nothing else: no name, no number, no business name, no owner code.
 
-Needs: the crates `age` and `scrypt` (the second is already inside the first). Cargo must fetch them once, which is an installation, so it needs a yes before the code is written. If the answer is no, the fallback is `chacha20poly1305` plus `pbkdf2` that are in the local cache, with the same public-key idea made by hand: more of our own parts, so less good.
+Needs: the crates `age` (`=0.12.1`, no default features: no plugins, no ssh keys, no armor), `scrypt` and `bech32`, all from the local cache. The yes for them was given (KEP-35). The reference implementation of `age` is in Go and the Rust crate is not yet 1.0, so one small copy made with a known code is kept as a test file (`tests/fixtures/backup-v1.age`) that every later version must still open.
+
+Two notices from `cargo audit` with `age` in the lock, accepted by the orchestrator with these reasons:
+
+- `RUSTSEC-2026-0620` on `curve25519-dalek 4.1.3`: a bug in the AVX-512 backend. That backend is only used with a nightly compiler on a processor that has it; Reeve is built on stable. The advisory also says that the x-only multiplication of `x25519-dalek`, the only part `age` uses here, is not affected. **Look again** when a build uses a nightly compiler or sets that backend, or when an `age` release may use `curve25519-dalek` 5.1.0 or later (then we move, and the kept test copy must still open).
+- `basic-toml` is no longer maintained. It reads translation files at build time and never sees a file of an owner.
 
 ### Where it may be kept
 
 In a folder the owner chooses, outside the workspace folder (a folder inside it is refused in words). A test file is written and read back when the folder is chosen. Reeve says plainly that a folder on the same disk does not help if the disk is the thing that is lost, and recommends a folder that a cloud service already syncs. Copies are written under a temporary name, synced, renamed, and the folder is synced; only then is "worked" written down. Stale temporary files are removed at the next start. Two computers writing into one folder never overwrite each other: the name holds the generation and the first eight characters of the instance id.
 
-`[AWAITING HANS: where backups may be kept, if a folder of a cloud service is allowed or a second disk is required]`. Until he says, any folder is allowed and the screen recommends the cloud folder.
+Decided (KEP-35): any folder outside the workspace is allowed, also one that a cloud service syncs, and the screen recommends the cloud folder. A folder on the same disk is allowed, with a plain warning.
 
 ### How often, how old copies go, and what the day says
 
 - At least once a day (the first tick after 02:00 WIB), and after anything that matters (a yes, a STOP, a permission, a send) at most once an hour.
-- Kept: the last 24 hours as they are, one a day for 14 days, one a week for 8 weeks, one a month for 12 months. Reeve only deletes files that are its own (the name and the first line say so), never the newest, and never goes under three copies.
+- Kept: the last 24 hours as they are, one a day for 14 days, one a week for 8 weeks (there are no monthly copies). Reeve only deletes files that are its own (the name and the first line say so), never the newest, and never goes under three copies. A copy that cannot be taken away stays in the list and goes at the next pass; it never makes the new copy fail.
 - The day shows: when the last copy worked; after three days without one, one attention line with the reason in plain words (folder gone, disk full, no right to write) and one press to choose a folder again. A failure never stops the program: Reeve goes on without copies and says so each day.
 - Once a month the day asks the owner to type the code, to see that it still opens the newest copy. The program decrypts it in memory only, and says "it opens" or not.
 
