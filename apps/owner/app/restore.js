@@ -60,7 +60,6 @@ export function restored(view, c) {
         h("p", {}, l.what),
         either(c, `restore-${l.id}-left`, w.restore.left, said.lines[l.id] === "left", line(l.id, "left")),
         either(c, `restore-${l.id}-did-not`, w.restore.didNot, said.lines[l.id] === "did_not", line(l.id, "did_not"))))),
-    view.mode === "card" && view.lines.length === 0 && h("p", {}, w.restore.noLines),
     view.mode === "card" && view.lines.length > 0 && h("p", { class: "quiet" }, w.restore.open),
     people.length > 0 && h("div", { class: "stack" },
       h("h2", {}, w.restore.stopTitle),
