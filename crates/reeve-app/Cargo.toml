@@ -35,7 +35,6 @@ test = [
     { name = "lock", test = false },
     { name = "month", test = false },
     { name = "named_item_after_list", test = false },
-    { name = "month", test = false },
     { name = "names", test = false },
     { name = "owner_code", test = false },
     { name = "owner_day", test = false },
