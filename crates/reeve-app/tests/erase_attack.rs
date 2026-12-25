@@ -1,5 +1,5 @@
 //! T-VF-751 style attack on "erase one customer" (T-PL-969). The tests that run hold today. The
-//! ignored ones are faults found: each says what is wrong, and runs again once it is fixed. All names,
+//! faults that were found run here: each says what was wrong, and must stay fixed. All names,
 //! numbers and addresses are invented.
 
 mod common;
@@ -439,7 +439,6 @@ fn erasing_while_a_text_by_hand_is_open_takes_it_away() {
 // ---- faults found ----
 
 #[test]
-#[ignore = "fault: practice-mail.jsonl is not cleaned, it keeps the name, the address and the text"]
 fn no_practice_mail_to_them_is_left() {
     let p = owing("Budi Contoh");
     p.post("/people/K01", json!({"way": "email"}));
@@ -453,7 +452,6 @@ fn no_practice_mail_to_them_is_left() {
 }
 
 #[test]
-#[ignore = "fault: what somebody else's question quotes stays, the live desks are not cleaned"]
 fn somebody_elses_waiting_question_keeps_no_name_or_number() {
     let mut p = shop("Budi Contoh");
     p.says("K02", "Nomor Sari Contoh itu 0812 0000 0001 ya?");
@@ -463,7 +461,6 @@ fn somebody_elses_waiting_question_keeps_no_name_or_number() {
 }
 
 #[test]
-#[ignore = "fault: a name that is also a field or a value in the saved state cannot be erased"]
 fn every_name_can_be_erased() {
     for name in [
         "Paid Contoh",
@@ -483,7 +480,6 @@ fn every_name_can_be_erased() {
 }
 
 #[test]
-#[ignore = "fault: another person's waiting email is rewritten and leaves changed"]
 fn somebody_elses_waiting_text_leaves_as_it_was_shown() {
     for (second, wrote) in [
         ("Sari Contoh Dua", "halo"),
@@ -509,7 +505,6 @@ fn somebody_elses_waiting_text_leaves_as_it_was_shown() {
 }
 
 #[test]
-#[ignore = "fault: a number with more digits beside it or other marks in it stays"]
 fn their_number_goes_however_it_was_typed() {
     for what in [
         "call 0812-0000-0001 2x",
@@ -533,7 +528,6 @@ fn their_number_goes_however_it_was_typed() {
 }
 
 #[test]
-#[ignore = "fault: names are taken out before emails, so the rest of an address stays"]
 fn an_address_with_their_name_in_it_goes_whole() {
     let p = owing("Budi Contoh");
     p.post(
@@ -547,7 +541,6 @@ fn an_address_with_their_name_in_it_goes_whole() {
 }
 
 #[test]
-#[ignore = "fault: a stock item, a pay line or another list with a word of their name is renamed"]
 fn what_only_shares_a_word_with_their_name_is_not_renamed() {
     let p = shop("Budi Contoh");
     p.post("/lists/stock", json!({"name": "Sari Apel", "number": 3}));
@@ -558,7 +551,6 @@ fn what_only_shares_a_word_with_their_name_is_not_renamed() {
 }
 
 #[test]
-#[ignore = "fault: an answer saved from somebody else's question goes when they wrote the same words"]
 fn an_answer_saved_from_somebody_elses_question_stays() {
     const ASKED: &str = "Buka jam berapa ya kak?";
     let mut p = shop("Budi Contoh");
@@ -573,7 +565,6 @@ fn an_answer_saved_from_somebody_elses_question_stays() {
 
 /// The folder of the copies is often a stick that is not always in.
 #[test]
-#[ignore = "fault: a folder of the copies that was away at the erase is told once and never written"]
 fn a_stick_that_was_away_at_the_erase_still_learns_of_it() {
     let p = shop("Budi Contoh");
     let spot = std::env::temp_dir().join(format!("reeve-erasestick-{}", std::process::id()));

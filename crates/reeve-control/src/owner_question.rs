@@ -310,6 +310,24 @@ impl QuestionDesk {
         QuestionDesk::default()
     }
 
+    /// Changes the words of every question that did not come from these messages, where `edit`
+    /// gives other words. Only for the erase of one customer (T-PL-969).
+    pub fn edit_other_questions(
+        &mut self,
+        mine: &std::collections::BTreeSet<String>,
+        edit: &dyn Fn(&str) -> String,
+    ) {
+        for p in self
+            .items
+            .iter_mut()
+            .filter(|p| !mine.contains(&p.message_id))
+        {
+            p.question = edit(&p.question);
+            // A word that was made from the words that changed is not a keyword any more.
+            p.keywords.retain(|k| edit(k) == *k);
+        }
+    }
+
     /// Erases the questions that came from these messages, with their words, open or not. Only
     /// for the erase of one customer (T-PL-969): the receipts of what was asked stay.
     pub fn forget_messages(&mut self, messages: &std::collections::BTreeSet<String>) {

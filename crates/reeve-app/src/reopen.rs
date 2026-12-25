@@ -57,6 +57,7 @@ impl Core {
                 class: Class::Other,
                 words: BTreeSet::new(),
                 question: String::new(),
+                asked_by: BTreeSet::new(),
                 answer: text.to_string(),
                 given: 0,
                 says: self.state.answers.facts_in(text),

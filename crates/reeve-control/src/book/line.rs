@@ -2,12 +2,13 @@
 //! money line, all of it plain JSON that opens without Reeve.
 //!
 //! **No buyer.** No field is for a person. A name, a phone number, an address, an email or a note is
-//! dropped by the reader (T-CN-757). What still looks like a phone number, an identity number or
-//! an email in one of the texts makes the whole import refused here, before anything is written.
+//! dropped by the reader (T-CN-757). What still looks like a phone number, an identity number or an
+//! email is left out by [`super::buyers`] before anything is written, and a file whose order numbers
+//! are of buyers is refused.
 
+use super::buyers::holds_buyer;
 use crate::schedule::{days_in_month, Date};
 use reeve_connectors::forms::sheet::parse_reference;
-use reeve_receipts::{PiiKind, PiiScanner};
 use reeve_verify::Lang;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -214,8 +215,12 @@ pub enum Why {
     Amount,
     /// A code or a text that is empty, too long, or has signs that do not belong there.
     Text,
-    /// Something looks like a phone number, an identity number or an email.
+    /// The order numbers are phone numbers, identity numbers, emails or names; or a name of a thing
+    /// still holds one.
     Person,
+    /// The few order numbers there are look like phone or identity numbers. The owner says if they
+    /// are order numbers.
+    Ask,
     /// It does not say from which cell it came.
     Origin,
     /// The head does not fit the lines, or is of another form.
@@ -246,8 +251,12 @@ impl Fault {
                 "Ada jumlah di file ini yang lebih besar dari Rp100.000.000.000. Tidak ada yang disimpan.",
             ),
             Why::Person => (
-                "Where the name of a thing or an order number belongs, this file has something that looks like a phone number, an identity number or an email. Reeve keeps nothing about buyers, so nothing was kept.",
-                "Di tempat nama barang atau nomor pesanan, file ini berisi sesuatu yang mirip nomor telepon, nomor KTP, atau email. Reeve tidak menyimpan apa pun tentang pembeli, jadi tidak ada yang disimpan.",
+                "Where the order numbers belong, this file has phone numbers, identity numbers, emails or names. Reeve keeps nothing about buyers, so nothing was kept.",
+                "Di tempat nomor pesanan, file ini berisi nomor telepon, nomor KTP, email, atau nama. Reeve tidak menyimpan apa pun tentang pembeli, jadi tidak ada yang disimpan.",
+            ),
+            Why::Ask => (
+                "The order numbers in this file look like phone numbers or identity numbers. Are they really order numbers? If not, Reeve reads the file without them. Nothing was kept yet.",
+                "Nomor pesanan di file ini mirip nomor telepon atau nomor KTP. Apakah itu memang nomor pesanan? Kalau bukan, Reeve membaca file ini tanpa nomor itu. Belum ada yang disimpan.",
             ),
             Why::Text | Why::Origin | Why::Head => (
                 "Reeve read this file in a way that does not fit its own rules, so nothing was kept.",
@@ -267,8 +276,9 @@ fn is_code(s: &str) -> bool {
 }
 
 fn is_order(s: &str) -> bool {
-    let fine = |c: char| c.is_ascii_alphanumeric() || "-_/.#:".contains(c);
-    (1..=MAX_ORDER).contains(&s.len()) && s.chars().all(fine)
+    let fine = |c: char| !c.is_whitespace() && !c.is_control() && c != '@';
+    let number = s.chars().any(|c| c.is_ascii_digit());
+    (1..=MAX_ORDER).contains(&s.chars().count()) && s.chars().all(fine) && number
 }
 
 fn is_text(s: &str, most: usize) -> bool {
@@ -303,9 +313,6 @@ pub fn check(head: &Head, lines: &[Line]) -> Result<(), Fault> {
     {
         return Err(all(Why::Head));
     }
-    let scanner = PiiScanner::new(Vec::<String>::new());
-    // A bar code looks like the number of a card, so that kind is not looked for.
-    let person = |s: &str| scanner.scan_str(s).iter().any(|k| *k != PiiKind::Card);
     // A thing is sold many times: each text is looked at once.
     let mut clean: HashSet<&str> = HashSet::new();
     for (n, l) in lines.iter().enumerate() {
@@ -331,8 +338,8 @@ pub fn check(head: &Head, lines: &[Line]) -> Result<(), Fault> {
             return no(Why::Origin);
         }
         let sheets = cells.iter().filter_map(|c| Some(c.rsplit_once('!')?.0));
-        for text in thing.into_iter().chain(l.order.as_deref()).chain(sheets) {
-            if clean.insert(text) && person(text) {
+        for text in thing.into_iter().chain(sheets) {
+            if clean.insert(text) && holds_buyer(text) {
                 return no(Why::Person);
             }
         }

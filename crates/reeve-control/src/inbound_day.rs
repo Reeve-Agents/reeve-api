@@ -362,6 +362,19 @@ impl Day {
         self.origins.retain(|_, event| !messages.contains(event));
     }
 
+    /// What the other customers' words say of the one who is erased is changed by `edit`: in
+    /// their questions and in the words of their "did they ask us to stop?" question. Nothing
+    /// that waits to leave is touched.
+    pub fn edit_others_words(
+        &mut self,
+        alias: &str,
+        mine: &std::collections::BTreeSet<String>,
+        edit: &dyn Fn(&str) -> String,
+    ) {
+        self.questions.edit_other_questions(mine, edit);
+        self.stops.edit_others(alias, edit);
+    }
+
     /// Remembers which event a message came from: the first one that asked for it.
     fn came_from(&mut self, key: &IdempotencyKey, a: &Accepted) {
         self.origins

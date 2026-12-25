@@ -75,6 +75,10 @@ pub struct State {
     /// start or tick (T-PL-969).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub erasing: Vec<String>,
+    /// People who were erased while the folder of the copies could not be written: their note
+    /// (the code, and when) is written there as soon as it can be (T-PL-969).
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub erased_note: std::collections::BTreeMap<String, u64>,
     /// What waits in the inbox for the owner to read.
     #[serde(default)]
     pub notes: Vec<Note>,

@@ -269,3 +269,29 @@ fn the_sum_after_texts_is_the_one_of_its_own_page() {
         (&page["after"], &page["after_text"])
     );
 }
+
+/// The ways to start are only of parts that are built, and the desk is theirs while nothing is
+/// written down.
+#[test]
+fn an_empty_reeve_shows_the_starts_and_each_one_opens_something_that_is_there() {
+    let p = Program::new(true);
+    p.set_up();
+    let desk = p.get("/desk");
+    assert_eq!(desk["first"], true, "{desk}");
+    let ids: Vec<&str> = desk["starts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, ["owed", "bill", "remind", "own"]);
+    // What each one opens reads: "Not in yet", the bills, and the box for a wish with its sentences.
+    for path in ["/promises", "/bills", "/tell"] {
+        p.get(path);
+    }
+    assert!(!p.get("/ready")["sentences"].as_array().unwrap().is_empty());
+    p.post("/bills", json!({"text": "Supplier: Toko Makmur\nNumber: M-0412\nDate: 2027-01-20\nDue: 2027-02-03\nFlour; 4 sack; 350.000"}));
+    let after = p.get("/desk");
+    assert_eq!(after["first"], Value::Null, "{after}");
+    assert_eq!(after["starts"].as_array().unwrap().len(), 4);
+}

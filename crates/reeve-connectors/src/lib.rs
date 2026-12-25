@@ -25,11 +25,13 @@
 //!   missing permissions (T-CN-920, BP-14.2.1).
 //! - [`consent_store`]: fake persistent permission storage with opaque credential references,
 //!   revocation deletion, and suspect-connector blocking (T-CN-921, BP-14.2.2, BP-14.5).
+//! - [`cards`]: the card of a place, one file for each, read by one engine (T-CN-755, BP-16.6).
 //! - [`forms`]: opening a file of the owner safely: shapes, limits and the sentences of every
 //!   refusal (T-CN-756, BP-14.9.1).
 //! - [`vault`]: local-first OS keychain vault adapter (`keyring`) storing connector secrets behind
 //!   opaque [`SecretRef`] handles and failing closed when locked or unreachable (T-PL-921, KEP-20).
 
+pub mod cards;
 pub mod connection_test;
 pub mod consent;
 pub mod consent_store;
