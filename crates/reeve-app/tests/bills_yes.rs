@@ -81,8 +81,13 @@ fn the_yes_needs_the_owner_code_and_pays_nothing() {
     for bill in p.get("/bills")["bills"].as_array().unwrap() {
         assert_eq!(bill["state"], "open");
     }
-    // The same list again is not a second yes, and asks for no code.
-    let again = p.post("/bills/week/approve", json!({"list_hash": h}));
+    // The same list again is not a second yes. The code is asked first, as for the first one.
+    let (status, _) = p.refused("/bills/week/approve", json!({"list_hash": h}));
+    assert_eq!(status, 403);
+    let again = p.post(
+        "/bills/week/approve",
+        json!({"list_hash": h, "owner_code": CODE}),
+    );
     assert_eq!(again["message"], "You already said yes to this list.");
     assert_eq!(said_yes(&p), 1);
 }

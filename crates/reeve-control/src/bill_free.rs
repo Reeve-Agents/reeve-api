@@ -86,7 +86,7 @@ enum Kind {
     Note,
 }
 
-const KEYWORDS: [(&str, Kind); 32] = [
+const KEYWORDS: [(&str, Kind); 33] = [
     ("jatuh tempo", Kind::Due),
     ("due date", Kind::Due),
     ("bayar tanggal", Kind::Due),
@@ -104,6 +104,7 @@ const KEYWORDS: [(&str, Kind); 32] = [
     ("jml", Kind::Total),
     ("nota", Kind::Number),
     ("nomor", Kind::Number),
+    ("number", Kind::Number),
     ("invoice", Kind::Number),
     ("faktur", Kind::Number),
     ("no.", Kind::Number),

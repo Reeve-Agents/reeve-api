@@ -337,7 +337,7 @@ fn answer(core: &mut Core, call: &Call) -> Result<Reply, No> {
         }
         (Method::Post, "bills", Some("week/limit")) => {
             let new: WeekLimit = read(call)?;
-            let step = core.change(|c, _| c.set_week_limit(&new));
+            let step = core.change(|c, now| c.set_week_limit(&new, now));
             ok(core, step)
         }
         (Method::Post, "bills", Some(id)) => {
