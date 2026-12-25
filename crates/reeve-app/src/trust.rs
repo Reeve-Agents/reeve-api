@@ -42,7 +42,11 @@ pub(crate) const ASK: &str = "-ask-";
 /// Only what goes to customers can earn trust. A post is public, and what is for the owner has
 /// nothing to ask.
 pub(crate) fn earns(plan: &Plan) -> bool {
-    plan.parts.place == Place::Chat && plan.class() == CLASS
+    // What goes by hand never goes by itself, however many runs were clean, and counts nowhere
+    // else (T-CN-980).
+    plan.parts.place == Place::Chat
+        && plan.class() == CLASS
+        && plan.channel() != crate::hand::BY_HAND
 }
 
 pub(crate) fn needed() -> u32 {

@@ -1,20 +1,23 @@
 //! `reeve`: one program on one computer (INC-4R).
 
+use reeve_app::chat::Channel;
 use reeve_app::core::Clock;
 use reeve_app::examples::Examples;
 use reeve_app::screens::Screens;
-use reeve_app::start::{computer_clock, open_house_at};
+use reeve_app::start::{computer_clock, open_house_in};
 use reeve_app::web::Door;
 use std::io::Write;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-const HELP: &str = "reeve [--workspace <folder>] [--practice] [--port <port>] [--screens <folder>]
+const HELP: &str =
+    "reeve [--workspace <folder>] [--practice] [--by-hand] [--port <port>] [--screens <folder>]
 reeve --examples [--port <port>] [--screens <folder>]
 reeve restore --from <copy file> --into <empty folder>
 
   --workspace <folder>  where Reeve keeps everything; without it, the folder Reeve in your home
   --practice            make a new workspace with a clock that can skip ahead, to try things
+  --by-hand             messages to customers wait for you to send them yourself in WhatsApp
   --port <port>         use this port on this computer; a free one is taken without it
   --screens <folder>    read the screens from this folder at each call, to build them
   --examples            show the screens with example data; nothing is kept
@@ -29,11 +32,12 @@ fn main() {
         return restore(args.skip(1));
     }
     let (mut port, mut screens, mut examples) = (0, Screens::default(), false);
-    let (mut folder, mut practice) = (None, false);
+    let (mut folder, mut practice, mut by_hand) = (None, false, false);
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--examples" => examples = true,
             "--practice" => practice = true,
+            "--by-hand" => by_hand = true,
             "--workspace" => match args.next() {
                 Some(path) if !path.is_empty() => folder = Some(PathBuf::from(path)),
                 _ => stop("--workspace needs a folder"),
@@ -61,7 +65,17 @@ fn main() {
     let folder = folder
         .or_else(|| std::env::home_dir().map(|home| home.join("Reeve")))
         .unwrap_or_else(|| stop("tell me where to keep things with --workspace"));
-    let house = match open_house_at(&folder, practice, screens, clock()) {
+    let house = match open_house_in(
+        &folder,
+        practice,
+        screens,
+        clock(),
+        if by_hand {
+            Channel::by_hand()
+        } else {
+            Channel::practice()
+        },
+    ) {
         Ok(house) => house,
         Err(why) => end(&why.en),
     };

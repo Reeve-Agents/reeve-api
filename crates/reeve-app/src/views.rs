@@ -411,6 +411,30 @@ fn in_words(e: &Entry, t: Tongue) -> String {
                 "A customer objected, so the count starts again",
                 "Pelanggan keberatan, jadi hitungannya mulai lagi",
             ),
+            "hand_opened" => (
+                "You opened WhatsApp for a message to send by hand",
+                "Anda membuka WhatsApp untuk satu pesan yang dikirim sendiri",
+            ),
+            "hand_said_sent" => (
+                "You said you sent a message by hand",
+                "Anda bilang sudah mengirim satu pesan sendiri",
+            ),
+            "hand_said_not_sent" => (
+                "You said you did not send a message by hand",
+                "Anda bilang belum mengirim satu pesan sendiri",
+            ),
+            "hand_said_later" => (
+                "You said you will send a message by hand later",
+                "Anda bilang akan mengirim satu pesan sendiri nanti",
+            ),
+            "hand_said_came_in" => (
+                "You said the money came in after a message by hand",
+                "Anda bilang uangnya masuk setelah satu pesan yang dikirim sendiri",
+            ),
+            "hand_said_not_yet" => (
+                "You said the money has not come in yet",
+                "Anda bilang uangnya belum masuk",
+            ),
             "undo" => (
                 "You took a message back, so the count starts again",
                 "Anda membatalkan satu pesan, jadi hitungannya mulai lagi",

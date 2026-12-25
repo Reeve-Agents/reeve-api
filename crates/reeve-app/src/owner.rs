@@ -765,6 +765,7 @@ impl Core {
             let plan = self.plan_of_telling(&next)?;
             if let (Some(_), Some(plan)) = (&change.time, &plan) {
                 self.fits_the_hours(plan)?;
+                self.fits_the_link(plan)?;
             }
             // Another list may double other automations: then the owner is asked again.
             if plan.is_some() && before != self.rival_ids(&next)? {
@@ -776,6 +777,7 @@ impl Core {
                 .plan_of_telling(&next)?
                 .ok_or_else(|| No::changed(["There is no proposal yet.", "Belum ada usulan."]))?;
             self.fits_the_hours(&plan)?;
+            self.fits_the_link(&plan)?;
             let rivals = self.rivals(&plan, &next.id);
             if !rivals.is_empty() && next.replace.is_none() {
                 return Err(No::changed([
