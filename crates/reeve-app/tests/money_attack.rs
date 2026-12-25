@@ -342,8 +342,11 @@ fn cut(p: &mut Program, path: &str, body: Value) {
     p.tick();
 }
 
+/// Leads up to one write, and says which press it is.
+type Ready = fn(&Program) -> (String, Value);
+
 /// Every write of money, with the steps that lead up to it.
-fn money_writes() -> Vec<(&'static str, &'static str, fn(&Program) -> (String, Value))> {
+fn money_writes() -> Vec<(&'static str, &'static str, Ready)> {
     fn typed(p: &Program) {
         let line = json!({"note": "Counter sales", "amount": 70_000, "day": "2027-03-27"});
         p.post("/month/2027-03/typed", line);
