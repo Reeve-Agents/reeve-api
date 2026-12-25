@@ -114,6 +114,8 @@ INC-10 to INC-16 build [one person, one whole digital business](../one-person-bu
 
 ## INC-10: Money that has not come in
 
+[Backlog](INC-10-backlog.md).
+
 - **Owner example:** A wedding photographer has three clients who owe Rp4.500.000, sends two texts with an own press, and writes down on Friday that Rp1.500.000 came in.
 - **Scope:** F-DP-14, F-UX-10, F-CN-02, F-CN-03; BP-5.7, BP-1.6.1, BP-1.6.3; DFD-2.9, DFD-2.8.
 - **Exit criteria:** Five kinds of business (service, trip, brand work, pre-order, rent) enter one list; Reeve never says "sent" or "paid" by itself; nobody who paid or promised a later day gets a text; the sum of 14 days equals a second computation from the receipts; two real owners use it for two weeks.
@@ -124,6 +126,8 @@ INC-10 to INC-16 build [one person, one whole digital business](../one-person-bu
 - **Target window:** [AWAITING DATA: set when its gate opens].
 
 ## INC-11: Honest numbers from files
+
+[Backlog](INC-11-backlog.md).
 
 - **Owner example:** A baker drops two payout files on the window, types what ten cakes cost and sees that two of them lose money "before ads".
 - **Scope:** F-CN-19, F-CN-24, F-DP-15; BP-5.8, BP-14.9, BP-16.6; DFD-2.9.
@@ -136,6 +140,8 @@ INC-10 to INC-16 build [one person, one whole digital business](../one-person-bu
 
 ## INC-12: Propose and measure
 
+[Backlog](INC-12-backlog.md).
+
 - **Owner example:** A trip organiser tries a deposit of 30% for the next two trips, and three weeks later sees that seats filled five days earlier: keep.
 - **Scope:** F-DP-16, F-DP-18, F-DP-19, F-CN-25, F-AG-06; BP-9.5, BP-9.6, BP-3.6, BP-2.6, BP-7.7, BP-4.6; DFD-2.10.
 - **Exit criteria:** The limit is older than the change in the receipts; at most 5% false proposals on data without a pattern; looking early changes nothing; "before ads" leads to no advice; no seat twice; a deposit is no profit before the trip; 3 of 5 owners approve one proposal and look at its result.
@@ -146,6 +152,8 @@ INC-10 to INC-16 build [one person, one whole digital business](../one-person-bu
 - **Target window:** [AWAITING DATA: set when its gate opens].
 
 ## INC-13: Own places, reading
+
+[Backlog](INC-13-backlog.md).
 
 - **Owner example:** An owner connects an own web shop with a key that can only read, and Reeve says next morning that the order form is broken.
 - **Scope:** F-CN-20, F-CN-21, F-CN-22, F-DP-20, F-DP-21, F-UX-11; BP-14.6, BP-1.6.2, BP-7.8; DFD-2.6, DFD-2.9.
@@ -158,6 +166,8 @@ INC-10 to INC-16 build [one person, one whole digital business](../one-person-bu
 
 ## INC-14: Do what was approved in a place
 
+[Backlog](INC-14-backlog.md).
+
 - **Owner example:** An owner changes a price once, approves two of three places, and the third gets the steps for doing it by hand.
 - **Scope:** F-CT-09, F-DP-22; BP-14.8, BP-7.9; DFD-2.6.
 - **Exit criteria:** A change happens once or not at all, or a card says "not sure"; a price of Rp1 is refused whoever asks; the limits cannot be changed by the part that proposes; the old value returns with one press; posts first, stock second, prices last.
@@ -169,6 +179,8 @@ INC-10 to INC-16 build [one person, one whole digital business](../one-person-bu
 
 ## INC-15: Help from people within a budget
 
+[Backlog](INC-15-backlog.md).
+
 - **Owner example:** An owner sets Rp300.000 for a month and asks a neighbour to photograph ten items for Rp75.000 by Friday.
 - **Scope:** F-DP-17, F-CT-08; BP-6.6; DFD-2.6.
 - **Exit criteria:** 10,000 tries with 8 at once and crashes: never over the budget and never the same job twice; a new person, kind or price always asks; every subject on the list of refusals is refused; no path moves money.
@@ -179,6 +191,8 @@ INC-10 to INC-16 build [one person, one whole digital business](../one-person-bu
 - **Target window:** [AWAITING DATA: set when its gate opens].
 
 ## INC-16: Outside sources
+
+[Backlog](INC-16-backlog.md).
 
 - **Owner example:** A baker asks what flour cost in the official price list last month and gets the figure with its source and day.
 - **Scope:** F-CN-23; BP-14.7; DFD-2.6, DFD-2.9.

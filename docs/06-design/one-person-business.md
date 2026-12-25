@@ -272,6 +272,10 @@ One hypothesis, marked as such. No price is announced or built before the talks.
 | Outside sources (INC-16) | The price on the card of each source, shown before each call | Rp0 with the owner's own key |
 | Sentences from a model | Rp5 to Rp36 a question (computed from list prices), inside BR-023 | Rp0 with the owner's own key |
 
+## Backlog
+
+95 tasks in seven files, one for each increment: [INC-10](delivery/INC-10-backlog.md), [INC-11](delivery/INC-11-backlog.md), [INC-12](delivery/INC-12-backlog.md), [INC-13](delivery/INC-13-backlog.md), [INC-14](delivery/INC-14-backlog.md), [INC-15](delivery/INC-15-backlog.md), [INC-16](delivery/INC-16-backlog.md). Each row says what and why, input and output, where in the code, how another agent proves it, what it needs and its size. The way from every requirement to its test and back is in [one-person-coverage.md](delivery/one-person-coverage.md).
+
 ## Open points
 
 - `[AWAITING DATA: five talks with owners; two of them paid later]`

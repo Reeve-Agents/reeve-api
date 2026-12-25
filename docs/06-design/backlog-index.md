@@ -21,6 +21,7 @@ Every element in this pack (feature, process, diagram) has at least one task. Ta
 | [delivery/INC-1a-backlog.md](delivery/INC-1a-backlog.md) | INC-1 level 3 and 4 tasks: request, build and approve, run and check | Worker 2 |
 | [delivery/INC-1b-backlog.md](delivery/INC-1b-backlog.md) | INC-1 level 3 and 4 tasks: scheduled start, send and receipt | Worker 2 |
 | [delivery/INC-4R-backlog.md](delivery/INC-4R-backlog.md) | INC-4R, Runnable Reeve: one program an owner can use | Worker 7 |
+| [INC-10](delivery/INC-10-backlog.md), [INC-11](delivery/INC-11-backlog.md), [INC-12](delivery/INC-12-backlog.md), [INC-13](delivery/INC-13-backlog.md), [INC-14](delivery/INC-14-backlog.md), [INC-15](delivery/INC-15-backlog.md), [INC-16](delivery/INC-16-backlog.md) | One person, one whole digital business (KEP-37 to KEP-39); proof of coverage in [one-person-coverage.md](delivery/one-person-coverage.md) | Worker 7 |
 | [rnd/rnd-backlog.md](rnd/rnd-backlog.md) | Spikes, prototypes, desk research and decisions for the [R&D register](rnd/README.md) | Worker 2 |
 
 A file appears here when it exists; owners add a link when they create it.
@@ -46,7 +47,8 @@ Task numbers come from fixed ranges so owners never collide:
 | 400-499 | `processes/processes-backlog.md` | Worker 2 |
 | 500-599 | `connectors/connectors-backlog.md` | Worker 2 |
 | 600-699 | `ux/ux-backlog.md` | Worker 3 |
-| 700-799 | `platform/platform-backlog.md` | Worker 3 |
+| 700-749 | `platform/platform-backlog.md` | Worker 3 |
+| 750-799 | `delivery/INC-10-backlog.md` to `INC-16-backlog.md` | Worker 7 |
 | 800-899 | `delivery/INC-n-backlog.md`, one block per increment | Increment owner |
 | T-RD-001 onward | `rnd/rnd-backlog.md` | Worker 2 |
 

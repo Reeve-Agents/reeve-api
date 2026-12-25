@@ -12,6 +12,8 @@ const VALID = /^(F-[A-Z]{2}-\d{2}|BP-\d{1,2}(\.\d{1,2}){0,3}|DFD-(0|1|2\.\d{1,2}
 const LOOKS = /(?<![\w-])(?:F|SEQ|T)-[A-Za-z]+-\w+|(?<![\w-])BP-[\d.]*\d|(?<![\w-])DFD-[\d.]*\d|(?<![\w-])RQ-\w+|(?<![\w-])D-\d+\w*|(?<![\w-])INC-\w+/g;
 const STRICT_REF = /^(RQ-\d{3}|INC-\d+|D-\d{2})$/;
 const DECISION_HEADING = /^\s*#{2,6}\s+(D-\d{2})\b/;
+// Requirements of one-person-business.md: each needs a task, and a task may only name one that exists.
+const REQUIREMENT = /(?<![\w-])REQ-\d{2}(?![\w-])/g;
 const SLICE_LABEL = /^INC-(1[ab]|4R)$/;
 
 const area = (id) => (/^(F|SEQ|T)-([A-Z]{2})-/.exec(id) || [])[2];
@@ -26,6 +28,8 @@ export function checkDesign(files) {
   const strictRefs = []; // [id, where] for RQ-, INC-, D-NN anywhere in docs
   const trdRqRefs = []; // [taskId, rqId, where] from T-RD rows' RQ or Ref column
   const coveredRqs = new Set();
+  const requirements = new Map(); // REQ-NN -> where it is declared
+  const requirementRefs = []; // [REQ-NN, where] from the Ref column of backlogs
 
   const declare = (id, where) => {
     if (declared.has(id)) errors.push(`${where} "${id}" already declared at ${declared.get(id)}`);
@@ -59,6 +63,10 @@ export function checkDesign(files) {
 
       const first = row[0];
       if (!generated && VALID.test(first)) declare(first, where);
+      if (/^REQ-\d{2}$/.test(first)) {
+        if (requirements.has(first)) errors.push(`${where} "${first}" already declared at ${requirements.get(first)}`);
+        else requirements.set(first, where);
+      }
 
       if (!backlog) return;
       const s = header.indexOf("status");
@@ -72,6 +80,7 @@ export function checkDesign(files) {
           const id = m[0].replace(/\.$/, "");
           if (!SLICE_LABEL.test(id) && !STRICT_REF.test(id)) refs.push([id, where]);
         }
+        for (const m of (row[r] || "").matchAll(REQUIREMENT)) requirementRefs.push([m[0], where]);
       }
 
       if (/^T-RD-\d{3}$/.test(first)) {
@@ -100,6 +109,10 @@ export function checkDesign(files) {
   for (const [id, where] of declared) {
     if (/^RQ-\d{3}$/.test(id) && !coveredRqs.has(id)) warnings.push(`${where} "${id}" has no T-RD task pointing to it`);
   }
+
+  const asked = new Set(requirementRefs.map(([id]) => id));
+  for (const [id, where] of requirementRefs) if (!requirements.has(id)) errors.push(`${where} names requirement "${id}", which does not exist`);
+  for (const [id, where] of requirements) if (!asked.has(id)) errors.push(`${where} requirement "${id}" has no task`);
 
   return { declaredCount: declared.size, errors, warnings };
 }
