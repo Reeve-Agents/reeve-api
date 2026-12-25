@@ -50,7 +50,8 @@
         "answer": "open"
       }
     ],
-    "removed_again": "Somebody you removed since then may be here again. Look at your people.",
+    "removed_again": "Somebody you removed or erased since then may be here again. Look at your people and erase them again.",
+    "erased_again": "",
     "cannot_know": [
       "Whether the old computer is still running and has sent something since the copy. Reeve can only list what was due.",
       "What customers wrote to the old computer after the copy: a STOP, \"I paid\", a complaint.",
@@ -105,7 +106,8 @@
         "answer": "open"
       }
     ],
-    "removed_again": "Orang yang sudah Anda hapus sejak itu mungkin ada lagi di sini. Lihat daftar orang Anda.",
+    "removed_again": "Orang yang sudah Anda hapus sejak itu mungkin ada lagi di sini. Lihat daftar orang Anda dan hapus mereka lagi.",
+    "erased_again": "",
     "cannot_know": [
       "Apakah komputer lama masih menyala dan sudah mengirim sesuatu sejak salinan. Reeve hanya bisa mendaftar apa yang jatuh tempo.",
       "Apa yang ditulis pelanggan ke komputer lama setelah salinan: STOP, \"sudah bayar\", keluhan.",

@@ -121,7 +121,7 @@ pub fn restore(
     let partial = parent.join(format!(".{}.restoring", name.to_string_lossy()));
     // What an earlier try left behind has this name and nothing else does.
     let _ = fs::remove_dir_all(&partial);
-    let done = build(&partial, &plain.files, &manifest, options)
+    let done = build(&partial, &plain.files, &manifest, options, file.parent())
         .and_then(|()| take_the_name(&partial, &parent.join(name)));
     if done.is_err() {
         // A crash never gets here: the hidden folder is removed by the next try.
@@ -135,6 +135,7 @@ fn build(
     files: &[(String, Vec<u8>)],
     manifest: &Manifest,
     options: Options,
+    erased_in: Option<&Path>,
 ) -> Result<(), RestoreError> {
     step().map_err(|e| disk_error(&e))?;
     fs::create_dir(partial).map_err(|e| disk_error(&e))?;
@@ -167,7 +168,16 @@ fn build(
         return Err(RestoreError::Damaged);
     }
     let now = core.now().ok_or(RestoreError::Damaged)?;
-    core.mark_restored(manifest, now)
+    // Whom the owner erased after the copy is erased again, before anything is shown.
+    let erased = match erased_in {
+        Some(dir) => core
+            .erase_again(dir, manifest.taken_at, now)
+            .map_err(|_| RestoreError::Damaged)?,
+        None => 0,
+    };
+    core.finish_erasing_with(false)
+        .map_err(|_| RestoreError::Damaged)?;
+    core.mark_restored(manifest, now, erased)
         .map_err(|_| RestoreError::Damaged)?;
     Ok(())
 }

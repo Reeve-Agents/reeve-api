@@ -284,6 +284,65 @@ fn what_the_state_holds_comes_back_unchanged_the_bills_and_the_pay_included() {
     );
 }
 
+/// A business that sends by hand, with a message that waits for the owner's hands, and a copy.
+fn old_by_hand() -> Old {
+    let mut p = Program::new(true);
+    p.restart_by(Channel::by_hand());
+    p.approved(&[("Sari Contoh", 5, 1_500_000), ("Budi Contoh", 5, 1_100_000)]);
+    p.post("/people/K01", json!({"phone": "+62 812-0000-0001"}));
+    let mut card = None;
+    for _ in 0..40 {
+        card = p.open().into_iter().find(|c| c["kind"] == "send_messages");
+        if card.is_some() {
+            break;
+        }
+        p.post("/practice/skip", json!({"to": "next_event"}));
+    }
+    p.decide(&card.expect("a run"), json!({"answer": "send"}));
+    p.clock.fetch_add(11 * 60, Ordering::SeqCst);
+    p.tick();
+    let spot = Spot::new();
+    p.post("/backup", json!({"folder": spot.0.to_string_lossy()}));
+    let code = p.post("/backup", json!({"make_code": true}))["code"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    p.post("/backup", json!({"typed_back": code}));
+    Old { p, spot, code }
+}
+
+#[test]
+fn the_messages_by_hand_come_back_unchanged_and_none_is_opened_by_itself() {
+    let o = old_by_hand();
+    let at = o.p.now() + 2 * HOUR;
+    let before = o.p.get("/hand");
+    assert_eq!(before["messages"].as_array().unwrap().len(), 2, "{before}");
+    let (mut p, into) = back(&o, at);
+    let was = state_of(&o.p.folder);
+    let now = state_of(&into);
+    assert_eq!(was.get("hand"), now.get("hand"));
+    assert!(now["hand"].to_string().contains("Sari Contoh"));
+    // They read the same: the same messages, none of them opened, the same words.
+    let after = p.get("/hand");
+    let rows = |v: &Value| -> Vec<(String, String)> {
+        let all = v["messages"].as_array().unwrap().iter();
+        all.map(|m| (m["id"].to_string(), m["text"].to_string())).collect()
+    };
+    assert_eq!(rows(&before), rows(&after));
+    let opened = |v: &Value| v["messages"].as_array().unwrap().iter().any(|m| m["opened_on"] != Value::Null);
+    assert!(!opened(&after));
+    // Time passes and the program starts again: nothing was opened, nothing was said sent.
+    p.wait(2 * DAY);
+    p.restart();
+    let later = p.get("/hand");
+    assert!(!opened(&later));
+    assert!(later["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|m| m["answered_on"] == Value::Null));
+}
+
 #[test]
 fn a_file_that_is_wrong_is_refused_in_words_and_nothing_is_written() {
     let o = old();

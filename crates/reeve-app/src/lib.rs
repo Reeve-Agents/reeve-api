@@ -31,6 +31,7 @@ pub mod core;
 pub mod decide;
 pub mod desk;
 pub mod erase;
+mod erase_copies;
 pub mod examples;
 pub mod hand;
 mod hand_mail;

@@ -441,6 +441,22 @@ impl Core {
         }
         self.check_code(said.owner_code.as_deref())?;
 
+        let done = self.erase_now(alias, person, now, &BTreeSet::new())?;
+        if !END_BEFORE_FINISH.with(Cell::get) {
+            self.finish_erasing()?;
+        }
+        Ok(done)
+    }
+
+    /// The erase itself, after the checks: also for a restore that erases again whom the owner
+    /// erased since the copy, with the keyed codes the file next to the copy holds.
+    pub(crate) fn erase_now(
+        &mut self,
+        alias: &str,
+        person: crate::plan::Person,
+        now: u64,
+        more_keys: &BTreeSet<String>,
+    ) -> Result<Both, No> {
         // Words that may mean stop, and a STOP that was written, stay as a code of the address.
         let stopped = self.has_stopped(alias, now)
             || self.may_have_stopped(alias)
@@ -450,6 +466,7 @@ impl Core {
         addresses.extend(person.email.iter().cloned());
         addresses.extend(person.was.iter().cloned());
         let mut keys: BTreeSet<String> = person.keys.clone();
+        keys.extend(more_keys.iter().cloned());
         if stopped {
             let key = &self.state.chat_key;
             keys.extend(addresses.iter().map(|a| key_of(key, a)));
@@ -551,9 +568,6 @@ impl Core {
         self.erase_receipt(alias, lines.len(), now)?;
         // The step is on the disk before anything outside the state is changed.
         self.save()?;
-        if !END_BEFORE_FINISH.with(Cell::get) {
-            self.finish_erasing()?;
-        }
         Ok(Both {
             en: format!(
                 "{} is erased. Their name, numbers and words are gone. The receipts without a name stay, and so does a STOP, if they had one.",
@@ -592,15 +606,25 @@ impl Core {
     }
 
     /// What is left to do after the saved step, for everybody named in `erasing`: the words in
-    /// the chat file. Doing it again changes nothing. Called at every start and tick.
+    /// the chat file, and the note in the folder of the copies. Doing it again changes nothing.
+    /// Called at every tick.
     pub(crate) fn finish_erasing(&mut self) -> Result<(), No> {
+        self.finish_erasing_with(true)
+    }
+
+    /// The same; `note` is false for a restore, which reads that note and does not write it.
+    pub(crate) fn finish_erasing_with(&mut self, note: bool) -> Result<(), No> {
         if self.state.erasing.is_empty() {
             return Ok(());
         }
+        let now = self.now().unwrap_or_default();
         for alias in self.state.erasing.clone() {
             self.chat
                 .erase_words_of(&alias)
                 .map_err(|e| No::stopped_by(&e))?;
+            if note {
+                self.write_erased(&alias, now);
+            }
         }
         self.state.erasing.clear();
         self.save()
