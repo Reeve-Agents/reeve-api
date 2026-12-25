@@ -176,7 +176,8 @@ impl Core {
                 .into(),
             ),
         ];
-        let stays = vec![
+        let books = self.book_files_with(&person.name).len();
+        let mut stays = vec![
             fact(
                 pick(t, "The receipts", "Catatan bukti"),
                 pick(
@@ -196,6 +197,16 @@ impl Core {
                 .into(),
             ),
         ];
+        if books > 0 {
+            stays.push(fact(
+                pick(t, "Imported files", "Berkas yang diimpor"),
+                if en {
+                    format!("{books} imported file(s) of your book hold their name in the name of a thing. A file of the book never changes: take it out of your book and read it in again.")
+                } else {
+                    format!("{books} berkas buku Anda memuat nama mereka di nama sebuah barang. Berkas buku tidak pernah diubah: keluarkan dari buku Anda lalu baca ulang.")
+                },
+            ));
+        }
         let blocked = (self.owes_promises(alias) > 0).then(|| {
             pick(
                 t,
@@ -462,12 +473,7 @@ impl Core {
     /// The erase of one customer (T-PL-969). One saved step; the rest follows from the mark
     /// `erasing`. It looks for them in every file afterwards, and says that all is gone only when
     /// nothing is found.
-    pub(crate) fn erase_call(
-        &mut self,
-        alias: &str,
-        said: &EraseCall,
-        now: u64,
-    ) -> Result<Both, No> {
+    pub fn erase_call(&mut self, alias: &str, said: &EraseCall, now: u64) -> Result<Both, No> {
         self.must_be_set_up()?;
         let person = self.erasable(alias).ok_or_else(No::not_here)?.clone();
         if person.erased {
@@ -524,8 +530,15 @@ impl Core {
         if left.is_empty() {
             return Ok(done);
         }
+        let books = self.book_files_with(&who.name).len();
         let kinds = |pick: fn(&crate::erase_files::Kept) -> &'static str| -> String {
-            let mut all: Vec<&str> = left.iter().map(|k| pick(k)).collect();
+            let mut all: Vec<String> = left
+                .iter()
+                .map(|k| match k.name {
+                    "book" => format!("{} ({books})", pick(k)),
+                    _ => pick(k).to_string(),
+                })
+                .collect();
             all.dedup();
             all.join(", ")
         };
