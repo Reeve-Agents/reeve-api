@@ -276,3 +276,259 @@ fn a_card_counts_and_promises_only_those_who_can_get_it() {
     skip(&p);
     assert_eq!(arrived(&p), Vec::<String>::new());
 }
+
+// ---- T-VF-956: attacks on what protects a real customer ----
+
+fn with(more: Value) -> Value {
+    let mut one = yes();
+    for (key, value) in more.as_object().unwrap() {
+        one[key] = value.clone();
+    }
+    one
+}
+
+fn stopped(p: &Program) -> Vec<bool> {
+    let people = p.get("/people")["people"].clone();
+    let people = people.as_array().unwrap().iter();
+    people.map(|row| row["stopped"] == true).collect()
+}
+
+/// One email joins the first and the second entry, one number the second and the third. It is one
+/// person, so one STOP stops all three.
+#[test]
+fn one_stop_goes_along_a_chain_of_shared_addresses() {
+    let mut p = Program::new(true);
+    p.set_up();
+    add(
+        &p,
+        "Sari Contoh",
+        with(json!({"email": "a@contoh.example"})),
+    );
+    add(
+        &p,
+        "Budi Contoh",
+        with(json!({"email": "A@Contoh.example", "phone": "081200000011"})),
+    );
+    add(
+        &p,
+        "Rina Umpama",
+        with(json!({"phone": "+62 812 0000 0011"})),
+    );
+    add(&p, "Tono Misal", with(json!({"phone": "081200000099"})));
+    approve(&p, &told(&p));
+    let card = next_card(&p);
+    p.decide(&card, json!({"answer": "send"}));
+    p.says("K01", "STOP");
+    skip(&p);
+    assert_eq!(arrived(&p).len(), 1, "{:#?}", arrived(&p));
+    assert_eq!(stopped(&p), [true, true, true, false]);
+}
+
+/// Words that may mean stop came from a number. The owner writes a new number for that person and
+/// only then says that they did mean stop. The old number said it, whoever else has it.
+#[test]
+fn a_number_changed_before_the_answer_about_stopping_stays_stopped() {
+    let mut p = Program::new(true);
+    p.set_up();
+    add(&p, "Sari Contoh", with(json!({"phone": "081200000011"})));
+    add(&p, "Budi Contoh", with(json!({"phone": "081200000022"})));
+    p.says("K01", "tolong berhenti kirim");
+    let ask = p.only("customer_asks");
+    p.post(
+        "/people/K01",
+        json!({"phone": "081200000033", "seen": true}),
+    );
+    p.decide(&ask, json!({"answer": "they_stop"}));
+    add(&p, "Rina Umpama", with(json!({"phone": "081200000011"})));
+    assert_eq!(stopped(&p), [true, false, true]);
+}
+
+/// The program ended while it was sending. The permission is then taken back, and after that the
+/// owner says "send it again".
+#[test]
+fn send_again_without_a_permission_says_so_and_sends_nothing() {
+    let mut p = Program::new(true);
+    p.set_up();
+    let mut sari = yes();
+    sari["phone"] = json!("0812-0000-0011");
+    add(&p, "Sari Contoh", sari);
+    approve(&p, &told(&p));
+    let card = next_card(&p);
+    p.decide(&card, json!({"answer": "send"}));
+    let files = ["state.json", "receipts.jsonl", "mock-chat.jsonl"].map(|f| p.folder.join(f));
+    let state = std::fs::read(&files[0]).unwrap();
+    skip(&p);
+    let receipts = std::fs::read_to_string(&files[1]).unwrap();
+    let mut end = 0;
+    for line in receipts.split_inclusive('\n') {
+        end += line.len();
+        if line.contains("send_started") {
+            break;
+        }
+    }
+    p.off();
+    std::fs::write(&files[0], state).unwrap();
+    std::fs::write(&files[1], &receipts[..end]).unwrap();
+    std::fs::write(&files[2], "").unwrap();
+    let _ = std::fs::remove_file(p.folder.join("state.previous.json"));
+    p.restart();
+    p.tick();
+    // It may still be sent again, to the number that the card showed.
+    let change = json!({"phone": "081200000013", "seen": true});
+    assert_eq!(p.call_post("/people/K01", change).0, 409);
+    p.post("/people/K01", json!({"not_agreed": true}));
+    let card = p.only("not_sure_it_arrived");
+    let said = p.decide(&card, json!({"answer": "send_again"}));
+    let said = said["message"].as_str().unwrap();
+    assert!(
+        said.starts_with("It will not go out: no permission"),
+        "{said}"
+    );
+    skip(&p);
+    skip(&p);
+    assert!(arrived(&p).is_empty());
+}
+
+/// Words that may mean stop, and the entry is taken off the list before the owner has said. A new
+/// entry with the same number is held until then.
+#[test]
+fn a_number_taken_off_before_the_answer_about_stopping_still_holds_the_others() {
+    let mut p = Program::new(true);
+    p.set_up();
+    add(&p, "Sari Contoh", with(json!({"phone": "081200000011"})));
+    p.says("K01", "tolong berhenti kirim");
+    p.post("/people/K01", json!({"remove": true}));
+    add(&p, "Budi Contoh", with(json!({"phone": "081200000011"})));
+    let told = p.post("/tell", json!({"words": WORDS, "pasted": null}));
+    let id = told["id"].as_str().unwrap();
+    p.post(&format!("/tell/{id}"), json!({"this_is_it": true}));
+    let open = p.open();
+    let card = open.iter().find(|c| c["kind"] == "approve_automation");
+    approve(&p, card.unwrap());
+    for _ in 0..40 {
+        if p.open().iter().any(|c| c["kind"] == "send_messages") {
+            break;
+        }
+        skip(&p);
+    }
+    for card in p.open() {
+        if card["kind"] == "send_messages" {
+            p.decide(&card, json!({"answer": "send"}));
+        }
+    }
+    skip(&p);
+    skip(&p);
+    assert!(arrived(&p).is_empty(), "{:#?}", p.get("/home"));
+}
+
+/// A pause holds a message longer than its ten minutes. It has not left, and the card showed the
+/// old number: the number changes only after the message is answered or taken back.
+#[test]
+fn a_number_is_not_changed_under_a_message_that_a_pause_holds() {
+    let p = Program::new(true);
+    p.set_up();
+    let mut sari = yes();
+    sari["phone"] = json!("0812-0000-0011");
+    add(&p, "Sari Contoh", sari);
+    approve(&p, &told(&p));
+    send(&p, &next_card(&p));
+    let card = next_card(&p);
+    p.decide(&card, json!({"answer": "send"}));
+    p.post("/pause", json!({"on": true}));
+    p.clock
+        .fetch_add(3_600, std::sync::atomic::Ordering::SeqCst);
+    p.tick();
+    let change = json!({"phone": "081200000013", "seen": true});
+    let (status, said) = p.call_post("/people/K01", change);
+    p.post("/pause", json!({"on": false, "owner_code": CODE}));
+    p.tick();
+    assert_eq!(status, 409, "{said}, then arrived: {:?}", arrived(&p));
+}
+
+/// A number that is new is not sent to by itself: the card says so and waits.
+#[test]
+fn what_runs_by_itself_asks_again_for_a_new_number() {
+    let p = Program::new(true);
+    p.set_up();
+    let mut sari = yes();
+    sari["phone"] = json!("0812-0000-0011");
+    add(&p, "Sari Contoh", sari);
+    approve(&p, &told(&p));
+    for _ in 0..20 {
+        let card = next_card(&p);
+        send(&p, &card);
+    }
+    let offer = p.only("more_trust");
+    approve(&p, &offer);
+    let change = json!({"phone": "081200000013", "seen": true});
+    p.post("/people/K01", change);
+    let card = next_card(&p);
+    let about = card["about"].to_string();
+    assert!(about.contains("says who writes and how to stop"), "{about}");
+}
+
+/// The program could not write to the chat. The message is tried again, to the number that the
+/// card showed and no other.
+#[test]
+fn a_number_is_not_changed_under_a_message_that_is_tried_again() {
+    use std::os::unix::fs::PermissionsExt;
+    let p = Program::new(true);
+    p.set_up();
+    let mut sari = yes();
+    sari["phone"] = json!("0812-0000-0011");
+    add(&p, "Sari Contoh", sari);
+    approve(&p, &told(&p));
+    send(&p, &next_card(&p));
+    let card = next_card(&p);
+    p.decide(&card, json!({"answer": "send"}));
+    let chat = p.folder.join("mock-chat.jsonl");
+    let mode = |bits: u32| {
+        std::fs::set_permissions(&chat, std::fs::Permissions::from_mode(bits)).unwrap();
+    };
+    mode(0o444);
+    p.clock.fetch_add(700, std::sync::atomic::Ordering::SeqCst);
+    p.tick();
+    mode(0o644);
+    assert_eq!(arrived(&p).len(), 1);
+    let change = json!({"phone": "081200000013", "seen": true});
+    assert_eq!(p.call_post("/people/K01", change).0, 409);
+}
+
+/// A card that waits shows the old amount, so the amount changes only after it is answered.
+#[test]
+fn an_amount_is_not_changed_under_a_card_that_waits() {
+    let p = Program::new(true);
+    p.set_up();
+    add(&p, "Sari Contoh", yes());
+    approve(&p, &told(&p));
+    next_card(&p);
+    let change = json!({"amount": 900_000});
+    assert_eq!(p.call_post("/people/K01", change).0, 409);
+}
+
+/// One number on two entries. What one of them wrote may mean stop, and the owner has not said:
+/// the other one gets no answer until then.
+#[test]
+fn no_answer_goes_while_the_same_number_may_have_said_stop() {
+    let mut p = Program::new(true);
+    p.set_up();
+    for name in ["Sari Contoh", "Budi Contoh"] {
+        let mut new = yes();
+        new["phone"] = json!("0812-0000-0011");
+        add(&p, name, new);
+    }
+    approve(&p, &told(&p));
+    p.says("K02", "Boleh bawa kucing pelangi?");
+    p.says("K01", "tolong jangan kirim pesan lagi ya");
+    let asks = p
+        .open()
+        .into_iter()
+        .find(|c| c["kind"] == "customer_asks" && c["customer"]["person"]["alias"] == "K02");
+    let card = asks.expect("the question of the other one");
+    let options = card["options"].as_array().unwrap();
+    assert_eq!(options.len(), 1, "{card}");
+    let path = format!("/decisions/{}", card["id"].as_str().unwrap());
+    let own = json!({"answer": "own_words", "text": "Boleh."});
+    let (status, why) = p.refused(&path, own);
+    assert!(why.contains("may mean stop"), "{status} {why}");
+}

@@ -592,3 +592,88 @@ fn a_new_business_starts_by_its_channel() {
         std::fs::read_to_string(p.folder.join("receipts.jsonl")).unwrap()
     );
 }
+
+// ---- T-VF-956: what was past its time, or could not be written, when the channel changed ----
+
+/// The same as above for what had passed its ten minutes without leaving: held by a pause, or not
+/// written to the chat. Nothing of it goes without a yes, and nobody is forgotten.
+#[test]
+fn what_is_past_its_time_when_the_channel_changes_is_asked_again_too() {
+    trusted();
+    std::thread::scope(|s| {
+        for what in WAITS {
+            for how in ["held", "not written"] {
+                s.spawn(move || {
+                    if what.ends_with("pause") {
+                        return;
+                    }
+                    let mut p = waiting(what);
+                    let before = sent(&p);
+                    let chat = p.folder.join("mock-chat.jsonl");
+                    let mode = |bits: u32| {
+                        use std::os::unix::fs::PermissionsExt;
+                        std::fs::set_permissions(&chat, std::fs::Permissions::from_mode(bits))
+                            .unwrap();
+                    };
+                    if what.ends_with("card") {
+                        return;
+                    }
+                    if how == "held" {
+                        p.post("/pause", json!({"on": true}));
+                        after(&p, 1_200);
+                    } else {
+                        mode(0o444);
+                        after(&p, 601);
+                        mode(0o644);
+                    }
+                    assert_eq!(sent(&p), before, "{what}, {how}");
+                    p.restart_by(other());
+                    if how == "held" {
+                        p.post("/pause", json!({"on": false, "owner_code": CODE}));
+                    }
+                    p.tick();
+                    let place = format!("{what}, {how}");
+                    follow_up(&p, what, before);
+                    let _ = place;
+                });
+            }
+        }
+    });
+}
+
+/// Nobody knows if a message by the old channel arrived. After the change the owner says "send it
+/// again": it was approved for the old way, so it does not go by the new one without a new yes.
+#[test]
+fn send_again_after_the_channel_changed_does_not_go_without_a_yes() {
+    let mut p = waiting("a run by itself");
+    let before = files(&p);
+    after(&p, 601);
+    let all = files(&p);
+    let receipts = String::from_utf8(all[1].clone()).unwrap();
+    let mut end = before[1].len();
+    for line in receipts[end..].split_inclusive('\n') {
+        end += line.len();
+        if line.contains("send_started") {
+            break;
+        }
+    }
+    let cut = [before[0].clone(), all[1][..end].to_vec(), before[2].clone()];
+    let now = p.now();
+    p.off();
+    let mut q = put(&cut, now, Channel::practice());
+    q.tick();
+    let was = sent(&q);
+    q.restart_by(other());
+    q.tick();
+    let unsure = card(&q, "not_sure_it_arrived").expect("asked about it");
+    let said = q.decide(&unsure, json!({"answer": "send_again"}));
+    // No time is promised for what will not go.
+    let said = said["message"].as_str().unwrap().to_string();
+    assert!(said.starts_with("It will not go out: "), "{said}");
+    let started = lines(&q).len();
+    after(&q, 700);
+    after(&q, 700);
+    let (left, asked) = left_and_asked(&q, started);
+    assert!(left.is_subset(&asked), "went without a yes");
+    assert_eq!(sent(&q), was);
+}

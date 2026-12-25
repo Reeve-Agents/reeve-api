@@ -12,6 +12,7 @@ use crate::say::run_question;
 use crate::trust::Who;
 use crate::words::pick;
 use reeve_verify::Lang;
+use std::collections::BTreeSet;
 
 /// The number and the email of an entry, and the ones it had while its STOP stood.
 fn addresses(p: &Person) -> impl Iterator<Item = &String> {
@@ -23,19 +24,27 @@ impl Core {
         self.state.people.iter().chain(&self.state.gone)
     }
 
-    /// Every entry that is the same person as this one: itself, and whoever has one of its
-    /// addresses, also off the list.
+    /// Every entry that is the same person as this one: itself first, and whoever has one of its
+    /// addresses, or one of theirs, and so on, also off the list. An email may join two entries
+    /// and a number the next two: a STOP goes all the way (T-VF-956).
     pub(crate) fn same_person(&self, alias: &str) -> Vec<String> {
-        let mine: Vec<&String> = self
-            .entries()
-            .filter(|p| p.alias == alias)
-            .flat_map(addresses)
-            .collect();
-        let others = self
-            .entries()
-            .filter(|p| p.alias != alias && addresses(p).any(|a| mine.contains(&a)))
-            .map(|p| p.alias.clone());
-        std::iter::once(alias.to_string()).chain(others).collect()
+        let mut same = vec![alias.to_string()];
+        let mut known: BTreeSet<&String> = BTreeSet::new();
+        let mut next = 0;
+        while let Some(one) = same.get(next).cloned() {
+            next += 1;
+            known.extend(
+                self.entries()
+                    .filter(|p| p.alias == one)
+                    .flat_map(addresses),
+            );
+            for p in self.entries() {
+                if !same.contains(&p.alias) && addresses(p).any(|a| known.contains(a)) {
+                    same.push(p.alias.clone());
+                }
+            }
+        }
+        same
     }
 
     /// Words from the same number or address may mean stop, and the owner has not said yet.

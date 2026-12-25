@@ -35,6 +35,8 @@ pub(crate) struct Lock {
     used: bool,
     /// The last press or key, by the real clock. `None`: locked.
     pressed: Option<u64>,
+    /// The latest the clock has shown since. A clock that goes back behind it was set back.
+    seen: u64,
 }
 
 /// The one refusal while it is locked. It says nothing about the business.
@@ -92,7 +94,8 @@ impl Core {
         }
         let limit = u64::from(self.lock_minutes()) * 60;
         self.lock.pressed = match (self.real_now(), self.lock.pressed) {
-            (Some(now), Some(at)) if at <= now + CORRECTED_SECS && now < at + limit => {
+            (Some(now), Some(at)) if self.lock.seen <= now + CORRECTED_SECS && now < at + limit => {
+                self.lock.seen = self.lock.seen.max(now);
                 Some(at.min(now))
             }
             _ => None,
@@ -102,6 +105,7 @@ impl Core {
 
     fn pressed(&mut self) {
         self.lock.pressed = self.real_now();
+        self.lock.seen = self.lock.pressed.unwrap_or(0);
     }
 
     pub(crate) fn lock_now(&mut self) {

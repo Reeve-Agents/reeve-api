@@ -298,8 +298,12 @@ impl Core {
             ]));
         }
         let permission = Core::change_contact(&mut person, new, now)?;
-        // A STOP stays with them, and with the number it came from.
-        if !check.is_empty() && self.has_stopped(alias, now) {
+        // A STOP stays with them, and with the number it came from. So it does while nobody has
+        // said yet whether their words meant stop.
+        let stop = self.has_stopped(alias, now)
+            || self.may_have_stopped(alias)
+            || self.may_have_stopped_elsewhere(alias);
+        if !check.is_empty() && stop {
             let old = &self.state.people[n];
             let gone = old.phone.iter().chain(&old.email).cloned();
             person.was.extend(gone);
@@ -307,7 +311,8 @@ impl Core {
         let old = &self.state.people[n];
         let in_the_text =
             (&person.name, person.due_day, person.amount) != (&old.name, old.due_day, old.amount);
-        if (in_the_text || !check.is_empty()) && self.waits_for(alias, now) {
+        let moved = !check.is_empty();
+        if (in_the_text || moved) && self.waits_for(alias, moved, now) {
             return Err(No::changed([
                 "A message to this person is waiting, with the old name, day, amount or address. Answer it or take it back first.",
                 "Satu pesan untuk orang ini masih menunggu, dengan nama, tanggal, jumlah, atau alamat yang lama. Jawab atau batalkan dulu.",
@@ -351,11 +356,20 @@ impl Core {
         Ok((message, alias.to_string()))
     }
 
-    fn waits_for(&self, alias: &str, now: u64) -> bool {
+    /// Whether a change has to wait for something that is for them. A card, and a message in its
+    /// ten minutes. A new number or email (`moved`) also waits for one that is held after them,
+    /// tried again or may be sent again: its words are looked at once more before it leaves, and
+    /// where it goes is not.
+    fn waits_for(&self, alias: &str, moved: bool, now: u64) -> bool {
         let cards = self.day.approvals.pending().iter().map(|p| &p.parts);
+        let unsure = self.open_unsure();
         let leaving = self.day.outbox.items().iter();
         let leaving = leaving
-            .filter(|i| i.status == ItemStatus::Staged && now < i.due_at)
+            .filter(|i| match i.status {
+                ItemStatus::Staged => moved || now < i.due_at,
+                ItemStatus::Failed => moved,
+                _ => moved && unsure.contains(&i.key),
+            })
             .map(|i| &i.parts);
         cards.chain(leaving).any(|p| p.tenant_alias == alias)
     }
