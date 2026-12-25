@@ -106,6 +106,9 @@ fn every_example_has_the_shape_of_its_route() {
     both::<ChangePay, Done>(seen, "pay-change");
     both::<GiveAdvance, Done>(seen, "pay-advance");
     both::<ChangeAdvance, Done>(seen, "pay-advance-change");
+    both::<NewCorrection, Done>(seen, "pay-correction");
+    both::<ChangeCorrection, Done>(seen, "pay-correction-change");
+    answer::<PayMonthView>(seen, "pay-suggested");
     both::<ApprovePay, Done>(seen, "pay-approve");
     both::<MarkPaid, Done>(seen, "pay-paid");
     answer::<Page>(seen, "page");

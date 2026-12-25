@@ -5,10 +5,11 @@ use crate::api::CameIn;
 use crate::api::{
     AddBill, AddFact, AddPerson, AddPromise, AddRow, AddTyped, AddressChange, AgreeAll, ApprovePay,
     ApproveWeek, BackupCall, ChangeAdvance, ChangeAnswer, ChangeAutomation, ChangeBill,
-    ChangeClass, ChangeFact, ChangePay, ChangePerson, ChangePromise, ChangeRow, ChangeTyped,
-    Decide, Done, ErrorCode, GiveAdvance, HandAnswerIn, HandCameIn, HandOpenIn, LanguageChoice,
-    LockCall, MarkPaid, Pause, PeopleLines, PersonDone, Problem, PromiseLines, ReadBill, Recover,
-    Refusal, RestoreCall, RowDone, Say, Setup, Skip, Tell, TellAnswer, Tongue, WeekLimit,
+    ChangeClass, ChangeCorrection, ChangeFact, ChangePay, ChangePerson, ChangePromise, ChangeRow,
+    ChangeTyped, Decide, Done, ErrorCode, GiveAdvance, HandAnswerIn, HandCameIn, HandOpenIn,
+    LanguageChoice, LockCall, MarkPaid, NewCorrection, Pause, PeopleLines, PersonDone, Problem,
+    PromiseLines, ReadBill, Recover, Refusal, RestoreCall, RowDone, Say, Setup, Skip, Tell,
+    TellAnswer, Tongue, WeekLimit,
 };
 use crate::core::Core;
 use crate::lock::shut;
@@ -318,6 +319,11 @@ fn answer(core: &mut Core, call: &Call) -> Result<Reply, No> {
                 _ => Err(No::not_here()),
             }
         }
+        (Method::Post, "pay", Some("corrections")) => {
+            let new: NewCorrection = read(call)?;
+            let step = core.change(|c, now| c.correction_add(&new, now));
+            ok(core, step)
+        }
         (Method::Post, "pay", Some("advances")) => {
             let new: GiveAdvance = read(call)?;
             let step = core.change(|c, now| c.advance_give(&new, now));
@@ -326,6 +332,12 @@ fn answer(core: &mut Core, call: &Call) -> Result<Reply, No> {
         (Method::Post, "pay", Some(address)) => {
             let parts: Vec<&str> = address.split('/').collect();
             match parts[..] {
+                ["corrections", n] => {
+                    let n: u32 = n.parse().map_err(|_| No::not_here())?;
+                    let new: ChangeCorrection = read(call)?;
+                    let step = core.change(|c, now| c.correction_change(n, &new, now));
+                    ok(core, step)
+                }
                 ["advances", n] => {
                     let n: u32 = n.parse().map_err(|_| No::not_here())?;
                     let new: ChangeAdvance = read(call)?;
