@@ -145,7 +145,10 @@ fn somebody_erased_after_the_copy_is_erased_again_before_the_card() {
     // The file next to the copies holds only the code, when, and a code made with the key.
     let note = std::fs::read_to_string(o.spot.0.join("reeve-erased")).unwrap();
     assert!(note.contains("K01"), "{note}");
-    for word in ["sari", "contoh", "812", "example.test", "bisa tolong"] {
+    // The note holds codes of 64 random hex letters, so a short digit string would show up by chance:
+    // look for the number in the forms it is written in, which are long.
+    let long = ["6281200000001", "081200000001", "81200000001", "812-0000-0001", "812 0000 0001"];
+    for word in ["sari", "contoh", "example.test", "bisa tolong"].into_iter().chain(long) {
         assert!(!note.to_lowercase().contains(word), "{word} in {note}");
     }
     // Put back: they are not.
