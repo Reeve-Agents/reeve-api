@@ -418,7 +418,7 @@ fn a_sentence_with_one_amount_for_each_item_asks_and_never_guesses() {
 fn what_cannot_be_read_is_shown_beside_the_bill_and_needs_a_yes_to_go_without() {
     let p = program();
     let text =
-        "Toko Makmur\ntepung 4 sak @350.000\ngula 10 kg\nthanks for your order\njatuh tempo 30 mar";
+        "Toko Makmur\ntepung 4 sak @350.000\ngula 10 kg\nbeli di pasar kemarin\njatuh tempo 30 mar";
     let read = p.post("/bills/read", json!({"text": text}));
     assert_eq!(read["ok"], true);
     assert_eq!(read["held"], true);

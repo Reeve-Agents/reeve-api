@@ -2,7 +2,7 @@
   "method": "POST",
   "path": "/api/v1/bills/read",
   "request": {
-    "text": "Toko Makmur nota M-0413 tgl 10 mar\ntepung 4 sak 350rb = 1,4jt\ngula 10kg @17.500\nragi 2 bks 48.000\ntotal 1.671.000\njatuh tempo 30 mar\nterima kasih"
+    "text": "Toko Makmur nota M-0413 tgl 10 mar\ntepung 4 sak 350rb = 1,4jt\ngula 10kg @17.500\nragi 2 bks 48.000\ntotal 1.671.000\njatuh tempo 30 mar\nbelum diantar kemarin"
   },
   "status": 200,
   "en": {
@@ -98,8 +98,8 @@
     "unread": [
       {
         "line": 7,
-        "text": "terima kasih",
-        "words": "Line 7 was not read: \"terima kasih\". Write it as an item with a quantity and an amount, or leave it out."
+        "text": "belum diantar kemarin",
+        "words": "Line 7 was not read: \"belum diantar kemarin\". Write it as an item with a quantity and an amount, or leave it out."
       }
     ]
   },
@@ -196,8 +196,8 @@
     "unread": [
       {
         "line": 7,
-        "text": "terima kasih",
-        "words": "Baris 7 belum terbaca: \"terima kasih\". Tulis sebagai barang dengan jumlah dan harga, atau abaikan."
+        "text": "belum diantar kemarin",
+        "words": "Baris 7 belum terbaca: \"belum diantar kemarin\". Tulis sebagai barang dengan jumlah dan harga, atau abaikan."
       }
     ]
   }

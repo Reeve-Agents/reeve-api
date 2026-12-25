@@ -121,6 +121,24 @@ New code goes where the owner of the rule already is. The rules that decide go i
 | Due before the bill date, or more than 400 days away | Refused in words | Bill 3 Mar, due 1 Mar |
 | Limits | At most 40 lines for a bill, 300 bills for a month, 60 people in a pay month; past the limit it says so | |
 
+**Reading a bill as people write it (T-CN-974).** Plain code reads a pasted bill. It never guesses money, and one line it cannot read never turns down the paste.
+
+| Written | Read as |
+|---|---|
+| `Diskon 50.000`, potongan, retur, `DP` or uang muka, discount, return, deposit | A line that **takes away**, shown in words ("Potongan Rp50.000"). It has no quantity, is never goods, and is never compared with an earlier price. |
+| `ongkir 15rb`, pajak or PPN, biaya admin, parkir, delivery, tax | A line that **adds**, shown the same way. |
+| The lines that take away come to more than the rest | Refused in words: a bill is never below Rp0. |
+| `tempo 2 minggu`, `tempo 30 hari`, `14 days`, `net 14`, `due in 2 weeks`, `1 bulan` | A **distance** from the bill date (a month is a calendar month). A bare number such as `tempo 30` stays a day of the month. A number that is neither, such as `tempo 45`, is asked: "When do you pay this?" |
+| `1. Beras 25kg x 3 = 1.050.000` | The number in front is dropped; `25kg` is part of the name; 3 is the count. `gula 10kg x 17.500` stays a price. |
+| `gas 3kg 5 tabung 22rb` | Two quantities: the first belongs to the name. The one amount is asked as always. |
+| `udah dibayar`, `sudah lunas`, `paid` on a line of its own | Already paid. If a due day is also written, the line stays beside the bill for the owner. |
+| A name on the last line, no supplier found yet | Asked: "Is Bu Sri the supplier?" Never taken. As the first line it is the supplier, as before. |
+| `Pagi bu, ini tagihannya ya`, `Terima kasih` | Passed over, not listed as unread. A line with a number in it is never passed over. |
+| `Toko Plastik: kresek 10 pak 8.500, ..., ongkir 15rb. total 390rb` | An unknown word before a colon is the supplier when goods follow. A sentence ends after a word with a number and a point. |
+| `listrik bulan ini 450rb` | One thing for that amount. Only "Who do you pay?" is missing. |
+
+**The limit.** This list stops here. What the rules cannot read stays as text beside the bill and the owner fills in the fields. Reading more of what people write is work for a real AI model behind "Tell Reeve" (point 10 of "Before a real customer" in `INC-4R-plan.md`), not for a longer list of words. Each new word added to the list is one more case that can be read wrongly without a sound.
+
 **Checks of a bill.** Each check gives a code and a sentence. The codes are `sum_off`, `twice`, `price_up`, `far_off`, `total_far_off`, `unit_changed`, `date_off`, `part_missing` and `not_rupiah`.
 
 - **Twice:** same supplier (case and spaces ignored), same number and part, or same date, same total and the same lines. The second one is not added; the owner can add it if it is really a second bill, by saying so.

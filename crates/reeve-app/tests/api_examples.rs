@@ -81,6 +81,7 @@ fn every_example_has_the_shape_of_its_route() {
     answer::<Bills>(seen, "bills");
     both::<ReadBill, BillRead>(seen, "bill-read");
     both::<ReadBill, BillRead>(seen, "bill-read-free");
+    both::<ReadBill, BillRead>(seen, "bill-read-signed");
     both::<AddBill, BillAdded>(seen, "bill-add");
     both::<ChangeBill, BillDone>(seen, "bill-change");
     answer::<BillsWeek>(seen, "bills-week");
