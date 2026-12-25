@@ -60,6 +60,7 @@ pub mod owner_language;
 pub mod owner_question;
 pub mod p2_card;
 pub mod p2_defs;
+pub mod pay_check;
 pub mod pay_sheet;
 pub mod place_sync;
 pub mod proof_badge;
