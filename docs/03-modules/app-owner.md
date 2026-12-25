@@ -50,6 +50,8 @@ The safe copy (`backup.js`, `GET` and `POST /backup`): the folder, the recovery 
 
 The supplier bills (`bills.js`, `GET /bills`, `POST /bills/read`, `POST /bills`): the owner pastes a bill, sees each line, the checks and what Reeve asks, corrects one field or answers, and adds it. A check that holds is added only with the press that says it was read; lines Reeve could not read stay in sight. The screen says on every visit that Reeve pays nothing.
 
+Money that has not come in (`T-PL-750`, `crates/reeve-app/src/promises.rs`, `GET` and `POST /promises`, `POST /promises/{id}`): who owes what and since when, for one job, trip, order or month of rent, with the parts that came. The owner writes all of it; a part can be taken back for ten minutes. Disputed and given up have their own words. Somebody who owes only such a thing is on the people list without a monthly amount and gets no monthly reminder. The screen is not built (T-UX-750).
+
 ## Config
 No secrets and no environment settings. `REEVE_TIMING=1` prints the moment a page has loaded, for measuring the start time, and when the program was held for more than three seconds. A program built for development reads `REEVE_WALK_CLOCK` (a file with the seconds its clock is ahead), for the browser walks; a release build does not.
 
@@ -57,6 +59,7 @@ No secrets and no environment settings. `REEVE_TIMING=1` prints the moment a pag
 - `apps/owner/test/app-*.test.ts` (screens and start page)
 - `crates/reeve-app/tests/pl961_start.rs` (loop, second start, kill, folder that cannot be written)
 - `crates/reeve-app/tests/who_paid.rs` (the question before a run by itself)
+- `crates/reeve-app/tests/promises.rs` (money that has not come in, with the figures of the INC-10 story)
 - `crates/reeve-app/tests/window_closed.rs` (what the icon says, what stands still, missed runs)
 - `cargo test --offline` in `apps/owner/src-tauri` (choice, folders, second app, what the window may show). CI does not run it.
 

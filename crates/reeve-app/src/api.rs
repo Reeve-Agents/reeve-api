@@ -527,6 +527,10 @@ pub struct PersonRow {
     pub email: Option<String>,
     /// How and when they agreed to get messages. `null`: not yet.
     pub agreed: Option<Agreed>,
+    /// They have no monthly amount: they are on the list because they owe something once, or because
+    /// they get messages. `amount` is 0 and the due day means nothing.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub no_monthly: bool,
     /// The same in words, always filled.
     pub permission_text: String,
     /// Set when another entry has the same number or address: one STOP stops both.
@@ -2072,4 +2076,149 @@ pub struct HandAnswerIn {
 #[serde(deny_unknown_fields)]
 pub struct HandCameIn {
     pub paid: bool,
+}
+
+// ---- The money that has not come in yet (INC-10, T-PL-750) ----
+
+/// `GET /promises`: who owes what, since when. The owner writes all of it; Reeve collects nothing.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Promises {
+    pub revision: u64,
+    /// From how many people something is still to come in.
+    pub people: u32,
+    /// Whole rupiah, with what is disputed and without what the owner let go.
+    pub open: u64,
+    /// "Rp3.420.000 is not in yet, from 5 people."
+    pub open_text: String,
+    /// The part of it whose day is over.
+    pub late: u64,
+    pub late_text: String,
+    /// What is open, the oldest day first.
+    pub rows: Vec<PromiseRow>,
+    /// Paid or let go, the newest first, at most 50.
+    pub closed: Vec<PromiseRow>,
+    /// Always the same plain sentence: Reeve collects nothing and holds no money.
+    pub says: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PromiseKind {
+    Service,
+    Trip,
+    Brand,
+    Preorder,
+    Rent,
+    Other,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PromiseState {
+    Open,
+    /// The person says it is wrong. It still counts as not in, and gets no text.
+    Disputed,
+    Paid,
+    GivenUp,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PromiseRow {
+    /// `promise-1`.
+    pub id: String,
+    /// The code of the person on the people list.
+    pub person: String,
+    pub name: String,
+    pub what: String,
+    pub kind: PromiseKind,
+    pub kind_words: String,
+    pub amount: u64,
+    pub amount_text: String,
+    pub open: u64,
+    pub open_text: String,
+    /// `YYYY-MM-DD`.
+    pub due: String,
+    /// "12 days late", "today", "in 3 days". Not on what is closed.
+    pub due_words: Option<String>,
+    pub late: bool,
+    /// The day the person named, `YYYY-MM-DD`.
+    pub promised: Option<String>,
+    pub promised_words: Option<String>,
+    pub state: PromiseState,
+    pub state_words: String,
+    pub parts: Vec<PromisePart>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PromisePart {
+    pub id: u32,
+    /// The day it came, `YYYY-MM-DD`.
+    pub date: String,
+    pub amount: u64,
+    pub amount_text: String,
+    pub taken_back: bool,
+    /// For ten minutes after it was written down.
+    pub can_take_back: bool,
+}
+
+/// `POST /promises`. Either `person` or `name`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AddPromise {
+    /// The code of somebody on the people list.
+    #[serde(default)]
+    pub person: Option<String>,
+    /// A new name. They come on the people list, without a monthly amount.
+    #[serde(default)]
+    pub name: Option<String>,
+    /// The name is on the list already, and this is another person.
+    #[serde(default)]
+    pub somebody_else: bool,
+    pub what: String,
+    pub kind: PromiseKind,
+    /// Whole rupiah.
+    pub amount: u64,
+    /// `YYYY-MM-DD`.
+    pub due: String,
+    /// The same person, thing, amount and day is on the list already, and this is a second one.
+    #[serde(default)]
+    pub again: bool,
+}
+
+/// `POST /promises/{id}`: one thing at a time. A correction may hold several fields.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct ChangePromise {
+    /// Money that came, in whole rupiah.
+    pub came: Option<u64>,
+    /// With `came`: the day it came, `YYYY-MM-DD`. Left out: today.
+    pub came_on: Option<String>,
+    /// The number of a part, within ten minutes.
+    pub take_back: Option<u32>,
+    /// The day the person named, `YYYY-MM-DD`. An empty text takes it off.
+    pub promised: Option<String>,
+    /// They say it is wrong (`true`), or the owner looked and it is right (`false`).
+    pub disputed: Option<bool>,
+    /// Let it go (`true`), or open it again (`false`).
+    pub given_up: Option<bool>,
+    /// A correction, while something of it is open.
+    pub what: Option<String>,
+    pub kind: Option<PromiseKind>,
+    pub amount: Option<u64>,
+    pub due: Option<String>,
+    /// Another person of the list, as long as no money came.
+    pub person: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PromiseDone {
+    pub revision: u64,
+    pub message: String,
+    pub id: String,
+    /// The code of the person.
+    pub person: String,
 }

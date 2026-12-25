@@ -29,6 +29,9 @@ pub struct State {
     /// The supplier bills the owner wrote down (T-PL-970).
     #[serde(default)]
     pub bills: crate::bills::BillBook,
+    /// The money that has not come in yet (T-PL-750).
+    #[serde(default)]
+    pub promises: crate::promises::PromiseBook,
     /// The pay of each month and the advances given (T-PL-971).
     #[serde(default)]
     pub pay: crate::pay::PayBook,
