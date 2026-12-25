@@ -2,19 +2,23 @@
 //! the same order, and a number for the rest. It decides nothing and changes nothing: each thing
 //! leads to its own screen or its own decision message.
 //!
-//! Order (`docs/06-design/engine/book-and-trials.md`): money first, the highest amount on top, then
-//! what ends today, then something that may be wrong, then one proposal. Equal things go by day and
-//! then by id, so the same data always gives the same desk.
+//! Order (`docs/06-design/engine/book-and-trials.md`): money that is not in yet, then "did you send
+//! it?", then what ends today with the earliest first, then what ends later, then something that may
+//! be wrong, then a proposal. Money and "did you send it?" are one thing each, and what ends today
+//! always has a place: it is never behind "can wait". Equal things go by day and then by id, so the
+//! same data always gives the same desk.
 
 use crate::api::{DecisionKind, Desk, DeskKind, DeskThing, HandState, Tongue};
 use crate::core::Core;
-use crate::words::{clock, day, lang, moment, pick};
+use crate::words::{clock, day, lang, moment, pick, start_of};
 use reeve_control::cost_card::rupiah;
 use reeve_control::schedule::{days_from_civil, wib_day};
 use serde::{Deserialize, Serialize};
-use std::cmp::Reverse;
 
 const SHOWN: usize = 3;
+const DAY: u64 = 86_400;
+/// So long after the press the owner is asked here if the text went out.
+const ASKED_FOR: u64 = 3 * DAY;
 /// So many whole days without a look, and it is said that nobody looked.
 const AWAY: i64 = 2;
 
@@ -32,7 +36,11 @@ pub struct Ran {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Rank {
     Money,
+    /// "Did you send it?"
+    Sent,
     EndsToday,
+    /// It has a last day, and that is not today.
+    EndsLater,
     MayBeWrong,
     Proposal,
 }
@@ -41,22 +49,51 @@ pub enum Rank {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Thing {
     pub rank: Rank,
-    /// Whole rupiah, 0 when it is not about an amount.
-    pub amount: u64,
-    /// Unix seconds of the day it ends on.
+    /// Unix seconds of the moment it ends.
     pub by: u64,
     pub shown: DeskThing,
 }
 
-/// The order of the desk, whatever order the things came in.
-pub fn in_order(mut things: Vec<Thing>) -> Vec<Thing> {
-    things.sort_by(|a, b| {
-        let key = |t: &Thing| (t.rank, Reverse(t.amount), t.by);
-        key(a)
-            .cmp(&key(b))
-            .then_with(|| a.shown.id.cmp(&b.shown.id))
-    });
-    things
+/// What is on the desk, and what is behind the number.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Laid {
+    pub shown: Vec<Thing>,
+    /// Hidden, and it ends today.
+    pub today: usize,
+    /// Hidden, and nothing ends before tomorrow.
+    pub can_wait: usize,
+}
+
+/// The desk, whatever order the things came in. One place each for money, for "did you send it?" and
+/// for what ends first today; what is free goes to the next ones in the order.
+pub fn lay(mut things: Vec<Thing>) -> Laid {
+    things.sort_by(|a, b| (a.rank, a.by, &a.shown.id).cmp(&(b.rank, b.by, &b.shown.id)));
+    let first = |rank| things.iter().position(|t| t.rank == rank);
+    let mut places: Vec<usize> = [Rank::Money, Rank::Sent, Rank::EndsToday]
+        .into_iter()
+        .filter_map(first)
+        .collect();
+    let rest = (0..things.len()).filter(|n| things[*n].rank >= Rank::EndsToday);
+    for n in rest {
+        if places.len() < SHOWN && !places.contains(&n) {
+            places.push(n);
+        }
+    }
+    let mut laid = Laid {
+        shown: Vec::new(),
+        today: 0,
+        can_wait: 0,
+    };
+    for (n, thing) in things.into_iter().enumerate() {
+        if places.contains(&n) {
+            laid.shown.push(thing);
+        } else if thing.rank == Rank::EndsToday {
+            laid.today += 1;
+        } else {
+            laid.can_wait += 1;
+        }
+    }
+    laid
 }
 
 impl Core {
@@ -110,7 +147,6 @@ impl Core {
         };
         Some(Thing {
             rank: Rank::Money,
-            amount,
             by: now,
             shown: DeskThing {
                 id: "promises".into(),
@@ -121,43 +157,80 @@ impl Core {
         })
     }
 
+    /// The texts by hand that were opened and not answered, as one thing. After three days without
+    /// an answer one is "not known" on its list and is not asked about here any more.
+    fn sent_thing(&self, now: u64, t: Tongue) -> Option<Thing> {
+        let all = self.state.hand.messages.iter();
+        // An email is not sent by the owner's hands: its own line says where it is.
+        let opened = all.filter(|m| m.state == HandState::Opened && m.mail.is_none());
+        let opened = opened.filter_map(|m| Some((m.opened_at?, m)));
+        let mut asked: Vec<_> = opened.filter(|(at, _)| now < at + ASKED_FOR).collect();
+        asked.sort_by_key(|(at, m)| (*at, &m.id));
+        let (at, first) = asked.first()?;
+        let on = day(*at, t).text;
+        let mut names: Vec<String> = Vec::new();
+        for (_, m) in &asked {
+            let name = self.name_of(&m.person);
+            if !names.contains(&name) {
+                names.push(name);
+            }
+        }
+        let more = names.len().saturating_sub(SHOWN);
+        names.truncate(SHOWN);
+        let names = names.join(", ");
+        let shown = match asked.len() {
+            1 => DeskThing {
+                id: first.id.clone(),
+                kind: DeskKind::Hand,
+                title: match t {
+                    Tongue::En => format!("Did you send the text to {names}?"),
+                    Tongue::Id => format!("Teks untuk {names} sudah Anda kirim?"),
+                },
+                line: match t {
+                    Tongue::En => format!("You opened it on {on}. Reeve cannot see it."),
+                    Tongue::Id => format!("Anda membukanya {on}. Reeve tidak bisa melihatnya."),
+                },
+            },
+            n => DeskThing {
+                id: "hand".into(),
+                kind: DeskKind::Hand,
+                title: match t {
+                    Tongue::En => format!("{n} texts: did you send them?"),
+                    Tongue::Id => format!("{n} teks: sudah dikirim?"),
+                },
+                line: match (t, more) {
+                    (Tongue::En, 0) => format!("To {names}. Reeve cannot see it."),
+                    (Tongue::En, _) => format!("To {names} and {more} more. Reeve cannot see it."),
+                    (Tongue::Id, 0) => format!("Untuk {names}. Reeve tidak bisa melihatnya."),
+                    (Tongue::Id, _) => {
+                        format!("Untuk {names} dan {more} lagi. Reeve tidak bisa melihatnya.")
+                    }
+                },
+            },
+        };
+        Some(Thing {
+            rank: Rank::Sent,
+            by: *at,
+            shown,
+        })
+    }
+
     /// Everything that needs the owner now, in no order.
     fn desk_things(&self, now: u64, t: Tongue) -> Vec<Thing> {
+        let today = wib_day(now).0;
         let mut out: Vec<Thing> = self.money_thing(now, t).into_iter().collect();
-        for m in &self.state.hand.messages {
-            if m.state != HandState::Opened {
-                continue;
-            }
-            let name = self.name_of(&m.person);
-            out.push(Thing {
-                rank: Rank::Money,
-                amount: m.amount,
-                by: m.opened_at.unwrap_or(now),
-                shown: DeskThing {
-                    id: m.id.clone(),
-                    kind: DeskKind::Hand,
-                    title: match t {
-                        Tongue::En => format!("Did you send the text to {name}?"),
-                        Tongue::Id => format!("Teks untuk {name} sudah Anda kirim?"),
-                    },
-                    line: match t {
-                        Tongue::En => format!(
-                            "You opened it on {}. Reeve cannot see it.",
-                            day(m.opened_at.unwrap_or(now), t).text
-                        ),
-                        Tongue::Id => format!(
-                            "Anda membukanya {}. Reeve tidak bisa melihatnya.",
-                            day(m.opened_at.unwrap_or(now), t).text
-                        ),
-                    },
-                },
-            });
-        }
+        out.extend(self.sent_thing(now, t));
         if let Some(bills) = self.bills_due_card(t) {
+            let mut all = self.state.bills.bills.iter();
+            let now_due = all.any(|k| k.open() > 0 && k.bill.due_date <= today);
             out.push(Thing {
-                rank: Rank::EndsToday,
-                amount: 0,
-                by: now,
+                rank: if now_due {
+                    Rank::EndsToday
+                } else {
+                    Rank::EndsLater
+                },
+                // The end of the day, so that a question that ends at nine is before it.
+                by: start_of(today) + DAY - 1,
                 shown: DeskThing {
                     id: "bills".into(),
                     kind: DeskKind::Bills,
@@ -168,14 +241,15 @@ impl Core {
         }
         out.extend(self.decisions(t).open.into_iter().map(|d| Thing {
             rank: match d.kind {
-                DecisionKind::WhoPaid => Rank::Money,
-                DecisionKind::SendMessages
+                // Midnight is the end of the day before it.
+                _ if wib_day(d.deadline.at.saturating_sub(1)).0 <= today => Rank::EndsToday,
+                DecisionKind::WhoPaid
+                | DecisionKind::SendMessages
                 | DecisionKind::CustomerAsks
-                | DecisionKind::NotSureItArrived => Rank::EndsToday,
+                | DecisionKind::NotSureItArrived => Rank::EndsLater,
                 DecisionKind::ForYou | DecisionKind::LookAtAnswer => Rank::MayBeWrong,
                 DecisionKind::ApproveAutomation | DecisionKind::MoreTrust => Rank::Proposal,
             },
-            amount: 0,
             by: d.deadline.at,
             shown: DeskThing {
                 id: d.id,
@@ -190,8 +264,8 @@ impl Core {
     /// `GET /desk`.
     pub fn desk_view(&self, t: Tongue) -> Desk {
         let now = self.now().unwrap_or_default();
-        let things = in_order(self.desk_things(now, t));
-        let more = things.len().saturating_sub(SHOWN) as u32;
+        let laid = lay(self.desk_things(now, t));
+        let (today, wait) = (laid.today, laid.can_wait);
         let looked = clock(now);
         let away = self.state.ran.away.filter(|(_, back)| {
             let real = self.real_now().unwrap_or_default();
@@ -220,16 +294,23 @@ impl Core {
                 )
                 .into()
             }),
-            nothing: things.is_empty().then(|| match t {
+            nothing: laid.shown.is_empty().then(|| match t {
                 Tongue::En => format!("Nothing needs you. Looked at {looked}."),
                 Tongue::Id => format!("Tidak ada yang perlu Anda putuskan. Dicek {looked}."),
             }),
-            things: things.into_iter().take(SHOWN).map(|x| x.shown).collect(),
-            more,
-            more_text: (more > 0).then(|| match t {
-                Tongue::En => format!("{more} more can wait"),
-                Tongue::Id => format!("{more} hal lain bisa menunggu"),
-            }),
+            things: laid.shown.into_iter().map(|x| x.shown).collect(),
+            more: (today + wait) as u32,
+            // "Can wait" is said only when that is true for all of it.
+            more_text: match (today, wait, t) {
+                (0, 0, _) => None,
+                (0, n, Tongue::En) => Some(format!("{n} more can wait")),
+                (0, n, Tongue::Id) => Some(format!("{n} hal lain bisa menunggu")),
+                (1, 0, Tongue::En) => Some("1 more ends today".into()),
+                (n, 0, Tongue::En) => Some(format!("{n} more end today")),
+                (n, 0, Tongue::Id) => Some(format!("{n} lagi berakhir hari ini")),
+                (n, k, Tongue::En) => Some(format!("{} more, {n} of them today", n + k)),
+                (n, k, Tongue::Id) => Some(format!("{} hal lain, {n} berakhir hari ini", n + k)),
+            },
             after: after.after,
             after_text: (after.texts.sent > 0).then_some(after.after_text),
         }

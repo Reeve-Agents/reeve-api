@@ -2621,7 +2621,7 @@ pub struct Desk {
     pub nothing: Option<String>,
     pub things: Vec<DeskThing>,
     pub more: u32,
-    /// "4 more can wait".
+    /// "4 more can wait", or "2 more end today" when that is so.
     pub more_text: Option<String>,
     /// The same figure as in `GET /came-after`.
     pub after: u64,
@@ -2632,7 +2632,8 @@ pub struct Desk {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DeskThing {
-    /// The id of the decision or of the text by hand; `promises` and `bills` for those screens.
+    /// The id of the decision or of the text by hand; `promises`, `bills`, and `hand` for more than
+    /// one text, for those screens.
     pub id: String,
     pub kind: DeskKind,
     pub title: String,

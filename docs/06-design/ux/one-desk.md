@@ -53,8 +53,12 @@ Yang lain sudah dicek dan baik-baik saja
 [Belum masuk] [Untung] [Coba dulu] [Tempat] [Kegiatan]
 ```
 
+Order: money that is not in yet, "sudah dikirim?", what ends today with the earliest first, what ends later, what may be wrong, a proposal. Things of one kind are one line ("2 teks: sudah dikirim?"), so money and "sudah dikirim?" take one place each, and what ends today always has one.
+
 | State | What it says |
 |---|---|
+| More than one ends today | The earliest is shown. Under the three: "2 lagi berakhir hari ini", or "3 hal lain, 2 berakhir hari ini". "Bisa menunggu" only when nothing behind it ends today |
+| A text was opened and not answered | "2 teks: sudah dikirim?" for three days. Then it is off the desk and "belum tahu terkirim atau belum" on the list |
 | Nothing to decide | "Tidak ada yang perlu kamu putuskan. Dicek 09.40." |
 | Computer was off | First line: "Belum dicek sejak Selasa. Sedang dicek." |
 | One part cannot be read | "Toko webmu belum bisa dibaca sejak 08.10. Yang lain ada di bawah." |
