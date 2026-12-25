@@ -23,7 +23,7 @@ impl Dice {
 
     /// Mostly a usual amount, sometimes one at an edge.
     fn amount(&mut self) -> i64 {
-        match self.roll(40) {
+        match self.roll(120) {
             0 => 0,
             1 => 1,
             2 => LARGEST,
@@ -36,7 +36,7 @@ impl Dice {
 }
 
 fn reason(dice: &mut Dice) -> String {
-    match dice.roll(30) {
+    match dice.roll(150) {
         0 => "ab".into(),
         1 => "  a    b ".into(),
         2 => "x".repeat(120),
@@ -51,7 +51,7 @@ fn person(dice: &mut Dice, n: usize, days: u32) -> (first::PersonInput, second::
         (first::Mode::Fixed { amount }, second::Wage::Fixed(amount))
     } else {
         let rate = dice.amount();
-        let halves = match dice.roll(12) {
+        let halves = match dice.roll(60) {
             0 => days * 2,
             1 => days * 2 + 1,
             2 => 0,
@@ -76,7 +76,11 @@ fn person(dice: &mut Dice, n: usize, days: u32) -> (first::PersonInput, second::
     let count = dice.of(&[0, 0, 0, 1, 1, 2, 2, 3, 5]);
     let (mut theirs, mut mine) = (Vec::new(), Vec::new());
     for _ in 0..count {
-        let (a, b) = dice.of(&kinds);
+        let (mut a, mut b) = dice.of(&kinds);
+        // An advance where none is open is a fault; a few are enough.
+        if a == first::Kind::Advance && open == 0 && dice.roll(20) != 0 {
+            (a, b) = kinds[0];
+        }
         let mut amount = dice.amount();
         if a == first::Kind::Advance && open > 0 && dice.roll(4) != 0 {
             amount = dice.of(&[open, open, open / 2, open + 1, 1]);
@@ -162,5 +166,5 @@ fn over_thousands_of_months_both_give_the_same_figures_or_none() {
     }
     // Not a run that only ever saw faults, or none.
     println!("same {same}, no figures {none}, above the largest before cuts {above}");
-    assert!(same > 8_000 && none > 2_000, "{same} {none}");
+    assert!(same > 10_000 && none > 2_000, "{same} {none}");
 }

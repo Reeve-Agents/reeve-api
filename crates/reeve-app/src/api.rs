@@ -1346,6 +1346,16 @@ pub enum PayState {
     Approved,
 }
 
+/// The second computation of the draft (T-DP-972). Where it does not agree, the person has a fault
+/// with both pays and the draft cannot be approved.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PayCheck {
+    pub agrees: bool,
+    /// The sum of the pays of the second computation.
+    pub second_total: i64,
+}
+
 /// The pay of one month. Reeve pays nothing: the owner pays in her own bank app and tells Reeve.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -1366,6 +1376,7 @@ pub struct PayMonthView {
     pub advances: Vec<AdvanceRow>,
     /// Nobody has a fault: the figures can be looked at as a whole.
     pub ready: bool,
+    pub check: PayCheck,
     /// "Reeve pays nothing. This is not checked against minimum wage, social insurance or tax."
     pub says: String,
 }
