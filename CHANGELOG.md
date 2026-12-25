@@ -10,6 +10,12 @@ All notable changes to reeve-api. Format: [Keep a Changelog](https://keepachange
 ## [Unreleased]
 
 ### Added
+- **Sending by hand**: Reeve prepares the WhatsApp message, the owner sends it herself and says whether she did; days later Reeve asks whether the money came in. Reeve never claims that a message was sent or arrived. No screen yet (`T-CN-980`, `KEP-39`).
+- **Money that has not come in yet**: one person can owe several things, each with its own day; money comes in parts, a part can be taken back for ten minutes, and "disputed" and "given up" have their own words. No screen yet (`T-PL-750`).
+- A Reeve put back from a copy shows one card on the day and lets nothing out until it is answered (`T-UX-964`).
+- The week's bills on the screen: a yes with the owner code, what was paid, and a card on the day when bills are due (`T-UX-970`).
+- A month's pay is computed a second time by other code, and held with both figures where the two differ (`T-DP-972`).
+- Rust builds of all projects on the development Mac take turns (`scripts/dev/rust-queue.sh`), and one command shows who is building.
 - **A copy can be put back** into an empty folder (`reeve restore`). The restored Reeve sends nothing until the owner has seen what the old one may have sent, and everything asks again (`T-PL-965`).
 - A forgotten owner code can be made new on the locked window with the recovery code of the safe copy (`T-UX-964`).
 - Design: a shop tool the seller already pays for is read as a source, reading only, FinKami first (`KEP-40`, `T-CN-778`). Not built yet.
@@ -64,6 +70,8 @@ All notable changes to reeve-api. Format: [Keep a Changelog](https://keepachange
 - The old made-up day of the owner app and its page (`T-PL-961`).
 
 ### Fixed
+- A repeated yes for the week's bills or for pay needs the owner code again; before, a wrong code was answered "you already said yes". A step of money that a crash cut off is said once, and a bill below Rp0 is refused (`T-VF-971`).
+- A customer's unanswered question ends after 24 hours in which Reeve was on; a night with the computer off no longer ends it (`T-WF-961`, `KEP-36`).
 - An advance is taken off once: what a paid or approved month took stays taken when a colleague's pay changes (`T-CT-971`). A last line of a bill that equals the lines before it is the total, whatever it is called (`T-CN-974`).
 - A STOP holds along shared numbers and emails; a number cannot change under a message that is still on its way; "send again" no longer promises what cannot leave; a clock set back locks the window (`T-VF-956`).
 - The cursor stays in the code field when Reeve locks while a screen opens (`T-WF-962`).
