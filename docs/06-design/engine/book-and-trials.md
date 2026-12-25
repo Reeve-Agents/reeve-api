@@ -112,11 +112,15 @@ The rule of 5 and 3 of 4 gave at most 0.4% false proposals in the trial; the fir
 
 ### Order on the desk
 
-1. Money: something came in to confirm, then who owes, highest amount first.
-2. What ends today: seats, jobs, promised days, keys of places.
-3. A fault that costs sales.
-4. A result of a trial.
-5. One proposal.
+1. Money that is not in yet: one line, whoever owes it.
+2. "Did you send it?": one line for all texts that were opened and not answered, for three days.
+3. What ends today, the earliest first: questions to the owner, bills, seats, jobs, promised days, keys of places.
+4. What ends on a later day.
+5. A fault that costs sales.
+6. A result of a trial.
+7. One proposal.
+
+There are three places. 1, 2 and the first of 3 have one each when they are there; what is free goes to the next ones in the order. So what ends first today is always on the desk. The number under it says "can wait" only when nothing behind it ends today.
 
 Equal things are ordered by day and then by id, so that the same data always gives the same desk.
 

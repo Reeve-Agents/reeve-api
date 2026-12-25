@@ -27,6 +27,14 @@ impl Core {
         self.state.people.iter().chain(&self.state.gone)
     }
 
+    /// Every entry, also off the list, with the codes of its addresses.
+    pub(crate) fn addresses_of_all(&self) -> Vec<(&str, Vec<String>)> {
+        let key = self.state.chat_key.as_str();
+        let all = self.entries();
+        all.map(|p| (p.alias.as_str(), addresses(key, p).collect()))
+            .collect()
+    }
+
     /// Every entry that is the same person as this one: itself first, and whoever has one of its
     /// addresses, or one of theirs, and so on, also off the list. An email may join two entries
     /// and a number the next two: a STOP goes all the way (T-VF-956).
@@ -107,6 +115,15 @@ impl Core {
         match self.first_words(language) {
             Some(words) if self.new_address(alias) => format!("{text}\n{words}"),
             _ => text.into(),
+        }
+    }
+
+    /// The text with the line about STOP under it, as the first message to an address goes. For
+    /// measuring what a link carries.
+    pub(crate) fn with_stop_line(&self, text: &str, language: Lang) -> String {
+        match self.first_words(language) {
+            Some(words) => format!("{text}\n{words}"),
+            None => text.into(),
         }
     }
 
