@@ -19,8 +19,10 @@ export function decide(decision, answer, form) {
   const code = answer === "approve" && decision.needs_code ? (form.code || "").trim() : null;
   if (code === "") return { missing: "needCode" };
   const leaveOut = answer === "send" ? form.leaveOut || [] : [];
-  // Only customers can be left out: a post and a note to the owner have no list of people.
-  if (answer === "send" && decision.messages.length && leaveOut.length >= decision.messages.length) {
+  // Only customers can be left out: a post and a note to the owner have no list of people. Who
+  // cannot get it anyway is not counted.
+  const can = decision.messages.filter((m) => gets(decision, m.to.alias)).length;
+  if (answer === "send" && can && leaveOut.length >= can) {
     return { missing: "nobody" };
   }
   return { body: { answer, text, leave_out: leaveOut, owner_code: code } };
@@ -64,10 +66,13 @@ const compare = (d) =>
 const toPage = (m) => m.to.alias === "page";
 const toCustomer = (m) => !toPage(m) && m.to.alias !== "owner";
 
+/** Whether this message reaches them: no, for want of a permission or because of a STOP. */
+const gets = (d, alias) => d.reach?.find((r) => r.alias === alias)?.gets !== false;
+
 // The number it goes to, or in words that they get nothing yet.
 const address = (d, alias) => {
   const one = d.reach?.find((r) => r.alias === alias);
-  return one && h("p", { class: one.agreed ? "quiet" : "attend" }, one.text);
+  return one && h("p", { class: one.gets ? "quiet" : "attend" }, one.text);
 };
 
 /**
@@ -84,10 +89,11 @@ function reach(d, view, w, actions) {
   return h("div", { class: "field" },
     listed && [
       h("p", { class: "label" }, w.whoGets),
-      h("ul", { class: "plain" }, all.map((r) => h("li", { class: r.agreed ? "line" : "line attend" }, h("b", {}, r.name), h("small", {}, r.text)))),
+      h("ul", { class: "plain" }, all.map((r) => h("li", { class: r.gets ? "line" : "line attend" }, h("b", {}, r.name), h("small", {}, r.text)))),
     ],
     d.first_words && [h("p", {}, w.firstWords), h("p", { class: "bubble kept-lines" }, d.first_words)],
-    without.length > 0 && h("details", { "data-keep": `agree-${d.id}` },
+    // With nobody to send to, writing it down is what there is to do: it stands open.
+    without.length > 0 && h("details", { "data-keep": `agree-${d.id}`, open: all.every((r) => !r.gets) },
       h("summary", {}, w.theyAllAgreed),
       askHow(box, `agree-${d.id}`, d.id, said)));
 }
@@ -96,7 +102,9 @@ function reach(d, view, w, actions) {
 const messages = (d, w) =>
   h("ul", d.messages.length > 2 ? { class: "plain many", tabindex: "0", "aria-label": w.kind.send_messages, "data-keep": `all-${d.id}` } : { class: "plain" }, d.messages.map((m) =>
     h("li", {},
-      toCustomer(m) && h("label", { class: "tick" },
+      // No box to tick for somebody it cannot reach.
+      toCustomer(m) && !gets(d, m.to.alias) && h("p", { class: "label" }, m.to.name),
+      toCustomer(m) && gets(d, m.to.alias) && h("label", { class: "tick" },
         h("input", { type: "checkbox", checked: true, "data-keep": `send-${d.id}-${m.to.alias}`, "data-leave": m.to.alias }),
         `${w.sendTo} ${m.to.name}`),
       toCustomer(m) && address(d, m.to.alias),

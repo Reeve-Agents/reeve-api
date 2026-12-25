@@ -264,6 +264,30 @@ impl Core {
         Ok(())
     }
 
+    /// What waits for this person in its ten minutes and cannot reach them: ended now and said,
+    /// so that nothing is shown as on its way that is not.
+    pub(crate) fn end_what_cannot_go(&mut self, alias: &str, now: u64) -> Result<(), No> {
+        let waiting: Vec<OutboxItem> = self
+            .day
+            .outbox
+            .items()
+            .iter()
+            .filter(|i| i.status == ItemStatus::Staged && i.parts.tenant_alias == alias)
+            .cloned()
+            .collect();
+        for item in waiting {
+            let why = self.over(&item, now);
+            let Some(why @ (Over::NoPermission | Over::Stopped | Over::MaybeStop)) = why else {
+                continue;
+            };
+            let reply = self.reply_in(&item);
+            self.end_message(&item, why.code(), now)?;
+            self.tell_over(&item, why, now);
+            self.answer_over(reply, why, now)?;
+        }
+        Ok(())
+    }
+
     /// What waited here was an answer: whoever asked still waits.
     fn answer_over(&mut self, reply: Option<Reply>, why: Over, now: u64) -> Result<(), No> {
         let Some(reply) = reply else { return Ok(()) };
