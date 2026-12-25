@@ -6,7 +6,7 @@ use crate::api::{
     BackupCall, ChangeAdvance, ChangeAnswer, ChangeAutomation, ChangeBill, ChangeClass, ChangeFact,
     ChangePay, ChangePerson, ChangeRow, Decide, Done, ErrorCode, GiveAdvance, LanguageChoice,
     LockCall, MarkPaid, Pause, PeopleLines, PersonDone, Problem, ReadBill, Recover, Refusal,
-    RowDone, Say, Setup, Skip, Tell, TellAnswer, Tongue, WeekLimit,
+    RestoreCall, RowDone, Say, Setup, Skip, Tell, TellAnswer, Tongue, WeekLimit,
 };
 use crate::core::Core;
 use crate::lock::shut;
@@ -31,6 +31,7 @@ pub const ROUTES: &[(Method, &str, bool)] = &[
     (Method::Get, "status", false),
     (Method::Get, "lock", false),
     (Method::Get, "backup", false),
+    (Method::Get, "restore", false),
     (Method::Get, "home", false),
     (Method::Get, "tell", false),
     (Method::Get, "ready", false),
@@ -49,6 +50,7 @@ pub const ROUTES: &[(Method, &str, bool)] = &[
     (Method::Post, "lock", false),
     (Method::Post, "backup", false),
     (Method::Post, "recover", false),
+    (Method::Post, "restore", false),
     (Method::Post, "tell", false),
     (Method::Post, "tell", true),
     (Method::Post, "people", false),
@@ -193,6 +195,12 @@ fn answer(core: &mut Core, call: &Call) -> Result<Reply, No> {
         (Method::Post, "recover", None) => {
             let said: Recover = read(call)?;
             let step = core.change(|c, now| c.recover_call(&said, now));
+            return ok(core, step);
+        }
+        (Method::Get, "restore", None) => return Ok(Reply::json(200, &core.restore_view(t))),
+        (Method::Post, "restore", None) => {
+            let said: RestoreCall = read(call)?;
+            let step = core.change(|c, _| c.restore_call(&said));
             return ok(core, step);
         }
         (Method::Get, "chat", None) => return Ok(Reply::json(200, &core.chat_view(t))),

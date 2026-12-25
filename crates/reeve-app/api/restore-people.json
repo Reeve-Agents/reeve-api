@@ -1,0 +1,115 @@
+{
+  "method": "GET",
+  "path": "/api/v1/restore",
+  "status": 200,
+  "en": {
+    "revision": 58,
+    "mode": "people",
+    "message": "This is a copy from Monday 25 January, 09:00. Since then the old Reeve may have sent the messages below. Reeve cannot know. Nothing leaves until you have said for each if it left.",
+    "taken": {
+      "at": 1800842400,
+      "text": "Monday 25 January, 09:00"
+    },
+    "restored": {
+      "at": 1801033200,
+      "text": "Wednesday 27 January, 14:00"
+    },
+    "lines": [
+      {
+        "id": "due-1",
+        "alias": "K01",
+        "name": "Sari Contoh",
+        "what": "Rent reminder, for the rent due 1 February.",
+        "due": {
+          "at": 1800925200,
+          "text": "Tuesday 26 January, 08:00"
+        },
+        "answer": "did_not"
+      },
+      {
+        "id": "due-2",
+        "alias": "K02",
+        "name": "Budi Contoh",
+        "what": "Rent reminder, for the rent due 1 February.",
+        "due": {
+          "at": 1800925200,
+          "text": "Tuesday 26 January, 08:00"
+        },
+        "answer": "left"
+      }
+    ],
+    "people": [
+      {
+        "alias": "K01",
+        "name": "Sari Contoh",
+        "answer": "not_stopped"
+      },
+      {
+        "alias": "K02",
+        "name": "Budi Contoh",
+        "answer": "open"
+      }
+    ],
+    "removed_again": "Somebody you removed since then may be here again. Look at your people.",
+    "cannot_know": [
+      "Whether the old computer is still running and has sent something since the copy. Reeve can only list what was due.",
+      "What customers wrote to the old computer after the copy: a STOP, \"I paid\", a complaint.",
+      "Whether the old Reeve will ever be told. It learns only when it can read the folder of the copies."
+    ]
+  },
+  "id": {
+    "revision": 58,
+    "mode": "people",
+    "message": "Ini salinan dari Senin 25 Januari, 09:00. Sejak itu Reeve yang lama mungkin sudah mengirim pesan di bawah ini. Reeve tidak bisa tahu. Tidak ada yang keluar sampai Anda mengatakan untuk setiap pesan apakah sudah terkirim.",
+    "taken": {
+      "at": 1800842400,
+      "text": "Senin 25 Januari, 09:00"
+    },
+    "restored": {
+      "at": 1801033200,
+      "text": "Rabu 27 Januari, 14:00"
+    },
+    "lines": [
+      {
+        "id": "due-1",
+        "alias": "K01",
+        "name": "Sari Contoh",
+        "what": "Pengingat sewa, untuk sewa jatuh tempo 1 Februari.",
+        "due": {
+          "at": 1800925200,
+          "text": "Selasa 26 Januari, 08:00"
+        },
+        "answer": "did_not"
+      },
+      {
+        "id": "due-2",
+        "alias": "K02",
+        "name": "Budi Contoh",
+        "what": "Pengingat sewa, untuk sewa jatuh tempo 1 Februari.",
+        "due": {
+          "at": 1800925200,
+          "text": "Selasa 26 Januari, 08:00"
+        },
+        "answer": "left"
+      }
+    ],
+    "people": [
+      {
+        "alias": "K01",
+        "name": "Sari Contoh",
+        "answer": "not_stopped"
+      },
+      {
+        "alias": "K02",
+        "name": "Budi Contoh",
+        "answer": "open"
+      }
+    ],
+    "removed_again": "Orang yang sudah Anda hapus sejak itu mungkin ada lagi di sini. Lihat daftar orang Anda.",
+    "cannot_know": [
+      "Apakah komputer lama masih menyala dan sudah mengirim sesuatu sejak salinan. Reeve hanya bisa mendaftar apa yang jatuh tempo.",
+      "Apa yang ditulis pelanggan ke komputer lama setelah salinan: STOP, \"sudah bayar\", keluhan.",
+      "Apakah Reeve yang lama akan pernah diberi tahu. Ia baru tahu kalau bisa membaca folder salinan."
+    ]
+  }
+}

@@ -1807,3 +1807,121 @@ pub struct Recover {
     pub recovery_code: String,
     pub new_owner_code: String,
 }
+
+// ---- GET /restore, POST /restore (T-PL-965, KEP-35) ----
+
+/// Where the card of a restored Reeve stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RestoreMode {
+    /// This Reeve was not put back from a copy. Nothing to show.
+    None,
+    /// Nothing leaves. The owner has to see what the old Reeve may have sent since the copy, and
+    /// answers once with the owner code.
+    Card,
+    /// The card is answered and Reeve goes on, but some people may have written STOP since the copy:
+    /// nothing goes to them until the owner has said for each, or for all.
+    People,
+    /// All is answered. The facts stay to be read.
+    Done,
+}
+
+/// What the owner says about one message that was due between the copy and now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LineAnswer {
+    /// Not answered. It does not go.
+    Open,
+    /// "It left." It is marked as sent: never again.
+    Left,
+    /// "It did not." It asks as usual.
+    DidNot,
+}
+
+/// What the owner says about one person who may have written STOP since the copy.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SinceCopy {
+    /// Not said. Nothing goes to them.
+    Open,
+    /// "They stopped." Written as a STOP.
+    Stopped,
+    /// "They did not." Messages to them can go.
+    NotStopped,
+}
+
+/// One message that the old Reeve may have sent. Reeve cannot know if it did.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RestoreLine {
+    pub id: String,
+    pub alias: String,
+    pub name: String,
+    /// "Rent reminder, for the rent due 1 February."
+    pub what: String,
+    /// When it was due to leave.
+    pub due: When,
+    pub answer: LineAnswer,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RestorePerson {
+    pub alias: String,
+    pub name: String,
+    pub answer: SinceCopy,
+}
+
+/// `GET /restore`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RestoreView {
+    pub revision: u64,
+    pub mode: RestoreMode,
+    /// "This is a copy from Monday 25 January, 09:00. Since then the old Reeve may have sent these:"
+    pub message: String,
+    /// When the copy was made, and when it was put back.
+    pub taken: Option<When>,
+    pub restored: Option<When>,
+    pub lines: Vec<RestoreLine>,
+    pub people: Vec<RestorePerson>,
+    /// "Somebody you removed since then may be here again." Always said on the card.
+    pub removed_again: String,
+    /// What Reeve cannot know without a server, in plain words, one line each.
+    pub cannot_know: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LineSaid {
+    Left,
+    DidNot,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LineCall {
+    pub id: String,
+    pub answer: LineSaid,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PersonCall {
+    pub alias: String,
+    /// `true`: they wrote STOP. `false`: they did not.
+    pub stopped: bool,
+}
+
+/// `POST /restore`: the answers. A message that is not answered does not go. A person who is not
+/// answered (and not covered by `nobody_stopped`) gets nothing. The owner code is needed because
+/// this lets messages leave again.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct RestoreCall {
+    pub lines: Vec<LineCall>,
+    pub people: Vec<PersonCall>,
+    /// Says for everybody who is still open that nobody stopped.
+    pub nobody_stopped: bool,
+    pub owner_code: Option<String>,
+}
