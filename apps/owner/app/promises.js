@@ -129,8 +129,8 @@ function notes(c, row) {
 }
 
 /** Writes the text for one person, in the core's words or in the owner's own. It comes in front. */
-async function prepare(c, person, text, id) {
-  if (await c.send(id, "/promise-text", { person, text })) c.keepPromises({ front: person });
+async function prepare(c, person, text, id, numbers) {
+  if (await c.send(id, "/promise-text", { person, text, numbers })) c.keepPromises({ front: person, numbers: null });
 }
 
 /** One short entry for each person. What can be pressed for them is behind one line. */
@@ -236,10 +236,16 @@ function text(c, data, messages) {
   };
   // Another text in the same message starts the box afresh.
   const box = m && `${m.id}-own-${m.text.length}`;
-  const own = () => {
+  // "Is 1234567890 an amount of money?" is answered once for this text. Other words are asked afresh.
+  const answered = (words) => (kept?.numbers?.words === words ? kept.numbers.all : undefined);
+  const own = (answer) => {
     const words = (c.value(box) || "").trim();
-    return words ? prepare(c, one.person, words, "text") : c.refuse("text", "needText", box);
+    if (!words) return c.refuse("text", "needText", box);
+    const all = answer ? { ...answered(words), ...answer } : answered(words);
+    if (answer) c.keepPromises({ numbers: { words, all } });
+    return prepare(c, one.person, words, "text", all);
   };
+  const number = c.problem?.id === "text" && c.problem.ask;
   const skip = () => c.keepPromises({ front: null, skip: [...(kept?.skip || []), one.person] });
   return h("section", { class: "stack" },
     h("h2", {}, w.promises.texts),
@@ -255,11 +261,14 @@ function text(c, data, messages) {
         h("div", { class: "field" }, h("label", { for: box }, w.promises.yourWords),
           h("textarea", { id: box, "data-keep": box, rows: 6, maxlength: 1000 }, m.text)),
         h("p", { class: "quiet" }, w.promises.checked),
-        button(c, `${m.id}-use`, w.promises.useMine, own),
+        button(c, `${m.id}-use`, w.promises.useMine, () => own()),
         button(c, `${m.id}-again`, w.promises.writeAgain, () => prepare(c, one.person, null, "text"))),
     ],
     refusal(c, "text"),
-    !m && c.problem?.id === "text" && button(c, "text-people", w.promises.toPeople, () => c.go("people")),
+    number && h("div", { class: "answers" },
+      button(c, "number-no", w.promises.notMoney, () => own({ [number]: false })),
+      button(c, "number-yes", w.promises.isMoney, () => own({ [number]: true }))),
+    !m && !number && c.problem?.id === "text" && button(c, "text-people", w.promises.toPeople, () => c.go("people")),
     !m?.question && button(c, "text-skip", w.promises.notToday.replace("{name}", name), skip),
     all.length > 1 && h("p", { class: "quiet" }, w.promises.others.replace("{n}", all.length - 1)));
 }
@@ -315,7 +324,7 @@ function paste(c) {
   // What was shown is what gets added. After a change in the box, the lines are shown again first.
   const changed = () => c.value(PASTE) !== got.text || c.value("paste-kind") !== got.kind;
   const pick = (kind, number, value) => (changed() ? show() : show({ ...got.picks, [kind]: { ...got.picks[kind], [number]: value } }));
-  const second = (number) => (changed() ? show() : show({ ...got.picks, again: [...(got.picks.again || []), number] }));
+  const yes = (kind, number) => (changed() ? show() : show({ ...got.picks, [kind]: [...(got.picks[kind] || []), number] }));
   const add = async () => {
     if (changed()) return show();
     const done = await call(got, true);
@@ -338,7 +347,8 @@ function paste(c) {
       const use = () => (c.value(at) ? pick("dues", l.number, c.value(at)) : c.refuse("paste", "needDay", at));
       return [field(at, w.promises.due, { type: "date" }), button(c, `${at}-use`, w.promises.useDay, use)];
     },
-    same: (l) => button(c, `line-${l.number}-second`, w.promises.second, () => second(l.number)),
+    same: (l) => button(c, `line-${l.number}-second`, w.promises.second, () => yes("again", l.number)),
+    paid: (l) => button(c, `line-${l.number}-owed`, w.promises.notPaidYet, () => yes("owed", l.number)),
   };
   const line = (l) => (l.state === "good"
     ? h("li", { class: "line" }, h("b", {}, l.name), h("small", {}, [l.what, l.amount_text, l.due_text].join(" · ")))

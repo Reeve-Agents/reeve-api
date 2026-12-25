@@ -219,6 +219,30 @@ describe("one text for one person", () => {
     expect(c.done.at(-1)).toEqual(["/promise-text", { person: "K01", text: "Halo Rina, Rp1.000.000 ya" }]);
   });
 
+  it("asks once if a bare number is money, and sends the answer with the same words", async () => {
+    const c = context();
+    c.data = answered();
+    c.messages = [ready];
+    const box = `hand-9-own-${ready.text.length}`;
+    c.box[box] = "Halo Rina, 1jt ke rekening 1234567890";
+    c.answer = false;
+    await press(c, "hand-9-use");
+    expect(c.done.at(-1)).toEqual(["/promise-text", { person: "K01", text: c.box[box] }]);
+    c.problem = { id: "text", text: "Is 1234567890 an amount of money?", ask: "1234567890" };
+    expect(text(screen(c))).toContain(c.problem.text);
+    await press(c, "number-no");
+    expect(c.done.at(-1)).toEqual(["/promise-text", { person: "K01", text: c.box[box], numbers: { 1234567890: false } }]);
+    // A second number keeps the first answer. Other words are asked about afresh.
+    c.problem = { id: "text", text: "Is 4455 an amount of money?", ask: "4455" };
+    await press(c, "number-yes");
+    expect((c.done.at(-1)![1] as Row).numbers).toEqual({ 1234567890: false, 4455: true });
+    c.problem = null;
+    expect(find(screen(c), "number-no")).toBeUndefined();
+    c.box[box] = "Halo Rina, 1jt ya";
+    await press(c, "hand-9-use");
+    expect(c.done.at(-1)).toEqual(["/promise-text", { person: "K01", text: "Halo Rina, 1jt ya" }]);
+  });
+
   it("copies nothing when the core says no", async () => {
     const c = context();
     c.data = answered();
@@ -282,12 +306,12 @@ describe("adding", () => {
     for (const l of lines.en.lines) expect(seen).toContain(l.problem ?? l.what);
     expect(seen).toContain(lines.en.says);
     c.box["line-6-due"] = "2027-03-15";
-    for (const keep of ["line-4-150000", "line-5-K03", "line-6-due-use", "line-7-name-0", "line-3-second"]) await press(c, keep);
-    expect(c.done.at(-1)![1]).toEqual({ text: lines.request.text, kind: "service", amounts: { 4: 150000 }, who: { 5: "K03" }, dues: { 6: "2027-03-15" }, names: { 7: "kak Lulu" }, again: [3], add: false });
+    for (const keep of ["line-4-150000", "line-5-K03", "line-6-due-use", "line-7-name-0", "line-3-second", "line-9-450000", "line-10-owed"]) await press(c, keep);
+    expect(c.done.at(-1)![1]).toEqual({ text: lines.request.text, kind: "service", amounts: { 4: 150000, 9: 450000 }, owed: [10], who: { 5: "K03" }, dues: { 6: "2027-03-15" }, names: { 7: "kak Lulu" }, again: [3], add: false });
     await press(c, "paste-add");
-    expect(c.done.at(-1)![1]).toMatchObject({ add: true, amounts: { 4: 150000 } });
+    expect(c.done.at(-1)![1]).toMatchObject({ add: true, amounts: { 4: 150000, 9: 450000 } });
     // What was not added stays in the box.
-    expect(c.box["paste-text"].split("\n")).toHaveLength(6);
+    expect(c.box["paste-text"].split("\n")).toHaveLength(8);
   });
 
   it("shows the lines again instead of adding what was changed in the box", async () => {
