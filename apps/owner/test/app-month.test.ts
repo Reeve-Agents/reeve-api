@@ -31,6 +31,7 @@ function context(lang = "en", status = { now: { at: 1_805_162_400 } }) {
     box,
     answer: { message: "Written down as typed, not checked." } as unknown,
     w: WORDS[lang],
+    lang,
     status,
     problem: null,
     locked: false,
@@ -66,6 +67,21 @@ describe("the month", () => {
       // What the owner typed is said to be typed, not checked.
       expect(shown).toContain(p.came_in.rows[2].words);
     }
+  });
+
+  it("writes days in words, as the other screens do", () => {
+    // The text to copy keeps the plain dates; the screen itself has words.
+    const shown = text(screen(context("id"), "id")).replace(page.id.text, "");
+    expect(shown).toContain("30 Maret · Counter sales");
+    expect(shown).not.toContain("2027-03-30");
+    expect(text(screen(context("en")))).toContain("30 March · Counter sales");
+  });
+
+  it("shows the three figures as one block of their own, before the lines", () => {
+    const figures = all(screen(context())).find((n) => n.attrs.class === "figures")!;
+    expect(figures.children).toHaveLength(3);
+    expect(text(figures)).toContain(page.en.came_in.total_text);
+    expect(all(figures).filter((n) => n.attrs.class === "big").map(text)).toEqual([page.en.came_in.total_text, page.en.went_out_text, page.en.left_text]);
   });
 
   it("gives the whole page as plain text to copy", () => {

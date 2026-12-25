@@ -75,6 +75,7 @@ const EXAMPLES: &[(&str, &str)] = examples![
     "pay-correction-change",
     "pay-suggested",
     "pay-approve",
+    "pay-reopen",
     "pay-paid",
     "page",
     "answers",
@@ -102,6 +103,8 @@ const EXAMPLES: &[(&str, &str)] = examples![
     "restore",
     "restore-people",
     "restore-answer",
+    "erase",
+    "erase-done",
 ];
 
 pub struct Examples {
@@ -184,6 +187,7 @@ fn name_of(call: &Call) -> Option<&'static str> {
         (Method::Post, "pay", false) if rest.starts_with("advances/") => "pay-advance-change",
         (Method::Post, "pay", false) if rest == "corrections" => "pay-correction",
         (Method::Post, "pay", false) if rest.starts_with("corrections/") => "pay-correction-change",
+        (Method::Post, "pay", false) if rest.ends_with("/reopen") => "pay-reopen",
         (Method::Post, "pay", false) if rest.ends_with("/approve") && said.contains("482915") => {
             "pay-approve"
         }
@@ -229,6 +233,8 @@ fn name_of(call: &Call) -> Option<&'static str> {
         (Method::Post, "backup", true) => "backup-code",
         (Method::Post, "recover", true) => "recover",
         (Method::Get, "restore", true) => "restore",
+        (Method::Get, "erase", true) => "erase",
+        (Method::Post, "erase", true) => "erase-done",
         (Method::Post, "restore", true) => "restore-answer",
         // The owner's words pick the example, so that each kind can be tried.
         (Method::Post, "tell", true) if said.contains("customers") => "tell-question",

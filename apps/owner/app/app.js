@@ -13,6 +13,7 @@ import { backup } from "./backup.js";
 import { bills } from "./bills.js";
 import { month, monthPath } from "./month.js";
 import { restored } from "./restore.js";
+import { hand } from "./hand.js";
 import { page } from "./page.js";
 import { receipts } from "./receipts.js";
 import { answers } from "./answers.js";
@@ -42,7 +43,7 @@ takeKey();
  * is reached from another screen and has no link of its own.
  */
 const SCREENS = {
-  today: { read: ["/home", "/tell", "/ready", "/backup", "/restore"], view: ([home, telling, start, copies, back], c) => today(home, telling.current, c, { ready: start.sentences, rest: telling.rest, copies, back }) },
+  today: { read: ["/home", "/tell", "/ready", "/backup", "/restore", "/hand"], view: ([home, telling, start, copies, back, byHand], c) => today(home, telling.current, c, { ready: start.sentences, rest: telling.rest, copies, back, byHand }) },
   tell: { read: ["/tell", "/people", "/lists", "/ready"], hidden: true, view: ([telling, list, numbers, start], c) => tell(telling.current, list.people, c, numbers.lists, { ready: start.sentences, rest: telling.rest }) },
   decisions: { read: ["/decisions"], view: ([data], c) => inbox(data, c, c.w, c) },
   chat: { read: ["/chat"], view: ([data], c) => chat(data, c) },
@@ -52,6 +53,8 @@ const SCREENS = {
   month: { read: [(status) => monthPath(status)], extra: true, view: ([data], c) => month(data, c) },
   lists: { read: ["/lists"], extra: true, view: ([data], c) => lists(data, c) },
   page: { read: ["/page"], extra: true, view: ([data], c) => page(data, c) },
+  // `timely`: what can be pressed goes by the hour, so it is read again every minute.
+  hand: { read: ["/hand"], hidden: true, timely: true, view: ([data], c) => hand(data, c) },
   // Reached from the day. A program without this part answers "not here".
   answers: { read: ["/answers"], hidden: true, later: true, view: ([data], c) => answers(data, c) },
   // Only a Reeve that was put back from a copy has this card. The day leads to it.
@@ -66,7 +69,7 @@ const said = document.getElementById("said");
 const soon = document.getElementById("soon");
 const saved = localStorage.getItem("reeve-lang");
 const route = () => (Object.hasOwn(SCREENS, location.hash.slice(1)) ? location.hash.slice(1) : "today");
-const state = { lang: saved === "id" ? "id" : "en", status: null, data: null, of: null, error: null, offline: false, more: false, chosen: null, writing: null, problem: null, several: null, check: null, recovery: null, bill: null, restore: null, busy: false,
+const state = { lang: saved === "id" ? "id" : "en", status: null, data: null, of: null, error: null, offline: false, more: false, chosen: null, writing: null, problem: null, several: null, check: null, recovery: null, bill: null, restore: null, hand: null, busy: false, readAt: 0,
   // While Reeve is locked: what `GET /lock` said. Nothing else that was read is kept then.
   lock: null,
   // What the owner was typing when it locked, and where. In this window's memory and nowhere else.
@@ -102,7 +105,7 @@ function shut() {
   state.typed ??= { route: route(), chosen: state.chosen, writing: state.writing, focus: document.activeElement?.dataset?.keep, fields: typedIn(root) };
   Object.assign(state, {
     lock: { business_name: state.status?.business_name, choices: [] },
-    status: null, data: null, of: null, error: null, problem: null, several: null, check: null, recovery: null, bill: null, restore: null, chosen: null, writing: null, more: false, lockAt: null,
+    status: null, data: null, of: null, error: null, problem: null, several: null, check: null, recovery: null, bill: null, restore: null, hand: null, chosen: null, writing: null, more: false, lockAt: null,
   });
   said.textContent = "";
   soon.textContent = "";
@@ -229,7 +232,7 @@ async function look(again) {
       const refused = pages.find((page) => !page.ok);
       if (SCREENS[name].later && refused?.data.error.code === "not_found") Object.assign(state, { data: [null], of: name });
       else if (refused) state.error = refused.data.error;
-      else Object.assign(state, { data: pages.map((page) => page.data), of: name });
+      else Object.assign(state, { data: pages.map((page) => page.data), of: name, readAt: Date.now() });
     }
   } catch (_lost) {
     if (state.offline) return;
@@ -291,6 +294,20 @@ const actions = {
   keepBill(value) {
     state.bill = value;
     render();
+  },
+  /** The second yes, or the practice page, of one message to send by hand. */
+  keepHand(value) {
+    state.hand = value;
+    render();
+  },
+  /**
+   * A tab for the link of one press, asked for while the press still counts. In practice nothing is
+   * opened. The app's window has no tabs: there the page is asked to go, and the app opens it outside.
+   */
+  outside() {
+    const tab = state.status?.practice_clock ? null : window.open("", "_blank");
+    if (tab) tab.opener = null;
+    return { go: (link) => (tab ? tab.location.replace(link) : location.assign(link)), drop: () => tab?.close() };
   },
   /** Draws again, for a choice that brings up or takes away a box. */
   redraw() {
@@ -463,6 +480,7 @@ const actions = {
     // Its lines are in the old language. The box keeps what was pasted.
     state.several = null;
     state.bill = null;
+    state.hand = null;
     state.check = null;
     said.textContent = "";
     state.problem = null;
@@ -498,6 +516,7 @@ function render() {
     several: state.several,
     bill: state.bill,
     restore: state.restore,
+    hand: state.hand,
     check: state.check,
     recovery: state.recovery,
     locked: state.busy || state.offline || status?.mode === "stopped",
@@ -542,7 +561,7 @@ addEventListener("hashchange", async () => {
   takeKey();
   // Locked, no address shows anything, the one before this one neither.
   if (state.lock) return void lookAtLock();
-  Object.assign(state, { typed: null, more: false, problem: null, several: null, check: null, recovery: null, bill: null, restore: null, chosen: state.opening || null, opening: null, writing: null, of: null });
+  Object.assign(state, { typed: null, more: false, problem: null, several: null, check: null, recovery: null, bill: null, restore: null, hand: null, chosen: state.opening || null, opening: null, writing: null, of: null });
   render();
   await look(true);
   // It may have locked meanwhile: then the cursor stays in the field for the code.
@@ -565,5 +584,5 @@ render();
 look(true);
 // Every two seconds, and only while the page is in front.
 setInterval(() => {
-  if (document.visibilityState === "visible" && !state.busy) look(false);
+  if (document.visibilityState === "visible" && !state.busy) look(Boolean(SCREENS[route()].timely) && Date.now() - state.readAt > 60000);
 }, 2000);

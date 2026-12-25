@@ -1,7 +1,8 @@
 //! T-CN-972: the month page (BP-5.4.1.1, F-CN-07). What the owner told Reeve about money, counted
 //! in the month in which it came in or went out, not in the month it is for:
 //!
-//! - **came in**: people marked as paid, on the day they were marked, and lines the owner typed
+//! - **came in**: people marked as paid, on the day they were marked, each part that came for
+//!   something a person owed (`promises.rs`), on its own day, and lines the owner typed
 //!   ("typed, not checked");
 //! - **went out**: a bill on the day it was marked paid (a part on its own day), a pay on the day it
 //!   was marked paid, an advance on the day it was given. An advance taken off a pay is not counted
@@ -26,6 +27,7 @@ use reeve_control::schedule::{days_from_civil, days_in_month, wib_day, Date};
 use reeve_control::supplier_bill::valid;
 use reeve_receipts::{append_checked, sha256_hex, short_id, Body, DecisionBody};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 
 /// The most lines a month can hold that the owner typed.
 pub const TYPED_MAX: usize = 300;
@@ -127,14 +129,33 @@ impl Core {
         let inside = |d: Date| d.year == y && d.month == m;
         let typed_words = pick(t, "typed, not checked", "diketik, tidak diperiksa");
 
-        // Came in.
+        // Came in: each part of something a person owed, on its own day (T-PL-750).
         let mut came = Vec::new();
+        let mut parts_of = BTreeSet::new();
+        for p in &self.state.promises.promises {
+            let parts = p.parts.iter().filter(|x| !x.taken_back && inside(x.day));
+            for part in parts {
+                let what = format!("{}, {}", self.name_of(&p.person), p.what);
+                let mut r = row(&what, part.day, i64::try_from(part.amount).unwrap_or(0), t);
+                r.words = Some(pick(t, "from what they owed", "dari catatan belum masuk").into());
+                came.push(r);
+                parts_of.insert(p.person.as_str());
+            }
+        }
         for p in self.state.people.iter().chain(&self.state.gone) {
             for due in &p.paid {
                 // A mark from before the day was kept counts in the month of its due date.
                 let day = p.paid_days.get(due).unwrap_or(due);
                 if let Some(d) = iso(day).filter(|d| inside(*d)) {
-                    came.push(row(&p.name, d, i64::try_from(p.amount).unwrap_or(0), t));
+                    let mut r = row(&p.name, d, i64::try_from(p.amount).unwrap_or(0), t);
+                    // Both were written down for this person: each says which one it is, so that
+                    // the same money twice is seen.
+                    if parts_of.contains(p.alias.as_str()) {
+                        let mark =
+                            pick(t, "marked as paid under People", "ditandai lunas di Orang");
+                        r.words = Some(mark.into());
+                    }
+                    came.push(r);
                 }
             }
         }
@@ -174,11 +195,11 @@ impl Core {
             for person in &view.people {
                 let marked = pm.paid.iter().find(|(id, _, _)| *id == person.id);
                 if let Some((_, day, _)) = marked.filter(|(_, d, _)| inside(*d)) {
-                    pay_out.push(row(&self.pay_name(&person.id), *day, person.pay, t));
+                    pay_out.push(row(&person.name, *day, person.pay, t));
                 }
                 let paid_by_end = marked.is_some_and(|(_, d, _)| *d <= end);
                 if let (Some(day), false, true) = (approved_by, paid_by_end, person.pay > 0) {
-                    pay_open.push(row(&self.pay_name(&person.id), day, person.pay, t));
+                    pay_open.push(row(&person.name, day, person.pay, t));
                 }
             }
         }
@@ -190,7 +211,7 @@ impl Core {
             .advances
             .iter()
             .filter(|a| inside(a.day))
-            .map(|a| row(&self.pay_name(&a.person), a.day, a.amount, t))
+            .map(|a| row(&self.pay_name_in(&a.person, &key), a.day, a.amount, t))
             .collect();
 
         // Still open at the end of the month: bills not paid yet.
@@ -213,13 +234,25 @@ impl Core {
 
         // What staff still owe: given by the end of the month, less what the pay took off.
         let mut owe = Vec::new();
-        for r in self.rows(ListId::Pay) {
+        // Everybody who was given an advance, also somebody who is off the pay list now.
+        let mut who: Vec<String> = self
+            .rows(ListId::Pay)
+            .iter()
+            .map(|r| r.id.clone())
+            .collect();
+        for a in &self.state.pay.advances {
+            if !who.contains(&a.person) {
+                who.push(a.person.clone());
+            }
+        }
+        for id in who {
+            let r = &id;
             let given: i64 = self
                 .state
                 .pay
                 .advances
                 .iter()
-                .filter(|a| a.person == r.id && a.day <= end)
+                .filter(|a| a.person == *r && a.day <= end)
                 .map(|a| a.amount)
                 .sum();
             let taken: i64 = self
@@ -229,7 +262,7 @@ impl Core {
                 .iter()
                 .filter(|pm| pm.month <= key)
                 .flat_map(|pm| pm.advance_taken.iter())
-                .filter(|(who, _)| *who == r.id)
+                .filter(|(who, _)| who == r)
                 .map(|(_, n)| *n)
                 .sum();
             let last = self
@@ -237,11 +270,11 @@ impl Core {
                 .pay
                 .advances
                 .iter()
-                .filter(|a| a.person == r.id && a.day <= end)
+                .filter(|a| a.person == *r && a.day <= end)
                 .map(|a| a.day)
                 .max();
             if let (true, Some(day)) = (given - taken > 0, last) {
-                owe.push(row(&r.name, day, given - taken, t));
+                owe.push(row(&self.pay_name_in(r, &key), day, given - taken, t));
             }
         }
 
@@ -257,7 +290,7 @@ impl Core {
         let staff_owe = finish(owe);
         let went_out = went_out_bills.total + went_out_pay.total + went_out_advances.total;
         let left = came_in.total - went_out;
-        let left_if_paid = left - open_bills.total;
+        let left_if_paid = left - open_bills.total - open_pay.total;
         let empty = [
             &came_in,
             &went_out_bills,
@@ -497,8 +530,8 @@ fn month_text_of(p: &MonthPage, t: Tongue) -> String {
         "{}: {}\n",
         pick(
             t,
-            "Came in minus went out, if the open bills are paid",
-            "Masuk dikurangi keluar, jika tagihan terbuka dibayar"
+            "Came in minus went out, if everything still open is paid",
+            "Masuk dikurangi keluar, kalau semua yang masih terbuka dibayar"
         ),
         p.left_if_paid_text
     ));

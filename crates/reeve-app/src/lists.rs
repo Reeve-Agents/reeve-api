@@ -188,11 +188,20 @@ impl Core {
         } else {
             ["", ""]
         };
+        let stays = self.pay_list_stays(list);
         let message = Both {
-            en: format!("{name} is on the list.{}", more[0]),
-            id: format!("{name} masuk daftar.{}", more[1]),
+            en: format!("{name} is on the list.{}{}", more[0], stays.en),
+            id: format!("{name} masuk daftar.{}{}", more[1], stays.id),
         };
         Ok((message, id))
+    }
+
+    /// After a change of the pay list: an approved month stays as it was.
+    fn pay_list_stays(&self, list: ListId) -> Both {
+        match list {
+            ListId::Pay => self.approved_stays().unwrap_or_else(|| Both::new("", "")),
+            ListId::Stock => Both::new("", ""),
+        }
     }
 
     fn remember_names(&mut self) {
@@ -239,6 +248,11 @@ impl Core {
             }
         };
         self.close_old_notes(now)?;
+        let stays = self.pay_list_stays(list);
+        let message = Both {
+            en: format!("{}{}", message.en, stays.en),
+            id: format!("{}{}", message.id, stays.id),
+        };
         Ok((message, id.to_string()))
     }
 

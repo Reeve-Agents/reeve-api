@@ -1534,6 +1534,14 @@ pub struct ApprovePay {
     pub owner_code: Option<String>,
 }
 
+/// `POST /pay/{month}/reopen`: the owner takes her yes back on purpose, for a month where nobody is
+/// marked as paid yet.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReopenPay {
+    pub owner_code: Option<String>,
+}
+
 /// The owner says she paid a person, or takes that back within ten minutes.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -1980,6 +1988,9 @@ pub enum HandState {
     NotSent,
     /// The owner says later: the button is there again.
     Later,
+    /// Not right any more, and never sent as far as the owner said. `state_words` has the reason. One
+    /// that may be out stays `opened`.
+    Closed,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -2244,6 +2255,34 @@ pub struct PromiseDone {
     pub person: String,
 }
 
+// ---- GET /erase/{alias}, POST /erase/{alias} (T-PL-969, KEP-36) ----
+
+/// `GET /erase/{alias}`: what erasing one customer does, before it is done.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EraseView {
+    pub revision: u64,
+    pub person: Person,
+    /// What goes for good, one line each: "Name and numbers", "Messages in the chat: 12 lines".
+    pub goes: Vec<Fact>,
+    /// What stays, and why: the receipts without a name, a STOP as a code.
+    pub stays: Vec<Fact>,
+    /// What the locked copies do: they forget the person within 8 weeks, and a restore erases them
+    /// again.
+    pub copies: String,
+    /// Why it cannot be done now (money from them has not come in). `null`: it can.
+    pub blocked: Option<String>,
+    /// Always true: this cannot be taken back.
+    pub needs_code: bool,
+}
+
+/// `POST /erase/{alias}`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct EraseCall {
+    pub owner_code: Option<String>,
+}
+
 /// The question of the day. Each person is one press, and `none` is the press for "nobody".
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -2392,7 +2431,7 @@ pub struct MonthPage {
     /// `YYYY-MM`.
     pub month: String,
     pub month_text: String,
-    /// People marked as paid, and what was typed.
+    /// People marked as paid, parts of what people owed, and what was typed.
     pub came_in: MonthPart,
     /// Bills paid, and the pay marked as paid, and the advances given, each on its own day.
     pub went_out_bills: MonthPart,
@@ -2409,7 +2448,8 @@ pub struct MonthPage {
     pub open_bills: MonthPart,
     /// Pay approved and not yet marked as paid.
     pub open_pay: MonthPart,
-    /// What is left if the open bills are paid.
+    /// What is left if everything still open is paid: the open bills and the approved pay that is
+    /// not marked as paid. What staff owe stays outside.
     pub left_if_paid: i64,
     pub left_if_paid_text: String,
     /// What staff still owe of advances, a line of its own and not counted above.
@@ -2443,7 +2483,8 @@ pub struct MonthRow {
     pub amount_text: String,
     /// The number of a typed line, to change or remove it.
     pub typed_id: Option<u32>,
-    /// "typed, not checked" for what the owner typed.
+    /// Where it was written down: "typed, not checked" for what the owner typed, "from what they
+    /// owed" for a part of a promise.
     pub words: Option<String>,
 }
 
@@ -2501,7 +2542,8 @@ pub struct NewCorrection {
     pub adds: bool,
     /// Whole rupiah, at least Rp1.
     pub amount: u64,
-    /// 3 to 100 characters.
+    /// At most what is left of the 120 characters of a line after the words in front of it
+    /// ("Fix for September 2027: ").
     pub reason: String,
 }
 

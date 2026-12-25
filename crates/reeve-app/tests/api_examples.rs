@@ -110,6 +110,7 @@ fn every_example_has_the_shape_of_its_route() {
     both::<ChangeCorrection, Done>(seen, "pay-correction-change");
     answer::<PayMonthView>(seen, "pay-suggested");
     both::<ApprovePay, Done>(seen, "pay-approve");
+    both::<ReopenPay, Done>(seen, "pay-reopen");
     both::<MarkPaid, Done>(seen, "pay-paid");
     answer::<Page>(seen, "page");
     answer::<Answers>(seen, "answers");
@@ -136,6 +137,8 @@ fn every_example_has_the_shape_of_its_route() {
     answer::<RestoreView>(seen, "restore");
     answer::<RestoreView>(seen, "restore-people");
     both::<RestoreCall, Done>(seen, "restore-answer");
+    answer::<EraseView>(seen, "erase");
+    both::<EraseCall, Done>(seen, "erase-done");
 
     let files: BTreeSet<String> = std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/api"))
         .unwrap()

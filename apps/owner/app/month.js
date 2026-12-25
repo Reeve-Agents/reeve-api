@@ -4,6 +4,7 @@
 // pays nothing. The shapes are `MonthPage` and friends in crates/reeve-app/src/api.rs.
 import { h } from "./ui.js";
 import { whole } from "./lists.js";
+import { day } from "./hand.js";
 
 // The month on the screen, until the owner moves to another one. `null` is the month of today.
 const shown = { month: null, copied: false };
@@ -37,9 +38,9 @@ const count = (w, n) => (n === 1 ? w.month.oneLine : w.month.lines.replace("{n}"
 const refusal = (c, id) => c.problem?.id === id && h("p", { class: "problem", role: "alert" }, c.problem.text);
 
 /** One line of a part: the day, who or what, the sum, and what Reeve says of it when it was typed. */
-const line = (row) =>
+const line = (c, row) =>
   h("li", { class: "line" },
-    h("span", {}, `${row.day} · ${row.what}`),
+    h("span", {}, `${day(row.day, c.lang)} · ${row.what}`),
     h("b", {}, signed(row.amount_text)),
     row.words && h("small", {}, row.words));
 
@@ -47,7 +48,7 @@ const line = (row) =>
 function part(c, key, title, p, open) {
   const { w } = c;
   const head = `${title} · ${count(w, p.count)} · ${signed(p.total_text)}`;
-  const lines = p.count === 0 ? h("p", { class: "quiet" }, w.month.noLines) : h("ul", { class: "plain" }, p.rows.map(line));
+  const lines = p.count === 0 ? h("p", { class: "quiet" }, w.month.noLines) : h("ul", { class: "plain" }, p.rows.map((row) => line(c, row)));
   // What matters most is in sight; the rest opens with a press and stays as the owner left it.
   if (open) return h("div", { class: "stack" }, h("h3", {}, head), lines);
   return h("details", { "data-keep": `month-${key}` }, h("summary", {}, head), lines);
@@ -69,18 +70,19 @@ function chooser(c, page) {
     page.month !== currentMonth(c.status) && button(c, "month-now", w.month.now, () => moveTo(c, currentMonth(c.status))));
 }
 
-/** The three figures. Left over can be below nothing, and then it says so with a minus. */
+/** The three figures, large and on their own, and under them where each comes from. Left over can be
+ *  below nothing, and then it says so with a minus. */
 function figures(c, page) {
   const { w } = c;
-  return h("div", { class: "card" },
-    h("dl", { class: "facts" },
-      h("dt", {}, w.month.cameIn), h("dd", {}, h("b", {}, page.came_in.total_text)),
-      h("dt", {}, w.month.wentOut), h("dd", {}, h("b", {}, page.went_out_text)),
-      h("dt", {}, w.month.leftOver), h("dd", {}, h("b", {}, signed(page.left_text)))),
-    part(c, "came-in", w.month.cameIn, page.came_in, true),
-    part(c, "bills", w.month.bills, page.went_out_bills, false),
-    part(c, "pay", w.month.pay, page.went_out_pay, false),
-    part(c, "advances", w.month.advances, page.went_out_advances, false));
+  return h("div", { class: "stack" },
+    h("div", { class: "figures" },
+      [[w.month.cameIn, page.came_in.total_text], [w.month.wentOut, page.went_out_text], [w.month.leftOver, signed(page.left_text)]].map(([name, sum]) =>
+        h("div", { class: "figure-big" }, h("p", { class: "label" }, name), h("p", { class: "big" }, sum)))),
+    h("div", { class: "card" },
+      part(c, "came-in", w.month.cameIn, page.came_in, true),
+      part(c, "bills", w.month.bills, page.went_out_bills, false),
+      part(c, "pay", w.month.pay, page.went_out_pay, false),
+      part(c, "advances", w.month.advances, page.went_out_advances, false)));
 }
 
 /** What is still open at the end of the month. It is not counted above. */
@@ -123,7 +125,7 @@ function typed(c, page) {
         await change({ note, amount });
       };
       return h("li", { class: "card" },
-        h("p", { class: "label" }, row.day),
+        h("p", { class: "label" }, day(row.day, c.lang)),
         h("p", {}, h("b", {}, `${row.what} · ${row.amount_text}`)),
         row.words && h("p", { class: "quiet" }, row.words),
         h("details", { "data-keep": `month-edit-${id}` },
