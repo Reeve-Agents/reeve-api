@@ -54,7 +54,7 @@ Reeve is a one-person company run by AI agents for a small-business owner in Ind
 ## Workflow (spec → tasks → tests → branch → checks → review → docs → deploy)
 1. Spec first in `docs/` (goal, `BR-xxx`, user flow, testable done criteria). Specs that touch business logic or architecture need Hans's approval.
 2. One task = one backlog ID = one branch = one goal. Tests before or with the code.
-3. Before a commit: `npm run typecheck`, `npm test`, `npm run check` all green, compared with the baseline in `docs/status/tracker.md`.
+3. Before a commit: `npm run typecheck`, `npm test`, `npm run check` all green, compared with the baseline in `docs/status/tracker.md`. On the Mac, compile Rust only through `scripts/dev/rust-queue.sh` (one build at a time for all projects); see `docs/runbooks/worker-checks.md`. (Hans, 2026-12-26)
 4. Docs, module card, `BR-xxx`, CHANGELOG and tracker change in the same commit as the code.
 5. Vibe coding is fine on `spike/...` branches or in `experiments/`; nothing from there reaches `main` without steps 1 to 4, and the result is logged in `docs/status/decisions.md`.
 6. A phase is done only after the vault worker has mapped it into the vault (summary, AC, TEST, ES, progress, links checked). (Hans, 2026-12-18)
