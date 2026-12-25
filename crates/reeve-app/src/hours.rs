@@ -304,14 +304,18 @@ impl Core {
         if self.hours().open(now) {
             return None;
         }
-        Some(
-            pick(
-                t,
+        let (en, id) = if self.by_hand() {
+            (
+                "No message is prepared in the night. With your yes now it is ready for you on {at}.",
+                "Pesan tidak disiapkan di malam hari. Jika Anda setuju sekarang, pesan siap untuk Anda pada {at}.",
+            )
+        } else {
+            (
                 "Reeve sends nothing in the night. With your yes now it goes out on {at}.",
                 "Reeve tidak mengirim apa pun di malam hari. Jika Anda setuju sekarang, pesan keluar pada {at}.",
             )
-            .replace("{at}", &moment(self.leaves_when(now), t).text),
-        )
+        };
+        Some(pick(t, en, id).replace("{at}", &moment(self.leaves_when(now), t).text))
     }
 }
 

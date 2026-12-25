@@ -326,6 +326,11 @@ fn iso(at: u64) -> String {
 }
 
 impl Core {
+    /// Messages wait for the owner's own hands: nothing is said to go out by itself (T-UX-980).
+    pub(crate) fn by_hand(&self) -> bool {
+        self.channel.id == BY_HAND
+    }
+
     /// The message as every way out is asked about it. `None`: kept by an older Reeve, which did
     /// not write down where it came from.
     fn hand_leaving(&self, m: &HandKept) -> Option<Leaving> {

@@ -231,6 +231,9 @@ pub struct Home {
     pub by_itself: Vec<Line>,
     /// Bills to pay this week: on Mondays, and when one is due in three days or is late.
     pub bills_due: Option<BillsDue>,
+    /// Messages wait for the owner's own hands: the day says "ready", never that they leave.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub by_hand: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

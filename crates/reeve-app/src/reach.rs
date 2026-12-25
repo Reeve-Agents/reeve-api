@@ -223,15 +223,17 @@ pub(crate) struct Count {
     pub all: usize,
     /// Everyone left out is left out for want of a permission, not for a STOP.
     pub only_permission: bool,
+    by_hand: bool,
 }
 
 impl Count {
-    pub(crate) fn of(reach: &[Reach], all: usize) -> Count {
+    pub(crate) fn of(reach: &[Reach], all: usize, by_hand: bool) -> Count {
         let out = reach.iter().filter(|r| !r.gets);
         Count {
             gets: all - out.clone().count().min(all),
             all,
             only_permission: out.into_iter().all(|r| !r.agreed),
+            by_hand,
         }
     }
 
@@ -242,13 +244,18 @@ impl Count {
     pub(crate) fn question(self, first: &str) -> Both {
         let (n, only) = (self.out(), self.only_permission);
         if n == 0 {
-            return run_question(first, self.all);
+            return run_question(first, self.all, self.by_hand);
         }
         if self.gets == 0 {
             return if only {
                 Both::new(
                     "Nobody here has agreed to messages yet",
                     "Belum ada yang setuju menerima pesan di sini",
+                )
+            } else if self.by_hand {
+                Both::new(
+                    "No message on this card can be prepared",
+                    "Tidak ada pesan di kartu ini yang bisa disiapkan",
                 )
             } else {
                 Both::new(
@@ -257,7 +264,7 @@ impl Count {
                 )
             };
         }
-        let q = run_question(first, self.gets);
+        let q = run_question(first, self.gets, self.by_hand);
         let (en, id) = match (only, n) {
             (true, 1) => (
                 "1 person has not agreed yet.".into(),
@@ -266,6 +273,10 @@ impl Count {
             (true, n) => (
                 format!("{n} people have not agreed yet."),
                 format!("{n} orang belum setuju."),
+            ),
+            (false, n) if self.by_hand => (
+                format!("{n} will have no message."),
+                format!("{n} orang tidak disiapkan pesannya."),
             ),
             (false, n) => (
                 format!("{n} will get nothing."),
@@ -280,10 +291,24 @@ impl Count {
 
     /// What happens after a yes, when not everyone gets it. `night`: what the night already says.
     pub(crate) fn impact(self, night: Option<String>, t: Tongue) -> String {
+        if self.by_hand && self.gets == 0 {
+            return pick(
+                t,
+                "No message is prepared.",
+                "Tidak ada pesan yang disiapkan.",
+            )
+            .into();
+        }
         if self.gets == 0 {
             return pick(t, "Nothing is sent.", "Tidak ada yang dikirim.").into();
         }
         let (gets, out) = (self.gets, self.out());
+        if self.by_hand && night.is_none() {
+            return match t {
+                Tongue::En => format!("Ten minutes after your yes this exact text is ready for you to send, for {gets}."),
+                Tongue::Id => format!("Sepuluh menit setelah Anda setuju, teks ini siap untuk Anda kirim ke {gets} orang."),
+            };
+        }
         match (night, t) {
             (Some(night), Tongue::En) => format!("{night} Not to the {out} left out above."),
             (Some(night), Tongue::Id) => format!("{night} Tidak untuk {out} orang yang dilewati."),
