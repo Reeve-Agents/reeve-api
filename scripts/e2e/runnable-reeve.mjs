@@ -219,7 +219,9 @@ class Page {
     // (it looks for news every two seconds): then a person looks again, too.
     let under;
     for (let attempt = 0; attempt < 4; attempt++) {
-      const spot = await this.spot(keep);
+      // Gone for a moment: a screen that is opened again is read before it is drawn.
+      const spot = await this.spot(keep).catch((error) => { if (attempt === 3) throw error; return null; });
+      if (!spot) { await sleep(300); continue; }
       under = await this.eval(`(() => { const e = document.elementFromPoint(${spot.x}, ${spot.y}); return e?.closest("[data-keep]")?.dataset.keep ?? (e?.tagName || "nothing"); })()`);
       if (under === keep) return this.press(spot);
       await sleep(200);
@@ -541,6 +543,7 @@ async function begin(world) {
     const boxes = { owed: ["promises", "add-name"], bill: ["bills", "bill-text"], remind: ["tell", "tell-words"], own: ["tell", "tell-words"] };
     for (const [id, [screen, box]] of Object.entries(boxes)) {
       await world.nav("desk");
+      await page.waitKept(`start-${id}`);
       await page.click(`start-${id}`);
       await page.until(`location.hash === "#${screen}" && document.activeElement?.dataset?.keep === "${box}"`, `the box of the start ${id}`);
       if (await page.eval(`document.activeElement.value`)) fail(`the start ${id} filled its box`);
@@ -1820,6 +1823,36 @@ async function notInYetWalk(world) {
     await open("after-weeks");
     await page.eval(`document.querySelector('details[data-keep="after-weeks"]').scrollIntoView()`);
     await picture("29-after-a-text");
+  });
+
+  await step("what was written is changed: less than what came in is refused, then the person, the kind, what for, the amount and the day", async () => {
+    await settled();
+    const paid = (await row("foto nikah")).id;
+    await notes("foto nikah");
+    await open(`${paid}-fix-box`);
+    await page.type(`${paid}-fix-amount`, "500.000");
+    await page.click(`${paid}-fix-save`);
+    await alert("the refusal");
+    await picture("29a-less-than-came-in");
+    if ((await row("foto nikah")).amount !== 1500000) fail("an amount below what came in was taken");
+    const { id } = await row("album");
+    const other = (await row("sisa kursi trip")).person;
+    const due = await date(-5);
+    await settled();
+    await notes("album");
+    await open(`${id}-fix-box`);
+    await page.choose(`${id}-fix-who`, other);
+    await page.choose(`${id}-fix-kind`, "trip");
+    await page.type(`${id}-fix-what`, "album besar");
+    await page.type(`${id}-fix-amount`, "450.000");
+    await page.eval(`document.querySelector('[data-keep="${id}-fix-due"]').value = "${due}"`);
+    await page.eval(`document.querySelector('[data-keep="${id}-fix-box"]').scrollIntoView()`);
+    await picture("29b-change-what-was-written");
+    await page.click(`${id}-fix-save`);
+    await page.until(`document.querySelector("main").innerText.includes("album besar")`, "the change on the list");
+    const now = await row("album besar");
+    const got = [now.person, now.kind, now.amount, now.due];
+    if (String(got) !== String([other, "trip", 450000, due])) fail(`after the change: ${got}`);
   });
 
   await step("while everything is paused the reason stands there and nothing can be opened", async () => {
