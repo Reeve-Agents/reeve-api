@@ -252,6 +252,10 @@ impl Why {
                     format!("Words from {name} may mean stop, and you have not said yet. Look at them first."),
                     format!("Kata-kata {name} mungkin berarti berhenti, dan Anda belum menjawab. Lihat dulu."),
                 ),
+                Yet::LookFirst => (
+                    crate::promises::LOOK_FIRST[0].into(),
+                    crate::promises::LOOK_FIRST[1].into(),
+                ),
                 // Said with the name and the day in `hand_words`.
                 Yet::Rests(_) => (
                     "This number got a text in the last three days.".into(),

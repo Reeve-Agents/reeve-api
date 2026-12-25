@@ -213,7 +213,8 @@ impl Core {
         let resting = self.resting(None, now);
         let mut held: Vec<BTreeSet<String>> = vec![BTreeSet::new(); self.state.people.len()];
         for (n, w) in self.state.people.iter().enumerate() {
-            let rests = resting.contains_key(&w.alias);
+            let rests =
+                resting.contains_key(&w.alias) || self.state.promises.look_first.contains(&w.alias);
             let months = self.state.promises.promises.iter();
             for p in months.filter(|p| p.month && p.person == w.alias) {
                 let part = p.came() > 0 && p.open() > 0;

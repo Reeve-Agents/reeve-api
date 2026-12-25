@@ -193,6 +193,11 @@ fn done(core: &Core, message: &Both, t: Tongue) -> Reply {
     )
 }
 
+/// What a call does, and its answer.
+pub(crate) fn act(core: &mut Core, call: &Call) -> Reply {
+    answer(core, call).unwrap_or_else(|no| refuse(&no, call.lang))
+}
+
 fn answer(core: &mut Core, call: &Call) -> Result<Reply, No> {
     let t = call.lang;
     let mut parts = call.path.trim_matches('/').splitn(2, '/');
@@ -601,9 +606,7 @@ impl Rooms for House {
         if let Some(no) = shut(&mut core, call) {
             return refuse(&no, call.lang);
         }
-        core.once(call, |core| {
-            answer(core, call).unwrap_or_else(|no| refuse(&no, call.lang))
-        })
+        core.once(call)
     }
 
     fn screen(&self, path: &str) -> Option<Reply> {

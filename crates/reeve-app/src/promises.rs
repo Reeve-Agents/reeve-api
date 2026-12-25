@@ -100,7 +100,19 @@ pub struct PromiseBook {
     pub given: u32,
     /// The last day on which the owner answered "has it come in?" (`came_in.rs`).
     pub answered: Option<Date>,
+    /// How many receipts of this list the state knows. `None`: from before they were counted.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub steps: Option<u32>,
+    /// People with a receipt here that the list does not know: money may have come in from them. No
+    /// text about money goes to them until the owner has looked (T-VF-975).
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    pub look_first: BTreeSet<String>,
 }
+
+pub(crate) const LOOK_FIRST: [&str; 2] = [
+    "Money may have come in from them that is not written down. Look at this first.",
+    "Ada uang yang mungkin sudah masuk dan belum tercatat, lihat dulu.",
+];
 
 impl Promise {
     pub fn came(&self) -> u64 {
@@ -300,6 +312,7 @@ impl Core {
     }
 
     pub(crate) fn promise_row(&self, p: &Promise, today: Date, now: u64, t: Tongue) -> PromiseRow {
+        let look = p.open() > 0 && self.state.promises.look_first.contains(&p.person);
         PromiseRow {
             id: p.id.clone(),
             person: p.person.clone(),
@@ -326,7 +339,12 @@ impl Core {
             state_words: state_words(p, t).into(),
             text: self.last_text(p, t),
             monthly: p.month,
-            waits: self.why_it_waits(p, now).map(|w| w.get(lang(t)).into()),
+            waits: if look {
+                Some(pick(t, LOOK_FIRST[0], LOOK_FIRST[1]).into())
+            } else {
+                self.why_it_waits(p, now).map(|w| w.get(lang(t)).into())
+            },
+            look,
             parts: p
                 .parts
                 .iter()
@@ -497,6 +515,16 @@ impl Core {
             || new.amount.is_some()
             || new.due.is_some()
             || new.person.is_some();
+        if new.looked == Some(true)
+            && *new
+                == (ChangePromise {
+                    looked: Some(true),
+                    ..Default::default()
+                })
+        {
+            let p = all[n].clone();
+            return self.looked_at(&p, t, now);
+        }
         let said = [
             new.came.is_some(),
             new.take_back.is_some(),
@@ -552,6 +580,21 @@ impl Core {
             }
         }
         Ok(self.promise_done(id, &person, &message, t))
+    }
+
+    /// The owner looked at what the list says of this person and wrote down what was missing.
+    fn looked_at(&mut self, p: &Promise, t: Tongue, now: u64) -> Result<PromiseDone, No> {
+        if !self.state.promises.look_first.contains(&p.person) {
+            return Err(No::changed(["It is already so.", "Sudah begitu."]));
+        }
+        let figures = format!("{}|{}", p.id, p.person);
+        self.promise_receipt(&p.id, &p.person, &figures, "list_looked_at", now)?;
+        self.state.promises.look_first.remove(&p.person);
+        let message = Both::new(
+            "Good. Texts about money can be prepared for them again.",
+            "Baik. Teks soal uang bisa disiapkan lagi untuk orang ini.",
+        );
+        Ok(self.promise_done(&p.id, &p.person, &message, t))
     }
 
     pub(crate) fn money_came(
@@ -818,9 +861,9 @@ impl Core {
             action_class: Some("money_change".into()),
             subject: Some(person.into()),
         });
-        append_checked(ledger, &self.scanner, &body)
-            .map(|_| ())
-            .map_err(|e| No::stopped_by(&e))
+        append_checked(ledger, &self.scanner, &body).map_err(|e| No::stopped_by(&e))?;
+        self.state.promises.steps = self.state.promises.steps.map(|n| n + 1);
+        Ok(())
     }
 }
 

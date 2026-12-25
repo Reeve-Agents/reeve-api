@@ -100,7 +100,8 @@ function thing(c, row) {
     h("b", {}, row.what),
     h("span", {}, [row.open_text, row.due_words].filter(Boolean).join(" · ")),
     row.open !== row.amount && h("small", {}, c.w.promises.leftOf.replace("{sum}", row.amount_text)),
-    [row.promised_words, row.text?.words, row.waits].filter(Boolean).map((words) => h("small", {}, words)),
+    [row.promised_words, row.text?.words, !row.look && row.waits].filter(Boolean).map((words) => h("small", {}, words)),
+    row.look && [h("p", { class: "attend" }, row.waits), button(c, `${row.id}-looked`, c.w.promises.looked, () => change(c, row, { looked: true }))],
     refusal(c, row.id));
 }
 

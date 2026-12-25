@@ -173,3 +173,42 @@ fn a_half_written_line_is_reported_not_skipped() {
     ));
     std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
 }
+
+/// A step that was cut off after its first receipts is done again: the chain is the one it would
+/// have been, and nothing else is taken for it.
+#[test]
+fn a_step_that_was_cut_off_is_done_again_without_a_second_receipt() {
+    let all: Vec<Body> = (0..4).map(receipt).collect();
+    let mut whole = Ledger::open(MemoryStore::default()).unwrap();
+    for body in &all {
+        whole.append(body).unwrap();
+    }
+    let whole = whole.store().entries().unwrap();
+    for cut in 1..=4 {
+        let mut ledger = Ledger::open(MemoryStore::default()).unwrap();
+        for body in &all[..cut] {
+            ledger.append(body).unwrap();
+        }
+        // The step was receipts 2 to 4.
+        ledger.expect_again(whole[1..cut].to_vec());
+        for body in &all[1..] {
+            ledger.append(body).unwrap();
+        }
+        assert_eq!(ledger.stop_expecting(), 0);
+        assert_eq!(ledger.store().entries().unwrap(), whole, "cut {cut}");
+    }
+    let mut ledger = Ledger::open(MemoryStore::default()).unwrap();
+    for body in &all[..3] {
+        ledger.append(body).unwrap();
+    }
+    ledger.expect_again(whole[1..3].to_vec());
+    assert!(matches!(
+        ledger.append(&all[2]),
+        Err(LedgerError::NotTheSame)
+    ));
+    assert_eq!(ledger.store().entries().unwrap().len(), 3);
+    // It is no pause: afterwards the ledger goes on.
+    assert_eq!(ledger.stop_expecting(), 2);
+    ledger.append(&all[3]).unwrap();
+    assert_eq!(ledger.store().entries().unwrap(), whole);
+}
