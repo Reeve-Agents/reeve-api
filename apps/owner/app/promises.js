@@ -1,7 +1,7 @@
 // The money that has not come in yet (T-UX-750): who owes what and since when, the question of the
 // day, one text for one person that the owner sends herself, and what came in after her texts.
 // Reeve collects nothing. What it cannot see is "not known", and every "no" is in the core's own words.
-import { h } from "./ui.js";
+import { h, refusal } from "./ui.js";
 import { whole } from "./lists.js";
 import { card as message, day } from "./hand.js";
 import { today } from "./pay.js";
@@ -13,8 +13,6 @@ export const KINDS = ["service", "trip", "brand", "preorder", "rent", "other"];
 
 const button = (c, keep, label, act, main) =>
   h("button", { type: "button", class: main ? "btn btn-main" : "btn", "data-keep": keep, disabled: c.locked, onclick: act }, label);
-
-const refusal = (c, id) => c.problem?.id === id && h("p", { class: "problem", role: "alert" }, c.problem.text);
 
 const field = (keep, label, attrs) =>
   h("div", { class: "field" }, h("label", { for: keep }, label),

@@ -865,6 +865,9 @@ impl Core {
                 ];
                 return Err(No::not_accepted([&words[0], &words[1]]));
             }
+            let same = kept.payments.iter();
+            let same = same.filter(|p| p.amount == amount && !p.taken_back);
+            self.other_money(amount as u64, same.map(|p| p.at), new.again, now)?;
             let pay_id = kept.payments.iter().map(|p| p.id).max().unwrap_or(0) + 1;
             let left = open - amount;
             let figures = format!("{id}|{code}|{pay_id}|{amount}|{left}");

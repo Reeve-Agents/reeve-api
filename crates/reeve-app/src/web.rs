@@ -17,6 +17,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 pub const KEY_HEADER: &str = "x-reeve-key";
+/// The id of one press. Every change has one ([`crate::presses`]).
+pub const PRESS_HEADER: &str = "x-reeve-press";
 const MAX_HEAD: usize = 16 * 1024;
 pub const MAX_BODY: usize = 64 * 1024;
 /// For the whole call, not for one read.
@@ -38,6 +40,8 @@ pub struct Call {
     /// Without `/api/v1` and without the query, for example `/people/K01`.
     pub path: String,
     pub lang: Tongue,
+    /// The id of the press. The door lets no change in without one.
+    pub press: Option<String>,
     pub body: Vec<u8>,
 }
 
@@ -358,7 +362,12 @@ fn handle<R: Rooms>(
     {
         return stranger(lang);
     }
+    let press = head.one(PRESS_HEADER).ok().flatten();
+    let press = press.filter(|id| crate::presses::is_press(id));
     if method == Method::Post {
+        if press.is_none() {
+            return bad(lang);
+        }
         let json = matches!(head.one("content-type"), Ok(Some(t))
             if t.split(';').next().is_some_and(|t| t.trim().eq_ignore_ascii_case("application/json")));
         let length = match head.one("content-length") {
@@ -388,6 +397,7 @@ fn handle<R: Rooms>(
         method,
         path: path.to_string(),
         lang,
+        press: press.map(String::from),
         body,
     })
 }

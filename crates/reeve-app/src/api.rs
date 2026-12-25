@@ -1281,6 +1281,10 @@ pub struct BillAdded {
 pub struct ChangeBill {
     /// Mark this many rupiah as paid, a part or all of what is open.
     pub pay: Option<u64>,
+    /// The same amount of the same thing was written down a moment ago, the owner was asked, and it is
+    /// other money.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub again: bool,
     /// Take back the mark of this payment, within ten minutes of making it.
     pub take_back: Option<u32>,
     /// Change the note of the bill. An empty note takes it away.
@@ -1564,6 +1568,10 @@ pub struct GiveAdvance {
     /// The day it was given, `YYYY-MM-DD`, today or before. Empty is today.
     #[serde(default)]
     pub date: Option<String>,
+    /// The same amount of the same thing was written down a moment ago, the owner was asked, and it is
+    /// other money.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub again: bool,
 }
 
 /// The yes to the pay of a month, with the owner code. It pays nothing.
@@ -2334,6 +2342,10 @@ pub struct ChangePromise {
     pub came: Option<u64>,
     /// With `came`: the day it came, `YYYY-MM-DD`. Left out: today.
     pub came_on: Option<String>,
+    /// The same amount of the same thing was written down a moment ago, the owner was asked, and it is
+    /// other money.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub again: bool,
     /// The number of a part, within ten minutes.
     pub take_back: Option<u32>,
     /// The day the person named, `YYYY-MM-DD`. An empty text takes it off.
@@ -2791,6 +2803,10 @@ pub struct AddTyped {
     pub amount: u64,
     /// `YYYY-MM-DD`, in that month. Without it: today, or the last day of a month that is over.
     pub day: Option<String>,
+    /// The same amount of the same thing was written down a moment ago, the owner was asked, and it is
+    /// other money.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub again: bool,
 }
 
 /// `POST /month/{month}/typed/{n}`.

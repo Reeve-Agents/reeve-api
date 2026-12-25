@@ -1,14 +1,12 @@
 // The pay of a month (T-UX-971): each person's figures, what was added or taken off and why, money
 // given before pay, the owner's yes, the slips for her eyes only, and what she says she paid.
 // Reeve pays nothing, checks no law, and says so.
-import { h } from "./ui.js";
+import { h, refusal } from "./ui.js";
 import { whole } from "./lists.js";
 import { day } from "./hand.js";
 
 const button = (c, keep, label, act, main) =>
   h("button", { type: "button", class: main ? "btn btn-main" : "btn", "data-keep": keep, disabled: c.locked, onclick: act }, label);
-
-const refusal = (c, id) => c.problem?.id === id && h("p", { class: "problem", role: "alert" }, c.problem.text);
 
 const field = (keep, label, value, attrs) =>
   h("div", { class: "field" }, h("label", { for: keep }, label),

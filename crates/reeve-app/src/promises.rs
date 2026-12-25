@@ -520,6 +520,11 @@ impl Core {
         }
         let today = wib_day(now).0;
         let message = if let Some(amount) = new.came {
+            let same = p
+                .parts
+                .iter()
+                .filter(|x| x.amount == amount && !x.taken_back);
+            self.other_money(amount, same.map(|x| x.at), new.again, now)?;
             self.money_came(&mut p, amount, new.came_on.as_deref(), today, now)?
         } else if let Some(part) = new.take_back {
             self.take_part_back(&mut p, part, now)?
