@@ -548,7 +548,10 @@ async function begin(world) {
     }
     const desk = await get(world, "/desk");
     if (!desk.first) fail("a press on a start wrote something down");
+    // The walks go on from the day, with its one box drawn.
     await world.nav("today");
+    await page.until(`location.hash === "#today" && !!document.querySelector('[data-keep="tell-words"]') && !document.querySelector('[data-keep="add-name"], [data-keep="bill-text"]')`, "the day to be drawn");
+    await sleep(500);
   });
 }
 
