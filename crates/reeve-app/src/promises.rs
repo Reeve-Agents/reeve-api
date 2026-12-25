@@ -202,8 +202,8 @@ fn state_words(p: &Promise, t: Tongue) -> &'static str {
         PromiseState::Open => pick(t, "Not in yet", "Belum masuk"),
         PromiseState::Disputed => pick(
             t,
-            "They say it is wrong. No text goes until you decide.",
-            "Katanya tidak benar. Tidak ada teks sampai Anda memutuskan.",
+            "They say it is wrong. No text names it until you decide.",
+            "Katanya tidak benar. Tidak ada teks yang menyebut ini sampai Anda memutuskan.",
         ),
         PromiseState::Paid => pick(t, "All of it came in", "Sudah masuk semua"),
         PromiseState::GivenUp => pick(t, "You let it go", "Anda melepasnya"),
@@ -295,6 +295,7 @@ impl Core {
             }),
             state: p.state(),
             state_words: state_words(p, t).into(),
+            text: self.last_text(p, t),
             parts: p
                 .parts
                 .iter()
@@ -491,7 +492,16 @@ impl Core {
             self.correct(&mut p, new, today, now)?
         };
         let person = p.person.clone();
-        self.state.promises.promises[n] = p;
+        self.state.promises.promises[n] = p.clone();
+        let mut message = message;
+        if new.disputed == Some(true) {
+            if let Some(more) = self.text_without(&p, now) {
+                message = Both::new(
+                    &format!("{} {}", message.en, more.en),
+                    &format!("{} {}", message.id, more.id),
+                );
+            }
+        }
         Ok(self.promise_done(id, &person, &message, t))
     }
 
@@ -530,15 +540,16 @@ impl Core {
         }
         let part = p.parts.iter().map(|x| x.id).max().unwrap_or(0) + 1;
         let left = open - amount;
-        let figures = format!("{}|{}|{part}|{amount}|{day_it_came}|{left}", p.id, p.person);
-        self.promise_receipt(&p.id, &p.person, &figures, "money_came", now)?;
-        p.parts.push(Part {
+        let part = Part {
             id: part,
             amount,
             day: day_it_came,
             at: now,
             taken_back: false,
-        });
+        };
+        let figures = part_figures(p, &part);
+        self.promise_receipt(&p.id, &p.person, &figures, "money_came", now)?;
+        p.parts.push(part);
         // A dispute stays noted: when this part is taken back within ten minutes, no text goes.
         Ok(both(|t| {
             let (amount, left_text) = (rupiah(amount, lang(t)), rupiah(left, lang(t)));
@@ -628,8 +639,8 @@ impl Core {
         p.mark = mark;
         Ok(if disputed {
             Both::new(
-                "No text goes about this until you decide.",
-                "Tidak ada teks soal ini sampai Anda memutuskan.",
+                "No text names this until you decide.",
+                "Tidak ada teks yang menyebut ini sampai Anda memutuskan.",
             )
         } else {
             Both::new("It counts as open again.", "Dihitung belum masuk lagi.")
@@ -750,6 +761,15 @@ impl Core {
 enum Whose {
     Known(String),
     New(String),
+}
+
+/// What the receipt of a part is a hash of. Everything in it can be read from the list later, so
+/// that a sum over the parts can be checked against the receipts.
+pub(crate) fn part_figures(p: &Promise, part: &Part) -> String {
+    format!(
+        "{}|{}|{}|{}|{}",
+        p.id, p.person, part.id, part.amount, part.day
+    )
 }
 
 fn still_open(p: &Promise) -> Result<(), No> {

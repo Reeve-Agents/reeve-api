@@ -20,15 +20,17 @@ enum Way {
     Outbox,
     /// The owner presses the button. The text to copy and the link come from this press.
     Button,
+    /// The same press, for the text to one person about what they owe. No automation is in it.
+    OneText,
 }
 
 impl Way {
-    const ALL: [Way; 2] = [Way::Outbox, Way::Button];
+    const ALL: [Way; 3] = [Way::Outbox, Way::Button, Way::OneText];
 
     fn channel(self) -> Channel {
         match self {
             Way::Outbox => Channel::practice(),
-            Way::Button => Channel::by_hand(),
+            Way::Button | Way::OneText => Channel::by_hand(),
         }
     }
 
@@ -37,7 +39,7 @@ impl Way {
         p.tick();
         match self {
             Way::Outbox => p.thread("K01").iter().any(|(from, _)| from == "business"),
-            Way::Button => match first(p) {
+            Way::Button | Way::OneText => match first(p) {
                 Some(m) => opens(p, &m),
                 None => false,
             },
@@ -109,6 +111,9 @@ fn pause(p: &Program, on: bool) {
 /// A reminder to Sari (K01) and Budi (K02) has its yes and is due. In the outbox a pause holds it,
 /// so that something can happen before it leaves.
 fn approved(way: Way) -> Program {
+    if way == Way::OneText {
+        return one_text();
+    }
     let mut p = Program::new(false);
     p.restart_by(way.channel());
     p.approved(&[("Sari Contoh", 1, 1_500_000), ("Budi Contoh", 1, 800_000)]);
@@ -122,6 +127,39 @@ fn approved(way: Way) -> Program {
     }
     p.wait(11 * 60);
     p
+}
+
+/// Sari owes a sum since the day before, and the owner has a text for her.
+fn one_text() -> Program {
+    let mut p = Program::new(false);
+    p.restart_by(Channel::by_hand());
+    p.set_up();
+    p.add("Sari Contoh", 20, 5);
+    p.wait(FRIDAY - p.now());
+    let owes = json!({"person": "K01", "what": "album", "kind": "service", "amount": 1_500_000, "due": "2027-01-28"});
+    p.post("/promises", owes);
+    p.post("/people/K01", json!({"phone": "0812-0000-0011"}));
+    let agreed = json!({"aliases": ["K01"], "how": "contract", "words": null});
+    p.post("/people-agreed", agreed);
+    p.post("/came-in", json!({"day": "2027-01-29", "came": []}));
+    p.post("/promise-text", json!({"person": "K01"}));
+    p
+}
+
+/// The same reasons, where the list of what people owe is the one that says it.
+fn happens_to_the_list(p: &mut Program, what: &str) {
+    let list = |p: &Program, body: Value| p.post("/promises/promise-1", body);
+    match what {
+        "paid" => drop(list(p, json!({"came": 1_500_000}))),
+        "amount" => drop(list(p, json!({"amount": 900_000}))),
+        "due day" => drop(list(p, json!({"due": "2027-01-27"}))),
+        "somebody with this number may mean stop" => {
+            p.add("Sari Kantor", 20, 5);
+            p.post("/people/K02", json!({"phone": "0812-0000-0011"}));
+            p.says("K02", "tolong berhenti kirim ya");
+        }
+        _ => happens(p, what),
+    }
 }
 
 fn happens(p: &mut Program, what: &str) {
@@ -194,12 +232,23 @@ fn no_way_lets_a_message_leave_that_should_not() {
 fn one(way: Way, (what, reason, then): (&str, &str, Then)) {
     let place = format!("{way:?}, {what}");
     let mut p = approved(way);
-    if way == Way::Button {
+    if way != Way::Outbox {
         assert_eq!(first(&p).unwrap()["can_open"], true, "{place}");
     }
-    happens(&mut p, what);
+    let (reason, then) = match (way, what) {
+        // No automation made it, and somebody who owes is not taken off the list.
+        (Way::OneText, "automation stopped" | "automation replaced" | "removed") => return,
+        // The owner makes a new one, after today's answer to "has it come in?".
+        (Way::OneText, "next day" | "sixty days") => ("another day", Then::Nothing),
+        (Way::OneText, _) => (reason, Then::Nothing),
+        _ => (reason, then),
+    };
+    match way {
+        Way::OneText => happens_to_the_list(&mut p, what),
+        _ => happens(&mut p, what),
+    }
     // Before the program looks at anything again: the press alone has to notice.
-    if way == Way::Button {
+    if way != Way::Outbox {
         if what == "paused" {
             pause(&p, true);
         }
@@ -217,7 +266,7 @@ fn one(way: Way, (what, reason, then): (&str, &str, Then)) {
     }
     let why = match way {
         Way::Outbox => lines(&p),
-        Way::Button => first(&p).unwrap()["why_not"].as_str().unwrap().into(),
+        Way::Button | Way::OneText => first(&p).unwrap()["why_not"].as_str().unwrap().into(),
     };
     assert!(why.contains(reason), "{place}: {why}");
     // In the night the outbox asks for the morning, and the button waits for it.
@@ -249,6 +298,7 @@ fn one(way: Way, (what, reason, then): (&str, &str, Then)) {
             assert_eq!(got.len(), 1, "{place}");
             assert!(got[0].1.starts_with(&again[0]), "{place}");
         }
+        Way::OneText => unreachable!("nothing comes back by itself"),
         Way::Button => {
             let all: Vec<Value> = hand(&p).into_iter().filter(|m| m["person"] == "K01").collect();
             assert_eq!(all.len(), 2, "{place}");
@@ -260,7 +310,8 @@ fn one(way: Way, (what, reason, then): (&str, &str, Then)) {
 }
 
 /// A message leaves this program where it is given to a connector, or where a link is made. Whoever
-/// adds a third place adds it to the table above, and then here.
+/// adds another place adds it to the table above, and then here. Both ways by hand make their link in
+/// one place.
 #[test]
 fn every_way_out_is_in_the_table() {
     let marks = ["wa.me/", "dispatch_due", "mailto:", "smtp", "sms:"];
@@ -287,7 +338,6 @@ fn every_way_out_is_in_the_table() {
     }
     found.sort();
     assert_eq!(found, ["core.rs dispatch_due", "hand.rs wa.me/"]);
-    assert_eq!(found.len(), Way::ALL.len());
 }
 
 fn press(p: &Program, answer: &str) {

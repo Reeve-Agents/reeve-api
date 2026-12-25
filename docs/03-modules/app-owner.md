@@ -54,6 +54,8 @@ Money that has not come in (`T-PL-750`, `crates/reeve-app/src/promises.rs`, `GET
 
 Messages by hand (`hand.js`, `GET /hand`, `POST /hand/{id}/open`, `/answer`, `/came-in`; `reeve --by-hand`): each prepared message with its exact text and one press that opens WhatsApp, or the reason there is no button; then "Did you send it?", a second yes before it is opened again, "has it come in?" and what is still open. The link is used once and is not kept in the page or its storage. In the app's own window, which has no tabs, the page is asked to go to the link and the window hands it to the computer's browser instead (`for_whatsapp` in `apps/owner/src-tauri/src/lib.rs`). The Android app does not open it yet. Walked by the `by-hand` scenario.
 
+The text about it (`T-CT-750`, `promise_text.rs`, `POST /promise-text`): after today's answer, one text for one person with everything that is due. Every amount in it is checked against the list, and the channel by hand (`hand.rs`) gets it; the owner opens and sends it. What the person says is wrong is left out, and the owner reads that before the button. At the press the list is looked at again, and a person rests three days after a text (BR-032, BR-033).
+
 ## Config
 No secrets and no environment settings. `REEVE_TIMING=1` prints the moment a page has loaded, for measuring the start time, and when the program was held for more than three seconds. A program built for development reads `REEVE_WALK_CLOCK` (a file with the seconds its clock is ahead), for the browser walks; a release build does not.
 
@@ -63,6 +65,7 @@ No secrets and no environment settings. `REEVE_TIMING=1` prints the moment a pag
 - `crates/reeve-app/tests/who_paid.rs` (the question before a run by itself)
 - `crates/reeve-app/tests/promises.rs` (money that has not come in, with the figures of the INC-10 story)
 - `crates/reeve-app/tests/came_in.rs` (no text before the owner has said what came in)
+- `crates/reeve-app/tests/promise_text.rs` (one text for one person, held when the list changed, two weeks of the story)
 - `crates/reeve-app/tests/window_closed.rs` (what the icon says, what stands still, missed runs)
 - `cargo test --offline` in `apps/owner/src-tauri` (choice, folders, second app, what the window may show). CI does not run it.
 
