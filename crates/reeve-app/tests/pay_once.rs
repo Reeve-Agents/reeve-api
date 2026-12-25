@@ -42,6 +42,13 @@ fn line(p: &Program, month: &str, who: &str, kind: &str, amount: u64) -> (u16, V
     )
 }
 
+fn reopen(p: &Program, month: &str) -> (u16, Value) {
+    p.call_post(
+        &format!("/pay/{month}/reopen"),
+        json!({"owner_code": CODE}),
+    )
+}
+
 fn row(p: &Program, month: &str, who: usize) -> Value {
     p.get(&format!("/pay/{month}"))["people"][who].clone()
 }
@@ -60,15 +67,16 @@ fn an_advance_taken_in_december_is_not_taken_again_in_january() {
             .0,
         200
     );
-    // Somebody else's pay changes: March is a draft again.
-    assert_eq!(line(&p, "2027-03", "pay-2", "bonus", 5_000).0, 200);
-    assert_eq!(p.get("/pay/2027-03")["state"], "draft");
-    // What was taken for Sari stays reserved: April has nothing of it to use.
+    // Somebody was paid, so March stays as it is: no change, and no opening it again.
+    assert_ne!(line(&p, "2027-03", "pay-2", "bonus", 5_000).0, 200);
+    assert_ne!(reopen(&p, "2027-03").0, 200);
+    assert_eq!(p.get("/pay/2027-03")["state"], "approved");
+    // What was taken for Sari stays taken: April has nothing of it to use.
     assert_eq!(row(&p, "2027-04", 0)["advance_open_text"], "Rp0");
     line(&p, "2027-04", "pay-1", "advance", 400_000);
     let april = row(&p, "2027-04", 0);
     assert_eq!(april["taken_off_text"], "Rp0", "{april}");
-    // The new yes for March takes the same 400,000, once.
+    // March takes the same 400,000, once, and a yes again changes nothing.
     assert_eq!(yes(&p, "2027-03").0, 200);
     let march = row(&p, "2027-03", 0);
     assert_eq!(
@@ -76,8 +84,7 @@ fn an_advance_taken_in_december_is_not_taken_again_in_january() {
         (Some("Rp400,000"), Some("Rp2,200,000"))
     );
     assert_eq!(row(&p, "2027-04", 0)["pay_text"], "Rp2,600,000");
-    // The slip of a paid person says so, also while March is a draft.
-    line(&p, "2027-03", "pay-2", "bonus", 5_000);
+    // The slip of a paid person says so.
     let slip = p.get("/pay/2027-03/slip/pay-1");
     assert_eq!(slip["state"], "approved");
     assert_eq!(slip["paid_on"], "2027-03-28");
@@ -97,7 +104,10 @@ fn a_month_that_took_an_advance_keeps_it_reserved_until_a_new_yes_replaces_it() 
     );
     line(&p, "2027-03", "pay-1", "advance", 400_000);
     yes(&p, "2027-03");
-    // Sari is not paid yet and the month changes: still reserved, April cannot use it.
+    // Sari is not paid yet and the owner opens the month again on purpose: still reserved, April
+    // cannot use it.
+    assert_eq!(reopen(&p, "2027-03").0, 200);
+    assert_eq!(p.get("/pay/2027-03")["state"], "draft");
     line(&p, "2027-03", "pay-2", "bonus", 5_000);
     assert_eq!(row(&p, "2027-04", 0)["advance_open_text"], "Rp0");
     // The advance cannot be taken off the list while it is reserved.

@@ -7,7 +7,7 @@ use crate::api::{
     ApproveWeek, BackupCall, ChangeAdvance, ChangeAnswer, ChangeAutomation, ChangeBill,
     ChangeClass, ChangeCorrection, ChangeFact, ChangePay, ChangePerson, ChangePromise, ChangeRow,
     ChangeTyped, Decide, Done, ErrorCode, GiveAdvance, HandAnswerIn, HandCameIn, HandOpenIn,
-    LanguageChoice, LockCall, MarkPaid, NewCorrection, Pause, PeopleLines, PersonDone, Problem,
+    LanguageChoice, LockCall, MarkPaid, NewCorrection, Pause, PeopleLines, PersonDone, Problem, ReopenPay,
     PromiseLines, ReadBill, Recover, Refusal, RestoreCall, RowDone, Say, Setup, Skip, Tell,
     TellAnswer, Tongue, WeekLimit,
 };
@@ -342,6 +342,11 @@ fn answer(core: &mut Core, call: &Call) -> Result<Reply, No> {
                     let n: u32 = n.parse().map_err(|_| No::not_here())?;
                     let new: ChangeAdvance = read(call)?;
                     let step = core.change(|c, now| c.advance_change(n, &new, now));
+                    ok(core, step)
+                }
+                [month, "reopen"] => {
+                    let said: ReopenPay = read(call)?;
+                    let step = core.change(|c, now| c.pay_reopen(month, &said, now));
                     ok(core, step)
                 }
                 [month, "approve"] => {

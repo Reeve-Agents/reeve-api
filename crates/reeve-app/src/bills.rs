@@ -1291,7 +1291,12 @@ impl Core {
     /// is told, once, so that nothing is paid twice (T-VF-971).
     pub(crate) fn look_for_lost_money_steps(&mut self, now: u64) {
         let known = self.receipts_known();
-        if known.len() == self.money_len {
+        // A workspace that has not counted yet counts now, also when no receipt exists: the first
+        // step of money must be counted from nothing, or a stop right after it is not noticed.
+        let counted = [self.state.bills.steps, self.state.pay.steps, self.state.month.steps]
+            .iter()
+            .all(Option::is_some);
+        if known.len() == self.money_len && counted {
             return;
         }
         let of = |workspace: &str| {

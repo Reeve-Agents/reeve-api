@@ -11,7 +11,7 @@
 use crate::api::{
     AdvanceRow, ApprovePay, ChangeAdvance, ChangeCorrection, ChangePay, GiveAdvance, MarkPaid,
     NewCorrection, NewPayLine, PayCheck, PayCorrection, PayLine, PayModeIn, PayMonthView, PayRow,
-    PayState, PayTotals, SlipLine, SlipView, Tongue,
+    PayState, PayTotals, ReopenPay, SlipLine, SlipView, Tongue,
 };
 use crate::core::Core;
 use crate::parts::ListId;
@@ -94,6 +94,40 @@ pub struct PayMonth {
     /// The people the owner said she paid: (id, the day, unix seconds of the mark).
     #[serde(default)]
     pub paid: Vec<(String, Date, u64)>,
+    /// The month as it was said yes to: who, with which name, how, which lines and which sums.
+    /// What was approved is kept, not worked out again: the pay list only feeds months without a yes.
+    #[serde(default)]
+    pub kept: Option<KeptPay>,
+    /// An approved month from before this was kept that no longer matched what was approved when
+    /// Reeve first looked. It is shown as it is now, and the owner is told; nothing is repaired.
+    #[serde(default)]
+    pub drift: bool,
+}
+
+/// One person of an approved month, with everything the screens and the slip show.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct KeptPerson {
+    pub id: String,
+    pub name: String,
+    pub mode: SavedMode,
+    pub lines: Vec<SavedLine>,
+    pub base: i64,
+    pub extra: i64,
+    pub taken_off: i64,
+    pub advance_taken: i64,
+    pub pay: i64,
+    pub advance_open: i64,
+    pub advance_open_after: i64,
+    pub advance_clipped: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct KeptPay {
+    pub people: Vec<KeptPerson>,
+    /// The total of the second computation, which agreed at the yes.
+    pub second_total: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -128,6 +162,19 @@ pub struct PayBook {
     /// How many steps with money in the pay had a receipt, as the state knows. `None`: not counted
     /// yet (a workspace from before).
     pub steps: Option<u32>,
+}
+
+/// The month of a correction as `(year, month)`.
+fn for_month_of(key: &str) -> (i64, u32) {
+    parse_month(key).unwrap_or((2000, 1))
+}
+
+/// The words in front of a correction's reason when it is a line, in the longer of the two
+/// languages, and so how much of a line's 120 characters are left for the reason.
+fn line_reason_room((y, m): (i64, u32)) -> usize {
+    let en = format!("Fix for {} {y}: ", month_word(m, Lang::English)).chars().count();
+    let id = format!("Koreksi {} {y}: ", month_word(m, Lang::Indonesian)).chars().count();
+    120 - en.max(id)
 }
 
 fn kind_of(word: &str) -> Option<Kind> {
@@ -247,6 +294,14 @@ impl Core {
         let dim = days_in_month(y, m);
         let key = month_key(y, m);
         let stored = self.pay_month_at(&key);
+        if let Some(kept) = stored.and_then(|p| p.kept.as_ref()) {
+            return kept
+                .people
+                .iter()
+                .filter(|k| k.advance_taken > 0)
+                .map(|k| (k.id.clone(), k.advance_taken))
+                .collect();
+        }
         self.rows(ListId::Pay)
             .iter()
             .filter_map(|row| {
@@ -280,6 +335,11 @@ impl Core {
         let key = month_key(y, m);
         let stored = self.pay_month_at(&key);
         let paid_marks = stored.map(|p| p.paid.clone()).unwrap_or_default();
+        if let Some((p, kept)) = stored.and_then(|p| Some((p, p.kept.as_ref()?))) {
+            if let Some(approved) = &p.approved {
+                return Ok(self.kept_view(p, kept, &approved.hash, t));
+            }
+        }
         let dim = days_in_month(y, m);
         let mut people = Vec::new();
         let mut hash_parts: Vec<String> = Vec::new();
@@ -389,27 +449,7 @@ impl Core {
         // A total that is not the sum of what each person gets is held too.
         check.agrees &= check.second_total == totals.pay;
         ready &= check.agrees;
-        let end = Date {
-            year: y,
-            month: m,
-            day: dim,
-        };
-        let advances = self
-            .state
-            .pay
-            .advances
-            .iter()
-            .filter(|a| a.day <= end)
-            .map(|a| AdvanceRow {
-                id: a.id,
-                person: a.person.clone(),
-                name: self.pay_name(&a.person),
-                date: a.day.to_string(),
-                amount_text: money(a.amount, t),
-                reason: a.reason.clone(),
-                can_remove: self.advance_free(a),
-            })
-            .collect();
+        let advances = self.advance_rows(y, m, t, None);
         Ok(PayMonthView {
             revision: self.state.revision,
             month: key.clone(),
@@ -440,6 +480,242 @@ impl Core {
             )
             .into(),
             suggested: self.corrections_for(&key, t),
+        })
+    }
+
+    /// The advances given up to the end of the month.
+    fn advance_rows(&self, y: i64, m: u32, t: Tongue, kept: Option<&KeptPay>) -> Vec<AdvanceRow> {
+        let end = Date {
+            year: y,
+            month: m,
+            day: days_in_month(y, m),
+        };
+        self.state
+            .pay
+            .advances
+            .iter()
+            .filter(|a| a.day <= end)
+            .map(|a| AdvanceRow {
+                id: a.id,
+                person: a.person.clone(),
+                name: kept
+                    .and_then(|k| k.people.iter().find(|k| k.id == a.person))
+                    .map_or_else(|| self.pay_name(&a.person), |k| k.name.clone()),
+                date: a.day.to_string(),
+                amount_text: money(a.amount, t),
+                reason: a.reason.clone(),
+                can_remove: self.advance_free(a),
+            })
+            .collect()
+    }
+
+    /// A month that was said yes to, as it was kept at the yes: the people with their names, how
+    /// each is paid, the lines and the sums. The pay list is not read.
+    fn kept_view(&self, p: &PayMonth, kept: &KeptPay, hash: &str, t: Tongue) -> PayMonthView {
+        let (y, m) = parse_month(&p.month).unwrap_or((2000, 1));
+        let mut totals = Totals::default();
+        let people = kept
+            .people
+            .iter()
+            .map(|k| {
+                totals.base += k.base;
+                totals.extra += k.extra;
+                totals.taken_off += k.taken_off;
+                totals.pay += k.pay;
+                totals.advance_open += k.advance_open_after;
+                let mode = match k.mode {
+                    SavedMode::Fixed { amount } => PayModeIn::Fixed {
+                        amount: amount.max(0) as u64,
+                    },
+                    SavedMode::Daily { rate, halves } => PayModeIn::Daily {
+                        rate: rate.max(0) as u64,
+                        halves,
+                    },
+                };
+                PayRow {
+                    id: k.id.clone(),
+                    name: k.name.clone(),
+                    days_text: match mode {
+                        PayModeIn::Daily { halves, .. } => Some(days_text(halves, t)),
+                        PayModeIn::Fixed { .. } => None,
+                    },
+                    mode,
+                    base_text: money(k.base, t),
+                    lines: k
+                        .lines
+                        .iter()
+                        .enumerate()
+                        .map(|(i, l)| PayLine {
+                            index: i,
+                            kind: l.kind.clone(),
+                            amount_text: money(l.amount, t),
+                            reason: l.reason.clone(),
+                        })
+                        .collect(),
+                    extra_text: money(k.extra, t),
+                    taken_off_text: money(k.taken_off, t),
+                    pay: k.pay,
+                    pay_text: money(k.pay, t),
+                    advance_open_text: money(k.advance_open, t),
+                    advance_open_after_text: money(k.advance_open_after, t),
+                    advance_clipped: k.advance_clipped,
+                    paid_on: p
+                        .paid
+                        .iter()
+                        .find(|(who, _, _)| *who == k.id)
+                        .map(|(_, day, _)| day.to_string()),
+                    fault: None,
+                }
+            })
+            .collect();
+        PayMonthView {
+            revision: self.state.revision,
+            month: p.month.clone(),
+            month_text: format!("{} {y}", month_word(m, lang(t))),
+            state: PayState::Approved,
+            version: p.version + 1,
+            hash: hash.to_string(),
+            people,
+            totals: PayTotals {
+                base_text: money(totals.base, t),
+                extra_text: money(totals.extra, t),
+                taken_off_text: money(totals.taken_off, t),
+                pay: totals.pay,
+                pay_text: money(totals.pay, t),
+                advance_open_text: money(totals.advance_open, t),
+            },
+            advances: self.advance_rows(y, m, t, Some(kept)),
+            ready: true,
+            check: PayCheck {
+                agrees: true,
+                second_total: kept.second_total,
+            },
+            says: pick(
+                t,
+                "Reeve pays nothing. This is not checked against minimum wage, social insurance or tax.",
+                "Reeve tidak membayar apa pun. Ini tidak diperiksa terhadap upah minimum, BPJS atau pajak.",
+            )
+            .into(),
+            suggested: self.corrections_for(&p.month, t),
+        }
+    }
+
+    /// The month as the pay list gives it now, to keep at the yes.
+    fn keep_month(&self, y: i64, m: u32) -> Result<KeptPay, No> {
+        let key = month_key(y, m);
+        let dim = days_in_month(y, m);
+        let stored = self.pay_month_at(&key);
+        let mut people = Vec::new();
+        let mut second_total = 0;
+        for row in self.rows(ListId::Pay) {
+            let config = stored.and_then(|p| p.people.iter().find(|c| c.id == row.id));
+            let input = self.input_of(&row.id, row.number, config, y, m);
+            let pay = pay_of(&input, dim).map_err(|_| No::not_here())?;
+            second_total += self
+                .second_pay(&row.id, row.number, config, &key)
+                .map_or(0, |f| f.pay);
+            people.push(KeptPerson {
+                id: row.id.clone(),
+                name: row.name.clone(),
+                mode: match mode_of(config.and_then(|c| c.mode), row.number) {
+                    Mode::Fixed { amount } => SavedMode::Fixed { amount },
+                    Mode::Daily { rate, halves } => SavedMode::Daily { rate, halves },
+                },
+                lines: config.map(|c| c.lines.clone()).unwrap_or_default(),
+                base: pay.base,
+                extra: pay.extra,
+                taken_off: pay.taken_off,
+                advance_taken: pay.advance_taken,
+                pay: pay.pay,
+                advance_open: input.advance_open,
+                advance_open_after: pay.advance_open_after,
+                advance_clipped: pay.advance_clipped,
+            });
+        }
+        Ok(KeptPay {
+            people,
+            second_total,
+        })
+    }
+
+    /// A month that was said yes to before it was kept: kept now if the pay list still gives what
+    /// was approved (the hash says so). If not, it stays as it is and the owner is told once; nothing
+    /// is repaired by Reeve.
+    pub(crate) fn keep_approved_months(&mut self) {
+        let todo: Vec<String> = self
+            .state
+            .pay
+            .months
+            .iter()
+            .filter(|p| p.approved.is_some() && p.kept.is_none() && !p.drift)
+            .map(|p| p.month.clone())
+            .collect();
+        for key in todo {
+            let Ok((y, m)) = parse_month(&key) else { continue };
+            let now_hash = self.pay_view(&key, Tongue::En).map(|v| v.hash);
+            let was = self
+                .pay_month_at(&key)
+                .and_then(|p| p.approved.as_ref())
+                .map(|a| a.hash.clone());
+            let kept = match (&now_hash, &was) {
+                (Ok(a), Some(b)) if a == b => self.keep_month(y, m).ok(),
+                _ => None,
+            };
+            if let Some(p) = self.state.pay.months.iter_mut().find(|p| p.month == key) {
+                match kept {
+                    Some(k) => p.kept = Some(k),
+                    None => p.drift = true,
+                }
+            }
+        }
+    }
+
+    /// One line for each approved month that no longer matches what was approved.
+    pub(crate) fn pay_drift_notices(&self) -> Vec<Both> {
+        self.state
+            .pay
+            .months
+            .iter()
+            .filter(|p| p.drift && p.approved.is_some())
+            .filter_map(|p| {
+                let (y, m) = parse_month(&p.month).ok()?;
+                Some(Both {
+                    en: format!(
+                        "The pay of {} {y} no longer matches what you said yes to. Reeve shows it as it is now and changed nothing.",
+                        month_word(m, Lang::English)
+                    ),
+                    id: format!(
+                        "Gaji {} {y} tidak lagi sama dengan yang Anda setujui. Reeve menampilkannya seperti sekarang dan tidak mengubah apa pun.",
+                        month_word(m, Lang::Indonesian)
+                    ),
+                })
+            })
+            .collect()
+    }
+
+    /// What to add to the answer after a change of the pay list: an approved month stays as it was.
+    pub(crate) fn approved_stays(&self) -> Option<Both> {
+        let last = self
+            .state
+            .pay
+            .months
+            .iter()
+            .filter(|p| p.approved.is_some())
+            .map(|p| p.month.as_str())
+            .max()?;
+        let (y, m) = parse_month(last).ok()?;
+        let (ny, nm) = if m == 12 { (y + 1, 1) } else { (y, m + 1) };
+        Some(Both {
+            en: format!(
+                " The approved pay of {} {y} stays as it is. The change counts from {} {ny}.",
+                month_word(m, Lang::English),
+                month_word(nm, Lang::English)
+            ),
+            id: format!(
+                " Gaji {} {y} yang sudah disetujui tidak berubah. Perubahan ini berlaku mulai {} {ny}.",
+                month_word(m, Lang::Indonesian),
+                month_word(nm, Lang::Indonesian)
+            ),
         })
     }
 
@@ -586,12 +862,17 @@ impl Core {
         self.must_be_set_up()?;
         let (y, m) = parse_month(&new.for_month)?;
         let for_month = month_key(y, m);
-        if !self.rows(ListId::Pay).iter().any(|r| r.id == new.person) {
-            return Err(No::not_here());
-        }
         let existed = self
             .pay_month_at(&for_month)
             .is_some_and(|p| p.approved.is_some() || !p.paid.is_empty());
+        // Somebody of that month as it was said yes to, also one who is off the list now.
+        let in_month = match self.pay_month_at(&for_month).and_then(|p| p.kept.as_ref()) {
+            Some(kept) => kept.people.iter().any(|k| k.id == new.person),
+            None => self.rows(ListId::Pay).iter().any(|r| r.id == new.person),
+        };
+        if !in_month {
+            return Err(No::not_here());
+        }
         if !existed {
             return Err(No::not_accepted([
                 "There is no pay of that month that you said yes to, so there is nothing to correct.",
@@ -607,12 +888,15 @@ impl Core {
                     "Koreksi paling sedikit Rp1, dalam rupiah penuh.",
                 ])
             })?;
+        // The reason becomes the reason of a line, with the month in front of it, and a line takes
+        // as much as any line takes: it is checked now, so that it can always be put in later.
+        let longest = line_reason_room(for_month_of(&for_month));
         let reason = reason_of(&new.reason)
-            .filter(|r| r.chars().count() <= 100)
+            .filter(|r| r.chars().count() <= longest)
             .ok_or_else(|| {
                 No::not_accepted([
-                    "A correction needs a reason of 3 to 100 characters.",
-                    "Koreksi butuh alasan 3 sampai 100 huruf.",
+                    &format!("A correction needs a reason of 3 to {longest} characters."),
+                    &format!("Koreksi butuh alasan 3 sampai {longest} huruf."),
                 ])
             })?;
         let same = |c: &Correction| {
@@ -696,7 +980,28 @@ impl Core {
         self.rows(ListId::Pay)
             .iter()
             .find(|r| r.id == id)
-            .map_or_else(String::new, |r| r.name.clone())
+            .map_or_else(
+                // Off the pay list: the name she had in the last month that was said yes to.
+                || {
+                    self.state
+                        .pay
+                        .months
+                        .iter()
+                        .rev()
+                        .filter_map(|p| p.kept.as_ref())
+                        .find_map(|k| k.people.iter().find(|k| k.id == id))
+                        .map_or_else(String::new, |k| k.name.clone())
+                },
+                |r| r.name.clone(),
+            )
+    }
+
+    /// The name of a person in a month: the one she had when that month was said yes to.
+    pub(crate) fn pay_name_in(&self, id: &str, month: &str) -> String {
+        self.pay_month_at(month)
+            .and_then(|p| p.kept.as_ref())
+            .and_then(|k| k.people.iter().find(|k| k.id == id))
+            .map_or_else(|| self.pay_name(id), |k| k.name.clone())
     }
 
     /// An advance can be taken off the list while no approved month has taken any of that
@@ -759,6 +1064,12 @@ impl Core {
             return Err(No::not_accepted([
                 "Say one thing at a time: how this person is paid, a line to add, a correction to put in, or a line to take away.",
                 "Katakan satu hal sekali: cara orang ini dibayar, baris yang ditambah, koreksi yang dimasukkan, atau baris yang dihapus.",
+            ]));
+        }
+        if self.pay_month_at(&key).is_some_and(|p| p.approved.is_some()) {
+            return Err(No::not_accepted([
+                "This pay was said yes to and stays as it is. To change it, open it again first (only if nobody is marked as paid). Somebody who was paid is fixed with a correction in the next month.",
+                "Gaji ini sudah disetujui dan tidak berubah. Untuk mengubahnya, buka dulu lagi (hanya kalau belum ada yang ditandai dibayar). Orang yang sudah dibayar diperbaiki dengan koreksi di bulan berikutnya.",
             ]));
         }
         let mut used: Option<u32> = None;
@@ -903,6 +1214,8 @@ impl Core {
                     version: 0,
                     approved: None,
                     paid: Vec::new(),
+                    kept: None,
+                    drift: false,
                 });
                 book.months.len() - 1
             }
@@ -911,13 +1224,7 @@ impl Core {
             Some(slot) => *slot = config,
             None => book.months[at].people.push(config),
         }
-        // A change after the yes is a new version and needs a new yes. What the old version took
-        // off of the advances stays reserved until the new yes replaces it: no other month can
-        // use it in between, and a person who was paid keeps what was taken for them.
         let month = &mut book.months[at];
-        if month.approved.take().is_some() {
-            month.version += 1;
-        }
         // A correction is in one pay only; a line taken away gives it back.
         let month_key = month.month.clone();
         for c in &mut book.corrections {
@@ -1066,7 +1373,15 @@ impl Core {
                 "Anda sudah menyetujui gaji ini.",
             ));
         }
+        // A month is said yes to from its first day on, not before.
+        if wib_day(now).0 < (Date { year: y, month: m, day: 1 }) {
+            return Err(No::not_accepted([
+                "You can say yes to the pay of a month from its first day on.",
+                "Anda bisa menyetujui gaji sebuah bulan mulai hari pertamanya.",
+            ]));
+        }
         let taken = self.advances_of(y, m);
+        let kept_month = self.keep_month(y, m)?;
         // A yes for this month must not make another approved month wrong: with what this month
         // would reserve, every other approved month has to take off what it was approved with.
         let kept = self.state.pay.months.clone();
@@ -1079,6 +1394,8 @@ impl Core {
                 version: 0,
                 approved: None,
                 paid: Vec::new(),
+                kept: None,
+                drift: false,
             }),
         }
         let wrong = self.state.pay.months.iter().find_map(|p| {
@@ -1138,12 +1455,15 @@ impl Core {
                     version: 0,
                     approved: None,
                     paid: Vec::new(),
+                    kept: None,
+                    drift: false,
                 });
                 book.months.len() - 1
             }
         };
         let month = &mut book.months[at];
         month.advance_taken = taken;
+        month.kept = Some(kept_month);
         month.approved = Some(ApprovedPay {
             hash: view.hash.clone(),
             version: month.version,
@@ -1166,6 +1486,45 @@ impl Core {
                 id.people.len()
             ),
         })
+    }
+
+    /// The owner takes her yes back on purpose, with the code, for a month nobody was paid in: it
+    /// is a draft again, a new version, and needs a new yes. Somebody who is marked as paid never
+    /// changes; that is fixed with a correction in a later month.
+    pub fn pay_reopen(&mut self, month: &str, said: &ReopenPay, now: u64) -> Result<Both, No> {
+        self.must_be_set_up()?;
+        let (y, m) = parse_month(month)?;
+        let key = month_key(y, m);
+        let at = self
+            .state
+            .pay
+            .months
+            .iter()
+            .position(|p| p.month == key && p.approved.is_some())
+            .ok_or_else(|| {
+                No::not_accepted([
+                    "There is no yes to take back for this month.",
+                    "Tidak ada persetujuan yang bisa ditarik untuk bulan ini.",
+                ])
+            })?;
+        self.check_code(said.owner_code.as_deref())?;
+        if !self.state.pay.months[at].paid.is_empty() {
+            return Err(No::not_accepted([
+                "Somebody is marked as paid in this month. It stays as it is: fix it with a correction in the next month.",
+                "Ada orang yang sudah ditandai dibayar di bulan ini. Bulan ini tidak berubah: perbaiki dengan koreksi di bulan berikutnya.",
+            ]));
+        }
+        let version = self.state.pay.months[at].version + 1;
+        self.pay_receipt(&format!("{key}-v{version}"), &format!("{key}|{version}"), "pay_reopened", now)?;
+        let month = &mut self.state.pay.months[at];
+        month.approved = None;
+        month.kept = None;
+        month.drift = false;
+        month.version = version;
+        Ok(Both::new(
+            "Your yes is taken back. The pay is a draft again and needs a new yes with your code.",
+            "Persetujuan Anda ditarik. Gaji ini kembali menjadi draf dan perlu persetujuan baru dengan kode Anda.",
+        ))
     }
 
     fn pay_key(&self, y: i64, m: u32) -> String {
@@ -1195,7 +1554,11 @@ impl Core {
                     "Setujui gajinya dulu. Setelah itu Anda bisa mencatat bahwa sudah dibayar.",
                 ])
             })?;
-        if !self.rows(ListId::Pay).iter().any(|r| r.id == id) {
+        let in_month = match &self.state.pay.months[at].kept {
+            Some(kept) => kept.people.iter().any(|k| k.id == id),
+            None => self.rows(ListId::Pay).iter().any(|r| r.id == id),
+        };
+        if !in_month {
             return Err(No::not_here());
         }
         let marked = self.state.pay.months[at]

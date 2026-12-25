@@ -239,6 +239,8 @@ impl Core {
         if first && core.ledger.is_some() {
             core.write_state().map_err(OpenError::Folder)?;
         }
+        // What was said yes to is kept as it was (the pay of a month).
+        core.keep_approved_months();
         if let Err(no) = core.build_desks() {
             core.trouble = true;
             core.trouble_why = no.why.as_deref().map(String::from);

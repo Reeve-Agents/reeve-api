@@ -227,6 +227,7 @@ fn a_restart_between_the_suggestion_and_the_yes_keeps_the_correction() {
     assert_eq!(put_in(&p, "2027-04", 1).0, 200);
     p.restart();
     assert!(suggested(&p, "2027-04").is_empty());
+    p.clock.store(APRIL28, Ordering::SeqCst);
     assert_eq!(yes(&p, "2027-04").0, 200);
     p.restart();
     let april = p.get("/pay/2027-04");
