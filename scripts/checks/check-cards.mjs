@@ -2,15 +2,43 @@
 // `crates/reeve-connectors/cards/accepted.json`. This file has no rules of its own: the Rust code
 // decides (`crates/reeve-connectors/src/cards/`), and this only builds and runs it. The age of the
 // terms is a line of information here and never a failure: Reeve judges it by its own clock.
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { isAbsolute, join } from "node:path";
 import { root, report } from "./lib.mjs";
 
 const CARDS = "crates/reeve-connectors/cards";
+/** What the check of the cards is made of: a change here is the only reason to build it again. */
+export const WATCHED = ["crates/reeve-connectors", "crates/reeve-receipts"];
 
-export function run() {
+/**
+ * Whether the program has to be built now. On GitHub (and on a computer that is not a Mac) always. On a
+ * Mac only when something under the watched folders differs from `origin/main`, committed or not, new
+ * files too; `changed` is that list, or `null` when it could not be found out, which builds.
+ */
+export function mustBuild({ platform, env, changed }) {
+  if (env.CI || env.GITHUB_ACTIONS) return true;
+  if (platform !== "darwin") return true;
+  return changed === null || changed.length > 0;
+}
+
+/** The files under the watched folders that differ from where this branch left `origin/main`. */
+export function changedFiles() {
+  const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  try {
+    const base = git("merge-base", "origin/main", "HEAD").trim();
+    const differ = git("diff", "--name-only", base, "--", ...WATCHED);
+    const fresh = git("ls-files", "-o", "--exclude-standard", "--", ...WATCHED);
+    return `${differ}\n${fresh}`.split("\n").filter(Boolean);
+  } catch {
+    return null;
+  }
+}
+
+export function run(now = { platform: process.platform, env: process.env, changed: undefined }) {
   const errors = [];
   const warnings = [];
+  const changed = now.changed === undefined && now.platform === "darwin" && !now.env.CI ? changedFiles() : now.changed ?? null;
+  if (!mustBuild({ ...now, changed })) return report("check-cards (nothing changed, GitHub checks it)", errors, warnings);
   // Through the queue of this Mac: one Rust build at a time. On other computers it is plain cargo.
   const build = spawnSync(
     "sh",
