@@ -32,6 +32,7 @@ function context(answer: unknown, lang = "en") {
     sent,
     box,
     answer,
+    lang,
     w: WORDS[lang],
     bill: null as Record<string, any> | null,
     problem: null,
@@ -156,6 +157,19 @@ describe("the supplier bills", () => {
     expect(find(drawn(), "bill-remove-B001")).toBeUndefined();
     expect(find(bills(list.en, { ...week, approved: true }, c) as Node, "bill-week-yes")).toBeUndefined();
     expect(find(bills(list.en, week, c) as Node, "bill-remove-B001")).toBeDefined();
+  });
+
+  it("puts what is paid away behind a line, and writes every day in words", () => {
+    const [first, second] = list.id.bills;
+    const payment = { id: 1, date: "2027-03-17", amount_text: "Rp1.240.000", taken_back: false, can_take_back: false, outside_list: false };
+    const drawn = (can_take_back: boolean) =>
+      bills({ ...list.id, bills: [{ ...first, state: "paid", payments: [{ ...payment, can_take_back }] }, second] }, null, context(signed.id, "id")) as Node;
+    const fold = (shown: Node) => all(shown).find((n) => n.attrs["data-keep"] === "bills-paid");
+    expect(text(fold(drawn(false))!)).toContain("17 Maret 2027 · Rp1.240.000");
+    expect(text(fold(drawn(false))!)).not.toContain(second.number);
+    // It stays in sight as long as the owner can take the payment back.
+    expect(fold(drawn(true))).toBeUndefined();
+    expect(text(drawn(false))).not.toMatch(/\d{4}-\d{2}-\d{2}/);
   });
 
   it("shows a name with markup as words, and has both languages", async () => {

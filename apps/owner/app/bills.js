@@ -6,6 +6,10 @@ import { whole } from "./lists.js";
 
 const BOX = "bill-text";
 
+/** "17 January 2027", as a bill has it. A day of the calendar, not a moment: no time zone may move it. */
+export const dated = (date, lang) =>
+  new Intl.DateTimeFormat(lang === "id" ? "id-ID" : "en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${date}T00:00:00Z`));
+
 const button = (c, keep, label, act, main) =>
   h("button", { type: "button", class: main ? "btn btn-main" : "btn", "data-keep": keep, disabled: c.locked, onclick: act }, label);
 
@@ -62,15 +66,16 @@ export const lineText = (line) =>
   line.sign_words ? `${line.what}: ${line.sign_words}` : `${line.what}: ${line.quantity_text} x ${line.unit_price_text} = ${line.line_total_text}`;
 
 function preview(c, bill) {
-  const { w } = c;
+  const { w, lang } = c;
   const written = bill.written_total_text;
+  const due = dated(bill.due_date, lang);
   return [
     h("dl", { class: "facts" },
       h("dt", {}, w.bills.supplier), h("dd", {}, bill.supplier),
       bill.number && [h("dt", {}, w.bills.number), h("dd", {}, bill.number)],
       bill.part && [h("dt", {}, w.bills.part), h("dd", {}, bill.part)],
-      h("dt", {}, w.bills.date), h("dd", {}, bill.bill_date),
-      h("dt", {}, w.bills.due), h("dd", {}, bill.due_words ? `${bill.due_date} (${bill.due_words})` : bill.due_date)),
+      h("dt", {}, w.bills.date), h("dd", {}, dated(bill.bill_date, lang)),
+      h("dt", {}, w.bills.due), h("dd", {}, bill.due_words ? `${due} (${bill.due_words})` : due)),
     h("ul", { class: "plain" }, bill.lines.map((line) => h("li", { class: "line" }, lineText(line)))),
     h("p", {}, h("b", {}, `${w.bills.total} ${bill.total_text}`), written && written !== bill.total_text && ` · ${w.bills.written} ${written}`),
   ];
@@ -237,7 +242,7 @@ function paying(c, bill) {
   return [
     bill.payments.length > 0 && h("ul", { class: "plain" }, bill.payments.map((payment) =>
       h("li", { class: "line" },
-        h("span", {}, `${payment.date} · ${payment.amount_text}${payment.taken_back ? ` · ${w.bills.takenBack}` : ""}`),
+        h("span", {}, `${dated(payment.date, c.lang)} · ${payment.amount_text}${payment.taken_back ? ` · ${w.bills.takenBack}` : ""}`),
         payment.outside_list && h("small", {}, w.bills.outsideList),
         payment.can_take_back && button(c, `${box}-back-${payment.id}`, w.takeBack, () => change({ take_back: payment.id }))))),
     bill.state !== "paid" && [
@@ -265,7 +270,7 @@ function row(c, bill) {
     h("p", {}, `${w.bills.total} ${bill.total_text}`, !paid && bill.open !== bill.total && ` · ${w.bills.stillOpen} ${bill.open_text}`),
     h("details", { "data-keep": `bill-lines-${bill.id}` },
       h("summary", {}, w.bills.details),
-      h("p", { class: "quiet" }, `${w.bills.date} ${bill.bill_date} · ${w.bills.due} ${bill.due_date}`),
+      h("p", { class: "quiet" }, `${w.bills.date} ${dated(bill.bill_date, c.lang)} · ${w.bills.due} ${dated(bill.due_date, c.lang)}`),
       h("ul", { class: "plain" }, bill.lines.map((line) => h("li", { class: "line" }, lineText(line)))),
       bill.kept_written && h("p", {}, `${w.bills.keptBecause} ${bill.kept_written}`),
       bill.checks.map((check) => h("p", { class: "quiet" }, check.words))),
@@ -275,6 +280,10 @@ function row(c, bill) {
 
 export function bills(list, week, c) {
   const { w } = c;
+  // What is paid is out of the way, but not while the owner can still take the payment back.
+  const done = (bill) => bill.state === "paid" && !bill.payments.some((payment) => payment.can_take_back);
+  const paid = list.bills.filter(done);
+  const rows = (all) => h("ul", { class: "plain stack" }, all.map((bill) => row(c, bill)));
   return h("section", { class: "stack" },
     h("h1", { tabindex: "-1" }, w.screen.bills),
     h("p", { class: "attend" }, list.says),
@@ -282,5 +291,6 @@ export function bills(list, week, c) {
     adding(c),
     h("h2", {}, list.bills.length > 0 ? `${w.bills.yours} · ${w.bills.stillOpen} ${list.open_text}` : w.bills.yours),
     list.bills.length === 0 && h("p", {}, w.bills.none),
-    h("ul", { class: "plain stack" }, list.bills.map((bill) => row(c, bill))));
+    rows(list.bills.filter((bill) => !done(bill))),
+    paid.length > 0 && h("details", { "data-keep": "bills-paid" }, h("summary", {}, `${w.bills.paid} (${paid.length})`), rows(paid)));
 }
