@@ -290,6 +290,7 @@ Today every customer is invented and every chat is the mock chat. This is what I
 **6. Trust that was earned in practice, and "paid" that nobody marked.** My own part, so be strict.
 - *What can go wrong:* the count of 20 for a kind of question does not know through which channel it was earned. On the day the real channel is switched on, Reeve would answer real customers by itself because of twenty mock ones. And "paid" is only known when the owner marks it: by itself, Reeve reminds somebody who paid yesterday. Trust falls when a customer complains in words; a customer who blocks or reports the number says nothing that Reeve hears.
 - *Has to be true:* another channel is another version: new approval, count at zero, asking each time. Before a run by itself that is about money, the owner sees "who has paid since yesterday?" on the same day, or the bank or the QR payment says it. A block, a report or a fall in the quality of the number counts as a complaint.
+- *Built:* the channel (T-WF-961) and the question who has paid (T-WF-962). Not built: a payment that the bank or the QR payment tells.
 - *Prove it by:* earn everything in the mock chat, switch the channel, and check that every message asks. Plant paid but unmarked people and count how many are still reminded.
 - *Only Hans:* if the rule of 20 may count messages and not runs, and if Reeve may read payments at all.
 
@@ -376,6 +377,22 @@ A program that ends in the middle does it again and loses nothing. `Core::everyt
 The second practice channel that proves it exists only in `tests/channel.rs`.
 
 Open: a business has one channel for all customers at a time, not one for each person.
+
+## Who has paid? (T-WF-962)
+
+"Paid" is known only when the owner marks it. While every run asks, the owner sees the names first; a run that goes by itself would remind somebody who paid yesterday. `who_paid.rs` asks.
+
+| What | How |
+|---|---|
+| When | On the day of a run about money that would go by itself, from 08:00 or the first look after it |
+| The card | "Rent reminders: has one of these paid since yesterday?", with name, amount, due date and one press "Already paid" for each person, and "Nobody else has paid". It counts as a thing that waits |
+| The run | At its own time, but never before 10:00 and never less than an hour after the question. Whoever opens Reeve at 08:00 has two hours. The offer, the day and the quit question say 10:00 |
+| No answer | It goes as approved. That is what the owner said yes to |
+| Off, asleep or paused in the morning | That time does not count: the hour starts again when Reeve is back. When it would end after 19:50, the run asks on a card instead |
+| A run on a card | "Already paid" beside each person. The card stays for the others |
+| Safe side | `may_go_unasked`: without the question and its hour the run asks. Whoever is marked later, also in the ten minutes or while a message is tried again, gets nothing (`leaving.rs`) |
+
+Marking somebody as paid is no setback for the trust. Two receipts per run, without a name: that the owner was asked, and that they answered.
 
 ## The window locks (KEP-34, T-PL-967)
 

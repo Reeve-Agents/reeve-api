@@ -728,6 +728,9 @@ pub struct Decision {
     pub about: Vec<Fact>,
     /// The exact texts that leave after a yes. Empty for other kinds.
     pub messages: Vec<Draft>,
+    /// Who has not paid, each with a press "Already paid": the answer `paid`, with their alias in
+    /// `paid`. Set on `who_paid`, and on a card that sends reminders about money.
+    pub unpaid: Vec<Unpaid>,
     /// Who it goes to, with the address and whether they may get it. Set on the card that approves
     /// an automation and on a card that sends; empty elsewhere.
     pub reach: Vec<Reach>,
@@ -758,7 +761,7 @@ pub struct Decision {
 pub enum DecisionKind {
     /// Answers: `approve`, `not_yet`.
     ApproveAutomation,
-    /// Answers: `send`, `dont_send`. `leave_out` can name people.
+    /// Answers: `send`, `dont_send`. `leave_out` can name people. `paid` for people in `unpaid`.
     SendMessages,
     /// Answers: `first`, `second`, `own_words`, `no_reply`. When their words may mean stop:
     /// `they_stop`, `go_on`.
@@ -775,6 +778,9 @@ pub enum DecisionKind {
     /// Reeve can write them, the new ones. Not used until the owner has looked. Answers: `use_new`
     /// (only when it is one of the options), `own_words`, `later`, `remove`.
     LookAtAnswer,
+    /// On the morning of a run about money that goes by itself: has one of these paid? Answers:
+    /// `paid` for the people in `paid`, as often as needed, and `nobody_else`.
+    WhoPaid,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -788,6 +794,15 @@ pub struct Fact {
 #[serde(deny_unknown_fields)]
 pub struct Draft {
     pub to: Person,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Unpaid {
+    pub alias: String,
+    pub name: String,
+    /// "Rp1,500,000, due Monday 1 February".
     pub text: String,
 }
 
@@ -838,6 +853,9 @@ pub struct Decide {
     /// Aliases that should not get their message in this run.
     #[serde(default)]
     pub leave_out: Vec<String>,
+    /// Aliases that have paid, for the answer `paid`.
+    #[serde(default)]
+    pub paid: Vec<String>,
     /// Never kept in the page.
     #[serde(default)]
     pub owner_code: Option<String>,

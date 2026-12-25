@@ -95,6 +95,8 @@ pub struct Core {
     /// How many receipts there were when the runs were last counted.
     pub(crate) settled_at: usize,
     pub(crate) lock: crate::lock::Lock,
+    /// The last look at the clock that did something, by the real clock.
+    pub(crate) looked: Option<u64>,
 }
 
 fn random<const N: usize>() -> Result<[u8; N], OpenError> {
@@ -220,6 +222,7 @@ impl Core {
             notices,
             settled_at: 0,
             lock: Default::default(),
+            looked: None,
         };
         // The receipts need a state beside them from the first one on.
         if first && core.ledger.is_some() {
@@ -523,6 +526,8 @@ impl Core {
         self.settle_replaced(now)?;
         self.ask_for_better_times(now)?;
         self.back_to_asking(now)?;
+        self.back_after_a_while(now);
+        self.ask_who_paid(now)?;
         self.start_runs(now)?;
         self.bring_again(now)?;
         self.look_at_answers(now);
@@ -572,7 +577,8 @@ impl Core {
     /// when Reeve looks next.
     pub fn next_shown(&self, plan: &Plan, after: u64) -> Option<u64> {
         if !matches!(plan.parts.when, When::Low { .. }) {
-            return self.next_run(plan, after);
+            let next = || Some(self.goes_later(plan, self.next_run(plan, after)?));
+            return self.waiting_run(plan, after).or_else(next);
         }
         let today = start_of(wib_day(after).0) + u64::from(plan.parts.minute) * 60;
         Some(if today > after { today } else { today + DAY })
@@ -608,10 +614,17 @@ impl Core {
             let last = if time <= now { time } else { time - DAY };
             let moved = last > from || from != looked_until;
             let last_moment = moments.last().map(|(at, _)| *at);
+            let mut waits = None;
             for (at, mut items) in moments {
                 // Nobody else waits for what is for the owner, so the last one still comes.
                 let late = plan.parts.place == Place::Inbox && Some(at) == last_moment;
                 if at >= today || late {
+                    // The last one of all: only today's run can wait.
+                    if self.waits_for_who_paid(&plan, at, now) {
+                        waits = Some(at);
+                        break;
+                    }
+                    self.who_paid_is_over(n, &plan, at, now);
                     self.start(&plan, &version, at, now, items)?;
                     continue;
                 }
@@ -624,7 +637,9 @@ impl Core {
                 }
                 self.tell_missed(&plan, at, now);
             }
-            if moved {
+            if let Some(at) = waits {
+                self.state.automations[n].looked_until = at - 1;
+            } else if moved {
                 self.state.automations[n].looked_until = now;
             }
             // What the version before it had not finished, also when its own day is behind us.
@@ -731,7 +746,9 @@ impl Core {
         // A run that only starts in the night is late for its day: nothing of it goes by itself.
         // Neither does anything of a run whose own day is over.
         let today = start_of(wib_day(now).0);
-        let level = match self.hours().open(now) && at >= today {
+        // And nothing about money before the owner could say who has paid (T-WF-962).
+        let alone = self.hours().open(now) && at >= today && self.may_go_unasked(plan, at, now);
+        let level = match alone {
             true => self
                 .automation(&plan.id)
                 .map_or(Level::Ask, |a| self.level(a)),
@@ -1336,6 +1353,7 @@ impl Core {
             .chain(self.offer_deadlines())
             .chain(self.look_moments())
             .chain(self.note_moments())
+            .chain(self.who_paid_moments(now))
             .filter(|at| *at > now)
             .min()
     }
@@ -1569,6 +1587,7 @@ mod tests {
                     text: None,
                     leave_out: Vec::new(),
                     owner_code: Some("482915".into()),
+                    paid: Vec::new(),
                 };
                 core.change(|c, now| c.decide(&id, &said, now))
             };

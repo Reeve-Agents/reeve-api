@@ -883,6 +883,7 @@ impl Core {
             about,
             messages,
             reach: Vec::new(),
+            unpaid: Vec::new(),
             first_words: None,
             customer: None,
             reason: say(

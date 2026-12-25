@@ -139,9 +139,24 @@ pub struct Automation {
     pub taking: Vec<String>,
     #[serde(default)]
     pub trust: Trusted,
+    /// The question on the morning of a run about money that goes by itself (T-WF-962).
+    #[serde(default)]
+    pub who_paid: Option<AskedPaid>,
     /// The owner was asked for another time, because this one runs in the night (T-PL-963).
     #[serde(default)]
     pub time_asked: bool,
+}
+
+/// "Has one of these paid since yesterday?", asked for one run.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AskedPaid {
+    /// The moment the run is planned for.
+    pub run: u64,
+    /// Since when the owner can answer.
+    pub asked: u64,
+    /// Answered, or the run has started.
+    pub over: bool,
 }
 
 /// What helps to count the clean runs of the approved version (T-WF-958). The count itself is in

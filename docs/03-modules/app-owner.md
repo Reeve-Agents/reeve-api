@@ -44,12 +44,15 @@ Closing the window does not end the program (`T-PL-968`, `KEP-36`, `src-tauri/sr
 - Shutting down, logging out and Quit in the menu of the Dock icon do not ask: the system ends Reeve directly, and only the step in hand is finished. That is why the question is a window and not a dialog that holds the program.
 - A run that did not happen on its day is said on the day, with its reason (off, or paused by the owner), and asked about for seven days, as long as its date has not passed. It never goes by itself (`tell_missed`, `still_worth_asking` in `core.rs`).
 
+On the morning of a run about money that goes by itself, a card asks who has paid (`T-WF-962`, `crates/reeve-app/src/who_paid.rs`), with one press for each person (`Decision.unpaid`, answer `paid`). It stands before every other card, because it is only open until the run. A card that asks to send reminders has the same press beside each person.
+
 ## Config
 No secrets and no environment settings. `REEVE_TIMING=1` prints the moment a page has loaded, for measuring the start time, and when the program was held for more than three seconds. A program built for development reads `REEVE_WALK_CLOCK` (a file with the seconds its clock is ahead), for the browser walks; a release build does not.
 
 ## Tests
 - `apps/owner/test/app-*.test.ts` (screens and start page)
 - `crates/reeve-app/tests/pl961_start.rs` (loop, second start, kill, folder that cannot be written)
+- `crates/reeve-app/tests/who_paid.rs` (the question before a run by itself)
 - `crates/reeve-app/tests/window_closed.rs` (what the icon says, what stands still, missed runs)
 - `cargo test --offline` in `apps/owner/src-tauri` (choice, folders, second app, what the window may show). CI does not run it.
 

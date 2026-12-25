@@ -693,8 +693,14 @@ impl Core {
             .filter(|p| run_decision(&p.run_id) == id)
             .map(|p| (p.key.clone(), p.parts.tenant_alias.clone()))
             .collect();
+        if !cards.is_empty() && said.answer == "paid" {
+            return self.paid_on_run(id, said, now);
+        }
         if !cards.is_empty() {
             return self.answer_run(id, cards, said, now);
+        }
+        if let Some(asked) = self.who_paid_with(id) {
+            return self.answer_who_paid(asked, said, now);
         }
         if let Some((who, _)) = self.open_offers().into_iter().find(|(_, o)| o == id) {
             return self.answer_offer(&who, said, now);
@@ -1110,6 +1116,7 @@ impl Core {
             about: Vec::new(),
             messages: Vec::new(),
             reach: Vec::new(),
+            unpaid: Vec::new(),
             first_words: None,
             customer: Some(Customer {
                 person: self.who(alias, t),
@@ -1429,6 +1436,7 @@ impl Core {
             + self.open_unsure().len()
             + self.open_notes().count()
             + self.open_offers().len()
+            + self.open_who_paid_cards()
             + self.open_looks().count()
     }
 
@@ -1478,6 +1486,7 @@ impl Core {
                 .iter()
                 .map(|key| self.unsure_card(key, t)),
         );
+        open.extend(self.who_paid_cards(t));
         open.extend(self.open_notes().map(|n| self.note_card(n, t)));
         let offers = self.open_offers().into_iter();
         open.extend(offers.filter_map(|(who, _)| self.offer_card(&who, t)));
@@ -1561,6 +1570,7 @@ impl Core {
             about,
             messages: Vec::new(),
             reach: self.reach(plan.people(), t),
+            unpaid: Vec::new(),
             first_words: (!plan.people().is_empty())
                 .then(|| self.first_words(plan.language))
                 .flatten(),
@@ -1637,6 +1647,7 @@ impl Core {
                 .chain(self.name_warning(run, t))
                 .collect(),
             reach: self.reach(cards.iter().map(|c| &c.parts.tenant_alias), t),
+            unpaid: self.unpaid_on(run, cards, t),
             first_words: None,
             messages: cards
                 .iter()
@@ -1739,6 +1750,7 @@ impl Core {
             about: Vec::new(),
             messages: Vec::new(),
             reach: Vec::new(),
+            unpaid: Vec::new(),
             first_words: None,
             customer: Some(Customer {
                 person: self.who(&asked.alias, t),
@@ -1823,6 +1835,7 @@ impl Core {
             question: unsure_question(&self.names(&alias)).get(lang(t)).into(),
             about: Vec::new(),
             reach: Vec::new(),
+            unpaid: Vec::new(),
             first_words: None,
             messages: item
                 .map(|i| Draft {

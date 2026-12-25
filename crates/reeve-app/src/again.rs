@@ -145,7 +145,7 @@ impl Core {
     }
 
     /// The run of the day for this plan, as the lists say it today.
-    fn run_of_day(&self, plan: &Plan, day: reeve_control::schedule::Date) -> Vec<Item> {
+    pub(crate) fn run_of_day(&self, plan: &Plan, day: reeve_control::schedule::Date) -> Vec<Item> {
         let nothing = BTreeSet::new();
         let world = World {
             people: &self.state.people,

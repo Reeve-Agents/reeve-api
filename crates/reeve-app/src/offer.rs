@@ -79,8 +79,8 @@ struct Words {
 
 const RUNS: Words = Words {
     changes: (
-                        "The usual messages go out by themselves, ten minutes after you can see them on your day.",
-                        "Pesan yang biasa terkirim sendiri, sepuluh menit setelah terlihat di hari Anda.",
+                        "The usual messages go out by themselves, ten minutes after you can see them on your day. In the morning Reeve first asks who has paid, so they go at 10:00 at the earliest.",
+                        "Pesan yang biasa terkirim sendiri, sepuluh menit setelah terlihat di hari Anda. Paginya Reeve dulu bertanya siapa yang sudah bayar, jadi paling cepat pukul 10:00.",
                     ),
     stays: (
                         "Only these people, this text and this time; anything else still asks you.",
@@ -318,7 +318,7 @@ impl Core {
         let next = match who {
             Who::Automation(id) => {
                 let plan = self.automation(id).and_then(|a| a.runs()?.plan());
-                plan.and_then(|p| self.next_run(&p, now))
+                plan.and_then(|p| self.next_shown(&p, now))
             }
             Who::Answers(_) => None,
         };
@@ -461,6 +461,7 @@ impl Core {
             ],
             messages: Vec::new(),
             reach: Vec::new(),
+            unpaid: Vec::new(),
             first_words: None,
             customer: None,
             reason: say(words.reason.0, words.reason.1).replace("{n}", &needed().to_string()),
