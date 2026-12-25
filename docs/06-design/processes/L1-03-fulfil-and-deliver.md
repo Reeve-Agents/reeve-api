@@ -81,3 +81,18 @@ Levels 3 and 4 for the third level 1. It follows what was sold until it is in th
 | BP-3.5.3.2 | Draft the claim to the courier or supplier | SH-07, SH-01 | Case recorded | A draft claim for the owner to approve | F-DP-05, F-VF-02 | Gmail, WhatsApp | "Send this claim?" |
 | BP-3.5.3.3 | Add the case to the monthly problem review | SH-07 | Case closed | Repeated causes show up in the weekly review | F-DP-12, F-DP-06 | Google Sheets | none |
 
+## BP-3.6 Fill and run a trip
+
+For owners who run own trips, classes or events with seats. Reeve sells no travel in its own name.
+
+| ID | Process | SH | Trigger | Outcome | F | Connectors | Decision message |
+|---|---|---|---|---|---|---|---|
+| BP-3.6.1 | Set up the trip | SH-01, SH-07 | The owner plans a trip | Seats, price, deposit, lowest number, day of decision, costs | F-DP-18 | none | none |
+| BP-3.6.1.1 | Work out what is left for each number of travellers | SH-07 | Price and costs are typed | A small table from the lowest number to full | F-DP-18, F-DP-15 | none | none |
+| BP-3.6.1.2 | Write the rule for deposits first | SH-01 | The trip is set up | The sentence travellers get is fixed before the first deposit | F-DP-18, F-DC-01 | none | "What happens with a deposit when somebody cancels?" |
+| BP-3.6.2 | Fill the seats | SH-01, SH-03, SH-07 | Somebody asks for a seat | Each seat has one holder until a day | F-DP-18 | by hand | none |
+| BP-3.6.2.1 | Hold and free seats | SH-07 | A deposit is written down, or a hold ends | Two people never have the same seat | F-DP-18 | none | "The hold of Rina ended. Free the seat?" |
+| BP-3.6.2.2 | Tick what each traveller handed in | SH-01, SH-07 | A paper arrives | "Seen" with a day; the number and the picture are not kept | F-DP-18, F-VF-07 | none | none |
+| BP-3.6.3 | Decide and run | SH-01, SH-04, SH-07 | The day of decision comes | Go, move or cancel with the figures of each, and the texts for travellers and suppliers ready | F-DP-18, F-DC-01 | by hand | "Seven of ten seats are taken. Go?" |
+| BP-3.6.3.1 | Put three figures side by side | SH-07 | The morning of the day | Go, move and cancel with what each costs | F-DP-18, F-DP-15 | none | "Seven of ten seats are taken. Go?" |
+| BP-3.6.3.2 | Count the trip in the book after it ran | SH-07 | The trip ended | Deposits become sales on that day, not before | F-DP-15, F-DP-18 | none | none |

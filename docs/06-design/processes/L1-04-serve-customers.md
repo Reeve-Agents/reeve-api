@@ -82,3 +82,16 @@ Columns: SH is who is involved ([stakeholders.md](../stakeholders.md)); F is the
 | BP-4.5.3 | Handle a customer who leaves or pauses | SH-03, SH-01 | A customer gives notice or stops paying and replying | Final bills, deposits and goodbyes are handled in a fair order | F-DP-02, F-DP-04, F-CN-05 | WhatsApp, Stripe, Xendit | "Return this deposit, in full or part?" |
 | BP-4.5.3.1 | Prepare the final statement | SH-07 | Notice was received | A final bill and deposit calculation is drafted from the records | F-DP-02, F-VF-02 | Google Sheets, accounting app | none |
 | BP-4.5.3.2 | Ask the owner to approve the deposit return | SH-07, SH-01 | The statement is ready | The owner approves, adjusts or disputes the return | F-DC-01, F-CT-05 | Stripe, Xendit | "Return this deposit, in full or part?" |
+
+## BP-4.6 Call someone
+
+Reeve prepares and the owner dials. Nothing is recorded.
+
+| ID | Process | SH | Trigger | Outcome | F | Connectors | Decision message |
+|---|---|---|---|---|---|---|---|
+| BP-4.6.1 | Prepare the call | SH-07, SH-01 | Two texts had no answer, or the owner wants to call | Whom, why, two sentences and the figure that matters | F-CN-25 | the owner's phone | "Rina has not answered two texts. Call her?" |
+| BP-4.6.1.1 | Choose who is worth a call | SH-07 | Each morning | A short list; nobody who said "do not call" and nobody in quiet hours | F-CN-25, F-DC-06 | none | none |
+| BP-4.6.1.2 | Write what to say | SH-07 | A person is on the list | Two sentences without blame, with the open amount and the last promise | F-CN-25, F-VF-02 | none | none |
+| BP-4.6.2 | Write down what came of it | SH-01, SH-07 | The call ended | A promised day, "disputed", "no answer" or "do not call again" | F-CN-25 | none | "What came of it?" |
+| BP-4.6.2.1 | Carry the result to where it belongs | SH-07 | The owner pressed a result | The promise in the money list, or the state of a supplier order, is changed | F-DP-14, F-CN-25 | none | none |
+| BP-4.6.2.2 | Ask once when nothing was pressed | SH-07 | The evening of that day | "Not known" stays until the owner says it | F-CN-25, F-DC-04 | none | "Did you reach Rina?" |

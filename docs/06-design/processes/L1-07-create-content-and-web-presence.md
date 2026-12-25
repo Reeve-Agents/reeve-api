@@ -112,3 +112,43 @@ The website builder is one worked case of the process tree; the full walk-throug
 | BP-7.6.2 | Report in plain words | SH-07, SH-01 | Figures are matched | A short note on what worked and what did not | F-DP-12, F-DP-07 | WhatsApp, Telegram | none |
 | BP-7.6.2.1 | Write what worked, in a few sentences | SH-07 | Figures are matched | A summary without charts the owner must decode | F-DP-12, F-UX-08 | none | none |
 | BP-7.6.2.2 | Suggest what to do more or less of | SH-07, SH-01 | Summary is written | One recommended change for next week | F-DP-03, F-DC-01 | WhatsApp, Telegram | "Do more of this?" |
+
+## BP-7.7 Edit and learn from own content
+
+Text, pictures and cuts of a video.
+
+| ID | Process | SH | Trigger | Outcome | F | Connectors | Decision message |
+|---|---|---|---|---|---|---|---|
+| BP-7.7.1 | Edit in versions | SH-01, SH-07 | The owner opens a draft | Versions beside each other, with what changed | F-DP-19, F-AS-05 | none | none |
+| BP-7.7.1.1 | Propose a shorter or clearer text | SH-07 | The owner asks, or a text is too long for the place | A second version; the first stays | F-DP-19, F-AG-07 | a model, inside the limit | "Which version?" |
+| BP-7.7.1.2 | Edit a picture | SH-07, SH-01 | A picture does not fit | Crop, size, light and background as a new version; what is sold is never changed | F-AS-01, F-DP-19 | none | "Use this picture?" |
+| BP-7.7.1.3 | Make a cut list for a video | SH-07, SH-01 | A long recording | Times to keep, title and text on the picture, as a list the owner can follow or let Reeve cut later | F-AS-02, F-DP-19 | none | "Use this cut list?" |
+| BP-7.7.2 | Learn from the own posts | SH-07, SH-01 | A week after a post | What worked, by the same rule as every proposal | F-DP-19, F-DP-16 | own social accounts, or typed figures | none |
+| BP-7.7.2.1 | Bring in the figures | SH-07, SH-01 | A week after a post | Views and what came of it, read or typed | F-CN-22, F-DP-19 | own social accounts | "How many people wrote because of this post?" |
+| BP-7.7.2.2 | Say "not enough posts" | SH-07 | Fewer than five posts of a kind | No advice | F-DP-16 | none | none |
+
+## BP-7.8 Be found by search
+
+No promise of a place in the results, no copied texts, no bought links.
+
+| ID | Process | SH | Trigger | Outcome | F | Connectors | Decision message |
+|---|---|---|---|---|---|---|---|
+| BP-7.8.1 | Check the health of a page | SH-07 | Weekly, or a page is new | A list of faults with how to repair each | F-DP-21, F-DP-20 | own web shop, own site | none |
+| BP-7.8.1.1 | Read the page like a visitor | SH-07 | The check starts | Title, description, words for pictures, size, links, price, address and hours | F-DP-21 | own site | none |
+| BP-7.8.1.2 | Put the worst fault first | SH-07 | Faults were found | One thing to do at a time | F-DP-21, F-UX-10 | none | "Repair the broken order link?" |
+| BP-7.8.2 | Use the words buyers use | SH-07, SH-01 | A search report was read | One better title or text as a trial | F-DP-21, F-DP-16 | own search report | "Change the title to this?" |
+| BP-7.8.2.1 | Compare the report with the page | SH-07 | A search report was read | Words that bring people and are not on the page | F-DP-21 | own search report | none |
+| BP-7.8.2.2 | Try one text for four weeks | SH-07, SH-01 | The owner says yes | A trial with a limit written first | F-DP-16, F-DP-21 | none | "Try this title until 22 January?" |
+
+## BP-7.9 Change a fact once, everywhere
+
+The fact lives in the owner's book. Places follow it.
+
+| ID | Process | SH | Trigger | Outcome | F | Connectors | Decision message |
+|---|---|---|---|---|---|---|---|
+| BP-7.9.1 | Find the places that show the old fact | SH-07 | A fact changed | Each place with old and new beside each other | F-DP-22, F-CN-24 | own web shop, shops, own site | "Three places still say Rp80.000. Change them?" |
+| BP-7.9.1.1 | Compare each place with the book | SH-07 | A fact changed, or the daily round | Same, different, or "this place has its own price" | F-DP-22, F-DP-20 | own web shop, shops | "This price differs on purpose?" |
+| BP-7.9.1.2 | Ask when a place was changed by hand | SH-07, SH-01 | A place shows something nobody in Reeve wrote | The owner says which is right | F-DP-22, F-DC-01 | none | "Which price is right?" |
+| BP-7.9.2 | Change them by name | SH-01, SH-07, SH-15 | The owner chose the places | Each place is done, refused, or a thing to do by hand | F-DP-22, F-CT-09 | own web shop, shops | "Change these two places?" |
+| BP-7.9.2.1 | Hand each change to the brake | SH-07 | The yes was given | One change for each place, through BP-14.8 | F-CT-09, F-DP-22 | own web shop, shops | none |
+| BP-7.9.2.2 | Give the steps for places by hand | SH-07, SH-01 | Reeve may not write there | The text to paste, the steps, and "done?" | F-DP-22, F-CN-24 | none | "Did you change it there?" |

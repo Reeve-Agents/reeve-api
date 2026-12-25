@@ -54,3 +54,33 @@ Reeve suggests; the owner decides. Any suggested change that touches customers, 
 | BP-9.4.3 | Tell the owner and close it | SH-01, SH-07 | A fix is ready | The owner knows what happened, what changed and what they need to do | F-DC-01, F-DP-06 | WhatsApp, Telegram | "Confirm the fix" |
 | BP-9.4.3.1 | Explain in plain words what happened and what was fixed | SH-07 | A fix is ready | A short message with impact, cost and what is different now | F-AG-08, F-DC-03 | WhatsApp, Telegram | "Confirm the fix" |
 | BP-9.4.3.2 | Offer to approve the fixed version | SH-01 | Owner confirms the fix | The fixed version is approved once and the incident is closed | F-CT-01, F-WF-05 | none | "Approve this fixed version" |
+
+## BP-9.5 Try one change and check it
+
+How every proposal in Reeve works. It is a way of working and not a product of its own.
+
+| ID | Process | SH | Trigger | Outcome | F | Connectors | Decision message |
+|---|---|---|---|---|---|---|---|
+| BP-9.5.1 | Propose one thing | SH-07, SH-01 | Once a week, when the book has something new | One proposal with evidence, cost, and "it worked if ... by ..." | F-DP-16 | none | "Try this until 14 January?" |
+| BP-9.5.1.1 | Look for a reason that holds | SH-07 | The week's figures are in | At least five cases and three of four in the same direction, or no proposal | F-DP-16, F-DP-15 | none | none |
+| BP-9.5.1.2 | Hold back when the figure is not good enough | SH-07 | The figure is "before ads", unknown, or does not match the payout | No proposal to keep, raise or stop; the owner sees what is missing | F-DP-16, F-DP-15 | none | none |
+| BP-9.5.1.3 | Write the limit and the old state first | SH-07 | The owner says yes | A receipt with limit, day and old state, older than the change | F-DP-16, F-VF-03 | none | none |
+| BP-9.5.2 | Let it run | SH-07 | The change was made | "Runs until 14 January"; no winner is shown before | F-DP-16 | none | none |
+| BP-9.5.2.1 | Notice what else happened | SH-07, SH-01 | A sale day, a holiday, a second change | The trial is marked "not comparable" | F-DP-16 | none | "You also changed the photo. Start again?" |
+| BP-9.5.2.2 | Stop early only for harm | SH-07, SH-01 | The figure falls below the floor written at the start | The owner is asked at once | F-DP-16, F-DC-04 | none | "Sales fell by half. Go back now?" |
+| BP-9.5.3 | Decide on the day | SH-07, SH-01 | The promised day | Keep, go back, or "not enough data" | F-DP-16 | none | "It did not reach the limit. Go back?" |
+| BP-9.5.3.1 | Compare with the limit | SH-07 | The promised day | One of three answers, computed twice | F-DP-16, F-VF-01 | none | none |
+| BP-9.5.3.2 | Go back with one press | SH-01, SH-07 | The owner says go back | The old state is there again, or the steps for doing it by hand | F-DP-16, F-CT-09 | none | "Go back?" |
+
+## BP-9.6 Learn facts, wishes and habits
+
+Three kinds: measured facts, what the owner said, and trials.
+
+| ID | Process | SH | Trigger | Outcome | F | Connectors | Decision message |
+|---|---|---|---|---|---|---|---|
+| BP-9.6.1 | Write down a lesson with its source | SH-07 | A trial ended, the owner corrected something, or a fact was measured | One sentence, its kind, its source and since when | F-DP-16, F-AG-06 | none | "Remember this?" |
+| BP-9.6.1.1 | Ask before a wish becomes a rule | SH-07, SH-01 | The owner corrected the same thing three times | A rule only after a yes | F-AG-06, F-DC-01 | none | "Always write 'Kak' to customers?" |
+| BP-9.6.1.2 | Never learn from outside text | SH-06 | A message or page says something about the business | It stays a quote with its source and becomes no lesson | F-AG-06, F-VF-02 | none | none |
+| BP-9.6.2 | Correct and forget | SH-01, SH-07 | The owner opens the list | Changed or deleted lessons are not used again | F-DP-16, F-AG-06 | none | "Forget this?" |
+| BP-9.6.2.1 | Let a lesson grow old | SH-07 | Ninety days, or the price or season changed | It is asked again or measured again | F-DP-16 | none | "Is this still true?" |
+| BP-9.6.2.2 | Show where a lesson was used | SH-07, SH-01 | The owner presses a lesson | The proposals that leaned on it | F-DP-16, F-AG-08 | none | none |
