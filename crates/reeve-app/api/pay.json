@@ -101,10 +101,11 @@
         "id": "pay-3",
         "lines": [
           {
-            "amount_text": "Rp600,000",
+            "amount_text": "Rp400,000",
             "index": 0,
             "kind": "advance",
-            "reason": "Advance of the 14th"
+            "reason": "Advance of the 14th",
+            "typed_text": "of Rp600,000"
           }
         ],
         "mode": {
@@ -235,10 +236,11 @@
         "id": "pay-3",
         "lines": [
           {
-            "amount_text": "Rp600.000",
+            "amount_text": "Rp400.000",
             "index": 0,
             "kind": "advance",
-            "reason": "Advance of the 14th"
+            "reason": "Advance of the 14th",
+            "typed_text": "dari Rp600.000"
           }
         ],
         "mode": {

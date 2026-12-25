@@ -16,6 +16,7 @@ use crate::api::{
 use crate::core::Core;
 use crate::parts::ListId;
 use crate::pay_second::differ;
+use crate::plan::day_words;
 use crate::plan::{month_word, Both};
 use crate::state::No;
 use crate::words::{lang, pick};
@@ -235,6 +236,37 @@ fn mode_of(m: Option<SavedMode>, list_amount: u64) -> Mode {
     }
 }
 
+/// The lines as the owner reads them. `taken` is what was really taken off of advances: the first
+/// line is taken off first, and where less than the typed amount is taken, that amount stands
+/// beside it. `None` when no pay could be made: then the lines are as typed.
+fn shown_lines(lines: &[SavedLine], taken: Option<i64>, t: Tongue) -> Vec<PayLine> {
+    let mut left = taken.unwrap_or(i64::MAX);
+    let one = |(index, l): (usize, &SavedLine)| {
+        let mut amount = l.amount;
+        if l.kind == "advance" {
+            amount = amount.min(left);
+            left -= amount;
+        }
+        let typed = money(l.amount, t);
+        let typed_text = match amount {
+            n if n == l.amount => None,
+            0 => Some(match t {
+                Tongue::En => format!("of {typed}, the pay is used up"),
+                Tongue::Id => format!("dari {typed}, gajinya sudah habis"),
+            }),
+            _ => Some(format!("{} {typed}", pick(t, "of", "dari"))),
+        };
+        PayLine {
+            index,
+            kind: l.kind.clone(),
+            amount_text: money(amount, t),
+            typed_text,
+            reason: l.reason.clone(),
+        }
+    };
+    lines.iter().enumerate().map(one).collect()
+}
+
 fn line_of(l: &SavedLine) -> Option<Line> {
     Some(Line {
         kind: kind_of(&l.kind)?,
@@ -367,20 +399,9 @@ impl Core {
                     halves,
                 },
             };
-            let lines = config
-                .map(|c| {
-                    c.lines
-                        .iter()
-                        .enumerate()
-                        .map(|(i, l)| PayLine {
-                            index: i,
-                            kind: l.kind.clone(),
-                            amount_text: money(l.amount, t),
-                            reason: l.reason.clone(),
-                        })
-                        .collect()
-                })
-                .unwrap_or_default();
+            let typed = config.map(|c| c.lines.as_slice()).unwrap_or_default();
+            let taken = result.as_ref().ok().map(|pay| pay.advance_taken);
+            let lines = shown_lines(typed, taken, t);
             let pay = result.as_ref().ok().cloned().unwrap_or_else(|| PersonPay {
                 alias: row.id.clone(),
                 base: 0,
@@ -396,7 +417,7 @@ impl Core {
             let differs = result
                 .as_ref()
                 .ok()
-                .and_then(|first| differ(first, &again, t));
+                .and_then(|first| differ(first, &lines, &again, t));
             check.agrees &= differs.is_none();
             if result.is_ok() {
                 check.second_total += again.map_or(0, |f| f.pay);
@@ -545,17 +566,7 @@ impl Core {
                     },
                     mode,
                     base_text: money(k.base, t),
-                    lines: k
-                        .lines
-                        .iter()
-                        .enumerate()
-                        .map(|(i, l)| PayLine {
-                            index: i,
-                            kind: l.kind.clone(),
-                            amount_text: money(l.amount, t),
-                            reason: l.reason.clone(),
-                        })
-                        .collect(),
+                    lines: shown_lines(&k.lines, Some(k.advance_taken), t),
                     extra_text: money(k.extra, t),
                     taken_off_text: money(k.taken_off, t),
                     pay: k.pay,
@@ -797,6 +808,7 @@ impl Core {
                     label: label.into(),
                     sign: sign.into(),
                     amount_text: l.amount_text.clone(),
+                    typed_text: l.typed_text.clone(),
                     reason: l.reason.clone(),
                 }
             })
@@ -813,9 +825,14 @@ impl Core {
             None => text.push_str(&format!("{base_label}: {}\n", row.base_text)),
         }
         for l in &lines {
+            let typed = l.typed_text.iter().map(|x| format!("{x}, "));
             text.push_str(&format!(
-                "{} {}: {} ({})\n",
-                l.sign, l.label, l.amount_text, l.reason
+                "{} {}: {} ({}{})\n",
+                l.sign,
+                l.label,
+                l.amount_text,
+                typed.collect::<String>(),
+                l.reason
             ));
         }
         text.push_str(&format!("{}: {}\n", pick(t, "Pay", "Gaji"), row.pay_text));
@@ -831,7 +848,9 @@ impl Core {
         } else {
             view.state
         };
-        match &row.paid_on {
+        let paid = self.pay_month_at(&view.month).map(|p| p.paid.iter());
+        let paid = paid.and_then(|mut all| all.find(|(who, _, _)| who == id));
+        match paid.map(|(_, day, _)| day_words(*day, lang(t))) {
             Some(day) => text.push_str(&format!(
                 "{} {day}.\n",
                 pick(t, "Marked as paid on", "Ditandai sudah dibayar pada")
