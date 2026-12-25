@@ -15,6 +15,7 @@ ROOT = os.getcwd()
 RUN = {
     # T-VF-751, with SPECS=docs/06-design/delivery/INC-10-planted-defects.jsonl.
     "promises": "sh scripts/dev/rust-queue.sh test -p reeve-app --locked --test all -- promises_attack::",
+    "desk": "sh scripts/dev/rust-queue.sh test -p reeve-app --locked --test all -- desk::",
     "control": "cargo test -p reeve-control --locked --test all",
     "verify": "cargo test -p reeve-verify --locked",
     # The suites of T-VF-940 alone: a defect is only counted when one of them turns red.
