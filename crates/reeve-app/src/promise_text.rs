@@ -378,8 +378,12 @@ impl Core {
         let text = match said.text.as_deref().map(str::trim) {
             None => self.promise_words(person, &due),
             Some("") => return Err(No::not_accepted(["The text is empty.", "Teksnya kosong."])),
-            Some(own) => own.to_string(),
+            // The words about how to stop are Reeve's, put under the text: not checked as theirs.
+            Some(own) => self.without_stop_words(own),
         };
+        if text.is_empty() {
+            return Err(No::not_accepted(["The text is empty.", "Teksnya kosong."]));
+        }
         self.check_promise_text(&text, person, &due, &said.numbers)?;
         let about: Vec<String> = due.iter().map(|p| p.id.clone()).collect();
         let facts = self.promise_facts(person, &due);

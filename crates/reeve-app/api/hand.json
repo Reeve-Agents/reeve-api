@@ -5,7 +5,7 @@
   "status": 200,
   "en": {
     "revision": 21,
-    "open": 3,
+    "open": 4,
     "messages": [
       {
         "id": "hand-1",
@@ -91,6 +91,31 @@
         "question": null,
         "asks_came_in": null,
         "came_in_on": null
+      },
+      {
+        "id": "hand-6",
+        "person": "K05",
+        "name": "Rina Contoh",
+        "text": "Hello Rina, this is Kost Contoh. Not paid yet: rent for March, Rp1,500,000, due 5 April. If you have already paid, please let us know. Thank you.\nThis is Kost Contoh. Let us know if you do not want more messages.",
+        "about": "Rent for March, Rp1,500,000",
+        "state": "ready",
+        "state_words": "Ready. Not sent yet.",
+        "by_email": {
+          "to": "rina.contoh@example.org",
+          "subject": "Kost Contoh: payment reminder",
+          "practice": true,
+          "says": "Practice: nothing really leaves. The email only stays on this computer.",
+          "can_send": true,
+          "leaves_at": null
+        },
+        "can_open": true,
+        "why_not": null,
+        "warns": null,
+        "opened_on": null,
+        "answered_on": null,
+        "question": null,
+        "asks_came_in": null,
+        "came_in_on": null
       }
     ],
     "follow": {
@@ -129,11 +154,11 @@
       ],
       "came_in_text": "Rp900,000 came in within 14 days after a message, from 1 person."
     },
-    "says": "Reeve prepares the message. You send it yourself in WhatsApp and tell Reeve. Reeve cannot see whether it was sent or whether it arrived."
+    "says": "Reeve prepares the message. You send it yourself in WhatsApp and tell Reeve, or you press for an email: it goes after ten minutes, and you can take it back until then. Reeve cannot see whether it arrived."
   },
   "id": {
     "revision": 21,
-    "open": 3,
+    "open": 4,
     "messages": [
       {
         "id": "hand-1",
@@ -219,6 +244,31 @@
         "question": null,
         "asks_came_in": null,
         "came_in_on": null
+      },
+      {
+        "id": "hand-6",
+        "person": "K05",
+        "name": "Rina Contoh",
+        "text": "Halo Rina Contoh, ini Kost Contoh. Yang belum masuk: sewa Maret, Rp1.500.000, jatuh tempo 5 April. Kalau sudah ditransfer, mohon kabari ya. Terima kasih.\nIni dari Kost Contoh. Kabari kami kalau tidak mau dikirimi lagi.",
+        "about": "Sewa Maret, Rp1.500.000",
+        "state": "ready",
+        "state_words": "Siap. Belum dikirim.",
+        "by_email": {
+          "to": "rina.contoh@example.org",
+          "subject": "Kost Contoh: pengingat pembayaran",
+          "practice": true,
+          "says": "Latihan: tidak ada yang benar-benar keluar. Emailnya hanya tersimpan di komputer ini.",
+          "can_send": true,
+          "leaves_at": null
+        },
+        "can_open": true,
+        "why_not": null,
+        "warns": null,
+        "opened_on": null,
+        "answered_on": null,
+        "question": null,
+        "asks_came_in": null,
+        "came_in_on": null
       }
     ],
     "follow": {
@@ -257,6 +307,6 @@
       ],
       "came_in_text": "Rp900.000 masuk dalam 14 hari setelah pesan, dari 1 orang."
     },
-    "says": "Reeve menyiapkan pesannya. Anda mengirimnya sendiri lewat WhatsApp lalu memberi tahu Reeve. Reeve tidak bisa melihat apakah pesan terkirim atau sampai."
+    "says": "Reeve menyiapkan pesannya. Anda mengirimnya sendiri lewat WhatsApp lalu memberi tahu Reeve, atau menekan tombol email: email dikirim setelah sepuluh menit, dan Anda bisa membatalkannya sampai saat itu. Reeve tidak bisa melihat apakah sampai."
   }
 }

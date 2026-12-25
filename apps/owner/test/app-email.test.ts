@@ -82,6 +82,18 @@ describe("a text by email on the screen of the messages", () => {
     }
   });
 
+  it("the frozen example holds a text by email: the line about how to stop is under it, the button is for email", () => {
+    for (const lang of ["en", "id"]) {
+      const shown = hand(example("hand")[lang], context(lang));
+      const m = example("hand")[lang].messages.find((x: { id: string }) => x.id === "hand-6");
+      expect(text(shown)).toContain(m.text.split("\n")[1]);
+      expect(text(shown)).toContain(m.by_email.subject);
+      expect(keeps(shown)).toContain("hand-6-email");
+      expect(keeps(shown)).not.toContain("hand-6-open");
+      expect(m.text).not.toContain("STOP");
+    }
+  });
+
   it("has the button for email, not the one for chat, and it calls the email press and never the link", async () => {
     const c = context("en", { id: "hand-1", leaves_at: { at: 1, text: "Tuesday 16 March, 09:10" } });
     const data = listWith("en", { by_email: byEmail() });

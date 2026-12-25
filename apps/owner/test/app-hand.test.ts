@@ -140,7 +140,7 @@ describe("the messages to send by hand", () => {
   it("puts one line on Today while something waits, and none when nothing does", async () => {
     const c = context();
     const line = handLine(list.en, c) as Node;
-    expect(text(line)).toContain("3 messages wait for you to send them.");
+    expect(text(line)).toContain("4 messages wait for you to send them.");
     expect(text(line)).toContain(list.en.follow.still_open_text);
     expect(main(line)).toEqual(["to-hand"]);
     (buttons(line)[0]!.attrs.onclick as () => unknown)();
