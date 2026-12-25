@@ -1925,3 +1925,147 @@ pub struct RestoreCall {
     pub nobody_stopped: bool,
     pub owner_code: Option<String>,
 }
+
+// ---- The channel by hand (KEP-39, T-CN-980) ----
+
+/// `GET /hand`: the messages Reeve has prepared and the owner sends herself, in WhatsApp. Reeve
+/// cannot see whether one was sent or whether it arrived, and never says so.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Hand {
+    pub revision: u64,
+    /// How many wait for the owner: ready, opened and not answered, or later.
+    pub open: u32,
+    pub messages: Vec<HandMessage>,
+    pub follow: HandFollow,
+    /// Always the same plain sentence: Reeve prepares, you send, you tell Reeve.
+    pub says: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HandState {
+    /// Approved and due; the button has not been pressed.
+    Ready,
+    /// The button was pressed. Not answered yet: it is not known whether it was sent.
+    Opened,
+    /// The owner says she sent it. Not that it arrived.
+    Sent,
+    /// The owner says she did not send it.
+    NotSent,
+    /// The owner says later: the button is there again.
+    Later,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HandMessage {
+    /// `hand-1`.
+    pub id: String,
+    /// The code of the person on the list.
+    pub person: String,
+    pub name: String,
+    /// Exactly the approved text.
+    pub text: String,
+    /// What it is about, in words: "Rent for March, Rp1.500.000".
+    pub about: String,
+    pub state: HandState,
+    /// For the owner: "Ready", "Opened on 26 December. Not known if you sent it.", "You say you
+    /// sent it on 26 December."
+    pub state_words: String,
+    /// The button is there: a valid number, a written permission, no STOP, and the hours allow it.
+    pub can_open: bool,
+    /// Why there is no button.
+    pub why_not: Option<String>,
+    /// For a second press: "You opened this on 26 December. It may be out already."
+    pub warns: Option<String>,
+    /// `YYYY-MM-DD`.
+    pub opened_on: Option<String>,
+    pub answered_on: Option<String>,
+    /// "Did you send it?" while it is opened and not answered.
+    pub question: Option<String>,
+    /// "Has Ibu Sari paid since you sent it?" some days after she said sent, until answered.
+    pub asks_came_in: Option<String>,
+    /// The day the owner said it came in, `YYYY-MM-DD`.
+    pub came_in_on: Option<String>,
+}
+
+/// Who still owes after a message by hand, and what came in within 14 days of it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HandFollow {
+    pub window_days: u32,
+    pub still_open: Vec<HandOwes>,
+    pub still_open_text: String,
+    /// What came in within the window after a message.
+    pub came_in: Vec<HandOwes>,
+    pub came_in_text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HandOwes {
+    pub person: String,
+    pub name: String,
+    /// Whole rupiah.
+    pub amount: u64,
+    pub amount_text: String,
+    /// The due date, `YYYY-MM-DD`.
+    pub due: String,
+    /// The day the owner said she sent a message about it.
+    pub sent_on: Option<String>,
+    pub came_in_on: Option<String>,
+}
+
+/// `POST /hand/{id}/open`: the owner presses the button.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct HandOpenIn {
+    /// A second press: yes, open it although it may be out already.
+    pub again: bool,
+}
+
+/// What a press gives. In business mode a link, in practice mode a practice page: never both.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HandOpened {
+    pub revision: u64,
+    pub id: String,
+    /// `https://wa.me/<digits>?text=...`, made now from the approved text. It holds a name's
+    /// number: it is in this answer only, not in a log, a receipt, an error or the state.
+    pub link: Option<String>,
+    pub practice: Option<HandPractice>,
+    /// "Did you send it?"
+    pub question: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HandPractice {
+    pub to: String,
+    pub text: String,
+    /// "Practice: nothing was opened outside Reeve."
+    pub says: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HandAnswer {
+    Sent,
+    NotSent,
+    Later,
+}
+
+/// `POST /hand/{id}/answer`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HandAnswerIn {
+    pub answer: HandAnswer,
+}
+
+/// `POST /hand/{id}/came-in`: some days after "sent", the owner says whether the money came in.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HandCameIn {
+    pub paid: bool,
+}

@@ -4,9 +4,10 @@
 use crate::api::{
     AddBill, AddFact, AddPerson, AddRow, AddressChange, AgreeAll, ApprovePay, ApproveWeek,
     BackupCall, ChangeAdvance, ChangeAnswer, ChangeAutomation, ChangeBill, ChangeClass, ChangeFact,
-    ChangePay, ChangePerson, ChangeRow, Decide, Done, ErrorCode, GiveAdvance, LanguageChoice,
-    LockCall, MarkPaid, Pause, PeopleLines, PersonDone, Problem, ReadBill, Recover, Refusal,
-    RestoreCall, RowDone, Say, Setup, Skip, Tell, TellAnswer, Tongue, WeekLimit,
+    ChangePay, ChangePerson, ChangeRow, Decide, Done, ErrorCode, GiveAdvance, HandAnswerIn,
+    HandCameIn, HandOpenIn, LanguageChoice, LockCall, MarkPaid, Pause, PeopleLines, PersonDone,
+    Problem, ReadBill, Recover, Refusal, RestoreCall, RowDone, Say, Setup, Skip, Tell, TellAnswer,
+    Tongue, WeekLimit,
 };
 use crate::core::Core;
 use crate::lock::shut;
@@ -41,6 +42,7 @@ pub const ROUTES: &[(Method, &str, bool)] = &[
     (Method::Get, "page", false),
     (Method::Get, "bills", false),
     (Method::Get, "bills", true),
+    (Method::Get, "hand", false),
     (Method::Get, "pay", true),
     (Method::Get, "decisions", false),
     (Method::Get, "chat", false),
@@ -64,6 +66,7 @@ pub const ROUTES: &[(Method, &str, bool)] = &[
     (Method::Post, "facts", true),
     (Method::Post, "bills", false),
     (Method::Post, "bills", true),
+    (Method::Post, "hand", true),
     (Method::Post, "pay", true),
     (Method::Post, "decisions", true),
     (Method::Post, "automations", true),
@@ -208,6 +211,7 @@ fn answer(core: &mut Core, call: &Call) -> Result<Reply, No> {
         (Method::Get, "people", None) => return Ok(Reply::json(200, &core.people(t))),
         (Method::Get, "lists", None) => return Ok(Reply::json(200, &core.lists_view(t))),
         (Method::Get, "bills", None) => return Ok(Reply::json(200, &core.bills_view(t))),
+        (Method::Get, "hand", None) => return Ok(Reply::json(200, &core.hand_view(t))),
         (Method::Get, "pay", Some(address)) => {
             let parts: Vec<&str> = address.split('/').collect();
             return match parts[..] {
@@ -262,6 +266,27 @@ fn answer(core: &mut Core, call: &Call) -> Result<Reply, No> {
                 })
             });
             view.map(|v| Reply::json(200, &v)).ok_or_else(No::not_here)
+        }
+        (Method::Post, "hand", Some(address)) => {
+            let parts: Vec<&str> = address.split('/').collect();
+            match parts[..] {
+                [id, "open"] => {
+                    let said: HandOpenIn = read(call)?;
+                    let opened = core.change(|c, now| c.hand_open(id, &said, t, now))?;
+                    Ok(Reply::json(200, &opened))
+                }
+                [id, "answer"] => {
+                    let said: HandAnswerIn = read(call)?;
+                    let step = core.change(|c, now| c.hand_answer(id, &said, now));
+                    ok(core, step)
+                }
+                [id, "came-in"] => {
+                    let said: HandCameIn = read(call)?;
+                    let step = core.change(|c, now| c.hand_came_in(id, &said, now));
+                    ok(core, step)
+                }
+                _ => Err(No::not_here()),
+            }
         }
         (Method::Post, "pay", Some("advances")) => {
             let new: GiveAdvance = read(call)?;

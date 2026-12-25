@@ -1,0 +1,30 @@
+{
+  "method": "POST",
+  "path": "/api/v1/hand/hand-1/open",
+  "request": {
+    "again": false
+  },
+  "status": 200,
+  "en": {
+    "revision": 22,
+    "id": "hand-1",
+    "link": null,
+    "practice": {
+      "to": "Sari Contoh",
+      "text": "Halo Sari, ini pengingat dari Kost Contoh: sewa Maret Rp1.500.000 jatuh tempo 5 April. Terima kasih.",
+      "says": "Practice: nothing was opened outside Reeve."
+    },
+    "question": "Did you send it?"
+  },
+  "id": {
+    "revision": 22,
+    "id": "hand-1",
+    "link": null,
+    "practice": {
+      "to": "Sari Contoh",
+      "text": "Halo Sari, ini pengingat dari Kost Contoh: sewa Maret Rp1.500.000 jatuh tempo 5 April. Terima kasih.",
+      "says": "Latihan: tidak ada yang dibuka di luar Reeve."
+    },
+    "question": "Apakah Anda sudah mengirimnya?"
+  }
+}
