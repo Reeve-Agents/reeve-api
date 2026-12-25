@@ -39,6 +39,7 @@ function context(lang = "en", screens = ["decisions", "hand", "bills"]) {
     locked: false,
     has: (name: string) => screens.includes(name),
     go: (name: string) => void done.push(["go", name]),
+    beginWith: (id: string) => void done.push(["begin", id]),
     open: (id: string) => void done.push(["open", id]),
     value: () => "",
     send: async () => ({}),
@@ -99,8 +100,33 @@ describe("the desk", () => {
     const calm = screen(c, { ...data.en, things: [], nothing: "There is nothing to decide. Checked 09:00.", after_text: null });
     expect(text(calm)).toContain("There is nothing to decide.");
     expect(text(calm)).not.toContain("Last checked");
-    expect(keeps(calm)).toEqual(["pause"]);
+    expect(keeps(calm).filter((keep) => !String(keep).startsWith("start-"))).toEqual(["pause"]);
     expect(keeps(screen(c)).at(-1)).toBe("pause");
+  });
+
+  it("is where to start while nothing is written down, in the program's words, and fills nothing", async () => {
+    for (const lang of ["en", "id"]) {
+      const c = context(lang);
+      const first = screen(c, { ...data[lang], first: true, things: [] });
+      const seen = text(first);
+      for (const start of data[lang].starts) for (const words of [start.title, start.line]) expect(seen).toContain(words);
+      expect(keeps(first)).toEqual(["start-owed", "start-bill", "start-remind", "start-own"]);
+      expect(all(first).some((n) => n.tag === "textarea" || n.tag === "input")).toBe(false);
+      await press(c, "start-bill", { ...data[lang], first: true });
+      expect(c.done).toEqual([["begin", "bill"]]);
+    }
+    // In practice it says what practice is.
+    const c = context();
+    c.status = { ...c.status, practice_clock: true } as Context["status"];
+    expect(text(screen(c, { ...data.en, first: true }))).toContain(WORDS.en.desk.practice);
+  });
+
+  it("keeps the starts behind one link once something is written down", () => {
+    const shown = screen(context());
+    const fold = all(shown).find((n) => n.attrs["data-keep"] === "desk-starts")!;
+    expect(fold.tag).toBe("details");
+    expect(text(fold)).toContain(WORDS.en.desk.whatElse);
+    expect(all(fold).filter((n) => String(n.attrs["data-keep"]).startsWith("start-")).length).toBe(data.en.starts.length);
   });
 
   it("gives a new owner the one box to begin with, under the things when something waits", () => {
