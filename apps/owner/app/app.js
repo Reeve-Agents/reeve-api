@@ -10,6 +10,7 @@ import { people } from "./people.js";
 import { chat } from "./chat.js";
 import { lists } from "./lists.js";
 import { backup } from "./backup.js";
+import { bills } from "./bills.js";
 import { page } from "./page.js";
 import { receipts } from "./receipts.js";
 import { answers } from "./answers.js";
@@ -45,6 +46,7 @@ const SCREENS = {
   chat: { read: ["/chat"], view: ([data], c) => chat(data, c) },
   people: { read: ["/people"], view: ([data], c) => people(data, c) },
   // `extra` screens are behind "More" on a phone or a narrow window.
+  bills: { read: ["/bills"], extra: true, view: ([data], c) => bills(data, c) },
   lists: { read: ["/lists"], extra: true, view: ([data], c) => lists(data, c) },
   page: { read: ["/page"], extra: true, view: ([data], c) => page(data, c) },
   // Reached from the day. A program without this part answers "not here".
@@ -59,7 +61,7 @@ const said = document.getElementById("said");
 const soon = document.getElementById("soon");
 const saved = localStorage.getItem("reeve-lang");
 const route = () => (Object.hasOwn(SCREENS, location.hash.slice(1)) ? location.hash.slice(1) : "today");
-const state = { lang: saved === "id" ? "id" : "en", status: null, data: null, of: null, error: null, offline: false, more: false, chosen: null, writing: null, problem: null, several: null, check: null, recovery: null, busy: false,
+const state = { lang: saved === "id" ? "id" : "en", status: null, data: null, of: null, error: null, offline: false, more: false, chosen: null, writing: null, problem: null, several: null, check: null, recovery: null, bill: null, busy: false,
   // While Reeve is locked: what `GET /lock` said. Nothing else that was read is kept then.
   lock: null,
   // What the owner was typing when it locked, and where. In this window's memory and nowhere else.
@@ -95,7 +97,7 @@ function shut() {
   state.typed ??= { route: route(), chosen: state.chosen, writing: state.writing, focus: document.activeElement?.dataset?.keep, fields: typedIn(root) };
   Object.assign(state, {
     lock: { business_name: state.status?.business_name, choices: [] },
-    status: null, data: null, of: null, error: null, problem: null, several: null, check: null, recovery: null, chosen: null, writing: null, more: false, lockAt: null,
+    status: null, data: null, of: null, error: null, problem: null, several: null, check: null, recovery: null, bill: null, chosen: null, writing: null, more: false, lockAt: null,
   });
   said.textContent = "";
   soon.textContent = "";
@@ -275,6 +277,11 @@ const actions = {
     state.several = value;
     render();
   },
+  /** What Reeve read of the bill in the box, kept until it is added or another is read. */
+  keepBill(value) {
+    state.bill = value;
+    render();
+  },
   /** Draws again, for a choice that brings up or takes away a box. */
   redraw() {
     render();
@@ -316,7 +323,7 @@ const actions = {
       // What Reeve says while being told something is on that screen already: it is still read
       // out, but not shown a second time.
       // The same for a list of people: what Reeve read, and what it added, is on the screen.
-      said.classList.toggle("unseen", path.startsWith("/tell") || path === "/people-lines");
+      said.classList.toggle("unseen", path.startsWith("/tell") || path === "/people-lines" || path.startsWith("/bills"));
       if (done.ok) said.textContent = done.data.message || "";
       else state.problem = { id, text: `${done.data.error.message} ${done.data.error.next_step}` };
     } catch (_lost) {
@@ -420,6 +427,7 @@ const actions = {
     keepLanguage(lang);
     // Its lines are in the old language. The box keeps what was pasted.
     state.several = null;
+    state.bill = null;
     state.check = null;
     said.textContent = "";
     state.problem = null;
@@ -453,6 +461,7 @@ function render() {
     writing: state.writing,
     problem: state.problem,
     several: state.several,
+    bill: state.bill,
     check: state.check,
     recovery: state.recovery,
     locked: state.busy || state.offline || status?.mode === "stopped",
@@ -497,7 +506,7 @@ addEventListener("hashchange", async () => {
   takeKey();
   // Locked, no address shows anything, the one before this one neither.
   if (state.lock) return void lookAtLock();
-  Object.assign(state, { typed: null, more: false, problem: null, several: null, check: null, recovery: null, chosen: state.opening || null, opening: null, writing: null, of: null });
+  Object.assign(state, { typed: null, more: false, problem: null, several: null, check: null, recovery: null, bill: null, chosen: state.opening || null, opening: null, writing: null, of: null });
   render();
   await look(true);
   // It may have locked meanwhile: then the cursor stays in the field for the code.

@@ -116,6 +116,7 @@ select, input[type="text"], input[type="number"], input[type="time"] { width: 10
 .recovery { display: flex; flex-wrap: wrap; gap: 0.25rem; font-family: ui-monospace, Menlo, monospace; font-size: 1.375rem; font-weight: 700; }
 .recovery span { white-space: nowrap; }
 .path { overflow-wrap: anywhere; }
+.plain.stack > li, .line { overflow-wrap: anywhere; }
 /* Old and new words: beside each other when there is room, one under the other on a phone. */
 .compare { grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr)); }
 .days { display: grid; gap: 0.25rem; margin: 0; padding: 0; border: 0; }
