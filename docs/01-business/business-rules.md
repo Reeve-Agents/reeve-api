@@ -267,6 +267,22 @@ A department is one example of a workflow the user builds. These rules cover any
 - **Tests:** `[UNCOVERED: proved by the Rust tests in crates/reeve-control/tests/workflow_scope.rs, crates/reeve-control/tests/run_start.rs and crates/reeve-control/tests/schedule.rs, whose test names start with br_031_; the crash points of the sweep are in crates/reeve-control/tests/dispatch_crash_points.rs and the self-check hold in crates/reeve-control/tests/self_check_hold.rs; this check reads only TypeScript and Python tests]`
 - **Decided:** 2026-12-21, Hans (KEP-17).
 
+### BR-032: By hand means unknown
+- **Rule:** A text the owner sends by hand is "ready", and "sent" or "not sent" only by the owner's word. Until the owner answers it is "not known", and not known counts as sent when Reeve decides whether the person may be written to again. Reeve never says that it sent such a text or that it arrived. It never goes by itself, it earns no clean runs (BR-001), and while everything is paused its link does not open.
+- **Example:** The owner opens the text to Kopi Tiga on Thursday and closes the chat app. Reeve says "opened on Thursday, not known if sent", and offers no other text to Kopi Tiga before Sunday.
+- **Exception:** none.
+- **Code:** `crates/reeve-app/src/hand.rs`, `crates/reeve-app/src/promise_text.rs`.
+- **Tests:** `[UNCOVERED: proved by the Rust tests in crates/reeve-app/tests/hand.rs and crates/reeve-app/tests/promise_text.rs, whose test names start with br_032_ where they prove this rule; this check reads only TypeScript and Python tests]`
+- **Decided:** 2026-12-25, Hans (KEP-39).
+
+### BR-033: Ask before asking again
+- **Rule:** Nobody gets a text about money they still owe before the owner was asked on that day whether it has come in, and has answered. Without an answer no text is prepared, on that day and on the next. What is disputed, let go, not due yet or promised for a later day is in no text. Other things of the same person may still be in one, and before the button the owner reads what was left out because it is disputed. A text that was right when it was written is looked at again when the owner opens it. After a text the person rests for three days.
+- **Example:** Rina paid on Friday evening. On Saturday Reeve first asks "has any of this come in?". The owner presses Rina's name, and no text to Rina exists.
+- **Exception:** An approved automation about a monthly due date asks on the morning of its run and then goes as approved (`crates/reeve-app/src/who_paid.rs`).
+- **Code:** `crates/reeve-app/src/came_in.rs`, `crates/reeve-app/src/promise_text.rs`.
+- **Tests:** `[UNCOVERED: proved by the Rust tests in crates/reeve-app/tests/came_in.rs and crates/reeve-app/tests/promise_text.rs, whose test names start with br_033_ where they prove this rule; this check reads only TypeScript and Python tests]`
+- **Decided:** 2026-12-25, Hans (KEP-39).
+
 ## Gaps
 
 - **Finance department:** no department code exists. Finance-like behavior lives only in BR-005 to BR-008 (billing, fees, deposits) inside the property product. A finance department rule waits for code. `[AWAITING DECISION: Hans decides whether finance becomes a department]`

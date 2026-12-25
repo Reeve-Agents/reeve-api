@@ -50,6 +50,7 @@ pub mod plan;
 pub mod plan_check;
 pub mod promise_lines;
 pub mod promise_reader;
+mod promise_text;
 pub mod promises;
 mod reach;
 pub mod ready;

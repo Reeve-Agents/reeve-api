@@ -58,11 +58,11 @@ open(promise)      = amount - sum(parts) > 0 and state is not disputed, given up
 may_ask(promise)   = open and today > due day and (no promised day or today > promised day)
 may_text(person)   = the owner was asked "has it come in?" since the last change of day
                      and answered, and may_ask holds for at least one promise,
-                     and no text in state "opened" or "not known" from the last 3 days,
+                     and no text opened in the last 3 days, unless the owner said "not sent" or "later",
                      and permission, no STOP, allowed hours
 ```
 
-One text holds all open things of one person. "Came in after a text" counts a part when its day is 0 to 14 days after the last text the owner called "sent", once for each part.
+One text holds everything of one person for which `may_ask` holds. What is not due yet, disputed, or promised for a later day is not in it. All of this is looked at again when the owner presses the button. "Came in after a text" counts a part when its day is 0 to 14 days after the last text the owner called "sent", once for each part.
 
 ```mermaid
 stateDiagram-v2

@@ -206,8 +206,8 @@ They get a number in the business rules in the PR that builds them, with their t
 
 | Rule | In one line | First built in |
 |---|---|---|
-| By hand means unknown | A text the owner sends by hand is "ready", then "sent" or "not sent" only by the owner's word. It never runs by itself | INC-10 |
-| Ask before asking again | Nobody gets a second reminder before the owner was asked whether the money came | INC-10 |
+| By hand means unknown (BR-032) | A text the owner sends by hand is "ready", then "sent" or "not sent" only by the owner's word. It never runs by itself | INC-10 |
+| Ask before asking again (BR-033) | Nobody gets a second reminder before the owner was asked whether the money came | INC-10 |
 | Before ads | Profit without the ad spend of its period is "before ads" and leads to no proposal to keep, raise or stop | INC-11 |
 | Payout is the judge | If the rows do not add up to the payout, the difference is shown and no proposal is made | INC-11 |
 | Limit first | A change is measured only against a limit that was written before it | INC-12 |

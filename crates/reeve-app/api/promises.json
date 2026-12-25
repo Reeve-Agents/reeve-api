@@ -49,6 +49,7 @@
         "promised_words": null,
         "state": "paid",
         "state_words": "All of it came in",
+        "text": null,
         "what": "sewa Maret"
       }
     ],
@@ -57,7 +58,7 @@
     "open": 2020000,
     "open_text": "Rp2,020,000 is not in yet, from 4 people.",
     "people": 4,
-    "revision": 10,
+    "revision": 24,
     "rows": [
       {
         "amount": 1500000,
@@ -86,6 +87,11 @@
         "promised_words": null,
         "state": "open",
         "state_words": "A part came in",
+        "text": {
+          "id": "hand-1",
+          "state": "sent",
+          "words": "You said you sent it on Tuesday 2 March"
+        },
         "what": "foto nikah"
       },
       {
@@ -106,6 +112,7 @@
         "promised_words": "Says they pay on Friday 12 March",
         "state": "open",
         "state_words": "Not in yet",
+        "text": null,
         "what": "sisa kursi trip"
       },
       {
@@ -126,6 +133,11 @@
         "promised_words": null,
         "state": "open",
         "state_words": "Not in yet",
+        "text": {
+          "id": "hand-2",
+          "state": "opened",
+          "words": "Opened on Thursday 4 March, not known if sent"
+        },
         "what": "video"
       },
       {
@@ -146,11 +158,13 @@
         "promised_words": null,
         "state": "open",
         "state_words": "Not in yet",
+        "text": null,
         "what": "dua kotak kue"
       }
     ],
     "says": "Reeve collects nothing and holds no money. People pay you, and you tell Reeve.",
     "texts": {
+      "left_out": [],
       "people": [],
       "why_not": "Reeve has prepared no text, because it does not know yet who has paid."
     }
@@ -205,6 +219,7 @@
         "promised_words": null,
         "state": "paid",
         "state_words": "Sudah masuk semua",
+        "text": null,
         "what": "sewa Maret"
       }
     ],
@@ -213,7 +228,7 @@
     "open": 2020000,
     "open_text": "Rp2.020.000 belum masuk, dari 4 orang.",
     "people": 4,
-    "revision": 10,
+    "revision": 24,
     "rows": [
       {
         "amount": 1500000,
@@ -242,6 +257,11 @@
         "promised_words": null,
         "state": "open",
         "state_words": "Baru masuk sebagian",
+        "text": {
+          "id": "hand-1",
+          "state": "sent",
+          "words": "Anda bilang mengirimnya Selasa 2 Maret"
+        },
         "what": "foto nikah"
       },
       {
@@ -262,6 +282,7 @@
         "promised_words": "Janji bayar Jumat 12 Maret",
         "state": "open",
         "state_words": "Belum masuk",
+        "text": null,
         "what": "sisa kursi trip"
       },
       {
@@ -282,6 +303,11 @@
         "promised_words": null,
         "state": "open",
         "state_words": "Belum masuk",
+        "text": {
+          "id": "hand-2",
+          "state": "opened",
+          "words": "Dibuka Kamis 4 Maret, belum tahu terkirim atau belum"
+        },
         "what": "video"
       },
       {
@@ -302,11 +328,13 @@
         "promised_words": null,
         "state": "open",
         "state_words": "Belum masuk",
+        "text": null,
         "what": "dua kotak kue"
       }
     ],
     "says": "Reeve tidak menagih sendiri dan tidak memegang uang. Orang membayar ke Anda, lalu Anda memberi tahu Reeve.",
     "texts": {
+      "left_out": [],
       "people": [],
       "why_not": "Reeve belum menyiapkan teks, karena belum tahu siapa yang sudah bayar."
     }

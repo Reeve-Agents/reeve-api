@@ -2181,6 +2181,8 @@ pub struct PromiseRow {
     pub state: PromiseState,
     pub state_words: String,
     pub parts: Vec<PromisePart>,
+    /// The last text about it. The text itself is in `GET /hand`.
+    pub text: Option<PromiseText>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -2312,6 +2314,17 @@ pub struct PromiseTexts {
     pub people: Vec<String>,
     /// Why there is no text for anybody, while something is due.
     pub why_not: Option<String>,
+    /// For each person who says that something is wrong: which thing no text names. The owner reads
+    /// it before the button.
+    pub left_out: Vec<LeftOut>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LeftOut {
+    pub person: String,
+    /// "Rina says this is wrong: foto nikah. The text leaves it out."
+    pub words: String,
 }
 
 /// `POST /came-in`: the answer. From these people everything that is due came in today, from the
@@ -2418,6 +2431,38 @@ pub struct PromisePerson {
     pub name: String,
     /// What tells them apart: something they owe.
     pub about: String,
+}
+
+// ---- POST /promise-text (T-CT-750) ----
+
+/// One text for one person, about everything that is due from them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MakeText {
+    pub person: String,
+    /// The owner's own words. Left out: Reeve writes it from the list.
+    #[serde(default)]
+    pub text: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TextMade {
+    pub revision: u64,
+    /// `hand-3`, for `POST /hand/{id}/open`.
+    pub id: String,
+    pub text: String,
+    /// What it does not name, because the person says that it is wrong.
+    pub left_out: Option<String>,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PromiseText {
+    pub id: String,
+    pub state: HandState,
+    pub words: String,
 }
 
 // ---- The month page (T-CN-972) ----

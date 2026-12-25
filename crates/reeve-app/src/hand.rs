@@ -71,6 +71,9 @@ pub struct HandKept {
     /// money is counted there, not here.
     #[serde(default)]
     pub about: Vec<String>,
+    /// The hash of what the list said about them when the text was written.
+    #[serde(default)]
+    pub facts: String,
     /// The key of the message in the outbox it left, for the receipts.
     pub key: String,
     pub state: HandState,
@@ -297,7 +300,16 @@ impl Core {
     /// The message as every way out is asked about it. `None`: kept by an older Reeve, which did
     /// not write down where it came from.
     fn hand_leaving(&self, m: &HandKept) -> Option<Leaving> {
-        let from = m.from.as_ref()?;
+        // About things somebody owes: the list says if it is true, and no automation.
+        let promises = (!m.about.is_empty()).then(|| (m.about.clone(), m.facts.clone()));
+        let none = HandFrom {
+            workflow: "promises".into(),
+            version: String::new(),
+            run: None,
+            about: None,
+            any_hour: false,
+        };
+        let from = m.from.as_ref().or(promises.as_ref().map(|_| &none))?;
         Some(Leaving {
             parts: KeyParts {
                 workflow_id: from.workflow.clone(),
@@ -311,6 +323,7 @@ impl Core {
             text: m.text.clone(),
             at: m.ready_at,
             any_hour: from.any_hour,
+            promises,
         })
     }
 
@@ -342,6 +355,22 @@ impl Core {
     }
 
     fn hand_words(&self, m: &HandKept, why: Why) -> Both {
+        if !m.about.is_empty() {
+            let words = match why {
+                Why::Not(Not::Over(Over::Changed)) => Some((
+                    "The list has changed since this text was written. Prepare it again.",
+                    "Daftarnya sudah berubah sejak teks ini ditulis. Siapkan lagi.",
+                )),
+                Why::Not(Not::Late) => Some((
+                    "This text was for another day. First say what has come in today, then prepare it again.",
+                    "Teks ini untuk hari lain. Katakan dulu apa yang sudah masuk hari ini, lalu siapkan lagi.",
+                )),
+                _ => None,
+            };
+            if let Some((en, id)) = words {
+                return Both::new(en, id);
+            }
+        }
         let (name, hours) = (self.name_of(&m.person), self.hours());
         both(|t| why.words((&name, m.ready_at), &hours, t))
     }
@@ -374,6 +403,51 @@ impl Core {
             .iter()
             .position(|m| m.id == id)
             .ok_or_else(No::not_here)
+    }
+
+    /// Makes a message for the owner's hands about things somebody owes (T-CT-750). It is refused
+    /// with the reason when it could not be opened now. Only the hours are left to the press.
+    /// Returns the id.
+    pub(crate) fn hand_make(
+        &mut self,
+        person: &str,
+        text: String,
+        about: Vec<String>,
+        facts: String,
+        amount: u64,
+        now: u64,
+    ) -> Result<String, No> {
+        self.must_be_set_up()?;
+        let id = format!("hand-{}", self.state.hand.given + 1);
+        let kept = HandKept {
+            id: id.clone(),
+            person: person.to_string(),
+            text,
+            due: String::new(),
+            amount,
+            about,
+            facts,
+            key: format!("made-{id}"),
+            state: HandState::Ready,
+            opened_at: None,
+            answered_at: None,
+            came_in_at: None,
+            sent_at: None,
+            sent_before: Vec::new(),
+            not_yet_at: None,
+            presses: 0,
+            ready_at: now,
+            from: None,
+            closed: None,
+        };
+        let why = self.hand_why(&kept, now);
+        if let Some(why) = why.filter(|w| *w != Why::Not(Not::Yet(Yet::Night))) {
+            let words = self.hand_words(&kept, why);
+            return Err(No::not_accepted([&words.en, &words.id]));
+        }
+        self.state.hand.given += 1;
+        self.state.hand.messages.push(kept);
+        Ok(id)
     }
 
     /// Whether the owner will get a button for this message once it is ready. The hour is left out:
@@ -429,6 +503,7 @@ impl Core {
                     due,
                     amount,
                     about: Vec::new(),
+                    facts: String::new(),
                     key,
                     state: HandState::Ready,
                     opened_at: None,
@@ -477,7 +552,9 @@ impl Core {
                     at: now,
                     done: false,
                 });
-                if let Some(words) = words {
+                // About a text from the list the owner reads there, unless it may be out.
+                let tells = m.about.is_empty() || m.state == HandState::Opened;
+                if let Some(words) = words.filter(|_| tells) {
                     self.tell_closed(&m, &words, now);
                 }
                 self.state.hand.messages[at] = m.clone();
@@ -489,7 +566,10 @@ impl Core {
                 continue;
             }
             // The card first: a program that ends in between asks under the same key.
-            if let Some(leaving) = self.hand_leaving(&m).filter(|_| m.never_out()) {
+            if let Some(leaving) = self
+                .hand_leaving(&m)
+                .filter(|l| l.promises.is_none() && m.never_out())
+            {
                 let over = Over::of_code(&closed.why);
                 match over {
                     Some(Over::Changed) => self.ask_with_new_words(&leaving, &m.key, now)?,
