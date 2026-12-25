@@ -120,7 +120,7 @@ Taken from the direction of 2026-12-25. Nothing is left out without a line.
 | ID | The owner gets | Feature | Process | DFD | Sequence | Step | How we know |
 |---|---|---|---|---|---|---|---|
 | REQ-13 | TikTok Shop and Tokopedia read with an own key | F-CN-20 | BP-14.6 | DFD-2.6, DFD-2.9 | SEQ-CN-20 | INC-13 | Orders are neither doubled nor lost when messages repeat or arrive in another order |
-| REQ-14 | Shopee read with an own key when the shop qualifies, by files when it does not | F-CN-20, F-CN-19 | BP-14.6, BP-14.9 | DFD-2.6, DFD-2.9 | SEQ-CN-20 | INC-13 | A shop under 30 orders is told at once and gets the way by files |
+| REQ-14 | Shopee read with an own key when the shop qualifies, by files when it does not | F-CN-20, F-CN-19 | BP-14.6, BP-14.9 | DFD-2.6, DFD-2.9 | SEQ-CN-20 | INC-13 | A shop under 30 orders is told at once and gets the way by files, or by the shop tool it already uses |
 | REQ-15 | Lazada and Alibaba.com by the same card | F-CN-20 | BP-14.6 | DFD-2.6 | SEQ-CN-20 | INC-13 | A new place adds a card and recorded answers, no code in the engine |
 | REQ-16 | The own web shop: WooCommerce and Shopify by their interface, others by the bridge as the last way | F-CN-21 | BP-14.6 | DFD-2.6, DFD-2.9 | SEQ-CN-21 | INC-13 | No write leaves while the place is on "read" |
 | REQ-17 | Own results from Instagram, YouTube and TikTok | F-CN-22 | BP-14.6 | DFD-2.6, DFD-2.9 | SEQ-CN-22 | INC-13 | Only the owner's own accounts; the live limit of the platform is asked, not assumed |
@@ -274,7 +274,7 @@ One hypothesis, marked as such. No price is announced or built before the talks.
 
 ## Backlog
 
-95 tasks in seven files, one for each increment: [INC-10](delivery/INC-10-backlog.md), [INC-11](delivery/INC-11-backlog.md), [INC-12](delivery/INC-12-backlog.md), [INC-13](delivery/INC-13-backlog.md), [INC-14](delivery/INC-14-backlog.md), [INC-15](delivery/INC-15-backlog.md), [INC-16](delivery/INC-16-backlog.md). Each row says what and why, input and output, where in the code, how another agent proves it, what it needs and its size. The way from every requirement to its test and back is in [one-person-coverage.md](delivery/one-person-coverage.md).
+96 tasks in seven files, one for each increment: [INC-10](delivery/INC-10-backlog.md), [INC-11](delivery/INC-11-backlog.md), [INC-12](delivery/INC-12-backlog.md), [INC-13](delivery/INC-13-backlog.md), [INC-14](delivery/INC-14-backlog.md), [INC-15](delivery/INC-15-backlog.md), [INC-16](delivery/INC-16-backlog.md). Each row says what and why, input and output, where in the code, how another agent proves it, what it needs and its size. The way from every requirement to its test and back is in [one-person-coverage.md](delivery/one-person-coverage.md).
 
 ## Open points
 
