@@ -20,7 +20,9 @@ flowchart LR
   Reeve((Reeve))
 
   Owner -->|goal, SOP, answers, approval, pause, limits| Reeve
+  Owner -->|files, costs, ad spend, what came in| Reeve
   Reeve -->|decision messages, recipe view, digest, run explanations| Owner
+  Reeve -->|desk, texts ready to send by hand, results of trials| Owner
   Staff -->|requests, task updates| Reeve
   Reeve -->|tasks, held actions to handle| Staff
   Customer -->|incoming messages, forms, replies| Reeve
@@ -47,12 +49,14 @@ What the flows mean, in plain words:
 | Pseudonymised text | Names and numbers are replaced before text leaves for the model | BR-014 |
 | Merkle root | One fingerprint of many receipts goes to a testnet | BR-010 |
 | Public report | A report anyone can check, with names hidden | BR-014 |
+| Files, costs, ad spend, what came in | The owner drops a file or types what no file knows | BR-014, "before ads" |
+| Texts ready to send by hand | Reeve prepares, the owner sends in the own chat app and says so. The message itself never passes through Reeve, so there is no arrow to the customer for it | "by hand means unknown" |
 
 Business rule numbers are in `docs/01-business/business-rules.md`; the table cites them for orientation and does not change them.
 
-## Level 1: eight processes
+## Level 1: ten processes
 
-DFD-1 opens the box. Seven data stores are named in the [README](README.md#data-stores).
+DFD-1 opens the box. Eleven data stores are named in the [README](README.md#data-stores). Processes 9 and 10 and the stores D8 to D11 were added for [one person, one whole digital business](../one-person-business.md).
 
 ```mermaid
 flowchart TB
@@ -73,6 +77,8 @@ flowchart TB
   P6(6 Act through connectors)
   P7(7 Record and prove)
   P8(8 Tell and ask the owner)
+  P9(9 Take in the numbers)
+  P10(10 Propose and measure)
 
   D1[(D1 Workflows)]
   D2[(D2 Business data)]
@@ -81,6 +87,10 @@ flowchart TB
   D5[(D5 Actions)]
   D6[(D6 Accounts)]
   D7[(D7 Usage)]
+  D8[(D8 Book)]
+  D9[(D9 Trials)]
+  D10[(D10 Promises)]
+  D11[(D11 Places)]
 
   Owner -->|goal, SOP, answers| P1
   P1 <-->|text, drafts| Model
@@ -149,9 +159,37 @@ flowchart TB
   P8 -->|answers| P1
   P8 -->|answers| P4
   P8 -->|model calls| D7
+
+  P4 -->|connected or removed place| D11
+  D10 -->|budget, reserves| P6
+  P6 -->|reserve, state of a promise| D10
+  D11 -->|card, limits, key state| P6
+  P6 -->|state of the place| D11
+
+  Owner -->|files, costs, ad spend, what came in| P9
+  P9 -->|read request| P6
+  P6 -->|records read| P9
+  D11 -->|card, last good reading| P9
+  P9 -->|last good reading| D11
+  D8 -->|rows already read| P9
+  P9 -->|money lines| D8
+  P9 -->|money that came in| D10
+  P9 -->|difference, missing cost, refused file| P8
+  P8 -->|answers about numbers| P9
+  P9 -->|import receipt| P7
+
+  D8 -->|figures with their mark| P10
+  D10 -->|open promises, seats, jobs| P10
+  D9 -->|running trials, lessons| P10
+  P10 -->|trial, limit, result, lesson| D9
+  P10 -->|promise, seat, job| D10
+  P10 -->|desk, proposal, result, text by hand| P8
+  P8 -->|answers about proposals| P10
+  P10 -->|approved change, prepared text| P6
+  P10 -->|trial receipt| P7
 ```
 
-Note: process 5 never writes to outside systems or business data itself. It proposes actions, and process 6 is the only door out.
+Note: process 5 never writes to outside systems or business data itself. It proposes actions, and process 6 is the only door out. The same holds for 9 and 10: when process 9 wants to read a shop it asks process 6, and when process 10 wants to change something it hands process 6 what the owner approved.
 
 ## Process table
 
@@ -160,11 +198,13 @@ Note: process 5 never writes to outside systems or business data itself. It prop
 | 1 Understand the goal | Turn a goal or SOP into a clear spec, asking the owner only what code cannot know | D2 | D2 | F-AG-02, F-AG-03, F-AG-06 |
 | 2 Build the workflow | Turn the spec into a graph of steps and a version | D1, D2 | D1 | F-AG-01, F-WF-02, F-WF-01 |
 | 3 Check the workflow | An independent Auditor writes tests and tries to break it | D1 | D1, D7 | F-VF-01, F-VF-06 |
-| 4 Approve and activate | The owner approves the exact version with a passkey and picks an autonomy level | D1, D6 | D1 | F-CT-01, F-CT-02, F-WF-05 |
+| 4 Approve and activate | The owner approves the exact version with a passkey and picks an autonomy level; connecting or removing a place is approved here too | D1, D6 | D1, D11 | F-CT-01, F-CT-02, F-WF-05 |
 | 5 Run the workflow | A trigger fires, steps run, writes are proposed | D1, D2, D6 | D3 | F-WF-03, F-WF-04, F-WF-06 |
-| 6 Act through connectors | Gates decide hold, delay or send; the connector does the work | D5, D6 | D5, D3, D7 | F-CT-03, F-CT-04, F-CT-05, F-CT-07 |
+| 6 Act through connectors | Gates decide hold, delay or send; the connector does the work | D5, D6, D10, D11 | D5, D3, D7, D10, D11 | F-CT-03, F-CT-04, F-CT-05, F-CT-07 |
 | 7 Record and prove | Every decision becomes a receipt; roots are anchored; reports are public | D4 | D4 | F-VF-03, F-VF-04, F-VF-05, F-VF-07 |
 | 8 Tell and ask the owner | Every question, warning and report reaches the owner as a decision message | D3, D4, D5 | D5, D7 | F-AG-03, F-AG-08, F-WF-08, F-DC-01 |
+| 9 Take in the numbers | Files, readings of places and typed costs become lines of one book, or are refused with a reason | D8, D11 | D8, D10, D11 | F-CN-19, F-CN-24, F-DP-14, F-DP-15 |
+| 10 Propose and measure | Open promises, trips, content and faults become a short desk; one proposal at a time is tried against a limit written before | D8, D9, D10 | D9, D10 | F-DP-14, F-DP-16 to F-DP-22, F-UX-10 |
 
 ## Today versus target
 
@@ -178,3 +218,5 @@ Note: process 5 never writes to outside systems or business data itself. It prop
 | 6 | Ladder, outbox and undo (`packages/crew/src/ladder.ts:8`, `:31`, `packages/crew/src/outbox.ts:10`) | Global pause planned |
 | 7 | Receipts and Merkle (`packages/receipts/src/index.ts:28`, `:52`) | Receipts are best effort, not write-ahead (open decision in engine logic flow) |
 | 8 | Telegram webhook (`apps/api/src/app.ts:916`); no formal decision message format yet | F-DC-01 owns the format |
+| 9 | Supplier bills are read from pasted text (`crates/reeve-app/src/bills.rs`); "paid" is marked by the owner (`who_paid.rs`) | No file is read, there is no book and no card of a place |
+| 10 | The daily question who has paid | No promises with an own day, no trials, no desk |

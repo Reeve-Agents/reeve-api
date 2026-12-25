@@ -144,6 +144,7 @@ flowchart TB
   Owner[Owner]
   D1[(D1 Workflows)]
   D6[(D6 Accounts)]
+  D11[(D11 Places)]
   P7(7 Record and prove)
   P8(8 Tell and ask the owner)
 
@@ -165,6 +166,7 @@ flowchart TB
   S45 -->|level per action class| S46
   S46 -->|active version, ladder level| D1
   S46 -->|approval receipt| P7
+  S46 -->|connected or removed place| D11
 ```
 
 | Step | In plain words | Failure |
@@ -174,7 +176,7 @@ flowchart TB
 | 4.3 | Only the owner or an allowed role may approve | Wrong role: refuse |
 | 4.4 | Approval is bound to the version hash | Version changed after approval: approval is void |
 | 4.5 | Start at the lowest level that fits (BR-001) | None |
-| 4.6 | Make it the active version; older ones stay for undo | Save fails: stay on the old version |
+| 4.6 | Make it the active version; older ones stay for undo. Connecting a place is approved the same way, for exactly the card that was shown (F-CN-24) | Save fails: stay on the old version |
 
 ## DFD-2.5: Run the workflow
 
@@ -250,9 +252,13 @@ flowchart TB
   D5[(D5 Actions)]
   D6[(D6 Accounts)]
   D7[(D7 Usage)]
+  D10[(D10 Promises)]
+  D11[(D11 Places)]
   P5(5 Run the workflow)
   P7(7 Record and prove)
   P8(8 Tell and ask the owner)
+  P9(9 Take in the numbers)
+  P10(10 Propose and measure)
 
   S61(6.1 Pin the tool)
   S62(6.2 Validate the draft)
@@ -284,6 +290,13 @@ flowchart TB
   Owner -->|undo| S68
   S68 -->|state of item| D5
   S68 -->|undo receipt| P7
+  P9 -->|read request| S61
+  P10 -->|approved change, prepared text| S61
+  D11 -->|card, limits, key state| S61
+  D10 -->|budget, reserves| S63
+  S63 -->|reserve, state of a promise| D10
+  S67 -->|records read| P9
+  S67 -->|state of the place| D11
 ```
 
 | Step | In plain words | Failure |
@@ -295,6 +308,8 @@ flowchart TB
 | 6.5 | Hold or queue with an undo window | Store down: do not send |
 | 6.6 | The approved text and the executed text must match (BR-026, BR-027) | Mismatch: refuse |
 | 6.7 | The connector does the one narrow thing | Outside error: record, retry with the same key |
+| 6.1 and 6.3 for an own place | 6.1 refuses what the card of the place does not name. 6.3 asks the brake (F-CT-09): lowest price, largest step, number a day, and for jobs and orders the reserve (F-CT-08) | One no is a no; the reason goes to the owner |
+| 6.7 for a text by hand | Nothing is sent. The text becomes "ready" and the owner is asked for the rest | No answer: "not known", asked once |
 | 6.8 | Undo inside the window is real; any undo drops the class one level (BR-002) | Window passed: say so plainly |
 
 ## DFD-2.7: Record and prove
@@ -310,6 +325,8 @@ flowchart TB
   P4(4 Approve and activate)
   P5(5 Run the workflow)
   P6(6 Act through connectors)
+  P9(9 Take in the numbers)
+  P10(10 Propose and measure)
 
   S71(7.1 Collect events)
   S72(7.2 Pseudonymise)
@@ -324,6 +341,8 @@ flowchart TB
   P4 -->|approval receipt| S71
   P5 -->|run done| S71
   P6 -->|action receipt| S71
+  P9 -->|import receipt| S71
+  P10 -->|trial receipt| S71
   S71 -->|event| S72
   S72 -->|pseudonymised event| S73
   S73 -->|receipt| S74
@@ -343,7 +362,7 @@ flowchart TB
 
 | Step | In plain words | Failure |
 |---|---|---|
-| 7.1 | Gather events from processes 3 to 6 | Missing event: gap is recorded |
+| 7.1 | Gather events from processes 3 to 6, 9 and 10 | Missing event: gap is recorded |
 | 7.2 | Names replaced before anything is public (BR-014) | Fails: do not save |
 | 7.3 | Build a receipt with the hash of what happened (`packages/receipts/src/index.ts:28`) | None |
 | 7.4 | Append to the chain; each entry holds the previous hash (BR-016) | Chain broken: alarm |
@@ -370,6 +389,8 @@ flowchart TB
   P4(4 Approve and activate)
   P5(5 Run the workflow)
   P6(6 Act through connectors)
+  P9(9 Take in the numbers)
+  P10(10 Propose and measure)
 
   S81(8.1 Receive request to tell or ask)
   S82(8.2 Choose message type)
@@ -385,6 +406,8 @@ flowchart TB
   P4 -->|approval request| S81
   P5 -->|stuck, failed, paused| S81
   P6 -->|held action to decide| S81
+  P9 -->|difference, missing cost, refused file| S81
+  P10 -->|desk, proposal, result, text by hand| S81
   S81 -->|request| S82
   S82 -->|type, urgency| S83
   S83 <-->|pseudonymised text, wording| Model
@@ -396,6 +419,8 @@ flowchart TB
   S85 -->|answer| P1
   S85 -->|answer| P4
   S85 -->|answer| D5
+  S85 -->|answers about numbers| P9
+  S85 -->|answers about proposals| P10
   D5 -->|open items, deadlines| S86
   S86 -->|default applied| D5
   D3 -->|run history| S87
@@ -419,6 +444,125 @@ flowchart TB
 | 8.7 | Daily summary of what happened, in plain words | Nothing happened: one short line |
 | 8.8 | Ask is read-only (BR-015) and explains any run | Unknown run: say so, never guess |
 
+## DFD-2.9: Take in the numbers
+
+Whatever the business sells, its figures arrive here: from a file, from a place that was read, or typed. Nothing is guessed, and nobody's personal data is kept.
+
+```mermaid
+flowchart TB
+  Owner[Owner]
+  D8[(D8 Book)]
+  D10[(D10 Promises)]
+  D11[(D11 Places)]
+  P6(6 Act through connectors)
+  P7(7 Record and prove)
+  P8(8 Tell and ask the owner)
+
+  S91(9.1 Receive a file, a reading or a typed figure)
+  S92(9.2 Recognise the form)
+  S93(9.3 Refuse the broken and drop buyers)
+  S94(9.4 Count each row once)
+  S95(9.5 Compare with the payout and the last reading)
+  S96(9.6 Write lines in one step)
+  S97(9.7 Mark the certainty)
+  S98(9.8 Ask for what is missing)
+  S99(9.9 Ask a place for new rows)
+
+  Owner -->|files, costs, ad spend, what came in| S91
+  D11 -->|card, last good reading| S99
+  S99 -->|read request| P6
+  P6 -->|records read| S91
+  S91 -->|raw rows| S92
+  D11 -->|card, last good reading| S92
+  S92 -->|rows of a known form| S93
+  S92 -->|difference, missing cost, refused file| P8
+  S93 -->|clean rows| S94
+  S93 -->|difference, missing cost, refused file| P8
+  D8 -->|rows already read| S94
+  S94 -->|new rows| S95
+  S95 -->|rows that add up| S96
+  S95 -->|difference, missing cost, refused file| P8
+  S95 -->|last good reading| D11
+  S96 -->|money lines| D8
+  S96 -->|money that came in| D10
+  S96 -->|import receipt| P7
+  S96 -->|changed things| S97
+  S97 -->|money lines| D8
+  S97 -->|figures without cost or ads| S98
+  S98 -->|difference, missing cost, refused file| P8
+  P8 -->|answers about numbers| S91
+```
+
+| Step | In plain words | Failure |
+|---|---|---|
+| 9.1 | Take one file, one reading or one figure at a time | Too large when unpacked: refused before reading |
+| 9.2 | The card of the place knows the form; the real end of a table is found by reading, not by the size the file claims | New or missing column: refused with its name |
+| 9.3 | Names, phones, addresses, emails and notes are dropped before anything is written | A column nobody knows that looks like a person: dropped and named |
+| 9.4 | Same file, same order or a period that overlaps counts once | Same number with other figures: the newer one, and a line says so |
+| 9.5 | Rows equal the payout; the middle price did not jump more than five times | Difference: a line of its own. Jump: nothing is written until the owner answers |
+| 9.6 | All rows or none | Program stopped: the file is read again from the start |
+| 9.7 | Sure, provisional, unknown, and "before ads" | A mark is only ever as good as its worst part |
+| 9.8 | At most ten questions, the most important first | "I do not know" is an answer and is not asked again for this period |
+| 9.9 | A clock or a hint of the platform asks for new rows; the hint itself is never believed | Place does not answer: slower, then a card |
+
+## DFD-2.10: Propose and measure
+
+One short desk, one proposal at a time, and each proposal is checked on the day that was promised.
+
+```mermaid
+flowchart TB
+  D8[(D8 Book)]
+  D9[(D9 Trials)]
+  D10[(D10 Promises)]
+  P6(6 Act through connectors)
+  P7(7 Record and prove)
+  P8(8 Tell and ask the owner)
+
+  S101(10.1 Collect what is open)
+  S102(10.2 Put it in order)
+  S103(10.3 Look for a reason that holds)
+  S104(10.4 Write the proposal and its limit)
+  S105(10.5 Take the answer)
+  S106(10.6 Start it)
+  S107(10.7 Wait for the day)
+  S108(10.8 Compare and decide)
+  S109(10.9 Keep the lesson)
+
+  D10 -->|open promises, seats, jobs| S101
+  D9 -->|running trials, lessons| S101
+  S101 -->|open things| S102
+  S102 -->|desk, proposal, result, text by hand| P8
+  D8 -->|figures with their mark| S103
+  D9 -->|running trials, lessons| S103
+  S103 -->|reason with evidence| S104
+  S104 -->|desk, proposal, result, text by hand| P8
+  P8 -->|answers about proposals| S105
+  S105 -->|promise, seat, job| D10
+  S105 -->|yes with limit| S106
+  S106 -->|trial, limit, result, lesson| D9
+  S106 -->|trial receipt| P7
+  S106 -->|approved change, prepared text| P6
+  S106 -->|trial with its day| S107
+  S107 -->|day reached or floor passed| S108
+  D8 -->|figures with their mark| S108
+  S108 -->|desk, proposal, result, text by hand| P8
+  S108 -->|trial receipt| P7
+  S108 -->|result| S109
+  S109 -->|trial, limit, result, lesson| D9
+```
+
+| Step | In plain words | Failure |
+|---|---|---|
+| 10.1 | Who owes, what ends today, what is broken, which seats and jobs are open | A part cannot be read: the desk says which one |
+| 10.2 | Money first, then what ends today, then one proposal; three things on top | More than three: counted, never hidden |
+| 10.3 | At least five cases and three of four in one direction | Too little, "before ads" or a difference in the payout: no proposal |
+| 10.4 | What, why, cost, and "it worked if ... by ..." | No limit can be written: no proposal |
+| 10.5 | Yes, no, or never this kind; also "sent", "came in", "done" | No answer: nothing happens |
+| 10.6 | Limit and old state are written before the change | Program stopped in between: the trial has not started |
+| 10.7 | No winner is shown before the day | Something else changed: "not comparable" |
+| 10.8 | Keep, go back, or "not enough data", computed twice | The two computations differ: no result, and a fault for us |
+| 10.9 | One sentence with its source, which the owner can delete | Text from outside is never a source |
+
 ## Balance check
 
 | Level 1 process | External flows in level 1 | Present in its level 2 diagram |
@@ -426,8 +570,10 @@ flowchart TB
 | 1 | goal, SOP, answers in; clarified spec out; model text both ways; facts to and from D2 | all present in DFD-2.1 |
 | 2 | spec in; packs from D2; draft to D1; draft ready out; model text | all present in DFD-2.2 |
 | 3 | draft from D1; tests and verdict to D1; findings to 8; receipt to 7; model usage | all present in DFD-2.3 |
-| 4 | approval in; version and roles in; active version out; receipt out; request to 8 | all present in DFD-2.4 |
+| 4 | approval in; version and roles in; active version out; connected or removed place out; receipt out; request to 8 | all present in DFD-2.4 |
 | 5 | customer and service events in; version, records, pause in; run records out; proposed action out; done and stuck out | all present in DFD-2.5 |
-| 6 | proposed action in; owner commands in; connector, customer, rail both ways; D5, D3, D7 writes; receipt out; held action out | all present in DFD-2.6 |
-| 7 | receipts in from 3, 4, 5, 6; anchor and verifier both ways; ledger reads and writes | all present in DFD-2.7 |
-| 8 | requests in from 1, 3, 4, 5, 6; owner and staff both ways; model text; answers out | all present in DFD-2.8 |
+| 6 | proposed action in; owner commands in; connector, customer, rail both ways; read request and approved change in; records read out; D10 and D11 both ways; D5, D3, D7 writes; receipt out; held action out | all present in DFD-2.6 |
+| 7 | receipts in from 3, 4, 5, 6, 9, 10; anchor and verifier both ways; ledger reads and writes | all present in DFD-2.7 |
+| 8 | requests in from 1, 3, 4, 5, 6, 9, 10; owner and staff both ways; model text; answers out, also to 9 and 10 | all present in DFD-2.8 |
+| 9 | files and figures in; read request out and records in; card and last reading both ways; lines to D8, money that came in to D10; receipt out; questions out and answers in | all present in DFD-2.9 |
+| 10 | figures, promises, trials in; proposal and desk out, answers in; approved change out; trial, lesson, promise written; receipt out | all present in DFD-2.10 |
