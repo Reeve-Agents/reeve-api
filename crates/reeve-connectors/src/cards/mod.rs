@@ -7,6 +7,7 @@
 //! (`check.rs`). `accepted.json` with `npm run check` comes in the third. See
 //! `docs/06-design/connectors/places.md`.
 
+pub mod accepted;
 mod card;
 pub mod check;
 

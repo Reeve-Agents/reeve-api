@@ -126,6 +126,24 @@ Two invented cards freeze the shapes and are used by the tests: `crates/reeve-co
 
 **Not a refusal:** terms read more than 90 days ago. The card still reads; `Verdict::changing` is false and a line says that the card is due. The day comes in as a number, so that the age is judged at run time by Reeve's own clock and never by `npm run check`. Lane 3 with `no_price_found` is a good card that stays off (`Verdict::reading` is false).
 
+### Receipts: `accepted.json`
+
+`crates/reeve-connectors/cards/accepted.json` holds one receipt for each real card: `id`, `version` and `hash`, in the order of the ids. The hash is SHA-256 of the canonical JSON of the card, the same canonical form as the receipts of the ledger (`reeve_receipts::canonical_json`), so the order of fields in the file does not matter and any change of the card changes it. The recorded answers are not in the hash: the card names its files and the check looks that they are there.
+
+| What the check finds | Result |
+|---|---|
+| A card as it was accepted | good |
+| A card with no receipt | refused: run `accept` once the card is good |
+| A changed card with the same version | refused: the version goes up when anything in the card changes |
+| A version that went down | refused |
+| A new version with no new receipt | refused until `accept` writes it |
+| A receipt without a card | refused until `accept` takes it out |
+| Terms older than 90 days | a line of information only |
+
+`check_cards check <folder>` and `check_cards accept <folder>` (`crates/reeve-connectors/examples/check_cards.rs`) are the two commands; `accept` writes nothing if one card is not good or has a new hash with an old version. `scripts/checks/check-cards.mjs` builds that example (through `scripts/dev/rust-queue.sh`), runs `check` on `crates/reeve-connectors/cards/` and has no rules of its own, so `npm run check` fails on a broken card, also on a broken invented card in `cards/examples/`. The age of the terms is judged when Reeve runs, by its own clock, never by `npm run check`: there it is only a line.
+
+No real card ships yet: `accepted.json` is empty until T-CN-757 adds the first ones.
+
 ## Life of a place
 
 ```mermaid
