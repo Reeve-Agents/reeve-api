@@ -87,6 +87,7 @@ fn every_example_has_the_shape_of_its_route() {
     both::<WeekLimit, Done>(seen, "bills-week-limit");
     both::<ApproveWeek, Done>(seen, "bills-week-approve");
     answer::<PayMonthView>(seen, "pay");
+    answer::<SlipView>(seen, "pay-slip");
     both::<ChangePay, Done>(seen, "pay-change");
     both::<GiveAdvance, Done>(seen, "pay-advance");
     both::<ChangeAdvance, Done>(seen, "pay-advance-change");

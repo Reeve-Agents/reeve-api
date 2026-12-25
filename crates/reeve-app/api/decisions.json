@@ -63,6 +63,7 @@
             "name": "Sari Contoh",
             "address": "0812-0000-0011",
             "agreed": true,
+            "gets": true,
             "text": "0812-0000-0011"
           },
           {
@@ -70,6 +71,7 @@
             "name": "Budi Contoh",
             "address": null,
             "agreed": false,
+            "gets": false,
             "text": "Gets nothing yet: no permission written down."
           },
           {
@@ -77,6 +79,7 @@
             "name": "Rina Umpama",
             "address": null,
             "agreed": false,
+            "gets": false,
             "text": "Gets nothing yet: no permission written down."
           }
         ],
@@ -136,14 +139,16 @@
             "name": "Sari Contoh",
             "address": "0812-0000-0011",
             "agreed": true,
+            "gets": true,
             "text": "0812-0000-0011"
           },
           {
             "alias": "K02",
             "name": "Budi Contoh",
-            "address": null,
-            "agreed": false,
-            "text": "Gets nothing yet: no permission written down."
+            "address": "0812-0000-0012",
+            "agreed": true,
+            "gets": true,
+            "text": "0812-0000-0012"
           }
         ],
         "first_words": "This is Kost Contoh. Reply STOP if you do not want more messages.",
@@ -317,6 +322,7 @@
             "name": "Your page",
             "address": "0812-0000-0011",
             "agreed": true,
+            "gets": true,
             "text": "0812-0000-0011"
           }
         ],
@@ -559,6 +565,7 @@
             "name": "Sari Contoh",
             "address": "0812-0000-0011",
             "agreed": true,
+            "gets": true,
             "text": "0812-0000-0011"
           },
           {
@@ -566,6 +573,7 @@
             "name": "Budi Contoh",
             "address": null,
             "agreed": false,
+            "gets": false,
             "text": "Belum dikirimi: belum ada persetujuan tercatat."
           },
           {
@@ -573,6 +581,7 @@
             "name": "Rina Umpama",
             "address": null,
             "agreed": false,
+            "gets": false,
             "text": "Belum dikirimi: belum ada persetujuan tercatat."
           }
         ],
@@ -632,14 +641,16 @@
             "name": "Sari Contoh",
             "address": "0812-0000-0011",
             "agreed": true,
+            "gets": true,
             "text": "0812-0000-0011"
           },
           {
             "alias": "K02",
             "name": "Budi Contoh",
-            "address": null,
-            "agreed": false,
-            "text": "Belum dikirimi: belum ada persetujuan tercatat."
+            "address": "0812-0000-0012",
+            "agreed": true,
+            "gets": true,
+            "text": "0812-0000-0012"
           }
         ],
         "first_words": "Ini dari Kost Contoh. Balas STOP kalau tidak mau dikirimi lagi.",
@@ -813,6 +824,7 @@
             "name": "Halaman Anda",
             "address": "0812-0000-0011",
             "agreed": true,
+            "gets": true,
             "text": "0812-0000-0011"
           }
         ],
