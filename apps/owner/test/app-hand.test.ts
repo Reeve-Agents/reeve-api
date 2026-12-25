@@ -143,7 +143,7 @@ describe("the messages to send by hand", () => {
     expect(text(line)).toContain("3 messages wait for you to send them.");
     expect(text(line)).toContain(list.en.follow.still_open_text);
     expect(main(line)).toEqual(["to-hand"]);
-    (buttons(line)[0].attrs.onclick as () => unknown)();
+    (buttons(line)[0]!.attrs.onclick as () => unknown)();
     expect(c.done).toEqual([["go", "hand"]]);
     // A decision waits: that is the next step, not this one.
     expect(main(handLine(list.en, { ...c, status: { open_decisions: 1 } }) as Node)).toEqual([]);
