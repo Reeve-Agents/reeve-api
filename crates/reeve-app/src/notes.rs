@@ -29,7 +29,13 @@ fn question(note: &Note) -> Both {
 }
 
 impl Core {
-    fn note_receipt(&mut self, id: &str, text: &str, action: &str, now: u64) -> Result<(), No> {
+    pub(crate) fn note_receipt(
+        &mut self,
+        id: &str,
+        text: &str,
+        action: &str,
+        now: u64,
+    ) -> Result<(), No> {
         let ledger = self.ledger.as_mut().ok_or_else(|| No::stopped())?;
         let body = Body::Decision(DecisionBody {
             at: wib_timestamp(now as i64),
@@ -48,7 +54,7 @@ impl Core {
     }
 
     /// What the receipts say about a note, last word last.
-    fn note_trail(&self, id: &str) -> Vec<String> {
+    pub(crate) fn note_trail(&self, id: &str) -> Vec<String> {
         let known = self.ledger.as_ref().map_or(&[][..], |l| l.store().known());
         let text = |e: &reeve_receipts::Entry, k: &str| {
             let value = e.fields().get(k).and_then(|v| v.as_str());
@@ -305,6 +311,7 @@ impl Core {
             question: question(note).get(lang(t)).into(),
             about: Vec::new(),
             reach: Vec::new(),
+            unpaid: Vec::new(),
             first_words: None,
             messages: vec![Draft {
                 to: self.who(OWNER, t),

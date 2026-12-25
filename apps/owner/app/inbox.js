@@ -4,7 +4,8 @@ import { askHow } from "./consent.js";
 
 // Someone else is waiting, or something may have gone wrong: those come first.
 const FIRST = ["customer_asks", "not_sure_it_arrived"];
-const rank = (d) => (FIRST.includes(d.kind) ? 0 : 1);
+// Before all others: it is only open for an hour or two, and then the reminders go.
+const rank = (d) => (d.kind === "who_paid" ? -1 : FIRST.includes(d.kind) ? 0 : 1);
 
 // Where the risk is something that cannot be taken back, or money moving, it is not folded away.
 // Sending a message again can deliver it twice. Nothing in Reeve moves money yet.
@@ -98,8 +99,18 @@ function reach(d, view, w, actions) {
       askHow(box, `agree-${d.id}`, d.id, said)));
 }
 
+/** "Already paid" for one person, pressed at once: no message about that date leaves. */
+const paid = (d, alias, view, w, actions) =>
+  d.unpaid.some((p) => p.alias === alias) &&
+  h("button", { type: "button", class: "btn", "data-keep": `paid-${d.id}-${alias}`, "aria-label": `${w.alreadyPaid}: ${d.unpaid.find((p) => p.alias === alias).name}`, disabled: view.locked, onclick: () => actions.paid(d, alias) }, w.alreadyPaid);
+
+/** The question on the morning of a run that goes by itself: who has paid? */
+const whoPaid = (d, view, w, actions) =>
+  h("ul", { class: "plain" }, d.unpaid.map((p) =>
+    h("li", { class: "line" }, h("b", {}, p.name), h("small", {}, p.text), paid(d, p.alias, view, w, actions))));
+
 // Many messages scroll in their own box, so the buttons under them stay close.
-const messages = (d, w) =>
+const messages = (d, view, w, actions) =>
   h("ul", d.messages.length > 2 ? { class: "plain many", tabindex: "0", "aria-label": w.kind.send_messages, "data-keep": `all-${d.id}` } : { class: "plain" }, d.messages.map((m) =>
     h("li", {},
       // No box to tick for somebody it cannot reach.
@@ -109,7 +120,8 @@ const messages = (d, w) =>
         `${w.sendTo} ${m.to.name}`),
       toCustomer(m) && address(d, m.to.alias),
       toPage(m) && h("p", { class: "label" }, w.onPage),
-      h("p", { class: "bubble kept-lines" }, m.text))));
+      h("p", { class: "bubble kept-lines" }, m.text),
+      paid(d, m.to.alias, view, w, actions))));
 
 function answers(d, view, w, actions) {
   const button = (option, said, act = () => actions.answer(d, option.answer), earlier = false) =>
@@ -152,7 +164,8 @@ function card(d, view, w, actions) {
     h("h2", { id: "question", tabindex: "-1" }, d.question),
     d.customer && customer(d.customer, w),
     front.length > 0 && (again(d) ? h("div", { class: "attend" }, brief(front, w)) : brief(front, w)),
-    d.messages.length > 0 && (d.kind === "look_at_answer" ? compare(d) : messages(d, w)),
+    d.messages.length > 0 && (d.kind === "look_at_answer" ? compare(d) : messages(d, view, w, actions)),
+    d.kind === "who_paid" && whoPaid(d, view, w, actions),
     reach(d, view, w, actions),
     d.needs_code && h("div", { class: "field" },
       h("label", { for: `code-${d.id}` }, w.code),

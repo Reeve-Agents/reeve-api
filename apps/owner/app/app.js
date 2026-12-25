@@ -331,6 +331,10 @@ const actions = {
       render();
     }
   },
+  /** "Already paid", on a card. The card stays, without them. */
+  paid(decision, alias) {
+    return actions.send(decision.id, `/decisions/${encodeURIComponent(decision.id)}`, { answer: "paid", text: null, leave_out: [], owner_code: null, paid: [alias] });
+  },
   start() {
     const made = setupBody(state.lang, {
       name: actions.value("setup-name"),
@@ -484,7 +488,8 @@ addEventListener("hashchange", async () => {
   Object.assign(state, { typed: null, more: false, problem: null, several: null, check: null, chosen: state.opening || null, opening: null, writing: null, of: null });
   render();
   await look(true);
-  root.querySelector("h1")?.focus();
+  // It may have locked meanwhile: then the cursor stays in the field for the code.
+  if (!state.lock) root.querySelector("h1")?.focus();
 });
 
 // A page that the browser puts aside, to bring it back with "Back", is put aside empty.

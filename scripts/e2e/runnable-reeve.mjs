@@ -1377,6 +1377,22 @@ async function walkRuns(world) {
     await snap(world, "4-by-itself-sent");
   });
 
+  await step("on the morning of such a run Reeve asks who has paid; one press and that person gets no reminder", async () => {
+    const asked = await skipUntil(world, "the question who has paid", cardOf(world, "who_paid"));
+    const { alias, text } = asked.unpaid[0];
+    const had = world.businessMessages(await world.chat(), alias).length;
+    if (!asked.deadline.text.endsWith("10:00")) fail(`the run goes at ${asked.deadline.text}, not at 10:00`);
+    await showCard(world, asked);
+    await page.waitText(text);
+    await snap(world, "4b-who-has-paid");
+    await page.click(`paid-${asked.id}-${alias}`);
+    await page.until(`!document.querySelector('[data-keep="paid-${asked.id}-${alias}"]')`, "the person to leave the card");
+    if (await cardOf(world, "who_paid")()) fail("the question stays although everybody on it has paid");
+    await world.skip("day");
+    if (world.businessMessages(await world.chat(), alias).length !== had) fail("somebody who had paid was reminded");
+    if ((await trustOf(world)).level !== "by_itself") fail("a payment took the trust away");
+  });
+
   await step("an undo inside the ten minutes takes the message back and the asking comes back, also after a restart", async () => {
     const waiting = await skipUntil(world, "the next run by itself", byItselfWaiting(world));
     const hadThen = world.businessMessages(await world.chat(), waiting.to.alias).length;
@@ -1736,6 +1752,17 @@ async function lockWalk(world) {
     if ((await turn("pagehide")).includes(words)) fail("the page is put aside with everything on it");
     await turn("pageshow");
     await page.waitText(words);
+  });
+
+  await step("it locks while another screen opens: the cursor stays in the field, so the code and Enter are enough", async () => {
+    for (const to of ["people", "today", "people"]) {
+      world.ahead(16 * 60);
+      await page.eval(`location.hash = "${to}"`);
+      await page.waitKept("unlock-code", 15000);
+      await sleep(700);
+      if ((await page.focused()) !== "unlock-code") fail(`the cursor is on ${await page.focused()}`);
+      await world.unlock();
+    }
   });
 
   await step("two tabs lock together and open together", async () => {

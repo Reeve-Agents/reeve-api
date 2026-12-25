@@ -458,6 +458,14 @@ fn in_words(e: &Entry, t: Tongue) -> String {
                 "You took an advance off the list",
                 "Anda menghapus satu uang muka dari daftar",
             ),
+            "paid_asked" => (
+                "You were asked who has paid, before a run by itself",
+                "Anda ditanya siapa yang sudah bayar, sebelum pengiriman yang jalan sendiri",
+            ),
+            "paid_answered" => (
+                "You said who has paid",
+                "Anda menyatakan siapa yang sudah bayar",
+            ),
             "bill_paid" => (
                 "You marked a supplier bill as paid",
                 "Anda menandai satu tagihan pemasok sebagai dibayar",

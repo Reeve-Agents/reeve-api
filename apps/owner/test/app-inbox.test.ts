@@ -42,6 +42,12 @@ describe("decision inbox (T-UX-942)", () => {
         for (const part of [d.question, d.reason, d.impact, d.risk, d.cost, d.explain, d.if_silent, d.undo, d.deadline.text]) {
           expect(shown).toContain(part);
         }
+        // Who has paid is a fact: Reeve recommends no answer, and the other presses are the people.
+        if (d.kind === "who_paid") {
+          for (const row of d.unpaid) expect(shown).toContain(row.text);
+          expect(d.options.map((o: { recommended: boolean }) => o.recommended)).toEqual([false]);
+          continue;
+        }
         expect(d.options.length).toBeGreaterThanOrEqual(2);
         expect(d.options.length).toBeLessThanOrEqual(4);
         for (const option of d.options) expect(shown).toContain(option.label);
@@ -60,16 +66,34 @@ describe("decision inbox (T-UX-942)", () => {
     }
   });
 
-  it("puts a waiting customer first, then the soonest deadline, and lists the rest under it", () => {
+  it("puts what runs out this morning first, then a waiting customer, then the soonest deadline, and lists the rest under it", () => {
     const data = decisions.en;
-    expect(ordered(data.open).map((d: { kind: string }) => d.kind)).toEqual(["customer_asks", "approve_automation", "send_messages", "for_you", "send_messages", "more_trust", "look_at_answer"]);
+    expect(ordered(data.open).map((d: { kind: string }) => d.kind)).toEqual(["who_paid", "customer_asks", "approve_automation", "send_messages", "for_you", "send_messages", "more_trust", "look_at_answer"]);
     const screen = inbox(data, view, WORDS.en, actions);
-    expect(cardOf(screen).attrs["data-decision"]).toBe("ask-9f2c1a7be0d34455");
+    expect(cardOf(screen).attrs["data-decision"]).toBe("paid-rent-reminders-2027-01-29");
     const rows = buttonsOf(screen).filter((b) => b.attrs.class === "row").map(text);
-    expect(rows).toHaveLength(6);
-    expect(rows[0]).toContain("Approve this automation?");
+    expect(rows).toHaveLength(7);
+    expect(rows[1]).toContain("Approve this automation?");
     expect(text(screen)).toContain(data.closed[0].question);
     expect(text(inbox({ ...data, open: [] }, view, WORDS.en, actions))).toContain("Nothing waits for you.");
+  });
+
+  it("has one press for each person who has not paid, on the question and beside each message (EN and ID)", () => {
+    for (const [lang, label] of [["en", "Already paid"], ["id", "Sudah bayar"]] as const) {
+      const [who, run, post] = ["who_paid", "send_messages", "send_messages"].map((kind, i) =>
+        decisions[lang].open.filter((d: { kind: string }) => d.kind === kind)[i === 2 ? 1 : 0]);
+      for (const d of [who, run]) {
+        const calls: unknown[] = [];
+        const spy = { ...actions, paid: (one: { id: string }, alias: string) => calls.push([one.id, alias]) };
+        const card = cardOf(inbox(decisions[lang], { ...view, chosen: d.id }, WORDS[lang], spy));
+        const presses = buttonsOf(card).filter((b) => text(b) === label);
+        // Read out with the name, because the label alone is the same for everybody.
+        expect(presses.map((b) => b.attrs["aria-label"])).toEqual(d.unpaid.map((p: { name: string }) => `${label}: ${p.name}`));
+        for (const press of presses) (press.attrs.onclick as () => void)();
+        expect(calls).toEqual([[d.id, "K01"], [d.id, "K02"]]);
+      }
+      expect(buttonsOf(cardOf(inbox(decisions[lang], { ...view, chosen: post.id }, WORDS[lang], actions))).map(text)).not.toContain(label);
+    }
   });
 
   it("asks for the owner code only to approve, and says it is not a passkey", () => {
