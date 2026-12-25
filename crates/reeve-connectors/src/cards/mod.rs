@@ -2,12 +2,13 @@
 //! A new place is a new card with recorded answers and needs no new code, unless its way of signing
 //! is new.
 //!
-//! This is the first PR of the task: the names and the types of the 15 parts, frozen with two
-//! invented example cards (`cards/examples/`). The check that decides whether a card is good comes
-//! in the second PR, and `accepted.json` with `npm run check` in the third. See
+//! The first PR of the task froze the names and the types of the 15 parts with two invented example
+//! cards (`cards/examples/`). The second is the check that decides whether a card is good
+//! (`check.rs`). `accepted.json` with `npm run check` comes in the third. See
 //! `docs/06-design/connectors/places.md`.
 
 mod card;
+pub mod check;
 
 pub use card::{
     Ask, Card, Change, Columns, Cost, Count, Counting, Deduction, Demand, FileForm, Kept, KeptKind,
