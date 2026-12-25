@@ -269,3 +269,28 @@ The same 13,000 rows in the debug build of the test: 230 ms. The 300 MB file of 
 
 How the reader keeps to this: every part is unpacked through a counter that stops at 200 MB in all parts together, or at 1,000 times the packed size; sheets are read row by row and never held as xml; only the rows with a cell in them are kept; a size or a range that the file claims is never used to make room. Two parts with one name, a list of parts that does not match its end, a checksum that is wrong, an entity that the file made up, a row that goes back, a cell on the wrong row: each is refused in its own words.
 
+### What a cell is (third PR of T-CN-756, 2026-12-26)
+
+A cell keeps the text of the file, and says what it is beside it (`CellKind`). Nothing is made up from the words of a text: a text that looks like a number or a day stays a text.
+
+| Kind | When | Text of the cell | Beside it |
+|---|---|---|---|
+| text | words, shared or inside the cell, rich text in pieces, a formula's text result; also digits that are an identifier (`081234567890`) | the text | |
+| number | a number whose digits before the point are 15 or fewer | the digits of the file | |
+| long number | more than 15 digits before the point (`5.760123456789012e+17`): the last digits are lost in the file | the digits of the file | |
+| day / day with time / time | a number with a format that shows a day or a time, in the calendar of 1900 or of 1904 | the number of the file | `2026-12-26`, `2026-12-26 10:20` (seconds only when there are some), `10:20` |
+| percent | a number with a percent format | the number of the file (`0.1`) | `10%`, made by moving the point, never by arithmetic |
+| yes or no | `t="b"` | `1` or `0` | the answer |
+| error of the sheet | `t="e"` | `#REF!`, `#N/A` | |
+| formula | a formula with no result in the file (the sum is missing, not empty) | the formula | |
+
+A mark `unsure` stands on a number whose style could not be read: a format that no program knows, hours past 24 (`[h]:mm`), a style that is not in the list or not in the file, a serial number that is not a day. It stays a number. A styles part that is broken, declares entities, or holds more than 65,536 styles or 10,000 formats is refused (`Damaged`, `TooMuchInside`). The false 29 February of 1900 is serial 60, shown as that day; a number that is below 1, negative, or past the year 9999 is not a day.
+
+The format is read by what is outside quotes, brackets, `\x`, `_x` and `*x`: `"Rp"#,##0` and `0.0"m"` are numbers whatever letters are inside. A format counts a day when it has a `y`, a `d` or a month `m`, and a time when it has an `h`, an `s`, or an `m` after an `h` or before an `s`. A formula with a result is the result (`<f>` is ignored); a formula whose result is the empty text is an empty cell.
+
+Sheets say how they are: `shown` (visible, hidden, very hidden), `kind` (cells, a chart sheet, other), merged ranges as written, hidden columns, and each row says if it is hidden. All of them are read.
+
+A csv has the same kinds from the form of the value alone: number, long number, percent (`10%`), yes or no (`TRUE`, `false`), error (`#N/A`), formula (`=...`); a day, a number with a comma or two dots, and a number with a zero in front stay text (which part is the month, and which sign is the point, is asked later, once).
+
+Programs. Files were built by hand in the tests from what these write: Excel (shared texts, rich text with the sound of the words, `spans`, cells with a style and no value, shared formulas, hidden and very hidden sheets, a chart sheet), LibreOffice (flags as `true` and `false`, `TRUE()` with its result, errors with their formula, `E+017`, merged cells, own formats with backslashes), openpyxl (inline texts, `t="n"` on every number, formulas with an empty `<v>`), Google Sheets and SheetJS (`t="d"` with a `Z`, formats with backslashes), XlsxWriter (a formula that nobody calculated has the result 0, which cannot be told from a result) and Apache POI (a formula with no `<v>`). Really run on this computer: **openpyxl 3.1.5** (wrote the files) and **LibreOffice** (`soffice --convert-to xlsx` on them), whose files were read with `sheet_measure kinds`. **Not tried with a real program: Microsoft Excel, Google Sheets, Numbers, WPS, XlsxWriter, Apache POI and SheetJS.** A file of any of them that reads wrong is a defect to be reported with the file.
+
