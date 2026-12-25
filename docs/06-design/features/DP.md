@@ -216,7 +216,7 @@ F-DP-14 to F-DP-22 serve [one person, one whole digital business](../one-person-
 | Processes served | BP-5.7, BP-5.1, BP-1.6 |
 | Business rules | BR-001, BR-005, BR-011, BR-012; "by hand means unknown" and "ask before asking again" |
 | Sequence | SEQ-DP-14 |
-| Today | Partial. `crates/reeve-app/src/who_paid.rs` asks before a reminder goes, `reach.rs` and `contact.rs` hold permission and address, `parts.rs` knows a due day. The people list has one day a month and one amount for a person; a promise with its own day, several promises for a person, parts and the 14 day sum are not built. The channel by hand is being built by Worker 2 and is taken as given. |
+| Today | Partial. The channel "by hand" is planned as T-CN-980, T-UX-980 and T-VF-980 by Worker 2: a prepared text is **ready**, then **opened** when the link was made by a press, then **sent**, **not sent** or **later** by the owner's word, and **not known** without one. The link is made only when pressed, after a check of number, written permission, STOP and allowed hours; in practice mode it is a practice page and never a link. This channel never goes by itself and earns no clean runs for any other channel. `crates/reeve-app/src/who_paid.rs` asks before a reminder goes, `reach.rs` and `contact.rs` hold permission and address, `parts.rs` knows a due day. The people list has one day a month and one amount for a person; a promise with its own day, several promises for a person, parts and the 14 day sum are not built. |
 
 ## F-DP-15 One book and what each thing really earns
 

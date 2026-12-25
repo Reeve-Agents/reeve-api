@@ -11,6 +11,8 @@ One diagram per feature in [features/CT.md](../features/CT.md). Conventions and 
 | SEQ-CT-05 | F-CT-05 | Cost check before each paid call | You reached 80 percent of the limit |
 | SEQ-CT-06 | F-CT-06 | Staff acts inside a role | Give Dewi permission? |
 | SEQ-CT-07 | F-CT-07 | Held action waits for the owner, default at deadline | Approve the fee? |
+| SEQ-CT-08 | F-CT-08 | The budget is reserved before a promise leaves; two at once, a crash and "not sure" never let it be used twice. | This job needs more than is left. Raise the budget? |
+| SEQ-CT-09 | F-CT-09 | Six questions before a change in a place; a price below cost, a value that moved, a lost answer and a pause each end safely. | This price is below your cost. Really? |
 
 ## SEQ-CT-01 Passkey approval
 
@@ -161,4 +163,96 @@ sequenceDiagram
         API->>Runtime: apply default decline
         Runtime->>Ledger: receipt "declined by default"
     end
+```
+
+## SEQ-CT-08 Promises to outsiders: reserve first
+
+Serves F-CT-08.
+
+```mermaid
+sequenceDiagram
+  participant Owner
+  participant App as Reeve app
+  participant API
+  participant Ledger
+  Owner->>App: Rp300.000 a month for help
+  App->>API: Budget with the owner code
+  API->>Ledger: Receipt, budget
+  par First job
+      App->>API: Reserve Rp75.000, key of job A
+  and Second job at the same moment
+      App->>API: Reserve Rp250.000, key of job B
+  end
+  API->>API: One after the other
+  API-->>App: A reserved, B refused, Rp225.000 left
+  App-->>Owner: DM "This job needs Rp250.000 and Rp225.000 are left. Raise the budget?" recommend: do not ask for it
+  API->>Ledger: Receipt, reserve A, before any text
+  App-->>Owner: Text for job A is ready
+  alt The owner says agreed and later paid
+      API->>Ledger: Receipt, spent
+  else The answer was no, or the day passed without a text sent
+      API->>Ledger: Receipt, free again
+  else Program stopped, or nobody knows
+      API->>API: Counts as spent
+      App-->>Owner: DM "Did Dewi agree?" recommend: ask her
+  end
+  opt The same job is pressed twice
+      App->>API: Reserve, key of job A
+      API-->>App: The reserve that is there already
+  end
+  opt The owner takes the budget back
+      Owner->>App: No more help this month
+      API->>Ledger: Receipt, budget closed, open promises stay visible
+  end
+```
+
+## SEQ-CT-09 Brake on changes in outside places
+
+Serves F-CT-09.
+
+```mermaid
+sequenceDiagram
+  participant Owner
+  participant App as Reeve app
+  participant Orch as Orchestrator
+  participant Runtime
+  participant Connector
+  participant External as External service
+  participant Ledger
+  Orch->>Runtime: Approved change, Rp80.000 to Rp85.000
+  Note over Orch,Runtime: The limits are in a file only the owner screen writes
+  Runtime->>Runtime: May this place be changed? Is exactly this approved? Paused?
+  Runtime->>Runtime: Lowest price, largest step, number a day
+  alt One no
+      Runtime->>Ledger: Receipt, refused by the brake
+      App-->>Owner: DM "This price is below your cost. Really?" recommend: no
+  else All yes
+      Runtime->>Connector: What does the place show now?
+      Connector->>External: Read
+      External-->>Connector: Present value
+      alt Not what was shown at the yes
+          App-->>Owner: DM "The shop now says Rp82.000. Still change it?" recommend: look first
+          Runtime->>Ledger: Receipt, held
+      else The same
+          Runtime->>Ledger: Receipt, old value and intention, before the call
+          Connector->>External: Change once
+          alt Confirmed
+              External-->>Connector: Done
+              Runtime->>Ledger: Receipt, changed
+              App-->>Owner: Changed. Go back is one press
+          else Answer lost or program stopped
+              Connector->>External: Read before anything else
+              External-->>Connector: Old or new value
+              Runtime->>Ledger: Receipt, what was found
+              opt Still not clear
+                  App-->>Owner: DM "Not sure it changed. Look?" recommend: look
+              end
+          end
+      end
+  end
+  opt The owner takes away the right to change
+      Owner->>App: Only read from now on
+      App->>Runtime: Limits with the owner code
+      Runtime->>Ledger: Receipt, changes off, what waits is refused
+  end
 ```
