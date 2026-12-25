@@ -1,0 +1,165 @@
+//! T-WF-750 (INC-10): "Has it come in?" before anybody is written to again. "Paid" is only known
+//! when the owner says so, so a text about money may be prepared only on a day on which the owner
+//! has answered. Without an answer nothing is prepared, on that day and on the next one: this is
+//! stricter than `who_paid.rs`, where an approved automation goes as approved.
+//!
+//! Rule: `docs/06-design/engine/book-and-trials.md`, "Who gets a text".
+
+use crate::api::{CameIn, Done, PromiseAsk, PromiseAsked, PromiseState, PromiseTexts, Tongue};
+use crate::core::Core;
+use crate::parts::OWNER;
+use crate::promises::Promise;
+use crate::state::No;
+use crate::words::{both, lang, pick};
+use reeve_control::cost_card::rupiah;
+use reeve_control::schedule::{wib_day, Date};
+
+/// Something of it is open, its day is over, and so is the day the person named.
+pub(crate) fn may_ask(p: &Promise, today: Date) -> bool {
+    p.state() == PromiseState::Open && today > p.due && p.promised.is_none_or(|d| today > d)
+}
+
+impl Core {
+    /// What is due from each person now, the oldest day first.
+    fn due_now(&self, today: Date) -> Vec<(String, Vec<&Promise>)> {
+        let all = self.state.promises.promises.iter();
+        let mut due: Vec<&Promise> = all.filter(|p| may_ask(p, today)).collect();
+        due.sort_by_key(|p| (p.due, p.added));
+        let mut out: Vec<(String, Vec<&Promise>)> = Vec::new();
+        for p in due {
+            match out.iter_mut().find(|(person, _)| *person == p.person) {
+                Some((_, of)) => of.push(p),
+                None => out.push((p.person.clone(), vec![p])),
+            }
+        }
+        out
+    }
+
+    /// The question of today. `None`: nobody to ask about, or it was answered today.
+    pub(crate) fn came_in_question(&self, now: u64, t: Tongue) -> Option<PromiseAsk> {
+        let today = wib_day(now).0;
+        let due = self.due_now(today);
+        if due.is_empty() || self.state.promises.answered == Some(today) {
+            return None;
+        }
+        let people = due.iter().map(|(person, of)| {
+            let open = of.iter().map(|p| p.open()).sum();
+            PromiseAsked {
+                person: person.clone(),
+                name: self.name_of(person),
+                about: of
+                    .iter()
+                    .map(|p| p.what.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", "),
+                open,
+                open_text: rupiah(open, lang(t)),
+            }
+        });
+        Some(PromiseAsk {
+            day: today.to_string(),
+            question: pick(t, "Has any of this come in?", "Ada yang sudah masuk?").into(),
+            people: people.collect(),
+            none: pick(t, "Not yet", "Belum ada").into(),
+        })
+    }
+
+    /// For whom a text about money may be prepared now, or why for nobody.
+    pub(crate) fn promise_texts(&self, now: u64, t: Tongue) -> PromiseTexts {
+        let today = wib_day(now).0;
+        let due = self.due_now(today);
+        let no = if due.is_empty() {
+            None
+        } else if self.state.promises.answered != Some(today) {
+            Some(pick(
+                t,
+                "Reeve has prepared no text, because it does not know yet who has paid.",
+                "Reeve belum menyiapkan teks, karena belum tahu siapa yang sudah bayar.",
+            ))
+        } else if !self.hours().open(now) {
+            Some(pick(
+                t,
+                "It is outside your hours for messages. Reeve prepares texts again when they begin.",
+                "Sekarang di luar jam pesan Anda. Reeve menyiapkan teks lagi saat jamnya mulai.",
+            ))
+        } else {
+            None
+        };
+        PromiseTexts {
+            people: match no {
+                None => due.into_iter().map(|(person, _)| person).collect(),
+                Some(_) => Vec::new(),
+            },
+            why_not: no.map(Into::into),
+        }
+    }
+
+    /// The owner's answer: from these people everything that is due came in, from the others not.
+    pub fn came_in(&mut self, said: &CameIn, t: Tongue, now: u64) -> Result<Done, No> {
+        self.must_be_set_up()?;
+        let today = wib_day(now).0;
+        if said.day != today.to_string() {
+            return Err(No::changed([
+                "This question is of another day. Look at the list of today.",
+                "Pertanyaan ini dari hari lain. Lihat daftar hari ini.",
+            ]));
+        }
+        let due = self.due_now(today);
+        if due.is_empty() || self.state.promises.answered == Some(today) {
+            return Err(No::changed([
+                "This was already answered today.",
+                "Ini sudah dijawab hari ini.",
+            ]));
+        }
+        // Everything is checked before the first receipt: all of the answer counts, or none of it.
+        if said.came.iter().any(|p| !due.iter().any(|(d, _)| d == p)) {
+            return Err(No::changed([
+                "Nothing is due from one of these people any more. Look at the list again.",
+                "Dari salah satu orang ini tidak ada lagi yang jatuh tempo. Lihat daftarnya lagi.",
+            ]));
+        }
+        let came: Vec<Promise> = due
+            .into_iter()
+            .filter(|(person, _)| said.came.contains(person))
+            .flat_map(|(_, of)| of.into_iter().cloned())
+            .collect();
+        let sum: u64 = came.iter().map(Promise::open).sum();
+        for mut p in came {
+            let open = p.open();
+            self.money_came(&mut p, open, None, today, now)?;
+            self.put_promise(p);
+        }
+        self.promise_receipt(
+            "all",
+            OWNER,
+            &format!("{today}|{sum}"),
+            "came_in_answered",
+            now,
+        )?;
+        self.state.promises.answered = Some(today);
+        let message = both(|t| {
+            let sum_text = rupiah(sum, lang(t));
+            match (t, sum) {
+                (Tongue::En, 0) => "Written down: nothing of it came in yet.".into(),
+                (Tongue::Id, 0) => "Tercatat: belum ada yang masuk.".into(),
+                (Tongue::En, _) => {
+                    format!("{sum_text} came in. You can take it back for ten minutes.")
+                }
+                (Tongue::Id, _) => {
+                    format!("{sum_text} masuk. Bisa dibatalkan dalam sepuluh menit.")
+                }
+            }
+        });
+        Ok(Done {
+            revision: self.state.revision,
+            message: message.get(lang(t)).into(),
+        })
+    }
+
+    fn put_promise(&mut self, p: Promise) {
+        let all = &mut self.state.promises.promises;
+        if let Some(place) = all.iter_mut().find(|x| x.id == p.id) {
+            *place = p;
+        }
+    }
+}
