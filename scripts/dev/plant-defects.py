@@ -18,7 +18,7 @@ RUN = {
     # The suites of T-VF-940 alone: a defect is only counted when one of them turns red.
     "inj-control": "cargo test -p reeve-control --locked --test all -- inc4_injection_suite::",
     "val-control": "cargo test -p reeve-control --locked --test all -- inc4_message_validation_suite::",
-    "inj-app": "cargo test -p reeve-app --locked --test inc4_injection",
+    "inj-app": "cargo test -p reeve-app --locked --test all inc4_injection::",
     # The program is built with the defect, then the whole path is walked in a browser window.
     "e2e": "cargo build -p reeve-app --bin reeve --locked && node scripts/e2e/runnable-reeve.mjs --lang en",
     # T-VF-952 and T-VF-954: the same, with one walk of an owner each (English, desktop, no window).
