@@ -189,6 +189,9 @@ impl Core {
             Err(why) => (None, Some(why_broken(why))),
         };
         let first = state.is_none();
+        let list_is_right = ledger.is_some()
+            && !first
+            && !notices.iter().any(|n| matches!(n, Notice::PreviousState));
         let state = match state {
             Some(state) => state,
             None => {
@@ -250,6 +253,7 @@ impl Core {
         if first && core.ledger.is_some() {
             core.write_state().map_err(OpenError::Folder)?;
         }
+        core.tidy_book(list_is_right);
         if let Err(no) = core.build_desks() {
             core.trouble = true;
             core.trouble_why = no.why.as_deref().map(String::from);
@@ -558,6 +562,7 @@ impl Core {
         self.follow_the_channel(now)?;
         self.finish_erasing()?;
         self.write_pending_erased(now)?;
+        self.settle_book(now)?;
         self.listen(now)?;
         self.look_for_lost_money_steps(now);
         self.send_due_mail(now)?;

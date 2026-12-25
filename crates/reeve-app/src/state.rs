@@ -35,6 +35,9 @@ pub struct State {
     /// When Reeve ran (T-UX-751).
     #[serde(default)]
     pub ran: crate::desk::Ran,
+    /// The files the owner read in: what they come to and which file holds the lines (T-PL-755).
+    #[serde(default, skip_serializing_if = "crate::book_store::BookList::is_empty")]
+    pub book: crate::book_store::BookList,
     /// The pay of each month and the advances given (T-PL-971).
     #[serde(default)]
     pub pay: crate::pay::PayBook,

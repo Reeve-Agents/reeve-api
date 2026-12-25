@@ -1,5 +1,5 @@
 //! T-VF-751 style attack on "erase one customer" (T-PL-969). The tests that run hold today. The
-//! ignored ones are faults found: each says what is wrong, and runs again once it is fixed. All names,
+//! faults that were found run here: each says what was wrong, and must stay fixed. All names,
 //! numbers and addresses are invented.
 
 mod common;
