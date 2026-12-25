@@ -2,12 +2,12 @@
 //! answers in the shapes of [`crate::api`].
 
 use crate::api::{
-    AddBill, AddFact, AddPerson, AddRow, AddressChange, AgreeAll, ApprovePay, ApproveWeek,
-    BackupCall, ChangeAdvance, ChangeAnswer, ChangeAutomation, ChangeBill, ChangeClass, ChangeFact,
-    ChangePay, ChangePerson, ChangeRow, Decide, Done, ErrorCode, GiveAdvance, HandAnswerIn,
-    HandCameIn, HandOpenIn, LanguageChoice, LockCall, MarkPaid, Pause, PeopleLines, PersonDone,
-    Problem, ReadBill, Recover, Refusal, RestoreCall, RowDone, Say, Setup, Skip, Tell, TellAnswer,
-    Tongue, WeekLimit,
+    AddBill, AddFact, AddPerson, AddPromise, AddRow, AddressChange, AgreeAll, ApprovePay,
+    ApproveWeek, BackupCall, ChangeAdvance, ChangeAnswer, ChangeAutomation, ChangeBill,
+    ChangeClass, ChangeFact, ChangePay, ChangePerson, ChangePromise, ChangeRow, Decide, Done,
+    ErrorCode, GiveAdvance, HandAnswerIn, HandCameIn, HandOpenIn, LanguageChoice, LockCall,
+    MarkPaid, Pause, PeopleLines, PersonDone, Problem, ReadBill, Recover, Refusal, RestoreCall,
+    RowDone, Say, Setup, Skip, Tell, TellAnswer, Tongue, WeekLimit,
 };
 use crate::core::Core;
 use crate::lock::shut;
@@ -41,6 +41,7 @@ pub const ROUTES: &[(Method, &str, bool)] = &[
     (Method::Get, "answers", false),
     (Method::Get, "page", false),
     (Method::Get, "bills", false),
+    (Method::Get, "promises", false),
     (Method::Get, "bills", true),
     (Method::Get, "hand", false),
     (Method::Get, "pay", true),
@@ -65,6 +66,8 @@ pub const ROUTES: &[(Method, &str, bool)] = &[
     (Method::Post, "facts", false),
     (Method::Post, "facts", true),
     (Method::Post, "bills", false),
+    (Method::Post, "promises", false),
+    (Method::Post, "promises", true),
     (Method::Post, "bills", true),
     (Method::Post, "hand", true),
     (Method::Post, "pay", true),
@@ -211,6 +214,7 @@ fn answer(core: &mut Core, call: &Call) -> Result<Reply, No> {
         (Method::Get, "people", None) => return Ok(Reply::json(200, &core.people(t))),
         (Method::Get, "lists", None) => return Ok(Reply::json(200, &core.lists_view(t))),
         (Method::Get, "bills", None) => return Ok(Reply::json(200, &core.bills_view(t))),
+        (Method::Get, "promises", None) => return Ok(Reply::json(200, &core.promises_view(t))),
         (Method::Get, "hand", None) => return Ok(Reply::json(200, &core.hand_view(t))),
         (Method::Get, "pay", Some(address)) => {
             let parts: Vec<&str> = address.split('/').collect();
@@ -348,6 +352,20 @@ fn answer(core: &mut Core, call: &Call) -> Result<Reply, No> {
             added.revision = core.status(None).revision;
             added.read.revision = added.revision;
             Ok(Reply::json(200, &added))
+        }
+        (Method::Post, "promises", id) => {
+            let mut done = match id {
+                Some(id) => {
+                    let new: ChangePromise = read(call)?;
+                    core.change(|c, now| c.promise_change(id, &new, t, now))?
+                }
+                None => {
+                    let new: AddPromise = read(call)?;
+                    core.change(|c, now| c.promise_add(&new, t, now))?
+                }
+            };
+            done.revision = core.status(None).revision;
+            Ok(Reply::json(200, &done))
         }
         (Method::Post, "people-lines", None) => {
             let said: PeopleLines = read(call)?;

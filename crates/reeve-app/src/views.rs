@@ -116,10 +116,10 @@ impl Core {
                     .filter(|p| everyone.contains(p))
                     .cloned()
                     .collect(),
-                not_included: everyone
-                    .iter()
-                    .filter(|p| on && !plan.people().is_empty() && !plan.people().contains(**p))
-                    .map(|p| p.to_string())
+                not_included: self
+                    .everyone_for(&plan.parts.when)
+                    .into_iter()
+                    .filter(|p| on && !plan.people().is_empty() && !plan.people().contains(p))
                     .collect(),
                 place: plan.parts.place,
                 trust: self.trust_view(a, t),
@@ -183,7 +183,11 @@ impl Core {
             name: p.name.clone(),
             due_day: p.due_day,
             amount: p.amount,
-            amount_text: rupiah(p.amount, lang(t)),
+            amount_text: match p.amount {
+                0 => pick(t, "No monthly amount", "Tidak ada tagihan bulanan").into(),
+                amount => rupiah(amount, lang(t)),
+            },
+            no_monthly: p.amount == 0,
             next_due: day(Core::due_at(p.due_day, now), t),
             paid: p.paid.contains(&Core::next_due(p.due_day, now).to_string()),
             last_due: Core::last_due(p, now).map(|d| day(start_of(d), t)),
@@ -509,6 +513,42 @@ fn in_words(e: &Entry, t: Tongue) -> String {
             "bill_added" => (
                 "You wrote down a supplier bill",
                 "Anda mencatat satu tagihan pemasok",
+            ),
+            "promise_added" => (
+                "You wrote down that somebody owes you something",
+                "Anda mencatat bahwa seseorang belum membayar sesuatu",
+            ),
+            "promise_changed" => (
+                "You corrected something that somebody owes you",
+                "Anda memperbaiki catatan uang yang belum masuk",
+            ),
+            "money_came" => (
+                "You wrote down money that came in",
+                "Anda mencatat uang yang masuk",
+            ),
+            "money_taken_back" => (
+                "You took back a note of money that came in",
+                "Anda membatalkan catatan uang yang masuk",
+            ),
+            "day_named" => (
+                "You wrote down the day on which somebody pays",
+                "Anda mencatat tanggal seseorang janji membayar",
+            ),
+            "promise_disputed" => (
+                "You wrote down that somebody says an amount is wrong",
+                "Anda mencatat bahwa seseorang bilang jumlahnya tidak benar",
+            ),
+            "promise_right" => (
+                "You looked at an amount, and it is right",
+                "Anda memeriksa satu jumlah, dan memang benar",
+            ),
+            "promise_given_up" => (
+                "You let go of something that somebody owes you",
+                "Anda melepas uang yang belum masuk dari seseorang",
+            ),
+            "promise_opened_again" => (
+                "You opened something again that you had let go",
+                "Anda membuka lagi uang yang tadinya dilepas",
             ),
             "note_shown" => (
                 "Reeve put a note for you in your inbox",

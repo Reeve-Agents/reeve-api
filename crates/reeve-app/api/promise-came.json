@@ -1,0 +1,21 @@
+{
+  "en": {
+    "id": "promise-1",
+    "message": "Rp500,000 came in. Rp1,000,000 is still open.",
+    "person": "K01",
+    "revision": 7
+  },
+  "id": {
+    "id": "promise-1",
+    "message": "Rp500.000 masuk. Sisa Rp1.000.000.",
+    "person": "K01",
+    "revision": 7
+  },
+  "method": "POST",
+  "path": "/api/v1/promises/promise-1",
+  "request": {
+    "came": 500000,
+    "came_on": "2027-03-05"
+  },
+  "status": 200
+}

@@ -43,6 +43,7 @@ pub mod pasted_line;
 pub mod pay;
 pub mod plan;
 pub mod plan_check;
+pub mod promises;
 mod reach;
 pub mod ready;
 mod reopen;
