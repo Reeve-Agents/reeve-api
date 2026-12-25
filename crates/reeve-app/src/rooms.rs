@@ -194,7 +194,7 @@ fn answer(core: &mut Core, call: &Call) -> Result<Reply, No> {
         }
         (Method::Post, "recover", None) => {
             let said: Recover = read(call)?;
-            let step = core.change(|c, _| c.recover_call(&said));
+            let step = core.change(|c, now| c.recover_call(&said, now));
             return ok(core, step);
         }
         (Method::Get, "restore", None) => return Ok(Reply::json(200, &core.restore_view(t))),

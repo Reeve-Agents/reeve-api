@@ -6,10 +6,8 @@
 //! change something answer in words that they are not switched on.
 
 use crate::api::Tongue;
-use crate::api::{BackupMode, BackupView, CodeRow, CopyKind, CopyRow, Recover};
+use crate::api::{BackupMode, BackupView, CodeRow, CopyKind, CopyRow};
 use crate::core::Core;
-use crate::plan::Both;
-use crate::state::No;
 use crate::words::{moment, pick};
 use serde::{Deserialize, Serialize};
 
@@ -221,20 +219,6 @@ impl Core {
         }
     }
 
-    pub(crate) fn recover_call(&mut self, _said: &Recover) -> Result<Both, No> {
-        self.must_be_set_up()?;
-        Err(not_yet())
-    }
-}
-
-fn not_yet() -> No {
-    No::not_accepted([
-        "Copies of your records are not switched on in this version yet.",
-        "Salinan catatan Anda belum bisa dinyalakan di versi ini.",
-    ])
-}
-
-impl Core {
     /// The folder is on the disk that Reeve lives on: a lost disk takes the copies with it.
     fn backup_warning(&self, t: Tongue) -> Option<String> {
         let folder = self.state.backup.folder.as_deref()?;
