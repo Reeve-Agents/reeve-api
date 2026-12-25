@@ -195,6 +195,13 @@ fn a_pay_approved_on_day_28_and_paid_on_2_april_counts_in_april_only() {
     let march = p.get("/month/2027-03");
     assert_eq!(march["went_out_pay"]["total"], 0, "{march}");
     assert_eq!(march["open_pay"]["total"], 3_706_661);
+    // "Left over if everything still open is paid" takes off the open bills and this pay too.
+    assert_eq!(
+        march["left_if_paid"].as_i64().unwrap(),
+        march["left"].as_i64().unwrap()
+            - march["open_bills"]["total"].as_i64().unwrap()
+            - 3_706_661
+    );
     assert_eq!(
         texts(&march["open_pay"]),
         ["2027-03-28 Budi 1516661", "2027-03-28 Dewi 2190000"]
