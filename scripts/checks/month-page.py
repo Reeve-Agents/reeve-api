@@ -209,6 +209,15 @@ def month_story(r, number):
         if who not in world.pay[key]["paid"] and r.random() < 0.6:
             press(day, f"/pay/{key}/paid/pay-{who + 1}", {"paid": True})
             world.pay[key]["paid"][who] = day
+    # A bill of the next month is no part of this one.
+    if len(world.bills) < len(SUPPLIERS) and r.random() < 0.5:
+        total, b = amount(r), len(world.bills)
+        text = (
+            f"Supplier: Toko {SUPPLIERS[b]}\nNumber: N-{number}-{b}\nDate: {day}\n"
+            f"Due: {day + datetime.timedelta(days=14)}\nBarang {SUPPLIERS[b]}; 1 pcs; {total}"
+        )
+        press(day, "/bills", {"text": text}, save=f"bill{b}")
+        world.bills.append([day, total, []])
     for b, (_, total, payments) in enumerate(world.bills):
         open_ = total - sum(a for _, a, back in payments if not back)
         if open_ and r.random() < 0.5:
