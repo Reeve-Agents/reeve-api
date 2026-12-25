@@ -11,16 +11,23 @@ use std::sync::Arc;
 
 const HELP: &str = "reeve [--workspace <folder>] [--practice] [--port <port>] [--screens <folder>]
 reeve --examples [--port <port>] [--screens <folder>]
+reeve restore --from <copy file> --into <empty folder>
 
   --workspace <folder>  where Reeve keeps everything; without it, the folder Reeve in your home
   --practice            make a new workspace with a clock that can skip ahead, to try things
   --port <port>         use this port on this computer; a free one is taken without it
   --screens <folder>    read the screens from this folder at each call, to build them
   --examples            show the screens with example data; nothing is kept
+  restore               put a copy back into an empty folder; the recovery code is asked on the
+                        next line, never on the command line. Nothing leaves before the owner has
+                        seen what the old Reeve may have sent since the copy.
 ";
 
 fn main() {
     let mut args = std::env::args().skip(1);
+    if std::env::args().nth(1).as_deref() == Some("restore") {
+        return restore(args.skip(1));
+    }
     let (mut port, mut screens, mut examples) = (0, Screens::default(), false);
     let (mut folder, mut practice) = (None, false);
     while let Some(arg) = args.next() {
@@ -61,6 +68,34 @@ fn main() {
     let door = open_door(port);
     house.start_clock();
     door.serve(Arc::new(house));
+}
+
+/// `reeve restore --from <file> --into <folder>`: the code is read from the next line.
+fn restore(mut args: impl Iterator<Item = String>) {
+    let (mut from, mut into) = (None, None);
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--from" => from = args.next().map(PathBuf::from),
+            "--into" => into = args.next().map(PathBuf::from),
+            other => stop(&format!("unknown option {other}")),
+        }
+    }
+    let (Some(from), Some(into)) = (from, into) else {
+        stop("restore needs --from <copy file> and --into <empty folder>");
+    };
+    eprintln!("Recovery code of this copy:");
+    let mut code = String::new();
+    if std::io::stdin().read_line(&mut code).is_err() {
+        end("The recovery code could not be read.");
+    }
+    match reeve_app::start::restore_copy(&from, code.trim(), &into, clock()) {
+        Ok(manifest) => println!(
+            "Put back from the copy of generation {}. Start Reeve with --workspace {}. Nothing leaves until you have seen what the old Reeve may have sent since the copy.",
+            manifest.generation,
+            into.display()
+        ),
+        Err(why) => end(why.words()[0]),
+    }
 }
 
 #[cfg(not(debug_assertions))]
