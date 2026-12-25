@@ -1441,6 +1441,7 @@ impl Core {
             .chain(self.offer_deadlines())
             .chain(self.look_moments())
             .chain(self.note_moments())
+            .chain(self.mail_moments())
             .chain(self.who_paid_moments(now))
             .filter(|at| *at > now)
             .min()
