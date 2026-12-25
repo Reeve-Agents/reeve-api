@@ -349,3 +349,112 @@ fn every_refusal_names_its_field_in_the_owner_language() {
     );
     assert!(said.iter().all(|w| !w.starts_with("Ini kosong")));
 }
+
+const NOTA: &str = "Toko Makmur nota M-0413 tgl 10 mar\ntepung 4 sak 350rb = 1,4jt\ngula 10kg @17.500\nragi 2 bks 48.000\ntotal 1.671.000\njatuh tempo 30 mar";
+
+#[test]
+fn a_bill_as_people_write_it_is_read_and_says_which_reading_the_total_settled() {
+    let p = program();
+    let read = p.post("/bills/read", json!({"text": NOTA}));
+    assert_eq!(read["ok"], true, "{read}");
+    assert_eq!(read["bill"]["supplier"], "Toko Makmur");
+    assert_eq!(read["bill"]["number"], "M-0413");
+    assert_eq!(read["bill"]["total_text"], "Rp1,671,000");
+    assert_eq!(read["bill"]["due_date"], "2027-03-30");
+    assert_eq!(read["parsed"]["lines"][2]["price"], "48.000");
+    assert_eq!(read["sources"][2], "ragi 2 bks 48.000");
+    assert!(read["notes"][0].as_str().unwrap().contains("Line 3 (ragi)"));
+    assert!(read["notes"][0].as_str().unwrap().contains("price of one"));
+    let id = p
+        .call(
+            Method::Post,
+            "/bills/read",
+            Tongue::Id,
+            json!({"text": NOTA}),
+        )
+        .1;
+    assert!(id["notes"][0].as_str().unwrap().contains("harga satuan"));
+    assert_eq!(id["bill"]["total_text"], "Rp1.671.000");
+    let added = p.post("/bills", json!({"text": NOTA}));
+    assert_eq!(added["id"], "B001");
+    assert_eq!(p.get("/bills")["bills"][0]["open_text"], "Rp1,671,000");
+}
+
+#[test]
+fn a_sentence_with_one_amount_for_each_item_asks_and_never_guesses() {
+    let p = program();
+    let text = "tepung 4 sak 1.400.000, gula 10 kg 175.000 dari toko makmur, bayar tgl 30";
+    let read = p.post("/bills/read", json!({"text": text}));
+    assert_eq!(read["ok"], false);
+    assert_eq!(read["asks"].as_array().unwrap().len(), 2);
+    assert_eq!(read["asks"][0]["field"], "row:0");
+    assert!(read["asks"][0]["words"]
+        .as_str()
+        .unwrap()
+        .starts_with("Line 1: is Rp1,400,000"));
+    assert_eq!(
+        read["asks"][0]["smaller_text"],
+        "The price of one: Rp1,400,000 (the line comes to Rp5,600,000)"
+    );
+    assert_eq!(
+        read["refusals"].as_array().unwrap().len(),
+        0,
+        "an asked line is not a second complaint"
+    );
+    // Nothing is added while it is asked.
+    assert_eq!(p.post("/bills", json!({"text": text}))["id"], Value::Null);
+    let answers = json!([{"field": "row:0", "larger": true}, {"field": "row:1", "larger": true}]);
+    let read = p.post("/bills/read", json!({"text": text, "answers": answers}));
+    assert_eq!(read["ok"], true, "{read}");
+    assert_eq!(read["bill"]["total_text"], "Rp1,575,000");
+    assert_eq!(read["bill"]["supplier"], "toko makmur");
+    assert_eq!(
+        p.post("/bills", json!({"text": text, "answers": answers}))["id"],
+        "B001"
+    );
+}
+
+#[test]
+fn what_cannot_be_read_is_shown_beside_the_bill_and_needs_a_yes_to_go_without() {
+    let p = program();
+    let text =
+        "Toko Makmur\ntepung 4 sak @350.000\ngula 10 kg\nthanks for your order\njatuh tempo 30 mar";
+    let read = p.post("/bills/read", json!({"text": text}));
+    assert_eq!(read["ok"], true);
+    assert_eq!(read["held"], true);
+    assert_eq!(read["unread"].as_array().unwrap().len(), 2);
+    assert_eq!(read["unread"][0]["line"], 3);
+    assert!(read["unread"][0]["words"]
+        .as_str()
+        .unwrap()
+        .contains("gula 10 kg"));
+    assert!(codes(&read).contains(&"unread".to_string()));
+    let held = p.post("/bills", json!({"text": text}));
+    assert_eq!(held["id"], Value::Null);
+    let added = p.post("/bills", json!({"text": text, "accept": ["unread"]}));
+    assert_eq!(added["id"], "B001");
+    // One field is corrected and not the whole text: the words come back as they were read.
+    let mut words = read["parsed"].clone();
+    words["lines"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"what": "gula", "quantity": "10 kg", "price": "17.500", "total": ""}));
+    let again = p.post("/bills/read", json!({"words": words}));
+    assert_eq!(again["unread"].as_array().unwrap().len(), 0);
+    assert_eq!(again["bill"]["total_text"], "Rp1,575,000");
+}
+
+#[test]
+fn english_is_read_too_and_the_semicolon_way_still_works() {
+    let p = program();
+    let text = "Toko Makmur\nFlour 4 sacks 350k = 1.4m\nsugar 10 kg @ 17,500\nDue: 30 Mar";
+    let read = p.post("/bills/read", json!({"text": text}));
+    assert_eq!(read["ok"], true, "{read}");
+    assert_eq!(read["bill"]["total_text"], "Rp1,575,000");
+    let semi = p.post("/bills/read", json!({"text": DAYS_SEMI}));
+    assert_eq!(semi["ok"], true);
+    assert_eq!(semi["parsed"], Value::Null, "the old way is not changed");
+}
+
+const DAYS_SEMI: &str =
+    "Supplier: Toko Makmur\nNumber: M-1\nDate: 2027-03-10\nDue: 2027-03-30\nFlour; 4 sack; 350.000";
