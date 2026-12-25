@@ -266,6 +266,17 @@ fn nothing_but_the_code_opens_it() {
     assert!(locked(&p));
 }
 
+/// Set back by less than the time that has passed since the last press: that time is not given back.
+#[test]
+fn a_clock_set_back_after_a_wait_locks_too() {
+    let p = business();
+    open(&p);
+    after(&p, 14 * MINUTE);
+    assert!(!locked(&p));
+    p.clock.fetch_sub(10 * MINUTE, Ordering::SeqCst);
+    assert!(locked(&p));
+}
+
 /// The same five tries as at every other place, also over a new start and with the practice clock.
 #[test]
 fn five_wrong_codes_close_it_for_five_minutes() {

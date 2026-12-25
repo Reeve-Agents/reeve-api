@@ -289,3 +289,65 @@ fn one_that_runs_in_the_night_already_asks_once_for_a_better_time() {
         assert_eq!(business(&p, "K01").len(), 1);
     }
 }
+
+// ---- T-VF-956: more ways into the night ----
+
+/// A yes during the day, the program could not write to the chat until late at night.
+#[test]
+fn a_try_again_in_the_night_does_not_leave() {
+    let p = Program::new(false);
+    p.approved(&[("Sari Contoh", 1, 5)]);
+    go_to(&p, FRIDAY + 19 * HOUR);
+    let card = p.only("send_messages");
+    p.decide(&card, json!({"answer": "send"}));
+    let chat = p.folder.join("mock-chat.jsonl");
+    std::fs::write(&chat, "").ok();
+    let mode = |bits: u32| {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&chat, std::fs::Permissions::from_mode(bits)).unwrap();
+    };
+    mode(0o444);
+    go_to(&p, FRIDAY + 19 * HOUR + 700);
+    mode(0o644);
+    assert!(business(&p, "K01").is_empty());
+    go_to(&p, FRIDAY + 23 * HOUR);
+    assert!(business(&p, "K01").is_empty());
+    let left = when_it_left(&p).expect("in the morning");
+    assert!((480..=1_215).contains(&hour_of(left)), "{}", hour_of(left));
+}
+
+/// The program ended while it was sending. The owner says "send again" at 23:00.
+#[test]
+fn send_again_in_the_night_waits_for_the_morning() {
+    let mut p = Program::new(false);
+    p.approved(&[("Sari Contoh", 1, 5)]);
+    go_to(&p, FRIDAY + 19 * HOUR);
+    let card = p.only("send_messages");
+    p.decide(&card, json!({"answer": "send"}));
+    let files = ["state.json", "receipts.jsonl"].map(|f| p.folder.join(f));
+    let state = std::fs::read(&files[0]).unwrap();
+    go_to(&p, FRIDAY + 19 * HOUR + 700);
+    p.off();
+    let receipts = std::fs::read_to_string(&files[1]).unwrap();
+    let mut end = 0;
+    for line in receipts.split_inclusive('\n') {
+        end += line.len();
+        if line.contains("send_started") {
+            break;
+        }
+    }
+    std::fs::write(&files[0], state).unwrap();
+    std::fs::write(&files[1], &receipts[..end]).unwrap();
+    std::fs::write(p.folder.join("mock-chat.jsonl"), "").unwrap();
+    let _ = std::fs::remove_file(p.folder.join("state.previous.json"));
+    p.clock.store(FRIDAY + 23 * HOUR, Ordering::SeqCst);
+    p.restart();
+    p.tick();
+    let card = p.only("not_sure_it_arrived");
+    p.decide(&card, json!({"answer": "send_again"}));
+    go_to(&p, FRIDAY + 23 * HOUR + 1_000);
+    assert!(business(&p, "K01").is_empty());
+    let left = when_it_left(&p).expect("in the morning");
+    assert!((480..=1_215).contains(&hour_of(left)), "{}", hour_of(left));
+    assert_eq!(business(&p, "K01").len(), 1);
+}

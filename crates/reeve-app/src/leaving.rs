@@ -113,7 +113,7 @@ impl Over {
         }
     }
 
-    fn words(self) -> (&'static str, &'static str) {
+    pub(crate) fn words(self) -> (&'static str, &'static str) {
         match self {
             Over::Answer => (
                 "the answer or a fact in it has changed",
@@ -396,7 +396,7 @@ impl Core {
     }
 
     /// What is no longer true about this message. `None`: all of it is.
-    fn over(&self, item: &OutboxItem, now: u64) -> Option<Over> {
+    pub(crate) fn over(&self, item: &OutboxItem, now: u64) -> Option<Over> {
         let to = item.parts.tenant_alias.as_str();
         if to != PAGE {
             if self.person(to).is_none() {

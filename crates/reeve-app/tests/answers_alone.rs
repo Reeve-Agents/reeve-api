@@ -866,3 +866,25 @@ fn an_answer_that_now_names_money_takes_the_offer_away() {
     let listed = p.get("/answers").to_string();
     assert!(listed.contains("Always asks: it names money"), "{listed}");
 }
+
+/// T-VF-956: a question just after the hours waits for the morning, also inside the quarter of an
+/// hour in which an earlier yes may still finish.
+#[test]
+fn a_question_after_the_hours_is_answered_in_the_morning() {
+    for late in [5 * 60, 10 * 3_600] {
+        let p = trusted();
+        // 20:05, or 06:00 the next day: Jakarta is seven hours ahead.
+        let day = (p.now() + 7 * 3_600) / 86_400;
+        let closes = day * 86_400 + 13 * 3_600;
+        p.clock.store(closes + late, Ordering::SeqCst);
+        p.tick();
+        assert_eq!(asks(&p, "K02", HOURS), None, "{late}");
+        for _ in 0..3 {
+            after(&p, 300);
+            assert_eq!(last(&p, "K02").0, "customer", "{late}");
+        }
+        p.clock.store(closes + 12 * 3_600 + 60, Ordering::SeqCst);
+        p.tick();
+        assert_eq!(last(&p, "K02").0, "business", "{late}");
+    }
+}

@@ -8,7 +8,7 @@ use crate::api::{
 };
 use crate::chat::Said;
 use crate::core::{Core, ANSWER_SECS, CHAT_SOURCE};
-use crate::leaving::Back;
+use crate::leaving::{Back, Over};
 use crate::owner_code::{CodeError, Present};
 use crate::parts::{OWNER, PAGE};
 use crate::plan::{Both, Plan};
@@ -1438,6 +1438,17 @@ impl Core {
             }
             _ => done,
         };
+        // No time is promised for what the last look before leaving will end anyway.
+        let done = match (answer, self.over_at_once(key, now)) {
+            (UnknownAnswer::SendItAgain, Some(why)) => {
+                let (en, id) = why.words();
+                Both {
+                    en: format!("It will not go out: {en}."),
+                    id: format!("Tidak akan dikirim: {id}."),
+                }
+            }
+            _ => done,
+        };
         self.close(Closed {
             id: format!("unsure-{}", key.as_str()),
             kind: DecisionKind::NotSureItArrived,
@@ -1447,6 +1458,13 @@ impl Core {
             receipt: self.last_receipt(),
         });
         Ok(done)
+    }
+
+    /// Why the message that was just queued again cannot leave.
+    fn over_at_once(&self, earlier: &IdempotencyKey, now: u64) -> Option<Over> {
+        let mut all = self.day.outbox.items().iter();
+        let again = all.find(|i| i.resend_of.as_ref() == Some(earlier))?;
+        self.over(again, now)
     }
 
     // ---- showing the inbox ----
