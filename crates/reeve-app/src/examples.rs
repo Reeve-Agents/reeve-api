@@ -68,6 +68,8 @@ const EXAMPLES: &[(&str, &str)] = examples![
     "month-typed-change",
     "hand",
     "hand-open",
+    "hand-email",
+    "hand-email-undo",
     "hand-open-link",
     "hand-answer",
     "hand-came-in",
@@ -185,6 +187,8 @@ fn name_of(call: &Call) -> Option<&'static str> {
             "hand-open-link"
         }
         (Method::Post, "hand", false) if rest.ends_with("/open") => "hand-open",
+        (Method::Post, "hand", false) if rest.ends_with("/email") => "hand-email",
+        (Method::Post, "hand", false) if rest.ends_with("/email-undo") => "hand-email-undo",
         (Method::Post, "hand", false) if rest.ends_with("/answer") => "hand-answer",
         (Method::Post, "hand", false) if rest.ends_with("/came-in") => "hand-came-in",
         (Method::Get, "pay", false) if rest == "2027-04" => "pay-suggested",

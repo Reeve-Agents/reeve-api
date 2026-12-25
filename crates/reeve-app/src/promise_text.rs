@@ -32,10 +32,12 @@ const RULES: [&str; 4] = ["R10", "R19", "R22", "R24"];
 
 /// The owner opened it and did not say that it stayed unsent.
 fn may_be_out(m: &HandKept) -> Option<u64> {
+    // An email that waits its ten minutes goes after them: nobody gets another text meanwhile.
+    let waiting = m.mail.as_ref().map(|x| x.staged_at);
     let last = matches!(m.state, HandState::Opened | HandState::Sent)
         .then_some(m.opened_at)
         .flatten();
-    last.max(m.sent_at)
+    last.max(m.sent_at).max(waiting)
 }
 
 /// Every amount somebody can read in the text, with "Rp", with a unit, or with marks between

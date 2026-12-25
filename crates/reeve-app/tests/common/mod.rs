@@ -35,6 +35,8 @@ pub struct Program {
     reads: Option<fn(&str) -> Reading>,
     channel: Channel,
     lock: bool,
+    /// A mail server on this computer for the texts by email (T-CN-751).
+    pub mail: Option<String>,
 }
 
 /// Stands for the rules or a model that know every kind.
@@ -65,6 +67,7 @@ impl Program {
             reads,
             channel: Channel::practice(),
             lock: false,
+            mail: None,
         };
         p.start();
         p
@@ -82,6 +85,7 @@ impl Program {
             reads: None,
             channel: Channel::practice(),
             lock: false,
+            mail: None,
         };
         p.start();
         p
@@ -95,7 +99,7 @@ impl Program {
 
     fn start(&mut self) {
         let clock = self.clock.clone();
-        let core = Core::open(
+        let mut core = Core::open(
             &self.folder,
             Options {
                 practice: self.practice,
@@ -109,6 +113,7 @@ impl Program {
             },
         )
         .unwrap();
+        core.use_mail_server(self.mail.clone());
         let house = House::new(core, Screens::default());
         self.house = Some(if self.lock { house.with_lock() } else { house });
     }
