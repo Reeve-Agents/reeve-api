@@ -89,12 +89,27 @@ impl Core {
             RestoreMode::Done
         };
         let taken = moment(book.taken, t);
-        let message = pick(
-            t,
-            "This is a copy from {when}. Since then the old Reeve may have sent the messages below. Reeve cannot know. Nothing leaves until you have said for each if it left.",
-            "Ini salinan dari {when}. Sejak itu Reeve yang lama mungkin sudah mengirim pesan di bawah ini. Reeve tidak bisa tahu. Tidak ada yang keluar sampai Anda mengatakan untuk setiap pesan apakah sudah terkirim.",
-        )
-        .replace("{when}", &taken.text);
+        // What is said fits what is on the card: a list of messages, only the people, or neither.
+        let (en, id) = match mode {
+            RestoreMode::Card if !book.lines.is_empty() => (
+                "This is a copy from {when}. Since then the old Reeve may have sent the messages below. Reeve cannot know. Nothing leaves until you have said for each if it left.",
+                "Ini salinan dari {when}. Sejak itu Reeve yang lama mungkin sudah mengirim pesan di bawah ini. Reeve tidak bisa tahu. Tidak ada yang keluar sampai Anda mengatakan untuk setiap pesan apakah sudah terkirim.",
+            ),
+            RestoreMode::Card if !people.is_empty() => (
+                "This is a copy from {when}. No message was due since then. Nothing leaves until you have said who wrote STOP.",
+                "Ini salinan dari {when}. Tidak ada pesan yang jatuh waktunya sejak itu. Tidak ada yang keluar sampai Anda mengatakan siapa yang menulis STOP.",
+            ),
+            RestoreMode::Card => (
+                "This is a copy from {when}. No message was due since then. Nothing leaves until you press Go on.",
+                "Ini salinan dari {when}. Tidak ada pesan yang jatuh waktunya sejak itu. Tidak ada yang keluar sampai Anda menekan Lanjutkan.",
+            ),
+            RestoreMode::People => (
+                "This is a copy from {when}. Somebody may have written STOP since then. Nothing goes to them until you say.",
+                "Ini salinan dari {when}. Ada yang mungkin sudah menulis STOP sejak itu. Tidak ada yang dikirim ke mereka sampai Anda menjawab.",
+            ),
+            _ => ("This is a copy from {when}.", "Ini salinan dari {when}."),
+        };
+        let message = pick(t, en, id).replace("{when}", &taken.text);
         RestoreView {
             revision: self.state.revision,
             mode,
@@ -354,8 +369,13 @@ impl Core {
                 "Reeve melanjutkan. Yang belum terkirim ditanyakan seperti biasa.",
             )
         } else {
+            let who = if waiting == 1 {
+                "person gets"
+            } else {
+                "people get"
+            };
             Both {
-                en: format!("Reeve goes on. {waiting} people get nothing until you have said if they wrote STOP."),
+                en: format!("Reeve goes on. {waiting} {who} nothing until you have said if they wrote STOP."),
                 id: format!("Reeve melanjutkan. {waiting} orang tidak menerima apa pun sampai Anda mengatakan apakah mereka menulis STOP."),
             }
         })

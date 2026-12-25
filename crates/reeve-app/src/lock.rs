@@ -24,6 +24,11 @@ use crate::words::pick;
 
 /// The minutes the owner can choose. "Never" is not one of them.
 pub const CHOICES: [u16; 3] = [5, 15, 60];
+/// While a copy that was put back waits for the owner's answer, nothing "goes on" (T-PL-965).
+const HELD: (&str, &str) = (
+    "This Reeve was put back from a copy: nothing goes out until you have answered the card.",
+    "Reeve ini dikembalikan dari salinan: tidak ada yang keluar sampai Anda menjawab kartunya.",
+);
 const USUAL: u16 = 15;
 /// A computer corrects its clock by a moment. More than this is a clock that was set back.
 const CORRECTED_SECS: u64 = 60;
@@ -141,13 +146,14 @@ impl Core {
                 })
                 .to_vec(),
             wait: wait.map(|secs| {
-                pick(
-                    t,
-                    "Too many wrong codes. Try again after {n} minutes.",
-                    "Terlalu banyak kode salah. Coba lagi setelah {n} menit.",
-                )
-                .replace("{n}", &secs.div_ceil(60).to_string())
+                let minutes = secs.div_ceil(60);
+                let unit = if minutes == 1 { "minute" } else { "minutes" };
+                match t {
+                    Tongue::En => format!("Too many wrong codes. Try again after {minutes} {unit}."),
+                    Tongue::Id => format!("Terlalu banyak kode salah. Coba lagi setelah {minutes} menit."),
+                }
             }),
+            holds: self.restore_holds().then(|| pick(t, HELD.0, HELD.1).to_string()),
             wait_secs: wait,
             forgotten: if self.state.backup.keys.is_empty() {
                 pick(
@@ -187,10 +193,17 @@ impl Core {
             LockAction::StillHere => Ok(Both::new("", "")),
             LockAction::Lock => {
                 self.lock_now();
-                Ok(Both::new(
-                    "Reeve is locked. Your automations go on.",
-                    "Reeve terkunci. Otomatisasi Anda tetap berjalan.",
-                ))
+                Ok(if self.restore_holds() {
+                    Both::new(
+                        &format!("Reeve is locked. {}", HELD.0),
+                        &format!("Reeve terkunci. {}", HELD.1),
+                    )
+                } else {
+                    Both::new(
+                        "Reeve is locked. Your automations go on.",
+                        "Reeve terkunci. Otomatisasi Anda tetap berjalan.",
+                    )
+                })
             }
             LockAction::Minutes => {
                 let minutes = said.minutes.filter(|m| CHOICES.contains(m));

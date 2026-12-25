@@ -158,6 +158,9 @@ pub struct LockView {
     pub wait_secs: Option<u64>,
     /// What a forgotten code means. Said where the code is made, and under "Forgot your code?".
     pub forgotten: String,
+    /// Said instead of "what you approved goes on" while something holds everything back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub holds: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
