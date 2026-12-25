@@ -108,7 +108,7 @@ pub fn read_text(text: &str) -> Result<BillWords, TextFault> {
                 p.trim_start_matches(['R', 'r', 'p', 'P', '.', ' '])
                     .starts_with(|c: char| c.is_ascii_digit())
             };
-            digit(&parts[1]) && digit(&parts[2])
+            parts.len() >= 3 && digit(&parts[1]) && digit(&parts[2])
         };
         if !like_item || !fine.contains(&parts.len()) {
             return Err(TextFault::ItemParts(n));
