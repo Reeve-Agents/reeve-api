@@ -65,7 +65,17 @@ So an overlapping period adds nothing, the order in which files are read does no
 
 Not solved by this rule: two different transfers of the same amount on one day, one in each of two files, look like one. The reader of a bank statement puts what tells its rows apart (a reference, or the balance after it) into the order number (T-CN-758). An order file and a payout file are two sources: which kinds each of them gives is decided in T-DP-755, so that a sale is not taken from both.
 
-No field is for a person. A thing, an order number or a sheet name that looks like a phone number, an identity number or an email makes the whole import refused.
+No field is for a person. What is about a buyer all the same goes out before anything is kept (`crates/reeve-control/src/book/buyers.rs`), and the result says how many it was, never what:
+
+| Where | What | What happens |
+|---|---|---|
+| Name of a thing or of a sheet | A phone number, an email, a number built like an identity number | That piece is left out of the name |
+| Nearly the whole column of order numbers (9 rows of 10), 20 or more different ones | Phone numbers, emails, words without a digit, or numbers built like identity numbers | The import is refused: it is the wrong column |
+| The same with fewer | Phone or identity numbers | The owner is asked whether they are order numbers |
+| Some rows of that column | A phone number, an email, words without a digit | The line stays without its order number |
+| Some rows of that column | A number built like an identity number | It stays an order number |
+
+An identity number has 16 digits with a province, a day (1 to 31, for women 41 to 71) and a month in their places. About two of a hundred numbers of 16 digits look like that by chance, so one number alone says nothing. A word without a digit beside an order number ("INV 001") may be a name and is dropped; the number stays.
 
 ### Who gets a text (INC-10)
 

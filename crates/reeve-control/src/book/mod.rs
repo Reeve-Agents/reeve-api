@@ -4,6 +4,7 @@
 //! | Part | Does |
 //! |---|---|
 //! | [`line`] | What a money line is, the file one import is kept in, and what may not be in it |
+//! | [`buyers`] | Takes out what is about a buyer, and tells a wrong column from a good file |
 //! | [`count`] | Which lines count when several files tell about the same rows |
 //!
 //! **The fact that makes it safe:** a file of an import holds everything that was read, also what an
@@ -13,5 +14,6 @@
 //!
 //! No clock, no disk, no network. Keeping the files is `reeve_app::book_store`.
 
+pub mod buyers;
 pub mod count;
 pub mod line;

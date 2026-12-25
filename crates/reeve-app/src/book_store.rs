@@ -14,14 +14,18 @@
 //! **The fact that makes it safe:** the list is one line of one state file that is replaced in one
 //! step, and what counts is read from the listed files alone ([`reeve_control::book::count`]).
 
+use crate::api::ErrorCode;
 use crate::backup_write::{self as disk, step};
 use crate::core::Core;
 use crate::plan::Both;
 use crate::state::No;
 use crate::words::{both, day};
 use reeve_api::requests::wib_timestamp;
+use reeve_control::book::buyers::{leave_out, LeftOut};
 use reeve_control::book::count::{counted, Counted, Import};
-use reeve_control::book::line::{check, from_bytes, is_sha256, sums, to_bytes, Head, Line, Sums};
+use reeve_control::book::line::{
+    check, from_bytes, is_sha256, sums, to_bytes, Head, Line, Sums, Why,
+};
 use reeve_receipts::{append_checked, sha256_hex, Body, DecisionBody};
 use reeve_verify::Lang;
 use serde::{Deserialize, Serialize};
@@ -107,6 +111,9 @@ pub struct Owed {
 pub struct NewImport {
     pub head: Head,
     pub lines: Vec<Line>,
+    /// The owner's answer when the few order numbers look like phone or identity numbers: they are
+    /// order numbers, or they are not. `None`: not asked.
+    pub are_orders: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -115,6 +122,9 @@ pub struct Added {
     pub sums: Sums,
     /// How many of its lines the book had already. `None`: another file of the book cannot be read.
     pub already: Option<u32>,
+    /// What was about buyers and is not kept: how many names lost a piece, how many order numbers
+    /// were none.
+    pub left_out: LeftOut,
 }
 
 /// The files of the book, read whole.
@@ -196,10 +206,16 @@ impl Core {
     /// Keeps one import, all of it or nothing.
     pub fn book_add(&mut self, new: &NewImport, now: u64) -> Result<Added, No> {
         self.must_be_set_up()?;
-        if let Err(fault) = check(&new.head, &new.lines) {
-            let (en, id) = (fault.words(Lang::English), fault.words(Lang::Indonesian));
-            return Err(No::not_accepted([en, id]));
-        }
+        let mut lines = new.lines.clone();
+        let read = leave_out(&mut lines, new.are_orders);
+        let read = read.and_then(|left| check(&new.head, &lines).map(|()| left));
+        let left_out = read.map_err(|fault| {
+            let words = [fault.words(Lang::English), fault.words(Lang::Indonesian)];
+            match fault.why {
+                Why::Ask => No::new(ErrorCode::Asked, words, ["", ""]),
+                _ => No::not_accepted(words),
+            }
+        })?;
         let mut all = self.state.book.imports.iter();
         if let Some(same) = all.find(|k| k.head.file == new.head.file) {
             let when = both(|t| day(same.at, t).text);
@@ -214,12 +230,12 @@ impl Core {
                 ),
             ]));
         }
-        let sums = sums(&new.lines).ok_or_else(|| No::stopped())?;
-        let bytes = to_bytes(&new.head, &new.lines).map_err(|e| No::stopped_by(&e))?;
+        let sums = sums(&lines).ok_or_else(|| No::stopped())?;
+        let bytes = to_bytes(&new.head, &lines).map_err(|e| No::stopped_by(&e))?;
         let hash = sha256_hex(&bytes);
         let already = self.money_book().ok().map(|mut book| {
             let before = book.counted().len();
-            book.files.push((new.head.clone(), new.lines.clone()));
+            book.files.push((new.head.clone(), lines));
             let more = book.counted().len().saturating_sub(before);
             sums.lines.saturating_sub(more as u32)
         });
@@ -244,7 +260,12 @@ impl Core {
         list.imports.push(kept);
         self.save_the_list()?;
         self.settle_book_soon(now);
-        Ok(Added { id, sums, already })
+        Ok(Added {
+            id,
+            sums,
+            already,
+            left_out,
+        })
     }
 
     /// Takes one import out: the book is as if it had never been read.

@@ -156,6 +156,7 @@ fn payouts(days: std::ops::RangeInclusive<i64>) -> NewImport {
             lines: lines.len() as u32,
         },
         lines,
+        are_orders: None,
     }
 }
 
@@ -391,18 +392,61 @@ fn a_file_that_is_missing_or_changed_gives_no_figures_and_is_named() {
 }
 
 #[test]
-fn an_import_that_names_somebody_is_not_kept_and_a_name_in_a_thing_can_be_found() {
+fn what_is_about_a_buyer_is_in_no_file_and_a_name_in_a_thing_can_be_found() {
     let mut s = Shop::new();
-    let mut bad = payouts(1..=3);
-    bad.lines[4].thing = Some("Pulsa 0812-3456-7890".into());
-    let no = s.add(&bad).unwrap_err();
+    let mut some = payouts(1..=12);
+    some.lines[4].thing = Some("Pulsa 50rb 0812-3456-7890".into());
+    some.lines[5].thing = Some("Kaos sari.contoh@surat.id L".into());
+    some.lines[6].thing = Some("Mug 3174056503900001".into());
+    // One odd row: a phone number where the order number belongs.
+    some.lines[33].order = Some("+62 813-9876-5432".into());
+    some.lines[0].order = Some("budi@surat.id".into());
+    let added = s.add(&some).unwrap();
+    assert_eq!((added.left_out.names, added.left_out.orders), (3, 2));
+    assert_eq!(added.sums.lines, 36, "no money is lost with it");
+    s.core().tick();
+    s.restart();
+    let mut all = String::new();
+    let mut folders = vec![s.folder.clone()];
+    while let Some(folder) = folders.pop() {
+        for e in std::fs::read_dir(folder).unwrap() {
+            let path = e.unwrap().path();
+            match path.is_dir() {
+                true => folders.push(path),
+                false => all.push_str(&String::from_utf8_lossy(&std::fs::read(path).unwrap())),
+            }
+        }
+    }
+    let no_marks = all.replace(['-', ' '], "");
+    for bad in ["3456", "surat.id", "sari.contoh", "9876", "3174", "budi"] {
+        assert!(!no_marks.contains(bad), "{bad}");
+    }
+    for good in ["\"Pulsa 50rb\"", "\"Kaos L\"", "\"Mug\""] {
+        assert!(all.contains(good), "{good}");
+    }
+    s.out("F001").unwrap();
+    // A column of phone numbers is refused; with a few rows the owner is asked.
+    let mut phones = payouts(1..=30);
+    for (n, l) in phones.lines.iter_mut().enumerate() {
+        l.order = Some(format!("0812345{:05}", n / 3));
+    }
+    let no = s.add(&phones).unwrap_err();
     assert!(no.message.en.contains("nothing was kept"), "{no:?}");
+    phones.lines.truncate(9);
+    phones.head.lines = 9;
+    let no = s.add(&phones).unwrap_err();
+    assert_eq!(no.code, reeve_app::api::ErrorCode::Asked);
+    assert!(!format!("{no:?}").contains("0812"));
     assert_eq!((s.on_the_list(), s.files().len()), (0, 0));
+    phones.are_orders = Some(false);
+    let added = s.add(&phones).unwrap();
+    assert_eq!((added.id.as_str(), added.left_out.orders), ("F002", 3));
+    s.out("F002").unwrap();
     let mut mug = payouts(1..=3);
     mug.lines[0].thing = Some("Mug nama RINA".into());
     s.add(&mug).unwrap();
     s.add(&payouts(4..=6)).unwrap();
-    assert_eq!(s.core().book_files_with(" rina "), ["F001"]);
+    assert_eq!(s.core().book_files_with(" rina "), ["F003"]);
     assert!(s.core().book_files_with("Sari").is_empty());
     assert!(s.core().book_files_with("  ").is_empty());
 }
