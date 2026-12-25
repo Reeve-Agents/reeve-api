@@ -28,10 +28,15 @@ fn import() -> NewImport {
         paid_out: Some(day(on + 3)),
         order: Some(format!("2701{on:02}ABCDEF")),
         thing: Some(thing.into()),
+        name: None,
         place: "shopee".into(),
         origin: Origin::Cell(format!("Income!H{}", on + 6)),
     };
-    let lines = vec![line(1, "Mug nama Sari Contoh"), line(2, "Kaos polos")];
+    // A name can also stand in what the file calls a deduction (`Line.name`).
+    let mut other = line(2, "");
+    (other.kind, other.thing) = (Kind::OtherOut, None);
+    other.name = Some("Potongan Budi Contoh".into());
+    let lines = vec![line(1, "Mug nama Sari Contoh"), line(2, "Kaos polos"), other];
     NewImport {
         head: Head {
             format: FORMAT,
@@ -40,7 +45,7 @@ fn import() -> NewImport {
             version: 1,
             once: Once::Rows,
             as_of: day(2),
-            lines: 2,
+            lines: 3,
         },
         lines,
         are_orders: None,
@@ -77,7 +82,15 @@ fn a_name_in_the_name_of_a_thing_is_counted_on_the_card_and_said_after_the_erase
     let view = core.erase_view("K01", Tongue::En).unwrap();
     let stays = serde_json::to_string(&view.stays).unwrap();
     assert!(stays.contains("1 imported file(s)"), "{stays}");
-    assert!(core.erase_view("K02", Tongue::En).unwrap().stays.iter().all(|f| f.label != "Imported files"));
+    // The other customer stands in the name of a deduction: said as well.
+    let view = core.erase_view("K02", Tongue::En).unwrap();
+    assert!(view.stays.iter().any(|f| f.label == "Imported files"));
+    core.change(|c, now| {
+        let new = AddPerson { name: "Tia Umpama".into(), ..serde_json::from_value(json!({"name": "x", "due_day": 1, "amount": 500_000, "phone": null, "email": null, "agreed": null})).unwrap() };
+        c.add_person(&new, now)
+    })
+    .unwrap();
+    assert!(core.erase_view("K03", Tongue::En).unwrap().stays.iter().all(|f| f.label != "Imported files"));
     // The erase cannot change the file, and says so in plain words.
     let said = EraseCall { owner_code: Some(CODE.into()) };
     let done = core.change(|c, now| c.erase_call("K01", &said, now)).unwrap();
@@ -87,6 +100,7 @@ fn a_name_in_the_name_of_a_thing_is_counted_on_the_card_and_said_after_the_erase
         done.en
     );
     assert_eq!(core.book_files_with("Sari Contoh").len(), 1);
+    assert_eq!(core.book_files_with("Budi Contoh").len(), 1);
     // The file is on the list of files, so that it cannot be forgotten.
     let listed: Vec<&str> = reeve_app::erase_files::FILES.iter().map(|f| f.name).collect();
     assert!(listed.contains(&"book"));
