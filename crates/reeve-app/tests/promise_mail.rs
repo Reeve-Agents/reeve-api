@@ -76,10 +76,12 @@ fn a_person_with_both_ways_gets_one_text_by_the_way_the_owner_chose() {
     // No link for a person who gets email.
     let (status, _) = p.call_post(&format!("/hand/{id}/open"), json!({"again": false}));
     assert_ne!(status, 200);
-    assert_eq!(row(&p, &id)["can_open"], false);
+    // The button is there; for this person it starts the mail.
+    assert_eq!(row(&p, &id)["can_open"], true);
     let sent = p.post(&format!("/hand/{id}/email"), json!({}));
     assert!(sent["says"].as_str().unwrap().contains("09:10"), "{sent}");
     assert_eq!(row(&p, &id)["mail"], "waiting");
+    assert_eq!(row(&p, &id)["can_open"], false);
     // Ten minutes first: nothing reaches the server before, and it can be taken back until then.
     after(&p, 599);
     assert!(server.sessions().is_empty());

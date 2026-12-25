@@ -22,9 +22,7 @@ use crate::leaving::{Not, Yet};
 use crate::plan::Both;
 use crate::state::No;
 use crate::words::{both, clock, day, lang, pick};
-use reeve_connectors::smtp_wire::{
-    EmailAddress, EmailMessage, LoopbackSmtp, SmtpAnswer, SmtpError, SmtpRequest, SmtpTransport,
-};
+use reeve_connectors::mail_out::{hand_over, EmailAddress, EmailMessage, Handed};
 use reeve_control::outbox::UNDO_WINDOW_SECS;
 use std::io::Write;
 
@@ -297,7 +295,7 @@ impl Core {
             self.state.hand.messages[at] = sending.clone();
             self.save()?;
             match self.deliver(&mail_message, now) {
-                Ok(SmtpAnswer::Accepted) => {
+                Handed::Taken => {
                     let mut sent = sending;
                     sent.state = HandState::Sent;
                     sent.sent_at = Some(now);
@@ -316,7 +314,7 @@ impl Core {
                     );
                 }
                 // Nothing reached the server's mail step: safe to try again later.
-                Err(SmtpError::NotSent) | Ok(SmtpAnswer::Refused { permanent: false }) => {
+                Handed::TryLater => {
                     let mut again = m;
                     if let Some(x) = again.mail.as_mut() {
                         x.leaves_at = now + RETRY_SECS;
@@ -331,8 +329,7 @@ impl Core {
                         },
                     );
                 }
-                Ok(SmtpAnswer::Refused { permanent: true } | SmtpAnswer::AuthRejected)
-                | Err(SmtpError::LiveCallRefused) => {
+                Handed::Refused => {
                     self.state.hand.messages[at] = m.clone();
                     self.state.hand.messages[at].mail = None;
                     self.tell_once(
@@ -345,7 +342,7 @@ impl Core {
                     );
                 }
                 // It may be out: it stays "not known", the owner says what she finds.
-                Err(SmtpError::Unknown) => {
+                Handed::MayBeOut => {
                     self.tell_once(
                         now,
                         format!("hand-mail-unknown:{}", m.id),
@@ -361,17 +358,9 @@ impl Core {
     }
 
     /// Hands the mail to the server on this computer, or keeps it in the practice file.
-    fn deliver(&mut self, mail: &EmailMessage, now: u64) -> Result<SmtpAnswer, SmtpError> {
+    fn deliver(&mut self, mail: &EmailMessage, now: u64) -> Handed {
         if let Some(url) = self.mail_server.clone() {
-            let data = mail.to_data().map_err(|_| SmtpError::NotSent)?;
-            let request = SmtpRequest {
-                server: url,
-                from: mail.from.clone(),
-                to: mail.to.clone(),
-                data,
-                login: None,
-            };
-            return LoopbackSmtp.send_mail(&request);
+            return hand_over(&url, mail);
         }
         let line = serde_json::json!({
             "at": now,
@@ -380,13 +369,17 @@ impl Core {
             "text": mail.body,
         });
         let path = self.workspace.folder().join(PRACTICE_MAIL);
-        let mut file = std::fs::OpenOptions::new()
+        let file = std::fs::OpenOptions::new()
             .create(true)
             .append(true)
-            .open(path)
-            .map_err(|_| SmtpError::NotSent)?;
-        writeln!(file, "{line}").map_err(|_| SmtpError::Unknown)?;
-        Ok(SmtpAnswer::Accepted)
+            .open(path);
+        let Ok(mut file) = file else {
+            return Handed::TryLater;
+        };
+        match writeln!(file, "{line}") {
+            Ok(()) => Handed::Taken,
+            Err(_) => Handed::MayBeOut,
+        }
     }
 }
 

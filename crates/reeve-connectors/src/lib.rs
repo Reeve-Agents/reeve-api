@@ -36,6 +36,7 @@ pub mod fake_server;
 pub mod fake_smtp;
 pub mod fallback;
 pub mod http_wire;
+pub mod mail_out;
 pub mod mock_build;
 pub mod mock_notify;
 pub mod mock_registry;

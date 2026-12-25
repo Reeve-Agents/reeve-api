@@ -353,7 +353,7 @@ impl Core {
         if self.way_of(person) == Way::Email {
             let ok = self.person(person).and_then(|p| p.email.as_deref());
             return ok
-                .and_then(|e| reeve_connectors::smtp_wire::EmailAddress::parse(e).ok())
+                .and_then(|e| reeve_connectors::mail_out::EmailAddress::parse(e).ok())
                 .is_none()
                 .then_some(Why::NoEmail);
         }
@@ -772,7 +772,7 @@ impl Core {
             text: m.text.clone(),
             state: over.map_or(m.state, |_| HandState::Closed),
             state_words,
-            can_open: why.is_none() && m.mail.is_none() && self.way_of(&m.person) == Way::Chat,
+            can_open: why.is_none() && m.mail.is_none(),
             why_not,
             mail: m.mail.as_ref().map(|x| x.state),
             warns,
