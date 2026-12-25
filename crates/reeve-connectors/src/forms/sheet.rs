@@ -74,14 +74,47 @@ pub enum Kind {
     Csv,
 }
 
-/// One cell: its column and what it says, as text. A number is the text of the number as the file
-/// holds it, and a date is the text of the number the sheet program keeps: what it means is for the
-/// card that recognises the form, not for this part.
+/// What a cell is. The file says it with the type of the cell and, for a number, with the style
+/// of the cell. Nothing is made up from the words of a text: a text that looks like a number or a
+/// day stays a text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CellKind {
+    /// Words, or digits that are an identifier (a phone number, an order number): text.
+    Text,
+    /// A number. Its text has the digits of the file.
+    Number,
+    /// A day, as `2026-12-26`.
+    Day(String),
+    /// A day with a time, as `2026-12-26 10:20` (seconds only when there are some).
+    DayTime(String),
+    /// A time of day alone, as `10:20`.
+    Time(String),
+    /// A percent, as `10%`. The text of the cell is the number of the file, `0.1`.
+    Percent(String),
+    /// Yes or no.
+    YesNo(bool),
+    /// An error of the sheet: `#REF!`, `#N/A`, `#DIV/0!`. The text is the error.
+    SheetError,
+    /// A formula with no result kept in the file: the sum is missing, the cell is not empty. The
+    /// text is the formula, when the file has it.
+    Formula,
+    /// A number with more than 15 digits. A sheet program keeps 15: the last digits are lost in the
+    /// file, and nobody can say which. The text has the digits of the file.
+    LongNumber,
+}
+
+/// One cell: its column, what it says as text, and what it is. The text is always the text of the
+/// file; a day, a time or a percent stands beside it in the kind.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Cell {
     /// Column from 1 (`A`) up to [`MAX_COLUMNS`].
     pub column: u32,
     pub text: String,
+    pub kind: CellKind,
+    /// The style of the cell could not be read (it is not in the file, or it is a format that
+    /// this part does not know). A number stays a number, and the cell may be a day or a
+    /// percent that nobody can tell.
+    pub unsure: bool,
 }
 
 /// One row as it stands in the file. Empty cells are not there. `number` is the row number of the
@@ -90,13 +123,43 @@ pub struct Cell {
 pub struct Row {
     pub number: u32,
     pub cells: Vec<Cell>,
+    /// The row is hidden, or filtered out. It is read all the same.
+    pub hidden: bool,
+}
+
+/// Whether a sheet shows in the workbook.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Shown {
+    Visible,
+    /// Hidden by the owner, who can show it again.
+    Hidden,
+    /// Hidden so that the owner cannot show it again from the program.
+    VeryHidden,
+}
+
+/// What a sheet of the workbook holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SheetKind {
+    /// Cells.
+    Cells,
+    /// A chart that is a sheet of its own: no cells.
+    Chart,
+    /// Another kind of sheet with no cells (a dialog).
+    Other,
 }
 
 /// A sheet by name, with its rows in the order of the file. A csv file has one sheet, named "".
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Sheet {
     pub name: String,
+    pub kind: SheetKind,
+    pub shown: Shown,
     pub rows: Vec<Row>,
+    /// Merged cells, as the file writes them (`A1:C1`). The value stands in the first cell; the
+    /// others are empty.
+    pub merged: Vec<String>,
+    /// Hidden columns, from the first to the last (both from 1).
+    pub hidden_columns: Vec<(u32, u32)>,
 }
 
 /// What was really read.
@@ -108,9 +171,21 @@ pub struct Book {
     pub rows: usize,
     /// Bytes really unpacked (an xlsx) or read (a csv): counted, not claimed.
     pub bytes: u64,
+    /// The days of the workbook count from 1904 (a program for the Mac of old), not from 1900.
+    pub calendar_1904: bool,
 }
 
 impl Cell {
+    /// A cell of text.
+    pub fn text(column: u32, text: impl Into<String>) -> Cell {
+        Cell {
+            column,
+            text: text.into(),
+            kind: CellKind::Text,
+            unsure: false,
+        }
+    }
+
     /// Where the cell is, as the owner knows it: sheet name and cell (`Sales!B7`). A sheet with no
     /// name gives `B7`.
     pub fn reference(&self, sheet: &str, row: u32) -> String {

@@ -12,6 +12,12 @@
     "nothing": null,
     "paused": null,
     "revision": 24,
+    "starts": [
+      {"id": "owed", "line": "You see who owes what and since when, with a text ready for each.", "title": "Write down who has not paid"},
+      {"id": "bill", "line": "Reeve reads each line, checks the sum and says when it is due.", "title": "Paste a bill from a supplier"},
+      {"id": "remind", "line": "Reeve prepares the reminder; nothing happens without your yes.", "title": "Remind customers before a date is due"},
+      {"id": "own", "line": "Reeve proposes how to do it, and you decide.", "title": "Say what you want in your own words"}
+    ],
     "things": [
       {
         "id": "promises",
@@ -40,6 +46,12 @@
     "nothing": null,
     "paused": null,
     "revision": 24,
+    "starts": [
+      {"id": "owed", "line": "Anda lihat siapa belum bayar berapa dan sejak kapan, dengan teks siap untuk tiap orang.", "title": "Catat siapa yang belum bayar"},
+      {"id": "bill", "line": "Reeve membaca tiap baris, mengecek jumlahnya, dan memberi tahu jatuh temponya.", "title": "Tempel bon dari supplier"},
+      {"id": "remind", "line": "Reeve menyiapkan pengingatnya; tidak ada yang terjadi tanpa persetujuan Anda.", "title": "Ingatkan pelanggan sebelum jatuh tempo"},
+      {"id": "own", "line": "Reeve mengusulkan caranya, dan Anda yang memutuskan.", "title": "Bilang sendiri maumu"}
+    ],
     "things": [
       {
         "id": "promises",

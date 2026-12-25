@@ -2661,6 +2661,35 @@ pub struct Desk {
     pub after: u64,
     /// `null` until the owner has sent a first text.
     pub after_text: Option<String>,
+    /// Ways to start, only of parts that are built. A press opens a screen; nothing is filled in.
+    pub starts: Vec<DeskStart>,
+    /// Nothing is written down yet: no person, bill, automation or money owed. The desk is the
+    /// starts then.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub first: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeskStart {
+    pub id: StartKind,
+    pub title: String,
+    /// What comes out of it.
+    pub line: String,
+}
+
+/// Which screen a start opens, and which box on it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StartKind {
+    /// "Not in yet", with the box to add one.
+    Owed,
+    /// The bills, with the box to paste one.
+    Bill,
+    /// The box for a wish, with the ready sentences open.
+    Remind,
+    /// The box for a wish.
+    Own,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

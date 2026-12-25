@@ -72,10 +72,7 @@ fn cells_have_the_names_the_owner_knows() {
         assert_eq!(parse_reference(&format!("{letters}9")), Some((column, 9)));
     }
     assert_eq!(column_letters(0), "");
-    let cell = Cell {
-        column: 2,
-        text: "x".into(),
-    };
+    let cell = Cell::text(2, "x");
     assert_eq!(cell.reference("Sales", 7), "Sales!B7");
     assert_eq!(cell.reference("", 7), "B7");
     // A claim that cannot be a cell is none.
