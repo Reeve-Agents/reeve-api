@@ -78,8 +78,12 @@ describe("the desk", () => {
     const c = context();
     const view = { ...data.en, things: [thing("d9", "decision"), thing("bills", "bills"), thing("hand-1", "hand")] };
     expect(main(screen(c, view))).toEqual(["desk-d9"]);
-    for (const keep of ["desk-d9", "desk-bills", "desk-hand-1", "desk-after"]) await press(c, keep, view);
-    expect(c.done).toEqual([["open", "d9"], ["go", "decisions"], ["go", "bills"], ["go", "hand"], ["go", "hand"]]);
+    for (const keep of ["desk-d9", "desk-bills", "desk-hand-1"]) await press(c, keep, view);
+    expect(c.done).toEqual([["open", "d9"], ["go", "decisions"], ["go", "bills"], ["go", "hand"]]);
+    // The figure after texts and its weeks are on "Not in yet".
+    const owed = context("en", ["promises"]);
+    await press(owed, "desk-after");
+    expect(owed.done).toEqual([["go", "promises"]]);
   });
 
   it("gives no button to a screen that is not there yet, and one when it is", () => {
@@ -99,9 +103,13 @@ describe("the desk", () => {
     expect(keeps(screen(c)).at(-1)).toBe("pause");
   });
 
-  it("gives a new owner the one box to begin with", () => {
-    const fresh = screen(context(), { ...data.en, things: [], nothing: "Nothing yet." }, { home: { ...home.en, automations: [] } });
+  it("gives a new owner the one box to begin with, under the things when something waits", () => {
+    const nothingRuns = { home: { ...home.en, automations: [] } };
+    const fresh = screen(context(), { ...data.en, things: [], nothing: "Nothing yet." }, nothingRuns);
     expect(all(fresh).some((n) => n.attrs["data-keep"] === "tell-words")).toBe(true);
+    const kept = all(screen(context(), data.en, nothingRuns)).map((n) => n.attrs["data-keep"]);
+    expect(kept.indexOf("desk-hand-2")).toBeGreaterThan(-1);
+    expect(kept.indexOf("tell-words")).toBeGreaterThan(kept.indexOf("desk-hand-2"));
     expect(all(screen(context())).some((n) => n.attrs["data-keep"] === "tell-words")).toBe(false);
   });
 });

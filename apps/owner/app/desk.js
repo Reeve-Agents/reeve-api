@@ -30,6 +30,8 @@ export function desk(view, c, { home, telling, ready, rest, back } = {}) {
   const fresh = home.automations.length === 0;
   const busy = telling && !["dropped", "not_possible"].includes(telling.step);
   const held = restoreLine(back, c);
+  const begin = fresh && !busy && box(c, "h2", { ready, rest, open: true });
+  const things = view.things.length > 0 && h("ol", { class: "plain stack" }, view.things.map((thing, i) => card(c, thing, i, i === 0 && !held)));
   return h("section", { class: "stack" },
     h("h1", { tabindex: "-1" }, w.desk.title),
     held,
@@ -39,11 +41,11 @@ export function desk(view, c, { home, telling, ready, rest, back } = {}) {
     view.paused && [h("p", { class: "attend" }, view.paused), pause(c)],
     view.nothing && h("p", {}, view.nothing),
     busy && h("a", { class: "btn", href: "#tell", "data-keep": "to-tell" }, `${w.goOnWith} ${telling.words}`),
-    fresh && !busy && box(c, "h2", { ready, rest, open: true }),
-    view.things.length > 0 && h("ol", { class: "plain stack" }, view.things.map((thing, i) => card(c, thing, i, i === 0 && !held))),
+    // What needs the owner stands on top. With nothing to decide, the box for a first wish does.
+    things ? [things, begin] : begin,
     view.more > 0 && h("a", { class: "btn", href: "#today", "data-keep": "desk-more" }, view.more_text),
     view.after_text && h("div", { class: "card" },
       h("p", {}, view.after_text),
-      button(c, "desk-after", w.desk.which, () => c.go("hand"))),
+      c.has("promises") && button(c, "desk-after", w.desk.which, () => c.go("promises"))),
     !view.paused && pause(c));
 }
