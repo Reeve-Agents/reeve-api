@@ -2233,3 +2233,31 @@ pub struct PromiseDone {
     /// The code of the person.
     pub person: String,
 }
+
+// ---- GET /erase/{alias}, POST /erase/{alias} (T-PL-969, KEP-36) ----
+
+/// `GET /erase/{alias}`: what erasing one customer does, before it is done.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EraseView {
+    pub revision: u64,
+    pub person: Person,
+    /// What goes for good, one line each: "Name and numbers", "Messages in the chat: 12 lines".
+    pub goes: Vec<Fact>,
+    /// What stays, and why: the receipts without a name, a STOP as a code.
+    pub stays: Vec<Fact>,
+    /// What the locked copies do: they forget the person within 8 weeks, and a restore erases them
+    /// again.
+    pub copies: String,
+    /// Why it cannot be done now (money from them has not come in). `null`: it can.
+    pub blocked: Option<String>,
+    /// Always true: this cannot be taken back.
+    pub needs_code: bool,
+}
+
+/// `POST /erase/{alias}`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct EraseCall {
+    pub owner_code: Option<String>,
+}
