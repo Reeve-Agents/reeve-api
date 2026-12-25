@@ -20,7 +20,7 @@ What both would get wrong together is therefore what is typed or stored wrongly,
 
 ## What was planted
 
-One piece of text at a time in the code of the pay, the pay tests of both crates run, the file put back (`python3 scripts/dev/plant-defects.py f s` with `SPECS=docs/06-design/delivery/INC-5-planted-defects.jsonl`; about 15 minutes). **30 planted: 18 in the first computation and 12 in the second. The tests that existed before this attack caught 29; one survived (`s10`); the new random months close it. No planted fault was committed.**
+One piece of text at a time in the code of the pay, the pay tests of both crates run, the file put back (`python3 scripts/dev/plant-defects.py f s` with `SPECS=docs/06-design/delivery/INC-5-pay-planted-defects.jsonl`; about 15 minutes). **30 planted: 18 in the first computation and 12 in the second. The tests that existed before this attack caught 29; one survived (`s10`); the new random months close it. No planted fault was committed.**
 
 | Planted in the first computation | Id |
 |---|---|

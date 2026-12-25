@@ -22,6 +22,10 @@
           "kind": "id"
         },
         {
+          "name": "row_kind",
+          "kind": "text"
+        },
+        {
           "name": "paid_out_on",
           "kind": "day"
         },
