@@ -54,6 +54,12 @@ impl BookList {
     pub fn is_empty(&self) -> bool {
         *self == BookList::default()
     }
+
+    /// The listed files as a copy names them: `book/<hash>.jsonl`.
+    pub fn paths(&self) -> Vec<String> {
+        let path = |k: &Kept| format!("{FOLDER}/{}", file_name(&k.hash));
+        self.imports.iter().map(path).collect()
+    }
 }
 
 /// One import on the list.

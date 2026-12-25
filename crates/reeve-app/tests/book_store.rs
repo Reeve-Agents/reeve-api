@@ -6,6 +6,8 @@ mod common;
 
 use common::{Program, CODE, MONDAY};
 use reeve_app::api::Tongue;
+use reeve_app::backup_file::TEST_COST;
+use reeve_app::backup_restore::restore;
 use reeve_app::backup_write::{fail_at, steps_so_far, Fault};
 use reeve_app::book_store::{Added, NewImport};
 use reeve_app::chat::Channel;
@@ -403,4 +405,160 @@ fn an_import_that_names_somebody_is_not_kept_and_a_name_in_a_thing_can_be_found(
     assert_eq!(s.core().book_files_with(" rina "), ["F001"]);
     assert!(s.core().book_files_with("Sari").is_empty());
     assert!(s.core().book_files_with("  ").is_empty());
+}
+
+const DAY: u64 = 86_400;
+
+fn at(now: u64) -> Options {
+    Options {
+        practice: false,
+        clock: Box::new(move || Some(now)),
+        proposer: Box::new(Rules),
+        rounds: 2,
+        channel: Channel::practice(),
+    }
+}
+
+/// A folder for the copies beside the shop, and the recovery code.
+fn with_copies(s: &mut Shop) -> (PathBuf, String) {
+    let spot = s.folder.with_extension("copies");
+    std::fs::create_dir_all(&spot).unwrap();
+    let mut say = |said: Value| {
+        let call = serde_json::from_value(said).unwrap();
+        s.core().change(|c, now| c.backup_call(&call, now)).unwrap()
+    };
+    say(json!({"folder": spot.to_string_lossy()}));
+    let done = serde_json::to_value(say(json!({"make_code": true}))).unwrap();
+    let code = done["code"].as_str().unwrap().to_string();
+    say(json!({"typed_back": code}));
+    (spot, code)
+}
+
+fn newest_copy(spot: &std::path::Path) -> PathBuf {
+    let all = std::fs::read_dir(spot).unwrap();
+    let mut all: Vec<_> = all.map(|e| e.unwrap().path()).collect();
+    all.retain(|p| p.extension().is_some_and(|e| e == "age"));
+    all.sort_by_key(|p| p.metadata().unwrap().modified().unwrap());
+    all.pop().unwrap()
+}
+
+fn copy_now(s: &mut Shop) {
+    let call = serde_json::from_value(json!({"now": true})).unwrap();
+    s.core().change(|c, now| c.backup_call(&call, now)).unwrap();
+}
+
+#[test]
+fn a_locked_copy_and_a_restore_bring_the_book_back_and_only_what_is_on_its_list() {
+    let mut s = Shop::new();
+    let (spot, code) = with_copies(&mut s);
+    s.add(&payouts(1..=10)).unwrap();
+    s.add(&payouts(8..=14)).unwrap();
+    s.add(&payouts(20..=22)).unwrap();
+    s.out("F003").unwrap();
+    std::fs::write(s.folder.join("book").join("notes.txt"), "not ours").unwrap();
+    copy_now(&mut s);
+    let file = newest_copy(&spot);
+    // A copy is locked: nothing of the book can be read in it.
+    let bytes = std::fs::read(&file).unwrap();
+    assert!(!bytes.windows(8).any(|w| w == b"shopee-p"));
+    let steps = {
+        let into = Program::new_folder();
+        fail_at(None);
+        restore(&file, &code, TEST_COST, &into, at(MONDAY + 3 * DAY)).unwrap();
+        let steps = steps_so_far();
+        let mut back = Shop {
+            core: Some(open(&into)),
+            folder: into,
+        };
+        assert_eq!(back.book(), s.book());
+        let mut listed = s.files();
+        listed.retain(|n| n != "notes.txt");
+        assert_eq!((back.files(), listed.len()), (listed, 2));
+        // It goes on from there: the same file is known, and the ids go on.
+        assert!(back.add(&payouts(1..=10)).is_err());
+        assert_eq!(back.add(&payouts(20..=22)).unwrap().id, "F004");
+        steps
+    };
+    // A program that ends at any step of the restore leaves the whole folder or none.
+    for step in 1..=steps {
+        let into = Program::new_folder();
+        fail_at(Some((step, Fault::Crash)));
+        let ended = catch_unwind(AssertUnwindSafe(|| {
+            restore(&file, &code, TEST_COST, &into, at(MONDAY + 3 * DAY))
+        }));
+        fail_at(None);
+        assert!(ended.is_err(), "step {step} is a step");
+        if into.exists() {
+            let mut back = Shop {
+                core: Some(open(&into)),
+                folder: into,
+            };
+            assert_eq!(back.book(), s.book(), "step {step}");
+        }
+    }
+    let _ = std::fs::remove_dir_all(&spot);
+}
+
+#[test]
+fn a_copy_is_made_while_a_file_of_the_book_is_missing_and_says_so_after_the_restore() {
+    let mut s = Shop::new();
+    let (spot, code) = with_copies(&mut s);
+    s.add(&payouts(1..=3)).unwrap();
+    s.add(&payouts(4..=9)).unwrap();
+    let gone = s.state()["book"]["imports"][0]["hash"].as_str().unwrap().to_string();
+    std::fs::remove_file(s.folder.join("book").join(format!("{gone}.jsonl"))).unwrap();
+    copy_now(&mut s);
+    let into = Program::new_folder();
+    restore(&newest_copy(&spot), &code, TEST_COST, &into, at(MONDAY + DAY)).unwrap();
+    let mut back = Shop {
+        core: Some(open(&into)),
+        folder: into,
+    };
+    assert!(back.core().money_book().is_err());
+    let status = serde_json::to_string(&back.core().status(None)).unwrap();
+    assert!(status.contains("cannot be read any more"), "{status}");
+    back.out("F001").unwrap();
+    assert_eq!(back.book().len(), 18);
+    let _ = std::fs::remove_dir_all(&spot);
+}
+
+#[test]
+fn a_copy_holds_no_path_outside_the_book() {
+    use reeve_app::book_store::is_book_path;
+    let hash = "a1".repeat(32);
+    assert!(is_book_path(&format!("book/{hash}.jsonl")));
+    for bad in [
+        format!("{hash}.jsonl"),
+        format!("book/../{hash}.jsonl"),
+        format!("/book/{hash}.jsonl"),
+        format!("book/{hash}.jsonl/x"),
+        format!("book/{hash}"),
+        format!("book\\{hash}.jsonl"),
+        format!("book/{}.jsonl", "g1".repeat(32)),
+        "book/state.json".into(),
+        "book/".into(),
+    ] {
+        assert!(!is_book_path(&bad), "{bad}");
+    }
+}
+
+#[test]
+fn an_erased_customer_with_a_word_of_the_book_as_name_leaves_the_book_as_it_is() {
+    let mut p = Program::new(false);
+    p.set_up();
+    p.off();
+    let mut s = Shop {
+        core: Some(open(&p.folder)),
+        folder: p.folder.clone(),
+    };
+    s.add(&payouts(1..=3)).unwrap();
+    let before = s.book();
+    s.core = None;
+    p.restart();
+    p.add("Shopee Payout", 5, 1_000_000);
+    p.post("/erase/K01", json!({"owner_code": CODE}));
+    assert_eq!(p.get("/people")["people"].as_array().unwrap().len(), 0);
+    p.off();
+    s.core = Some(open(&p.folder));
+    assert_eq!(s.book(), before);
 }
