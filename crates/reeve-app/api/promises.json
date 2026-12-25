@@ -31,6 +31,7 @@
         "kind": "rent",
         "kind_words": "Rent",
         "late": false,
+        "monthly": false,
         "name": "Dewi Contoh",
         "open": 0,
         "open_text": "Rp0",
@@ -50,6 +51,7 @@
         "state": "paid",
         "state_words": "All of it came in",
         "text": null,
+        "waits": null,
         "what": "sewa Maret"
       }
     ],
@@ -69,6 +71,7 @@
         "kind": "service",
         "kind_words": "Service",
         "late": true,
+        "monthly": false,
         "name": "Rina Contoh",
         "open": 1000000,
         "open_text": "Rp1,000,000",
@@ -92,6 +95,7 @@
           "state": "sent",
           "words": "You said you sent it on Tuesday 2 March"
         },
+        "waits": null,
         "what": "foto nikah"
       },
       {
@@ -103,6 +107,7 @@
         "kind": "trip",
         "kind_words": "Trip",
         "late": true,
+        "monthly": false,
         "name": "Budi Contoh",
         "open": 350000,
         "open_text": "Rp350,000",
@@ -113,6 +118,7 @@
         "state": "open",
         "state_words": "Not in yet",
         "text": null,
+        "waits": null,
         "what": "sisa kursi trip"
       },
       {
@@ -124,6 +130,7 @@
         "kind": "brand",
         "kind_words": "Work for a brand",
         "late": true,
+        "monthly": false,
         "name": "Kopi Tiga",
         "open": 500000,
         "open_text": "Rp500,000",
@@ -138,6 +145,7 @@
           "state": "opened",
           "words": "Opened on Thursday 4 March, not known if sent"
         },
+        "waits": null,
         "what": "video"
       },
       {
@@ -149,6 +157,7 @@
         "kind": "preorder",
         "kind_words": "Ordered before",
         "late": false,
+        "monthly": false,
         "name": "Andi Contoh",
         "open": 170000,
         "open_text": "Rp170,000",
@@ -159,6 +168,7 @@
         "state": "open",
         "state_words": "Not in yet",
         "text": null,
+        "waits": null,
         "what": "dua kotak kue"
       }
     ],
@@ -201,6 +211,7 @@
         "kind": "rent",
         "kind_words": "Sewa",
         "late": false,
+        "monthly": false,
         "name": "Dewi Contoh",
         "open": 0,
         "open_text": "Rp0",
@@ -220,6 +231,7 @@
         "state": "paid",
         "state_words": "Sudah masuk semua",
         "text": null,
+        "waits": null,
         "what": "sewa Maret"
       }
     ],
@@ -239,6 +251,7 @@
         "kind": "service",
         "kind_words": "Jasa",
         "late": true,
+        "monthly": false,
         "name": "Rina Contoh",
         "open": 1000000,
         "open_text": "Rp1.000.000",
@@ -262,6 +275,7 @@
           "state": "sent",
           "words": "Anda bilang mengirimnya Selasa 2 Maret"
         },
+        "waits": null,
         "what": "foto nikah"
       },
       {
@@ -273,6 +287,7 @@
         "kind": "trip",
         "kind_words": "Trip",
         "late": true,
+        "monthly": false,
         "name": "Budi Contoh",
         "open": 350000,
         "open_text": "Rp350.000",
@@ -283,6 +298,7 @@
         "state": "open",
         "state_words": "Belum masuk",
         "text": null,
+        "waits": null,
         "what": "sisa kursi trip"
       },
       {
@@ -294,6 +310,7 @@
         "kind": "brand",
         "kind_words": "Kerja sama merek",
         "late": true,
+        "monthly": false,
         "name": "Kopi Tiga",
         "open": 500000,
         "open_text": "Rp500.000",
@@ -308,6 +325,7 @@
           "state": "opened",
           "words": "Dibuka Kamis 4 Maret, belum tahu terkirim atau belum"
         },
+        "waits": null,
         "what": "video"
       },
       {
@@ -319,6 +337,7 @@
         "kind": "preorder",
         "kind_words": "Pesanan PO",
         "late": false,
+        "monthly": false,
         "name": "Andi Contoh",
         "open": 170000,
         "open_text": "Rp170.000",
@@ -329,6 +348,7 @@
         "state": "open",
         "state_words": "Belum masuk",
         "text": null,
+        "waits": null,
         "what": "dua kotak kue"
       }
     ],

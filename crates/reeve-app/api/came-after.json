@@ -1,0 +1,70 @@
+{
+  "en": {
+    "after": 500000,
+    "after_text": "Rp500,000 came in within 14 days after a text you sent.",
+    "before_first_text": null,
+    "came": 1400000,
+    "came_text": "Rp1,400,000",
+    "revision": 24,
+    "says": "This counts what came in after a text. Some of it would have come in without one, and Reeve does not know how much.",
+    "since_first_text": {
+      "middle": 0,
+      "things": 1
+    },
+    "texts": {
+      "not_known": 1,
+      "not_sent": 0,
+      "ready": 0,
+      "sent": 1
+    },
+    "weeks": [
+      {
+        "after": 500000,
+        "after_text": "Rp500,000",
+        "came": 1400000,
+        "came_text": "Rp1,400,000",
+        "from": "2027-03-01",
+        "from_text": "Monday 1 March",
+        "sent": 1
+      }
+    ],
+    "window_days": 14,
+    "without_receipt": 0
+  },
+  "id": {
+    "after": 500000,
+    "after_text": "Rp500.000 masuk dalam 14 hari setelah teks yang Anda kirim.",
+    "before_first_text": null,
+    "came": 1400000,
+    "came_text": "Rp1.400.000",
+    "revision": 24,
+    "says": "Ini menghitung uang yang masuk setelah teks. Sebagian mungkin tetap masuk tanpa teks, dan Reeve tidak tahu berapa.",
+    "since_first_text": {
+      "middle": 0,
+      "things": 1
+    },
+    "texts": {
+      "not_known": 1,
+      "not_sent": 0,
+      "ready": 0,
+      "sent": 1
+    },
+    "weeks": [
+      {
+        "after": 500000,
+        "after_text": "Rp500.000",
+        "came": 1400000,
+        "came_text": "Rp1.400.000",
+        "from": "2027-03-01",
+        "from_text": "Senin 1 Maret",
+        "sent": 1
+      }
+    ],
+    "window_days": 14,
+    "without_receipt": 0
+  },
+  "method": "GET",
+  "path": "/api/v1/came-after",
+  "request": null,
+  "status": 200
+}

@@ -143,7 +143,14 @@ impl Core {
             }
         }
         for p in self.state.people.iter().chain(&self.state.gone) {
-            for due in &p.paid {
+            // A month with parts of its own on that list is already counted, part by part (T-PL-751).
+            let counted = |due: &String| {
+                let mut all = self.state.promises.promises.iter();
+                all.any(|x| {
+                    x.month && x.person == p.alias && x.due.to_string() == *due && x.came() > 0
+                })
+            };
+            for due in p.paid.iter().filter(|due| !counted(due)) {
                 // A mark from before the day was kept counts in the month of its due date.
                 let day = p.paid_days.get(due).unwrap_or(due);
                 if let Some(d) = iso(day).filter(|d| inside(*d)) {
