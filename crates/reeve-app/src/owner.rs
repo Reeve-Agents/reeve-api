@@ -325,7 +325,9 @@ impl Core {
         let old = &self.state.people[n];
         let in_the_text =
             (&person.name, person.due_day, person.amount) != (&old.name, old.due_day, old.amount);
-        let moved = !check.is_empty();
+        // Also a first number: the words that wait were written without the line that says how to
+        // stop.
+        let moved = (&person.phone, &person.email) != (&old.phone, &old.email);
         if (in_the_text || moved) && self.waits_for(alias, moved, now) {
             return Err(No::changed([
                 "A message to this person is waiting, with the old name, day, amount or address. Answer it or take it back first.",
