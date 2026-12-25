@@ -2,11 +2,11 @@
 //! answers in the shapes of [`crate::api`].
 
 use crate::api::{
-    AddBill, AddFact, AddPerson, AddRow, AddressChange, AgreeAll, ApproveWeek, BackupCall,
-    ChangeAdvance, ChangeAnswer, ChangeAutomation, ChangeBill, ChangeClass, ChangeFact, ChangePay,
-    ChangePerson, ChangeRow, Decide, Done, ErrorCode, GiveAdvance, LanguageChoice, LockCall, Pause,
-    PeopleLines, PersonDone, Problem, ReadBill, Recover, Refusal, RowDone, Say, Setup, Skip, Tell,
-    TellAnswer, Tongue, WeekLimit,
+    AddBill, AddFact, AddPerson, AddRow, AddressChange, AgreeAll, ApprovePay, ApproveWeek,
+    BackupCall, ChangeAdvance, ChangeAnswer, ChangeAutomation, ChangeBill, ChangeClass, ChangeFact,
+    ChangePay, ChangePerson, ChangeRow, Decide, Done, ErrorCode, GiveAdvance, LanguageChoice,
+    LockCall, MarkPaid, Pause, PeopleLines, PersonDone, Problem, ReadBill, Recover, Refusal,
+    RowDone, Say, Setup, Skip, Tell, TellAnswer, Tongue, WeekLimit,
 };
 use crate::core::Core;
 use crate::lock::shut;
@@ -262,6 +262,16 @@ fn answer(core: &mut Core, call: &Call) -> Result<Reply, No> {
                     let n: u32 = n.parse().map_err(|_| No::not_here())?;
                     let new: ChangeAdvance = read(call)?;
                     let step = core.change(|c, now| c.advance_change(n, &new, now));
+                    ok(core, step)
+                }
+                [month, "approve"] => {
+                    let said: ApprovePay = read(call)?;
+                    let step = core.change(|c, now| c.pay_approve(month, &said, t, now));
+                    ok(core, step)
+                }
+                [month, "paid", id] => {
+                    let said: MarkPaid = read(call)?;
+                    let step = core.change(|c, now| c.pay_paid(month, id, &said, now));
                     ok(core, step)
                 }
                 [month, "person", id] => {

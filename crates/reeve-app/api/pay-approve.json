@@ -1,0 +1,17 @@
+{
+  "method": "POST",
+  "path": "/api/v1/pay/2027-03/approve",
+  "request": {
+    "hash": "4e7ea204fb26d7d9",
+    "owner_code": "482915"
+  },
+  "status": 200,
+  "en": {
+    "message": "Yes, written down: Rp3,706,661 for 3 people. Reeve pays nothing. You pay, and tell Reeve.",
+    "revision": 15
+  },
+  "id": {
+    "message": "Disetujui: Rp3.706.661 untuk 3 orang. Reeve tidak membayar apa pun. Anda membayar, lalu memberi tahu Reeve.",
+    "revision": 15
+  }
+}

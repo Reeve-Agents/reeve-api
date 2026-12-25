@@ -55,6 +55,8 @@ const EXAMPLES: &[(&str, &str)] = examples![
     "pay-change",
     "pay-advance",
     "pay-advance-change",
+    "pay-approve",
+    "pay-paid",
     "page",
     "answers",
     "answers-change",
@@ -140,6 +142,11 @@ fn name_of(call: &Call) -> Option<&'static str> {
         (Method::Get, "pay", false) => "pay",
         (Method::Post, "pay", false) if rest == "advances" => "pay-advance",
         (Method::Post, "pay", false) if rest.starts_with("advances/") => "pay-advance-change",
+        (Method::Post, "pay", false) if rest.ends_with("/approve") && said.contains("482915") => {
+            "pay-approve"
+        }
+        (Method::Post, "pay", false) if rest.ends_with("/approve") => "error",
+        (Method::Post, "pay", false) if rest.contains("/paid/") => "pay-paid",
         (Method::Post, "pay", false) => "pay-change",
         (Method::Post, "bills", false) if rest == "read" && said.contains("nota") => {
             "bill-read-free"
