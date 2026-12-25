@@ -151,6 +151,11 @@ impl Program {
         body
     }
 
+    /// A read that may be refused.
+    pub fn call_get(&self, path: &str) -> (u16, Value) {
+        self.call(Method::Get, path, Tongue::En, Value::Null)
+    }
+
     /// A call that may be refused.
     pub fn call_post(&self, path: &str, body: Value) -> (u16, Value) {
         self.call(Method::Post, path, Tongue::En, body)

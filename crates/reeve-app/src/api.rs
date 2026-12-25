@@ -2233,3 +2233,90 @@ pub struct PromiseDone {
     /// The code of the person.
     pub person: String,
 }
+
+// ---- The month page (T-CN-972) ----
+
+/// `GET /month/{month}`: what the owner told Reeve about money, counted in the month in which it
+/// came in or went out. It is not books, not a tax figure and not advice.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MonthPage {
+    pub revision: u64,
+    /// `YYYY-MM`.
+    pub month: String,
+    pub month_text: String,
+    /// People marked as paid, and what was typed.
+    pub came_in: MonthPart,
+    /// Bills paid, and the pay marked as paid, and the advances given, each on its own day.
+    pub went_out_bills: MonthPart,
+    pub went_out_pay: MonthPart,
+    pub went_out_advances: MonthPart,
+    /// Pay and advances together.
+    pub went_out_pay_and_advances_text: String,
+    pub went_out: i64,
+    pub went_out_text: String,
+    /// Came in minus went out, of what is written here. Can be below zero.
+    pub left: i64,
+    pub left_text: String,
+    /// At the end of the month: bills not paid yet.
+    pub open_bills: MonthPart,
+    /// Pay approved and not yet marked as paid.
+    pub open_pay: MonthPart,
+    /// What is left if the open bills are paid.
+    pub left_if_paid: i64,
+    pub left_if_paid_text: String,
+    /// What staff still owe of advances, a line of its own and not counted above.
+    pub staff_owe: MonthPart,
+    /// Nothing at all was written for this month.
+    pub empty: bool,
+    /// Always the same plain sentence.
+    pub says: String,
+    /// The same page as plain text, to copy.
+    pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MonthPart {
+    pub rows: Vec<MonthRow>,
+    /// How many rows.
+    pub count: u32,
+    pub total: i64,
+    pub total_text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MonthRow {
+    /// A person, a supplier or the note of a typed line.
+    pub what: String,
+    /// The day it counts on, `YYYY-MM-DD`.
+    pub day: String,
+    pub amount: i64,
+    pub amount_text: String,
+    /// The number of a typed line, to change or remove it.
+    pub typed_id: Option<u32>,
+    /// "typed, not checked" for what the owner typed.
+    pub words: Option<String>,
+}
+
+/// `POST /month/{month}/typed`: money that came in and Reeve cannot know, typed by the owner.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AddTyped {
+    /// 3 to 80 characters.
+    pub note: String,
+    /// Whole rupiah, at least Rp1.
+    pub amount: u64,
+    /// `YYYY-MM-DD`, in that month. Without it: today, or the last day of a month that is over.
+    pub day: Option<String>,
+}
+
+/// `POST /month/{month}/typed/{n}`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct ChangeTyped {
+    pub note: Option<String>,
+    pub amount: Option<u64>,
+    pub remove: bool,
+}

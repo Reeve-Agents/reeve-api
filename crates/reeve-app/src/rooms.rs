@@ -2,12 +2,12 @@
 //! answers in the shapes of [`crate::api`].
 
 use crate::api::{
-    AddBill, AddFact, AddPerson, AddPromise, AddRow, AddressChange, AgreeAll, ApprovePay,
+    AddBill, AddFact, AddPerson, AddPromise, AddRow, AddTyped, AddressChange, AgreeAll, ApprovePay,
     ApproveWeek, BackupCall, ChangeAdvance, ChangeAnswer, ChangeAutomation, ChangeBill,
-    ChangeClass, ChangeFact, ChangePay, ChangePerson, ChangePromise, ChangeRow, Decide, Done,
-    ErrorCode, GiveAdvance, HandAnswerIn, HandCameIn, HandOpenIn, LanguageChoice, LockCall,
-    MarkPaid, Pause, PeopleLines, PersonDone, Problem, ReadBill, Recover, Refusal, RestoreCall,
-    RowDone, Say, Setup, Skip, Tell, TellAnswer, Tongue, WeekLimit,
+    ChangeClass, ChangeFact, ChangePay, ChangePerson, ChangePromise, ChangeRow, ChangeTyped,
+    Decide, Done, ErrorCode, GiveAdvance, HandAnswerIn, HandCameIn, HandOpenIn, LanguageChoice,
+    LockCall, MarkPaid, Pause, PeopleLines, PersonDone, Problem, ReadBill, Recover, Refusal,
+    RestoreCall, RowDone, Say, Setup, Skip, Tell, TellAnswer, Tongue, WeekLimit,
 };
 use crate::core::Core;
 use crate::lock::shut;
@@ -44,6 +44,7 @@ pub const ROUTES: &[(Method, &str, bool)] = &[
     (Method::Get, "promises", false),
     (Method::Get, "bills", true),
     (Method::Get, "hand", false),
+    (Method::Get, "month", true),
     (Method::Get, "pay", true),
     (Method::Get, "decisions", false),
     (Method::Get, "chat", false),
@@ -70,6 +71,7 @@ pub const ROUTES: &[(Method, &str, bool)] = &[
     (Method::Post, "promises", true),
     (Method::Post, "bills", true),
     (Method::Post, "hand", true),
+    (Method::Post, "month", true),
     (Method::Post, "pay", true),
     (Method::Post, "decisions", true),
     (Method::Post, "automations", true),
@@ -216,6 +218,9 @@ fn answer(core: &mut Core, call: &Call) -> Result<Reply, No> {
         (Method::Get, "bills", None) => return Ok(Reply::json(200, &core.bills_view(t))),
         (Method::Get, "promises", None) => return Ok(Reply::json(200, &core.promises_view(t))),
         (Method::Get, "hand", None) => return Ok(Reply::json(200, &core.hand_view(t))),
+        (Method::Get, "month", Some(month)) => {
+            return Ok(Reply::json(200, &core.month_page(month, t)?))
+        }
         (Method::Get, "pay", Some(address)) => {
             let parts: Vec<&str> = address.split('/').collect();
             return match parts[..] {
@@ -270,6 +275,23 @@ fn answer(core: &mut Core, call: &Call) -> Result<Reply, No> {
                 })
             });
             view.map(|v| Reply::json(200, &v)).ok_or_else(No::not_here)
+        }
+        (Method::Post, "month", Some(address)) => {
+            let parts: Vec<&str> = address.split('/').collect();
+            match parts[..] {
+                [month, "typed"] => {
+                    let new: AddTyped = read(call)?;
+                    let step = core.change(|c, now| c.typed_add(month, &new, now));
+                    ok(core, step)
+                }
+                [month, "typed", n] => {
+                    let n: u32 = n.parse().map_err(|_| No::not_here())?;
+                    let new: ChangeTyped = read(call)?;
+                    let step = core.change(|c, now| c.typed_change(month, n, &new, now));
+                    ok(core, step)
+                }
+                _ => Err(No::not_here()),
+            }
         }
         (Method::Post, "hand", Some(address)) => {
             let parts: Vec<&str> = address.split('/').collect();

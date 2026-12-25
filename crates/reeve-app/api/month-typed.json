@@ -1,0 +1,18 @@
+{
+  "method": "POST",
+  "path": "/api/v1/month/2027-03/typed",
+  "request": {
+    "amount": 11350000,
+    "day": "2027-03-30",
+    "note": "Counter sales"
+  },
+  "status": 200,
+  "en": {
+    "message": "Written down as typed, not checked.",
+    "revision": 31
+  },
+  "id": {
+    "message": "Dicatat sebagai diketik, tidak diperiksa.",
+    "revision": 31
+  }
+}

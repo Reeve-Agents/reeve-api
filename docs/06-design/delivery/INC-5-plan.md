@@ -302,7 +302,7 @@ Under `/api/v1`, with the key, as in INC-4R. The types go in `crates/reeve-app/s
 | `GET /pay/{month}`, `POST /pay/{month}/person/{alias}` | The pay draft; days, rate, a line | `pay.json`, `pay-change.json` |
 | `POST /pay/{month}/approve`, `POST /pay/{month}/paid/{alias}` | The yes; mark one person as paid | `pay-approve.json`, `pay-paid.json` |
 | `GET /pay/{month}/slip/{alias}` | The slip for the owner | `slip.json` |
-| `GET /month/{month}`, `POST /month/{month}/typed` | The month page; a typed line of money in | `month.json`, `month-typed.json` |
+| `GET /month/{month}`, `POST /month/{month}/typed`, `POST /month/{month}/typed/{n}` | The month page; a typed line of money in; change or take away a typed line | `month.json`, `month-typed.json`, `month-typed-change.json` |
 
 A refusal is the same `{"error": {"code", "message", "next_step"}}` as everywhere. Fields may be added later; none is renamed or removed.
 

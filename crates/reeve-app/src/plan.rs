@@ -87,6 +87,11 @@ pub struct Person {
     /// The due dates that are paid, as `YYYY-MM-DD`.
     #[serde(default)]
     pub paid: BTreeSet<String>,
+    /// The day the owner marked each due date as paid, `YYYY-MM-DD` (due date, day). A due date
+    /// marked before this was kept has none: the month page counts it in the month of the due
+    /// date.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub paid_days: std::collections::BTreeMap<String, String>,
     /// The day they came on the list. A due date before it was never Reeve's business. `None` on
     /// a list from before this was kept.
     #[serde(default)]

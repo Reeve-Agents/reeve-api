@@ -1300,28 +1300,29 @@ impl Core {
                 .count();
             u32::try_from(n).unwrap_or(u32::MAX)
         };
-        let (bills, pay) = (of("owner-bills"), of("owner-pay"));
+        let (bills, pay, month) = (of("owner-bills"), of("owner-pay"), of("owner-month"));
         self.money_len = known.len();
-        let lost_bills = match self.state.bills.steps {
-            Some(had) if had < bills => bills - had,
+        let lost = |had: Option<u32>, now: u32| match had {
+            Some(had) if had < now => now - had,
             _ => 0,
         };
-        let lost_pay = match self.state.pay.steps {
-            Some(had) if had < pay => pay - had,
-            _ => 0,
-        };
+        let lost_bills = lost(self.state.bills.steps, bills);
+        let lost_pay = lost(self.state.pay.steps, pay);
+        let lost_month = lost(self.state.month.steps, month);
         self.state.bills.steps = Some(bills);
         self.state.pay.steps = Some(pay);
+        self.state.month.steps = Some(month);
         for (lost, key, en, id) in [
             (lost_bills, "bills", "bills", "tagihan"),
             (lost_pay, "pay", "the pay", "gaji"),
+            (lost_month, "month", "the month page", "halaman bulan"),
         ] {
             if lost == 0 {
                 continue;
             }
             self.tell_once(
                 now,
-                format!("lost-steps-{key}-{bills}-{pay}"),
+                format!("lost-steps-{key}-{bills}-{pay}-{month}"),
                 Both {
                     en: format!("Reeve stopped in the middle of {lost} last step(s) with {en}. They may not be kept. Look at them and write down again what is missing, so that nothing is paid twice."),
                     id: format!("Reeve berhenti di tengah {lost} langkah terakhir dengan {id}. Mungkin belum tersimpan. Lihat dan catat ulang yang hilang, supaya tidak ada yang dibayar dua kali."),

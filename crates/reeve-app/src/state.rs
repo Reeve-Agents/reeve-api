@@ -35,6 +35,9 @@ pub struct State {
     /// The pay of each month and the advances given (T-PL-971).
     #[serde(default)]
     pub pay: crate::pay::PayBook,
+    /// What the owner typed on the month page (T-CN-972).
+    #[serde(default)]
+    pub month: crate::month::MonthBook,
     /// The messages the owner sends by hand, and what she said of them (T-CN-980).
     #[serde(default)]
     pub hand: crate::hand::HandBook,
