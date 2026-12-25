@@ -33,6 +33,7 @@ test = [
     { name = "kinds", test = false },
     { name = "leaving", test = false },
     { name = "lock", test = false },
+    { name = "month", test = false },
     { name = "named_item_after_list", test = false },
     { name = "names", test = false },
     { name = "owner_code", test = false },

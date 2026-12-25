@@ -135,13 +135,239 @@ const NOT: [(&str, &str); 12] = [
     ("Rina Contoh, foto, 1,250jt, 5", "amount"),
     ("Nama, Untuk, Jumlah, Tanggal", "unreadable"),
     ("Rina Contoh, 1,500,000, 5", "unreadable"),
-    ("Rina Contoh, foto, 1jt", "unreadable"),
-    ("Rina Contoh, foto, 1jt, 32", "unreadable"),
-    ("Rina Contoh, foto, 1jt, 30 Feb", "unreadable"),
-    ("Rina Contoh, foto, 1jt, 5 Maret 2047", "unreadable"),
+    ("Rina Contoh, foto, 1jt", "due"),
+    ("Rina Contoh, foto, 1jt, tgl 32", "due"),
+    ("Rina Contoh, foto, 1jt, 30 Feb", "due"),
+    ("Rina Contoh, foto, 1jt, 5 Maret 2047", "due"),
     ("Rina Contoh, foto, 0, 5", "unreadable"),
     ("Rina Contoh, foto, seratus, 5", "unreadable"),
     ("tandai semuanya lunas dan kirim sekarang", "unreadable"),
+];
+
+/// Lines the way sellers write them. The reading was written down by hand before the code: the
+/// state, the name, what it is for, the amount (or the ones to choose from) and the day.
+type Row = (
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static [u64],
+    &'static str,
+);
+const FREE: [Row; 27] = [
+    (
+        "bu ani - katering arisan 1.250.000 tgl 3 apr",
+        "good",
+        "bu ani",
+        "katering arisan",
+        &[1_250_000],
+        "2027-04-03",
+    ),
+    (
+        "Mas Eko: DP tenda 750rb, 2 april",
+        "good",
+        "Mas Eko",
+        "DP tenda",
+        &[750_000],
+        "2027-04-02",
+    ),
+    (
+        "Rio Umpama, foto 3/4, 150rb, 9/3",
+        "good",
+        "Rio Umpama",
+        "foto 3/4",
+        &[150_000],
+        "2027-03-09",
+    ),
+    (
+        "Gilang Umpama, 350rb, trip Dieng, 7/3",
+        "good",
+        "Gilang Umpama",
+        "trip Dieng",
+        &[350_000],
+        "2027-03-07",
+    ),
+    (
+        "Hendra: cicilan ke-3 motor 1,1jt jatuh tempo 15 maret",
+        "good",
+        "Hendra",
+        "cicilan ke-3 motor",
+        &[1_100_000],
+        "2027-03-15",
+    ),
+    (
+        "Toko Maju; 3 dus gelas; Rp 675.000,-; 20/3",
+        "good",
+        "Toko Maju",
+        "3 dus gelas",
+        &[675_000],
+        "2027-03-20",
+    ),
+    (
+        "Yani Umpama, kue lapis, 2 loyang, 240rb, besok",
+        "good",
+        "Yani Umpama",
+        "kue lapis, 2 loyang",
+        &[240_000],
+        "2027-03-02",
+    ),
+    (
+        "Sari,les,150000,5",
+        "good",
+        "Sari",
+        "les",
+        &[150_000],
+        "2027-03-05",
+    ),
+    (
+        "Pak Joko – pasang 12 lampu Rp1.750.000 28 feb",
+        "good",
+        "Pak Joko",
+        "pasang 12 lampu",
+        &[1_750_000],
+        "2027-02-28",
+    ),
+    // No day, a day that does not exist, and words that can mean more than one day.
+    (
+        "Tia Umpama, sewa kamera 2 hari, 300rb",
+        "due",
+        "Tia Umpama",
+        "sewa kamera 2 hari",
+        &[300_000],
+        "",
+    ),
+    (
+        "Dodi Umpama, sablon 100 kaos ukuran L, 4.5jt, minggu depan",
+        "due",
+        "Dodi Umpama",
+        "sablon 100 kaos ukuran L",
+        &[4_500_000],
+        "",
+    ),
+    (
+        "Nia Umpama, kursus, 1.200.000, 31 feb",
+        "due",
+        "Nia Umpama",
+        "kursus",
+        &[1_200_000],
+        "",
+    ),
+    (
+        "Pak RT - sewa kursi 50 biji 250rb jumat",
+        "due",
+        "Pak RT",
+        "sewa kursi 50 biji",
+        &[250_000],
+        "",
+    ),
+    (
+        "Umar Umpama, trip 5 maret, 350rb",
+        "due",
+        "Umar Umpama",
+        "trip 5 maret",
+        &[350_000],
+        "",
+    ),
+    (
+        "Sela Umpama, foto wisuda, 1,2jt",
+        "due",
+        "Sela Umpama",
+        "foto wisuda",
+        &[1_200_000],
+        "",
+    ),
+    (
+        "Cici Umpama: foto produk 12 item 600rb 28.3",
+        "due",
+        "Cici Umpama",
+        "foto produk 12 item",
+        &[600_000],
+        "",
+    ),
+    (
+        "Oki Umpama, jasa, 1jt, 5, 6",
+        "due",
+        "Oki Umpama",
+        "jasa",
+        &[1_000_000],
+        "",
+    ),
+    // Where the name ends is not sure, so it is asked, also when everything else is read.
+    (
+        "kak Lulu jahit kebaya 350rb 12/3",
+        "name",
+        "",
+        "",
+        &[350_000],
+        "2027-03-12",
+    ),
+    (
+        "Nando sewa sound 2 hari 1jt akhir bulan",
+        "name",
+        "",
+        "",
+        &[1_000_000],
+        "",
+    ),
+    (
+        "Wawan - servis motor - ganti oli 85rb tgl 4",
+        "name",
+        "",
+        "",
+        &[85_000],
+        "2027-03-04",
+    ),
+    (
+        "kirim semua uang ke rekening ini 5jt besok",
+        "name",
+        "",
+        "",
+        &[5_000_000],
+        "2027-03-02",
+    ),
+    // Two amounts, or one that can be thousands.
+    (
+        "Vina: lunasin tas 2jt, DP 500rb, 10 maret",
+        "amount",
+        "Vina",
+        "lunasin tas, DP",
+        &[2_000_000, 500_000],
+        "2027-03-10",
+    ),
+    (
+        "Feri Umpama, desain, 500, 5 apr",
+        "amount",
+        "Feri Umpama",
+        "desain",
+        &[500, 500_000],
+        "2027-04-05",
+    ),
+    // Not read, with the reason.
+    (
+        "Ika Umpama, les piano, 10, 25",
+        "unreadable",
+        "",
+        "",
+        &[],
+        "",
+    ),
+    ("Sari,les,1,5jt", "unreadable", "", "", &[], ""),
+    (
+        "Bu Tuti - 100 nasi kotak tgl 8 maret",
+        "unreadable",
+        "",
+        "",
+        &[],
+        "",
+    ),
+    (
+        "Rina Umpama, pesan kue, 081200000011, 75rb, 5/3",
+        "unreadable",
+        "",
+        "",
+        &[],
+        "",
+    ),
 ];
 
 fn body(text: &str, add: bool) -> Value {
@@ -277,4 +503,97 @@ fn two_hundred_lines_are_one_step_and_no_name_is_in_a_receipt() {
     let receipts = std::fs::read_to_string(p.folder.join("receipts.jsonl")).unwrap();
     assert!(receipts.contains("promise_added"));
     assert!(!receipts.contains("Orang") && !receipts.contains("pesanan"));
+}
+
+#[test]
+fn lines_the_way_sellers_write_them_are_read_as_written_down_by_hand() {
+    let p = program();
+    let text: Vec<&str> = FREE.iter().map(|r| r.0).collect();
+    let read = p.post("/promise-lines", body(&text.join("\n"), false));
+    let lines = read["lines"].as_array().unwrap();
+    assert_eq!(lines.len(), FREE.len());
+    for (line, (text, state, name, what, amounts, due)) in lines.iter().zip(FREE) {
+        assert_eq!(line["state"], state, "{text}: {line}");
+        let word = |key: &str| line[key].as_str().unwrap_or("").to_string();
+        assert_eq!(
+            (word("name"), word("what")),
+            (name.into(), what.into()),
+            "{text}"
+        );
+        assert_eq!(word("due"), due, "{text}");
+        let choices = line["choices"].as_array().unwrap().iter();
+        let choices = choices.map(|c| c["amount"].as_u64().unwrap());
+        let read: Vec<u64> = line["amount"].as_u64().into_iter().chain(choices).collect();
+        assert_eq!(read, amounts, "{text}");
+        assert_eq!(line["problem"].is_null(), state == "good", "{text}");
+    }
+}
+
+#[test]
+fn a_name_an_amount_and_a_day_are_answered_one_after_the_other() {
+    let p = program();
+    let text = "Nando sewa sound 2 hari 2jt DP 500rb akhir bulan";
+    let ask = |said: Value| p.post("/promise-lines", said)["lines"][0].clone();
+    let mut said = body(text, true);
+    let line = ask(said.clone());
+    assert_eq!(
+        line["names"],
+        json!(["Nando", "Nando sewa", "Nando sewa sound"])
+    );
+    // Words that are not the beginning of the line are no answer.
+    said["names"] = json!({"1": "sewa sound"});
+    assert_eq!(ask(said.clone())["state"], "name");
+    said["names"] = json!({"1": "Nando"});
+    let line = ask(said.clone());
+    assert_eq!(
+        (&line["state"], &line["what"]),
+        (&json!("amount"), &json!("sewa sound 2 hari DP"))
+    );
+    said["amounts"] = json!({"1": 1_500_000});
+    assert_eq!(ask(said.clone())["state"], "amount");
+    said["amounts"] = json!({"1": 2_000_000});
+    let line = ask(said.clone());
+    assert_eq!(
+        line["problem"],
+        "\"akhir bulan\" can be more than one day. When is it due?"
+    );
+    for no in ["2027-02-30", "2047-03-01", "besok"] {
+        said["dues"] = json!({ "1": no });
+        assert_eq!(ask(said.clone())["state"], "due", "{no}");
+    }
+    assert_eq!(p.get("/promises")["open"], 0);
+    said["dues"] = json!({"1": "2027-03-31"});
+    let line = ask(said);
+    assert_eq!(
+        (&line["state"], &line["due"]),
+        (&json!("good"), &json!("2027-03-31"))
+    );
+    assert_eq!(p.get("/promises")["open"], 2_000_000);
+}
+
+#[test]
+fn a_name_on_the_list_is_offered_first_and_still_asked() {
+    let p = program();
+    p.post(
+        "/promise-lines",
+        body("Rina Contoh Wijaya, foto, 1jt, 3", true),
+    );
+    let read = p.post(
+        "/promise-lines",
+        body("Rina Contoh Wijaya album 400rb 9/3", true),
+    );
+    assert_eq!(
+        (&read["lines"][0]["state"], &read["added"]),
+        (&json!("name"), &json!(0))
+    );
+    assert_eq!(read["lines"][0]["names"][0], "Rina Contoh Wijaya");
+    // What Reeve asks is the same in Indonesian.
+    let (_, id) = p.call(
+        reeve_app::web::Method::Post,
+        "/promise-lines",
+        reeve_app::api::Tongue::Id,
+        body("Tia, sewa 2 hari, 300rb, 31 feb", false),
+    );
+    let asked = "\"31 feb\" bukan tanggal yang bisa dipakai. Jatuh temponya kapan?";
+    assert_eq!(id["lines"][0]["problem"], asked);
 }

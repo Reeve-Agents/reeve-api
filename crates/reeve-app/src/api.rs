@@ -2290,6 +2290,13 @@ pub struct PromiseLines {
     /// For lines at `amount`: the line's number and the amount meant.
     #[serde(default)]
     pub amounts: BTreeMap<u32, u64>,
+    /// For lines at `name`: the line's number and the name, one of the offered ones or more or
+    /// fewer words from the beginning of the line.
+    #[serde(default)]
+    pub names: BTreeMap<u32, String>,
+    /// For lines at `due`: the line's number and the day, `YYYY-MM-DD`.
+    #[serde(default)]
+    pub dues: BTreeMap<u32, String>,
     /// For lines at `who`: the line's number and the code of the person, or `new`.
     #[serde(default)]
     pub who: BTreeMap<u32, String>,
@@ -2333,8 +2340,10 @@ pub struct PromiseLine {
     pub due_text: Option<String>,
     /// The question, or why it is not added. `null` for a good line.
     pub problem: Option<String>,
-    /// Set at `amount`: the two ways it can be read.
+    /// Set at `amount`: the amounts it can be.
     pub choices: Vec<AmountChoice>,
+    /// Set at `name`: where the name may end.
+    pub names: Vec<String>,
     /// Set at `who`: the people with this name.
     pub people: Vec<PromisePerson>,
 }
@@ -2344,8 +2353,12 @@ pub struct PromiseLine {
 pub enum PromiseLineState {
     /// Will be added.
     Good,
-    /// The amount can be read two ways.
+    /// It is not sure where the name ends and what it is for begins.
+    Name,
+    /// The amount can be read two ways, or there are two.
     Amount,
+    /// There is no day, or one that Reeve cannot use. A field for a day.
+    Due,
     /// More than one person has this name.
     Who,
     /// The same person, amount and day is on the list, or further up in the paste.
