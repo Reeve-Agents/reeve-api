@@ -1,0 +1,135 @@
+{
+  "id": "invented-payout-file",
+  "version": 1,
+  "lane": 1,
+  "right": {
+    "who": "The seller downloads it from the own seller pages.",
+    "proof": "The file comes from the owner's own pages: nobody else can bring it."
+  },
+  "way": {
+    "kind": "file",
+    "form": "csv",
+    "addresses": [],
+    "demands": []
+  },
+  "asks": [],
+  "read": [
+    {
+      "thing": "payout",
+      "keep": [
+        {
+          "name": "order_number",
+          "kind": "id"
+        },
+        {
+          "name": "paid_out_on",
+          "kind": "day"
+        },
+        {
+          "name": "gross",
+          "kind": "money"
+        },
+        {
+          "name": "admin_fee",
+          "kind": "money"
+        },
+        {
+          "name": "service_fee",
+          "kind": "money"
+        },
+        {
+          "name": "paid_out",
+          "kind": "money"
+        }
+      ],
+      "drop": [
+        "buyer_name",
+        "phone",
+        "address",
+        "note"
+      ]
+    }
+  ],
+  "change": [],
+  "count": {
+    "by": "rows",
+    "unique": [
+      "order_number",
+      "row_kind"
+    ],
+    "newer": "paid_out_on"
+  },
+  "money": {
+    "unit": "rupiah",
+    "deductions": [
+      {
+        "field": "admin_fee",
+        "name": "Fee of the place for each order"
+      },
+      {
+        "field": "service_fee",
+        "name": "Fee for the service of the place"
+      }
+    ],
+    "unknown_deduction": "count_and_show_by_name"
+  },
+  "usual": {
+    "columns": "exact",
+    "middle_price_factor": 5
+  },
+  "cost": {
+    "kind": "free"
+  },
+  "terms": {
+    "link": "https://example.invalid/seller-terms",
+    "read_on": "2026-12-25",
+    "rule": "Only the seller's own report."
+  },
+  "gone": "Everything already read stays. The next month is typed or read from a new file.",
+  "recorded": {
+    "good": [
+      "good-1.csv"
+    ],
+    "empty": [
+      "empty-1.csv"
+    ],
+    "broken": [
+      "broken-1.csv"
+    ],
+    "repeated": [
+      "repeated-1.csv"
+    ],
+    "late": [
+      "late-1.csv"
+    ],
+    "hostile": [
+      "hostile-1.csv"
+    ]
+  },
+  "words": [
+    {
+      "en": "The seller downloads it from the own seller pages.",
+      "id": "Penjual mengunduhnya dari halaman penjual miliknya sendiri."
+    },
+    {
+      "en": "The file comes from the owner's own pages: nobody else can bring it.",
+      "id": "File berasal dari halaman milik pemilik sendiri: orang lain tidak bisa membawanya."
+    },
+    {
+      "en": "Fee of the place for each order",
+      "id": "Biaya tempat itu untuk setiap pesanan"
+    },
+    {
+      "en": "Fee for the service of the place",
+      "id": "Biaya layanan tempat itu"
+    },
+    {
+      "en": "Only the seller's own report.",
+      "id": "Hanya laporan milik penjual sendiri."
+    },
+    {
+      "en": "Everything already read stays. The next month is typed or read from a new file.",
+      "id": "Semua yang sudah dibaca tetap ada. Bulan berikutnya diketik atau dibaca dari file baru."
+    }
+  ]
+}

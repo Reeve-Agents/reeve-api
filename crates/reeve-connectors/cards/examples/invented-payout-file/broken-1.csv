@@ -1,0 +1,3 @@
+order_number,row_kind,paid_out_on,gross,admin_fee,service_fee,paid_out,buyer_name,phone,address,note
+INV-1003,sale,not-a-day,abc,3000
+INV-1004,sale,2027-03-03,"1000,

@@ -1,0 +1,17 @@
+{
+  "api_version": "3",
+  "orders": [
+    {
+      "order_number": "W-0001",
+      "created_on": "2026-01-02",
+      "total": 70000,
+      "payment_fee": 1400,
+      "status": "completed",
+      "customer_name": "Pembeli Contoh",
+      "customer_email": "",
+      "phone": "0812-0000-0001",
+      "billing_address": "Jalan Contoh 1",
+      "note": ""
+    }
+  ]
+}
