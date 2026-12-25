@@ -23,7 +23,7 @@ export function personBody(form, had) {
   const written = (form.amount || "").trim();
   const amount = /^\d{1,3}([.,]\d{3})*$|^\d+$/.test(written) ? Number(written.replace(/[.,]/g, "")) : 0;
   if (!name) return { missing: "needPersonName" };
-  if (!Number.isInteger(due_day) || due_day < 1 || due_day > 31) return { missing: "needDay" };
+  if (!Number.isInteger(due_day) || due_day < 1 || due_day > 31) return { missing: "needDayNumber" };
   if (!amount) return { missing: "needAmount" };
   const body = { name, due_day, amount };
   for (const key of ["phone", "email"]) {

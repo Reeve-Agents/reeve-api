@@ -195,8 +195,8 @@ impl Why {
                     format!("{name} sudah tidak ada di daftar."),
                 ),
                 Over::Changed => (
-                    "The name, day or amount in this text has changed.".into(),
-                    "Nama, tanggal, atau jumlah di teks ini sudah berubah.".into(),
+                    "The name, day or amount in this message has changed.".into(),
+                    "Nama, tanggal, atau jumlah di pesan ini sudah berubah.".into(),
                 ),
                 Over::Stopped => (
                     format!("{name} wrote STOP. Nothing goes to them."),
@@ -215,8 +215,8 @@ impl Why {
                     "Otomatisasinya dihentikan atau diubah.".into(),
                 ),
                 Over::Past => (
-                    "The date in this text has passed.".into(),
-                    "Tanggal di teks ini sudah lewat.".into(),
+                    "The date in this message has passed.".into(),
+                    "Tanggal di pesan ini sudah lewat.".into(),
                 ),
                 Over::Answer => (
                     "The answer or a fact in it has changed.".into(),
@@ -228,12 +228,12 @@ impl Why {
                 ),
             },
             Why::Not(Not::Late) if ready_at == 0 => (
-                "The day of this text is over.".into(),
-                "Hari untuk teks ini sudah lewat.".into(),
+                "The day of this message is over.".into(),
+                "Hari untuk pesan ini sudah lewat.".into(),
             ),
             Why::Not(Not::Late) => (
-                format!("This text was for {}. Another day needs a new yes.", day_of(ready_at, Tongue::En)),
-                format!("Teks ini untuk {}. Untuk hari lain perlu persetujuan baru.", day_of(ready_at, Tongue::Id)),
+                format!("This message was for {}. Another day needs a new yes.", day_of(ready_at, Tongue::En)),
+                format!("Pesan ini untuk {}. Untuk hari lain perlu persetujuan baru.", day_of(ready_at, Tongue::Id)),
             ),
             Why::Not(Not::Yet(yet)) => match yet {
                 Yet::Paused => (
@@ -258,8 +258,8 @@ impl Why {
                 ),
                 // Said with the name and the day in `hand_words`.
                 Yet::Rests(_) => (
-                    "This number got a text in the last three days.".into(),
-                    "Nomor ini dapat teks dalam tiga hari terakhir.".into(),
+                    "This number got a message in the last three days.".into(),
+                    "Nomor ini dapat pesan dalam tiga hari terakhir.".into(),
                 ),
                 Yet::Night => (
                     format!(
@@ -431,12 +431,12 @@ impl Core {
         if !m.about.is_empty() {
             let words = match why {
                 Why::Not(Not::Over(Over::Changed)) => Some((
-                    "The list has changed since this text was written. Prepare it again.",
-                    "Daftarnya sudah berubah sejak teks ini ditulis. Siapkan lagi.",
+                    "The list has changed since this message was written. Prepare it again.",
+                    "Daftarnya sudah berubah sejak pesan ini ditulis. Siapkan lagi.",
                 )),
                 Why::Not(Not::Late) => Some((
-                    "This text was for another day. First say what has come in today, then prepare it again.",
-                    "Teks ini untuk hari lain. Katakan dulu apa yang sudah masuk hari ini, lalu siapkan lagi.",
+                    "This message was for another day. First say what has come in today, then prepare it again.",
+                    "Pesan ini untuk hari lain. Katakan dulu apa yang sudah masuk hari ini, lalu siapkan lagi.",
                 )),
                 _ => None,
             };
@@ -454,8 +454,8 @@ impl Core {
             });
             let (en, id) = if !m.about.is_empty() {
                 (
-                    format!("This text is too long for a WhatsApp link (more than {LINK_TEXT_MAX} characters). Prepare it again with fewer words."),
-                    format!("Teks ini terlalu panjang untuk tautan WhatsApp (lebih dari {LINK_TEXT_MAX} karakter). Siapkan lagi dengan kata yang lebih sedikit."),
+                    format!("This message is too long for a WhatsApp link (more than {LINK_TEXT_MAX} characters). Prepare it again with fewer words."),
+                    format!("Pesan ini terlalu panjang untuk tautan WhatsApp (lebih dari {LINK_TEXT_MAX} karakter). Siapkan lagi dengan kata yang lebih sedikit."),
                 )
             } else if answer {
                 (
@@ -1035,8 +1035,8 @@ impl Core {
         let name = self.name_of(&m.person);
         if self.way_of(&m.person) == Way::Email || m.mail.is_some() {
             return Err(No::not_accepted([
-                "This text goes by email, not by a link. Use the button for email.",
-                "Teks ini dikirim lewat email, bukan lewat tautan. Pakai tombol email.",
+                "This message goes by email, not by a link. Use the button for email.",
+                "Pesan ini dikirim lewat email, bukan lewat tautan. Pakai tombol email.",
             ]));
         }
         let cleared = self.hand_clear(&m, now).map_err(|why| {
@@ -1152,8 +1152,8 @@ impl Core {
                 HandState::Later,
                 if gone {
                     Both::new(
-                        "Written down: you did not send it. This text is not right any more, so its button is gone.",
-                        "Dicatat: Anda belum mengirimnya. Teks ini sudah tidak tepat, jadi tombolnya hilang.",
+                        "Written down: you did not send it. This message is not right any more, so its button is gone.",
+                        "Dicatat: Anda belum mengirimnya. Pesan ini sudah tidak tepat, jadi tombolnya hilang.",
                     )
                 } else {
                     Both::new(

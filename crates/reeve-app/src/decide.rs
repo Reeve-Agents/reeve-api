@@ -1321,8 +1321,8 @@ impl Core {
             .answer(ledger, &self.scanner, Some(now), question, Role::Owner, pick_, &facts, language)
             .map_err(|why| match why {
                 QuestionError::BadAnswer => No::not_accepted([
-                    "This text has an amount, a link or a claim that Reeve cannot check. The only amount it knows is the one on your people list.",
-                    "Teks ini memuat jumlah, tautan, atau klaim yang tidak bisa diperiksa Reeve. Jumlah yang dikenal hanya yang ada di daftar orang.",
+                    "This message has an amount, a link or a claim that Reeve cannot check. The only amount it knows is the one on your people list.",
+                    "Pesan ini memuat jumlah, tautan, atau klaim yang tidak bisa diperiksa Reeve. Jumlah yang dikenal hanya yang ada di daftar orang.",
                 ]),
                 QuestionError::Receipt(e) => No::stopped_by(&e),
                 _ => No::changed(["This question is not open any more.", "Pertanyaan ini sudah tidak terbuka."]),
@@ -1838,8 +1838,8 @@ impl Core {
                 )
             } else if about.contains(crate::leaving::NEW) {
                 (
-                    "The name, day or amount changed after your yes, so Reeve asks you again with the new text.",
-                    "Nama, tanggal, atau jumlahnya berubah setelah Anda setuju, jadi Reeve bertanya lagi dengan teks yang baru.",
+                    "The name, day or amount changed after your yes, so Reeve asks you again with the new message.",
+                    "Nama, tanggal, atau jumlahnya berubah setelah Anda setuju, jadi Reeve bertanya lagi dengan pesan yang baru.",
                 )
             } else if about.contains(crate::trust::ASK) {
                 (

@@ -83,8 +83,8 @@ const RUNS: Words = Words {
                         "Pesan yang biasa terkirim sendiri, sepuluh menit setelah terlihat di hari Anda. Paginya Reeve dulu bertanya siapa yang sudah bayar, jadi paling cepat pukul 10:00.",
                     ),
     stays: (
-                        "Only these people, this text and this time; anything else still asks you.",
-                        "Hanya orang, teks, dan jam ini; selain itu tetap ditanyakan.",
+                        "Only these people, this message and this time; anything else still asks you.",
+                        "Hanya orang, pesan, dan jam ini; selain itu tetap ditanyakan.",
                     ),
     back: (
                         "One press on your day takes it back, and so does your no or undo, or a customer who complains or says stop.",

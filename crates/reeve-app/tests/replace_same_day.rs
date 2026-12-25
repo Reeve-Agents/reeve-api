@@ -111,7 +111,7 @@ fn a_card_that_is_open_is_replaced_by_one_with_the_new_text_at_the_new_time() {
     // The card says what happens today, and does not call it a "no".
     let about = approval["about"].to_string();
     assert!(
-        about.contains("Today's reminder goes out with the new text"),
+        about.contains("Today's reminder goes out with the new message"),
         "{about}"
     );
     assert!(!about.contains("means no"), "{about}");
@@ -142,7 +142,7 @@ fn a_message_in_its_ten_minutes_is_replaced_and_the_new_one_goes_out_once() {
     let approval = replace(&p, json!({"time": "10:00", "message": NEW}));
     let about = approval["about"].to_string();
     assert!(
-        about.contains("Today's reminder goes out with the new text"),
+        about.contains("Today's reminder goes out with the new message"),
         "{about}"
     );
     p.wait(3_600);
@@ -233,7 +233,7 @@ fn a_longer_lead_whose_day_is_behind_us_still_asks_today() {
     let approval = replace(&p, json!({"days_before": 5, "message": NEW}));
     let about = approval["about"].to_string();
     assert!(
-        about.contains("Today's reminder goes out with the new text"),
+        about.contains("Today's reminder goes out with the new message"),
         "{about}"
     );
     // The approval does not name a time that will not happen.
@@ -260,7 +260,7 @@ fn nothing_that_can_go_out_is_not_promised() {
     let approval = replace(&p, json!({"time": "10:00", "message": NEW}));
     let about = approval["about"].to_string();
     assert!(
-        !about.contains("Today's reminder goes out with the new text"),
+        !about.contains("Today's reminder goes out with the new message"),
         "{about}"
     );
     let impact = approval["impact"].to_string();

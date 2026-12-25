@@ -670,3 +670,25 @@ fn an_older_fast_code_is_made_slow_at_the_next_start_without_the_number() {
     let row = rows["people"].as_array().unwrap().iter().find(|r| r["name"] == "Dewi Contoh");
     assert_eq!(row.unwrap()["stopped"], true);
 }
+
+/// Where a name is gone the owner reads "Erased person", not the code (T-UX-602).
+#[test]
+fn no_screen_shows_the_code_where_the_name_was() {
+    use std::sync::atomic::Ordering;
+    const FIRST: u64 = 1_803_866_400;
+    let p = Program::new(false);
+    p.set_up();
+    p.clock.store(FIRST, Ordering::SeqCst);
+    let lines = "Rina Contoh, foto nikah, 1.500.000, 1";
+    p.post("/promise-lines", json!({"text": lines, "kind": "service", "add": true}));
+    p.post("/promises/promise-1", json!({"came": 1_500_000}));
+    erase(&p, "K01");
+    let month = p.get("/month/2027-03").to_string();
+    assert!(month.contains("Erased person, foto nikah"), "{month}");
+    for route in ["/month/2027-03", "/promises", "/people", "/hand", "/came-after", "/home", "/desk", "/receipts", "/chat"] {
+        let seen = p.get(route).to_string();
+        for code in ["\"name\":\"K01\"", "K01,", "(K01)"] {
+            assert!(!seen.contains(code), "{route} shows {code}: {seen}");
+        }
+    }
+}

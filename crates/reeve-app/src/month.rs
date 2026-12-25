@@ -143,6 +143,7 @@ impl Core {
                     .named
                     .clone()
                     .unwrap_or_else(|| self.name_of(&p.person));
+                let name = self.no_code(name, t);
                 let what = format!("{name}, {}", p.what);
                 let mut r = row(&what, part.day, i64::try_from(part.amount).unwrap_or(0), t);
                 r.words = Some(pick(t, "from what they owed", "dari catatan belum masuk").into());
@@ -168,7 +169,8 @@ impl Core {
                         .paid_kept
                         .get(due)
                         .map_or((p.amount, p.name.as_str()), |k| (k.amount, k.name.as_str()));
-                    let mut r = row(name, d, i64::try_from(amount).unwrap_or(0), t);
+                    let name = self.no_code(name.to_string(), t);
+                    let mut r = row(&name, d, i64::try_from(amount).unwrap_or(0), t);
                     // Both were written down for this person: each says which one it is, so that
                     // the same money twice is seen.
                     if parts_of.contains(p.alias.as_str()) {

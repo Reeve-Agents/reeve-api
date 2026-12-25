@@ -310,7 +310,7 @@ impl Core {
                 ),
                 pick(
                     t,
-                    "The text is the one you approved. Reeve fills in the day and the numbers.",
+                    "The message is the one you approved. Reeve fills in the day and the numbers.",
                     "Teksnya yang Anda setujui. Reeve mengisi tanggal dan angkanya.",
                 ),
             )

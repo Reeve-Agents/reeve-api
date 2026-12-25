@@ -202,8 +202,8 @@ impl Core {
         // Built once now: an address or a text that cannot be sent is known at the press.
         mail.to_data().map_err(|_| {
             No::not_accepted([
-                "This text cannot be sent as an email.",
-                "Teks ini tidak bisa dikirim sebagai email.",
+                "This message cannot be sent as an email.",
+                "Pesan ini tidak bisa dikirim sebagai email.",
             ])
         })?;
         Ok((mail, subject))
@@ -228,14 +228,14 @@ impl Core {
         }
         if self.way_of(&m.person) != Way::Email {
             return Err(No::not_accepted([
-                "This person gets texts by chat. Set their way to email first.",
-                "Orang ini menerima teks lewat chat. Ubah dulu caranya menjadi email.",
+                "This person gets messages by chat. Set their way to email first.",
+                "Orang ini menerima pesan lewat chat. Ubah dulu caranya menjadi email.",
             ]));
         }
         if m.mail.is_some() || matches!(m.state, HandState::Opened | HandState::Sent) {
             return Err(No::changed([
-                "This text is on its way, or was opened or sent already.",
-                "Teks ini sedang dikirim, atau sudah dibuka atau dikirim.",
+                "This message is on its way, or was opened or sent already.",
+                "Pesan ini sedang dikirim, atau sudah dibuka atau dikirim.",
             ]));
         }
         let cleared = self.hand_clear(&m, now).map_err(|why| {
@@ -288,7 +288,7 @@ impl Core {
         if m.mail.as_ref().map(|x| x.state) != Some(MailState::Waiting) {
             return Err(No::changed([
                 "It did not wait for its mail: it cannot be taken back.",
-                "Teks ini tidak menunggu dikirim: tidak bisa dibatalkan.",
+                "Pesan ini tidak menunggu dikirim: tidak bisa dibatalkan.",
             ]));
         }
         self.hand_receipt(&m, "hand_mail_undone", now)?;

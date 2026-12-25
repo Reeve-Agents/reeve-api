@@ -164,16 +164,16 @@ impl Core {
         let after_text = match (sent.is_empty(), t) {
             (true, _) => pick(
                 t,
-                "You have not sent a text about money yet.",
-                "Anda belum mengirim teks soal uang.",
+                "You have not sent a message about money yet.",
+                "Anda belum mengirim pesan soal uang.",
             )
             .into(),
             (_, Tongue::En) => format!(
-                "{} came in within {FOLLOW_DAYS} days after a text you sent.",
+                "{} came in within {FOLLOW_DAYS} days after a message you sent.",
                 money(f.after)
             ),
             (_, Tongue::Id) => format!(
-                "{} masuk dalam {FOLLOW_DAYS} hari setelah teks yang Anda kirim.",
+                "{} masuk dalam {FOLLOW_DAYS} hari setelah pesan yang Anda kirim.",
                 money(f.after)
             ),
         };
@@ -209,8 +209,8 @@ impl Core {
             without_receipt: missing.get(),
             says: pick(
                 t,
-                "This counts what came in after a text. Some of it would have come in without one, and Reeve does not know how much.",
-                "Ini menghitung uang yang masuk setelah teks. Sebagian mungkin tetap masuk tanpa teks, dan Reeve tidak tahu berapa.",
+                "This counts what came in after a message. Some of it would have come in without one, and Reeve does not know how much.",
+                "Ini menghitung uang yang masuk setelah pesan. Sebagian mungkin tetap masuk tanpa pesan, dan Reeve tidak tahu berapa.",
             )
             .into(),
         }

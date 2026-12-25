@@ -51,14 +51,15 @@ const SCREENS = {
   tell: { read: ["/tell", "/people", "/lists", "/ready"], hidden: true, view: ([telling, list, numbers, start], c) => tell(telling.current, list.people, c, numbers.lists, { ready: start.sentences, rest: telling.rest }) },
   decisions: { read: ["/decisions"], view: ([data], c) => inbox(data, c, c.w, c) },
   promises: { read: ["/promises", "/hand", "/came-after", "/people"], timely: true, view: ([data, byHand, cameAfter, list], c) => promises(data, byHand, cameAfter, list, c) },
-  // `extra` screens are behind "More".
-  chat: { read: ["/chat"], extra: true, view: ([data], c) => chat(data, c) },
-  people: { read: ["/people"], extra: true, view: ([data], c) => people(data, c) },
+  // `extra` screens are behind "More", in the order of an owner's day: money first, then who and what,
+  // then what was done, settings last.
   bills: { read: ["/bills", "/bills/week"], extra: true, view: ([data, week], c) => bills(data, week, c) },
   // `read` as a function: the month asked for, or the month the business is in.
   pay: { read: () => [`/pay/${state.month || dayOf(state.status.now.at).slice(0, 7)}`], extra: true, view: ([data], c) => pay(data, c) },
   month: { read: () => [monthPath(state.status)], extra: true, view: ([data], c) => month(data, c) },
+  people: { read: ["/people"], extra: true, view: ([data], c) => people(data, c) },
   lists: { read: ["/lists"], extra: true, view: ([data], c) => lists(data, c) },
+  chat: { read: ["/chat"], extra: true, view: ([data], c) => chat(data, c) },
   page: { read: ["/page"], extra: true, view: ([data], c) => page(data, c) },
   // `timely`: what can be pressed goes by the hour, so it is read again every minute.
   hand: { read: ["/hand"], hidden: true, timely: true, view: ([data], c) => hand(data, c) },
@@ -66,10 +67,15 @@ const SCREENS = {
   answers: { read: ["/answers"], hidden: true, later: true, view: ([data], c) => answers(data, c) },
   // Only a Reeve that was put back from a copy has this card. The day leads to it.
   restored: { read: ["/restore"], hidden: true, view: ([data], c) => restored(data, c) },
-  backup: { read: ["/backup"], extra: true, view: ([data], c) => backup(data, c) },
   receipts: { read: ["/receipts"], extra: true, view: ([data], c) => receipts(data, c) },
+  backup: { read: ["/backup"], extra: true, view: ([data], c) => backup(data, c) },
   lock: { read: ["/lock"], extra: true, view: ([data], c) => lockChoices(data, c) },
 };
+
+/** A "no" above or below the window is brought into it, so that a press never seems to do nothing. */
+function showRefusal() {
+  root.querySelector("main [role=alert]")?.scrollIntoView?.({ block: "nearest" });
+}
 
 /** What each start on the desk opens: the screen, a fold on it, and the box for the cursor. */
 const STARTS = {
@@ -325,6 +331,7 @@ const actions = {
   refuse(id, word, field) {
     state.problem = { id, text: WORDS[state.lang][word] };
     render();
+    showRefusal();
     if (field) kept(field)?.focus();
   },
   /** What Reeve read from a paste of people, kept for the screen until another press. */
@@ -429,6 +436,7 @@ const actions = {
     state.busy = false;
     await look(true);
     render();
+    if (!got) showRefusal();
     // A refused owner code: stay in its field, so the next try is one step away.
     if (!got && secrets.length) kept(secrets[0])?.focus();
     if (!again) return got;

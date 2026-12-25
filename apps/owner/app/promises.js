@@ -249,7 +249,7 @@ function text(c, data, messages) {
   const answered = (words) => (kept?.numbers?.words === words ? kept.numbers.all : undefined);
   const own = (answer) => {
     const words = (c.value(box) || "").trim();
-    if (!words) return c.refuse("text", "needText", box);
+    if (!words) return c.refuse("text", "needMessage", box);
     const all = answer ? { ...answered(words), ...answer } : answered(words);
     if (answer) c.keepPromises({ numbers: { words, all } });
     return prepare(c, one.person, words, "text", all);
@@ -284,7 +284,7 @@ function text(c, data, messages) {
 
 // ---- adding one, or many from a paste ----
 
-function addOne(c, list) {
+function addOne(c, list, first) {
   const { w } = c;
   const who = c.value("add-who") || "new";
   const kinds = KINDS.map((kind) => [kind, w.promises.kinds[kind]]);
@@ -304,7 +304,7 @@ function addOne(c, list) {
     if (done) for (const key of ["name", "what", "amount", "due"]) c.fill(`add-${key}`, "");
     c.keepPromises({ again: !done });
   };
-  return h("div", { class: "card" }, fold("add-box", w.promises.addOne,
+  const box = fold("add-box", w.promises.addOne,
     choice("add-who", w.promises.who, [["new", w.promises.newPerson, true], ...list.map((p) => [p.alias, p.name])], { onchange: () => c.redraw() }),
     who === "new" && field("add-name", w.name, { maxlength: 60 }),
     field("add-what", w.promises.what, { maxlength: 80 }),
@@ -314,7 +314,10 @@ function addOne(c, list) {
     refusal(c, "add"),
     // Only after a "no": the core asked if it is somebody else, or a second one.
     c.promises?.again && [who === "new" && tick("add-else", w.promises.somebodyElse), tick("add-second", w.promises.second)],
-    button(c, "add-save", w.promises.add, add)));
+    button(c, "add-save", w.promises.add, add));
+  // With nothing on the list yet, the box to write the first one is open: one press less.
+  if (first) box.attrs.open = true;
+  return h("div", { class: "card" }, box);
 }
 
 const PASTE = "paste-text";
@@ -424,7 +427,7 @@ export function promises(data, byHand, cameAfter, list, c) {
     question(c, data),
     undo(c, data),
     text(c, data, byHand.messages),
-    addOne(c, list.people),
+    addOne(c, list.people, data.rows.length + data.closed.length === 0),
     paste(c),
     data.rows.length + data.closed.length > 0 && after(c, cameAfter),
     paid.length > 0 && fold("paid-box", `${w.promises.paid} (${paid.length})`,

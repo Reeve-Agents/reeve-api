@@ -82,7 +82,7 @@ const REASONS: [(&str, &str, Then); 16] = [
     ("stop", "wrote STOP", Then::Nothing),
     ("may mean stop", "", Then::Nothing),
     ("somebody with this number may mean stop", "may mean stop", Then::Nothing),
-    ("this number got a text", "just got a text for Sari Kantor", Then::Nothing),
+    ("this number got a text", "just got a message for Sari Kantor", Then::Nothing),
     ("permission taken back", "permission", Then::Nothing),
     ("automation stopped", "stopped or changed", Then::Nothing),
     ("automation replaced", "stopped or changed", Then::Nothing),

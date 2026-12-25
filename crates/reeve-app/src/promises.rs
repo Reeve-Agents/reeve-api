@@ -236,8 +236,8 @@ fn state_words(p: &Promise, t: Tongue) -> &'static str {
         PromiseState::Open => pick(t, "Not in yet", "Belum masuk"),
         PromiseState::Disputed => pick(
             t,
-            "They say it is wrong. No text names it until you decide.",
-            "Katanya tidak benar. Tidak ada teks yang menyebut ini sampai Anda memutuskan.",
+            "They say it is wrong. No message names it until you decide.",
+            "Katanya tidak benar. Tidak ada pesan yang menyebut ini sampai Anda memutuskan.",
         ),
         PromiseState::Paid => pick(t, "All of it came in", "Sudah masuk semua"),
         PromiseState::GivenUp => pick(t, "You let it go", "Anda melepasnya"),
@@ -320,7 +320,7 @@ impl Core {
         PromiseRow {
             id: p.id.clone(),
             person: p.person.clone(),
-            name: self.name_of(&p.person),
+            name: self.no_code(self.name_of(&p.person), t),
             what: p.what.clone(),
             kind: p.kind,
             kind_words: kind_words(p.kind, t).into(),
@@ -595,8 +595,8 @@ impl Core {
         self.promise_receipt(&p.id, &p.person, &figures, "list_looked_at", now)?;
         self.state.promises.look_first.remove(&p.person);
         let message = Both::new(
-            "Good. Texts about money can be prepared for them again.",
-            "Baik. Teks soal uang bisa disiapkan lagi untuk orang ini.",
+            "Good. Messages about money can be prepared for them again.",
+            "Baik. Pesan soal uang bisa disiapkan lagi untuk orang ini.",
         );
         Ok(self.promise_done(&p.id, &p.person, &message, t))
     }
@@ -724,8 +724,10 @@ impl Core {
             Some(d) => both(|t| {
                 let on = day(start_of(d), t).text;
                 match t {
-                    Tongue::En => format!("Written down. No text about this until {on} is over."),
-                    Tongue::Id => format!("Tercatat. Tidak ada teks soal ini sampai {on} lewat."),
+                    Tongue::En => {
+                        format!("Written down. No message about this until {on} is over.")
+                    }
+                    Tongue::Id => format!("Tercatat. Tidak ada pesan soal ini sampai {on} lewat."),
                 }
             }),
         })
@@ -752,8 +754,8 @@ impl Core {
         }
         Ok(if disputed {
             Both::new(
-                "No text names this until you decide.",
-                "Tidak ada teks yang menyebut ini sampai Anda memutuskan.",
+                "No message names this until you decide.",
+                "Tidak ada pesan yang menyebut ini sampai Anda memutuskan.",
             )
         } else {
             Both::new("It counts as open again.", "Dihitung belum masuk lagi.")
