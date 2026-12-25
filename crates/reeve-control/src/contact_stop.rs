@@ -124,9 +124,9 @@ impl Last {
     /// START, settles them. In the same second they stay open.
     fn open_unsure(&self) -> Option<&String> {
         self.unsure.as_ref().filter(|u| {
-            self.cleared.as_ref().is_none_or(|c| c < u)
-                && self.stop.as_ref().is_none_or(|s| s < u)
-                && self.start.as_ref().is_none_or(|s| s <= u)
+            self.cleared.as_ref().is_none_or(|c| c < *u)
+                && self.stop.as_ref().is_none_or(|s| s < *u)
+                && self.start.as_ref().is_none_or(|s| s <= *u)
         })
     }
 
