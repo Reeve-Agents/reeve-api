@@ -303,7 +303,6 @@ fn what_waited_for_the_owners_hands_for_them_is_taken_back() {
     p.decide(&card.expect("a run"), json!({"answer": "send"}));
     p.clock.fetch_add(11 * 60, std::sync::atomic::Ordering::SeqCst);
     p.tick();
-    p.post("/practice/skip", json!({"to": "next_event"}));
     let rows = |p: &Program| -> Vec<String> {
         let hand = p.get("/hand");
         let all = hand["messages"].as_array().unwrap().iter();
@@ -336,7 +335,6 @@ fn what_the_owner_said_she_sent_stays_as_a_fact_without_its_text() {
     p.decide(&card.expect("a run"), json!({"answer": "send"}));
     p.clock.fetch_add(11 * 60, std::sync::atomic::Ordering::SeqCst);
     p.tick();
-    p.post("/practice/skip", json!({"to": "next_event"}));
     let hand = p.get("/hand");
     let row = hand["messages"].as_array().unwrap().iter().find(|m| m["person"] == "K01");
     let id = row.unwrap()["id"].as_str().unwrap().to_string();
