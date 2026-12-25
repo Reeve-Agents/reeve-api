@@ -418,7 +418,7 @@ impl Core {
                 .and_then(Value::as_str)
                 .unwrap_or("")
                 .to_lowercase();
-            if emails.iter().any(|e| *e == to) {
+            if emails.contains(&to) {
                 mail.insert("to".into(), Value::String(alias.into()));
                 mail.insert("subject".into(), Value::String(String::new()));
                 mail.insert("text".into(), Value::String(String::new()));
