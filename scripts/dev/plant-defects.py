@@ -13,6 +13,8 @@ import json, os, subprocess, sys
 
 ROOT = os.getcwd()
 RUN = {
+    # T-VF-751, with SPECS=docs/06-design/delivery/INC-10-planted-defects.jsonl.
+    "promises": "sh scripts/dev/rust-queue.sh test -p reeve-app --locked --test all -- promises_attack::",
     "control": "cargo test -p reeve-control --locked --test all",
     "verify": "cargo test -p reeve-verify --locked",
     # The suites of T-VF-940 alone: a defect is only counted when one of them turns red.
@@ -26,7 +28,7 @@ RUN = {
     "walk-runs": "cargo build -p reeve-app --bin reeve --locked && node scripts/e2e/runnable-reeve.mjs --lang en --only walk-runs --headless",
 }
 BROWSER = ("e2e", "walk-kinds", "walk-runs")
-SPECS = os.path.join(ROOT, "docs/06-design/delivery/INC-4-planted-defects.jsonl")
+SPECS = os.path.join(ROOT, os.environ.get("SPECS", "docs/06-design/delivery/INC-4-planted-defects.jsonl"))
 
 
 def main(prefixes):
