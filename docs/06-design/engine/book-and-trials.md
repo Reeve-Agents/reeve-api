@@ -187,3 +187,26 @@ Only words: a shorter text, a kinder sentence, another title. It never decides w
 | A database | none (`rusqlite` is not there) | Not needed: files as above. If one import a day for years becomes slow, months are joined into one file |
 
 These libraries are accepted for INC-11 with exactly these options (orchestrator under KEP-24, 2026-12-25); their licences and known faults are checked in the PR that adds them. A download or a cost is a question for Hans.
+
+### Checked in the first PR of T-CN-756 (2026-12-26)
+
+`crates/reeve-connectors/Cargo.toml` holds exactly `zip = { version = "9.4", default-features = false, features = ["deflate-flate2"] }`, `flate2 = { version = "1", default-features = false, features = ["rust_backend"] }` and `quick-xml = "0.41"`. `cargo check`, `clippy` and the test `sheet` run with `--offline --locked`. Nine packages are new in `Cargo.lock`:
+
+| Package | Version | Licence | Why it is there |
+|---|---|---|---|
+| `zip` | 9.4.1 | MIT | Lists and unpacks the parts of a workbook |
+| `quick-xml` | 0.41.0 | MIT | Reads the xml of a part, event by event |
+| `flate2` | 1.1.11 | MIT OR Apache-2.0 | Unpacks deflate, with the Rust backend |
+| `miniz_oxide` | 0.9.1 | MIT OR Zlib OR Apache-2.0 | The Rust backend of `flate2` |
+| `adler2` | 2.0.1 | 0BSD OR MIT OR Apache-2.0 | Checksum for `miniz_oxide` |
+| `simd-adler32` | 0.3.10 | MIT | Checksum for `miniz_oxide` |
+| `typed-path` | 0.13.0 | MIT OR Apache-2.0 | Names of parts, for `zip` |
+| `nix` | 0.31.3 | MIT | Only built on macOS and the BSDs, for `zip` |
+| `cfg_aliases` | 0.2.2 | MIT | Build helper of `nix` |
+
+All other packages these need (`crc32fast`, `memchr`, `indexmap`, `libc`, `getrandom`) were in the lock file already. No C library, no password code (`aes`, `hmac`, `pbkdf2`, `sha1` are not built), no `zopfli`, no `bzip2`, no `lzma`: a workbook that uses them is "damaged" for Reeve, and a file with a password is refused in words.
+
+`cargo audit --no-fetch` with the advisory database of 2026-12-24 (1,691 advisories, in `~/.cargo/advisory-db`): no advisory and no warning on any of these nine packages or on the five that were there. The workspace had 48 vulnerabilities and 4 warnings before the PR and has the same ones after it (`wasmtime`, `wasmtime-wasi`, `curve25519-dalek`, `crypto-bigint`, and four unmaintained packages): none comes from this PR. `[AWAITING HANS: legal check]` is not needed: all licences are permissive.
+
+What `zip` 9.4 does that a reader must know: `name()` of a part gives a result (a name that is not valid is an error), a size in the list of parts is a claim of the file, and the list is read from the end of the file, so a file that is cut has none.
+
