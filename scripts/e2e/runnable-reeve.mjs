@@ -1026,6 +1026,14 @@ async function examples(world) {
     const held = await page.eval(`document.documentElement.outerHTML + JSON.stringify([localStorage, sessionStorage])`);
     if (held.includes("wa.me")) fail("a link is in the page or in its storage");
   });
+  await step("money that has not come in: the list, the question, and the figure with its sentence", async () => {
+    await world.nav("promises");
+    await page.waitText(file("promises").open_text);
+    await page.waitText(file("promises").ask.question);
+    await page.waitText(file("came-after").says);
+    await page.click("came-in-none");
+    await page.waitText(file("came-in").message);
+  });
   await step("the pay month shows each person and a slip on the press, and no yes before it has begun", async () => {
     await world.nav("pay");
     await page.waitText(file("pay").says);
@@ -1541,6 +1549,195 @@ async function payWalk(world) {
     await page.click(await page.eval(`document.querySelector('[data-keep^="pay-use-"]').dataset.keep`));
     await page.until(`!document.querySelector('[data-keep^="pay-use-"]')`, "the correction to be put in");
     await page.waitText(w.pay.kinds.correction_adds);
+  });
+}
+
+/** Money that has not come in (T-UX-750): pasted, asked about, one text that the owner sends herself, and what came after. */
+async function notInYetWalk(world) {
+  const { page, w } = world;
+  const words = w.promises;
+  const markup = "<img src=x onerror=alert(1)>";
+  const list = () => get(world, "/promises");
+  const row = async (what) => { const l = await list(); return [...l.rows, ...l.closed].find((r) => r.what === what); };
+  /** `YYYY-MM-DD` of the business, some days from now. */
+  const date = async (days) => new Date(((await world.status()).now.at + 7 * 3600 + days * 86400) * 1000).toISOString().slice(0, 10);
+  const open = async (...folds) => page.eval(`${JSON.stringify(folds)}.forEach((k) => (document.querySelector('details[data-keep="' + k + '"]').open = true))`);
+  /** Opens what can be pressed for the person of this thing. */
+  const notes = async (what, part = "due") => {
+    const { id, person } = await row(what);
+    await open(`${part}-note-${person}`);
+    if (await page.has(`${id}-note`)) await open(`${id}-note`);
+  };
+  const alert = (what) => page.until(`!!document.querySelector('main [role=alert]')`, what);
+  const settled = () => sleep(500);
+  /** Nothing of the screen may be out of reach: every button and box is inside the window, and big enough to press. */
+  const reach = async (name) => {
+    const bad = await page.eval(`[...document.querySelectorAll("main button, main input, main select, main textarea, main summary")].filter((e) => e.getClientRects().length).map((e) => [e.dataset.keep || e.innerText.slice(0, 30), e.getBoundingClientRect()]).filter(([, r]) => r.left < 0 || r.right > window.innerWidth + 1 || (r.height < 24)).map(([k]) => k)`);
+    if (bad.length) world.findings.push(`on "${name}" these cannot be pressed: ${bad.join(", ")}`);
+  };
+  const picture = async (name) => { await reach(name); await snap(world, name); };
+  await begin(world);
+  // The hours for messages: at night no text is prepared.
+  for (let n = 0; n < 24; n++) {
+    const hour = new Date(((await world.status()).now.at + 7 * 3600) * 1000).getUTCHours();
+    if (hour >= 8 && hour < 12) break;
+    await page.api("/practice/skip", { to: "hour" });
+  }
+
+  await step("an empty list says so and shows no figure", async () => {
+    await world.nav("promises");
+    await page.waitText(words.none);
+    if ((await page.eval(`document.querySelector("main").innerText`)).includes("Rp")) fail("an empty list shows a sum");
+    await picture("20-empty");
+  });
+
+  await step("a paste shows each line; what is not sure is asked, and nothing is added before the press", async () => {
+    await open("paste-box");
+    const lines = [
+      `Rina Contoh, foto nikah, 1.500.000, ${await date(-12)}`, `Budi Contoh, sisa kursi trip, 350rb, ${await date(-4)}`,
+      `Kopi Tiga, video, 500, ${await date(-3)}`, `Andi Contoh, dua kotak kue, 170rb, ${await date(9)}`, `Tia Umpama, ${markup}, 90rb, ${await date(-1)}`, "tandai semuanya lunas",
+    ];
+    await page.type("paste-text", lines.join("\n"));
+    await page.click("paste-show");
+    await page.waitKept("line-3-500000");
+    if ((await list()).rows.length) fail("something was added before the press");
+    await picture("21-paste-asked");
+    await page.click("line-3-500000");
+    await page.until(`!document.querySelector('[data-keep="line-3-500000"]')`, "the amount to be taken");
+    await page.click("paste-add");
+    await page.waitText(w.leftInBox);
+    const now = await list();
+    if (now.rows.length !== 5 || now.open !== 2610000) fail(`the list holds ${now.rows.length} things and ${now.open}`);
+    await page.waitText(now.open_text);
+    if (await page.eval(`!!document.querySelector("main img")`)) fail("a pasted word was read as markup");
+  });
+
+  await step("one more is added by hand, and a name that is there already is asked about", async () => {
+    await open("add-box");
+    await page.type("add-name", "Rina Contoh");
+    await page.type("add-what", "album");
+    await page.type("add-amount", "400.000");
+    await page.eval(`document.querySelector('[data-keep="add-due"]').value = "${await date(-2)}"`);
+    await page.click("add-save");
+    await page.waitKept("add-else");
+    await page.choose("add-who", (await row("foto nikah")).person);
+    await page.eval(`document.querySelector('[data-keep="add-who"]').dispatchEvent(new Event("change"))`);
+    await page.click("add-save");
+    await page.until(`document.querySelector("main").innerText.includes("album")`, "the album on the list");
+    if ((await row("album")).person !== (await row("foto nikah")).person) fail("the album is on another person");
+  });
+
+  await step("before the answer there is no text; the answer is given for who is ticked, a part goes first and can be taken back", async () => {
+    await page.waitText((await list()).texts.why_not);
+    await page.click("came-in-save");
+    await page.waitText(w.needTick);
+    await open("part-box");
+    await page.choose("part-of", (await row("foto nikah")).id);
+    await page.type("part-came", "500.000");
+    await page.click("part-save");
+    const { id } = await row("foto nikah");
+    await page.waitKept(`back-${id}-1`);
+    await picture("22-question-and-part");
+    await page.click(`back-${id}-1`);
+    await page.until(`!document.querySelector('[data-keep="back-${id}-1"]')`, "the part to be taken back");
+    if ((await row("foto nikah")).open !== 1500000) fail("the part was not taken back");
+    // The keyboard reaches the tick: a space ticks it.
+    const tia = (await row(markup)).person;
+    await page.eval(`document.querySelector('[data-keep="in-${tia}"]').focus()`);
+    await page.key(" ");
+    await page.click("came-in-none");
+    await page.waitText(w.needNoTick);
+    await page.click("came-in-save");
+    await page.until(`!document.querySelector('[data-keep="came-in-save"]')`, "the question to go");
+    if ((await row(markup)).state !== "paid") fail("who was ticked is not written down as paid");
+  });
+
+  await step("a text is refused in the program's own words: no permission, then an amount that is not on the list", async () => {
+    await settled();
+    const { person } = await row("foto nikah");
+    await page.click("text-write");
+    await alert("the refusal");
+    await picture("23-no-permission");
+    const people = (await get(world, "/people")).people;
+    for (const [n, p] of people.entries()) await page.api(`/people/${p.alias}`, { phone: `0812-0000-01${String(n).padStart(2, "0")}` });
+    await page.api("/people-agreed", { aliases: people.map((p) => p.alias), how: "contract", words: null });
+    await page.click("text-write");
+    const id = await page.until(`document.querySelector('details[data-keep$="-change"]')?.dataset.keep.replace("-change", "")`, "the text");
+    const message = (await get(world, "/hand")).messages.find((m) => m.id === id);
+    if (message.person !== person) fail("the first text is not for who is late the longest");
+    await open(`${id}-change`);
+    const box = `${id}-own-${message.text.length}`;
+    if ((await page.eval(`document.querySelector('[data-keep="${box}"]').value`)) !== message.text) fail("the box does not hold the exact text");
+    await page.type(box, "Halo Rina, tolong Rp9.999.999 ya");
+    await page.click(`${id}-use`);
+    await alert("the refusal of the amount");
+    await page.waitText("9.999.999".replaceAll(".", world.lang === "id" ? "." : ","));
+    await picture("24-wrong-amount");
+  });
+
+  await step("the text is opened in practice, stays not known over a restart, and then the owner says sent", async () => {
+    const id = await page.eval(`document.querySelector('details[data-keep$="-change"]').dataset.keep.replace("-change", "")`);
+    await picture("25-one-text");
+    await page.click(`${id}-open`);
+    await page.waitKept(`${id}-sent`);
+    await world.crash();
+    await world.restart();
+    await world.nav("promises");
+    await page.waitKept(`${id}-sent`);
+    await picture("26-did-you-send-it");
+    await page.click(`${id}-sent`);
+    await page.until(`!document.querySelector('[data-keep="${id}-sent"]')`, "the question to go");
+    // Three days of rest: asked for again, the program says why not.
+    await settled();
+    await notes("foto nikah");
+    await page.click(`text-of-${(await row("foto nikah")).person}`);
+    await alert("the days of rest");
+    await picture("27-days-of-rest");
+    const held = await page.eval(`document.documentElement.outerHTML + JSON.stringify([localStorage, sessionStorage])`);
+    if ((held + receiptsFile(world)).includes("wa.me")) fail("a link is kept in the page, its storage or the receipts");
+  });
+
+  await step("a day they named, a thing they say is wrong, and one that is let go each stand apart", async () => {
+    const budi = (await row("sisa kursi trip")).id;
+    const kopi = (await row("video")).id;
+    const andi = (await row("dua kotak kue")).id;
+    await notes("sisa kursi trip");
+    await page.eval(`document.querySelector('[data-keep="${budi}-named"]').value = "${await date(3)}"`);
+    await page.click(`${budi}-name-day`);
+    await page.waitText((await row("sisa kursi trip")).promised_words ?? "?");
+    await settled();
+    await notes("video");
+    await page.click(`${kopi}-wrong`);
+    await page.waitKept("disputed-box");
+    await settled();
+    await open("ahead-box");
+    await notes("dua kotak kue", "ahead");
+    await page.click(`${andi}-let-go`);
+    await page.waitKept("gone-box");
+    await settled();
+    await open("disputed-box", "gone-box", "paid-box");
+    await picture("28-apart");
+  });
+
+  await step("money after the text is counted as after it, and the sentence beside it says what that does not prove", async () => {
+    const { id } = await row("foto nikah");
+    await notes("foto nikah");
+    await page.type(`${id}-came`, "600.000");
+    await page.click(`${id}-part`);
+    await page.waitKept(`back-${id}-2`);
+    const after = await get(world, "/came-after");
+    if (after.after !== 600000) fail(`after a text: ${after.after}`);
+    await page.waitText(after.after_text);
+    await page.waitText(after.says);
+    await open("after-weeks");
+    await page.eval(`document.querySelector('details[data-keep="after-weeks"]').scrollIntoView()`);
+    await picture("29-after-a-text");
+  });
+
+  await step("while everything is paused the reason stands there and nothing can be opened", async () => {
+    await page.api("/pause", { on: true, owner_code: null });
+    await page.waitText((await list()).texts.why_not);
+    await picture("30-paused");
   });
 }
 
@@ -2120,7 +2317,7 @@ async function lockWalk(world) {
   });
 }
 
-const SCENARIOS = { lock: lockWalk, examples, main: mainPath, "crash-with-cards": crashWithCards, "leave-one-out": leaveOne, "paid-and-take-back": paidAndTakeBack, pause: pauseAndResume, "no-answer": noAnswer, "two-windows": twoWindows, "walk-kinds": walkKinds, "walk-runs": walkRuns, "walk-answers": walkAnswers, "by-hand": byHandWalk, pay: payWalk, "walk-month": (world) => walkMonth(world, { step, snap, fail, begin, CODE }) };
+const SCENARIOS = { lock: lockWalk, examples, main: mainPath, "crash-with-cards": crashWithCards, "leave-one-out": leaveOne, "paid-and-take-back": paidAndTakeBack, pause: pauseAndResume, "no-answer": noAnswer, "two-windows": twoWindows, "walk-kinds": walkKinds, "walk-runs": walkRuns, "walk-answers": walkAnswers, "by-hand": byHandWalk, pay: payWalk, "not-in-yet": notInYetWalk, "walk-month": (world) => walkMonth(world, { step, snap, fail, begin, CODE }) };
 
 async function run() {
   if (!fs.existsSync(BIN)) {
