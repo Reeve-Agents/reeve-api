@@ -46,7 +46,7 @@ const SCREENS = {
   chat: { read: ["/chat"], view: ([data], c) => chat(data, c) },
   people: { read: ["/people"], view: ([data], c) => people(data, c) },
   // `extra` screens are behind "More" on a phone or a narrow window.
-  bills: { read: ["/bills"], extra: true, view: ([data], c) => bills(data, c) },
+  bills: { read: ["/bills", "/bills/week"], extra: true, view: ([data, week], c) => bills(data, week, c) },
   lists: { read: ["/lists"], extra: true, view: ([data], c) => lists(data, c) },
   page: { read: ["/page"], extra: true, view: ([data], c) => page(data, c) },
   // Reached from the day. A program without this part answers "not here".
@@ -323,7 +323,7 @@ const actions = {
       // What Reeve says while being told something is on that screen already: it is still read
       // out, but not shown a second time.
       // The same for a list of people: what Reeve read, and what it added, is on the screen.
-      said.classList.toggle("unseen", path.startsWith("/tell") || path === "/people-lines" || path.startsWith("/bills"));
+      said.classList.toggle("unseen", path.startsWith("/tell") || path === "/people-lines" || path === "/bills" || path === "/bills/read");
       if (done.ok) said.textContent = done.data.message || "";
       else state.problem = { id, text: `${done.data.error.message} ${done.data.error.next_step}` };
     } catch (_lost) {

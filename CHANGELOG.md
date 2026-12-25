@@ -10,6 +10,9 @@ All notable changes to reeve-api. Format: [Keep a Changelog](https://keepachange
 ## [Unreleased]
 
 ### Added
+- **A copy can be put back** into an empty folder (`reeve restore`). The restored Reeve sends nothing until the owner has seen what the old one may have sent, and everything asks again (`T-PL-965`).
+- A forgotten owner code can be made new on the locked window with the recovery code of the safe copy (`T-UX-964`).
+- Design: a shop tool the seller already pays for is read as a source, reading only, FinKami first (`KEP-40`, `T-CN-778`). Not built yet.
 - **Locked copies**: Reeve copies its records into a folder the owner chooses, each day and within an hour after what matters. The copy opens only with a recovery code that is shown once; a failure says why and never stops Reeve. The code also makes a new owner code when it was forgotten. Restoring into an empty Reeve follows (`T-PL-964`, `T-UX-964`, `T-PL-965`, `KEP-35`).
 - **"Who has paid?"** is asked in the morning before a reminder about money goes by itself; it leaves at 10:00 at the earliest, and nobody marked as paid gets one (`T-WF-962`, `KEP-36`).
 - A slip for each person of a pay month, for the owner's eyes only, with a text to copy (`T-DP-973`).

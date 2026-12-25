@@ -46,7 +46,7 @@ function context(answer: unknown, lang = "en") {
 }
 
 type Context = ReturnType<typeof context>;
-const screen = (c: Context) => bills(list.en, c) as Node;
+const screen = (c: Context) => bills(list.en, null, c) as Node;
 const press = async (c: Context, keep: string) => {
   const found = find(screen(c), keep);
   expect(found, keep).toBeDefined();
@@ -121,10 +121,47 @@ describe("the supplier bills", () => {
     expect(addBody({ request: { text: "x" }, read: { checks: [{ code: "twice", holds: true }, { code: "price_up", holds: false }] } }, "agreed")).toEqual({ text: "x", accept: ["twice"], keep_written: "agreed" });
   });
 
+  it("says yes to exactly the week that was shown, with the owner code, and marks a bill paid", async () => {
+    const week = example("bills-week").en;
+    const c = context({ message: "ok" });
+    const open = { ...list.en.bills[0], payments: [{ id: 1, date: "2027-03-16", amount_text: "Rp1", taken_back: false, can_take_back: true, outside_list: true }] };
+    const drawn = () => bills({ ...list.en, bills: [open] }, week, c) as Node;
+    const tap = async (keep: string) => {
+      const found = find(drawn(), keep);
+      expect(found, keep).toBeDefined();
+      await (found!.attrs.onclick as () => unknown)();
+    };
+    expect(text(drawn())).toContain(week.over_limit_text);
+    expect(text(drawn())).toContain(week.says);
+    await tap("bill-week-yes");
+    c.box["bill-week-code"] = "482915";
+    await tap("bill-week-yes");
+    c.box["bill-pay-B001"] = "200.000";
+    await tap("bill-pay-B001-some");
+    await tap("bill-pay-B001-all");
+    await tap("bill-pay-B001-back-1");
+    c.box["bill-limit"] = "2,500,000";
+    await tap("bill-limit-set");
+    await tap("bill-limit-none");
+    expect(c.sent).toEqual([
+      ["refuse", "needCode"],
+      ["/bills/week/approve", { list_hash: week.list_hash, owner_code: "482915" }],
+      ["/bills/B001", { pay: 200000 }],
+      ["/bills/B001", { pay: open.open }],
+      ["/bills/B001", { take_back: 1 }],
+      ["/bills/week/limit", { limit: 2500000 }],
+      ["/bills/week/limit", { limit: null }],
+    ]);
+    // A bill that has a payment is not taken off the list.
+    expect(find(drawn(), "bill-remove-B001")).toBeUndefined();
+    expect(find(bills(list.en, { ...week, approved: true }, c) as Node, "bill-week-yes")).toBeUndefined();
+    expect(find(bills(list.en, week, c) as Node, "bill-remove-B001")).toBeDefined();
+  });
+
   it("shows a name with markup as words, and has both languages", async () => {
     const hostile = { ...list.id, bills: [{ ...list.id.bills[0], supplier: "<img src=x onerror=alert(1)>" }] };
     const c = context(signed.id, "id");
-    const shown = bills(hostile, c) as Node;
+    const shown = bills(hostile, null, c) as Node;
     expect(all(shown).some((n) => n.tag === "img")).toBe(false);
     expect(text(shown)).toContain("<img src=x onerror=alert(1)>");
     expect(Object.keys(WORDS.id.bills)).toEqual(Object.keys(WORDS.en.bills));
