@@ -297,6 +297,10 @@ fn five_wrong_codes_close_it_for_five_minutes() {
     let wait = p.get("/lock")["wait"].as_str().unwrap().to_string();
     assert!(wait.contains("5 minutes"), "{wait}");
     after(&p, 250);
+    assert_eq!(
+        p.get("/lock")["wait"],
+        "Too many wrong codes. Try again after 1 minute."
+    );
     let said = lock(&p, right()).1;
     assert_eq!(said["error"]["next_step"], "Try again after 1 minute.");
     after(&p, 49);

@@ -42,7 +42,8 @@ export function countdown(until, now) {
   return left > 0 ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}` : "";
 }
 
-const goesOn = (view, w) => ({ running: w.lockedRuns, paused: w.lockedPaused, stopped: w.lockedStopped })[view.mode];
+// While the program says that something holds everything back, nothing is said to go on.
+const goesOn = (view, w) => (view.mode !== "stopped" && view.holds) || { running: w.lockedRuns, paused: w.lockedPaused, stopped: w.lockedStopped }[view.mode];
 
 /** All there is while Reeve is locked. `view` is `GET /lock`; it has no customer, amount or text. */
 export function lockScreen(view, c) {

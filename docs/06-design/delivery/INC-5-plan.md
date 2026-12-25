@@ -59,7 +59,7 @@ Ibu Sari has the bakery Roti Sari. She has three helpers, two cafes that buy on 
 | **Went out together** | 6.543.661 |
 | **Came in minus went out** (of what is written here) | 7.806.339 |
 | Still open: Pak Joko 150.000 and 310.000 | 460.000 |
-| Came in minus went out, if the open bills are paid | 7.346.339 |
+| Came in minus went out, if everything still open is paid (open bills and approved pay not yet paid) | 7.346.339 |
 | Staff owe you (Rina's advance), a line of its own and not counted above | 200.000 |
 
 Why the advances are on the page: the cash left her drawer on day 8 and day 14, so it counts in this month, on the day it was given. It is **not counted again** on day 28, when it is taken off the pay (the pay marked paid is already the smaller number). Cross-check that the checker makes: base 4.281.661 + extra 150.000 - cut 25.000 + the part of the advances not yet earned 200.000 = 4.606.661.

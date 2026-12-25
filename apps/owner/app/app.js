@@ -11,9 +11,11 @@ import { chat } from "./chat.js";
 import { lists } from "./lists.js";
 import { backup } from "./backup.js";
 import { bills } from "./bills.js";
+import { month, monthPath } from "./month.js";
 import { restored } from "./restore.js";
 import { hand } from "./hand.js";
 import { pay, today as dayOf } from "./pay.js";
+import { promises } from "./promises.js";
 import { page } from "./page.js";
 import { receipts } from "./receipts.js";
 import { answers } from "./answers.js";
@@ -46,12 +48,14 @@ const SCREENS = {
   today: { read: ["/home", "/tell", "/ready", "/backup", "/restore", "/hand"], view: ([home, telling, start, copies, back, byHand], c) => today(home, telling.current, c, { ready: start.sentences, rest: telling.rest, copies, back, byHand }) },
   tell: { read: ["/tell", "/people", "/lists", "/ready"], hidden: true, view: ([telling, list, numbers, start], c) => tell(telling.current, list.people, c, numbers.lists, { ready: start.sentences, rest: telling.rest }) },
   decisions: { read: ["/decisions"], view: ([data], c) => inbox(data, c, c.w, c) },
+  promises: { read: ["/promises", "/hand", "/came-after", "/people"], timely: true, view: ([data, byHand, cameAfter, list], c) => promises(data, byHand, cameAfter, list, c) },
   chat: { read: ["/chat"], view: ([data], c) => chat(data, c) },
   people: { read: ["/people"], view: ([data], c) => people(data, c) },
   // `extra` screens are behind "More" on a phone or a narrow window.
   bills: { read: ["/bills", "/bills/week"], extra: true, view: ([data, week], c) => bills(data, week, c) },
   // `read` as a function: the month asked for, or the month the business is in.
   pay: { read: () => [`/pay/${state.month || dayOf(state.status.now.at).slice(0, 7)}`], extra: true, view: ([data], c) => pay(data, c) },
+  month: { read: () => [monthPath(state.status)], extra: true, view: ([data], c) => month(data, c) },
   lists: { read: ["/lists"], extra: true, view: ([data], c) => lists(data, c) },
   page: { read: ["/page"], extra: true, view: ([data], c) => page(data, c) },
   // `timely`: what can be pressed goes by the hour, so it is read again every minute.
@@ -70,7 +74,7 @@ const said = document.getElementById("said");
 const soon = document.getElementById("soon");
 const saved = localStorage.getItem("reeve-lang");
 const route = () => (Object.hasOwn(SCREENS, location.hash.slice(1)) ? location.hash.slice(1) : "today");
-const state = { lang: saved === "id" ? "id" : "en", status: null, data: null, of: null, error: null, offline: false, more: false, chosen: null, writing: null, problem: null, several: null, check: null, recovery: null, bill: null, restore: null, hand: null, month: null, slip: null, busy: false, readAt: 0,
+const state = { lang: saved === "id" ? "id" : "en", status: null, data: null, of: null, error: null, offline: false, more: false, chosen: null, writing: null, problem: null, several: null, check: null, recovery: null, bill: null, restore: null, hand: null, promises: null, month: null, slip: null, busy: false, readAt: 0,
   // While Reeve is locked: what `GET /lock` said. Nothing else that was read is kept then.
   lock: null,
   // What the owner was typing when it locked, and where. In this window's memory and nowhere else.
@@ -106,7 +110,7 @@ function shut() {
   state.typed ??= { route: route(), chosen: state.chosen, writing: state.writing, focus: document.activeElement?.dataset?.keep, fields: typedIn(root) };
   Object.assign(state, {
     lock: { business_name: state.status?.business_name, choices: [] },
-    status: null, data: null, of: null, error: null, problem: null, several: null, check: null, recovery: null, bill: null, restore: null, hand: null, slip: null, chosen: null, writing: null, more: false, lockAt: null,
+    status: null, data: null, of: null, error: null, problem: null, several: null, check: null, recovery: null, bill: null, restore: null, hand: null, promises: null, slip: null, chosen: null, writing: null, more: false, lockAt: null,
   });
   said.textContent = "";
   soon.textContent = "";
@@ -207,7 +211,7 @@ async function look(again) {
   try {
     const status = await call("/status");
     if (state.lock) return lookAtLock();
-    const changed = again || state.offline || state.of !== name || status.data.revision !== state.status?.revision;
+    const changed = again || state.offline || state.of !== name || status.data.revision !== state.status?.revision || status.data.mode !== state.status?.mode;
     state.offline = false;
     state.error = status.ok ? null : status.data.error;
     if (!status.ok) return render();
@@ -302,6 +306,11 @@ const actions = {
     state.hand = value;
     render();
   },
+  /** What Reeve read of a paste of money that is owed, whose text is in front, and who is left out. */
+  keepPromises(value) {
+    state.promises = { ...state.promises, ...value };
+    render();
+  },
   /** Another month of pay. */
   payMonth(month) {
     Object.assign(state, { month, slip: null, problem: null });
@@ -313,8 +322,8 @@ const actions = {
     render();
   },
   /** To the computer's own clipboard, on the owner's press. Where that is not allowed, the words are on the screen. */
-  copy(text) {
-    navigator.clipboard?.writeText(text).then(() => (said.textContent = WORDS[state.lang].pay.copied), () => {});
+  copy(text, words = WORDS[state.lang].pay.copied) {
+    navigator.clipboard?.writeText(text).then(() => (said.textContent = words), () => {});
   },
   /**
    * A tab for the link of one press, asked for while the press still counts. In practice nothing is
@@ -366,7 +375,7 @@ const actions = {
       // What Reeve says while being told something is on that screen already: it is still read
       // out, but not shown a second time.
       // The same for a list of people: what Reeve read, and what it added, is on the screen.
-      said.classList.toggle("unseen", path.startsWith("/tell") || path === "/people-lines" || path === "/bills" || path === "/bills/read");
+      said.classList.toggle("unseen", path.startsWith("/tell") || path === "/people-lines" || path === "/promise-lines" || path === "/bills" || path === "/bills/read");
       if (done.ok) said.textContent = done.data.message || "";
       else state.problem = { id, text: `${done.data.error.message} ${done.data.error.next_step}` };
     } catch (_lost) {
@@ -475,6 +484,8 @@ const actions = {
     render();
     await lookAtLock();
   },
+  /** Reads the screen again, after the owner chose what it shows (the month). */
+  reread: () => look(true),
   more() {
     state.more = !state.more;
     render();
@@ -495,6 +506,7 @@ const actions = {
     state.several = null;
     state.bill = null;
     state.hand = null;
+    state.promises = null;
     state.slip = null;
     state.check = null;
     said.textContent = "";
@@ -532,6 +544,7 @@ function render() {
     bill: state.bill,
     restore: state.restore,
     hand: state.hand,
+    promises: state.promises,
     slip: state.slip,
     check: state.check,
     recovery: state.recovery,
@@ -577,7 +590,7 @@ addEventListener("hashchange", async () => {
   takeKey();
   // Locked, no address shows anything, the one before this one neither.
   if (state.lock) return void lookAtLock();
-  Object.assign(state, { typed: null, more: false, problem: null, several: null, check: null, recovery: null, bill: null, restore: null, hand: null, month: null, slip: null, chosen: state.opening || null, opening: null, writing: null, of: null });
+  Object.assign(state, { typed: null, more: false, problem: null, several: null, check: null, recovery: null, bill: null, restore: null, hand: null, promises: null, month: null, slip: null, chosen: state.opening || null, opening: null, writing: null, of: null });
   render();
   await look(true);
   // It may have locked meanwhile: then the cursor stays in the field for the code.

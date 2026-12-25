@@ -297,7 +297,7 @@ impl Core {
         let staff_owe = finish(owe);
         let went_out = went_out_bills.total + went_out_pay.total + went_out_advances.total;
         let left = came_in.total - went_out;
-        let left_if_paid = left - open_bills.total;
+        let left_if_paid = left - open_bills.total - open_pay.total;
         let empty = [
             &came_in,
             &went_out_bills,
@@ -537,8 +537,8 @@ fn month_text_of(p: &MonthPage, t: Tongue) -> String {
         "{}: {}\n",
         pick(
             t,
-            "Came in minus went out, if the open bills are paid",
-            "Masuk dikurangi keluar, jika tagihan terbuka dibayar"
+            "Came in minus went out, if everything still open is paid",
+            "Masuk dikurangi keluar, kalau semua yang masih terbuka dibayar"
         ),
         p.left_if_paid_text
     ));

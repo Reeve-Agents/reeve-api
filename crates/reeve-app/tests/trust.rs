@@ -588,6 +588,7 @@ fn the_unusual_asks_and_says_why() {
             ("question", "still waits for you"),
             ("may mean stop", "still waits for you"),
             ("more", "More messages than"),
+            ("name", "not the one in the last message"),
         ] {
             s.spawn(move || {
                 let mut p = trusted();
@@ -601,6 +602,17 @@ fn the_unusual_asks_and_says_why() {
                         for n in 1..=5 {
                             p.post(&format!("/people/K0{n}"), json!({"due_day": 20}));
                         }
+                    }
+                    "name" => {
+                        // The same amounts, another name: the text would greet somebody the owner
+                        // never saw in it. It asks, also after a restart.
+                        for n in 1..=5 {
+                            p.post(
+                                &format!("/people/K0{n}"),
+                                json!({"name": format!("Nama Baru {n}")}),
+                            );
+                        }
+                        p.restart();
                     }
                     words => {
                         // The next one to get a message.
@@ -636,6 +648,46 @@ fn the_unusual_asks_and_says_why() {
             });
         }
     });
+}
+
+/// A state from before the names were kept has none: the first message asks, once, and says why.
+#[test]
+fn an_older_state_without_the_names_asks_once() {
+    let mut p = trusted();
+    p.off();
+    let path = p.folder.join("state.json");
+    let text = std::fs::read_to_string(&path).unwrap();
+    let mut lines = text.lines().filter(|l| !l.is_empty());
+    let mut label: Value = serde_json::from_str(lines.next().unwrap()).unwrap();
+    let mut state: Value = serde_json::from_str(lines.next().unwrap()).unwrap();
+    let mut had = 0;
+    for automation in state["automations"].as_array_mut().unwrap() {
+        if let Some(trust) = automation["trust"].as_object_mut() {
+            had += usize::from(trust.remove("names").is_some());
+        }
+    }
+    assert!(had > 0, "the state kept the names of the last messages");
+    let state = serde_json::to_string(&state).unwrap();
+    label["sha256"] = json!(reeve_receipts::sha256_hex(state.as_bytes()));
+    std::fs::write(&path, format!("{label}\n{state}\n")).unwrap();
+    let _ = std::fs::remove_file(p.folder.join("state.previous.json"));
+    p.restart();
+    let before = messages(&p);
+    let mut card = None;
+    for _ in 0..12 {
+        card = p.open().into_iter().find(|c| c["kind"] == "send_messages");
+        if card.is_some() || !next_run(&p).is_empty() {
+            break;
+        }
+    }
+    let card = card
+        .or_else(|| p.open().into_iter().find(|c| c["kind"] == "send_messages"))
+        .unwrap_or_else(|| panic!("{:#}", p.get("/home")));
+    assert!(card["about"].to_string().contains("not the one in the last message"), "{card:#}");
+    assert_eq!(messages(&p), before);
+    assert_eq!(level(&p), "by_itself", "a question is no setback");
+    // No name is in a receipt.
+    assert!(!p.get("/receipts").to_string().contains("Nama"));
 }
 
 /// The program was off all day and is started at nine in the evening: nothing of that run goes by

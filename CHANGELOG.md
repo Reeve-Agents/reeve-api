@@ -10,6 +10,19 @@ All notable changes to reeve-api. Format: [Keep a Changelog](https://keepachange
 ## [Unreleased]
 
 ### Added
+- **What is not in yet, one text for one person**: Reeve writes one text about everything one person owes that is due, and the owner sends it by hand. It is refused without a written permission, for somebody who paid, with a wrong amount, and within three days of the last one (`T-CT-750`, `T-CT-751`, `BR-032`, `BR-033`). No screen yet.
+- Once a day Reeve asks whether money that is due has come in, and prepares no text before that is answered (`T-WF-750`). No screen yet.
+- Reeve says how much came in within 14 days after a text the owner sent, and that part of it may have come in without one (`T-DP-751`). No screen yet.
+- The desk: at most three things that need the owner, always in the same order (`T-UX-751`). No screen yet.
+- Rent and other monthly amounts stand on the list of what is not in yet, beside the other things of the same person; an approved reminder and a text by hand never go together (`T-PL-751`).
+- Many things people owe can be pasted at once, with a dash, a colon or only spaces between the parts; what is not clear is asked (`T-CN-750`). No screen yet.
+- **The month page** counts what came in and went out in the month it happened, with typed lines, what is still open, and money for things people owed (`T-CN-972`). No screen yet.
+- Screen for messages the owner sends by hand, with what the owner says happened and what is still to come in (`T-UX-980`).
+- Screen for the pay of a month (`T-UX-971`).
+- A pay mistake in an earlier month can be written down; Reeve suggests it in the next pay draft, once (`T-DP-974`).
+- **Two Reeves never both send**: a Reeve put back from a copy tells the old one, through the folder of the copies, to send nothing and write no copies (`T-PL-965`).
+- A card that tells what erasing one customer removes and what stays (`T-PL-969`). Nothing is erased yet.
+- Rust builds and tests of all projects on the development Mac take one queue with a smaller share of the processor; the app tests are one program and keep their files in memory.
 - **Sending by hand**: Reeve prepares the WhatsApp message, the owner sends it herself and says whether she did; days later Reeve asks whether the money came in. Reeve never claims that a message was sent or arrived. No screen yet (`T-CN-980`, `KEP-39`).
 - **Money that has not come in yet**: one person can owe several things, each with its own day; money comes in parts, a part can be taken back for ten minutes, and "disputed" and "given up" have their own words. No screen yet (`T-PL-750`).
 - A Reeve put back from a copy shows one card on the day and lets nothing out until it is answered (`T-UX-964`).
@@ -70,6 +83,10 @@ All notable changes to reeve-api. Format: [Keep a Changelog](https://keepachange
 - The old made-up day of the owner app and its page (`T-PL-961`).
 
 ### Fixed
+- A message to send by hand opens only while it is still true; what changed is closed with its reason and needs a new yes (`T-CN-980`).
+- An approved pay no longer moves when the pay list changes; opening it again is a deliberate step with the owner code (`T-VF-973`).
+- A first number can no longer be added under a waiting message that does not say how to stop.
+- The yes for a message by hand says what will be ready to send, and five sentences speak of one thing in the singular.
 - A repeated yes for the week's bills or for pay needs the owner code again; before, a wrong code was answered "you already said yes". A step of money that a crash cut off is said once, and a bill below Rp0 is refused (`T-VF-971`).
 - A customer's unanswered question ends after 24 hours in which Reeve was on; a night with the computer off no longer ends it (`T-WF-961`, `KEP-36`).
 - An advance is taken off once: what a paid or approved month took stays taken when a colleague's pay changes (`T-CT-971`). A last line of a bill that equals the lines before it is the total, whatever it is called (`T-CN-974`).

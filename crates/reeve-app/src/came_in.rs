@@ -138,8 +138,7 @@ impl Core {
             .collect();
         let sum: u64 = came.iter().map(Promise::open).sum();
         for mut p in came {
-            let open = p.open();
-            self.money_came(&mut p, open, None, today, now)?;
+            self.rest_came(&mut p, today, now)?;
             self.put_promise(p);
         }
         self.promise_receipt(

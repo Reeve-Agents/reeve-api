@@ -86,6 +86,10 @@ pub struct Part {
     pub at: u64,
     #[serde(default)]
     pub taken_back: bool,
+    /// Reeve wrote it down as "the rest", from a mark that says all of it is paid. The owner typed no
+    /// amount. It goes when the mark goes; what the owner wrote stays.
+    #[serde(default)]
+    pub by_mark: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -575,6 +579,7 @@ impl Core {
             day: day_it_came,
             at: now,
             taken_back: false,
+            by_mark: false,
         };
         let figures = part_figures(p, &part);
         self.promise_receipt(&p.id, &p.person, &figures, "money_came", now)?;
@@ -589,6 +594,15 @@ impl Core {
                 (Tongue::Id, _) => format!("{amount} masuk. Sisa {left_text}."),
             }
         }))
+    }
+
+    /// All that is open came in: the owner ticked it or marked it as paid, and typed no amount.
+    pub(crate) fn rest_came(&mut self, p: &mut Promise, today: Date, now: u64) -> Result<(), No> {
+        self.money_came(p, p.open(), None, today, now)?;
+        if let Some(part) = p.parts.last_mut() {
+            part.by_mark = true;
+        }
+        Ok(())
     }
 
     fn take_part_back(&mut self, p: &mut Promise, part: u32, now: u64) -> Result<Both, No> {
