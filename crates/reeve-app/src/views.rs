@@ -217,6 +217,7 @@ impl Core {
     pub fn chat_view(&self, t: Tongue) -> Chat {
         let now = self.now().unwrap_or_default();
         let gone = self.state.gone.iter();
+        let gone = gone.filter(|p| !p.erased);
         let gone = gone.filter(|p| self.chat.said().iter().any(|s| s.alias == p.alias));
         let threads = self.state.people.iter().chain(gone).map(|p| Thread {
             person: self.who(&p.alias, t),

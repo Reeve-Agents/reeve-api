@@ -107,6 +107,62 @@ impl MockChat {
         self.said.iter().any(|s| s.from == from && s.id == id)
     }
 
+    /// The words of every line of one customer, in both directions, before they are erased.
+    pub fn words_of(&self, alias: &str) -> Vec<String> {
+        let own = self.said.iter().filter(|s| s.alias == alias);
+        own.map(|s| s.text.clone())
+            .filter(|t| !t.is_empty())
+            .collect()
+    }
+
+    /// The numbers of the lines that came from this customer (`chat-{number}` is the event).
+    pub fn lines_of(&self, alias: &str) -> Vec<usize> {
+        let all = self.said.iter().enumerate();
+        all.filter(|(_, s)| s.alias == alias && s.from == From::Customer)
+            .map(|(n, _)| n)
+            .collect()
+    }
+
+    /// Takes the words out of every line of one customer (T-PL-969). Each line keeps its place,
+    /// its time, its side and its id: the numbers of the lines are used elsewhere. The file is
+    /// written beside the old one and takes its name only when it is whole, so there is a whole
+    /// file at every moment. Doing it again changes nothing. Returns how many lines lost words.
+    pub fn erase_words_of(&mut self, alias: &str) -> io::Result<usize> {
+        let kept = self.said.iter().filter(|s| s.alias == alias);
+        let lines = kept.filter(|s| !s.text.is_empty()).count();
+        if lines == 0 {
+            return Ok(0);
+        }
+        let mut said = self.said.clone();
+        for line in said.iter_mut().filter(|s| s.alias == alias) {
+            line.text.clear();
+        }
+        let mut all = String::new();
+        for line in &said {
+            all.push_str(&serde_json::to_string(line)?);
+            all.push('\n');
+        }
+        let mut next = self.path.clone().into_os_string();
+        next.push(".erasing");
+        let next = PathBuf::from(next);
+        let _ = fs::remove_file(&next);
+        let mut options = OpenOptions::new();
+        options.create_new(true).write(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+        let mut file = options.open(&next)?;
+        file.write_all(all.as_bytes())?;
+        file.sync_all()?;
+        fs::rename(&next, &self.path)?;
+        #[cfg(unix)]
+        if let Some(folder) = self.path.parent() {
+            fs::File::open(folder)?.sync_all()?;
+        }
+        self.length = all.len() as u64;
+        self.said = said;
+        Ok(lines)
+    }
+
     /// Writes one message down. It is on the disk when this returns.
     pub fn write(&mut self, said: Said) -> io::Result<()> {
         let mut line = serde_json::to_string(&said)?;

@@ -353,6 +353,15 @@ impl Day {
         }
     }
 
+    /// Forgets what this day holds of one customer's words: the questions made from these
+    /// messages, the words of their "did they ask us to stop?" question, and which event each
+    /// message came from (T-PL-969). The receipts are not touched.
+    pub fn forget_customer(&mut self, alias: &str, messages: &std::collections::BTreeSet<String>) {
+        self.questions.forget_messages(messages);
+        self.stops.forget(alias);
+        self.origins.retain(|_, event| !messages.contains(event));
+    }
+
     /// Remembers which event a message came from: the first one that asked for it.
     fn came_from(&mut self, key: &IdempotencyKey, a: &Accepted) {
         self.origins

@@ -68,6 +68,10 @@ pub struct State {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lock_minutes: Option<u16>,
     pub automations: Vec<Automation>,
+    /// People whose erase was saved but not finished: the words in the chat file go at the next
+    /// start or tick (T-PL-969).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub erasing: Vec<String>,
     /// What waits in the inbox for the owner to read.
     #[serde(default)]
     pub notes: Vec<Note>,

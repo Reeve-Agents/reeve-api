@@ -218,8 +218,8 @@ fn answer(core: &mut Core, call: &Call) -> Result<Reply, No> {
             return Ok(Reply::json(200, &core.erase_view(alias, t)?))
         }
         (Method::Post, "erase", Some(alias)) => {
-            let _said: EraseCall = read(call)?;
-            let step = core.change(|c, _| c.erase_call(alias));
+            let said: EraseCall = read(call)?;
+            let step = core.change(|c, now| c.erase_call(alias, &said, now));
             return ok(core, step);
         }
         (Method::Get, "restore", None) => return Ok(Reply::json(200, &core.restore_view(t))),

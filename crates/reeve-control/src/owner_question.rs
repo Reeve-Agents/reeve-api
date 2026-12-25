@@ -310,6 +310,12 @@ impl QuestionDesk {
         QuestionDesk::default()
     }
 
+    /// Erases the questions that came from these messages, with their words, open or not. Only
+    /// for the erase of one customer (T-PL-969): the receipts of what was asked stay.
+    pub fn forget_messages(&mut self, messages: &std::collections::BTreeSet<String>) {
+        self.items.retain(|p| !messages.contains(&p.message_id));
+    }
+
     /// Ids of the questions waiting for an answer.
     pub fn open_ids(&self) -> Vec<&str> {
         self.items

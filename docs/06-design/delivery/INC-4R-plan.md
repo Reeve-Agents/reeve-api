@@ -557,20 +557,22 @@ One button on a person shows what goes, what stays and what the copies do, and e
 
 | Where | What of the person | What erase does |
 |---|---|---|
-| `state.json` `people` and `gone` | name, phone, email, the addresses they had (`was`), the words of how they agreed, due day, amount, paid days | The entry stays as an empty **tombstone**: the code (`K07`) is the name, nothing else. A code is never given twice, so the numbering stays right. |
-| `state.json` `work` (waiting messages, open cards, customers' questions, stop words) | the text of what waits for them, what they wrote | Taken back and ended ("erased"), then removed from the desks. Nothing leaves. |
-| `state.json` automations (`told`, `owed`, `fresh`, the people of a version) | their code, in lists | Their code is left out. A version that was approved with them stays approved (it did not hold a name). |
-| `state.json` `promises` | amounts, their code | **Blocks** the erase while something from them has not come in (the same rule as the removal). |
-| `state.json` `answers` (saved answers) | the question as they wrote it | A saved answer made from their question goes (found by their own words); the rest stays. |
-| `state.json` `hand`, `restore`, `greeted` | their code, a text with their name, the address that got the first words | Their rows go; the addresses are taken out of `greeted`. |
-| `mock-chat.jsonl` | what they wrote and what was written to them | Each of their lines keeps its place (the numbers of the lines are used) and its time and side, and loses its text. |
+| `state.json` `people` and `gone` | name, phone, email, the addresses they had (`was`), the words of how they agreed, due day, amount, paid days | The entry stays as an empty **tombstone** (`erased: true`): the code (`K07`) is the name. The money facts (due day, amount, paid days) stay, because the month page and the books count them; so do the keyed codes of a STOP (below). A code is never given twice. |
+| `state.json` `work` (waiting messages, open cards, customers' questions, stop words) | the text of what waits for them, what they wrote | Taken back and ended ("erased at your request", receipt `off_list`), their open questions closed with their receipt, their "did they ask us to stop?" question answered as a stop; then the questions made from their lines and the stop words are removed from the desks. Nothing leaves. |
+| `state.json` automations (`told`, `owed`, `fresh`, the people of a version) | their code, in lists | Left as they are: only the code is in them. |
+| `state.json` `promises` | amounts, their code | **Blocks** the erase while something from them has not come in (the same rule as taking them off the list). |
+| `state.json` `answers` (saved answers) | the question as they wrote it | A saved answer whose question is theirs (equal, or one holds the other, at least 12 characters) goes; the rest stays. The owner's own words in an answer are the owner's and stay. |
+| `state.json` `hand`, `greeted`, `restore` | a text with their name, the address that got the first words | Hand messages that still wait are taken back; what the owner said she sent stays as a fact about money, without its text. Their addresses leave `greeted`. `restore` holds only codes. |
+| everything else in `state.json` (lines of the day, closed questions, notes, the owner's typed lines, a telling) | their name in a sentence | One pass over every string of the state (except the lists of people, the chat key, the set-up and the copies' settings): their whole name, each word of it that nobody else on the lists has, their email and their number in any written form become their code; a sentence that holds a line they wrote loses it. A closed customer question that named them is shortened to "A question from a customer (erased)". |
+| `mock-chat.jsonl` | what they wrote and what was written to them | Each of their lines keeps its place (the numbers of the lines are used), its time, its side and its id, and loses its text. The file is written beside the old one and takes its name when whole. |
 | `receipts.jsonl` | their code, action words, hashes. **No name, no number** (the scanner refuses them) | Stays as it is: it is the proof, and its chain cannot be changed. One receipt is added: `person_erased`, with their code and a count. |
+| `state.previous.json` | the state before the last save | Replaced by the next save, which is the finishing step (below). Until then it holds the state before the erase. |
 | the locked copies | everything above, as it was on the day of the copy | Cannot be changed (the computer cannot open them). See "The copies". |
 
 ### What stays, and why
 
 - **The receipts**: that something was asked, approved and sent to `K07` on a day. No name. The owner needs them as proof, and a person cannot be found from a code once the tombstone is empty.
-- **A STOP**: nobody writes to them again. For each address they had (phone, email, and the addresses in `was`) Reeve keeps one code: `HMAC-SHA256(chat_key, "address" + normalised address)`, in `state.stopped`. Adding a person with the same address later starts with the STOP applied, and says so. This is a keyed code, not the number, but a phone number can be guessed: whoever has both the file and the key (they are in the same state, and in the locked copies) could test a number. The screen says it in one line. Only a person who had stopped, or whose words may have meant stop, leaves a code; for anybody else nothing is kept.
+- **A STOP**: nobody writes to them again. For each address they had (phone, email, and the addresses in `was`) Reeve keeps one code: `HMAC-SHA256(chat_key, "address\n" + normalised address)`, in `keys` on the tombstone. `same_person` compares these codes, so a new person with the same address is a stopped one from the start. This is a keyed code, not the number, but a phone number can be guessed: whoever has both the file and the key (they are in the same state, and in the locked copies) could test a number. The screen says it in one line. Only a person who had stopped, or whose words may have meant stop, leaves a code; for anybody else nothing is kept.
 - Saved answers that were not made from their words, the business's facts, bills and pay.
 
 ### The copies
@@ -582,7 +584,7 @@ A copy is locked to a key whose code is not on the computer, so it cannot be cha
 
 ### One step that survives a stop
 
-The erase is **one saved step** (`change`): the tombstone, the desks, the lists and the pending mark `erasing: [K07]` are written together. The lines of the chat and `reeve-erased` come after it and are idempotent: at each start, and each tick, whatever `erasing` still names is finished and then cleared. A program that ends at any point is finished at the next start. A search of every file for the name, the number and ten words of the chat finds nothing after the step is finished, also after a restart.
+The erase is **one saved step** (`change`): the tombstone, the desks, the lists and the pending mark `erasing: [K07]` are written together. The lines of the chat (and, with the copies, `reeve-erased`) come after it and are idempotent: at each tick (the first one is about a second after a start) whatever `erasing` still names is finished and then cleared, and the finishing save also replaces `state.previous.json`. A program that ends at any point is finished at its next start; until then the chat file and `state.previous.json` still hold them, and the state does not. A search of every file for the name, the number and ten words of the chat finds nothing after the step is finished, also after a restart.
 
 ### Words and shapes
 

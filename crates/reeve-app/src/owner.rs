@@ -208,6 +208,8 @@ impl Core {
             email: None,
             agreed: None,
             was: BTreeSet::new(),
+            erased: false,
+            keys: BTreeSet::new(),
             alias: alias.clone(),
             name,
             due_day,

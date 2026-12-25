@@ -27,11 +27,9 @@ fn the_card_says_what_goes_what_stays_and_what_the_copies_do() {
         "{stays}"
     );
     assert!(view["copies"].as_str().unwrap().contains("at most 8 weeks"));
-    // Nothing is switched on yet, and nothing changes.
+    // Looking at the card changes nothing, and without the code nothing is erased.
     let before = p.get("/people")["people"].clone();
-    let (status, said) = p.refused("/erase/K01", json!({"owner_code": "482915"}));
-    assert_eq!(status, 422);
-    assert!(said.contains("not switched on"), "{said}");
+    assert_eq!(p.refused("/erase/K01", json!({})).0, 403);
     assert_eq!(p.get("/people")["people"], before);
     // Somebody who is not there, and a field nobody knows.
     assert_eq!(
