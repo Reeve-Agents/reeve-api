@@ -1,0 +1,62 @@
+{
+  "method": "GET",
+  "path": "/api/v1/pay/2027-03/slip/pay-1",
+  "request": null,
+  "status": 200,
+  "en": {
+    "advance_open_after_text": "Rp0",
+    "base_text": "Rp2,340,000",
+    "days_text": "26 days",
+    "id": "pay-1",
+    "lines": [
+      {
+        "amount_text": "Rp150,000",
+        "label": "Bonus",
+        "reason": "Wedding weekend",
+        "sign": "+"
+      },
+      {
+        "amount_text": "Rp300,000",
+        "label": "Advance taken off",
+        "reason": "Advance of the 8th",
+        "sign": "-"
+      }
+    ],
+    "month": "2027-03",
+    "month_text": "March 2027",
+    "name": "Dewi",
+    "pay_text": "Rp2,190,000",
+    "revision": 14,
+    "says": "For your eyes only. Reeve does not send it. Not checked against minimum wage, social insurance or tax.",
+    "state": "draft",
+    "text": "Dewi - March 2027\nBase (26 days): Rp2,340,000\n+ Bonus: Rp150,000 (Wedding weekend)\n- Advance taken off: Rp300,000 (Advance of the 8th)\nPay: Rp2,190,000\nDraft: not said yes to yet.\nFor your eyes only. Reeve does not send it. Not checked against minimum wage, social insurance or tax."
+  },
+  "id": {
+    "advance_open_after_text": "Rp0",
+    "base_text": "Rp2.340.000",
+    "days_text": "26 hari",
+    "id": "pay-1",
+    "lines": [
+      {
+        "amount_text": "Rp150.000",
+        "label": "Bonus",
+        "reason": "Wedding weekend",
+        "sign": "+"
+      },
+      {
+        "amount_text": "Rp300.000",
+        "label": "Kasbon dipotong",
+        "reason": "Advance of the 8th",
+        "sign": "-"
+      }
+    ],
+    "month": "2027-03",
+    "month_text": "Maret 2027",
+    "name": "Dewi",
+    "pay_text": "Rp2.190.000",
+    "revision": 14,
+    "says": "Hanya untuk Anda. Reeve tidak mengirimnya. Tidak diperiksa terhadap upah minimum, BPJS atau pajak.",
+    "state": "draft",
+    "text": "Dewi - Maret 2027\nDasar (26 hari): Rp2.340.000\n+ Bonus: Rp150.000 (Wedding weekend)\n- Kasbon dipotong: Rp300.000 (Advance of the 8th)\nGaji: Rp2.190.000\nDraf: belum disetujui.\nHanya untuk Anda. Reeve tidak mengirimnya. Tidak diperiksa terhadap upah minimum, BPJS atau pajak."
+  }
+}
