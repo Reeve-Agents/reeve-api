@@ -81,7 +81,7 @@ sequenceDiagram
     Owner->>App: Choose review
     App->>API: Request current exact action before approval
     API-->>App: Show current summary or refuse a changed action
-    Note over Owner,API: Owner approves the exact action with a passkey; at 24 hours decline
+    Note over Owner,API: Owner approves the exact action with a passkey, at 24 hours decline
     alt Unavailable, changed or unanswered
         App-->>Owner: Safe default: decline at 24 hours and record the outcome
     else Owner chooses an option

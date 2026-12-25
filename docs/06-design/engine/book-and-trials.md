@@ -108,6 +108,8 @@ not comparable = another change of the same thing, a sale day, or an import take
 
 The rule of 5 and 3 of 4 gave at most 0.4% false proposals in the trial; the first rule (5 cases and a middle difference of one day) gave 6.8% and was thrown away. Comparing two pictures needs a number of visitors that is fixed before; watching every day and stopping at a win made 15 of 100 wins false.
 
+**Going back.** In INC-12 nothing goes back by itself: when the limit was not reached, Reeve asks, and asks again the next day. From INC-14 on the yes has one more choice: "if it does not reach the limit, put the old value back on the day". Then the way back is a part of what the owner approved: it is written in the same receipt as the limit, goes through the brake like every change, and is held when the place shows another value than the trial left there. Without that choice Reeve asks as before.
+
 ### Order on the desk
 
 1. Money: something came in to confirm, then who owes, highest amount first.
@@ -180,4 +182,4 @@ Only words: a shorter text, a kinder sentence, another title. It never decides w
 | Call an interface | `ureq`, `reqwest` | The call stays behind the vault and the list of addresses |
 | A database | none (`rusqlite` is not there) | Not needed: files as above. If one import a day for years becomes slow, months are joined into one file |
 
-Nothing is added to the program without a word to Hans.
+These libraries are accepted for INC-11 with exactly these options (orchestrator under KEP-24, 2026-12-25); their licences and known faults are checked in the PR that adds them. A download or a cost is a question for Hans.

@@ -124,3 +124,21 @@ test("reports malformed RQ, INC, and D-NN IDs and checks references inside cover
   assert.match(res.errors[2], /malformed ID "INC-foo"/);
   assert.match(res.errors[3], /undefined ID "INC-9"/);
 });
+
+test("every requirement needs a task, and a task names only requirements that exist", () => {
+  const pack = (refs) => {
+    const files = baseFiles();
+    files.push({
+      path: `${D}one-person-business.md`,
+      text: "| ID | The owner gets |\n|---|---|\n| REQ-01 | A list |\n| REQ-02 | A text |\n",
+    });
+    files.push({
+      path: `${D}delivery/INC-1-backlog.md`,
+      text: `| ID | Element | Ref | Status |\n|---|---|---|---|\n| T-DP-001 | F-DP-01 | ${refs} | TODO |\n`,
+    });
+    return checkDesign(files).errors;
+  };
+  assert.deepEqual(pack("REQ-01, REQ-02"), []);
+  assert.deepEqual(pack("REQ-01").map((e) => e.replace(/^\S+ /, "")), ['requirement "REQ-02" has no task']);
+  assert.deepEqual(pack("REQ-01, REQ-02, REQ-03").map((e) => e.replace(/^\S+ /, "")), ['names requirement "REQ-03", which does not exist']);
+});
