@@ -1371,7 +1371,8 @@ async function byHandWalk(world) {
   const hand = () => get(world, "/hand");
   const of = async (name) => (await hand()).messages.find((m) => m.name === name);
   const open = async () => {
-    await world.nav("today");
+    // Already on the day after a new start: a press on its link would draw it once more under the next press.
+    if (!(await page.has("to-hand"))) await world.nav("today");
     await page.click("to-hand");
     await page.waitText(w.screen.hand);
   };
