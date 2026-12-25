@@ -87,7 +87,7 @@ impl Core {
         if ask.is_none() && ready.is_empty() {
             return None;
         }
-        let due = self.due_now(today);
+        let due = self.due_now(now);
         let all = || due.iter().flat_map(|(_, of)| of);
         let amount: u64 = all().map(|p| p.open()).sum();
         let oldest = all().map(|p| p.due).min()?;

@@ -57,6 +57,9 @@ pub struct Promise {
     /// meanwhile (`came_after.rs`).
     #[serde(default)]
     pub disputes: Vec<(Date, Option<Date>)>,
+    /// The monthly amount of somebody on the people list (`month_due.rs`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub month: bool,
     /// Unix seconds when it was written down.
     pub added: u64,
 }
@@ -307,6 +310,8 @@ impl Core {
             state: p.state(),
             state_words: state_words(p, t).into(),
             text: self.last_text(p, t),
+            monthly: p.month,
+            waits: self.why_it_waits(p, now).map(|w| w.get(lang(t)).into()),
             parts: p
                 .parts
                 .iter()
@@ -325,7 +330,9 @@ impl Core {
     /// What this person still owes. Whoever owes something stays on the list.
     pub(crate) fn owes_promises(&self, alias: &str) -> u64 {
         let all = self.state.promises.promises.iter();
-        all.filter(|p| p.person == alias).map(Promise::open).sum()
+        all.filter(|p| p.person == alias && self.counts_for_leaving(p))
+            .map(Promise::open)
+            .sum()
     }
 
     /// Writes down that somebody owes something. A new name comes on the people list, without a
@@ -412,6 +419,7 @@ impl Core {
             parts: Vec::new(),
             mark: None,
             disputes: Vec::new(),
+            month: false,
             added: now,
         });
         Ok(id)
@@ -489,6 +497,12 @@ impl Core {
             ]));
         }
         let mut p = all[n].clone();
+        if p.month && correction {
+            return Err(No::changed([
+                "This is a monthly amount. Change it on the people list.",
+                "Ini tagihan bulanan. Ubah di daftar orang.",
+            ]));
+        }
         let today = wib_day(now).0;
         let message = if let Some(amount) = new.came {
             self.money_came(&mut p, amount, new.came_on.as_deref(), today, now)?
@@ -505,6 +519,9 @@ impl Core {
         };
         let person = p.person.clone();
         self.state.promises.promises[n] = p.clone();
+        if p.month && new.take_back.is_some() {
+            self.still_owes_month(&p);
+        }
         let mut message = message;
         if new.disputed == Some(true) {
             if let Some(more) = self.text_without(&p, now) {

@@ -441,7 +441,7 @@ impl Core {
             self.fall_back(&no);
             return Err(no);
         }
-        let done = step(self, now);
+        let done = step(self, now).and_then(|done| self.settle_months(now).map(|()| done));
         let stopped = matches!(&done, Err(no) if no.code == ErrorCode::Stopped);
         // The reason of the first thing that failed is the one that is kept.
         let failed = match (stopped, done) {
@@ -551,6 +551,7 @@ impl Core {
 
     fn work(&mut self, now: u64) -> Result<(), No> {
         self.note_running();
+        self.settle_months(now)?;
         self.follow_the_channel(now)?;
         self.listen(now)?;
         self.look_for_lost_money_steps(now);

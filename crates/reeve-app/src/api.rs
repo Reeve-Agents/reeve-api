@@ -2183,6 +2183,10 @@ pub struct PromiseRow {
     pub parts: Vec<PromisePart>,
     /// The last text about it. The text itself is in `GET /hand`.
     pub text: Option<PromiseText>,
+    /// The monthly amount of the people list: its amount and day are changed there.
+    pub monthly: bool,
+    /// Why no text by hand is prepared about it: an approved reminder has it now.
+    pub waits: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

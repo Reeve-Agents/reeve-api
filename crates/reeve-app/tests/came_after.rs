@@ -45,6 +45,7 @@ fn history(line: &Value) -> (PromiseBook, Vec<Sent>) {
                 .flatten()
                 .map(|d| (day(d[0].as_i64().unwrap()), d[1].as_i64().map(day)))
                 .collect(),
+            month: false,
             added: 0,
         });
     }
