@@ -28,9 +28,19 @@ use sha2::Sha256;
 use std::cell::Cell;
 use std::collections::BTreeSet;
 
+/// The `automation` of the notes that an erase leaves on the desk. They stay until they are done.
+pub(crate) const NOTE: &str = "erase";
+
 thread_local! {
     /// Test seam: the program ends after the step is saved and before the rest is finished.
     static END_BEFORE_FINISH: Cell<bool> = const { Cell::new(false) };
+    /// Test seam: the code of a STOP is the fast one only, as an older Reeve kept it.
+    static FAST_CODES: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Test seam: while on, an erase keeps the fast code of a STOP, as an older Reeve did.
+pub fn keep_fast_codes(on: bool) {
+    FAST_CODES.with(|c| c.set(on));
 }
 
 /// Test seam, like `backup_write::fail_at`: while on, an erase stops after its saved step.
@@ -166,7 +176,8 @@ impl Core {
                 .into(),
             ),
         ];
-        let stays = vec![
+        let books = self.book_files_with(&person.name).len();
+        let mut stays = vec![
             fact(
                 pick(t, "The receipts", "Catatan bukti"),
                 pick(
@@ -180,12 +191,22 @@ impl Core {
                 pick(t, "A STOP", "STOP"),
                 pick(
                     t,
-                    "If they had written STOP, that stays as a code made from their number, so nobody writes to them again. The number cannot be read back from the code, but whoever has the file and Reeve's key could test a number.",
-                    "Jika mereka pernah menulis STOP, itu tetap sebagai kode dari nomor mereka, supaya tidak ada yang menulis lagi. Nomor tidak bisa dibaca dari kode itu, tetapi siapa pun yang punya file dan kunci Reeve bisa mencoba sebuah nomor.",
+                    "If they had written STOP, that stays as a slow code made from their number, so nobody writes to them again. The number cannot be read back from the code. Whoever has the files could test one single number (a tenth of a second for each), but not list all of them.",
+                    "Jika mereka pernah menulis STOP, itu tetap sebagai kode lambat dari nomor mereka, supaya tidak ada yang menulis lagi. Nomor tidak bisa dibaca dari kode itu. Siapa pun yang punya file bisa mencoba satu nomor saja (sepersepuluh detik untuk tiap nomor), tetapi tidak bisa mendaftar semuanya.",
                 )
                 .into(),
             ),
         ];
+        if books > 0 {
+            stays.push(fact(
+                pick(t, "Imported files", "Berkas yang diimpor"),
+                if en {
+                    format!("{books} imported file(s) of your book hold their name in the name of a thing. A file of the book never changes: take it out of your book and read it in again.")
+                } else {
+                    format!("{books} berkas buku Anda memuat nama mereka di nama sebuah barang. Berkas buku tidak pernah diubah: keluarkan dari buku Anda lalu baca ulang.")
+                },
+            ));
+        }
         let blocked = (self.owes_promises(alias) > 0).then(|| {
             pick(
                 t,
@@ -460,12 +481,7 @@ impl Core {
     /// The erase of one customer (T-PL-969). One saved step; the rest follows from the mark
     /// `erasing`. It looks for them in every file afterwards, and says that all is gone only when
     /// nothing is found.
-    pub(crate) fn erase_call(
-        &mut self,
-        alias: &str,
-        said: &EraseCall,
-        now: u64,
-    ) -> Result<Both, No> {
+    pub fn erase_call(&mut self, alias: &str, said: &EraseCall, now: u64) -> Result<Both, No> {
         self.must_be_set_up()?;
         let person = self.erasable(alias).ok_or_else(No::not_here)?.clone();
         if person.erased {
@@ -522,8 +538,15 @@ impl Core {
         if left.is_empty() {
             return Ok(done);
         }
+        let books = self.book_files_with(&who.name).len();
         let kinds = |pick: fn(&crate::erase_files::Kept) -> &'static str| -> String {
-            let mut all: Vec<&str> = left.iter().map(|k| pick(k)).collect();
+            let mut all: Vec<String> = left
+                .iter()
+                .map(|k| match k.name {
+                    "book" => format!("{} ({books})", pick(k)),
+                    _ => pick(k).to_string(),
+                })
+                .collect();
             all.dedup();
             all.join(", ")
         };
@@ -537,7 +560,7 @@ impl Core {
         );
         self.state.notes.push(crate::state::Note {
             id: format!("note-erase-{alias}"),
-            automation: "erase".into(),
+            automation: NOTE.into(),
             name: Both::new("Erase", "Hapus"),
             draft: false,
             text: en.clone(),
@@ -572,8 +595,16 @@ impl Core {
         let mut keys: BTreeSet<String> = person.keys.clone();
         keys.extend(more_keys.iter().cloned());
         if stopped {
-            let key = &self.state.chat_key;
-            keys.extend(addresses.iter().map(|a| key_of(key, a)));
+            // The code that is kept is the slow one: the number cannot be listed from the files.
+            let key = self.state.chat_key.clone();
+            for a in &addresses {
+                let fast = key_of(&key, a);
+                if FAST_CODES.with(Cell::get) {
+                    keys.insert(fast);
+                } else {
+                    keys.insert(self.stop_codes.get(&key, &fast, self.stop_cost()));
+                }
+            }
         }
 
         // Their open "did they ask us to stop?" question is answered as a stop: nobody writes to

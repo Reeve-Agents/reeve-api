@@ -37,7 +37,7 @@
       },
       {
         "label": "STOP",
-        "text": "If they had written STOP, that stays as a code made from their number, so nobody writes to them again. The number cannot be read back from the code, but whoever has the file and Reeve's key could test a number."
+        "text": "If they had written STOP, that stays as a slow code made from their number, so nobody writes to them again. The number cannot be read back from the code. Whoever has the files could test one single number (a tenth of a second for each), but not list all of them."
       }
     ],
     "copies": "The locked copies cannot be changed. They hold this person until they are replaced: at most 8 weeks. If you put a copy back before that, Reeve erases them again before anything else.",
@@ -79,7 +79,7 @@
       },
       {
         "label": "STOP",
-        "text": "Jika mereka pernah menulis STOP, itu tetap sebagai kode dari nomor mereka, supaya tidak ada yang menulis lagi. Nomor tidak bisa dibaca dari kode itu, tetapi siapa pun yang punya file dan kunci Reeve bisa mencoba sebuah nomor."
+        "text": "Jika mereka pernah menulis STOP, itu tetap sebagai kode lambat dari nomor mereka, supaya tidak ada yang menulis lagi. Nomor tidak bisa dibaca dari kode itu. Siapa pun yang punya file bisa mencoba satu nomor saja (sepersepuluh detik untuk tiap nomor), tetapi tidak bisa mendaftar semuanya."
       }
     ],
     "copies": "Salinan terkunci tidak bisa diubah. Salinan itu menyimpan orang ini sampai diganti: paling lama 8 minggu. Jika Anda memulihkan salinan sebelum itu, Reeve menghapus mereka lagi sebelum yang lain.",

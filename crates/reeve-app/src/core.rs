@@ -118,6 +118,10 @@ pub struct Core {
     pub(crate) money_len: usize,
     /// A mail server on this computer for the texts by email (T-CN-751). None: the practice file.
     pub(crate) mail_server: Option<String>,
+    /// The slow codes of addresses worked out in this run (T-PL-969). Never written.
+    pub(crate) stop_codes: std::sync::Arc<crate::erase_codes::StopCodes>,
+    /// The slow codes were looked at once in this run.
+    pub(crate) stop_warm: bool,
 }
 
 fn random<const N: usize>() -> Result<[u8; N], OpenError> {
@@ -264,6 +268,8 @@ impl Core {
             marker_looked: 0,
             money_len: 0,
             mail_server: None,
+            stop_codes: Default::default(),
+            stop_warm: false,
         };
         // The receipts need a state beside them from the first one on.
         if first && core.ledger.is_some() {
@@ -661,6 +667,8 @@ impl Core {
         self.follow_the_channel(now)?;
         self.finish_erasing()?;
         self.write_pending_erased(now)?;
+        self.warm_stop_codes();
+        self.convert_stop_codes(now)?;
         self.settle_book(now)?;
         self.listen(now)?;
         self.send_due_mail(now)?;
