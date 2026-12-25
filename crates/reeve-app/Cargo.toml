@@ -53,6 +53,7 @@ test = [
     { name = "replace", test = false },
     { name = "replace_same_day", test = false },
     { name = "restore", test = false },
+    { name = "restore_marker", test = false },
     { name = "restore_view", test = false },
     { name = "screen_language", test = false },
     { name = "stop_day", test = false },

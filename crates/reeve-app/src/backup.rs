@@ -59,6 +59,8 @@ pub struct BackupBook {
     pub copies: Vec<Copy>,
     /// Another Reeve took over from a copy: this one writes nothing (T-PL-965).
     pub retired: bool,
+    /// When the Reeve that took over wrote its marker.
+    pub taken_over: Option<u64>,
     /// Random, made with the first copy: copies of one Reeve are told from another.
     pub lineage: Option<String>,
     /// How many times the lineage was restored (T-PL-965).
@@ -130,6 +132,20 @@ impl Core {
         } else {
             String::new()
         };
+        let taken_over = match book.taken_over {
+            Some(at) => pick(
+                t,
+                "Another Reeve took over on {when}. This one sends nothing and writes no copies.",
+                "Reeve lain mengambil alih pada {when}. Yang ini tidak mengirim apa pun dan tidak menulis salinan.",
+            )
+            .replace("{when}", &moment(at, t).text),
+            None => pick(
+                t,
+                "Another Reeve took over from a copy. This one writes no copies and sends nothing.",
+                "Reeve lain mengambil alih dari sebuah salinan. Yang ini tidak menulis salinan dan tidak mengirim apa pun.",
+            )
+            .to_string(),
+        };
         let message = match mode {
             BackupMode::Off => pick(
                 t,
@@ -152,11 +168,7 @@ impl Core {
                 "Catatan Anda disalin tiap hari, dan lagi dalam satu jam setelah sesuatu yang penting.",
             ),
             BackupMode::Late => late.as_str(),
-            BackupMode::Retired => pick(
-                t,
-                "Another Reeve took over from a copy. This one writes no copies and sends nothing.",
-                "Reeve lain mengambil alih dari sebuah salinan. Yang ini tidak menulis salinan dan tidak mengirim apa pun.",
-            ),
+            BackupMode::Retired => taken_over.as_str(),
         }
         .to_string();
         let day = |at: u64| moment(at, t);
