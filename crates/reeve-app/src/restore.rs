@@ -73,9 +73,15 @@ impl Core {
             self.person(alias)
                 .map_or_else(|| alias.to_string(), |p| p.name.clone())
         };
+        let now = self.now().unwrap_or_default();
+        let people: Vec<(String, SinceCopy)> = book
+            .people
+            .iter()
+            .map(|p| (p.alias.clone(), self.since_copy(p, now)))
+            .collect();
         let mode = if !book.answered {
             RestoreMode::Card
-        } else if book.people.iter().any(|p| p.answer == SinceCopy::Open) {
+        } else if people.iter().any(|(_, a)| *a == SinceCopy::Open) {
             RestoreMode::People
         } else {
             RestoreMode::Done
@@ -105,13 +111,12 @@ impl Core {
                     answer: l.answer,
                 })
                 .collect(),
-            people: book
-                .people
-                .iter()
-                .map(|p| RestorePerson {
-                    alias: p.alias.clone(),
-                    name: name_of(&p.alias),
-                    answer: p.answer,
+            people: people
+                .into_iter()
+                .map(|(alias, answer)| RestorePerson {
+                    name: name_of(&alias),
+                    alias,
+                    answer,
                 })
                 .collect(),
             removed_again: pick(
@@ -121,6 +126,19 @@ impl Core {
             )
             .to_string(),
             cannot_know: cannot_know(t),
+        }
+    }
+
+    /// What is said for this person: on the card, or on the question that holds everything to them
+    /// (the same receipts). Whatever is settled in the receipts counts.
+    fn since_copy(&self, row: &PersonRow, now: u64) -> SinceCopy {
+        if row.answer != SinceCopy::Open || self.may_have_stopped(&row.alias) {
+            return row.answer;
+        }
+        if self.has_stopped(&row.alias, now) {
+            SinceCopy::Stopped
+        } else {
+            SinceCopy::NotStopped
         }
     }
 
@@ -239,7 +257,8 @@ impl Core {
                 "Reeve ini tidak dipulihkan dari salinan. Tidak ada yang perlu dijawab.",
             ]));
         };
-        let nothing_open = book.answered && book.people.iter().all(|p| p.answer != SinceCopy::Open);
+        let open_now = |p: &PersonRow| self.since_copy(p, now) == SinceCopy::Open;
+        let nothing_open = book.answered && !book.people.iter().any(open_now);
         if nothing_open {
             return Err(No::changed([
                 "This was answered already.",
@@ -306,7 +325,7 @@ impl Core {
         let waiting = book
             .people
             .iter()
-            .filter(|p| p.answer == SinceCopy::Open)
+            .filter(|p| self.since_copy(p, now) == SinceCopy::Open)
             .count();
         self.state.restore = Some(book);
         if !stopped.is_empty() {
