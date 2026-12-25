@@ -87,6 +87,30 @@ fn main() {
                 started.elapsed()
             );
         }
-        _ => eprintln!("make <rows> <path> [<texts> <more cells>] | read <path>"),
+        // What each cell is, for an invented file: sheet, cell, kind, text. Never for a real file.
+        Some("kinds") => {
+            let bytes = std::fs::read(&args[2]).unwrap();
+            let book = open(&bytes, &args[2]).unwrap();
+            println!("calendar 1904: {}", book.calendar_1904);
+            for sheet in &book.sheets {
+                println!(
+                    "sheet {:?} {:?} {:?} merged {:?} hidden columns {:?}",
+                    sheet.name, sheet.kind, sheet.shown, sheet.merged, sheet.hidden_columns
+                );
+                for row in &sheet.rows {
+                    for cell in &row.cells {
+                        println!(
+                            "  {}{} {:?}{} {:?}",
+                            if row.hidden { "(hidden row) " } else { "" },
+                            cell.reference(&sheet.name, row.number),
+                            cell.kind,
+                            if cell.unsure { " (not sure)" } else { "" },
+                            cell.text
+                        );
+                    }
+                }
+            }
+        }
+        _ => eprintln!("make <rows> <path> [<texts> <more cells>] | read <path> | kinds <path>"),
     }
 }
