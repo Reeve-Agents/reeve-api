@@ -26,9 +26,7 @@ impl Home {
             key: key.to_string(),
         };
         std::thread::spawn(move || {
-            door.serve(Arc::new(Examples {
-                screens: Screens::default(),
-            }));
+            door.serve(Arc::new(Examples::new(Screens::default())));
         });
         home
     }

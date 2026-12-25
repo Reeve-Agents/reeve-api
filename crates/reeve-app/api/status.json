@@ -15,7 +15,8 @@
       "text": "Friday 29 January, 09:06"
     },
     "practice_clock": true,
-    "open_decisions": 3
+    "open_decisions": 3,
+    "locks_in": 870
   },
   "id": {
     "revision": 7,
@@ -29,6 +30,7 @@
       "text": "Jumat 29 Januari, 09:06"
     },
     "practice_clock": true,
-    "open_decisions": 3
+    "open_decisions": 3,
+    "locks_in": 870
   }
 }

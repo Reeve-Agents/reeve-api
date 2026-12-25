@@ -12,6 +12,7 @@ import { lists } from "./lists.js";
 import { page } from "./page.js";
 import { receipts } from "./receipts.js";
 import { answers } from "./answers.js";
+import { countdown, lockChoices, lockScreen, putBack, typedIn } from "./lock.js";
 
 // The key comes behind the "#" of the address the program prints. It is kept for this tab and taken
 // out of the address, so it is not in the history and not in a shared link. It can also arrive in
@@ -48,13 +49,23 @@ const SCREENS = {
   // Reached from the day. A program without this part answers "not here".
   answers: { read: ["/answers"], hidden: true, later: true, view: ([data], c) => answers(data, c) },
   receipts: { read: ["/receipts"], extra: true, view: ([data], c) => receipts(data, c) },
+  lock: { read: ["/lock"], extra: true, view: ([data], c) => lockChoices(data, c) },
 };
 
 const root = document.getElementById("app");
 const said = document.getElementById("said");
+const soon = document.getElementById("soon");
 const saved = localStorage.getItem("reeve-lang");
 const route = () => (Object.hasOwn(SCREENS, location.hash.slice(1)) ? location.hash.slice(1) : "today");
-const state = { lang: saved === "id" ? "id" : "en", status: null, data: null, of: null, error: null, offline: false, more: false, chosen: null, writing: null, problem: null, several: null, check: null, busy: false };
+const state = { lang: saved === "id" ? "id" : "en", status: null, data: null, of: null, error: null, offline: false, more: false, chosen: null, writing: null, problem: null, several: null, check: null, busy: false,
+  // While Reeve is locked: what `GET /lock` said. Nothing else that was read is kept then.
+  lock: null,
+  // What the owner was typing when it locked, and where. In this window's memory and nowhere else.
+  typed: null,
+  // When it locks, and until when no code is taken, by the clock of this computer.
+  lockAt: null, waitUntil: null,
+  // The last time the program heard of a press, and the next time it will.
+  told: 0, telling: null };
 
 async function call(path, body) {
   const answer = await fetch(`/api/v1${path}?lang=${state.lang}`, {
@@ -65,36 +76,136 @@ async function call(path, body) {
     },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  return { ok: answer.ok, data: await answer.json() };
+  const got = { ok: answer.ok, data: await answer.json() };
+  if (got.data?.error?.code === "locked") shut();
+  return got;
+}
+
+// ---- the lock (T-UX-963) ----
+
+// Another tab of this window's browser: when one is locked, the others ask at once.
+const tabs = globalThis.BroadcastChannel && new BroadcastChannel("reeve");
+tabs?.unref?.();
+
+/** Takes everything that was read off the page, at once and also when the program does not answer. */
+function shut() {
+  if (state.lock) return;
+  state.typed ??= { route: route(), chosen: state.chosen, writing: state.writing, focus: document.activeElement?.dataset?.keep, fields: typedIn(root) };
+  Object.assign(state, {
+    lock: { business_name: state.status?.business_name, choices: [] },
+    status: null, data: null, of: null, error: null, problem: null, several: null, check: null, chosen: null, writing: null, more: false, lockAt: null,
+  });
+  said.textContent = "";
+  soon.textContent = "";
+  render();
+  kept("unlock-code")?.focus();
+  tabs?.postMessage("locked");
+}
+
+/** How the lock is now. Opened in another tab, it opens here too. */
+async function lookAtLock() {
+  try {
+    const { ok, data: view } = await call("/lock");
+    if (!state.lock) return;
+    state.offline = false;
+    if (!ok) state.problem = { id: "unlock", text: `${view.error.message} ${view.error.next_step}` };
+    else {
+      if (!view.locked) return reopen();
+      state.waitUntil = view.wait_secs ? Date.now() + view.wait_secs * 1000 : null;
+      const own = ownLanguage(view);
+      if (own !== state.lang) {
+        state.lang = own;
+        return lookAtLock();
+      }
+      const same = JSON.stringify({ ...view, wait_secs: 0 }) === JSON.stringify({ ...state.lock, wait_secs: 0 });
+      const field = kept("unlock-code");
+      state.lock = view;
+      if (same) return;
+      render();
+      if (!field) kept("unlock-code")?.focus();
+      return;
+    }
+  } catch (_lost) {
+    if (!state.lock || state.offline) return;
+    state.offline = true;
+  }
+  render();
+}
+
+/** Back to where the owner was. What they were typing is put back by `render`. */
+async function reopen() {
+  Object.assign(state, { lock: null, problem: null, chosen: state.typed?.chosen ?? null, writing: state.typed?.writing ?? null });
+  if (state.typed && state.typed.route !== route()) history.replaceState(null, "", `#${state.typed.route}`);
+  said.textContent = "";
+  render();
+  await look(true);
+}
+
+/** Every second: the line before it locks, the lock itself, and the wait after five wrong codes. */
+function second() {
+  const now = Date.now();
+  if (state.lock) {
+    const clock = document.getElementById("wait-clock");
+    if (!state.waitUntil || !clock) return;
+    clock.textContent = countdown(state.waitUntil, now);
+    if (now >= state.waitUntil) lookAtLock();
+  } else if (state.lockAt) {
+    if (now >= state.lockAt) {
+      shut();
+      lookAtLock();
+      return;
+    }
+    const words = state.lockAt - now <= 60000 ? WORDS[state.lang].lockSoon : "";
+    if (soon.textContent !== words) soon.textContent = words;
+  }
+}
+
+/** The owner pressed something. The program hears of it at most twice a minute. */
+function pressed(event) {
+  if (!event.isTrusted || state.lock || !state.lockAt || state.telling) return;
+  state.telling = setTimeout(async () => {
+    state.telling = null;
+    if (state.lock) return;
+    state.told = Date.now();
+    try {
+      await call("/lock", { action: "still_here" });
+      if (!state.lock && !state.busy) await look(false);
+    } catch (_lost) {}
+  }, Math.max(0, state.told + 30000 - Date.now()));
 }
 
 // The window's own store is lost when it closes (and the port changes), so the program keeps the
 // press. Where it cannot write, the press still holds for this window.
 const keepLanguage = (language) => call("/language", { language }).catch(() => {});
 
+const ownLanguage = (from) => languageFor({
+  pressed: localStorage.getItem("reeve-lang"),
+  chosen: from.chosen_language,
+  mode: from.mode,
+  saved: from.language,
+  first: sessionStorage.getItem("reeve-first-lang"),
+  computer: navigator.language,
+});
+
 /** Asks for the small status, and reads the page again only when something changed. */
 async function look(again) {
+  if (state.lock) return lookAtLock();
   const name = route();
   try {
     const status = await call("/status");
+    if (state.lock) return lookAtLock();
     const changed = again || state.offline || state.of !== name || status.data.revision !== state.status?.revision;
     state.offline = false;
     state.error = status.ok ? null : status.data.error;
     if (!status.ok) return render();
     state.status = status.data;
+    state.lockAt = Number.isFinite(status.data.locks_in) ? Date.now() + status.data.locks_in * 1000 : null;
     const toKeep = sessionStorage.getItem("reeve-keep-lang");
     if (toKeep) {
       sessionStorage.removeItem("reeve-keep-lang");
       await keepLanguage(toKeep);
     }
-    const own = languageFor({
-      pressed: localStorage.getItem("reeve-lang"),
-      chosen: status.data.chosen_language,
-      mode: status.data.mode,
-      saved: status.data.language,
-      first: sessionStorage.getItem("reeve-first-lang"),
-      computer: navigator.language,
-    });
+    const own = ownLanguage(status.data);
     // Only a press is saved. What Reeve worked out by itself is worked out again each time.
     if (own !== state.lang) {
       state.lang = own;
@@ -103,6 +214,7 @@ async function look(again) {
     if (!changed) return;
     if (status.data.mode !== "setup") {
       const pages = await Promise.all(SCREENS[name].read.map((path) => call(path)));
+      if (state.lock) return lookAtLock();
       // Another screen was opened while this one was being read: its own look draws it.
       if (name !== route()) return;
       const refused = pages.find((page) => !page.ok);
@@ -184,6 +296,11 @@ const actions = {
       const done = await call(path, body);
       // An owner code is not kept in the page, right or wrong.
       for (const name of secrets) if (kept(name)) kept(name).value = "";
+      if (state.lock) {
+        state.busy = false;
+        await lookAtLock();
+        return false;
+      }
       got = done.ok && done.data;
       // What Reeve says while being told something is on that screen already: it is still read
       // out, but not shown a second time.
@@ -224,6 +341,52 @@ const actions = {
     if (made.missing) return actions.refuse("setup", made.missing, field[made.missing]);
     return actions.send("setup", "/setup", made.body, ["setup-code", "setup-again"]);
   },
+  async unlock() {
+    if (state.busy) return;
+    const code = (actions.value("unlock-code") || "").trim();
+    if (!code) return actions.refuse("unlock", "needCode", "unlock-code");
+    Object.assign(state, { busy: true, problem: null });
+    render();
+    let open = false;
+    try {
+      const done = await call("/lock", { action: "open", owner_code: code });
+      open = done.ok;
+      if (!open) state.problem = { id: "unlock", text: `${done.data.error.message} ${done.data.error.next_step}` };
+    } catch (_lost) {
+      state.offline = true;
+    }
+    state.busy = false;
+    if (kept("unlock-code")) kept("unlock-code").value = "";
+    if (open) return reopen();
+    render();
+    kept("unlock-code")?.focus();
+    await lookAtLock();
+  },
+  /** Anybody may pause: it can only make things safer. */
+  async pauseLocked() {
+    Object.assign(state, { busy: true, problem: null });
+    render();
+    try {
+      const done = await call("/pause", { on: true, owner_code: null });
+      if (done.ok) said.textContent = done.data.message;
+      else state.problem = { id: "unlock", text: `${done.data.error.message} ${done.data.error.next_step}` };
+    } catch (_lost) {
+      state.offline = true;
+    }
+    state.busy = false;
+    render();
+    await lookAtLock();
+  },
+  async lockNow() {
+    // Off the page first, whatever the program answers.
+    const asked = call("/lock", { action: "lock" }).catch(() => {});
+    state.busy = true;
+    shut();
+    await asked;
+    state.busy = false;
+    render();
+    await lookAtLock();
+  },
   more() {
     state.more = !state.more;
     render();
@@ -231,6 +394,14 @@ const actions = {
   language(lang) {
     state.lang = lang;
     localStorage.setItem("reeve-lang", lang);
+    if (state.lock) {
+      // The program keeps it once it is open.
+      sessionStorage.setItem("reeve-keep-lang", lang);
+      state.problem = null;
+      said.textContent = "";
+      render();
+      return void lookAtLock();
+    }
     keepLanguage(lang);
     // Its lines are in the old language. The box keeps what was pasted.
     state.several = null;
@@ -241,9 +412,21 @@ const actions = {
   },
 };
 
+/** The name of Reeve and the business, and the language. The same while it is locked. */
+const head = (w, business) =>
+  h("header", {},
+    h("div", {}, h("span", { class: "brand" }, "REEVE"), h("span", { class: "business" }, business)),
+    h("button", { type: "button", class: "switch", "data-keep": "language", onclick: () => actions.language(state.lang === "en" ? "id" : "en") }, w.switchTo));
+
 function render() {
   const w = WORDS[state.lang];
   document.documentElement.lang = state.lang;
+  if (state.lock) {
+    return mount(root, h("div", { class: "page" },
+      head(w, state.lock.business_name),
+      state.offline && h("p", { class: "problem", role: "alert" }, w.offline),
+      h("main", {}, lockScreen(state.lock, { ...actions, w, problem: state.problem, locked: state.busy || state.offline }))));
+  }
   const status = state.status;
   const name = route();
   const context = {
@@ -273,9 +456,7 @@ function render() {
       h("button", { type: "button", class: SCREENS[name].extra ? "more here" : "more", "data-keep": "nav-more", "aria-expanded": state.more ? "true" : "false", onclick: () => actions.more() }, w.more),
       shown.filter((key) => SCREENS[key].extra).map(link));
   mount(root, h("div", { class: "page" },
-    h("header", {},
-      h("div", {}, h("span", { class: "brand" }, "REEVE"), h("span", { class: "business" }, status?.business_name)),
-      h("button", { type: "button", class: "switch", "data-keep": "language", onclick: () => actions.language(state.lang === "en" ? "id" : "en") }, w.switchTo)),
+    head(w, status?.business_name),
     links,
     status?.practice_clock && h("div", { class: "practice" },
       h("p", {}, `${w.practice} ${status.now.text}`),
@@ -284,16 +465,39 @@ function render() {
     state.offline && h("p", { class: "problem", role: "alert" }, w.offline),
     (status?.notices || []).map((notice) => h("p", { class: "problem" }, notice)),
     h("main", {}, screen)));
+  if (state.typed && state.of === name) {
+    const { fields, focus } = state.typed;
+    state.typed = null;
+    putBack(root, fields);
+    // Some fields only stand there after another one was chosen.
+    render();
+    putBack(root, fields);
+    ((focus && kept(focus)) || root.querySelector("h1"))?.focus();
+  }
 }
 
 // Another screen: forget what belonged to the last one, and put a reader at its start.
 addEventListener("hashchange", async () => {
   takeKey();
-  Object.assign(state, { more: false, problem: null, several: null, check: null, chosen: state.opening || null, opening: null, writing: null, of: null });
+  // Locked, no address shows anything, the one before this one neither.
+  if (state.lock) return void lookAtLock();
+  Object.assign(state, { typed: null, more: false, problem: null, several: null, check: null, chosen: state.opening || null, opening: null, writing: null, of: null });
   render();
   await look(true);
   root.querySelector("h1")?.focus();
 });
+
+// A page that the browser puts aside, to bring it back with "Back", is put aside empty.
+addEventListener("pagehide", (event) => event.persisted && shut());
+addEventListener("pageshow", (event) => event.persisted && lookAtLock());
+addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible") return;
+  second();
+  if (!state.busy) look(false);
+});
+for (const press of ["keydown", "pointerdown"]) addEventListener(press, pressed, true);
+tabs?.addEventListener("message", () => !state.busy && look(false));
+setInterval(second, 1000);
 
 render();
 look(true);
