@@ -13,6 +13,8 @@ Proposed flows. A decision never grants approval by itself.
 | SEQ-UX-07 | F-UX-07 | English and Indonesian | Use Indonesian for your screens? |
 | SEQ-UX-08 | F-UX-08 | Accessible and low-end experience | Use larger text? |
 | SEQ-UX-09 | F-UX-09 | Guided first setup | Save your setup and continue later? |
+| SEQ-UX-10 | F-UX-10 | The desk puts three things in order, says when it looked last, and shows what came in; nothing to decide is one line. | none of its own, each thing on the desk brings its message |
+| SEQ-UX-11 | F-UX-11 | The map of places in the owner's words, a place that cannot be connected, an old reading, and leaving with everything. | Remove this shop? |
 
 ## SEQ-UX-01 Home overview
 
@@ -56,7 +58,7 @@ sequenceDiagram
     API->>App: Return draft status, not active
     Note over Owner,API: Activation requires a passing check and approval of the exact version
     alt Unavailable, changed or unanswered
-        App-->>Owner: Safe default: leave the draft unsaved; no automation starts
+        App-->>Owner: Safe default: leave the draft unsaved, no automation starts
     else Owner chooses an option
         App->>API: Submit choice within current permissions
         API-->>App: Return outcome or a refusal
@@ -224,4 +226,82 @@ sequenceDiagram
         App->>API: Submit choice within current permissions
         API-->>App: Return outcome or a refusal
     end
+```
+
+## SEQ-UX-10 The desk: one order of decisions
+
+Serves F-UX-10.
+
+```mermaid
+sequenceDiagram
+  participant Owner
+  participant App as Reeve app
+  participant API
+  participant Orch as Orchestrator
+  participant Ledger
+  Owner->>App: Open Reeve
+  App->>API: What is open?
+  API->>Orch: Promises, days that end today, faults, trials, one proposal
+  Orch->>Orch: Money first, then what ends today, then one proposal
+  alt A part could not be read
+      App-->>Owner: The shop could not be read since 08.10, the rest is here
+  end
+  alt Nothing to decide
+      App-->>Owner: Nothing needs you. Looked at 09.40
+  else Something is open
+      App-->>Owner: Three things, and "4 more"
+      Owner->>App: Take the first
+      App-->>Owner: Its own decision message, with Explain first
+      Owner->>App: Answer
+      API->>Ledger: Receipt of that decision
+      App-->>Owner: The next one
+  end
+  opt Once a week
+      Orch->>Ledger: Add up what came in after texts, trials that ended
+      App-->>Owner: Rp1.350.000 came in after your texts. One change kept, one taken back
+  end
+  opt The owner pauses everything
+      Owner->>App: Pause
+      API->>Ledger: Receipt, paused
+      App-->>Owner: Nothing leaves, trials wait, places are not read
+  end
+```
+
+## SEQ-UX-11 Places: what Reeve may read and change
+
+Serves F-UX-11.
+
+```mermaid
+sequenceDiagram
+  participant Owner
+  participant App as Reeve app
+  participant API
+  participant Connector
+  participant Ledger
+  Owner->>App: Open Places
+  App->>API: Cards and states
+  API-->>App: Reads, may change, key until, last look, cost
+  App-->>Owner: Shop by files, web shop connected, chat by hand
+  alt A place without a way in
+      Owner->>App: Why can I not connect this one?
+      App-->>Owner: It needs 30 orders in 30 days. This is the way by file
+  else A key ended
+      App-->>Owner: Figures are from Tuesday. Allow again?
+  end
+  Owner->>App: Remove a place
+  App-->>Owner: DM "Remove this shop? Two automations stop, your figures stay" recommend: keep, one trial runs until Friday
+  alt Remove
+      Owner->>App: Remove
+      API->>Connector: Delete the key
+      API->>Ledger: Receipt, removed
+      App-->>Owner: Gone. You can also take back the permission on the platform's page
+  else Keep
+      API->>Ledger: Receipt, kept
+  end
+  opt Leave Reeve
+      Owner->>App: Take everything along
+      API->>API: Book, promises, lessons and cards as plain files, no keys
+      API->>Ledger: Receipt, export
+      App-->>Owner: A folder you can open without Reeve
+  end
 ```
