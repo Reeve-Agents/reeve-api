@@ -22,7 +22,7 @@ The folder of the program and its rules stay as they are ([INC-4R plan](../deliv
 |---|---|---|
 | Promises, jobs, seats, trials, lessons, state of places | `state.json`, like people and bills today | Small, changed often, must change together with a receipt |
 | Money lines | One file for each import: `book/<hash>.jsonl`, never changed after it was written | 10,000 orders are about 60,000 lines; rewriting them at every press would be slow and easy to break |
-| List of imports with days, rows, sums and hash | `state.json` | An import exists when it is in this list. The file is written, flushed and renamed first, then the list, then the receipt |
+| List of imports with days, rows, sums and hash | `state.json` | An import exists when it is in this list. The file is written, flushed, renamed and read back first, then the list, then the receipt. The list is saved with the note that a receipt is owed, so a program that ends in between writes it at the next look, and only once |
 | Files of the owner | Stay where the owner put them. Reeve keeps the hash, not a copy | Buyers' data in the original is the owner's; Reeve must not multiply it |
 | Proof of a job, versions of content | `files/` in the folder, by hash | The owner can open them without Reeve |
 | Keys | The vault (F-PL-06), never in the folder | A copied folder must not open a shop |
@@ -175,6 +175,7 @@ The numbers 20% and 10 are starting values the owner can change with the owner c
 | Two programs on one folder | The second one does not start (already so) |
 | The clock jumps back | No text, no answer of a trial, no new month for a budget until time passed the last receipt |
 | Disk full | The step is refused in words; nothing half written is counted |
+| A file of the book is missing or changed | No figures from the book at all, and the owner is told which file to take out and read again. A sum over the others would look right and be wrong |
 | An import is taken out | Profit is computed again; trials that used it are "not comparable" |
 | A restore from the locked copy | Nothing leaves, no place is read and no change is made until the owner says which Reeve is the right one (KEP-35) |
 
@@ -189,6 +190,7 @@ The numbers 20% and 10 are starting values the owner can change with the owner c
 | Places | 20 | Same |
 | Cells with something in them | 3,000,000 | Each cell costs memory in Reeve whatever the file says (below) |
 | Memory while reading | 12 MB for 13,000 rows of 6 cells; 50 MB for 100,000 rows of 6 cells; 211 MB at 2,900,000 cells (measured 2026-12-26) | Small computers |
+| The file of an import | 60,000 lines are 10.5 MB; keeping them took 0.4 seconds and reading the book 0.3, in a build without optimisation on the Mac of 2026-12-26 | It is read each time the book is asked for |
 
 ## What a model may do
 
