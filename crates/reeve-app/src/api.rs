@@ -49,6 +49,9 @@ pub struct Problem {
     /// Fixed words: no name and no text of the owner is ever in it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
+    /// Only for `asked`: the number the question is about, as it stands in the text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ask: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -70,6 +73,9 @@ pub enum ErrorCode {
     CodeLocked,
     /// 422: the words, name, amount or text cannot be used. The message says why.
     NotAccepted,
+    /// 422: a question comes first. `ask` holds what it is about, and the call is made again with
+    /// the answer.
+    Asked,
     /// 503: Reeve has stopped because it cannot trust or write its own records.
     Stopped,
     /// 423: Reeve is locked. Show `GET /lock`, and forget everything that was read before.
@@ -2446,6 +2452,9 @@ pub struct PromiseLines {
     /// Lines at `same` that are a second thing and not the same one.
     #[serde(default)]
     pub again: BTreeSet<u32>,
+    /// Lines at `paid` that are still to come in.
+    #[serde(default)]
+    pub owed: BTreeSet<u32>,
     /// `false`: only read and show. `true`: add the good lines, all in one step.
     pub add: bool,
 }
@@ -2498,7 +2507,9 @@ pub enum PromiseLineState {
     Good,
     /// It is not sure where the name ends and what it is for begins.
     Name,
-    /// The amount can be read two ways, or there are two.
+    /// The line says that it is paid. It is added only after "not paid yet".
+    Paid,
+    /// The amount can be read two ways, there are two, or something beside it can change it.
     Amount,
     /// There is no day, or one that Reeve cannot use. A field for a day.
     Due,
@@ -2589,6 +2600,10 @@ pub struct MakeText {
     /// The owner's own words. Left out: Reeve writes it from the list.
     #[serde(default)]
     pub text: Option<String>,
+    /// Answers to "is 1234567890 an amount of money?": the number as it stood in `ask`, and `true`
+    /// when it is money.
+    #[serde(default)]
+    pub numbers: BTreeMap<String, bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

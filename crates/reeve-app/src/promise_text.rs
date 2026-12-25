@@ -7,28 +7,31 @@
 //! earlier one may have reached the person in the last three days. Both are looked at again when
 //! the owner presses the button, because the money may have come in since the text was written.
 
-use crate::api::{HandState, LeftOut, MakeText, PromiseState, PromiseText, TextMade, Tongue};
+use crate::api::{
+    ErrorCode, HandState, LeftOut, MakeText, PromiseState, PromiseText, TextMade, Tongue,
+};
 use crate::came_in::may_ask;
 use crate::core::Core;
 use crate::hand::HandKept;
 use crate::leaving::Over;
-use crate::pasted_line::{read_amount, Amount};
 use crate::plan::{day_words, Both};
 use crate::promises::Promise;
 use crate::state::No;
 use crate::words::{both, day, lang, pick};
+use reeve_control::amounts_in_text::{amounts_in, Is};
 use reeve_control::cost_card::rupiah;
 use reeve_control::schedule::wib_day;
 use reeve_receipts::sha256_hex;
-use reeve_verify::validator::{rupiah_in, validate, Facts};
+use reeve_verify::validator::{validate, Facts};
+use std::collections::BTreeMap;
 
 /// Days after a press in which the person gets no other text. Also when the owner has not said what
 /// happened: not known counts as sent.
 pub(crate) const REST_DAYS: u64 = 3;
 const DAY: u64 = 86_400;
 const MAX_TEXT: usize = 1_000;
-/// Figures, length, links, and numbers of cards, papers and phones.
-const RULES: [&str; 4] = ["R10", "R19", "R22", "R24"];
+/// Length, links, and numbers of cards, papers and phones. Amounts have a reader of their own.
+const RULES: [&str; 3] = ["R19", "R22", "R24"];
 
 /// The owner opened it and did not say that it stayed unsent.
 fn may_be_out(m: &HandKept) -> Option<u64> {
@@ -38,27 +41,6 @@ fn may_be_out(m: &HandKept) -> Option<u64> {
         .then_some(m.opened_at)
         .flatten();
     last.max(m.sent_at).max(waiting)
-}
-
-/// Every amount somebody can read in the text, with "Rp", with a unit, or with marks between
-/// thousands. An amount with two readings gives both.
-fn amounts_read(text: &str) -> Vec<Vec<u64>> {
-    let mut out: Vec<Vec<u64>> = rupiah_in(text)
-        .into_iter()
-        .map(|n| vec![n as u64])
-        .collect();
-    for word in text.split_whitespace() {
-        let word = word.trim_matches(|c: char| !c.is_ascii_digit());
-        if !word.contains(['.', ',']) {
-            continue;
-        }
-        match read_amount(word) {
-            Amount::One(n) => out.push(vec![n]),
-            Amount::Two(a, b) => out.push(vec![a, b]),
-            Amount::Unreadable => {}
-        }
-    }
-    out
 }
 
 impl Core {
@@ -164,20 +146,48 @@ impl Core {
         format!("{hello} {intro} {one}. {end}")
     }
 
-    /// Plain code reads the text once more: every amount in it is one of the list, or stands in the
-    /// owner's own words for the thing.
-    fn check_promise_text(&self, text: &str, due: &[&Promise]) -> Result<(), No> {
+    /// Plain code reads the text once more. Every amount in it, in any way of writing, is on this
+    /// person's list: one thing, its open rest, the total, or the owner's own words for the thing.
+    /// A bare number that can be an account or an order is asked about once: `numbers` holds the
+    /// answers. It stands in the question and in nothing Reeve keeps.
+    fn check_promise_text(
+        &self,
+        text: &str,
+        person: &str,
+        due: &[&Promise],
+        numbers: &BTreeMap<String, bool>,
+    ) -> Result<(), No> {
         let mut allowed: Vec<u64> = due.iter().flat_map(|p| [p.open(), p.amount]).collect();
         allowed.push(due.iter().map(|p| p.open()).sum());
-        for p in due {
-            allowed.extend(amounts_read(&p.what).into_iter().flatten());
-        }
-        let strange = amounts_read(text)
-            .into_iter()
-            .find(|ways| !ways.iter().any(|n| allowed.contains(n)));
-        if let Some(ways) = strange {
+        let business = self.state.setup.as_ref();
+        let business = business.map_or("", |s| s.business_name.as_str());
+        let name = self.name_of(person);
+        let own = due.iter().map(|p| p.what.as_str()).chain([business, &name]);
+        let own: Vec<_> = own.flat_map(amounts_in).collect();
+        let mut ask = None;
+        for f in amounts_in(text) {
+            if own.iter().any(|o| o.said == f.said && o.ways == f.ways) {
+                continue;
+            }
+            let answer = numbers.get(&f.said);
+            let listed = f.ways.iter().any(|n| allowed.contains(n));
+            // "3 x 150.000" is an amount of its own.
+            let together = f.times.filter(|n| !allowed.contains(n));
+            let money = f.is != Is::Number || f.named || answer == Some(&true);
+            if listed && together.is_none() {
+                continue;
+            }
+            if !money && !listed {
+                if answer.is_none() && ask.is_none() {
+                    ask = Some(f.said);
+                }
+                continue;
+            }
             let words = both(|t| {
-                let n = rupiah(ways[0], lang(t));
+                let n = match (together.filter(|_| listed), f.ways.first()) {
+                    (Some(n), _) | (None, Some(&n)) => rupiah(n, lang(t)),
+                    _ => f.said.clone(),
+                };
                 match t {
                     Tongue::En => {
                         format!("{n} is in the text and not on your list for this person.")
@@ -190,16 +200,19 @@ impl Core {
             return Err(No::not_accepted([&words.en, &words.id]));
         }
         let facts = Facts {
-            prices: allowed
-                .iter()
-                .filter_map(|n| i64::try_from(*n).ok())
-                .collect(),
             max_length: MAX_TEXT,
             ..Facts::default()
         };
         let hits = validate(text, &facts, Some(&RULES));
         let Some(hit) = hits.first() else {
-            return Ok(());
+            let Some(number) = ask else {
+                return Ok(());
+            };
+            let en = format!("Is {number} an amount of money?");
+            let id = format!("Apakah {number} jumlah uang?");
+            let mut no = No::new(ErrorCode::Asked, [&en, &id], ["", ""]);
+            no.why = Some(number.into());
+            return Err(no);
         };
         Err(No::not_accepted(match hit.rule {
             "R19" => [
@@ -210,13 +223,9 @@ impl Core {
                 "There is a web address in the text. Take it out.",
                 "Ada alamat web di teksnya. Hapus dulu.",
             ],
-            "R24" => [
+            _ => [
                 "There is a number in the text that looks like a phone, a card or an identity number. Take it out.",
                 "Ada nomor di teks yang mirip nomor HP, kartu, atau NIK. Hapus dulu.",
-            ],
-            _ => [
-                "An amount in the text is not on your list.",
-                "Ada jumlah di teks yang tidak ada di daftar Anda.",
             ],
         }))
     }
@@ -303,7 +312,7 @@ impl Core {
             Some("") => return Err(No::not_accepted(["The text is empty.", "Teksnya kosong."])),
             Some(own) => own.to_string(),
         };
-        self.check_promise_text(&text, &due)?;
+        self.check_promise_text(&text, person, &due, &said.numbers)?;
         let about: Vec<String> = due.iter().map(|p| p.id.clone()).collect();
         let facts = self.promise_facts(person, &due);
         let open = due.iter().map(|p| p.open()).sum();
