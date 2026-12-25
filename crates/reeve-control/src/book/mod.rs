@@ -5,6 +5,8 @@
 //! |---|---|
 //! | [`line`] | What a money line is, the file one import is kept in, and what may not be in it |
 //! | [`buyers`] | Takes out what is about a buyer, and tells a wrong column from a good file |
+//! | [`lines`] | Turns the named rows of a file into money lines, as the card of the form says |
+//! | [`payout`] | Compares them with what was paid out, to the rupiah |
 //! | [`count`] | Which lines count when several files tell about the same rows |
 //!
 //! **The fact that makes it safe:** a file of an import holds everything that was read, also what an
@@ -17,3 +19,5 @@
 pub mod buyers;
 pub mod count;
 pub mod line;
+pub mod lines;
+pub mod payout;
