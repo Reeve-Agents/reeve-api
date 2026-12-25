@@ -1,0 +1,62 @@
+{
+  "en": {
+    "after": 500000,
+    "after_text": "Rp500,000 came in within 14 days after a text you sent.",
+    "away": null,
+    "looked": {
+      "at": 1804298400,
+      "text": "Saturday 6 March, 09:00"
+    },
+    "more": 0,
+    "more_text": null,
+    "nothing": null,
+    "paused": null,
+    "revision": 24,
+    "things": [
+      {
+        "id": "promises",
+        "kind": "promises",
+        "line": "Rp1,500,000 from 2 people. The oldest is 5 days late. Has any of this come in?",
+        "title": "Money that is not in yet"
+      },
+      {
+        "id": "hand-2",
+        "kind": "hand",
+        "line": "You opened it on Thursday 4 March. Reeve cannot see it.",
+        "title": "Did you send the text to Kopi Tiga?"
+      }
+    ]
+  },
+  "id": {
+    "after": 500000,
+    "after_text": "Rp500.000 masuk dalam 14 hari setelah teks yang Anda kirim.",
+    "away": null,
+    "looked": {
+      "at": 1804298400,
+      "text": "Sabtu 6 Maret, 09:00"
+    },
+    "more": 0,
+    "more_text": null,
+    "nothing": null,
+    "paused": null,
+    "revision": 24,
+    "things": [
+      {
+        "id": "promises",
+        "kind": "promises",
+        "line": "Rp1.500.000 dari 2 orang. Paling lama telat 5 hari. Ada yang sudah masuk?",
+        "title": "Uang yang belum masuk"
+      },
+      {
+        "id": "hand-2",
+        "kind": "hand",
+        "line": "Anda membukanya Kamis 4 Maret. Reeve tidak bisa melihatnya.",
+        "title": "Teks untuk Kopi Tiga sudah Anda kirim?"
+      }
+    ]
+  },
+  "method": "GET",
+  "path": "/api/v1/desk",
+  "request": null,
+  "status": 200
+}

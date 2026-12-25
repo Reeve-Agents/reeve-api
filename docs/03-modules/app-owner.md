@@ -58,6 +58,8 @@ The text about it (`T-CT-750`, `promise_text.rs`, `POST /promise-text`): after t
 
 What came in after a text (`T-DP-751`, `came_after.rs`, `GET /came-after`): the sum within 14 days after a text the owner says was sent. It says "after" and nothing about the reason.
 
+The desk (`T-UX-751`, `desk.rs`, `GET /desk`): at most three things that need the owner, always in the same order (money, what ends today, what may be wrong, one proposal), a number for the rest, when Reeve looked last, and what came in after texts. After two days off its first line says so. The screen is not built.
+
 ## Config
 No secrets and no environment settings. `REEVE_TIMING=1` prints the moment a page has loaded, for measuring the start time, and when the program was held for more than three seconds. A program built for development reads `REEVE_WALK_CLOCK` (a file with the seconds its clock is ahead), for the browser walks; a release build does not.
 
@@ -69,6 +71,7 @@ No secrets and no environment settings. `REEVE_TIMING=1` prints the moment a pag
 - `crates/reeve-app/tests/came_in.rs` (no text before the owner has said what came in)
 - `crates/reeve-app/tests/promise_text.rs` (one text for one person, held when the list changed, two weeks of the story)
 - `crates/reeve-app/tests/came_after.rs` (the sum after texts against a second computation, `scripts/checks/came-after.py`)
+- `crates/reeve-app/tests/desk.rs` (the order of the desk, three and "1 more", two days off)
 - `crates/reeve-app/tests/window_closed.rs` (what the icon says, what stands still, missed runs)
 - `cargo test --offline` in `apps/owner/src-tauri` (choice, folders, second app, what the window may show). CI does not run it.
 

@@ -29,6 +29,7 @@ pub mod claims;
 pub mod contact;
 pub mod core;
 pub mod decide;
+pub mod desk;
 pub mod erase;
 pub mod examples;
 pub mod hand;
