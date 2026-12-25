@@ -9,8 +9,8 @@
 //! Plan: `docs/06-design/delivery/INC-5-plan.md`.
 
 use crate::api::{
-    AdvanceRow, ChangeAdvance, ChangePay, GiveAdvance, NewPayLine, PayLine, PayModeIn,
-    PayMonthView, PayRow, PayState, PayTotals, Tongue,
+    AdvanceRow, ApprovePay, ChangeAdvance, ChangePay, GiveAdvance, MarkPaid, NewPayLine, PayLine,
+    PayModeIn, PayMonthView, PayRow, PayState, PayTotals, Tongue,
 };
 use crate::core::Core;
 use crate::parts::ListId;
@@ -64,6 +64,23 @@ pub struct PayMonth {
     /// What each person had taken off of advances when the month was approved: (id, rupiah).
     #[serde(default)]
     pub advance_taken: Vec<(String, i64)>,
+    /// 0 is the first version. A change after the yes makes the next one.
+    #[serde(default)]
+    pub version: u32,
+    /// The yes to this version, with the owner code.
+    #[serde(default)]
+    pub approved: Option<ApprovedPay>,
+    /// The people the owner said she paid: (id, the day, unix seconds of the mark).
+    #[serde(default)]
+    pub paid: Vec<(String, Date, u64)>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ApprovedPay {
+    pub hash: String,
+    pub version: u32,
+    pub at: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -204,8 +221,10 @@ impl Core {
         let (y, m) = parse_month(month)?;
         let key = month_key(y, m);
         let stored = self.pay_month_at(&key);
+        let paid_marks = stored.map(|p| p.paid.clone()).unwrap_or_default();
         let dim = days_in_month(y, m);
         let mut people = Vec::new();
+        let mut hash_parts: Vec<String> = Vec::new();
         let mut totals = Totals::default();
         let mut ready = true;
         for row in self.rows(ListId::Pay) {
@@ -255,6 +274,21 @@ impl Core {
                 totals.pay += pay.pay;
             }
             totals.advance_open += pay.advance_open_after;
+            hash_parts.push(format!(
+                "{}|{:?}|{}|{}",
+                row.id,
+                mode,
+                pay.pay,
+                config
+                    .map(|c| {
+                        c.lines
+                            .iter()
+                            .map(|l| format!("{}:{}:{}", l.kind, l.amount, l.reason))
+                            .collect::<Vec<_>>()
+                            .join(",")
+                    })
+                    .unwrap_or_default()
+            ));
             people.push(PayRow {
                 id: row.id.clone(),
                 name: row.name.clone(),
@@ -272,7 +306,10 @@ impl Core {
                 advance_open_text: money(input.advance_open, t),
                 advance_open_after_text: money(pay.advance_open_after, t),
                 advance_clipped: pay.advance_clipped,
-                paid_on: None,
+                paid_on: paid_marks
+                    .iter()
+                    .find(|(who, _, _)| *who == row.id)
+                    .map(|(_, day, _)| day.to_string()),
                 fault,
             });
         }
@@ -299,10 +336,15 @@ impl Core {
             .collect();
         Ok(PayMonthView {
             revision: self.state.revision,
-            month: key,
+            month: key.clone(),
             month_text: format!("{} {y}", month_word(m, lang(t))),
-            state: PayState::Draft,
-            version: 1,
+            state: if stored.is_some_and(|p| p.approved.is_some()) {
+                PayState::Approved
+            } else {
+                PayState::Draft
+            },
+            version: stored.map_or(1, |p| p.version + 1),
+            hash: pay_hash(&key, stored.map_or(0, |p| p.version), &hash_parts),
             people,
             totals: PayTotals {
                 base_text: money(totals.base, t),
@@ -454,6 +496,15 @@ impl Core {
             ];
             return Err(No::not_accepted([&words[0], &words[1]]));
         }
+        if self
+            .pay_month_at(&key)
+            .is_some_and(|p| p.paid.iter().any(|(who, _, _)| who == id))
+        {
+            return Err(No::not_accepted([
+                "This person is marked as paid. Fix it with a correction in the next month.",
+                "Orang ini sudah ditandai dibayar. Perbaiki dengan koreksi di bulan berikutnya.",
+            ]));
+        }
         let book = &mut self.state.pay;
         let at = match book.months.iter().position(|p| p.month == key) {
             Some(at) => at,
@@ -462,6 +513,9 @@ impl Core {
                     month: key,
                     people: Vec::new(),
                     advance_taken: Vec::new(),
+                    version: 0,
+                    approved: None,
+                    paid: Vec::new(),
                 });
                 book.months.len() - 1
             }
@@ -469,6 +523,13 @@ impl Core {
         match book.months[at].people.iter_mut().find(|c| c.id == id) {
             Some(slot) => *slot = config,
             None => book.months[at].people.push(config),
+        }
+        // A change after the yes is a new version: it needs a new yes, and takes back what the old
+        // version had taken off of the advances.
+        let month = &mut book.months[at];
+        if month.approved.take().is_some() {
+            month.version += 1;
+            month.advance_taken.clear();
         }
         let _ = t;
         Ok(message)
@@ -558,5 +619,185 @@ impl Core {
         self.pay_receipt(&format!("advance-{id}"), &figures, "advance_removed", now)?;
         self.state.pay.advances.remove(at);
         Ok(Both::new("It is off the list.", "Dihapus dari daftar."))
+    }
+}
+
+/// A short hash of what the owner looked at: who is paid how, the lines and the pay. It does not
+/// depend on the language.
+fn pay_hash(key: &str, version: u32, parts: &[String]) -> String {
+    short_id(
+        &sha256_hex(format!("{key}|{version}|{}", parts.join(";")).as_bytes()),
+        16,
+    )
+}
+
+impl Core {
+    /// The yes to the pay of a month, with the owner code. It pays nothing.
+    pub fn pay_approve(
+        &mut self,
+        month: &str,
+        said: &ApprovePay,
+        t: Tongue,
+        now: u64,
+    ) -> Result<Both, No> {
+        self.must_be_set_up()?;
+        let (y, m) = parse_month(month)?;
+        let key = month_key(y, m);
+        let view = self.pay_view(&key, t)?;
+        if view.people.is_empty() {
+            return Err(No::not_accepted([
+                "There is nobody on the pay list, so there is nothing to say yes to.",
+                "Tidak ada orang di daftar gaji, jadi tidak ada yang perlu disetujui.",
+            ]));
+        }
+        if said.hash != view.hash {
+            return Err(No::changed([
+                "The pay changed while you looked at it. Please look at it again.",
+                "Gaji berubah saat Anda melihatnya. Mohon lihat lagi.",
+            ]));
+        }
+        if !view.ready {
+            return Err(No::not_accepted([
+                "Reeve cannot make these figures agree. Nothing was changed. Look at the person with the problem first.",
+                "Reeve tidak bisa membuat angka-angka ini cocok. Tidak ada yang diubah. Lihat dulu orang yang bermasalah.",
+            ]));
+        }
+        if view.state == PayState::Approved {
+            return Ok(Both::new(
+                "You already said yes to this pay.",
+                "Anda sudah menyetujui gaji ini.",
+            ));
+        }
+        self.check_code(said.owner_code.as_deref())?;
+        let taken: Vec<(String, i64)> = {
+            let dim = days_in_month(y, m);
+            let stored = self.pay_month_at(&key);
+            self.rows(ListId::Pay)
+                .iter()
+                .filter_map(|row| {
+                    let config = stored.and_then(|p| p.people.iter().find(|c| c.id == row.id));
+                    let pay =
+                        pay_of(&self.input_of(&row.id, row.number, config, y, m), dim).ok()?;
+                    (pay.advance_taken > 0).then(|| (row.id.clone(), pay.advance_taken))
+                })
+                .collect()
+        };
+        let figures = format!(
+            "{}|{}|{}|{}",
+            view.hash,
+            view.people.len(),
+            view.totals.pay,
+            view.version
+        );
+        self.pay_receipt(
+            &format!("{key}-v{}", view.version),
+            &figures,
+            "pay_approved",
+            now,
+        )?;
+        let book = &mut self.state.pay;
+        let at = match book.months.iter().position(|p| p.month == key) {
+            Some(at) => at,
+            None => {
+                book.months.push(PayMonth {
+                    month: key,
+                    people: Vec::new(),
+                    advance_taken: Vec::new(),
+                    version: 0,
+                    approved: None,
+                    paid: Vec::new(),
+                });
+                book.months.len() - 1
+            }
+        };
+        let month = &mut book.months[at];
+        month.advance_taken = taken;
+        month.approved = Some(ApprovedPay {
+            hash: view.hash.clone(),
+            version: month.version,
+            at: now,
+        });
+        let (en, id) = (
+            self.pay_view(&self.pay_key(y, m), Tongue::En)?,
+            self.pay_view(&self.pay_key(y, m), Tongue::Id)?,
+        );
+        Ok(Both {
+            en: format!(
+                "Yes, written down: {} for {} people. Reeve pays nothing. You pay, and tell Reeve.",
+                en.totals.pay_text,
+                en.people.len()
+            ),
+            id: format!(
+                "Disetujui: {} untuk {} orang. Reeve tidak membayar apa pun. Anda membayar, lalu memberi tahu Reeve.",
+                id.totals.pay_text,
+                id.people.len()
+            ),
+        })
+    }
+
+    fn pay_key(&self, y: i64, m: u32) -> String {
+        month_key(y, m)
+    }
+
+    /// The owner says she paid one person (or takes that back within ten minutes). Only after the yes.
+    pub fn pay_paid(
+        &mut self,
+        month: &str,
+        id: &str,
+        said: &MarkPaid,
+        now: u64,
+    ) -> Result<Both, No> {
+        self.must_be_set_up()?;
+        let (y, m) = parse_month(month)?;
+        let key = month_key(y, m);
+        let at = self
+            .state
+            .pay
+            .months
+            .iter()
+            .position(|p| p.month == key && p.approved.is_some())
+            .ok_or_else(|| {
+                No::not_accepted([
+                    "Say yes to the pay first. Then you can write down that you paid.",
+                    "Setujui gajinya dulu. Setelah itu Anda bisa mencatat bahwa sudah dibayar.",
+                ])
+            })?;
+        if !self.rows(ListId::Pay).iter().any(|r| r.id == id) {
+            return Err(No::not_here());
+        }
+        let marked = self.state.pay.months[at]
+            .paid
+            .iter()
+            .position(|(who, _, _)| who == id);
+        let figures = format!("{key}|{id}|{}", self.state.pay.months[at].version);
+        if said.paid {
+            if marked.is_some() {
+                return Err(No::not_accepted([
+                    "This person is already marked as paid.",
+                    "Orang ini sudah ditandai dibayar.",
+                ]));
+            }
+            self.pay_receipt(&format!("{key}-{id}"), &figures, "pay_paid", now)?;
+            self.state.pay.months[at]
+                .paid
+                .push((id.to_string(), wib_day(now).0, now));
+            Ok(Both::new("Written down as paid.", "Dicatat sudah dibayar."))
+        } else {
+            let Some(n) = marked else {
+                return Err(No::not_accepted([
+                    "This person is not marked as paid.",
+                    "Orang ini belum ditandai dibayar.",
+                ]));
+            };
+            if now >= self.state.pay.months[at].paid[n].2 + 600 {
+                return Err(No::not_accepted([
+                    "A mark can be taken back only in the ten minutes after you made it.",
+                    "Tanda hanya bisa dibatalkan dalam sepuluh menit setelah Anda membuatnya.",
+                ]));
+            }
+            self.pay_receipt(&format!("{key}-{id}"), &figures, "pay_unpaid", now)?;
+            self.state.pay.months[at].paid.remove(n);
+            Ok(Both::new("The mark is taken back.", "Tanda dibatalkan."))
+        }
     }
 }

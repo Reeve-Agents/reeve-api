@@ -1,0 +1,16 @@
+{
+  "method": "POST",
+  "path": "/api/v1/pay/2027-03/paid/pay-1",
+  "request": {
+    "paid": true
+  },
+  "status": 200,
+  "en": {
+    "message": "Written down as paid.",
+    "revision": 16
+  },
+  "id": {
+    "message": "Dicatat sudah dibayar.",
+    "revision": 16
+  }
+}
