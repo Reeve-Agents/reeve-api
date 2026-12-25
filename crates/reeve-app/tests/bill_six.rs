@@ -196,3 +196,36 @@ fn one_amount_and_no_quantity_asks_only_who_is_paid() {
     assert_eq!(r["ok"], true, "{r}");
     assert_eq!(r["bill"]["total_text"], "Rp450,000");
 }
+
+const JAYA: &str = "Toko Jaya\nkertas 2 rim @55.000\nPPN 12.100\nDP 50.000\nsisa 72.100\nnet 14";
+
+#[test]
+fn a_last_line_that_is_the_sum_before_it_is_the_total_and_is_said_so() {
+    let p = program();
+    let r = read(&p, JAYA);
+    assert_eq!(r["ok"], true, "{r}");
+    assert_eq!(r["bill"]["total_text"], "Rp72,100");
+    assert_eq!(r["bill"]["lines"].as_array().unwrap().len(), 3);
+    assert!(
+        r["notes"][0]
+            .as_str()
+            .unwrap()
+            .contains("read as the total of the bill (Rp72,100), not as an item"),
+        "{r}"
+    );
+    // The owner would have paid twice: Rp144,200 is what it used to say.
+    assert_ne!(r["bill"]["total_text"], "Rp144,200");
+    // A total written before the deposit does not agree: asked, and nothing is added meanwhile.
+    let text = "Toko Jaya\nkertas 2 rim @55.000\nPPN 12.100\ntotal 122.100\nDP 50.000\nsisa 72.100\nnet 14";
+    let r = read(&p, text);
+    assert_eq!(r["ok"], false);
+    assert_eq!(r["asks"][0]["field"], "balance", "{r}");
+    assert_eq!(p.post("/bills", json!({"text": text}))["id"], Value::Null);
+    let yes = json!([{"field": "balance", "larger": true}]);
+    let r = p.post("/bills/read", json!({"text": text, "answers": yes}));
+    assert_eq!(r["ok"], true, "{r}");
+    assert_eq!(r["bill"]["total_text"], "Rp72,100");
+    let no = json!([{"field": "balance", "larger": false}]);
+    let r = p.post("/bills/read", json!({"text": text, "answers": no}));
+    assert_eq!(r["bill"]["lines"].as_array().unwrap().len(), 4, "{r}");
+}
