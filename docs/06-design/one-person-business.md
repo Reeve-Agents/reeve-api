@@ -200,6 +200,8 @@ Taken from the direction of 2026-12-25. Nothing is left out without a line.
 
 ## Rules this design adds
 
+Detail: [the map of places and the card](connectors/places.md), [the book, promises and trials](engine/book-and-trials.md), [threats 23 to 37](engine/threat-model.md#threats), [screens](ux/one-desk.md).
+
 They get a number in the business rules in the PR that builds them, with their tests. Until then they are proposed.
 
 | Rule | In one line | First built in |
