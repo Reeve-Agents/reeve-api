@@ -344,7 +344,14 @@ impl Core {
                 "Tidak ada jatuh tempo dalam 28 hari terakhir untuk ditandai.",
             ]));
         }
-        for (paid, due) in [(new.last_paid, last), (new.paid, Some(next))] {
+        let marks = [(new.last_paid, last), (new.paid, Some(next))];
+        // Before anything is written: all of the change counts, or none of it.
+        let unmarked = marks.iter().filter(|(paid, _)| *paid == Some(false));
+        let mut unmarked = unmarked.filter_map(|(_, due)| due.map(|d| d.to_string()));
+        if let Some(no) = unmarked.find_map(|due| self.paid_stays(alias, &due)) {
+            return Err(no);
+        }
+        for (paid, due) in marks {
             let (Some(paid), Some(due)) = (paid, due) else {
                 continue;
             };
