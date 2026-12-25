@@ -30,7 +30,7 @@ Write these three lines in the PR text:
 
 Then run the checks in [docs/README.md](../README.md#checks) and the tests of what you changed on the latest `main`, and wait for GitHub Actions on the final commit.
 
-On the Mac every freshly built test program is scanned by the system before its first run (14 seconds on 2026-12-23, up to a minute while others build), so many small test programs mean mostly waiting. The test files of `reeve-control` and `reeve-app` therefore run in one program per crate, `tests/all.rs`. One file alone still runs with `cargo test -p reeve-app --test who_paid`. A new file joins `all` by itself; add its `test = false` line to the `Cargo.toml` of the crate, or it runs twice. All files share one process, so a temporary folder needs the name of its file in its name (`own_folder` in `crates/reeve-app/tests/common/mod.rs` does that). The other crates still have one program per file. So push and open the PR as soon as the tests of the parts you touched pass. The full run is the "check" on GitHub. Merge only when it is green.
+On the Mac every freshly built test program is scanned by the system before its first run (14 seconds on 2026-12-23, up to a minute while others build), so many small test programs mean mostly waiting. The test files of `reeve-control` and `reeve-app` therefore run in one program per crate, `tests/all.rs`. One file alone runs with `cargo test -p reeve-app --test all who_paid::`; where a backlog row says `--test who_paid`, read it like that. A new file joins `all` by itself and is listed nowhere, so two PRs cannot clash over a list, and `check` and `clippy` compile each file once. All files share one process, so a temporary folder needs the name of its file in its name (`own_folder` in `crates/reeve-app/tests/common/mod.rs` does that). The other crates still have one program per file. So push and open the PR as soon as the tests of the parts you touched pass. The full run is the "check" on GitHub. Merge only when it is green.
 
 ### Why a test run no longer heats the laptop
 
@@ -56,7 +56,7 @@ Several projects use Rust on the same Mac, and Hans wants to work on it meanwhil
 |---|---|
 | See who is building or testing now | `scripts/dev/rust-queue.sh --who` |
 | Look for errors, after you collected your edits | `scripts/dev/rust-queue.sh check -p <crate>` |
-| Run the tests of what you changed | `scripts/dev/rust-queue.sh test -p <crate> --test <file>` |
+| Run the tests of what you changed | `scripts/dev/rust-queue.sh test -p <crate> --test all <file>::`; several files: `--test all -- <file>:: <file>::` |
 | Before the PR, once | `scripts/dev/rust-queue.sh clippy -p <crate> --all-targets` |
 | Every test of the workspace | GitHub's "check" on your PR. Not on this Mac |
 
