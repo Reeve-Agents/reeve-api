@@ -98,6 +98,10 @@ nav { display: flex; flex-wrap: wrap; gap: 0.375rem; }
 nav a, nav .more { position: relative; display: flex; justify-content: center; align-items: center; gap: 0.375rem; min-height: 48px; padding: 0 0.625rem; color: var(--label); background: var(--neutral); border-radius: 999px; font-weight: 700; text-decoration: none; }
 nav a { flex: 1 0 auto; }
 nav a[aria-current], nav .more.here { color: var(--on-accent); background: var(--label); }
+/* A way to start: the words of the owner, and what comes out of it below. */
+.btn.start { display: grid; gap: 0.25rem; width: 100%; text-align: left; justify-items: start; }
+.btn.start small { font-weight: 400; color: var(--label-2); }
+
 /* The screens used less often are behind "More". */
 nav .extra { display: none; }
 nav.open .extra { display: flex; }

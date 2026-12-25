@@ -524,16 +524,31 @@ async function begin(world) {
     if ((await page.eval(`sessionStorage.getItem("reeve-key") !== null`)) !== true) fail("the page lost its key");
   });
 
-  await step("the owner starts Reeve with the code and finds an empty day with the one box", async () => {
+  await step("the owner starts Reeve with the code and finds an empty desk with the ways to start", async () => {
     await page.type("setup-code", CODE);
     await page.type("setup-again", CODE);
     await page.click("setup-start");
     // Making the owner code safe to keep takes a moment, longer when the computer is busy.
-    await page.waitKept("tell-words", 40000);
+    await page.waitKept("start-own", 40000);
+    await snap(world, "first-start");
     const day = await page.api("/home");
     if (day.data.automations.length !== 0) fail("Reeve did not start empty");
     const text = await page.text();
     if (!text.includes("Kos Melati")) fail("the business name is not shown");
+  });
+
+  await step("each way to start opens its box with the cursor in it, and writes nothing down", async () => {
+    const boxes = { owed: ["promises", "add-name"], bill: ["bills", "bill-text"], remind: ["tell", "tell-words"], own: ["tell", "tell-words"] };
+    for (const [id, [screen, box]] of Object.entries(boxes)) {
+      await world.nav("desk");
+      await page.click(`start-${id}`);
+      await page.until(`location.hash === "#${screen}" && document.activeElement?.dataset?.keep === "${box}"`, `the box of the start ${id}`);
+      if (await page.eval(`document.activeElement.value`)) fail(`the start ${id} filled its box`);
+      await snap(world, `first-start-${id}`);
+    }
+    const desk = await get(world, "/desk");
+    if (!desk.first) fail("a press on a start wrote something down");
+    await world.nav("today");
   });
 }
 

@@ -71,12 +71,20 @@ const SCREENS = {
   lock: { read: ["/lock"], extra: true, view: ([data], c) => lockChoices(data, c) },
 };
 
+/** What each start on the desk opens: the screen, a fold on it, and the box for the cursor. */
+const STARTS = {
+  owed: { screen: "promises", open: "add-box", focus: "add-name" },
+  bill: { screen: "bills", focus: "bill-text" },
+  remind: { screen: "tell", open: "ready", focus: "tell-words" },
+  own: { screen: "tell", focus: "tell-words" },
+};
+
 const root = document.getElementById("app");
 const said = document.getElementById("said");
 const soon = document.getElementById("soon");
 const saved = localStorage.getItem("reeve-lang");
 const route = () => (Object.hasOwn(SCREENS, location.hash.slice(1)) ? location.hash.slice(1) : "desk");
-const state = { lang: saved === "id" ? "id" : "en", status: null, data: null, of: null, error: null, offline: false, more: false, chosen: null, writing: null, problem: null, several: null, check: null, recovery: null, bill: null, restore: null, hand: null, promises: null, month: null, slip: null, busy: false, readAt: 0,
+const state = { lang: saved === "id" ? "id" : "en", status: null, data: null, of: null, error: null, offline: false, more: false, chosen: null, writing: null, problem: null, several: null, check: null, recovery: null, bill: null, restore: null, hand: null, promises: null, month: null, slip: null, begin: null, busy: false, readAt: 0,
   // While Reeve is locked: what `GET /lock` said. Nothing else that was read is kept then.
   lock: null,
   // What the owner was typing when it locked, and where. In this window's memory and nowhere else.
@@ -264,6 +272,13 @@ const actions = {
   },
   go(name) {
     location.hash = name;
+  },
+  /** A way to start from the desk: the screen, the box on it, and the cursor. Nothing is filled in. */
+  beginWith(id) {
+    const to = STARTS[id];
+    if (!to) return;
+    state.begin = to;
+    location.hash = to.screen;
   },
   /** Whether this program's screens have the one asked for. */
   has: (name) => Object.hasOwn(SCREENS, name),
@@ -589,6 +604,17 @@ function render() {
   }
 }
 
+/** After a start was pressed: opens its fold and puts the cursor in its box. Once. */
+function begin() {
+  const to = state.begin;
+  state.begin = null;
+  if (!to || to.screen !== route()) return false;
+  if (to.open && kept(to.open)) kept(to.open).open = true;
+  const box = kept(to.focus);
+  box?.focus();
+  return Boolean(box);
+}
+
 // Another screen: forget what belonged to the last one, and put a reader at its start.
 addEventListener("hashchange", async () => {
   takeKey();
@@ -598,7 +624,7 @@ addEventListener("hashchange", async () => {
   render();
   await look(true);
   // It may have locked meanwhile: then the cursor stays in the field for the code.
-  if (!state.lock) root.querySelector("h1")?.focus();
+  if (!state.lock && !begin()) root.querySelector("h1")?.focus();
 });
 
 // A page that the browser puts aside, to bring it back with "Back", is put aside empty.

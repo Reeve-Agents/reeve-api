@@ -8,7 +8,9 @@
 //! always has a place: it is never behind "can wait". Equal things go by day and then by id, so the
 //! same data always gives the same desk.
 
-use crate::api::{DecisionKind, Desk, DeskKind, DeskThing, HandState, Tongue};
+use crate::api::{
+    DecisionKind, Desk, DeskKind, DeskStart, DeskThing, HandState, StartKind, Tongue,
+};
 use crate::core::Core;
 use crate::words::{clock, day, lang, moment, pick, start_of};
 use reeve_control::cost_card::rupiah;
@@ -96,7 +98,65 @@ pub fn lay(mut things: Vec<Thing>) -> Laid {
     laid
 }
 
+/// The ways to start (T-UX-751): each opens a screen that is built. `tests/desk.rs` reads each one.
+const STARTS: [(StartKind, [&str; 2], [&str; 2]); 4] = [
+    (
+        StartKind::Owed,
+        ["Write down who has not paid", "Catat siapa yang belum bayar"],
+        [
+            "You see who owes what and since when, with a text ready for each.",
+            "Anda lihat siapa belum bayar berapa dan sejak kapan, dengan teks siap untuk tiap orang.",
+        ],
+    ),
+    (
+        StartKind::Bill,
+        ["Paste a bill from a supplier", "Tempel bon dari supplier"],
+        [
+            "Reeve reads each line, checks the sum and says when it is due.",
+            "Reeve membaca tiap baris, mengecek jumlahnya, dan memberi tahu jatuh temponya.",
+        ],
+    ),
+    (
+        StartKind::Remind,
+        [
+            "Remind customers before a date is due",
+            "Ingatkan pelanggan sebelum jatuh tempo",
+        ],
+        [
+            "Reeve prepares the reminder; nothing happens without your yes.",
+            "Reeve menyiapkan pengingatnya; tidak ada yang terjadi tanpa persetujuan Anda.",
+        ],
+    ),
+    (
+        StartKind::Own,
+        ["Say what you want in your own words", "Bilang sendiri maumu"],
+        [
+            "Reeve proposes how to do it, and you decide.",
+            "Reeve mengusulkan caranya, dan Anda yang memutuskan.",
+        ],
+    ),
+];
+
+fn starts(t: Tongue) -> Vec<DeskStart> {
+    STARTS
+        .iter()
+        .map(|(id, title, line)| DeskStart {
+            id: *id,
+            title: pick(t, title[0], title[1]).into(),
+            line: pick(t, line[0], line[1]).into(),
+        })
+        .collect()
+}
+
 impl Core {
+    /// Nothing is written down yet.
+    fn nothing_yet(&self) -> bool {
+        self.state.people.is_empty()
+            && self.state.bills.bills.is_empty()
+            && self.state.automations.is_empty()
+            && self.state.promises.promises.is_empty()
+    }
+
     /// Called at each look at the clock.
     pub(crate) fn note_running(&mut self) {
         let Some(real) = self.real_now() else { return };
@@ -313,6 +373,8 @@ impl Core {
             },
             after: after.after,
             after_text: (after.texts.sent > 0).then_some(after.after_text),
+            starts: starts(t),
+            first: self.nothing_yet(),
         }
     }
 }

@@ -355,6 +355,9 @@ export const WORDS = {
       title: "Your desk today",
       looked: "Last checked {when}",
       which: "See which",
+      start: "Where to start?",
+      whatElse: "What else can Reeve help with?",
+      practice: "This is practice: try anything, with made-up names if you like. The clock can skip ahead, and nothing reaches anyone.",
       open: { decision: "Decide", hand: "Answer", bills: "See the bills", promises: "See who owes" },
     },
     bills: {
@@ -917,6 +920,9 @@ export const WORDS = {
       title: "Meja hari ini",
       looked: "Terakhir dicek {when}",
       which: "Lihat yang mana",
+      start: "Mulai dari mana?",
+      whatElse: "Apa lagi yang bisa Reeve bantu?",
+      practice: "Ini latihan: coba apa saja, boleh dengan nama karangan. Jamnya bisa dimajukan, dan tidak ada yang sampai ke siapa pun.",
       open: { decision: "Putuskan", hand: "Jawab", bills: "Lihat tagihan", promises: "Lihat siapa" },
     },
     bills: {
