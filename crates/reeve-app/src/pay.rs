@@ -1155,9 +1155,10 @@ impl Core {
         );
         Ok(Both {
             en: format!(
-                "Yes, written down: {} for {} people. Reeve pays nothing. You pay, and tell Reeve.",
+                "Yes, written down: {} for {} {}. Reeve pays nothing. You pay, and tell Reeve.",
                 en.totals.pay_text,
-                en.people.len()
+                en.people.len(),
+                if en.people.len() == 1 { "person" } else { "people" }
             ),
             id: format!(
                 "Disetujui: {} untuk {} orang. Reeve tidak membayar apa pun. Anda membayar, lalu memberi tahu Reeve.",

@@ -51,6 +51,15 @@ fn said_yes(p: &Program) -> usize {
 }
 
 #[test]
+fn one_bill_is_said_as_one_bill() {
+    let p = program(&[DAY3]);
+    assert_eq!(
+        yes(&p, &hash(&p))["message"],
+        "Yes, written down: Rp1,400,000 for 1 bill. Reeve pays nothing. You pay, and tell Reeve."
+    );
+}
+
+#[test]
 fn the_yes_needs_the_owner_code_and_pays_nothing() {
     let mut p = program(&[DAY3, EGGS, GAS]);
     let h = hash(&p);

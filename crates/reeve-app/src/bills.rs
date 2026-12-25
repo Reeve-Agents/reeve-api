@@ -1120,9 +1120,10 @@ impl Core {
         let (en, id) = (self.bills_week(Tongue::En)?, self.bills_week(Tongue::Id)?);
         Ok(Both {
             en: format!(
-                "Yes, written down: {} for {} bills. Reeve pays nothing. You pay, and tell Reeve.",
+                "Yes, written down: {} for {} {}. Reeve pays nothing. You pay, and tell Reeve.",
                 en.total_text,
-                en.items.len()
+                en.items.len(),
+                if en.items.len() == 1 { "bill" } else { "bills" }
             ),
             id: format!(
                 "Disetujui: {} untuk {} tagihan. Reeve tidak membayar apa pun. Anda membayar, lalu memberi tahu Reeve.",
