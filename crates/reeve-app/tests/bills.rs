@@ -69,7 +69,7 @@ fn the_bills_are_still_there_after_a_restart_and_the_receipts_hold_no_name() {
     let seen = p.words_in_receipts();
     for word in ["Makmur", "Toko", "M-0412", "M-0391", "Flour", "Sugar"] {
         assert!(
-            !seen.iter().any(|w| w.contains(word)),
+            !seen.iter().any(|w| w.contains(&word.to_lowercase())),
             "{word} is in a receipt"
         );
     }

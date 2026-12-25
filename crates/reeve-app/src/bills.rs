@@ -99,8 +99,15 @@ pub struct BillBook {
     pub suppliers: Vec<(String, String)>,
     /// Pairs of names that the owner said are one supplier.
     pub same: Vec<(String, String)>,
+    /// How many steps with money in the bills had a receipt, as the state knows. `None`: not
+    /// counted yet (a workspace from before).
+    #[serde(default)]
+    pub steps: Option<u32>,
     /// The most the owner wants to pay in one week. Only a warning.
     pub week_limit: Option<i64>,
+    /// The day the limit was set. It holds for the seven days from then.
+    #[serde(default)]
+    pub week_limit_from: Option<Date>,
     /// The last list of the week that the owner said yes to.
     pub approved: Option<ApprovedWeek>,
 }
@@ -587,6 +594,7 @@ impl Core {
     ) -> Result<(), No> {
         let run = format!("bill-{}", short_id(&sha256_hex(id.as_bytes()), 16));
         let ledger = self.ledger.as_mut().ok_or_else(No::stopped)?;
+        self.state.bills.steps = self.state.bills.steps.map(|n| n + 1);
         let body = Body::Decision(DecisionBody {
             at: wib_timestamp(now as i64),
             workspace: "owner-bills".into(),
@@ -973,7 +981,12 @@ impl Core {
             .collect();
         items.sort_by(|a, b| (&a.due_date, &a.bill).cmp(&(&b.due_date, &b.bill)));
         let total: i64 = items.iter().map(|i| i.open).sum();
-        let limit = self.state.bills.week_limit;
+        let limit = self.state.bills.week_limit.filter(|_| {
+            self.state.bills.week_limit_from.is_some_and(|from| {
+                let (today, then) = (days_from_civil(wib_day(now).0), days_from_civil(from));
+                (then..then + 7).contains(&today)
+            })
+        });
         let over = limit.filter(|l| total > *l).map(|l| {
             let by = money(total - l, t);
             match t {
@@ -1016,7 +1029,7 @@ impl Core {
     }
 
     /// The most the owner wants to pay in one week. Only a warning; nothing is held by it.
-    pub fn set_week_limit(&mut self, new: &WeekLimit) -> Result<Both, No> {
+    pub fn set_week_limit(&mut self, new: &WeekLimit, now: u64) -> Result<Both, No> {
         self.must_be_set_up()?;
         let limit = match new.limit {
             None => None,
@@ -1030,6 +1043,8 @@ impl Core {
             ),
         };
         self.state.bills.week_limit = limit;
+        // For the week it was set in: after it the limit is gone, as the plan says.
+        self.state.bills.week_limit_from = limit.map(|_| wib_day(now).0);
         Ok(match limit {
             Some(_) => Both::new("The limit is set.", "Batas disimpan."),
             None => Both::new("The limit is gone.", "Batas dihapus."),
@@ -1078,13 +1093,14 @@ impl Core {
                 "Daftarnya berubah saat Anda melihatnya. Mohon lihat lagi.",
             ]));
         }
+        // The code first: a yes, or a word that it was said, is not for whoever has no code.
+        self.check_code(said.owner_code.as_deref())?;
         if week.approved {
             return Ok(Both::new(
                 "You already said yes to this list.",
                 "Anda sudah menyetujui daftar ini.",
             ));
         }
-        self.check_code(said.owner_code.as_deref())?;
         let today = wib_day(now).0;
         let to = reeve_control::schedule::civil_from_days(days_from_civil(today) + 6);
         let figures = format!("{}|{}|{}", week.list_hash, week.items.len(), week.total);
@@ -1264,5 +1280,53 @@ fn settled_words(row: usize, as_total: bool, words: &BillWords, t: Tongue) -> St
         (Tongue::En, true) => format!("Line {n} ({what}): its one amount was read as the total of the line, because only then the lines add up to the total you wrote."),
         (Tongue::Id, false) => format!("Baris {n} ({what}): satu angkanya dibaca sebagai harga satuan, karena hanya dengan begitu baris-baris cocok dengan total yang Anda tulis."),
         (Tongue::Id, true) => format!("Baris {n} ({what}): satu angkanya dibaca sebagai total baris, karena hanya dengan begitu baris-baris cocok dengan total yang Anda tulis."),
+    }
+}
+
+impl Core {
+    /// A receipt is written before the state is. A program that stops in between leaves a receipt
+    /// of a step the state does not have: a bill marked paid that is open again, and a pay that was
+    /// said yes to and is a draft. The receipts hold no amount, so it cannot be put back; the owner
+    /// is told, once, so that nothing is paid twice (T-VF-971).
+    pub(crate) fn look_for_lost_money_steps(&mut self, now: u64) {
+        let known = self.receipts_known();
+        if known.len() == self.money_len {
+            return;
+        }
+        let of = |workspace: &str| {
+            let n = known
+                .iter()
+                .filter(|e| e.fields().get("workspace").and_then(|v| v.as_str()) == Some(workspace))
+                .count();
+            u32::try_from(n).unwrap_or(u32::MAX)
+        };
+        let (bills, pay) = (of("owner-bills"), of("owner-pay"));
+        self.money_len = known.len();
+        let lost_bills = match self.state.bills.steps {
+            Some(had) if had < bills => bills - had,
+            _ => 0,
+        };
+        let lost_pay = match self.state.pay.steps {
+            Some(had) if had < pay => pay - had,
+            _ => 0,
+        };
+        self.state.bills.steps = Some(bills);
+        self.state.pay.steps = Some(pay);
+        for (lost, key, en, id) in [
+            (lost_bills, "bills", "bills", "tagihan"),
+            (lost_pay, "pay", "the pay", "gaji"),
+        ] {
+            if lost == 0 {
+                continue;
+            }
+            self.tell_once(
+                now,
+                format!("lost-steps-{key}-{bills}-{pay}"),
+                Both {
+                    en: format!("Reeve stopped in the middle of {lost} last step(s) with {en}. They may not be kept. Look at them and write down again what is missing, so that nothing is paid twice."),
+                    id: format!("Reeve berhenti di tengah {lost} langkah terakhir dengan {id}. Mungkin belum tersimpan. Lihat dan catat ulang yang hilang, supaya tidak ada yang dibayar dua kali."),
+                },
+            );
+        }
     }
 }

@@ -186,6 +186,12 @@ fn looks_same(new: &Bill, old: &Bill) -> bool {
     !other_part && new.total == old.total && days_between(new, old) < LOOKS_SAME_DAYS
 }
 
+/// A bill with the number of a bill that is in parts, written without its part (or the other way
+/// round): it may be the same bill again.
+fn is_part_left_out(new: &Bill, old: &Bill) -> bool {
+    same_number(new, old) && (new.part_of == 1) != (old.part_of == 1)
+}
+
 fn plain(code: Code, what: &str, unit: &str) -> Check {
     Check {
         code,
@@ -243,7 +249,10 @@ pub fn check_bill(new: &Bill, earlier: &[Kept], said: Same, today: Date) -> Vec<
         c.other_id = Some(old.id.clone());
         c.other_number = Some(old.bill.number.clone());
         out.push(c);
-    } else if let Some(old) = of_supplier.iter().find(|k| looks_same(new, &k.bill)) {
+    } else if let Some(old) = of_supplier
+        .iter()
+        .find(|k| looks_same(new, &k.bill) || is_part_left_out(new, &k.bill))
+    {
         let mut c = plain(Code::LooksSame, "", "");
         c.other_id = Some(old.id.clone());
         c.other_number = Some(old.bill.number.clone());
