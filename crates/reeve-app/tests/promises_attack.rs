@@ -256,16 +256,19 @@ fn three_days_of_rest_hold_after_a_restart_and_after_a_new_number() {
 }
 
 #[test]
-fn while_paused_nothing_leaves_and_nothing_is_prepared() {
+fn while_paused_nothing_is_asked_nothing_is_prepared_and_nothing_leaves() {
     let p = program();
+    p.post("/pause", json!({"on": true}));
+    let view = p.get("/promises");
+    assert!(view["ask"].is_null(), "asked while paused: {view}");
+    p.post("/pause", json!({"on": false, "owner_code": CODE}));
     came_in(&p, 4, &[]);
     let id = text(&p, "K01");
     p.post("/pause", json!({"on": true}));
     let (status, body) = open(&p, &id);
     assert_eq!(status, 422, "{body}");
-    p.refused("/promise-text", json!({"person": "K02"}));
-    let view = p.get("/promises");
-    assert!(view["ask"].is_null(), "{view}");
+    let (_, why) = p.refused("/promise-text", json!({"person": "K02"}));
+    assert!(why.contains("prepares no text"), "{why}");
     assert_eq!(ready_for(&p), json!([]));
 }
 
@@ -377,14 +380,26 @@ fn a_text_by_hand_and_the_approved_reminder_never_go_about_one_rent() {
     p.only("send_messages");
     let (status, body) = open(&p, &id);
     assert_eq!(status, 422, "{body}");
-    p.refused("/promise-text", json!({"person": "K01"}));
+    // With today's answer given or not needed, there is still no new text about it.
+    p.call_post("/came-in", json!({"day": "2027-03-07", "came": []}));
+    let (_, why) = p.refused("/promise-text", json!({"person": "K01"}));
+    assert!(why.contains("approved reminder"), "{why}");
 }
 
 #[test]
 fn the_desk_shows_three_things_and_counts_the_rest() {
     let p = program();
+    owes(&p, "Kopi Tiga, video, 200rb, 1");
+    p.post(
+        "/people/K03",
+        json!({"phone": "0812-0000-0199", "seen": true}),
+    );
+    p.post(
+        "/people-agreed",
+        json!({"aliases": ["K03"], "how": "said_so", "words": null}),
+    );
     came_in(&p, 4, &[]);
-    for k in ["K01", "K02"] {
+    for k in ["K01", "K02", "K03"] {
         let id = text(&p, k);
         assert_eq!(open(&p, &id).0, 200);
     }
@@ -396,8 +411,9 @@ fn the_desk_shows_three_things_and_counts_the_rest() {
         .iter()
         .map(|t| t["kind"].as_str().unwrap())
         .collect();
-    // The money first, then the two texts, the higher amount on top.
+    // The money first, then the texts, the higher amount on top. The fourth thing is counted.
     assert_eq!(kinds, ["promises", "hand", "hand"], "{desk}");
+    assert_eq!(desk["more"], 1, "{desk}");
     assert!(
         desk["things"][1]["title"]
             .as_str()
