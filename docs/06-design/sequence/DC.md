@@ -29,7 +29,7 @@ sequenceDiagram
         Owner->>App: Owner approves the exact action with passkey
         API->>Ledger: API records the decision and releases only if still valid
     else Failed or unanswered
-        API-->>Owner: Hold safely; the action is declined after 24 hours
+        API-->>Owner: Hold safely, the action is declined after 24 hours
     end
 ```
 
@@ -51,7 +51,7 @@ sequenceDiagram
         Owner->>App: Owner opens the secure review
         App->>API: API checks identity and expiry before showing the decision
     else Failed or unanswered
-        API-->>Owner: Hold safely; the action is declined after 24 hours
+        API-->>Owner: Hold safely, the action is declined after 24 hours
     end
 ```
 
@@ -73,7 +73,7 @@ sequenceDiagram
         API->>App: API returns a short explanation
         App->>Owner: Owner returns to the unchanged decision
     else Failed or unanswered
-        API-->>Owner: Hold safely; the action is declined after 24 hours
+        API-->>Owner: Hold safely, the action is declined after 24 hours
     end
 ```
 
@@ -95,7 +95,7 @@ sequenceDiagram
         Runtime->>API: Runtime checks whether the deadline has elapsed
         API->>Ledger: API records decline when the deadline passes
     else Failed or unanswered
-        API-->>Owner: Hold safely; the action is declined after 24 hours
+        API-->>Owner: Hold safely, the action is declined after 24 hours
     end
 ```
 
@@ -117,7 +117,7 @@ sequenceDiagram
         API->>Orchestrator: Orchestrator returns a qualified answer
         API->>App: API presents the answer without executing an action
     else Failed or unanswered
-        API-->>Owner: Hold safely; no action is taken if unanswered
+        API-->>Owner: Hold safely, no action is taken if unanswered
     end
 ```
 
@@ -139,6 +139,6 @@ sequenceDiagram
         Owner->>App: Owner chooses a delivery preference
         API->>Ledger: API saves it or reports that the old setting remains
     else Failed or unanswered
-        API-->>Owner: Hold safely; current settings remain if unanswered
+        API-->>Owner: Hold safely, current settings remain if unanswered
     end
 ```

@@ -925,6 +925,7 @@ async function examples(world) {
     people: () => file("people").people[0].name,
     receipts: () => file("receipts").receipts[0].text,
     backup: () => file("backup").last_worked.text,
+    bills: () => file("bills").bills[0].supplier,
   };
   for (const [name, expected] of Object.entries(screens)) {
     await step(`the ${name} screen shows what its example file says`, async () => {
@@ -941,6 +942,23 @@ async function examples(world) {
     await page.type("unlock-code", "111111");
     await page.key("Enter");
     await page.waitText(file("lock-wrong").error.next_step);
+    await page.type("unlock-code", "482915");
+    await page.click("unlock");
+    await page.waitText(file("lock").choices[1].text);
+  });
+  await step("a forgotten owner code is made new on the locked examples, and nothing of the recovery code stays", async () => {
+    await world.nav("lock");
+    await page.click("lock-now");
+    await page.waitText(file("lock-locked").waiting);
+    await page.eval(`document.querySelectorAll("details").forEach((d) => (d.open = true))`);
+    await page.type("recover-code", file("backup-code").code);
+    await page.type("recover-new", "739104");
+    await page.type("recover-again", "739104");
+    await snap(world, "lock-recover");
+    await page.click("recover");
+    await page.waitText(file("recover").message);
+    const left = await page.eval(`[...document.querySelectorAll("input")].map((e) => e.value).join("")`);
+    if (left) fail("a code is still in a box after the new owner code was made");
     await page.type("unlock-code", "482915");
     await page.click("unlock");
     await page.waitText(file("lock").choices[1].text);
@@ -962,6 +980,14 @@ async function examples(world) {
       return code.split("-").filter((group) => held.includes(group));
     })()`);
     if (left.length) fail(`${left.length} groups of the recovery code are still in the page or its storage`);
+  });
+  await step("a pasted bill with a discount and a fee is shown line by line, and fits", async () => {
+    await world.nav("bills");
+    await page.type("bill-text", "nota\nDiskon 50.000");
+    await page.click("bill-read");
+    await page.waitText(file("bill-read-signed").bill.lines[1].sign_words);
+    await page.eval(`document.querySelectorAll("details").forEach((d) => (d.open = true))`);
+    await snap(world, "bills");
   });
   await step("the example program has the practice clock", async () => {
     const status = await world.status();

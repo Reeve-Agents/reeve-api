@@ -523,6 +523,25 @@ All in practice mode, with a fake clock, invented names and the mock chat.
 - `age` as the format: undo by writing a second reader; the manifest inside is ours and does not change.
 - Hourly copies after anything that matters: one line of the schedule.
 
+## The channel by hand (KEP-39, T-CN-980)
+
+A business with no account, no cost and no outside service can still use Reeve for messages: Reeve prepares the text, the owner presses one button, WhatsApp opens on her own phone or computer with the text in it, and she sends it herself. Then she tells Reeve what happened. Reeve cannot see whether it was sent or whether it arrived, and never says so.
+
+| What | How |
+|---|---|
+| The channel | `by-hand`. It is a channel as `T-WF-961` has it: choosing it zeroes the trust counts and everything asks. It never goes by itself, however many clean runs there are, and earns no trust for another channel |
+| After the yes | Each message that the yes covers, and that is due and still true, becomes one **hand message** with one button "Open WhatsApp". The message leaves the outbox with the reason `by_hand`; no connector is called and no "sent" receipt is written |
+| Who gets a button | Only a person with a valid number, a written permission, no STOP (also on another entry with the same number) and only in the allowed hours. Whoever does not qualify has no button and the reason in words. The same checks run again when the button is pressed |
+| The link | `https://wa.me/<digits>?text=<text, percent-encoded>`, made only when the button is pressed, from the exact approved text. Text that would not fit a link (starting value: 1.500 characters after encoding, [AWAITING DATA: tune on what WhatsApp accepts]) is refused when the plan is drafted, never cut |
+| The link holds a name and a number | It is in the answer to the press and nowhere else: not in a log, a receipt, an error, the state or a file name. A restart does not bring it back |
+| Practice mode | Nothing opens outside. The button shows a practice page with the text, to whom and the words "Practice: nothing was opened". A real link exists only in business mode |
+| After the press | The message is `opened`. Reeve asks "Did you send it?" with three answers: sent, not sent, later. No answer is **not known**, never "sent": it stays on the list, and nothing is resent by itself. A second press warns "You opened this on <day>. It may be out already." and needs a second yes |
+| Receipts | `hand_opened` and one of `hand_said_sent`, `hand_said_not_sent`, `hand_said_later`: the code of the message and a hash, no name, no number, no text. Words: "You said you sent it", never "Reeve sent" or "arrived" |
+| A reminder about money | The chain works: who owes, "who has paid?", the text, by hand, some days later "Has it come in?" for each person who was sent a message, once more with a new yes, and a list "still open" with the sum and what came in within 14 days of the message |
+| Not covered | Whether a message arrived. Whether the person read it. Anything by itself. A second channel at the same time |
+
+Shapes: `crates/reeve-app/api/hand*.json`. Rows: T-CN-980, T-UX-980, T-VF-980 in the [INC-4R backlog](INC-4R-backlog.md).
+
 ## Who builds what
 
 | Worker | Work | Starts from |

@@ -115,10 +115,11 @@ fn a_change_after_the_yes_is_the_next_version_and_needs_a_new_yes() {
         (v["state"].as_str(), v["version"].as_u64()),
         (Some("draft"), Some(2))
     );
-    // What the old version had taken of the advances is open again until the new yes.
+    // What the old version had taken of the advances stays reserved until the new yes replaces it:
+    // no other month can use it in between (600,000 given, 400,000 taken in March).
     assert_eq!(
         p.get("/pay/2027-04")["people"][2]["advance_open_text"],
-        "Rp600,000"
+        "Rp200,000"
     );
     yes(&p);
     assert_eq!(said_yes(&p), 2);

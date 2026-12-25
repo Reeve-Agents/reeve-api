@@ -76,3 +76,18 @@ Levels 3 and 4 for the first level 1. The day has a start, a middle, an end and 
 | BP-1.5.3.1 | Grant the staff member limited access for a set time | SH-01, SH-02 | Owner chooses a stand-in | Access ends by itself when the time ends | F-CT-06, F-CN-01 | none | "Give this person access until Friday?" |
 | BP-1.5.3.2 | Route decisions to the stand-in and keep the owner informed | SH-07 | Decision needed while the owner is away | Decisions inside the stand-in's limit go to them; bigger ones wait | F-CT-06, F-DC-01 | WhatsApp, Telegram | "Who decides this while I am away?" |
 
+## BP-1.6 Look after the whole business
+
+One round and one desk for everything a person alone has to keep in mind.
+
+| ID | Process | SH | Trigger | Outcome | F | Connectors | Decision message |
+|---|---|---|---|---|---|---|---|
+| BP-1.6.1 | Show the desk | SH-07, SH-01 | Owner opens Reeve | At most three things on top, in one order: money that did not come in, what ends today, one proposal | F-UX-10, F-UX-01 | none | none |
+| BP-1.6.1.1 | Put open decisions in order | SH-07 | Desk opens | The same inputs always give the same order; the rest is counted, never hidden | F-UX-10, F-UX-03 | none | none |
+| BP-1.6.1.2 | Say when Reeve looked last | SH-07 | Desk opens | "Looked at 09:40", or first of all "not looked since Tuesday" | F-UX-10, F-PL-07 | none | none |
+| BP-1.6.2 | Do the daily round | SH-07, SH-15 | Once a day while the computer is on | Own site, shops, accounts, late files and copies were checked | F-DP-20, F-CN-11 | own web shop, shops, social accounts | none |
+| BP-1.6.2.1 | Check each place against its list | SH-07 | The round starts | Fine, broken, or "cannot check" for each line, never a guess | F-DP-20, F-CN-24 | own web shop, shops, social accounts | none |
+| BP-1.6.2.2 | Turn a fault into one thing to do | SH-07, SH-01 | A check found a fault | One card with what is wrong, since when, and who can repair it; the same fault is told once | F-DP-20, F-DC-01 | none | "Go back to the version of Monday?" |
+| BP-1.6.3 | Say what the week saved | SH-07, SH-01 | Weekly clock | What came in after texts, trials that ended, files not downloaded by hand, counted from receipts | F-UX-10, F-DP-12 | none | none |
+| BP-1.6.3.1 | Count from the receipts | SH-07 | Weekly clock | The same sum comes out of a second computation | F-DP-12, F-VF-03 | none | none |
+| BP-1.6.3.2 | Leave out what nobody measured | SH-07 | Counting is done | Minutes appear only if the owner typed how long the work takes by hand | F-UX-10, F-DC-01 | none | "How long does this download take you?" |

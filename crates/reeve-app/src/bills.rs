@@ -408,6 +408,12 @@ impl Core {
             .iter()
             .find(|a| a.field == "supplier_guess")
             .map(|a| a.larger);
+        // "Is this the total of the bill, or an item?": `balance`, larger is the total.
+        let balance = req
+            .answers
+            .iter()
+            .find(|a| a.field == "balance")
+            .map(|a| a.larger);
         let mut free: Option<FreeReading> = None;
         let words = match (&req.text, &req.words) {
             (Some(text), _) => match read_text(text) {
@@ -416,13 +422,13 @@ impl Core {
                 // A line with a name and a colon that is no label ("Toko Plastik: kresek ...") is
                 // read the same way: one line never turns down a whole paste.
                 Err(TextFault::ItemParts(_)) => {
-                    let f = read_free_with(text, today, &rows, guess);
+                    let f = read_free_with(text, today, &rows, guess, balance);
                     let w = f.words.clone();
                     free = Some(f);
                     w
                 }
                 Err(TextFault::UnknownLabel(n)) if goods_follow_the_colon(text, n) => {
-                    let f = read_free_with(text, today, &rows, guess);
+                    let f = read_free_with(text, today, &rows, guess, balance);
                     let w = f.words.clone();
                     free = Some(f);
                     w
@@ -505,6 +511,9 @@ impl Core {
             if let Some(name) = &f.supplier_guess {
                 asks.push(guess_ask(name, t));
             }
+            if let Some(b) = &f.balance_ask {
+                asks.push(balance_ask(b, t));
+            }
             unread = f
                 .unread
                 .iter()
@@ -521,6 +530,7 @@ impl Core {
                 .iter()
                 .map(|s| settled_words(s.row, s.as_total, &f.words, t))
                 .collect();
+            notes.extend(f.balance.iter().map(|b| balance_words(b, t)));
         }
         let unread_hold = !unread.is_empty();
         let mut check_list = check_rows(&checks, t);
@@ -1153,6 +1163,42 @@ fn goods_follow_the_colon(text: &str, n: usize) -> bool {
         .nth(n.saturating_sub(1))
         .and_then(|l| l.split_once(':'))
         .is_some_and(|(_, tail)| tail.chars().any(|c| c.is_ascii_digit()))
+}
+
+/// "Is Rp72.100 the total of the bill, or an item?" The larger answer is the total.
+fn balance_ask(b: &reeve_control::bill_free::Balance, t: Tongue) -> BillAsk {
+    let amount = money(b.amount, t);
+    let n = b.row + 1;
+    BillAsk {
+        field: "balance".into(),
+        smaller_text: match t {
+            Tongue::En => format!("An item of the bill: {amount}"),
+            Tongue::Id => format!("Satu barang di tagihan: {amount}"),
+        },
+        larger_text: match t {
+            Tongue::En => format!("The total of the bill, not an item: {amount}"),
+            Tongue::Id => format!("Total tagihan, bukan barang: {amount}"),
+        },
+        words: match t {
+            Tongue::En => format!(
+                "Line {n} ({}): {amount} is what the lines before it come to, but you wrote another total. Is it the total, or an item?",
+                b.what
+            ),
+            Tongue::Id => format!(
+                "Baris {n} ({}): {amount} sama dengan jumlah baris sebelumnya, tetapi Anda menulis total yang lain. Apakah ini total, atau satu barang?",
+                b.what
+            ),
+        },
+    }
+}
+
+/// Says that a last line was read as the total of the bill and not as an item.
+fn balance_words(b: &reeve_control::bill_free::Balance, t: Tongue) -> String {
+    let (n, amount) = (b.row + 1, money(b.amount, t));
+    match t {
+        Tongue::En => format!("Line {n} ({}): read as the total of the bill ({amount}), not as an item, because it is what the lines before it come to.", b.what),
+        Tongue::Id => format!("Baris {n} ({}): dibaca sebagai total tagihan ({amount}), bukan barang, karena sama dengan jumlah baris sebelumnya.", b.what),
+    }
 }
 
 /// "Is Bu Sri the supplier?" The larger answer is yes.

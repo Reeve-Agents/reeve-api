@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 // ("lock"); here is what one look at the parts can say.
 const ROOT = path.resolve(import.meta.dirname, "../../..");
 const load = (file: string) => import(pathToFileURL(path.join(ROOT, "apps/owner/app", file)).href);
-const { countdown, lockScreen, putBack, typedIn } = await load("lock.js");
+const { countdown, lockScreen, putBack, recoverBody, typedIn } = await load("lock.js");
 const { WORDS } = await load("words.js");
 const example = (name: string) => JSON.parse(fs.readFileSync(path.join(ROOT, `crates/reeve-app/api/${name}.json`), "utf8"));
 
@@ -59,7 +59,7 @@ describe("the locked window", () => {
 
     it(`has one field, two buttons and the honest words (${lang})`, () => {
       const screen = draw({});
-      expect(names(screen)).toEqual(["unlock-code", "unlock", "pause", "forgot-code"]);
+      expect(names(screen)).toEqual(["unlock-code", "unlock", "pause", "forgot-code", "recover-code", "recover-new", "recover-again", "recover"]);
       for (const words of [WORDS[lang].lockedTitle, view.waiting, WORDS[lang].lockedRuns, view.forgotten]) expect(text(screen)).toContain(words);
     });
 
@@ -75,6 +75,15 @@ describe("the locked window", () => {
 
   it("draws before the program has said more than that it is locked", () => {
     expect(names(lockScreen({ business_name: "Kos", choices: [] }, { w: WORDS.en }) as Node)).toContain("unlock-code");
+  });
+
+  it("makes a new owner code only with a recovery code and the same new code twice", () => {
+    const form = { recovery: " K7M2-9QXD ", code: "739104", again: "739104" };
+    expect(recoverBody(form)).toEqual({ body: { recovery_code: "K7M2-9QXD", new_owner_code: "739104" } });
+    for (const [wrong, missing] of [[{ recovery: "" }, "needRecoveryCode"], [{ code: "123" }, "needDigits"], [{ again: "739105" }, "codesDiffer"]] as const) {
+      expect(recoverBody({ ...form, ...wrong }).missing).toBe(missing);
+      for (const lang of ["en", "id"]) expect(WORDS[lang][missing]).toBeTruthy();
+    }
   });
 
   it("counts down to nothing", () => {

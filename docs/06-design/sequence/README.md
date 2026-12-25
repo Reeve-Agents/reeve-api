@@ -34,7 +34,7 @@ Each file starts with an index table. The first cell of each row declares one `S
 |---|---|---|
 | Owner | The business owner (SH-01), sometimes Staff (SH-02) | Only the Owner passkey approves |
 | Reeve app | The screens the owner and staff use | Shows decision messages |
-| API | The Reeve service: storage, routes, accounts | Holds D1 to D7 |
+| API | The Reeve service: storage, routes, accounts | Holds D1 to D11 |
 | Orchestrator | Coordinates agents and groups questions | Code decides, model writes words |
 | Builder | Turns SOPs and goals into workflows | Never approves its own work |
 | Auditor | Independent checker with planted defects | Does not read Builder notes |

@@ -78,7 +78,7 @@ Examples are invented. Decision messages follow the P2 format in [principles](..
 
 - **Who:** Owner sets a budget; code keeps it; helpers and suppliers are outsiders.
 - **Trigger:** a job, an order or a booking that costs money when the outsider says yes.
-- **Outcome:** the price is taken from the budget **before** the text leaves ("reserved"). Then it is "spent" when the owner says so, or free again when the day passed or the answer was no. When nobody knows, it counts as spent. Two jobs at the same moment cannot use the same money.
+- **Outcome:** the price is taken from the budget **before** the text leaves ("reserved"). Then it is "spent" when the owner says so, or free again when the answer was no, or when the day passed and the text never left. When nobody knows, it counts as spent. Two jobs at the same moment cannot use the same money.
 - **Data touched:** budget for a month, reserve with an own key for each job, state, receipts.
 - **Failure cases:** the program stops between reserve and text (the reserve stays, a card asks), the budget is made smaller than what is reserved (nothing new, old ones stay), a second press on the same job (one reserve), a clock that jumps to the next month (each reserve belongs to the month in which it was made).
 - **Decision messages:** "This job needs Rp75.000 and Rp40.000 are left. Raise the budget?" Options: do not ask for the job (recommended), raise once, raise from now on, explain first. Default: no job. Undo: until the text is sent.

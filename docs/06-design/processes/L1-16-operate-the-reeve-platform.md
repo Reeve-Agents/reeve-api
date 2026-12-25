@@ -72,3 +72,16 @@ The platform side: releasing, watching, recovering and earning trust. Owners see
 | BP-16.5.3 | Be honest about what is built | SH-12, SH-11 | A funder or judge asks | A status page shows what is built, partial or planned, with no overclaiming | F-PL-07 | none | none |
 | BP-16.5.3.1 | Keep the feature status current | SH-11 | Every release | The Today column is checked against code | F-PL-07 | none | none |
 | BP-16.5.3.2 | Mark test-mode payments clearly | SH-12 | A demo or report is shown | Every screen and report says payments are test-mode only | F-CN-05, F-UX-08 | none | none |
+
+## BP-16.6 Keep the cards of places true
+
+A new place is a new card and not new code in the engine.
+
+| ID | Process | SH | Trigger | Outcome | F | Connectors | Decision message |
+|---|---|---|---|---|---|---|---|
+| BP-16.6.1 | Write or change a card | SH-05, SH-06, SH-11 | A new place, or a platform changed something | A card with right, way in, read, change, limits, cost, terms and what stays | F-CN-24 | none | none |
+| BP-16.6.1.1 | Read the terms and note the day | SH-11 | A card is written | The rule that matters in one line, with a link and the day | F-CN-24 | the platform's own page | none |
+| BP-16.6.1.2 | Test with recorded answers | SH-06 | A card is written | Good, empty, broken and hostile answers, all invented | F-CN-24, F-VF-01 | none | none |
+| BP-16.6.2 | Notice that a place changed | SH-07, SH-11 | Each reading | A new version, a new field or a jump of the middle price stops the reading | F-CN-24, F-CN-11 | the chosen place | "Is Rp85.000 right for Kue Lapis?" |
+| BP-16.6.2.1 | Compare form and size of the figures | SH-07 | Each reading | More than five times higher or lower at once: stop and ask | F-CN-24, F-DP-15 | the chosen place | "Is Rp85.000 right for Kue Lapis?" |
+| BP-16.6.2.2 | Read the terms again | SH-11 | Every 90 days | Changed terms change the card, and the owner is told what it means | F-CN-24, F-UX-11 | the platform's own page | none |

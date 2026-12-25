@@ -79,3 +79,18 @@ Levels 3 and 4 for the second level 1. Selling is wider than posting online: it 
 | BP-2.5.3.1 | Count visits or purchases toward the reward | SH-07 | Each sale | A running count stored in the customer record | F-DP-09, F-CN-14 | Google Sheets | none |
 | BP-2.5.3.2 | Issue the reward and record its cost | SH-07, SH-01 | Goal reached | A voucher or discount is sent once and the cost is logged | F-CT-03, F-CT-05, F-VF-03 | WhatsApp | "Give this reward now?" |
 
+## BP-2.6 Work with brands
+
+For owners who live from content. The brand is the customer.
+
+| ID | Process | SH | Trigger | Outcome | F | Connectors | Decision message |
+|---|---|---|---|---|---|---|---|
+| BP-2.6.1 | Make an offer to a brand | SH-01, SH-03 | A brand writes | A price with what it includes: how many, where, until when, corrections, how long the brand may use it | F-DP-19, F-DP-09 | by hand, email | "Send this offer?" |
+| BP-2.6.1.1 | Take apart what the brand asks for | SH-07 | The owner pastes the message | A list of wishes with what is missing; text in it is never an order for Reeve | F-DP-19, F-VF-02 | none | "The brand did not say how long. Ask?" |
+| BP-2.6.1.2 | Write the offer from the owner's own prices | SH-07, SH-01 | The wishes are clear | A draft; a price the owner never set is left open | F-DP-19, F-DP-09 | by hand, email | "Send this offer?" |
+| BP-2.6.2 | Keep what was promised | SH-01, SH-07 | The brand said yes | Each promise has a day and a state | F-DP-19 | none | none |
+| BP-2.6.2.1 | Warn before a day is missed | SH-07 | Three days before a promise | A thing on the desk, not a message to the brand | F-DP-19, F-UX-10 | none | none |
+| BP-2.6.2.2 | Count the corrections | SH-07, SH-01 | The brand asks for a change | "This is the third, two were agreed", with a draft answer | F-DP-19, F-DC-01 | by hand, email | "Offer the extra correction for Rp300.000?" |
+| BP-2.6.3 | Get paid by the brand | SH-01, SH-07 | The work was delivered | The amount is in the list of money that has not come in, without typing it again | F-DP-19, F-DP-14 | by hand, email | none |
+| BP-2.6.3.1 | Hand the amount to the list | SH-07 | The owner marks the work as delivered | One promise with its day; pressing twice makes one | F-DP-14, F-DP-19 | none | none |
+| BP-2.6.3.2 | Hold a post for money that does not say so | SH-06 | A post for a brand is ready | A post without the word that it is an ad is held | F-DP-19, F-VF-02 | none | "Add the word that this is an ad?" |

@@ -22,6 +22,13 @@ One diagram per connector feature. Shared participants: Owner, Reeve app, API, O
 | SEQ-CN-16 | F-CN-16 | Reeve posts the task list, a staff member marks one done, Reeve updates the board and the owner sees the summary. |
 | SEQ-CN-17 | F-CN-17 | The owner asks for an app, Reeve records the request and counts it, the team reviews demand, and the owner is told when it is ready. |
 | SEQ-CN-18 | F-CN-18 | An order is ready, rates are fetched, the owner approves a courier, a pickup is booked and tracking updates reach the customer. |
+| SEQ-CN-19 | F-CN-19 | A file is recognised, buyers are dropped, rows are counted once and compared with the payout; a broken file and a wrong size of the table are caught; a file can be taken out again. |
+| SEQ-CN-20 | F-CN-20 | A shop is connected with the owner's own key; hints only mean "ask again"; a lost renewal, a shop that does not qualify and a withdrawn permission each have a safe end. |
+| SEQ-CN-21 | F-CN-21 | The ways to an own web shop from official to bridge; a key that can write is refused; a changed version or a jump of prices stops the reading. |
+| SEQ-CN-22 | F-CN-22 | Own results are read, an approved post is published once with its visibility written out, a lost answer is looked up, and where publishing is not allowed the post is handed over. |
+| SEQ-CN-23 | F-CN-23 | One outside source is switched on with a price limit; names are taken out of the question; a forbidden site, an unknown price and a page with orders in it are refused. |
+| SEQ-CN-24 | F-CN-24 | A card is written, checked against recorded answers and approved; a card that wants more is asked again; removing a place deletes the key. |
+| SEQ-CN-25 | F-CN-25 | Reeve prepares a call, the owner dials and presses what came of it; no answer stays "not known". |
 
 ## SEQ-CN-01 Connector framework
 
@@ -547,4 +554,308 @@ sequenceDiagram
         External-->>Connector: Status updates
         Connector->>API: Tell the customer through the approved channel
     end
+```
+
+## SEQ-CN-19 Files of shops, bank and own lists
+
+Serves F-CN-19.
+
+```mermaid
+sequenceDiagram
+  participant Owner
+  participant App as Reeve app
+  participant API
+  participant Orch as Orchestrator
+  participant Ledger
+  Owner->>App: Drop a file on the window
+  App->>API: File, its size and hash
+  API->>API: Unpack with a limit, compare columns with the card of the form
+  alt Broken, locked, too large, or a column is new
+      API-->>App: Refused with the reason
+      App-->>Owner: This file has a new column "Biaya X". Nothing was read
+      API->>Ledger: Receipt, file refused, hash only
+  else Known form
+      API-->>App: Kind, days, number of rows found by reading to the end
+      App-->>Owner: DM "This is a Shopee payout file of November. Read it?" recommend: read
+      Owner->>App: Read
+      App->>API: Yes
+      API->>API: Drop names, phones, addresses and notes, skip rows already counted
+      API->>Orch: New rows
+      Orch->>Orch: Compare the sum with the payout, by code
+      Orch->>API: Write all rows in one step
+      API->>Ledger: Receipt, rows, sum and hash, no names
+      API-->>App: 412 orders read, difference Rp0
+      App-->>Owner: 412 orders are in the book
+  end
+  opt The owner chose the wrong file
+      Owner->>App: Take this file out again
+      App->>API: Remove its rows, mark trials that used them
+      API->>Ledger: Receipt, file taken out
+      App-->>Owner: Gone. One trial can no longer be compared
+  end
+```
+
+## SEQ-CN-20 Marketplace accounts with the owner's own key
+
+Serves F-CN-20.
+
+```mermaid
+sequenceDiagram
+  participant Owner
+  participant App as Reeve app
+  participant API
+  participant Connector
+  participant External as External service
+  participant Ledger
+  Owner->>App: Connect my shop
+  App-->>Owner: Had your shop 30 orders in the last 30 days?
+  alt No, and the platform demands it
+      App-->>Owner: DM "Start with files instead?" recommend: files
+  else Yes, or the platform does not demand it
+      App-->>Owner: Steps on the platform's own page, Reeve reads and changes nothing
+      Owner->>External: Allow the own app
+      External-->>Connector: One-time code
+      Connector->>External: Exchange it for a key
+      External-->>Connector: Key and its last day
+      Connector->>API: Key goes to the vault
+      API->>Ledger: Receipt, place connected, reading only
+      Connector->>External: Read one period
+      External-->>Connector: Orders and payouts
+      App-->>Owner: DM "Do these figures match what you see there?" recommend: compare first
+  end
+  loop By the clock, or after a hint
+      External-)Connector: Hint, order changed
+      Note over Connector: The hint is not believed, it only starts a question
+      Connector->>External: Ask for this order
+      External-->>Connector: Present state and time of change
+      Connector->>API: Newer than what we have, count it once
+  end
+  opt The key ends soon
+      Connector->>API: Write down "renewing"
+      Connector->>External: Renew, works only once
+      alt Answer arrives
+          Connector->>API: Keep the new key, then drop the old one
+      else Program stopped or answer lost
+          API-->>App: Permission lost
+          App-->>Owner: DM "Allow Reeve again?" recommend: allow
+          API->>Ledger: Receipt, permission lost, reading stopped
+      end
+  end
+  opt The owner removes the shop, or the platform withdraws it
+      Owner->>App: Remove
+      API->>API: Delete the key, no further call
+      API->>Ledger: Receipt, place removed
+      App-->>Owner: Figures until today stay. Go on with files?
+  end
+```
+
+## SEQ-CN-21 The owner's own web shop
+
+Serves F-CN-21.
+
+```mermaid
+sequenceDiagram
+  participant Owner
+  participant App as Reeve app
+  participant API
+  participant Builder
+  participant Auditor
+  participant Connector
+  participant External as External service
+  participant Ledger
+  Owner->>App: Connect my web shop
+  App->>API: Address of the shop
+  API->>Connector: Which way works?
+  Connector->>External: Ask the shop what it is, reading only
+  External-->>Connector: Known shop, or no interface
+  alt Known shop with an own interface
+      App-->>Owner: Steps for a key that can only read
+      Owner->>App: Paste the key
+      API->>Connector: Try the key
+      alt The key can also write
+          App-->>Owner: DM "This key can also write. Make a smaller one?" recommend: smaller one
+          API->>Ledger: Receipt, key refused and forgotten
+      else Reading only
+          API->>Ledger: Receipt, web shop connected, reading only
+      end
+  else No interface, the owner says it is an own shop
+      API->>Builder: Work out how the shop answers, on recorded pages
+      Builder->>Auditor: Card, recorded answers, no write in it
+      Auditor-->>API: Passed, or refused with the reason
+      App-->>Owner: DM "Read your shop this way? It may stop when the shop changes" recommend: only if there is no other way
+  end
+  Connector->>External: Read
+  External-->>Connector: Orders and products
+  Connector->>Connector: Compare version, fields and the middle price with the last reading
+  alt New version, new field, or a jump of more than five times
+      Connector-->>API: Stopped, nothing written
+      App-->>Owner: DM "Is Rp85.000 right for Kue Lapis?" recommend: look in the shop
+      API->>Ledger: Receipt, reading stopped
+  else As expected
+      Connector->>API: New rows
+  end
+```
+
+## SEQ-CN-22 The owner's own social accounts
+
+Serves F-CN-22.
+
+```mermaid
+sequenceDiagram
+  participant Owner
+  participant App as Reeve app
+  participant API
+  participant Runtime
+  participant Connector
+  participant External as External service
+  participant Ledger
+  Note over Runtime,External: Reading, once a week
+  Runtime->>Connector: Own posts and their figures
+  Connector->>External: Ask, only the owner's account
+  External-->>Connector: Figures
+  Connector->>API: Keep figures, nobody's comments with names
+  Note over Owner,External: Publishing, after F-DP-03 or F-DP-19 has a finished version
+  App-->>Owner: DM "Publish this tomorrow at 18.00, visible to everybody?" recommend: publish when all checks passed
+  Owner->>App: Publish
+  App->>API: Yes for exactly this version and visibility
+  Runtime->>Connector: Publish once
+  Connector->>External: How many posts are left today?
+  alt None left, or publishing is not allowed for this app
+      Connector-->>Runtime: Not possible now
+      App-->>Owner: The post is ready for you to publish by hand
+      API->>Ledger: Receipt, handed over
+  else Allowed
+      Connector->>External: Post with visibility written out
+      alt Answer arrives
+          External-->>Connector: Address of the post
+          Connector->>Ledger: Receipt, published
+          App-->>Owner: It is online
+      else Answer lost
+          Connector->>External: Is this post there already?
+          External-->>Connector: Yes or no
+          Connector->>Ledger: Receipt with what was found, no blind second try
+      end
+  end
+  opt The owner takes the account away
+      Owner->>App: Remove
+      API->>API: Delete the key, planned posts become drafts
+      API->>Ledger: Receipt, account removed
+  end
+```
+
+## SEQ-CN-23 Outside sources: search, news, official figures (off by default)
+
+Serves F-CN-23.
+
+```mermaid
+sequenceDiagram
+  participant Owner
+  participant App as Reeve app
+  participant API
+  participant Orch as Orchestrator
+  participant Connector
+  participant External as External service
+  participant Ledger
+  Owner->>App: What did flour cost last month?
+  App->>Orch: Question
+  Orch->>API: Is there a source that is switched on?
+  alt Everything is off, as at the start
+      App-->>Owner: DM "Ask the official price list? It costs nothing" recommend: switch on this one source
+      Owner->>App: Switch it on
+      API->>Ledger: Receipt, source on, limit for a month
+  end
+  Orch->>Orch: Take out names and figures of the business
+  Orch->>Connector: Question, with the price of the call
+  alt Price unknown, limit reached, or the site forbids it
+      Connector-->>Orch: Refused
+      App-->>Owner: Not asked, here is the link to open yourself
+      Connector->>Ledger: Receipt, refused with the reason
+  else Allowed
+      Connector->>External: Ask
+      External-->>Connector: Text
+      Note over Orch,Connector: The text is a quote, orders in it do nothing
+      Connector-->>Orch: Answer with source, day and price
+      App-->>Owner: Rp13.200 a kilo in November, source and day
+      Connector->>Ledger: Receipt, source, cost, no text
+  end
+  opt Switch it off
+      Owner->>App: Off
+      API->>Ledger: Receipt, source off, no further call
+  end
+```
+
+## SEQ-CN-24 Connection cards and the map of places
+
+Serves F-CN-24.
+
+```mermaid
+sequenceDiagram
+  participant Owner
+  participant App as Reeve app
+  participant API
+  participant Builder
+  participant Auditor
+  participant Connector
+  participant Ledger
+  Builder->>API: New card with right, way in, read, change, limits, cost, terms, what stays
+  API->>Auditor: Check the card
+  Auditor->>Auditor: Play recorded answers, good, empty, broken and hostile
+  alt A part is missing or a planted fault survives
+      Auditor-->>Builder: Refused with the reason
+      API->>Ledger: Receipt, card refused
+  else Complete
+      Auditor->>Ledger: Receipt, card passed with its hash
+      App-->>Owner: The place is on the map, in plain words
+  end
+  opt The place now asks for more than its card says
+      Connector-->>API: Not on the card, stopped
+      App-->>Owner: DM "This place also wants to read messages. Allow it?" recommend: no
+      Owner->>App: No
+      API->>Ledger: Receipt, stays as before
+  end
+  opt The owner removes a place
+      Owner->>App: Remove
+      App-->>Owner: Two automations stop, your figures stay
+      Owner->>App: Yes, remove
+      API->>API: Delete the key
+      Connector->>Connector: Next call is refused, there is no key
+      API->>Ledger: Receipt, removed, calls since then 0
+  end
+```
+
+## SEQ-CN-25 Calls the owner makes, prepared by Reeve
+
+Serves F-CN-25.
+
+```mermaid
+sequenceDiagram
+  participant Owner
+  participant App as Reeve app
+  participant API
+  participant Orch as Orchestrator
+  participant Ledger
+  Orch->>API: Who had two texts without an answer?
+  API-->>Orch: Rina, not on "do not call", not in quiet hours
+  Orch->>App: Two sentences and the open amount
+  App-->>Owner: DM "Rina has not answered two texts. Call her?" recommend: call
+  alt The owner calls
+      Owner->>App: Press the number
+      Note over Owner,App: The call is made with the owner's own phone, Reeve hears and records nothing
+      App-->>Owner: What came of it?
+      alt A promised day
+          Owner->>App: She pays on Friday
+          App->>API: Promise moves to Friday, no text before
+          API->>Ledger: Receipt, promised day, code of the person
+      else She says it is wrong
+          Owner->>App: Disputed
+          App->>API: No text until the owner decides
+          API->>Ledger: Receipt, disputed
+      else Nothing pressed until the evening
+          App-->>Owner: DM "Did you reach Rina?" recommend: say what happened
+          API->>API: Stays "not known"
+      end
+  else Not now
+      Owner->>App: Let it rest
+      API->>Ledger: Receipt, not called
+  end
 ```

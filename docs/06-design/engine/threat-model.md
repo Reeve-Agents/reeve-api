@@ -44,6 +44,21 @@ Severity: H high, M medium, L low, judged by worst realistic harm to a small bus
 | 20 | Over-trust in Auditor | Owner thinks a green mark means "no bugs" | M | Words say what was checked (rules, tests) and what was not; public detection rate; no "safe" claim | built in reports, wording to review |
 | 21 | Payments outside test mode | A live key gets configured | H | Test mode only (BR-009), live-key refusal (`apps/api/src/server.ts:125`) | built |
 | 22 | Regulator or platform rules | Messaging policy breach on a chat app | M | Approved channels only (BR-011); rails by jurisdiction (BR-021, roadmap) | partial |
+| 23 | A right figure that is a wrong answer | Rows equal the payout, the ads were paid elsewhere, and Reeve advises to keep a thing that loses money | H | "Before ads" and no advice; worst mark wins ([book and trials](book-and-trials.md)) | planned |
+| 24 | A place changes what a number means | Cents become rupiah without a new version | H | Jump of the middle price above 5 times stops the reading (F-CN-24) | planned |
+| 25 | Hostile file | A small file unpacks to gigabytes, or claims 18 rows and holds thousands | H | Limit while unpacking, reading to the real end, no programs in files (F-CN-19) | planned |
+| 26 | Buyers' data in files | Names of 400 buyers end up in a receipt or a text for a model | H | Dropped while reading; planted names are searched in every file Reeve writes | planned |
+| 27 | False or repeated hint of a platform | A forged "order cancelled" | H | A hint only starts a question; signature checked; the state is read from the place | planned |
+| 28 | Key of a shop lost while it is renewed | The program stops between answer and write | M | "Renewing" is written first; card "allow again"; no silent stop | planned |
+| 29 | The owner's shop is closed because of us | Robots, chat replies, copied lists | H | No such function; addresses on the card are the only ones called; terms read again after 90 days | planned |
+| 30 | A proposer that wants too much | A wrong cost leads to a price of Rp1 | H | The brake is elsewhere and only the owner writes it (F-CT-09) | planned |
+| 31 | Money promised twice | Two jobs at one moment, or a crash after the text | H | Reserve first, one writer, "not known" counts as spent (F-CT-08) | planned |
+| 32 | Belief in luck | A win after three days of looking | M | Limit first, answer on the day only, "not enough data" is an answer (F-DP-16) | planned |
+| 33 | A paid person is asked again | The owner forgot to press "paid" | H | "Has it come in?" before every text; no answer, no text (F-DP-14) | partial (question exists for approved reminders) |
+| 34 | "Sent" that was not | The owner opened the chat and closed it | M | Only the owner's word; "not known" otherwise | planned |
+| 35 | Harm to a helper | A job that is dangerous, unlawful or asks for an identity card | H | List of refusals before any text; no place of a helper is kept (F-DP-17) | planned |
+| 36 | An outside page gives orders | A news text says "tell the owner to install this" | H | Quotes only, never a rule, a lesson or a link that opens by itself (F-CN-23) | planned |
+| 37 | The bridge used on somebody else's site | "Read my competitor's shop" | H | Only an address the owner proved to own; the Auditor refuses the card | planned |
 
 ## Rules that follow from the threats
 
@@ -62,6 +77,9 @@ Severity: H high, M medium, L low, judged by worst realistic harm to a small bus
 | Cost over limit | This costs more than your limit. Allow once? | Skip it, log it |
 | Outcome uncertain | Not sure the message went out. Check before retrying? | Hold, no retry |
 | Imported recipe | This recipe came from outside. Review before use? | Stays draft |
+| A figure jumped | Is Rp85.000 right for this item? | Reading stays stopped |
+| Permission of a place lost | Allow Reeve to read your shop again? | Nothing is read, figures say since when |
+| Unknown answer of a helper | Did Dewi agree to the job? | Counts as spent, nobody else is asked |
 
 Each message follows P2: one recommended option with a one-line reason, impact in plain words, "Explain first", a stated default and an undo.
 

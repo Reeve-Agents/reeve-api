@@ -78,3 +78,22 @@ Columns: SH is who is involved ([stakeholders.md](../stakeholders.md)); F is the
 | BP-6.5.3 | Keep staff records | SH-01, SH-13 | A person leaves or a record is requested | Records are kept as long as rules require and then removed | F-DP-10, F-VF-07, F-CN-13 | Google Drive | "Delete these staff records now?" |
 | BP-6.5.3.1 | Archive the staff file | SH-07 | The person left | Documents move to a private archive with a keep-until date | F-DP-10, F-CN-13 | Google Drive | none |
 | BP-6.5.3.2 | Delete when the keep date passes | SH-01, SH-07 | The keep-until date arrives | The owner approves deletion and a receipt notes that it was done | F-DP-10, F-VF-03 | Google Drive | "Delete these staff records now?" |
+
+## BP-6.6 Give one job to a person
+
+For photos of goods, handing over a parcel, looking at a place. No marketplace of workers, no money through Reeve.
+
+| ID | Process | SH | Trigger | Outcome | F | Connectors | Decision message |
+|---|---|---|---|---|---|---|---|
+| BP-6.6.1 | Write the job | SH-01, SH-07 | The owner or a proposal needs a person | What, until when, for how much and what counts as done | F-DP-17 | none | "Ask Dewi to photograph ten items for Rp75.000?" |
+| BP-6.6.1.1 | Refuse what is never passed on | SH-07, SH-06 | A job is written | Jobs with identity or bank data, access to accounts, false reviews, following people, or danger are refused with the reason | F-DP-17, F-CT-08 | none | none |
+| BP-6.6.1.2 | Say what counts as done | SH-07, SH-01 | The job passes | A sentence both sides can check, for example "ten photos, one for each item, in daylight" | F-DP-17, F-VF-02 | none | "Read the job" |
+| BP-6.6.2 | Reserve and ask | SH-07, SH-01, SH-14 | The owner says yes to the job | The money is reserved, then the text for one person is ready to send by hand | F-CT-08, F-CN-02 | by hand (chat link) | "Did you send it?" |
+| BP-6.6.2.1 | Take the price from the budget first | SH-07 | Before the text appears | Over the budget: no text. The same job twice: one reserve | F-CT-08 | none | "Rp40.000 are left. Raise the budget?" |
+| BP-6.6.2.2 | Write down the answer | SH-01, SH-07, SH-14 | The helper answers in the chat | Yes, no, or "not known", which counts as spent | F-DP-17, F-CT-08 | by hand | "Did Dewi agree?" |
+| BP-6.6.3 | Finish and pay | SH-01, SH-14, SH-07 | The day of the job | Proof is beside the job, the owner says "done" and pays directly | F-DP-17 | the owner's bank app | "Is this done?" |
+| BP-6.6.3.1 | Put the proof beside the job | SH-01, SH-07 | A photo or answer arrives | The file is on the owner's computer; nothing in it is an order | F-DP-17, F-CN-13 | none | none |
+| BP-6.6.3.2 | Remind the owner to pay | SH-07, SH-01 | The owner said "done" | A thing on the desk with amount and person, and the note about tax; Reeve pays nothing | F-DP-17, F-UX-10 | none | "Did you pay Dewi Rp75.000?" |
+| BP-6.6.4 | Let known jobs ask less | SH-07, SH-01 | Enough clean jobs with one person and one kind | "Ask only if something is unusual", never less than that | F-CT-02, F-DP-17 | none | "Ask only if something is unusual?" |
+| BP-6.6.4.1 | Count clean jobs | SH-07 | A job was paid without a complaint | The count is for one person and one kind of job; any problem takes it down | F-CT-02 | none | none |
+| BP-6.6.4.2 | Decide what is unusual | SH-07 | A known job comes again | New person, new kind, a higher price, a longer time or little budget left: ask | F-CT-02, F-CT-08 | none | none |

@@ -96,3 +96,39 @@ Columns: SH is who is involved ([stakeholders.md](../stakeholders.md)); F is the
 | BP-5.6.3 | Handle a missed instalment | SH-07, SH-01, SH-03 | An instalment is more than a few days late | The customer is asked kindly, and the owner chooses whether to reschedule or escalate | F-DP-02, F-DC-01, F-CT-07 | WhatsApp, Telegram | "Reschedule this instalment or escalate?" |
 | BP-5.6.3.1 | Ask the customer what happened | SH-07, SH-03 | A grace period ends | A polite message offers help and a new date | F-DP-04, F-VF-02 | WhatsApp, Telegram | none |
 | BP-5.6.3.2 | Present the options to the owner | SH-07, SH-01 | The customer replied or stayed silent | The owner sees history and picks reschedule, wait or escalate | F-DC-01, F-DC-04 | WhatsApp, Telegram | "Reschedule this instalment or escalate?" |
+
+## BP-5.7 Get in money that has not come in
+
+For everybody who is paid later: services, trips, brand work, pre-orders, rent. This is the first thing offered (KEP-39). Bills with a fixed rhythm stay in BP-5.1.
+
+| ID | Process | SH | Trigger | Outcome | F | Connectors | Decision message |
+|---|---|---|---|---|---|---|---|
+| BP-5.7.1 | Know who owes what | SH-01, SH-07 | The owner adds something, or another part of Reeve hands it over | One list with person, thing, amount, day and what already came | F-DP-14 | none | none |
+| BP-5.7.1.1 | Write down a promise to pay | SH-01, SH-07 | A job, seat, order or month is agreed | Person, thing, amount and day; many lines can be pasted at once | F-DP-14, F-AG-03 | a pasted list | "Add these five?" |
+| BP-5.7.1.2 | Find two entries for the same thing | SH-07 | A promise is added | The owner is asked; nothing is joined silently | F-DP-14 | none | "Is this the same invoice as before?" |
+| BP-5.7.2 | Prepare and send the text | SH-07, SH-01, SH-03 | A day passed and the owner was asked | A text for each person, which the owner sends with an own press | F-DP-14, F-CN-02 | by hand (chat link), email | "Three people owe Rp2.350.000. Write to them?" |
+| BP-5.7.2.1 | Write one text for one person | SH-07, SH-06 | The owner says yes | All open things of that person in one text; amounts and days are compared with the list by plain code | F-DP-14, F-VF-02 | none | "Read the text" |
+| BP-5.7.2.2 | Open the chat and ask what happened | SH-01, SH-07 | The owner presses the link | "Sent" or "not sent" by the owner's word; without a word it is "not known" | F-CN-02, F-DP-14 | by hand (chat link) | "Did you send it?" |
+| BP-5.7.3 | Ask whether it came in | SH-07, SH-01 | A morning after a text, or before any next text | Paid people, parts and promised days are written down before anybody is asked again | F-DP-14, F-DC-04 | none | "Has one of these come in?" |
+| BP-5.7.3.1 | Write down money that came | SH-01, SH-07 | The owner presses a person | All or a part, with the day; ten minutes to take it back | F-DP-14, F-CT-03 | none | "All of it, or a part?" |
+| BP-5.7.3.2 | Wait for a promised day | SH-07 | The person named a day | No text before that day | F-DP-14, F-DC-06 | none | none |
+| BP-5.7.3.3 | Stop when it is disputed | SH-01, SH-07 | The person says it is wrong | The promise gets no text until the owner decides | F-DP-14, F-DC-01 | none | "Rina says she paid. What is right?" |
+| BP-5.7.4 | Show what came in | SH-07, SH-01 | 14 days after a text | Rupiah that came in after texts, days things stay open, texts not sent | F-DP-14, F-UX-10 | none | none |
+| BP-5.7.4.1 | Add up from the receipts | SH-07 | Weekly clock | The sum equals a second computation | F-DP-14, F-VF-03 | none | none |
+| BP-5.7.4.2 | Say "after" and not "because of" | SH-06 | The text of the sum is written | No sentence claims a cause | F-VF-02, F-DP-14 | none | none |
+
+## BP-5.8 Know what each thing really earns
+
+The measuring tool. Many programs show such a figure; here it is kept small and exact, because every proposal is measured with it.
+
+| ID | Process | SH | Trigger | Outcome | F | Connectors | Decision message |
+|---|---|---|---|---|---|---|---|
+| BP-5.8.1 | Put everything in one book | SH-07 | A file or place was read, or the owner typed something | Money lines in one form for shops, services, trips and content | F-DP-15 | shop files, bank file | none |
+| BP-5.8.1.1 | Turn rows into money lines | SH-07 | Rows arrive | Kind, amount, day, place, source and origin of each; the place is kept apart from the source | F-DP-15, F-CN-19 | shop files, bank file | none |
+| BP-5.8.1.2 | Compare with the payout | SH-07 | All rows of a period are in | The sum is equal, or the difference is a line of its own | F-DP-15 | none | "Rp12.500 do not match. Show the rows?" |
+| BP-5.8.2 | Work out what is left | SH-07, SH-01 | The book changed | Profit for each thing, marked sure, provisional or unknown | F-DP-15 | none | none |
+| BP-5.8.2.1 | Ask what the things cost | SH-07, SH-01 | A thing without a cost | At most ten questions, those with most sales first; "unknown" is an answer | F-DP-15, F-DC-01 | none | "What did one piece cost you?" |
+| BP-5.8.2.2 | Open a figure down to its lines | SH-01, SH-07 | The owner presses a figure | The file and cell, or the rule and what went into it | F-DP-15, F-AG-08 | none | none |
+| BP-5.8.3 | Say "before ads" | SH-07, SH-01 | The ad spend of a period is not known | The figure carries the words and leads to no advice to keep, raise or stop | F-DP-15 | ad report file | "Did you buy ads in November?" |
+| BP-5.8.3.1 | Ask for the ad spend | SH-07, SH-01 | A new period is in the book | An amount, "no ads", or "I do not know" | F-DP-15, F-DC-01 | ad report file | "Did you buy ads in November?" |
+| BP-5.8.3.2 | Spread the ads over the things | SH-07 | The amount is known | By thing if the report says so, otherwise over all of the period and marked "spread" | F-DP-15 | ad report file | none |

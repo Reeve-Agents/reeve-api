@@ -1,0 +1,22 @@
+{
+  "method": "POST",
+  "path": "/api/v1/hand/hand-2/open",
+  "request": {
+    "again": true
+  },
+  "status": 200,
+  "en": {
+    "revision": 22,
+    "id": "hand-1",
+    "link": "https://wa.me/6281200000011?text=Halo%20Sari%2C%20ini%20pengingat%20dari%20Kost%20Contoh%3A%20sewa%20Maret%20Rp1.500.000%20jatuh%20tempo%205%20April.%20Terima%20kasih.",
+    "practice": null,
+    "question": "Did you send it?"
+  },
+  "id": {
+    "revision": 22,
+    "id": "hand-1",
+    "link": "https://wa.me/6281200000011?text=Halo%20Sari%2C%20ini%20pengingat%20dari%20Kost%20Contoh%3A%20sewa%20Maret%20Rp1.500.000%20jatuh%20tempo%205%20April.%20Terima%20kasih.",
+    "practice": null,
+    "question": "Apakah Anda sudah mengirimnya?"
+  }
+}

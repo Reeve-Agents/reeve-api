@@ -58,6 +58,22 @@ pub struct FreeReading {
     /// A line with no number, after the items, with no supplier found: "Is Bu Sri the supplier?"
     /// Asked, never taken. Empty once the owner has answered.
     pub supplier_guess: Option<String>,
+    /// The last line was the total of the bill, not an item: its amount is the sum of the lines
+    /// before it. It is taken out of the lines and is the total.
+    pub balance: Option<Balance>,
+    /// The same line, but a written total stands as well and does not agree: asked, and still an
+    /// item until the owner answers.
+    pub balance_ask: Option<Balance>,
+}
+
+/// A line of one amount and no quantity that equals the sum of the lines before it, whatever it
+/// is called ("sisa", "grand total", "yang harus dibayar", "balance due").
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Balance {
+    /// Where the line stood among the items.
+    pub row: usize,
+    pub what: String,
+    pub amount: i64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -173,6 +189,26 @@ fn keyword_at(toks: &[String], i: usize) -> Option<(Kind, usize)> {
                 }
             }
             if matches!(kind, Kind::Number) && next.is_none() {
+                continue;
+            }
+            // "balance due 72.100": a due word with an amount after it is no due day.
+            if matches!(kind, Kind::Due | Kind::Date)
+                && words.len() == 1
+                && next.is_some_and(|n| {
+                    has_digit(n)
+                        && read_date(
+                            n,
+                            Date {
+                                year: 2027,
+                                month: 1,
+                                day: 15,
+                            },
+                            Lean::Back,
+                        )
+                        .is_none()
+                        && read_distance(n).is_none()
+                })
+            {
                 continue;
             }
             return Some((kind, words.len()));
@@ -564,15 +600,17 @@ fn is_label(head: &str) -> bool {
 /// Reads a text that is not in the form of `bill_text`. `answers` say, for an item, that its one
 /// amount is the total of the line (`true`) or the price of one (`false`).
 pub fn read_free(text: &str, today: Date, answers: &[(usize, bool)]) -> FreeReading {
-    read_free_with(text, today, answers, None)
+    read_free_with(text, today, answers, None, None)
 }
 
-/// As `read_free`, with the answer to "is this the supplier?" when the owner has given one.
+/// As `read_free`, with the answers to "is this the supplier?" and "is this the total, or an
+/// item?" when the owner has given them.
 pub fn read_free_with(
     text: &str,
     today: Date,
     answers: &[(usize, bool)],
     guess_ok: Option<bool>,
+    balance_ok: Option<bool>,
 ) -> FreeReading {
     let mut out = FreeReading::default();
     let mut items: Vec<Item> = Vec::new();
@@ -754,7 +792,12 @@ pub fn read_free_with(
         items.truncate(MAX_LINES * 5);
         out.rows.truncate(MAX_LINES * 5);
     }
+    let single: Vec<bool> = items
+        .iter()
+        .map(|i| i.kind == LineKind::Goods && i.quantity.is_empty() && i.bare.is_some())
+        .collect();
     settle(&mut out, items, answers);
+    take_balance(&mut out, &single, balance_ok);
     if let Some(g) = guess {
         match (guess_ok, out.words.supplier.is_empty()) {
             (Some(true), true) => out.words.supplier = g.text,
@@ -776,6 +819,66 @@ pub fn read_free_with(
         }
     }
     out
+}
+
+/// What a line comes to, when it can be known now: a line that is asked about has no price yet.
+fn line_amount(l: &LineWords) -> Option<i64> {
+    if l.kind != LineKind::Goods {
+        return whole(&l.price);
+    }
+    if !l.price.is_empty() {
+        return line_total(qty_of(&l.quantity)?, whole(&l.price)?);
+    }
+    whole(&l.total)
+}
+
+/// The last line, with one amount and no quantity, that is the sum of all the lines before it (with
+/// their signs) is the total of the bill, not an item. The words do not matter. It is compared like
+/// a written total: one rupiah of allowance; when a written total stands as well and differs, it
+/// is asked and stays an item until answered.
+fn take_balance(out: &mut FreeReading, single: &[bool], answer: Option<bool>) {
+    let n = out.words.lines.len();
+    if n < 2 || !single.get(n - 1).copied().unwrap_or(false) || out.rows.len() != n {
+        return;
+    }
+    let Some(amount) = whole(&out.words.lines[n - 1].price) else {
+        return;
+    };
+    let mut sum: i64 = 0;
+    for l in &out.words.lines[..n - 1] {
+        match line_amount(l) {
+            Some(a) => sum += l.kind.sign() * a,
+            None => return,
+        }
+    }
+    if amount <= 0 || (amount - sum).abs() > 1 {
+        return;
+    }
+    let found = Balance {
+        row: n - 1,
+        what: out.words.lines[n - 1].what.clone(),
+        amount,
+    };
+    let text = out.words.lines[n - 1].price.clone();
+    let take = match whole(&out.words.total) {
+        None => true,
+        Some(w) if (w - amount).abs() <= 1 => true,
+        Some(_) => match answer {
+            Some(yes) => yes,
+            None => {
+                out.balance_ask = Some(found);
+                return;
+            }
+        },
+    };
+    if take {
+        out.words.lines.pop();
+        out.rows.pop();
+        if whole(&out.words.total).is_none_or(|w| (w - amount).abs() > 1) {
+            out.words.total = text;
+        }
+        out.balance = Some(found);
+    }
 }
 
 /// Turns the items into lines. An item with one amount is asked about, unless the written total of
@@ -1241,12 +1344,12 @@ mod tests {
         let r = read_free(t, today(), &[]);
         assert_eq!(r.supplier_guess.as_deref(), Some("Bu Sri"));
         assert_eq!(r.words.supplier, "");
-        let yes = read_free_with(t, today(), &[], Some(true));
+        let yes = read_free_with(t, today(), &[], Some(true), None);
         assert_eq!(
             (yes.words.supplier.as_str(), yes.supplier_guess),
             ("Bu Sri", None)
         );
-        let no = read_free_with(t, today(), &[], Some(false));
+        let no = read_free_with(t, today(), &[], Some(false), None);
         assert_eq!((no.words.supplier.as_str(), no.supplier_guess), ("", None));
         // as the first line it still is the supplier
         let r = read_free("Bu Sri\nberas 25kg x 3 = 1.050.000", today(), &[]);
@@ -1319,5 +1422,85 @@ mod tests {
                 crate::supplier_bill::Field::Supplier
             )
         )));
+    }
+
+    const JAYA: &str =
+        "Toko Jaya\nkertas 2 rim @55.000\nPPN 12.100\nDP 50.000\nsisa 72.100\nnet 14";
+
+    #[test]
+    fn a_last_line_that_is_the_sum_of_the_lines_before_it_is_the_total_whatever_it_is_called() {
+        let r = read_free(JAYA, today(), &[]);
+        assert_eq!(r.words.lines.len(), 3, "{:?}", r.words.lines);
+        assert_eq!(r.words.total, "72.100");
+        assert_eq!(
+            r.balance,
+            Some(Balance {
+                row: 3,
+                what: "sisa".into(),
+                amount: 72_100
+            })
+        );
+        let b = read_bill(&r.words, &[], today()).bill.expect("a bill");
+        assert_eq!((b.total, b.written_total), (72_100, Some(72_100)));
+        assert_eq!(b.due_date.to_string(), "2027-01-08");
+        for name in [
+            "grand total",
+            "yang harus dibayar",
+            "balance due",
+            "sisa tagihan",
+            "kurang",
+        ] {
+            let text = JAYA.replace("sisa", name);
+            let r = read_free(&text, today(), &[]);
+            assert_eq!(r.words.lines.len(), 3, "{name}: {:?}", r.words);
+            assert_eq!(r.words.total, "72.100", "{name}");
+        }
+        // One rupiah of allowance, as for a written total.
+        let r = read_free(&JAYA.replace("sisa 72.100", "sisa 72.101"), today(), &[]);
+        assert_eq!(r.words.lines.len(), 3);
+        // Two rupiah off: an item, as written.
+        let r = read_free(&JAYA.replace("sisa 72.100", "sisa 72.103"), today(), &[]);
+        assert_eq!((r.words.lines.len(), r.balance), (4, None));
+    }
+
+    #[test]
+    fn a_written_total_that_agrees_is_kept_and_one_that_differs_is_asked() {
+        // Written total after it, same amount: fine.
+        let r = read_free(&format!("{JAYA}\ntotal 72.100"), today(), &[]);
+        assert_eq!((r.words.lines.len(), r.balance_ask), (3, None));
+        // A total before the deposit, as shops write it: it differs, so it is asked.
+        let text = "Toko Jaya\nkertas 2 rim @55.000\nPPN 12.100\ntotal 122.100\nDP 50.000\nsisa 72.100\nnet 14";
+        let r = read_free(text, today(), &[]);
+        assert_eq!(r.words.lines.len(), 4, "still an item until answered");
+        assert_eq!(r.balance_ask.map(|b| b.amount), Some(72_100));
+        let yes = read_free_with(text, today(), &[], None, Some(true));
+        assert_eq!(
+            (yes.words.lines.len(), yes.words.total.as_str()),
+            (3, "72.100")
+        );
+        assert!(yes.balance_ask.is_none() && yes.balance.is_some());
+        let no = read_free_with(text, today(), &[], None, Some(false));
+        assert_eq!(
+            (no.words.lines.len(), no.balance_ask, no.balance),
+            (4, None, None)
+        );
+    }
+
+    #[test]
+    fn an_item_that_costs_the_sum_by_chance_stays_an_item_when_more_lines_follow() {
+        let text = "Toko A\ngula 2 kg @10.000\ndiskon 5.000\nbiaya lain 15.000\nkardus 3 pcs @2.000\ntempo 7 hari";
+        let r = read_free(text, today(), &[]);
+        assert_eq!(r.words.lines.len(), 4);
+        assert!(r.balance.is_none() && r.balance_ask.is_none());
+        // And a line with a quantity is never the total.
+        let r = read_free(
+            "Toko A\ngula 2 kg @10.000\nkopi 1 kg 20.000\ntempo 7 hari",
+            today(),
+            &[],
+        );
+        assert_eq!((r.words.lines.len(), r.balance), (2, None));
+        // A single line has nothing before it.
+        let r = read_free("Toko A\nlistrik bulan ini 450rb", today(), &[]);
+        assert_eq!(r.words.lines.len(), 1);
     }
 }
