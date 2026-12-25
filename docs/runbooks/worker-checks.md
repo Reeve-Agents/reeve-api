@@ -28,9 +28,9 @@ Write these three lines in the PR text:
 - **Proven by:** the test or command that runs the real code and would fail if that fact were wrong. If there is none, write "unproven".
 - **Not covered:** what you did not test, and what is lost in a restart.
 
-Then run the checks in [docs/README.md](../README.md#checks) and the Rust checks on the latest `main`, and wait for GitHub Actions on the final commit.
+Then run the checks in [docs/README.md](../README.md#checks) and the tests of what you changed on the latest `main`, and wait for GitHub Actions on the final commit.
 
-On the Mac every freshly built test program is scanned by the system before its first run (14 seconds on 2026-12-23, up to a minute while others build), so many small test programs mean mostly waiting. The test files of `reeve-control` and `reeve-app` therefore run in one program per crate, `tests/all.rs`. One file alone still runs with `cargo test -p reeve-app --test who_paid`. A new file joins `all` by itself; add its `test = false` line to the `Cargo.toml` of the crate, or it runs twice. All files share one process, so a temporary folder needs the name of its file in its name (`own_folder` in `crates/reeve-app/tests/common/mod.rs` does that). The other crates still have one program per file. So push and open the PR as soon as the tests of the parts you touched pass. The "check" on GitHub then runs at the same time as your full local run. Merge only when both are done.
+On the Mac every freshly built test program is scanned by the system before its first run (14 seconds on 2026-12-23, up to a minute while others build), so many small test programs mean mostly waiting. The test files of `reeve-control` and `reeve-app` therefore run in one program per crate, `tests/all.rs`. One file alone still runs with `cargo test -p reeve-app --test who_paid`. A new file joins `all` by itself; add its `test = false` line to the `Cargo.toml` of the crate, or it runs twice. All files share one process, so a temporary folder needs the name of its file in its name (`own_folder` in `crates/reeve-app/tests/common/mod.rs` does that). The other crates still have one program per file. So push and open the PR as soon as the tests of the parts you touched pass. The full run is the "check" on GitHub. Merge only when it is green.
 
 ### Why a test run no longer heats the laptop
 
@@ -42,28 +42,29 @@ Until 24 December 2026 a full run of the `reeve-control` tests used all ten core
 | The 27 slowest of them | 59 s | 9 s |
 | Whole workspace from a clean start, 2,009 tests | not measured cold | 102 s |
 
-`scripts/dev/test-turn.sh` also makes test programs wait for each other, across all worktrees of this Mac, at a lower priority. It needs nothing from you. `cargo run` is not held back. `REEVE_NO_TURN=1` switches it off.
+`scripts/dev/test-turn.sh` puts test programs into the same queue as the builds, across all worktrees of this Mac, at a lower priority. It needs nothing from you. `cargo run` is not held back. `REEVE_NO_TURN=1` switches it off.
 
 The same script gives the tests a small disk in memory for their temporary files (`/Volumes/ReeveTests`, 256 MB at most, a full run used 5; made when needed, gone after a restart). The receipts are written to the disk with a real "stored" answer each time, and the tests spent most of their time waiting for that: ten tests took 13.2 s on the SSD and 0.5 s in memory (26 December 2026). The program itself is not changed and still waits for the real disk. `REEVE_TEST_SSD=1` runs the tests on the SSD. A test program that hangs is ended after 10 minutes, so that it cannot hold up the other worktrees.
 
 After you take this change your next build is a full one. Run one `cargo clean` first, so that the old files do not stay on the disk.
 
-### One Rust build at a time on this Mac
+### One heavy thing at a time on this Mac
 
-Several projects build Rust on the same Mac, and two builds at once fill the processor (Hans, 2026-12-26). So every build waits for its turn, in one queue for all projects. The compiler uses five of the ten cores and a test program four threads; that is set for the whole Mac and is Hans's to change.
+Several projects use Rust on the same Mac, and Hans wants to work on it meanwhile (2026-12-26). So every build **and** every test run waits for its turn, in one queue for all projects. A first version let one build and one test run go together; that filled the processor.
 
 | Step | Command |
 |---|---|
-| See who is building now | `scripts/dev/rust-queue.sh --who` |
-| Look for errors while you edit | `scripts/dev/rust-queue.sh check -p <crate>` |
-| Compile the tests | `scripts/dev/rust-queue.sh test -p <crate> --test <file> --no-run` |
-| Run them | `cargo test -p <crate> --test <file>` |
-| Before the PR, once | `scripts/dev/rust-queue.sh clippy --workspace --all-targets`, then the whole workspace the same way |
+| See who is building or testing now | `scripts/dev/rust-queue.sh --who` |
+| Look for errors, after you collected your edits | `scripts/dev/rust-queue.sh check -p <crate>` |
+| Run the tests of what you changed | `scripts/dev/rust-queue.sh test -p <crate> --test <file>` |
+| Before the PR, once | `scripts/dev/rust-queue.sh clippy -p <crate> --all-targets` |
+| Every test of the workspace | GitHub's "check" on your PR. Not on this Mac |
 
-- The script takes the shared queue, then also waits for a build that did not use the queue, at most five minutes. After that it builds anyway, so that one stuck program cannot stop everybody.
-- Never put `cargo run`, a server or a long loop in the queue. In a run with planted faults, take the queue once per compile.
-- Never stop the build of another project.
-- Do not run fewer tests to keep the computer cool.
+- No test is left out: "check" runs them all on every PR, and nothing is merged before it is green. The Mac only runs what you are working on.
+- Three compiler jobs and three test threads. OpenBot, the browser and the screen already take about 30% of the ten cores, and everything together should stay near 60%.
+- One cargo command of yours at a time, no background loops. In a run with planted faults, take the queue once per fault.
+- The script takes the shared queue, then also waits for a build that did not use the queue, at most five minutes. A plain `cargo test` waits in the same queue for each test program.
+- Never put `cargo run` or a server in the queue. Never stop the build of another project.
 
 ## Landing without blocking others
 

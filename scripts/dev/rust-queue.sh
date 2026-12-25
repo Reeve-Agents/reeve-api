@@ -2,8 +2,11 @@
 # One Rust build at a time on this Mac, for all projects together (Hans, 2026-12-26).
 #   scripts/dev/rust-queue.sh --who                 who is building or testing now, and who holds the queue
 #   scripts/dev/rust-queue.sh check -p reeve-app    wait for a turn, then run cargo with these words
-# Use it for check, clippy, build and "test ... --no-run". Run the tests themselves with plain cargo
-# test: test programs already take turns (scripts/dev/test-turn.sh). Never use it for cargo run.
+#   scripts/dev/rust-queue.sh test -p reeve-app --test all who_paid::
+# Use it for check, clippy, build and test. Never for cargo run or a server: a running program would
+# keep the queue. It uses three compiler jobs and three test threads: OpenBot, the browser and the screen
+# already take about 30% of the ten cores, and all of it together should stay near 60%
+# (CARGO_BUILD_JOBS and REEVE_TEST_THREADS change that for one command).
 # The queue file is shared with the other projects of this Mac. A build that does not use the queue is
 # seen by its compiler, and we wait for it too, at most REEVE_QUEUE_WAIT seconds (300).
 queue="$HOME/.cargo/antre.lock"
@@ -41,9 +44,14 @@ wait_for_others() {
 }
 
 case "$1" in
-  "") sed -n '2,8p' "$0"; exit 2 ;;
+  "") sed -n '2,12p' "$0"; exit 2 ;;
   --who) who; exit 0 ;;
-  --inside) shift; wait_for_others; exec cargo "$@" ;;
+  --inside)
+    shift
+    wait_for_others
+    export REEVE_HAS_QUEUE=1 CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-3}"
+    exec cargo "$@"
+    ;;
   run) echo "rust-queue: build first, then use plain cargo run; a running program would keep the queue" >&2; exit 2 ;;
 esac
 # GitHub and other computers have no shared queue.
