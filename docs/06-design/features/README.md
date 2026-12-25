@@ -12,6 +12,8 @@ Every Reeve feature, declared once here. Detail (what the owner sees, rules, pro
 | PL | Worker 2 |
 | AS | Worker 1 |
 
+The features F-CN-19 to F-CN-25, F-DP-14 to F-DP-22, F-CT-08, F-CT-09, F-UX-10 and F-UX-11 belong to the design for [one person, one whole digital business](../one-person-business.md) (KEP-37 to KEP-39). Its author, Worker 7, keeps their detail.
+
 ## WF: Workflow
 
 | ID | Feature | Today |
@@ -61,6 +63,8 @@ Every Reeve feature, declared once here. Detail (what the owner sees, rules, pro
 | F-CT-05 | Spend limits and cost meter | Partial |
 | F-CT-06 | Staff roles and permissions | Planned |
 | F-CT-07 | Held actions inbox for the owner | Partial (DECISION #3) |
+| F-CT-08 | Promises to outsiders: reserve first | Planned |
+| F-CT-09 | Brake on changes in outside places | Planned |
 
 ## CN: Connectors
 
@@ -84,6 +88,13 @@ Every Reeve feature, declared once here. Detail (what the owner sees, rules, pro
 | F-CN-16 | Team chat and task tools | Planned |
 | F-CN-17 | Connector request and demand tracker | Planned |
 | F-CN-18 | Shipping and delivery | Planned |
+| F-CN-19 | Files of shops, bank and own lists | Planned |
+| F-CN-20 | Marketplace accounts with the owner's own key | Planned |
+| F-CN-21 | The owner's own web shop | Planned |
+| F-CN-22 | The owner's own social accounts | Planned |
+| F-CN-23 | Outside sources: search, news, official figures (off by default) | Planned |
+| F-CN-24 | Connection cards and the map of places | Planned (consent, pinning and vault exist in `crates/reeve-connectors`, practice mode) |
+| F-CN-25 | Calls the owner makes, prepared by Reeve | Planned |
 
 ## DP: Department packs
 
@@ -102,6 +113,15 @@ Every Reeve feature, declared once here. Detail (what the owner sees, rules, pro
 | F-DP-11 | Web presence: website and listings kept current | Planned |
 | F-DP-12 | Strategy and reports: goals, weekly review, what to automate next | Partial |
 | F-DP-13 | Pack builder: the owner or an agent defines a new department | Planned |
+| F-DP-14 | Money that has not come in yet | Partial (reminders, "who has paid?" and the people list exist in `crates/reeve-app`; the channel by hand is being built) |
+| F-DP-15 | One book and what each thing really earns | Planned |
+| F-DP-16 | Propose, measure, keep or go back | Planned |
+| F-DP-17 | Help from people within a budget | Planned |
+| F-DP-18 | Trips and seats | Planned |
+| F-DP-19 | Creator desk: content, brands, own results | Planned |
+| F-DP-20 | Look after the whole business | Planned |
+| F-DP-21 | Being found: search words and page health | Planned |
+| F-DP-22 | Change a fact once, everywhere | Planned |
 
 ## TP: Templates
 
@@ -128,6 +148,8 @@ Every Reeve feature, declared once here. Detail (what the owner sees, rules, pro
 | F-UX-07 | Indonesian and English on every owner screen | Partial |
 | F-UX-08 | Accessibility: large text, simple words, low-end devices | Planned |
 | F-UX-09 | Guided first setup | Partial |
+| F-UX-10 | The desk: one order of decisions | Planned |
+| F-UX-11 | Places: what Reeve may read and change | Planned |
 
 ## PL: Platform
 

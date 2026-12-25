@@ -89,9 +89,9 @@ The ranked connector catalogue and the worked website case are in [connectors](.
 | Field | Detail |
 |---|---|
 | Who | SH-01 Owner, SH-03 Customer |
-| Trigger | A marketing automation has an approved post, or a listing or order changes on a marketplace. |
-| Outcome in plain words | Reeve prepares posts, replies and product listings as drafts, checks them with plain code, and, after the owner approves the exact text, publishes it through the approved workflow's channel. It publishes only what the owner approved. It can read orders and messages from the marketplaces the owner uses and keep stock and price in step. Marketing drafts first, then the approved workflow publishes the approved text through its channel (BR-024). Checks use plain code for exact things and an AI model for judgment, as the workflow declares (BR-025). Approval binds one exact text and runs once (BR-026, BR-027). |
-| Data touched | Post text and image, target account, schedule, listing title, price and stock, marketplace order id and buyer pseudonym, platform response. |
+| Trigger | A marketing automation has an approved post, or a listing on a marketplace needs a new text. |
+| Outcome in plain words | Reeve prepares posts, replies on social media and product listings as drafts, checks them with plain code, and, after the owner approves the exact text, publishes it through the approved workflow's channel. It publishes only what the owner approved. Reading orders and payouts is F-CN-20, one fact in all places is F-DP-22, and each change in a place passes the brake (F-CT-09). **Reeve does not answer or start chats on a marketplace:** Shopee's partner rules forbid automatic replies and messages through its chat interface (read 2026-12-25), so a buyer's chat stays in the seller app. Marketing drafts first, then the approved workflow publishes the approved text through its channel (BR-024). Checks use plain code for exact things and an AI model for judgment, as the workflow declares (BR-025). Approval binds one exact text and runs once (BR-026, BR-027). |
+| Data touched | Post text and image, target account, schedule, listing title and text, platform response. |
 | Failure cases | (1) The platform rejects a post (policy, size): owner sees the reason in plain words and the draft stays editable. (2) The account sign-in expired: reconnect message, scheduled posts wait. (3) A price in the post does not match the price list: the check fails and the post is held. (4) The platform changed its rules for automated posting: Reeve falls back to "copy and post yourself" with the text ready. |
 | Decision messages | "Post this to Instagram tomorrow at 09:00?" Options: Approve this exact text (recommended), Edit, Skip, Explain first. Default if unanswered: do not post. Undo: delete the post if the platform allows, and say so before. A listing price change always needs its own message. |
 | Processes served | BP-2.3 Promote, BP-2.4 Sell, BP-7.3 Check and publish, BP-7.6 Measure reach |
@@ -278,3 +278,108 @@ The ranked connector catalogue and the worked website case are in [connectors](.
 | Business rules | BR-011, BR-020 |
 | Sequence | SEQ-CN-18: An order is ready, rates are fetched, the owner approves a courier, a pickup is booked and tracking updates reach the customer. |
 | Today | Planned. No courier connector exists. |
+
+## F-CN-19 Files of shops, bank and own lists
+
+| Field | Detail |
+|---|---|
+| Who | SH-01 Owner, SH-15 Platform |
+| Trigger | The owner drops a file on the window or picks one |
+| Outcome in plain words | Reeve reads the order file and the payout file of Shopee and of TikTok Shop with Tokopedia, a bank statement, a sheet or a list typed by hand. It says what the file is, which days it covers and how many rows count, before anything is kept. Buyer columns are never kept. |
+| Data touched | File name, its hash, the kind and version of its form, days, rows as money lines. Name, phone, address, email, user name and notes of buyers are dropped while reading. |
+| Failure cases | (1) The file writes a wrong size of its own table: Reeve reads to the real end; trusting the size showed 18 rows of thousands without a word. (2) A column is new or gone: refused with the name of the column. (3) The same file again: "already read". (4) A password, a cut file, a macro or a file that unpacks to more than 200 MB: refused with the reason. (5) A file from an app that saves with commas and dots the other way round: asked once, with two examples. |
+| Decision messages | "This is a Shopee payout file, 1 to 30 November, 412 orders. Read it?" (options: read, not this one; default: not read; undo: a file can be taken out again with everything that came from it). |
+| Processes served | BP-14.9, BP-5.8 |
+| Business rules | BR-014; no contents of a file are an order |
+| Sequence | SEQ-CN-19 |
+| Today | Planned. A trial read 13,119 rows in 4.1 seconds and refused 10 of 10 broken files, all invented. The libraries for the format are on this computer already (`zip`, `quick-xml`); a real file has not been seen. |
+
+## F-CN-20 Marketplace accounts with the owner's own key
+
+| Field | Detail |
+|---|---|
+| Who | SH-01 Owner, SH-15 Platform |
+| Trigger | The owner connects an own shop, a timer, or a hint from the platform |
+| Outcome in plain words | The owner makes an own app at the platform, puts its key into Reeve, and Reeve reads orders, payouts and stock of that one shop. First TikTok Shop with Tokopedia, then Shopee for shops that qualify, then Lazada; Alibaba.com follows demand. Reeve starts with reading only. |
+| Data touched | Orders without buyers, payouts, stock, key and its end day in the vault, position up to which was read. |
+| Failure cases | (1) The key was used up while the computer stopped between the answer and the write (Shopee's renewal works once): a card "allow again", never silence. (2) The shop has fewer than 30 orders in 30 days: told before the owner starts, with the way by files. (3) Hints arrive twice, late or in another order: a hint only means "ask again". (4) The platform says "too fast": slower, the round takes longer. (5) The permission ends (a year at the longest at Shopee): told 30, 7 and 1 day before. |
+| Decision messages | "Connect your TikTok Shop? Reeve reads orders and payouts, and changes nothing." (options: connect, show the steps, not now; default: not connected; undo: remove, the key is deleted). |
+| Processes served | BP-14.6, BP-14.3 |
+| Business rules | "Own place, own key", "hint, not truth"; no chat replies, no robots |
+| Sequence | SEQ-CN-20 |
+| Today | Planned. Signing was compared with the example TikTok Shop prints (equal); for Shopee only the text to be signed could be compared. 10,000 invented orders with 20% repeated hints: none doubled, lost or wrong. |
+
+## F-CN-21 The owner's own web shop
+
+| Field | Detail |
+|---|---|
+| Who | SH-01 Owner with an own web shop |
+| Trigger | The owner connects the own shop |
+| Outcome in plain words | A ladder of ways, the first that works is used: (1) the shop's own interface with a key that can only read (WooCommerce, Shopify), (2) a file the shop can export, (3) a small connector written by the Builder and checked (F-CN-10), (4) the bridge, which works out how a shop without an interface answers, only on a shop the owner owns and only reading. A press shows which way is in use. |
+| Data touched | Orders, products, payments of the shop, key in the vault, form and version of the answers. |
+| Failure cases | (1) The shop was updated: a new version stops the reading until the check passed again. (2) The version stayed and the meaning changed (cents became rupiah): the middle price jumps, Reeve stops and asks; without this check a trial read everything 100 times too large. (3) The key can write: Reeve says so and asks for one that can only read. (4) The shop has no https: refused. |
+| Decision messages | "Your shop now writes prices differently. Is Rp85.000 right for Kue Lapis?" (options: yes, no, show both; default: reading stays stopped). |
+| Processes served | BP-14.6, BP-14.4 |
+| Business rules | "Own place, own key"; BR-028 |
+| Sequence | SEQ-CN-21 |
+| Today | Planned. The bridge read an invented shop without a mistake and refused 5 of 5 tries to write. |
+
+## F-CN-22 The owner's own social accounts
+
+| Field | Detail |
+|---|---|
+| Who | SH-01 Owner, SH-15 Platform |
+| Trigger | The owner connects an own account, the week after a post, or an approved post |
+| Outcome in plain words | Reads the results of the own posts from Instagram and YouTube, and publishes an approved post when the platform allows it for an app of one owner. TikTok allows only private posts without its audit, so there Reeve hands the post over ready to publish by hand. |
+| Data touched | Own posts and their figures, approved post, visibility, address of the published post, key in the vault. |
+| Failure cases | (1) The number of posts a day is reached: the live limit is asked first, the post waits. (2) YouTube makes a video public when nothing is said: Reeve always writes the visibility and shows it in the yes. (3) The platform took the video and the answer was lost: Reeve looks for the post before it tries again. (4) The account became a private one: publishing ends, the text stays ready. |
+| Decision messages | "Publish this on Instagram tomorrow at 18:00, visible to everybody?" (options: publish, change, hand it to me; default: not published). |
+| Processes served | BP-14.6, BP-14.8, BP-7.6 |
+| Business rules | BR-024 to BR-027 |
+| Sequence | SEQ-CN-22 |
+| Today | Planned. |
+
+## F-CN-23 Outside sources: search, news, official figures (off by default)
+
+| Field | Detail |
+|---|---|
+| Who | SH-01 Owner, SH-08 Provider of the source |
+| Trigger | The owner asks something that is not in the own data, or a feed the owner chose has something new |
+| Outcome in plain words | Lane for data of others, **off** until the owner switches on one source. Search, news feeds, official statistics, exchange rates, and web pages the owner names and that allow reading. Each source has a card like every place: its terms, its price for a call, what it is good for. An answer shows source, date and price. |
+| Data touched | Question without names, answer with source and day, price, count of calls against the limit. |
+| Failure cases | (1) The site forbids automatic reading: refused, with the link to open by hand. (2) A page contains orders for an agent: they are text and nothing else. (3) The price is not known: no call. (4) Shopee, TikTok and similar pages: not a source, whatever a provider offers. (5) Two sources disagree: both are shown. |
+| Decision messages | "Ask a search service? This costs about Rp80." (options: ask, not now, always up to Rp5.000 a month; default: not asked). |
+| Processes served | BP-14.7, BP-9.2 |
+| Business rules | BR-020, BR-023; "no robots on platforms" |
+| Sequence | SEQ-CN-23 |
+| Today | Planned, last. The pattern (one card for each source, tested with recorded answers) follows the catalogue that was named as a reference; nothing of it is installed or resold. |
+
+## F-CN-24 Connection cards and the map of places
+
+| Field | Detail |
+|---|---|
+| Who | SH-01 Owner, SH-05 Builder, SH-06 Auditor, SH-15 Platform |
+| Trigger | A place or a source is added, changes or is removed |
+| Outcome in plain words | Every place is described by one card, a file of data and not of code: whose right it is, the way in, what may be read, what may be changed, limits, cost, terms with the day they were read, recorded answers for the test, and what remains when the place is gone. A new place is a new card. The map shows all cards in the owner's words. |
+| Data touched | Card with version and hash, recorded answers without real people, state of the place, last good reading. |
+| Failure cases | (1) A card without terms, limits or recorded answers: refused by the check. (2) A card asks for more than before: it stops and asks again. (3) The figures jump more than five times in the middle although the version is the same: stop and ask. (4) The place is removed: key deleted, calls stop at the next call, own data stays and is marked "until ...". |
+| Decision messages | "This place now also wants to read messages. Allow it?" (options: no, yes, explain first; recommend no when nothing needs it; default: no). |
+| Processes served | BP-14.6, BP-16.6, BP-14.5 |
+| Business rules | BR-027, BR-028 |
+| Sequence | SEQ-CN-24 |
+| Today | Planned (`consent.rs`, `pinning.rs`, `vault.rs` and `mock_registry.rs` in `crates/reeve-connectors` exist in practice mode). |
+
+## F-CN-25 Calls the owner makes, prepared by Reeve
+
+| Field | Detail |
+|---|---|
+| Who | SH-01 Owner, SH-03 Customer, SH-04 Supplier |
+| Trigger | A reminder that had no answer twice, a supplier who does not reply, or a wish of the owner |
+| Outcome in plain words | Reeve makes a short list: whom to call, why, two sentences to say and the figure that matters. The owner presses, calls from the own phone and afterwards presses what came of it. The answer goes where it belongs: a promised day, "disputed", "call again". |
+| Data touched | List of calls, result as one of a few words, a note of the owner. No recording, no transcript. |
+| Failure cases | (1) No number: "write instead". (2) Quiet hours: the list waits until the morning. (3) The owner does not say what came of it: "not known", asked once in the evening. (4) A person said "do not call": not on a list again. |
+| Decision messages | "Rina has not answered two texts. Call her?" (options: show what to say, write again, let it rest; recommend call after two texts; default: nothing). |
+| Processes served | BP-4.6, BP-5.7 |
+| Business rules | BR-011; quiet hours |
+| Sequence | SEQ-CN-25 |
+| Today | Planned. A voice that calls by itself is not part of this design. |

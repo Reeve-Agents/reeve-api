@@ -73,3 +73,23 @@ Examples are invented. Decision messages follow the P2 format in [principles](..
 - **Failure cases:** deadline passes (default applied and recorded), item changed after it was held (the old approval is refused), too many items (batch by class, never auto-approve).
 - **Decision messages:** "Fee of Rp50.000 for tenant 3 is on hold. Approve?" Options: approve with passkey, decline, ask me tomorrow, explain first. Recommend decline until the tenant confirms; default decline at 24 hours; undo: re-open within the window.
 - **Today:** partial (`apps/api/src/app.ts:1095`, `:1107`, `:1126`); deadline: 24 hours, then the action is declined and recorded (Hans, 2026-12-20); owner exceptions storage is DECISION #3. Sequence SEQ-CT-07.
+
+## F-CT-08 Promises to outsiders: reserve first
+
+- **Who:** Owner sets a budget; code keeps it; helpers and suppliers are outsiders.
+- **Trigger:** a job, an order or a booking that costs money when the outsider says yes.
+- **Outcome:** the price is taken from the budget **before** the text leaves ("reserved"). Then it is "spent" when the owner says so, or free again when the day passed or the answer was no. When nobody knows, it counts as spent. Two jobs at the same moment cannot use the same money.
+- **Data touched:** budget for a month, reserve with an own key for each job, state, receipts.
+- **Failure cases:** the program stops between reserve and text (the reserve stays, a card asks), the budget is made smaller than what is reserved (nothing new, old ones stay), a second press on the same job (one reserve), a clock that jumps to the next month (each reserve belongs to the month in which it was made).
+- **Decision messages:** "This job needs Rp75.000 and Rp40.000 are left. Raise the budget?" Options: do not ask for the job (recommended), raise once, raise from now on, explain first. Default: no job. Undo: until the text is sent.
+- **Today:** planned. A trial with 10,000 tries, 8 at once and 29 crashes: 0 over the budget, 0 twice; without the reserve 10,625 over a budget of 150,000. `crates/reeve-control/src/spend_limit.rs` is the pattern. Sequence SEQ-CT-08.
+
+## F-CT-09 Brake on changes in outside places
+
+- **Who:** Owner sets the limits; code that the proposer cannot reach keeps them.
+- **Trigger:** any change in an outside place: price, stock, text, post.
+- **Outcome:** every change passes six questions: is this place on "may change", was exactly this approved, is it inside the limits (lowest price, largest step, number a day), does the place still show what was shown at the yes, is Reeve not paused, is the way back written down. One no is a no. The limits live in a file only the owner screen writes.
+- **Data touched:** limits for each place and kind, old value, new value, approval, receipts.
+- **Failure cases:** no lowest price known (the cost is missing: price changes are refused), the place shows another value than at the yes (asked again), the answer was lost (looks first, then tries again), too many in a day (rest waits for tomorrow), a limit was lowered to let one change through (needs the owner code).
+- **Decision messages:** "This price is below your cost of Rp61.000. Really Rp59.000 until Sunday?" Options: no (recommended), yes with the owner code, explain first. Default: no. Undo: the old price with one press, buyers may have bought in between.
+- **Today:** planned. Prices come last inside INC-14. Sequence SEQ-CT-09.

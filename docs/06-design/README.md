@@ -11,7 +11,8 @@ The full declaration of what Reeve is and does: vision, people, features, busine
 5. [Feature catalogue](features/README.md): every feature, by area.
 6. Processes, data flows, sequences, engine, connectors, screens and platform: the folders below.
 7. [Backlog index](backlog-index.md): where every backlog lives and how a task moves.
-8. [Delivery method](delivery-method.md): how the pack is built in increments, with an R&D track for open questions (ADR-0007).
+8. [One person, one whole digital business](one-person-business.md): scope, requirements and reasons of KEP-37 to KEP-39.
+9. [Delivery method](delivery-method.md): how the pack is built in increments, with an R&D track for open questions (ADR-0007).
 
 ## Folders and owners
 
