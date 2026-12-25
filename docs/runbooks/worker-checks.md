@@ -46,6 +46,23 @@ Until 24 December 2026 a full run of the `reeve-control` tests used all ten core
 
 After you take this change your next build is a full one. Run one `cargo clean` first, so that the old files do not stay on the disk.
 
+### One Rust build at a time on this Mac
+
+Several projects build Rust on the same Mac, and two builds at once fill the processor (Hans, 2026-12-26). So every build waits for its turn, in one queue for all projects. The compiler uses five of the ten cores and a test program four threads; that is set for the whole Mac and is Hans's to change.
+
+| Step | Command |
+|---|---|
+| See who is building now | `scripts/dev/rust-queue.sh --who` |
+| Look for errors while you edit | `scripts/dev/rust-queue.sh check -p <crate>` |
+| Compile the tests | `scripts/dev/rust-queue.sh test -p <crate> --test <file> --no-run` |
+| Run them | `cargo test -p <crate> --test <file>` |
+| Before the PR, once | `scripts/dev/rust-queue.sh clippy --workspace --all-targets`, then the whole workspace the same way |
+
+- The script takes the shared queue, then also waits for a build that did not use the queue, at most five minutes. After that it builds anyway, so that one stuck program cannot stop everybody.
+- Never put `cargo run`, a server or a long loop in the queue. In a run with planted faults, take the queue once per compile.
+- Never stop the build of another project.
+- Do not run fewer tests to keep the computer cool.
+
 ## Landing without blocking others
 
 - Leave `docs/06-design/delivery/coverage.md` and `CHANGELOG.md` out of your PR. They change in every task, so they made every open PR conflict with every other one. Write one line that starts with "Changelog:" in the PR text; the orchestrator updates both files on `main` in batches.
