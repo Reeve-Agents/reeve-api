@@ -269,15 +269,14 @@ fn read_item(toks: &[String]) -> Option<Item> {
             marker = Some("total");
         } else if low == "rp" || low == "rp." {
             // "Rp 48.000": the amount is the next token.
-        } else if let Some(a) = amount_of(t) {
+        } else {
+            let a = amount_of(t)?;
             match marker.take() {
                 Some("price") if item.price.is_none() => item.price = Some(a),
                 Some("total") if item.total.is_none() => item.total = Some(a),
                 None => bare.push(a),
                 _ => return None,
             }
-        } else {
-            return None;
         }
         i += 1;
     }
@@ -357,9 +356,8 @@ fn clauses(line: &str) -> Vec<String> {
 pub fn read_free(text: &str, today: Date, answers: &[(usize, bool)]) -> FreeReading {
     let mut out = FreeReading::default();
     let mut items: Vec<Item> = Vec::new();
-    let mut n = 0;
-    for raw in text.lines().filter(|l| !l.trim().is_empty()) {
-        n += 1;
+    for (n, raw) in text.lines().filter(|l| !l.trim().is_empty()).enumerate() {
+        let n = n + 1;
         let line = raw.trim().trim_start_matches(['-', '•', '*']).trim();
         for clause in clauses(line) {
             let toks = tokens(&clause);

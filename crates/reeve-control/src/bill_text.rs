@@ -101,7 +101,16 @@ pub fn read_text(text: &str) -> Result<BillWords, TextFault> {
         let parts: Vec<String> = parts.iter().map(|p| p.trim().to_string()).collect();
         // With commas only, three parts are safe; a fourth could be the comma of a quantity.
         let fine = if item { 3..=4 } else { 3..=3 };
-        if !fine.contains(&parts.len()) {
+        // With commas only it must look like an item: a quantity that starts with a digit and an
+        // amount. A sentence ("tepung 4 sak 1.400.000, gula ...") is read as people write it.
+        let like_item = item || {
+            let digit = |p: &str| {
+                p.trim_start_matches(['R', 'r', 'p', 'P', '.', ' '])
+                    .starts_with(|c: char| c.is_ascii_digit())
+            };
+            digit(&parts[1]) && digit(&parts[2])
+        };
+        if !like_item || !fine.contains(&parts.len()) {
             return Err(TextFault::ItemParts(n));
         }
         if out.lines.len() >= MAX_LINES * 5 {
