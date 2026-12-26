@@ -42,6 +42,7 @@ struct Patterns {
     percent: Regex,
     currency: Regex,
     words: Regex,
+    slang: Regex,
     link: Regex,
     row: Regex,
 }
@@ -50,17 +51,23 @@ fn patterns() -> &'static Patterns {
     static P: OnceLock<Patterns> = OnceLock::new();
     P.get_or_init(|| {
         let re = |p: &str| Regex::new(p).expect("fixed figure pattern");
+        const CODES: &str = "usd|eur|sgd|myr|idr|rm|aud|hkd|gbp|jpy|krw|inr|thb|cny|rmb|php|vnd";
         const ONES: &str = "one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety";
         Patterns {
             percent: re(r"(?i)\d+(?:[.,]\d+)?\s*(?:%|percent\b|persen\b|pct\b)"),
-            currency: re(
-                r"(?i)[$€£¥]\s*\d[\d.,]*|\b\d[\d.,]*\s*(?:dollars?|usd|eur|euros?|sgd|myr|idr|yen|pounds?)\b|\b(?:usd|eur|sgd|myr|idr)\s*\d[\d.,]*",
+            // Before or after the number: "RM5", "5 ringgit", "S$5", "USD 5", "5 baht".
+            currency: re(&format!(
+                r"(?i)[$€£¥₩₹฿]\s*\d[\d.,]*|\b\d[\d.,]*\s*(?:{CODES}|dollars?|dolar|euros?|yen|pounds?|ringgit|baht|yuan|won|rupees?)\b|\b(?:{CODES})\s*\d[\d.,]*"
+            )),
+            // What a price is called on the street: "gocap", "5 jeti", "ceban".
+            slang: re(
+                r"(?i)\b\d[\d.,]*\s*(?:jeti|jetong|rebu|ceban|goceng|gocap|goban|cepek|seceng|noceng|gopek)\b|\b(?:jeti|sejeti|jetong|ceban|goceng|gocap|goban|cepek|seceng|noceng|gopek|nopek)\b",
             ),
             words: re(&format!(
                 r"(?i)\b(?:(?:{ONES}|hundred)(?:[\s-]+(?:and[\s-]+)?))+(?:thousand|million|billion|hundred|dollars?|euros?|rupiah)\b"
             )),
             link: re(
-                r"(?i)\bhttps?://\S+|\bwww\.\S+|\b[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)*\.(?:com|id|net|org|co|io|me|ly|xyz|app|shop|store|site|online|info|biz|dev|link|page|my|sg)\b(?:/\S*)?",
+                r"(?i)\bhttps?://\S+|\bwww\.\S+|\b[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)*\.(?:com|id|net|org|co|io|me|ly|xyz|app|shop|store|site|online|info|biz|dev|link|page|my|sg|asia|top|vip|ee|gle|cc|tv|ws|club|live|life|world|tech|cloud|website|space|fun|icu|bio|mobi|pro|uk|au|jp|kr|cn|ru)\b(?:/\S*)?|\b(?:goo\.gl|is\.gd|rb\.gy|youtu\.be|lnkd\.in|t\.co|fb\.me|wa\.me|t\.me|s\.id|shp\.ee|bit\.ly|tinyurl\.com|linktr\.ee|forms\.gle|cutt\.ly|ow\.ly|shorturl\.at)/\S*",
             ),
             row: re(r"\b\d{8,}\b|\b\d{3,}(?:[ -]\d{2,}){2,}\b"),
         }
@@ -87,8 +94,58 @@ fn is_date(said: &str) -> bool {
         && parts.iter().all(|p| p.chars().all(|c| c.is_ascii_digit()))
 }
 
+/// The text with full-width digits and signs ("１５０００", "％", "．") as the plain ones, and for each
+/// byte of the result the byte of the original where it came from (and one more for the end).
+fn folded(text: &str) -> (String, Vec<usize>) {
+    let mut out = String::with_capacity(text.len());
+    let mut from = Vec::with_capacity(text.len() + 1);
+    for (at, c) in text.char_indices() {
+        let plain = match c {
+            '\u{FF10}'..='\u{FF19}' => char::from_u32(c as u32 - 0xFF10 + '0' as u32),
+            '\u{FF21}'..='\u{FF3A}' | '\u{FF41}'..='\u{FF5A}' => {
+                char::from_u32(c as u32 - 0xFF01 + '!' as u32)
+            }
+            '\u{FF05}' => Some('%'),
+            '\u{FF0E}' | '\u{3002}' => Some('.'),
+            '\u{FF0C}' => Some(','),
+            '\u{FF04}' => Some('$'),
+            '\u{FF0F}' => Some('/'),
+            '\u{FF1A}' => Some(':'),
+            _ => None,
+        }
+        .unwrap_or(c);
+        for _ in 0..plain.len_utf8() {
+            from.push(at);
+        }
+        out.push(plain);
+    }
+    from.push(text.len());
+    (out, from)
+}
+
 /// Every figure of a text, in the order they stand. Two readings of the same place count once.
 pub fn figures_in(text: &str) -> Vec<Figure> {
+    if text
+        .chars()
+        .any(|c| ('\u{FF01}'..='\u{FF5E}').contains(&c) || c == '\u{3002}')
+    {
+        let (plain, from) = folded(text);
+        return found_in(&plain)
+            .into_iter()
+            .map(|f| {
+                let at = from[f.at.start]..from[f.at.end];
+                Figure {
+                    said: text[at.clone()].trim().to_string(),
+                    kind: f.kind,
+                    at,
+                }
+            })
+            .collect();
+    }
+    found_in(text)
+}
+
+fn found_in(text: &str) -> Vec<Figure> {
     let p = patterns();
     let mut found: Vec<Figure> = Vec::new();
     for f in amounts_in(text) {
@@ -115,6 +172,7 @@ pub fn figures_in(text: &str) -> Vec<Figure> {
     for (re, kind) in [
         (&p.percent, Kind::Percent),
         (&p.currency, Kind::Currency),
+        (&p.slang, Kind::Money),
         (&p.words, Kind::Money),
         (&p.link, Kind::Link),
         (&p.row, Kind::Account),

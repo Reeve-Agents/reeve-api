@@ -94,11 +94,18 @@ pub enum Sign {
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum Use {
     Order,
+    /// The number of a row that is a sum of many orders: a statement of a place. It makes the row
+    /// count once, and is never an order (BR-034).
+    Sum,
     Thing,
     /// Colour, size, day of a trip: the thing is "Totebag, Merah" then.
     Variant,
     /// How many pieces the row is about: a whole number.
     Pieces,
+    /// The price of one piece, in whole rupiah. With the pieces it proves what a sale of the row is
+    /// for: pieces times this is the sale, or the file is refused ([`Why::Unit`]); nothing is
+    /// guessed from the likeness of two numbers.
+    Unit,
     /// The day it counts.
     Day,
     /// The day it was paid out. Empty: not yet.
@@ -139,12 +146,17 @@ pub enum Why {
     NewColumn,
     /// A column that the card needs is not in the row.
     NoColumn,
+    /// A row that is a sum of orders has no number.
+    NoNumber,
     /// The day is missing or is not a day.
     Day,
     /// Not an amount.
     Amount,
     /// Not a whole number of pieces.
     Pieces,
+    /// The sale of the row is not the price of one piece times the number of pieces: it may be for
+    /// one piece, or for the whole row, and nobody can tell which.
+    Unit,
     /// Not whole rupiah.
     Parts,
     /// The amount is text with dots or commas, and the card does not say which are thousands.
@@ -181,6 +193,10 @@ impl Fault {
                 format!("The column \"{c}\" is missing."),
                 format!("Kolom \"{c}\" tidak ada."),
             ),
+            Why::NoNumber => (
+                format!("The row of cell {at} has nothing in \"{c}\", so Reeve cannot tell this payout from another."),
+                format!("Baris sel {at} tidak punya isi di \"{c}\", jadi Reeve tidak bisa membedakan pencairan ini dari yang lain."),
+            ),
             Why::Day => (
                 format!("Cell {at} (\"{c}\") is not a day that Reeve can read."),
                 format!("Sel {at} (\"{c}\") bukan tanggal yang bisa dibaca Reeve."),
@@ -192,6 +208,10 @@ impl Fault {
             Why::Pieces => (
                 format!("Cell {at} (\"{c}\") is not a whole number of pieces."),
                 format!("Sel {at} (\"{c}\") bukan jumlah barang yang bulat."),
+            ),
+            Why::Unit => (
+                format!("Cell {at} (\"{c}\") is not the price of one piece times the number of pieces. Is it for one piece or for all of them?"),
+                format!("Sel {at} (\"{c}\") bukan harga satu barang dikali jumlah barang. Apakah ini untuk satu barang atau untuk semuanya?"),
             ),
             Why::Parts => (
                 format!("Cell {at} (\"{c}\") is not in whole rupiah."),
@@ -247,6 +267,7 @@ pub struct Paid {
     pub at: String,
     pub day: Day,
     pub order: Option<String>,
+    pub sum: Option<String>,
     pub place: String,
 }
 
@@ -275,9 +296,11 @@ impl Form {
         };
         for (what, columns) in [
             ("the order", with(|u| *u == Use::Order)),
+            ("the sum of orders", with(|u| *u == Use::Sum)),
             ("the thing", with(|u| *u == Use::Thing)),
             ("the variant", with(|u| *u == Use::Variant)),
             ("how many pieces", with(|u| *u == Use::Pieces)),
+            ("the price of one piece", with(|u| *u == Use::Unit)),
             ("the day", with(|u| *u == Use::Day)),
             ("the day it was paid out", with(|u| *u == Use::PaidOut)),
             (
@@ -319,8 +342,26 @@ impl Form {
         if self.once == Once::Orders && with(|u| *u == Use::Order).is_empty() {
             out.push("a file of orders needs the column of the order".into());
         }
+        // A row is an order or a sum of many. A sum names no order and no thing.
+        let of_one = |u: &Use| {
+            use Use::{Order, Pieces, Status, Thing, Variant};
+            matches!(u, Order | Thing | Variant | Pieces | Status(_))
+        };
+        let sum = !with(|u| *u == Use::Sum).is_empty();
+        if sum && (self.once == Once::Orders || self.bank || self.one_each) {
+            out.push("a row that is a sum of orders counts by rows, and is no statement of an account and no single piece".into());
+        }
+        if sum && !with(of_one).is_empty() {
+            let columns = with(of_one).join(", ");
+            out.push(format!(
+                "a sum of orders has no order and no thing of its own: {columns}"
+            ));
+        }
         if self.one_each && !with(|u| *u == Use::Pieces).is_empty() {
             out.push("a column says how many pieces, so not every row is one".into());
+        }
+        if with(|u| *u == Use::Pieces).is_empty() && !with(|u| *u == Use::Unit).is_empty() {
+            out.push("a price of one piece needs the column of the pieces".into());
         }
         if with(|u| *u == Use::Thing).is_empty() && !with(|u| *u == Use::Variant).is_empty() {
             out.push("a variant needs the column of the thing".into());
@@ -380,6 +421,7 @@ impl Form {
             None => paid_out,
         };
         let order = of(|u| *u == Use::Order).map(words).transpose()?;
+        let sum = of(|u| *u == Use::Sum).map(words).transpose()?;
         let thing = of(|u| *u == Use::Thing).map(words).transpose()?;
         let variant = of(|u| *u == Use::Variant).map(words).transpose()?;
         let thing = match (thing, variant) {
@@ -434,6 +476,16 @@ impl Form {
                 _ => {}
             }
         }
+        // With the price of one piece the file proves what a sale is for: the pieces times it.
+        if let (Some(unit), Some(n)) = (of(|u| *u == Use::Unit), pieces) {
+            let each = self.amount(unit)?;
+            let sales = money.iter().filter(|(kind, ..)| *kind == Kind::Sale);
+            for (.., c) in sales {
+                if self.amount(c)?.checked_abs() != each.checked_mul(i64::from(n)) {
+                    return Err(fault(c, Why::Unit));
+                }
+            }
+        }
         let paid = of(|u| *u == Use::Paid);
         let paid = paid.map(|c| Ok((self.amount(c)?, c))).transpose()?;
         if money.is_empty() && paid.is_none() {
@@ -443,6 +495,15 @@ impl Form {
             });
         }
 
+        // A sum without its number could be counted twice, or be taken for a sale.
+        let needs = self.columns.iter().find(|(_, u)| **u == Use::Sum);
+        if let (Some((column, _)), None) = (needs, &sum) {
+            return Err(Fault {
+                why: Why::NoNumber,
+                column: column.clone(),
+                at: row.first().map_or(String::new(), |c| c.at.clone()),
+            });
+        }
         let place = self.place(row, words)?;
         let missing = || {
             let is_day = |(_, u): &(&String, &Use)| **u == Use::Day || **u == Use::PaidOut;
@@ -461,6 +522,7 @@ impl Form {
             day: counts,
             paid_out,
             order: order.clone(),
+            sum: sum.clone(),
             thing: thing.clone(),
             name,
             pieces: pieces.filter(|_| kind == Kind::Sale),
@@ -491,6 +553,7 @@ impl Form {
                 at: c.at.clone(),
                 day: paid_out.unwrap_or(counts),
                 order: order.clone(),
+                sum: sum.clone(),
                 place: place.clone(),
             }),
         })

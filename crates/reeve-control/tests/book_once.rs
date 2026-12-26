@@ -23,6 +23,7 @@ fn line(kind: Kind, amount: u64, on: u32, paid_out: Option<u32>, order: &str) ->
         day: day(on),
         paid_out: paid_out.map(day),
         order: (!order.is_empty()).then(|| order.into()),
+        sum: None,
         thing: None,
         name: None,
         pieces: None,
@@ -119,7 +120,7 @@ fn br_034_an_order_that_was_paid_out_counts_as_the_payout_file_has_it() {
 fn br_034_the_bank_confirms_the_payout_and_what_it_does_not_know_is_a_question() {
     let files = [orders(), payout(), bank()];
     let book = of(&files);
-    let known = payouts(&book.counts);
+    let known = payouts(&book);
     let short: Vec<(&str, Way, u64)> = known.iter().map(|k| (&*k.id, k.way, k.amount)).collect();
     assert_eq!(
         short,

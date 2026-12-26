@@ -55,6 +55,7 @@ fn difference(rule: &str, lines: &[&Line], paid: &Paid, cells: Vec<String>) -> O
         day: paid.day,
         paid_out: Some(paid.day),
         order: paid.order.clone(),
+        sum: paid.sum.clone(),
         thing: None,
         name: None,
         pieces: None,

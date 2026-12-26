@@ -132,6 +132,7 @@ fn payouts(days: std::ops::RangeInclusive<i64>) -> NewImport {
         day: day(on),
         paid_out: Some(day(on + 3)),
         order: Some(format!("2701{on:02}ABCDEF")),
+        sum: None,
         thing: None,
         name: None,
         pieces: None,

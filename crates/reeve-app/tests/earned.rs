@@ -141,3 +141,54 @@ fn a_long_list_is_cut_and_still_adds_up() {
     assert_eq!((listed.len(), &more["count"]), (200, &json!(250)));
     assert_eq!(json!(sum + more["amount"].as_i64().unwrap()), from["row"]["parts"][0]["amount"]);
 }
+
+/// A file of TikTok Shop, read by its card, gives what is left in the month: with the pieces from the
+/// file, the cost of one piece times them is taken, and nobody is asked how many were sold.
+#[test]
+fn an_order_file_of_a_card_gives_the_pieces_and_what_is_left() {
+    use reeve_connectors::cards::Card;
+    use reeve_control::book::line::{Head, Once, FORMAT};
+    use reeve_control::book::shop_file::Reader;
+    let path = format!("{}/../reeve-connectors/cards/tiktok-order-file.json", env!("CARGO_MANIFEST_DIR"));
+    let card: Card = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    // The headings of the card, one order of two pieces.
+    let folder = format!("{}/../reeve-connectors/cards/tiktok-order-file", env!("CARGO_MANIFEST_DIR"));
+    let recorded = std::fs::read_to_string(format!("{folder}/good-1.csv")).unwrap();
+    let heads: Vec<&str> = recorded.lines().next().unwrap().split(',').collect();
+    let value = |h: &str| match h {
+        "Order ID" => "580000001",
+        "Order Status" => "Completed",
+        "Product Name" => "Kaos hitam",
+        "Quantity" => "2",
+        "SKU Unit Original Price" => "150000",
+        "SKU Subtotal Before Discount" => "300000",
+        "SKU Seller Discount" => "10000",
+        "Created Time" => "2026-12-03",
+        _ => "",
+    };
+    let cells: Vec<&str> = heads.iter().map(|h| value(h)).collect();
+    let file = format!("{}\n{}\n", heads.join(","), cells.join(","));
+    let book = reeve_connectors::forms::sheet::open(file.as_bytes(), "orders.csv").unwrap();
+    let got = Reader::from_card(&card, "orders").unwrap().read(&book, None).unwrap();
+    let sale = got.lines.iter().find(|l| l.kind == Kind::Sale).unwrap();
+    assert_eq!((sale.pieces, sale.thing.as_deref(), sale.amount), (Some(2), Some("Kaos hitam"), 300_000));
+    let mut p = Program::new(false);
+    p.set_up();
+    let head = Head {
+        format: FORMAT,
+        file: "ab".repeat(32),
+        source: "tiktok-order-file".into(),
+        version: 2,
+        once: Once::Orders,
+        bank: false,
+        as_of: got.lines[0].day,
+        lines: got.lines.len() as u32,
+    };
+    p.add_import(head, got.lines);
+    let id = id_of(Called { place: "tiktok-shop", name: "Kaos hitam" });
+    p.post(&format!("/things/{id}"), json!({"cost": 50_000, "from": "2026-12-01"}));
+    let page = p.get("/earned/2026-12");
+    let row = row(&page, "Kaos hitam");
+    // 300,000 - 10,000 - 2 x 50,000, before ads.
+    assert_eq!((&row["left"], &row["before_ads"]), (&json!(190_000), &json!(true)));
+}

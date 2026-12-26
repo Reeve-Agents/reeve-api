@@ -101,7 +101,7 @@ One code for a shop, a web shop, a service, a trip, content and rent (`crates/re
 |---|---|
 | `source`, `version`, `once` | The card: its id, its version, and whether a file counts by `rows` or by `orders` |
 | `place` | `{"fixed": "shopee"}`, or `{"column": {"name": "Channel", "words": {"Tokopedia": "tokopedia"}}}` |
-| `columns` | Every column by its heading, with its use: `order`, `thing`, `variant` (the thing is "Totebag, Merah" then), `pieces`, `day`, `paid_out`, `place`, `nothing`, `paid` (what was paid out for the row), `{"status": {"Completed": "counts", "Canceled": "called_off"}}`, `{"money": {"kind": "platform_fee", "sign": "minus"}}`, or for a form with one amount in each row `{"amount": {"signed": true}}` with `{"what": {"charge": "sale"}}` |
+| `columns` | Every column by its heading, with its use: `order`, `sum` (the number of a row that is a sum of many orders: such a form has no order, thing, status or pieces, and a row without the number is refused), `thing`, `variant` (the thing is "Totebag, Merah" then), `pieces`, `unit` (the price of one piece: pieces times it must be the sale of the row, or the file is refused by the cell, because the subtotal may be for one piece), `day`, `paid_out`, `place`, `nothing`, `paid` (what was paid out for the row), `{"status": {"Completed": "counts", "Canceled": "called_off"}}`, `{"money": {"kind": "platform_fee", "sign": "minus"}}`, or for a form with one amount in each row `{"amount": {"signed": true}}` with `{"what": {"charge": "sale"}}` |
 | `days` | `day_first` or `month_first`, for days that are text. Left out: only real days and `2026-12-03` |
 | `thousands` | `.` or `,`, for amounts that are text. Left out: asked |
 | `in_thousands` | The columns that are in thousands of rupiah |
@@ -241,7 +241,7 @@ The month page counts what the owner told Reeve; the book holds what files say. 
 | Ads paid from the bank | An ad report, or an amount typed for the period | A bank statement, as money out |
 | A deposit | A deposit in a sheet of a trip | A promise of the same guest, or a bank statement |
 
-**The rule, decided on 2026-12-26.** Points 1 to 4 are in code for the sources of the book (`crates/reeve-control/src/book/once.rs`: `book`, `payouts`, `seen_in_the_bank`). The month page does not read the book yet; point 5 and the questions on the screen come with the row that joins the two.
+**The rule, decided on 2026-12-26.** Points 1 to 4 and 6 to 9 are in code for the sources of the book (`crates/reeve-control/src/book/once.rs`: `book`, `book_with`, `payouts`, `seen_in_the_bank`); the route for the answers follows. The month page does not read the book yet; point 5 and the questions on the screen come with the row that joins the two.
 
 1. **A bank statement confirms, it does not add.** Each of its lines is matched with one thing that is known: the same amount, the same direction, and a day from 0 to 3 days after it. One line confirms one thing, and one thing is confirmed once. A confirmed thing stays counted where it was, and says "seen in the bank".
 2. **What matches nothing is a question, not a figure:** "Rp250.000 came in on 3 December. What is it?" Two candidates are a question too, unless everybody can be joined with nobody left over: two parts of Rp400.000 and two lines of Rp400.000 are both seen, whichever is whose. Until it is answered the page shows it on a line of its own, "in the bank, not explained", outside the sums.
@@ -249,7 +249,20 @@ The month page counts what the owner told Reeve; the book holds what files say. 
 4. **One source for each kind and place.** Where a payout file and an order file tell about the same order, the payout file gives the money and the order file only what is not paid out yet.
 5. **A typed line and a file for the same place and month never add up by themselves.** The owner is asked once whether the typed line was that shop's money; "yes" takes the typed line out of the sum.
 
-Three days is a starting value `[AWAITING DATA: bank days of the first real files]`. 
+6. **A sum of orders is no order.** A statement of TikTok Shop has one row for many orders and names none of them. In the form its number has the role `sum`, in a line it is `sum` and never `order`.
+
+| In the book | Where the sum goes |
+|---|---|
+| The place has an order of the 60 days up to the sum | Sales, vouchers and refunds of the sum stand `beside`: the orders give them. Fees, shipping, tax, ads and what the sum gave count, on the day of the sum. What it took away under its own name counts and is asked about (`Ask::Refund`) |
+| It has none | Everything counts. The revenue is sales of no thing, "without the details of the orders", and the month is provisional |
+| Fees of the place with neither an order nor a thing | Over what was sold in that place and month, by sales. When nothing was sold in it, there is no figure: fees alone are no loss |
+
+7. **Days without orders** (`Cover`). A file has orders from its first to its last order. In a month with a sum, the days up to its last sum that no file has are a note when they are 7 or fewer in a row, and otherwise make the month unknown. Days before the month make it provisional. All longer gaps of a place are one question (`Ask::Orders`): add the file, or "there were no orders on those days".
+8. **A source without order numbers** (a plain sheet, the income file of Shopee) beside another source of the same place, with days within 60 days of each other, is held: the one that was read later is `aside`, in no sum, until the owner says whether it is the same money (`Ask::SameMoney`). The same money: the source that says when it was paid out counts, otherwise the one that was read first. Other money: both count. The same for a statement beside another payout of the same place (a file with fees or a day it was paid out): both know the fees, so both together would take them twice.
+9. **The payout as the bank shows it** (`payouts`) has all lines of a sum, also those beside or aside. Two sums on one day are two payouts.
+
+Three, sixty and seven days are starting values `[AWAITING DATA: bank days and payouts of the first real files]`. The case that led to points 6 to 9: an order of Rp500.000 and a statement with the same Rp500.000 less Rp25.000 fees came to Rp975.000 (found by the audit on 2026-12-26, no owner had used it).
+
 
 ### Profit and its mark (INC-11)
 

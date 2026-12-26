@@ -29,6 +29,7 @@ use reeve_control::role::Role;
 use reeve_control::schedule::{due_date, wib_day, Date};
 use reeve_receipts::short_id;
 use reeve_receipts::PiiScanner;
+use reeve_verify::figures::{figures_in, Kind as Figure};
 use reeve_verify::ledger_bridge::{append_audit, AuditResult};
 use std::collections::BTreeSet;
 
@@ -112,6 +113,14 @@ impl Core {
             ])
             .at(Field::Name)
         })?;
+        // A name goes into texts that people read: not an account, a number to call, a sum or a web
+        // address. A number of a few digits is no figure ("Kamar 1204").
+        if figures_in(&name).iter().any(|f| f.kind != Figure::Number) {
+            return Err(No::not_accepted([
+                "A name is a name: it cannot have an account number, a long number or a web address in it.",
+                "Nama adalah nama: tidak boleh memuat nomor rekening, angka panjang, atau alamat web.",
+            ]));
+        }
         let scanner = PiiScanner::new([name.as_str()]);
         let known = self.ledger.as_ref().map_or(&[][..], |l| l.store().known());
         if name.chars().count() < 2 || is_own_word(&name) || !scanner.scan_entries(known).is_empty()
@@ -676,7 +685,7 @@ impl Core {
         };
         self.apply(&mut plan, &telling.change)?;
         // The figures that the owner wrote and said yes to stand for this text, and only for this one.
-        let said = plan.unchecked_figures();
+        let said = self.figures_of(&plan);
         if !said.is_empty() && said == telling.figures_ok && plan.message() == telling.figures_text
         {
             plan.figures = said;
@@ -694,6 +703,30 @@ impl Core {
         Ok(Some(plan))
     }
 
+    /// What the plan states that Reeve cannot check: the figures of its text, and the figures that
+    /// stand in the names of the people it reaches when the text has their name in it.
+    fn figures_of(&self, plan: &Plan) -> Vec<String> {
+        let mut said = plan.unchecked_figures();
+        if plan.message().contains("{name}") {
+            for person in self
+                .state
+                .people
+                .iter()
+                .filter(|p| plan.people().contains(&p.alias))
+            {
+                for figure in figures_in(&person.name)
+                    .into_iter()
+                    .filter(|f| f.kind != Figure::Number)
+                {
+                    if !said.contains(&figure.said) {
+                        said.push(figure.said);
+                    }
+                }
+            }
+        }
+        said
+    }
+
     /// The figures and links that the owner wrote and has not said yes to yet, when they are all that
     /// stops the plan: then the owner is asked, once, and names them (KEP-24). Empty when there are
     /// none, when they were answered for this very text, or when something else is wrong with the
@@ -705,10 +738,21 @@ impl Core {
         if self.apply(&mut plan, &telling.change).is_err() {
             return Vec::new();
         }
-        let said = plan.unchecked_figures();
+        let said = self.figures_of(&plan);
         if said.is_empty() || (said == telling.figures_ok && plan.message() == telling.figures_text)
         {
             return Vec::new();
+        }
+        // Only the owner's own figures are asked about. A text that came from elsewhere (a model,
+        // later) keeps the figures it brought as they are: BR-012 refuses them (W6-4R-12).
+        if telling.change.message.is_none() {
+            let own: Vec<String> = figures_in(&telling.words)
+                .into_iter()
+                .map(|f| f.said)
+                .collect();
+            if plan.unchecked_figures().iter().any(|f| !own.contains(f)) {
+                return Vec::new();
+            }
         }
         plan.id = self.id_for(&plan, telling);
         plan.figures = said.clone();

@@ -159,6 +159,7 @@ impl Program {
                 day: day(on),
                 paid_out: Some(day(on)),
                 order: Some(format!("{place}-{on}-{order}")),
+                sum: None,
                 thing: (!thing.is_empty()).then(|| thing.to_string()),
                 name: None,
                 pieces: (*kind == Kind::Sale).then_some(1),
@@ -176,7 +177,12 @@ impl Program {
             as_of: made.iter().map(|l| l.day).max().unwrap(),
             lines: made.len() as u32,
         };
-        let new = NewImport { head, lines: made, are_orders: Some(true) };
+        self.add_import(head, made)
+    }
+
+    /// An import that was read from a file goes into the book, and the program starts again.
+    pub fn add_import(&mut self, head: Head, lines: Vec<Line>) -> String {
+        let new = NewImport { head, lines, are_orders: Some(true) };
         self.off();
         let now = self.now();
         let options = Options {
