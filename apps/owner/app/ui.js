@@ -36,9 +36,87 @@ export function draw(node, doc = document, whole = false) {
 // Where the reader was, while that control is switched off for a call.
 let waiting = null;
 
-/** A control's name, also for the two headings a reader can be sent to. */
-const nameOf = (e) => e?.dataset?.keep || (e?.tagName === "H1" ? "title" : e?.id === "question" ? "question" : null);
+/** A control's name, also for the two headings a reader can be sent to, and for the line that opens a fold. */
+const nameOf = (e) => e?.dataset?.keep || (e?.tagName === "H1" ? "title" : e?.id === "question" ? "question" : e?.tagName === "SUMMARY" && e.parentElement?.dataset?.keep ? `${FOLD}${e.parentElement.dataset.keep}` : null);
+const FOLD = "fold ";
 const HEADINGS = { title: "main h1", question: "#question" };
+
+// ---- for somebody who cannot see the screen (T-UX-602) ----
+
+/** What has been read out and is still on the screen. */
+let spoken = new Set();
+
+/** A new press: the same "no" as before is read out again. */
+export function hush() {
+  spoken = new Set();
+}
+
+/**
+ * A screen is drawn anew many times. What speaks by itself would speak each time, so nothing in it
+ * does: what is new is put into one box that stays (`#alert`), and read out once.
+ */
+function speak(root) {
+  const found = [...root.querySelectorAll("[role=alert], [role=status]")].filter((e) => e.removeAttribute);
+  for (const e of found) {
+    e.removeAttribute("role");
+    e.setAttribute("data-alert", "");
+  }
+  // What is hidden from a reader (a clock that counts down) is not part of what is read.
+  const read = (e) => {
+    if (!e.querySelector?.("[aria-hidden=true]")) return e.textContent.trim();
+    const without = e.cloneNode(true);
+    for (const hidden of without.querySelectorAll("[aria-hidden=true]")) hidden.remove();
+    return without.textContent.trim();
+  };
+  const words = found.map(read);
+  const fresh = words.filter((w) => !spoken.has(w));
+  spoken = new Set(words);
+  const box = root.ownerDocument?.getElementById("alert");
+  if (box && (fresh.length || !words.length)) box.textContent = fresh.join(" ");
+}
+
+const TITLES = /^(H1|H2|H3|H4|SUMMARY|LEGEND|B|DT)$/;
+
+/** What stands above a control and says what it belongs to, the nearest first. */
+function above(e, root, own) {
+  const out = [];
+  const screen = root.querySelector("main h1")?.textContent.trim();
+  for (let at = e.parentElement; at && at !== root; at = at.parentElement) {
+    const title = [...at.children].find((c) => c !== e && TITLES.test(c.tagName));
+    // A line of a list without a title of its own: the name in bold, then what it starts with.
+    const titles = title ? [title] : at.tagName === "LI" ? [at.querySelector("b"), at.firstElementChild] : [];
+    for (const one of titles) {
+      const words = one && one !== e ? one.textContent.trim() : "";
+      if (words && words !== own && !out.includes(words)) out.push(words);
+    }
+  }
+  // With nothing else above it, the title of the screen.
+  if (screen && screen !== own && !out.includes(screen)) out.push(screen);
+  return out;
+}
+
+/**
+ * "Save", "Remove", "Add it": short words say what is done and not to what, and the same words stand
+ * on many buttons. A screen reader gets them with what stands above: "Save: Change days or rate,
+ * Dewi". What is seen stays as it is, and comes first in the name.
+ */
+function nameControls(root) {
+  // (A test's stand-in for the page has no names to give.)
+  const controls = [...root.querySelectorAll("main button, main summary, main input, main select, main textarea")].filter((e) => e.getAttribute);
+  const items = controls.map((e) => {
+    const button = e.tagName === "BUTTON";
+    const name = (e.getAttribute?.("aria-label") || e.labels?.[0]?.textContent || (button || e.tagName === "SUMMARY" ? e.textContent : "")).trim();
+    const titles = above(e, root, name);
+    return { e, name, titles, used: (button || e.tagName === "SUMMARY") && name.split(/\s+/).length <= 3 && titles.length ? 1 : 0 };
+  });
+  const full = (i) => (i.used ? `${i.name}: ${i.titles.slice(0, i.used).join(", ")}` : i.name);
+  for (let round = 0; round < 4; round++) {
+    const count = new Map();
+    for (const i of items) count.set(`${i.e.tagName} ${full(i)}`, (count.get(`${i.e.tagName} ${full(i)}`) || 0) + 1);
+    for (const i of items) if (count.get(`${i.e.tagName} ${full(i)}`) > 1 && i.used < i.titles.length) i.used++;
+  }
+  for (const i of items) if (i.used) i.e.setAttribute("aria-label", full(i));
+}
 
 /** Draws again without losing what the owner typed, ticked or opened, or where they are. */
 export function mount(root, node) {
@@ -48,6 +126,8 @@ export function mount(root, node) {
   }
   const focus = nameOf(document.activeElement) || (document.activeElement === document.body ? waiting : null);
   root.replaceChildren(draw(node));
+  nameControls(root);
+  speak(root);
   let same = null;
   for (const e of root.querySelectorAll("[data-keep]")) {
     const old = before.get(e.dataset.keep);
@@ -55,6 +135,7 @@ export function mount(root, node) {
     else if (old && ["INPUT", "TEXTAREA", "SELECT"].includes(e.tagName)) e.value = old.value;
     else if (old && e.tagName === "DETAILS") e.open = old.open;
     if (e.dataset.keep === focus) same = e;
+    else if (focus === `${FOLD}${e.dataset.keep}`) same = e.querySelector("summary");
   }
   waiting = null;
   if (!focus) return;
