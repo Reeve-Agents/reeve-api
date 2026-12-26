@@ -46,7 +46,7 @@ fn memory(bytes: &[u8]) -> Value {
 fn money(p: &Program) -> Value {
     let all = memory(&read(p, STATE));
     let of = |k: &str| all[k].clone();
-    json!([of("promises"), of("bills"), of("pay"), of("month"), of("people"), of("things")])
+    json!([of("promises"), of("bills"), of("pay"), of("month"), of("people"), of("things"), of("ads")])
 }
 
 fn business() -> Program {
@@ -84,6 +84,7 @@ fn presses() -> Vec<(String, Value, usize)> {
         (at("/pay/advances"), json!({"person": "pay-1", "amount": 400_000, "reason": "Advance"}), 1),
         (at("/month/2027-01/typed"), json!({"note": "Counter sales", "amount": 400_000}), 1),
         (format!("/things/{}", id_of(Called { place: "shopee", name: "Kue Lapis" })), json!({"cost": 41_000, "from": "2027-01-10"}), 1),
+        (at("/ads/shopee"), json!({"from": "2027-01-10", "to": "2027-01-10", "amount": 25_000}), 1),
         (at("/promise-lines"), json!({"text": "Andi Contoh, kue, 170rb, 30 jan\nDina Contoh, kue, 90rb, 30 jan", "kind": "preorder", "add": true}), 2),
     ]
 }

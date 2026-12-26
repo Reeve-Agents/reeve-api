@@ -2969,6 +2969,108 @@ pub struct SayThing {
     pub take_back: Option<String>,
 }
 
+// ---- Ads (T-DP-757) ----
+
+/// `GET /ads`: for every place and month with a sale, what is known of the ads, and what is asked.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Ads {
+    pub revision: u64,
+    /// The newest month first, at most ten. Empty: nothing to ask now.
+    pub questions: Vec<AdQuestion>,
+    /// The newest month first.
+    pub periods: Vec<AdPeriod>,
+    /// Always the same plain sentence.
+    pub says: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AdQuestion {
+    /// The address for `POST /ads/{place}`.
+    pub place: String,
+    /// `YYYY-MM`.
+    pub month: String,
+    /// The days that are asked about, `YYYY-MM-DD`: send them back with the answer.
+    pub from: String,
+    pub to: String,
+    pub words: String,
+    /// `false`: the payouts took something for ads, so there is no button "no ads".
+    pub can_be_none: bool,
+    /// The first day of this place in the files. "No ads since then" is one press: `from` is this
+    /// day, `to` the one of the question.
+    pub no_ads_since: String,
+    pub no_ads_since_text: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AdState {
+    /// The owner said an amount for every day of it.
+    Known,
+    NoAds,
+    NotSaid,
+    /// Said for some of its days.
+    Part,
+    Unknown,
+    /// The payouts took more for ads than the owner said: asked again.
+    TookMore,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AdPeriod {
+    pub place: String,
+    /// `YYYY-MM`, and in words.
+    pub month: String,
+    pub month_text: String,
+    /// The days of the month that the files tell about, `YYYY-MM-DD`.
+    pub from: String,
+    pub to: String,
+    pub state: AdState,
+    /// Every figure of this place and month carries the words "before ads".
+    pub before_ads: bool,
+    /// All that was spent, together with `taken`. `null`: not known.
+    pub amount: Option<u64>,
+    /// "Rp500,000", "no ads", "before ads".
+    pub text: String,
+    /// What the place took from the payouts for ads. Known, and not all of it.
+    pub taken: u64,
+    pub taken_text: String,
+    /// What the owner said about days of this month.
+    pub told: Vec<AdTold>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AdTold {
+    /// `YYYY-MM-DD`: `take_back` takes these two days. They can go beyond the month.
+    pub from: String,
+    pub to: String,
+    pub days_text: String,
+    pub amount: Option<u64>,
+    pub text: String,
+}
+
+/// `POST /ads/{place}`: the days, and exactly one of the others.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct SayAds {
+    /// `YYYY-MM-DD`, until today at the latest. An amount is for days of one month.
+    pub from: String,
+    pub to: String,
+    /// Whole rupiah: everything that was spent, together with what the payouts took.
+    pub amount: Option<u64>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub no_ads: bool,
+    /// "I do not know."
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub unknown: bool,
+    /// Takes away what was said for exactly these days.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub take_back: bool,
+}
+
 // ---- A correction of an earlier pay (T-DP-974) ----
 
 /// The pay of a month that was said yes to cannot change. A mistake in it is fixed in a later

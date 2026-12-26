@@ -10,6 +10,7 @@
 //! | [`count`] | Which lines count when several files tell about the same rows |
 //! | [`shares`] | Shares the money of an order out to the things that were in it |
 //! | [`costs`] | What a thing costs the owner, since when, and what to ask next |
+//! | [`ads`] | What was spent on ads in a month, and when a figure is "before ads" |
 //! | [`shop_file`] | Reads the file of a place as its card says: headings found, buyers cut, new columns named |
 //! | [`plain_sheet`] | A file that fits no card: the owner chooses the columns, the rest is cut |
 //! | [`once`] | Which source is in a sum when an order file, a payout and the bank tell about the same money |
@@ -21,6 +22,7 @@
 //!
 //! No clock, no disk, no network. Keeping the files is `reeve_app::book_store`.
 
+pub mod ads;
 pub mod buyers;
 pub mod costs;
 pub mod count;

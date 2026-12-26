@@ -9,6 +9,7 @@
 #![allow(clippy::redundant_closure)]
 
 pub mod address;
+mod ads;
 pub mod again;
 pub mod answer_check;
 pub mod answers;

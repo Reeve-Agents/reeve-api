@@ -122,6 +122,17 @@ One code for a shop, a web shop, a service, a trip, content and rent (`crates/re
 | No cost of its own | A service, an hour of work. Another word than Rp0 |
 | Two names, one thing | Only when the owner says so. The costs of the one it is joined to hold for both; taken apart, each has what it had |
 
+### Ads (T-DP-757)
+
+`crates/reeve-control/src/book/ads.rs`. A payout file shows at most the ads that were taken from the payout. What was paid from a bank or a card, only the owner knows.
+
+| Question | Answer |
+|---|---|
+| When is a month known? | When every day of it that the files tell about is covered by an amount or by "no ads" |
+| What does the amount hold? | Everything, what the payout took included. In the figure it takes the place of the lines of the payout, it is not added to them |
+| The payout took more than was said, or something after "no ads" | "Before ads" again, and asked again |
+| To which thing does it go? | By the sales of that place and month; what is left in whole rupiah goes to the thing that sold most |
+
 ### The file of a place, read as its card says (T-CN-757)
 
 `crates/reeve-control/src/book/shop_file.rs` takes a sheet from `forms::sheet` and a card, and gives named rows to the one form of `lines.rs`. It adds nothing to the form:

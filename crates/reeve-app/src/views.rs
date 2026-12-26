@@ -539,6 +539,19 @@ fn in_words(e: &Entry, t: Tongue) -> String {
                 "You read a file into your book",
                 "Anda membaca satu file ke buku Anda",
             ),
+            "ads_amount" => ("You said what you spent on ads", "Anda mengisi biaya iklan"),
+            "ads_none" => (
+                "You said that you bought no ads",
+                "Anda menyatakan tidak pasang iklan",
+            ),
+            "ads_unknown" => (
+                "You said that you do not know yet what you spent on ads",
+                "Anda menyatakan belum tahu biaya iklan",
+            ),
+            "ads_taken_back" => (
+                "You took away what you had said about ads",
+                "Anda menghapus isian soal iklan",
+            ),
             "thing_cost" => (
                 "You said what a thing costs you",
                 "Anda mengisi modal satu barang",

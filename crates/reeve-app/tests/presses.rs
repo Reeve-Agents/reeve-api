@@ -227,6 +227,14 @@ fn what_things_cost(t: &Twice) {
     t.say(&p, &at("Nastar"), json!({"same_as": id_of(Called { place: "shopee", name: "Kue Lapis" })}));
     t.say(&p, &at("Kue Lapis"), json!({"apart": {"place": "shopee", "name": "Nastar"}}));
     t.say(&p, &at("Kue Lapis"), json!({"take_back": "2027-01-10"}));
+    let days = |more: Value| {
+        let mut said = json!({"from": "2027-01-10", "to": "2027-01-11"});
+        said.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        said
+    };
+    t.say(&p, "/ads/shopee", days(json!({"amount": 25_000})));
+    t.say(&p, "/ads/shopee", days(json!({"take_back": true})));
+    t.say(&p, "/ads/shopee", days(json!({"no_ads": true})));
 }
 
 /// The card of a Reeve that was put back from a copy.
