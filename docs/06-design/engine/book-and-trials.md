@@ -87,10 +87,25 @@ One code for a shop, a web shop, a service, a trip, content and rent (`crates/re
 | A deduction with a new name, in a file that writes what goes out with a minus | It is counted as `other_out` and keeps its name, so the sum is right and the owner sees what it is called. Without a sign nobody knows its way: refused |
 | An amount against the way of its kind (a fee that was given back) | `other_in` or `other_out` with the name of its column |
 | A formula without a result, an error of the sheet, a number of more than 15 digits | Refused, with what to do |
+| A number that the sheet writes in a way Reeve does not know (`Cell.unsure`): it may be a day or a percent | Asked. Never money, a day or an order number before the owner has said what the column is |
+| A day, a time or a percent where an order number or the name of a thing belongs (a sheet turns "3-4" into a day) | Refused, with what to do |
+| Thousands of rupiah | Only when the card names the column in `in_thousands`; then `12,5` is Rp12.500. Never guessed |
 | `1.500` as text, and the card does not say what the point is | Asked. `1.250,000` is refused always: the sign may be thousands or a part |
 | Parts of a rupiah | Refused. Nothing is rounded |
 | An order that was called off | In a file of orders a sale of Rp0, in the others no line |
 | A deposit | A kind of its own, never in the sales |
+
+**The shape of a form** (a part of the card of a place, T-CN-757). `Form::faults` says what is wrong with one before any file is read.
+
+| Field | Holds |
+|---|---|
+| `source`, `version`, `once` | The card: its id, its version, and whether a file counts by `rows` or by `orders` |
+| `place` | `{"fixed": "shopee"}`, or `{"column": {"name": "Channel", "words": {"Tokopedia": "tokopedia"}}}` |
+| `columns` | Every column by its heading, with its use: `order`, `thing`, `day`, `paid_out`, `place`, `nothing`, `paid` (what was paid out for the row), `{"status": {"Completed": "counts", "Canceled": "called_off"}}`, `{"money": {"kind": "platform_fee", "sign": "minus"}}`, or for a form with one amount in each row `{"amount": {"signed": true}}` with `{"what": {"charge": "sale"}}` |
+| `days` | `day_first` or `month_first`, for days that are text. Left out: only real days and `2026-12-03` |
+| `thousands` | `.` or `,`, for amounts that are text. Left out: asked |
+| `in_thousands` | The columns that are in thousands of rupiah |
+| `bank` | `true` for a statement of an account (BR-034) |
 
 **The payout is the judge** (`payout.rs`). What the lines of an order, or of a whole payout, come to is compared with what the file says was paid out. What is off is a line `difference` or `difference_more`, from the rule `payout_check` (one row) or `payout_total` (the whole), with the cells it was computed from. So the book always comes to the money that came, and one missing rupiah is found.
 
