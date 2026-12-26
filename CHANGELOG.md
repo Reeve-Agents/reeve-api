@@ -10,11 +10,18 @@ All notable changes to reeve-api. Format: [Keep a Changelog](https://keepachange
 ## [Unreleased]
 
 ### Added
+- **Files of shops, read by a card**: the income file of Shopee and the order and statement files of TikTok Shop, built from public pages. Every heading is marked as not yet seen in a real file, so such a card reads and shows and changes nothing; the columns of buyers are cut while reading, and a column nobody knows is named (`T-CN-757`). The order file of Shopee has no card: no public page lists its headings.
+- A card is checked part by part before it is accepted and refused by the name of the part; accepted cards have receipts, and `npm run check` fails on a broken one (`T-CN-755`).
+- A file whose cells cannot be told apart is asked about instead of guessed, and thousands of rupiah are said by the card of the place (`T-CN-757`).
+- **The same money counts once**, whichever of the order file, the payout file and the bank statement tells about it; what the bank shows and nobody knows is a question (`T-DP-755`, `BR-034`).
+- What a thing costs, from which day on, asked for what sells most first; the money of an order is shared out to its things (`T-DP-756`, first part).
+- A draft of the pay says who was there last month and is missing now, and who is new (`T-VF-973`).
+- One way for a change to get onto main from the development Mac: it is compiled together with the main it lands on (`scripts/dev/merge-pr.sh`).
 - **The screen "Not in yet"**: who owes what, the question of the day, one text for one person, and what was written can be changed later: who, what kind, what for, amount and day (`T-UX-750`).
 - **An empty Reeve shows four ways to start**, in the owner's words; each opens the right screen and fills nothing in (`T-UX-751`).
 - A person can get the text about money by email, in practice mode, after ten minutes in which the owner can take it back (`T-CN-751`, `T-UX-753`).
 - The first text about money to a new number or email address names the business and says how to stop.
-- **INC-11 has begun.** Reeve can open an xlsx or csv file to its real end, says for each cell if it is a day, a percent, a long number or a formula without a result, and refuses a broken or hostile file with a sentence of its own (`T-CN-756`). The book keeps an import whole or not at all, counts each row once, and goes into the locked copy (`T-PL-755`). Rows of five kinds of business become money lines, and a payout that is one rupiah off is found (`T-DP-755`, first part). The card of a place has its names and types (`T-CN-755`, first part). Nothing of it is on a screen yet.
+- **INC-11 has begun.** Reeve can open an xlsx or csv file to its real end, says for each cell if it is a day, a percent, a long number or a formula without a result, and refuses a broken or hostile file with a sentence of its own (`T-CN-756`). The book keeps an import whole or not at all, counts each row once, and goes into the locked copy (`T-PL-755`). Rows of five kinds of business become money lines, and a payout that is one rupiah off is found (`T-DP-755`). Nothing of it is on a screen yet.
 - **What is not in yet, one text for one person**: Reeve writes one text about everything one person owes that is due, and the owner sends it by hand. It is refused without a written permission, for somebody who paid, with a wrong amount, and within three days of the last one (`T-CT-750`, `T-CT-751`, `BR-032`, `BR-033`). Shown on the screen "Not in yet" (`T-UX-750`).
 - Once a day Reeve asks whether money that is due has come in, and prepares no text before that is answered (`T-WF-750`).
 - Reeve says how much came in within 14 days after a text the owner sent, and that part of it may have come in without one (`T-DP-751`).
@@ -28,7 +35,7 @@ All notable changes to reeve-api. Format: [Keep a Changelog](https://keepachange
 - **Two Reeves never both send**: a Reeve put back from a copy tells the old one, through the folder of the copies, to send nothing and write no copies (`T-PL-965`).
 - **Erase a customer for good**: a card tells what goes and what stays; then the name, the numbers and the words are gone from every file, also after an older copy is put back, and a STOP stays as a code that is slow to test. Texts for other people are never edited (`T-PL-969`).
 - Rust builds and tests of all projects on the development Mac take one queue with a smaller share of the processor; the app tests are one program and keep their files in memory.
-- **Sending by hand**: Reeve prepares the WhatsApp message, the owner sends it herself and says whether she did; days later Reeve asks whether the money came in. Reeve never claims that a message was sent or arrived. No screen yet (`T-CN-980`, `KEP-39`).
+- **Sending by hand**: Reeve prepares the WhatsApp message, the owner sends it and says whether it went out; days later Reeve asks whether the money came in. Reeve never claims that a message was sent or arrived. No screen yet (`T-CN-980`, `KEP-39`).
 - **Money that has not come in yet**: one person can owe several things, each with its own day; money comes in parts, a part can be taken back for ten minutes, and "disputed" and "given up" have their own words. No screen yet (`T-PL-750`).
 - A Reeve put back from a copy shows one card on the day and lets nothing out until it is answered (`T-UX-964`).
 - The week's bills on the screen: a yes with the owner code, what was paid, and a card on the day when bills are due (`T-UX-970`).
@@ -88,6 +95,11 @@ All notable changes to reeve-api. Format: [Keep a Changelog](https://keepachange
 - The old made-up day of the owner app and its page (`T-PL-961`).
 
 ### Fixed
+- **"Sore jam 3" and "in the evening at 7" are 15:00 and 19:00**; an hour that could be two is asked about, and words that ask Reeve to order or buy are answered with what it does instead (`T-WF-951`, `T-WF-956`).
+- One word for one thing on every screen, an empty screen says what to do next, a refused date says why, an erased person shows as "Erased person", and "More" follows the owner's day (`T-UX-602`).
+- Money given before pay is right for old months, and a new advance between the look and the yes asks for another look; a month from an older program says that its open advances were not kept (`T-VF-973`).
+- Erasing a customer also looks in the name of a deduction (`T-PL-969`).
+- `npm run check` is faster on a Mac when no card and none of its crates changed.
 - **The same press sent twice no longer counts money twice**, and the same sum for the same thing within ten minutes is asked about first (`T-VF-975`).
 - **Money that was written down is not lost when the program ends in that moment**: the next start finishes it (`T-VF-975`).
 - A month that is over keeps its figures when an amount or a name is changed later (`T-VF-975`).
