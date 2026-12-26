@@ -488,7 +488,7 @@ pub fn read_with(
 
 // ---- reading the words ----
 
-const REMIND: [&str; 20] = [
+const REMIND: [&str; 24] = [
     "remind",
     "reminder",
     "reminders",
@@ -510,6 +510,11 @@ const REMIND: [&str; 20] = [
     "ingetin",
     "ingetkan",
     "ingatin",
+    // Said in the passive: "customers reminded", "pelanggan diingatkan".
+    "reminded",
+    "diingatkan",
+    "diingetin",
+    "dikabari",
 ];
 
 const MONEY: [&str; 17] = [

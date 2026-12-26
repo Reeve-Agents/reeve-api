@@ -109,6 +109,11 @@ const VERBS: &[&str] = &[
     "tulis",
 ];
 
+/// "buka" after "jam": the hours a place is open, no second wish.
+fn hours_word(before: &str, low: &str) -> bool {
+    matches!(before, "jam" | "hours") && matches!(low, "buka" | "tutup" | "open" | "close")
+}
+
 fn is_verb(low: &str) -> bool {
     POST.contains(&low)
         || TELL.contains(&low)
@@ -541,7 +546,8 @@ fn account(words: &str, post: bool) -> Option<Said> {
                     // are the owner's text.
                     is_core_verb(&word.low)
                 } else {
-                    is_verb(&word.low)
+                    // "jam buka" and "opening hours" are the owner's text, not a second verb.
+                    is_verb(&word.low) && !hours_word(&t[text[text.len() - 1]].low, &word.low)
                 })
                 || ME.contains(&word.low.as_str())
                 || has_digit(&word.low)

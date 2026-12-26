@@ -422,6 +422,28 @@ fn stock_words(tokens: &[String]) -> bool {
 
 // ---- when ----
 
+const MONTH_NAMES: &[&str] = &[
+    "january",
+    "february",
+    "march",
+    "april",
+    "june",
+    "july",
+    "august",
+    "september",
+    "october",
+    "november",
+    "december",
+    "januari",
+    "februari",
+    "maret",
+    "juni",
+    "juli",
+    "agustus",
+    "oktober",
+    "desember",
+];
+
 fn recurrence(tokens: &[String]) -> Option<When2> {
     const MARK: &[&str] = &[
         "every", "each", "tiap", "setiap", "weekly", "mingguan", "monthly", "bulanan",
@@ -455,9 +477,23 @@ fn recurrence(tokens: &[String]) -> Option<When2> {
     if every_day {
         return Some(When2::Weekly(WEEK.into_iter().collect(), None));
     }
-    // The day of the month: "tanggal 25", "the 25th".
+    // The last day: "akhir bulan", "end of the month". The month is as long as it is.
+    let month_end = tokens
+        .windows(2)
+        .any(|w| w[0] == "akhir" && w[1] == "bulan")
+        || tokens
+            .windows(3)
+            .any(|w| w[0] == "end" && w[1] == "of" && w[2] == "month")
+        || tokens
+            .windows(4)
+            .any(|w| w[0] == "end" && w[1] == "of" && w[2] == "the" && w[3] == "month")
+        || has_any(tokens, &["month-end", "monthend"]);
+    if month_end {
+        return Some(When2::Monthly(31));
+    }
+    // The day of the month: "tanggal 25", "day 28", "the 25th".
     let on_day = tokens.iter().enumerate().find_map(|(i, t)| {
-        let tgl = i > 0 && matches!(tokens[i - 1].as_str(), "tanggal" | "tgl");
+        let tgl = i > 0 && matches!(tokens[i - 1].as_str(), "tanggal" | "tgl" | "day");
         let digits: String = t.chars().take_while(char::is_ascii_digit).collect();
         let rest = &t[digits.len()..];
         let ordinal = matches!(rest, "st" | "nd" | "rd" | "th");
@@ -469,6 +505,14 @@ fn recurrence(tokens: &[String]) -> Option<When2> {
     let month = has_any(tokens, &["month", "bulan", "monthly", "bulanan"]);
     if let Some(day) = on_day {
         if marked || month {
+            return Some(When2::Monthly(day));
+        }
+        // "on the 25th" with no month named is the 25th of every month.
+        let named = tokens.iter().any(|t| MONTH_NAMES.contains(&t.as_str()));
+        let the = tokens.windows(3).any(|w| {
+            w[0] == "on" && w[1] == "the" && w[2].starts_with(|c: char| c.is_ascii_digit())
+        });
+        if the && !named && !has_any(tokens, &["may", "mei"]) {
             return Some(When2::Monthly(day));
         }
     }
