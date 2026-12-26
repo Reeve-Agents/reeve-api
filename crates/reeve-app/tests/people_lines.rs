@@ -154,7 +154,7 @@ fn a_number_and_an_email_on_a_line_are_kept_and_stay_out_of_the_receipts() {
     assert_eq!(people[0]["phone"], "0812-0000-0011");
     assert_eq!(people[0]["email"], "budi@contoh.example");
     assert_eq!(people[0]["agreed"], serde_json::Value::Null);
-    let receipts = p.get("/receipts").to_string();
+    let receipts = common::without_hashes(&p.get("/receipts").to_string());
     for part in ["0812", "62812", "contoh.example"] {
         assert!(!receipts.contains(part), "{part} {receipts}");
     }

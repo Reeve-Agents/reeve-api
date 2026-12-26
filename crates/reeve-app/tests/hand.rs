@@ -120,6 +120,18 @@ fn after_the_yes_nothing_is_sent_and_each_person_has_one_message_to_open() {
     assert_eq!(h["open"], 2);
 }
 
+/// The run of 26 December 2026 that was red without a fault: "0812" stood in a random hash.
+#[test]
+fn a_hash_is_no_phone_number_and_a_phone_number_is_no_hash() {
+    let hash = "96fab584213ff963c33e3cc3b76c9b2a0812d2e3c5681de90bc43872a6e07367";
+    let line = |to: &str| format!("{{\"prev\":\"{hash}\",\"run_id\":\"hand-767c46b80384db15\",\"to\":\"{to}\"}}");
+    let kept = common::without_hashes(&line("K01"));
+    assert_eq!(kept, r#"{"prev":"","run_id":"hand-","to":"K01"}"#);
+    for phone in ["081200000001", "6281200000001", "0812-0000-0001"] {
+        assert!(common::without_hashes(&line(phone)).contains(phone));
+    }
+}
+
 #[test]
 fn the_press_makes_the_link_once_and_it_is_kept_nowhere() {
     let mut p = business(false);
@@ -157,6 +169,7 @@ fn the_press_makes_the_link_once_and_it_is_kept_nowhere() {
     }
     // The receipts say what the owner did, with no name, no number and no text.
     let receipts = std::fs::read_to_string(p.folder.join("receipts.jsonl")).unwrap();
+    let receipts = common::without_hashes(&receipts);
     let opened_lines: Vec<&str> = receipts
         .lines()
         .filter(|l| l.contains("hand_opened"))
