@@ -12,7 +12,7 @@ use crate::schedule::Date;
 use reeve_connectors::forms::sheet::CellKind;
 use reeve_verify::Lang;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// One cell with the name of its column.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -23,6 +23,10 @@ pub struct Named {
     pub at: String,
     pub text: String,
     pub kind: CellKind,
+    /// The sheet writes this number in a way that Reeve does not know: it may be a day or a percent
+    /// (`Cell::unsure`). It never becomes money, a day or an order number. When the owner has said what
+    /// the column is, the reader sets it to `false`.
+    pub unsure: bool,
 }
 
 pub type Row = Vec<Named>;
@@ -47,6 +51,10 @@ pub struct Form {
     /// The sign between thousands when an amount is text: `.` or `,`. `None`: the owner is asked.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thousands: Option<char>,
+    /// The columns of money that are in thousands of rupiah: `13` is Rp13.000. Named by the card and
+    /// never guessed. Left out: whole rupiah.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub in_thousands: BTreeSet<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -135,6 +143,10 @@ pub enum Why {
     NoResult,
     /// More than 15 digits kept as a number: the last ones are lost.
     LongNumber,
+    /// The sheet writes the cell in a way that Reeve does not know: a number, a day or a percent.
+    Unsure,
+    /// A day, a time, a percent or yes/no where an order number or a thing belongs.
+    Name,
     /// A status, a place or a kind of row that the card does not know.
     NewWord,
 }
@@ -182,6 +194,14 @@ impl Fault {
             Why::LongNumber => (
                 format!("Cell {at} (\"{c}\") lost its last digits, because the sheet kept a long number as an amount. Export the file again."),
                 format!("Sel {at} (\"{c}\") kehilangan angka terakhirnya, karena nomor panjang disimpan sebagai angka biasa. Ekspor lagi filenya."),
+            ),
+            Why::Unsure => (
+                format!("Cell {at} (\"{c}\") is written in a way that Reeve does not know. Is this column an amount, a day or a percent?"),
+                format!("Sel {at} (\"{c}\") ditulis dengan cara yang belum dikenal Reeve. Apakah kolom ini jumlah uang, tanggal, atau persen?"),
+            ),
+            Why::Name => (
+                format!("Cell {at} (\"{c}\") holds a day or a percent where a number or a name belongs. A sheet turns \"3-4\" into a day by itself. Export the file again, or make the column text."),
+                format!("Sel {at} (\"{c}\") berisi tanggal atau persen, padahal seharusnya nomor atau nama. Lembar kerja mengubah \"3-4\" menjadi tanggal dengan sendirinya. Ekspor lagi filenya, atau jadikan kolomnya teks."),
             ),
             Why::NewWord => (
                 format!("Cell {at} (\"{c}\") has a word that Reeve does not know."),
@@ -231,6 +251,84 @@ impl Form {
         }
     }
 
+    /// What is wrong with the form itself, before any file is read: for the check of a card. Empty: it
+    /// can be used. English, for the one who writes a card.
+    pub fn faults(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        let with = |what: fn(&Use) -> bool| -> Vec<&str> {
+            let all = self.columns.iter().filter(|(_, u)| what(u));
+            all.map(|(name, _)| name.as_str()).collect()
+        };
+        for (what, columns) in [
+            ("the order", with(|u| *u == Use::Order)),
+            ("the thing", with(|u| *u == Use::Thing)),
+            ("the day", with(|u| *u == Use::Day)),
+            ("the day it was paid out", with(|u| *u == Use::PaidOut)),
+            (
+                "what became of the order",
+                with(|u| matches!(u, Use::Status(_))),
+            ),
+            ("which kind the row is", with(|u| matches!(u, Use::What(_)))),
+            (
+                "the amount of the row",
+                with(|u| matches!(u, Use::Amount { .. })),
+            ),
+            ("what was paid out", with(|u| *u == Use::Paid)),
+        ] {
+            if columns.len() > 1 {
+                out.push(format!("two columns say {what}: {}", columns.join(", ")));
+            }
+        }
+        if with(|u| matches!(u, Use::Day | Use::PaidOut)).is_empty() {
+            out.push("no column says the day".into());
+        }
+        let (amount, what) = (
+            with(|u| matches!(u, Use::Amount { .. })),
+            with(|u| matches!(u, Use::What(_))),
+        );
+        if amount.is_empty() != what.is_empty() {
+            out.push("an amount and the column that says its kind belong together".into());
+        }
+        let money = with(|u| matches!(u, Use::Money { .. } | Use::Amount { .. } | Use::Paid));
+        if with(|u| matches!(u, Use::Money { .. } | Use::Amount { .. })).is_empty() {
+            out.push("no column is money".into());
+        }
+        for column in &self.in_thousands {
+            if !money.contains(&column.as_str()) {
+                out.push(format!(
+                    "in_thousands names \"{column}\", which is no column of money"
+                ));
+            }
+        }
+        if self.once == Once::Orders && with(|u| *u == Use::Order).is_empty() {
+            out.push("a file of orders needs the column of the order".into());
+        }
+        let places = with(|u| *u == Use::Place);
+        match &self.place {
+            Place::Column { name, words } => {
+                if places != [name.as_str()] {
+                    out.push(format!(
+                        "the column of the place is \"{name}\", and it alone has the use \"place\""
+                    ));
+                }
+                if words.is_empty() {
+                    out.push("no word of the place is known".into());
+                }
+            }
+            Place::Fixed(_) if !places.is_empty() => {
+                out.push("the place is fixed, and a column says it too".into());
+            }
+            Place::Fixed(_) => {}
+        }
+        if self
+            .thousands
+            .is_some_and(|sign| sign != '.' && sign != ',')
+        {
+            out.push("the sign between thousands is . or ,".into());
+        }
+        out
+    }
+
     /// One row. `Ok` with no line: there was no money in it.
     pub fn row(&self, row: &[Named]) -> Result<Read, Fault> {
         if let Some(new) = row.iter().find(|c| !self.columns.contains_key(&c.column)) {
@@ -243,13 +341,17 @@ impl Form {
             cells.find(|c| what(&self.columns[&c.column]))
         };
         let words = |c: &Named| -> Result<String, Fault> {
-            match c.kind {
-                CellKind::Formula | CellKind::SheetError => Err(fault(c, Why::NoResult)),
-                CellKind::LongNumber => Err(fault(c, Why::LongNumber)),
-                _ => Ok(c.text.trim().to_string()),
+            match can_be_read(c)?.kind {
+                CellKind::Text | CellKind::Number => Ok(c.text.trim().to_string()),
+                _ => Err(fault(c, Why::Name)),
             }
         };
-        let day = |c: &Named| self.day(c).ok_or_else(|| fault(c, Why::Day));
+        // What became of an order, or which kind a row is, may be a yes or a no.
+        let known_word = |c: &Named| match can_be_read(c)?.kind {
+            CellKind::YesNo(_) => Ok(c.text.trim().to_string()),
+            _ => words(c),
+        };
+        let day = |c: &Named| self.day(can_be_read(c)?).ok_or_else(|| fault(c, Why::Day));
         let paid_out = of(|u| *u == Use::PaidOut).map(day).transpose()?;
         let counts = match of(|u| *u == Use::Day) {
             Some(c) => Some(day(c)?),
@@ -263,7 +365,7 @@ impl Form {
                 unreachable!("found by its use");
             };
             let became = known
-                .get(&words(c)?)
+                .get(&known_word(c)?)
                 .ok_or_else(|| fault(c, Why::NewWord))?;
             called_off = *became == Became::CalledOff;
         }
@@ -284,7 +386,7 @@ impl Form {
                     let Use::What(known) = &self.columns[&what.column] else {
                         unreachable!("found by its use");
                     };
-                    let (word, n) = (words(what)?, self.amount(c)?);
+                    let (word, n) = (known_word(what)?, self.amount(c)?);
                     let (kind, name) = match (known.get(&word), signed) {
                         // With a sign the amount says its way itself.
                         (Some(kind), true) => {
@@ -412,13 +514,27 @@ impl Form {
 
     /// Whole rupiah, with the sign of the file.
     fn amount(&self, c: &Named) -> Result<i64, Fault> {
-        match c.kind {
-            CellKind::Number => number(&c.text).map_err(|why| fault(c, why)),
-            CellKind::Text => written(&c.text, self.thousands).map_err(|why| fault(c, why)),
-            CellKind::Formula | CellKind::SheetError => Err(fault(c, Why::NoResult)),
-            CellKind::LongNumber => Err(fault(c, Why::LongNumber)),
-            _ => Err(fault(c, Why::Amount)),
+        let zeros = if self.in_thousands.contains(&c.column) {
+            3
+        } else {
+            0
+        };
+        match can_be_read(c)?.kind {
+            CellKind::Number => number(&c.text, zeros),
+            CellKind::Text => written(&c.text, self.thousands, zeros),
+            _ => Err(Why::Amount),
         }
+        .map_err(|why| fault(c, why))
+    }
+}
+
+/// Nothing is taken from a cell that has lost what was in it, or that nobody can tell apart.
+fn can_be_read(c: &Named) -> Result<&Named, Fault> {
+    match c.kind {
+        CellKind::Formula | CellKind::SheetError => Err(fault(c, Why::NoResult)),
+        CellKind::LongNumber => Err(fault(c, Why::LongNumber)),
+        _ if c.unsure => Err(fault(c, Why::Unsure)),
+        _ => Ok(c),
     }
 }
 
@@ -442,8 +558,8 @@ fn turned(kind: Kind, usual: i64, called: &str) -> (Kind, Option<String>) {
     }
 }
 
-/// A number as a sheet keeps it: `13000`, `-13000.0`, `1.3E4`.
-fn number(text: &str) -> Result<i64, Why> {
+/// A number as a sheet keeps it: `13000`, `-13000.0`, `1.3E4`. `zeros`: 3 for thousands of rupiah.
+fn number(text: &str, zeros: usize) -> Result<i64, Why> {
     let text = text.trim();
     let (minus, text) = match text.strip_prefix('-') {
         Some(rest) => (true, rest),
@@ -460,7 +576,7 @@ fn number(text: &str) -> Result<i64, Why> {
     }
     // The point moves by the power; what is left behind it has to be nothing.
     let all = format!("{whole}{part}");
-    let point = whole.len() as i32 + power;
+    let point = whole.len() as i32 + power + zeros as i32;
     let (front, back) = if point <= 0 {
         (String::new(), all)
     } else if point as usize >= all.len() {
@@ -484,8 +600,9 @@ fn number(text: &str) -> Result<i64, Why> {
     Ok(if minus { -n } else { n })
 }
 
-/// An amount as people write it: `Rp13.000`, `-1,250`, `(1.250)`, `13.000,00`.
-fn written(text: &str, thousands: Option<char>) -> Result<i64, Why> {
+/// An amount as people write it: `Rp13.000`, `-1,250`, `(1.250)`, `13.000,00`. `zeros`: 3 for
+/// thousands of rupiah.
+fn written(text: &str, thousands: Option<char>, zeros: usize) -> Result<i64, Why> {
     let mut text = text.trim();
     let mut minus = false;
     if let Some(inside) = text.strip_prefix('(').and_then(|t| t.strip_suffix(')')) {
@@ -503,6 +620,7 @@ fn written(text: &str, thousands: Option<char>) -> Result<i64, Why> {
         text = bare.map_or(text, |t| t.trim_start_matches('.').trim_start());
     }
     let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    let mut behind = 0i64;
     let n = if digits(text) {
         text.parse::<i64>().map_err(|_| Why::Amount)?
     } else {
@@ -520,13 +638,17 @@ fn written(text: &str, thousands: Option<char>) -> Result<i64, Why> {
         if !digits(first) || !right || !groups.all(|g| g.len() == 3 && digits(g)) || !cents {
             return Err(Why::Amount);
         }
-        if part.bytes().any(|b| b != b'0') {
+        let part = part.trim_end_matches('0');
+        if part.len() > zeros {
             return Err(Why::Parts);
         }
+        // "12,5" in thousands is Rp12.500.
+        behind = format!("{part:0<zeros$}").parse().unwrap_or(0);
         whole
             .replace(mark, "")
             .parse::<i64>()
             .map_err(|_| Why::Amount)?
     };
+    let n = n.checked_mul(10i64.pow(zeros as u32)).ok_or(Why::Amount)? + behind;
     Ok(if minus { -n } else { n })
 }
