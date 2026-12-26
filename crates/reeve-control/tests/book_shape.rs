@@ -33,6 +33,7 @@ fn line(kind: Kind, amount: u64, on: i64, order: &str) -> Line {
         order: (!order.is_empty()).then(|| order.into()),
         thing: None,
         name: None,
+        pieces: None,
         place: "shopee".into(),
         origin: Origin::Cell("Income!H7".into()),
     }

@@ -1,0 +1,2 @@
+Statement Date,Statement ID,Settlement Amount,Revenue,Fees,Adjustment,Status,Payout ID
+2026-12-03,ST7,475000,500000,-25000,0,"=HYPERLINK(""https://example.invalid"")",PAY-ST7

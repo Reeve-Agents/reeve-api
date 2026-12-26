@@ -248,6 +248,8 @@ pub struct Plan {
     pub day_how: u64,
     pub orders: u64,
     pub with_buyers: bool,
+    /// Days only as `2026-12-03`: a card that does not say how a day is written knows no other.
+    pub iso_days: bool,
 }
 
 impl Plan {
@@ -265,6 +267,7 @@ impl Plan {
             day_how: i,
             orders: 2 + dice.next(6),
             with_buyers: true,
+            iso_days: false,
         }
     }
 }
@@ -302,7 +305,8 @@ pub fn orders(template: &Template, plan: &Plan, dice: &mut Dice) -> Made {
     let mut rows_written = 0;
     for o in 0..plan.orders {
         let id = format!("INV-{}-{o}", 1000 + dice.next(8999));
-        let (day_text, day_iso) = day_written(dice.next(300), plan.day_how + o);
+        let how = if plan.iso_days { 2 } else { plan.day_how + o };
+        let (day_text, day_iso) = day_written(dice.next(300), how);
         let status_pick = dice.next(4);
         let off = status_pick == 0;
         let refund = status_pick == 1;
@@ -365,8 +369,10 @@ pub fn orders(template: &Template, plan: &Plan, dice: &mut Dice) -> Made {
                     (Kind::Shipping, ship),
                     (Kind::Refund, back),
                 ] {
-                    // Only a sale of Rp0 is a line: nothing else is made out of nothing.
-                    if n > 0 {
+                    // Only a sale of Rp0 is a line: nothing else is made out of nothing. And only
+                    // a column that the form has gives one.
+                    let has = template.cols.iter().any(|c| c.role == Role::Money(kind));
+                    if n > 0 && has {
                         made.lines.push((kind, n, id.clone(), day_iso.clone()));
                     }
                 }
@@ -435,6 +441,11 @@ pub fn payouts(template: &Template, plan: &Plan, dice: &mut Dice, off: i64) -> M
     for r in 0..plan.orders {
         let (_, day) = day_written(dice.next(300), 2);
         let id = format!("PO-{}-{r}", 100 + dice.next(899));
+        let expect_order = if template.cols.iter().any(|c| c.role == Role::Order) {
+            id.clone()
+        } else {
+            String::new()
+        };
         let mut values: BTreeMap<usize, String> = BTreeMap::new();
         let mut net: i64 = 0;
         for (i, c) in template.cols.iter().enumerate() {
@@ -457,7 +468,8 @@ pub fn payouts(template: &Template, plan: &Plan, dice: &mut Dice, off: i64) -> M
                         },
                     );
                     if n > 0 {
-                        made.lines.push((*kind, n, String::new(), day.clone()));
+                        made.lines
+                            .push((*kind, n, expect_order.clone(), day.clone()));
                         net += if kind.way() == reeve_control::book::line::Way::In {
                             n as i64
                         } else {
@@ -500,7 +512,7 @@ pub fn payouts(template: &Template, plan: &Plan, dice: &mut Dice, off: i64) -> M
                 Kind::DifferenceMore
             };
             made.lines
-                .push((kind, off.unsigned_abs(), String::new(), day.clone()));
+                .push((kind, off.unsigned_abs(), expect_order.clone(), day.clone()));
         }
     }
     made.text = text;

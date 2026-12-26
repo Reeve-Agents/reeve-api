@@ -1,0 +1,251 @@
+{
+  "id": "tiktok-order-file",
+  "version": 1,
+  "lane": 1,
+  "right": {
+    "who": "The seller, who downloads the orders file from the own Seller Center of TikTok Shop.",
+    "proof": "The file comes from the own Seller Center of the seller: nobody else can download it."
+  },
+  "way": {
+    "kind": "file",
+    "form": "either",
+    "addresses": [],
+    "demands": []
+  },
+  "asks": [],
+  "read": [
+    {
+      "thing": "orders",
+      "keep": [
+        {
+          "name": "Order ID",
+          "kind": "id"
+        },
+        {
+          "name": "Order Status",
+          "kind": "text"
+        },
+        {
+          "name": "Product Name",
+          "kind": "text"
+        },
+        {
+          "name": "SKU Subtotal Before Discount",
+          "kind": "money"
+        },
+        {
+          "name": "SKU Seller Discount",
+          "kind": "money"
+        },
+        {
+          "name": "Order Refund Amount",
+          "kind": "money"
+        },
+        {
+          "name": "Created Time",
+          "kind": "day"
+        }
+      ],
+      "drop": [
+        "Cancel Reason",
+        "Tracking ID",
+        "Buyer Message",
+        "Buyer Username",
+        "Recipient",
+        "Phone #",
+        "Zipcode",
+        "Country",
+        "Province",
+        "District",
+        "Detail Address",
+        "Additional address information",
+        "Seller Note",
+        "Checked Marked by"
+      ],
+      "file": {
+        "form": {
+          "place": {
+            "fixed": "tiktok-shop"
+          },
+          "columns": {
+            "Order ID": "order",
+            "Order Status": {
+              "status": {
+                "Completed": "counts",
+                "Canceled": "called_off",
+                "Cancelled": "called_off"
+              }
+            },
+            "Order Substatus": "nothing",
+            "Cancelation/Return Type": "nothing",
+            "Normal or Pre-order": "nothing",
+            "SKU ID": "nothing",
+            "Seller SKU": "nothing",
+            "Product Name": "thing",
+            "Variation": "nothing",
+            "Quantity": "nothing",
+            "Sku Quantity of return": "nothing",
+            "SKU Unit Original Price": "nothing",
+            "SKU Subtotal Before Discount": {
+              "money": {
+                "kind": "sale",
+                "sign": "plus"
+              }
+            },
+            "SKU Platform Discount": "nothing",
+            "SKU Seller Discount": {
+              "money": {
+                "kind": "voucher",
+                "sign": "plus"
+              }
+            },
+            "SKU Subtotal After Discount": "nothing",
+            "Shipping Fee After Discount": "nothing",
+            "Original Shipping Fee": "nothing",
+            "Shipping Fee Seller Discount": "nothing",
+            "Shipping Fee Platform Discount": "nothing",
+            "Payment platform discount": "nothing",
+            "Taxes": "nothing",
+            "Small Order Fee": "nothing",
+            "Order Amount": "nothing",
+            "Order Refund Amount": {
+              "money": {
+                "kind": "refund",
+                "sign": "plus"
+              }
+            },
+            "Created Time": "day",
+            "Paid Time": "nothing",
+            "RTS Time": "nothing",
+            "Shipped Time": "nothing",
+            "Delivered Time": "nothing",
+            "Cancelled Time": "nothing",
+            "Cancel By": "nothing",
+            "Fulfillment Type": "nothing",
+            "Warehouse Name": "nothing",
+            "Delivery Option": "nothing",
+            "Shipping Provider Name": "nothing",
+            "Payment Method": "nothing",
+            "Weight(kg)": "nothing",
+            "Product Category": "nothing",
+            "Package ID": "nothing",
+            "Checked Status": "nothing"
+          }
+        },
+        "sources": [
+          {
+            "link": "https://docs.google.com/spreadsheets/d/1I69bscoKwayNXzoUEb_3nLmSbgr0KvRM/edit",
+            "read_on": "2026-12-26",
+            "by": "third_party"
+          }
+        ],
+        "unseen": [
+          "Order ID",
+          "Order Status",
+          "Order Substatus",
+          "Cancelation/Return Type",
+          "Normal or Pre-order",
+          "SKU ID",
+          "Seller SKU",
+          "Product Name",
+          "Variation",
+          "Quantity",
+          "Sku Quantity of return",
+          "SKU Unit Original Price",
+          "SKU Subtotal Before Discount",
+          "SKU Platform Discount",
+          "SKU Seller Discount",
+          "SKU Subtotal After Discount",
+          "Shipping Fee After Discount",
+          "Original Shipping Fee",
+          "Shipping Fee Seller Discount",
+          "Shipping Fee Platform Discount",
+          "Payment platform discount",
+          "Taxes",
+          "Small Order Fee",
+          "Order Amount",
+          "Order Refund Amount",
+          "Created Time",
+          "Paid Time",
+          "RTS Time",
+          "Shipped Time",
+          "Delivered Time",
+          "Cancelled Time",
+          "Cancel By",
+          "Fulfillment Type",
+          "Warehouse Name",
+          "Delivery Option",
+          "Shipping Provider Name",
+          "Payment Method",
+          "Weight(kg)",
+          "Product Category",
+          "Package ID",
+          "Checked Status"
+        ]
+      }
+    }
+  ],
+  "change": [],
+  "count": {
+    "by": "orders",
+    "unique": [
+      "Order ID"
+    ],
+    "newer": "Created Time"
+  },
+  "money": {
+    "unit": "rupiah",
+    "deductions": [],
+    "unknown_deduction": "count_and_show_by_name"
+  },
+  "usual": {
+    "columns": "exact"
+  },
+  "cost": {
+    "kind": "free"
+  },
+  "terms": {
+    "link": "https://seller-id.tiktok.com/university",
+    "read_on": "2026-12-26",
+    "rule": "The owner downloads the file; Reeve calls nothing at TikTok Shop. [AWAITING DATA: the terms of TikTok Shop about exporting orders were not read]"
+  },
+  "gone": "The file stays where the owner keeps it. Reeve keeps the lines that were read.",
+  "recorded": {
+    "good": [
+      "good-1.csv"
+    ],
+    "empty": [
+      "empty-1.csv"
+    ],
+    "broken": [
+      "broken-1.csv"
+    ],
+    "repeated": [
+      "repeated-1.csv"
+    ],
+    "late": [
+      "late-1.csv"
+    ],
+    "hostile": [
+      "hostile-1.csv"
+    ]
+  },
+  "words": [
+    {
+      "en": "The seller, who downloads the orders file from the own Seller Center of TikTok Shop.",
+      "id": "Penjual, yang mengunduh file pesanan dari Seller Center TikTok Shop miliknya sendiri."
+    },
+    {
+      "en": "The file comes from the own Seller Center of the seller: nobody else can download it.",
+      "id": "File berasal dari Seller Center milik penjual sendiri: tidak ada orang lain yang bisa mengunduhnya."
+    },
+    {
+      "en": "The owner downloads the file; Reeve calls nothing at TikTok Shop. [AWAITING DATA: the terms of TikTok Shop about exporting orders were not read]",
+      "id": "Pemilik mengunduh file; Reeve tidak memanggil apa pun di TikTok Shop. [AWAITING DATA: ketentuan TikTok Shop tentang ekspor pesanan belum dibaca]"
+    },
+    {
+      "en": "The file stays where the owner keeps it. Reeve keeps the lines that were read.",
+      "id": "File tetap di tempat pemilik menyimpannya. Reeve menyimpan baris yang sudah dibaca."
+    }
+  ]
+}

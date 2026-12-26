@@ -38,6 +38,7 @@ type Row<'a> = (
     Kind,
     Option<&'a str>,
     Option<&'a str>,
+    Option<u32>,
     Day,
     u64,
 );
@@ -74,6 +75,7 @@ pub fn counted<'a>(imports: &[Import<'a>]) -> Vec<Counted<'a>> {
                         l.kind,
                         thing,
                         l.name.as_deref(),
+                        l.pieces,
                         l.day,
                         l.amount,
                     );
