@@ -369,7 +369,7 @@ fn one_missing_rupiah_is_found_in_the_row_and_in_the_total() {
     let day = made.lines[0].paid_out.unwrap();
     for (total, kind) in [(183_500, None), (183_501, Some(Kind::DifferenceMore)), (183_499, Some(Kind::Difference))] {
         let mut all = made.clone();
-        let paid = Paid { amount: total, at: "Summary!B3".into(), day, order: None, place: "shopee".into() };
+        let paid = Paid { amount: total, at: "Summary!B3".into(), day, order: None, sum: None, place: "shopee".into() };
         against_total(&mut all, &paid, false);
         let more = all.lines.get(made.lines.len());
         assert_eq!(more.map(|l| (l.kind, l.amount)), kind.map(|k| (k, 1)), "{total}");

@@ -31,6 +31,7 @@ fn line(kind: Kind, amount: u64, on: i64, order: &str) -> Line {
         day: day(on),
         paid_out: None,
         order: (!order.is_empty()).then(|| order.into()),
+        sum: None,
         thing: None,
         name: None,
         pieces: None,

@@ -27,6 +27,7 @@ fn line(kind: Kind, amount: u64, on: i64, order: &str, thing: &str) -> Line {
         day: day(on),
         paid_out: None,
         order: (!order.is_empty()).then(|| order.into()),
+        sum: None,
         thing: (!thing.is_empty()).then(|| thing.into()),
         name: None,
         pieces: None,

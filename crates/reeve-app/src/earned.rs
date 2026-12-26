@@ -15,7 +15,7 @@ use crate::state::No;
 use crate::words::{lang, pick};
 use reeve_control::book::ads::Month;
 use reeve_control::book::earned::{
-    each, earned, sum, Earned, Entry, Mark, Missing, Part, Source, Sum,
+    each, earned, sum, Earned, Entry, Mark, Missing, Open, Part, Source, Sum,
 };
 use reeve_control::book::line::{Kind, Origin, Way};
 use reeve_control::cost_card::rupiah;
@@ -100,19 +100,23 @@ fn notes(of: &[&Earned], s: &Sum, t: Tongue) -> Vec<String> {
             Missing::Cost => pick(t, "What it costs you is not said yet for some or all of these sales.", "Modal untuk sebagian atau semua penjualan ini belum diisi."),
             Missing::Pieces => pick(t, "The file does not say how many pieces were sold, so the cost cannot be counted.", "File tidak menyebut berapa buah yang terjual, jadi modalnya tidak bisa dihitung."),
             Missing::Name => pick(t, "The files do not say what was sold. The order file of the place says it.", "File yang dibaca tidak menyebut apa yang terjual. File pesanan dari tempat itu menyebutnya."),
+            Missing::Orders => pick(t, "Orders of this month are missing: there are fees, and no file has all the orders they are for. Add the order file.", "Pesanan bulan ini belum lengkap: biayanya ada, tapi belum ada file dengan semua pesanannya. Tambahkan file pesanan."),
+            Missing::SameMoney => pick(t, "A file of this month may tell about the same money as another one. It is not counted until you say so.", "File bulan ini mungkin bercerita soal uang yang sama dengan file lain. File ini belum dihitung sampai Anda menjawab."),
             Missing::Payout => pick(t, "The payout does not come to what its lines say.", "Uang cair tidak sama dengan jumlah baris-barisnya."),
         };
         out.push(words.to_string());
     }
-    if of.iter().any(|e| e.open) {
-        out.push(
-            pick(
-                t,
-                "Part of it is not paid out yet, so it can still change.",
-                "Sebagian belum cair, jadi angkanya masih bisa berubah.",
-            )
-            .into(),
-        );
+    let open: BTreeSet<Open> = of.iter().flat_map(|e| e.open.iter().copied()).collect();
+    for o in open {
+        let words = match o {
+            Open::NotPaid => pick(t, "Part of it is not paid out yet, or no file says that it was, so it can still change.", "Sebagian belum cair, atau belum ada file yang menyebutnya cair, jadi angkanya masih bisa berubah."),
+            Open::NoDetails => pick(t, "Without the details of the orders: no file says what was sold, so what it cost you is not in it.", "Tanpa rincian pesanan: belum ada file yang menyebut apa yang terjual, jadi modalnya belum terhitung."),
+            Open::Gap => pick(t, "On some days of this month no file has an order.", "Ada hari di bulan ini yang tidak punya pesanan di file mana pun."),
+            Open::Before => pick(t, "Fees of this month may belong to orders of the month before.", "Biaya bulan ini bisa jadi milik pesanan bulan sebelumnya."),
+            Open::Adjustment => pick(t, "The payout took money away under a name of its own. It may be a refund that the order file has already.", "Uang cair dipotong dengan nama tersendiri. Bisa jadi itu pengembalian yang sudah ada di file pesanan."),
+            Open::SameMoney => pick(t, "Another file of this place may tell about the same money. It is not counted until you say so.", "File lain dari tempat ini mungkin bercerita soal uang yang sama. File itu belum dihitung sampai Anda menjawab."),
+        };
+        out.push(words.to_string());
     }
     let mut late: BTreeMap<_, u64> = BTreeMap::new();
     for (day, n) in of.iter().flat_map(|e| &e.late) {
@@ -205,7 +209,7 @@ fn payout(all: &[Earned], t: Tongue) -> EarnedPayout {
     let mut off = entries.filter(|x| x.part == Part::Difference).peekable();
     let matches = off.peek().is_none();
     let off: i64 = off.map(amount_of).sum();
-    let open = all.iter().any(|e| e.open);
+    let open = all.iter().any(|e| e.open.contains(&Open::NotPaid));
     let words = match (matches, open) {
         (true, false) => pick(
             t,

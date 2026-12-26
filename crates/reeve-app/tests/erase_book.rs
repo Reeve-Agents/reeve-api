@@ -27,6 +27,7 @@ fn import() -> NewImport {
         day: day(on),
         paid_out: Some(day(on + 3)),
         order: Some(format!("2701{on:02}ABCDEF")),
+        sum: None,
         thing: Some(thing.into()),
         name: None,
         pieces: None,

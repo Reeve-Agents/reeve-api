@@ -159,6 +159,7 @@ impl Program {
                 day: day(on),
                 paid_out: Some(day(on)),
                 order: Some(format!("{place}-{on}-{order}")),
+                sum: None,
                 thing: (!thing.is_empty()).then(|| thing.to_string()),
                 name: None,
                 pieces: (*kind == Kind::Sale).then_some(1),

@@ -1,6 +1,6 @@
 {
   "id": "tiktok-payout-file",
-  "version": 1,
+  "version": 2,
   "lane": 1,
   "right": {
     "who": "The seller, who downloads the statements file from the own Seller Center of TikTok Shop.",
@@ -49,8 +49,8 @@
             "fixed": "tiktok-shop"
           },
           "columns": {
-            "Statement Date": "day",
-            "Statement ID": "order",
+            "Statement Date": "paid_out",
+            "Statement ID": "sum",
             "Settlement Amount": "paid",
             "Revenue": {
               "money": {
