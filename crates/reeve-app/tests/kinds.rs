@@ -500,7 +500,6 @@ fn a_change_fits_the_kind_and_gives_another_version() {
         json!({"month_day": 3}),
         json!({"people": []}),
         json!({"weekdays": []}),
-        json!({"message": "Cake for Rp25.000. (Made with AI assistance)"}),
         json!({"message": "{name} owes us. (Made with AI assistance)"}),
     ] {
         let (status, why) = p.refused(&path, json!({"change": wrong}));

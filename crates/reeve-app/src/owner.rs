@@ -2,8 +2,8 @@
 //! tell Reeve, stop and pause.
 
 use crate::api::{
-    AddPerson, AutomationAction, Change, ChangePerson, ErrorCode, Proposal, ScheduleKind, Setup,
-    Tell, TellAnswer, TellStep, Telling as TellingView, Tongue,
+    AddPerson, AutomationAction, Change, ChangePerson, Choice, ErrorCode, Proposal, Question,
+    ScheduleKind, Setup, Tell, TellAnswer, TellStep, Telling as TellingView, Tongue,
 };
 use crate::contact::{consent, email_of, phone_of};
 use crate::core::Core;
@@ -483,6 +483,8 @@ impl Core {
             reading,
             change: Change::default(),
             replace: None,
+            figures_ok: Vec::new(),
+            figures_text: String::new(),
         });
         Ok(())
     }
@@ -578,6 +580,7 @@ impl Core {
             language: lang(self.language()),
             parts,
             by: None,
+            figures: Vec::new(),
         })
     }
 
@@ -662,6 +665,12 @@ impl Core {
             return Ok(None);
         };
         self.apply(&mut plan, &telling.change)?;
+        // The figures that the owner wrote and said yes to stand for this text, and only for this one.
+        let said = plan.unchecked_figures();
+        if !said.is_empty() && said == telling.figures_ok && plan.message() == telling.figures_text
+        {
+            plan.figures = said;
+        }
         // One id for one automation: a new version of the one it replaces, or a free one beside it.
         plan.id = self.id_for(&plan, telling);
         plan.check().map_err(not_a_plan)?;
@@ -672,6 +681,80 @@ impl Core {
             ]));
         }
         Ok(Some(plan))
+    }
+
+    /// The figures and links that the owner wrote and has not said yes to yet, when they are all that
+    /// stops the plan: then the owner is asked, once, and names them (KEP-24). Empty when there are
+    /// none, when they were answered for this very text, or when something else is wrong with the
+    /// text (a claim that BR-012 refuses): that is refused as before.
+    pub(crate) fn figures_to_confirm(&self, telling: &Telling) -> Vec<String> {
+        let Some(mut plan) = self.first_plan(telling) else {
+            return Vec::new();
+        };
+        if self.apply(&mut plan, &telling.change).is_err() {
+            return Vec::new();
+        }
+        let said = plan.unchecked_figures();
+        if said.is_empty() || (said == telling.figures_ok && plan.message() == telling.figures_text)
+        {
+            return Vec::new();
+        }
+        plan.id = self.id_for(&plan, telling);
+        plan.figures = said.clone();
+        match plan.check() {
+            Ok(()) | Err(PlanError::NoPeople) => said,
+            Err(_) => Vec::new(),
+        }
+    }
+
+    /// "Rp50.000 and www.pay.example are yours. Reeve cannot check them. Is that right?"
+    pub(crate) fn figure_question(&self, telling: &Telling, t: Tongue) -> Option<Question> {
+        let said = self.figures_to_confirm(telling);
+        if said.is_empty() {
+            return None;
+        }
+        let list = match said.as_slice() {
+            [one] => one.clone(),
+            [first @ .., last] => format!("{} {} {last}", first.join(", "), pick(t, "and", "dan")),
+            [] => return None,
+        };
+        let question = match t {
+            Tongue::En => format!(
+                "{list}: you wrote this. Reeve cannot check it. Is that right? For a figure that is not the same for everybody, use {{amount}} or {{due_date}}."
+            ),
+            Tongue::Id => format!(
+                "{list} ini Anda yang menulis. Reeve tidak bisa memeriksanya. Benar begitu? Untuk angka yang tidak sama untuk semua orang, pakai {{amount}} atau {{due_date}}."
+            ),
+        };
+        Some(Question {
+            question,
+            options: vec![
+                Choice {
+                    answer: "yes".into(),
+                    label: pick(t, "Yes, that is right", "Ya, benar begitu").into(),
+                    recommended: false,
+                },
+                Choice {
+                    answer: "no".into(),
+                    label: pick(t, "No, leave it", "Tidak, tinggalkan").into(),
+                    recommended: false,
+                },
+            ],
+            can_write: false,
+        })
+    }
+
+    /// What the card says of the figures the owner wrote: they stand unchecked.
+    pub(crate) fn figures_line(plan: &Plan, t: Tongue) -> Option<String> {
+        (!plan.figures.is_empty()).then(|| {
+            let list = plan.figures.join(", ");
+            pick(
+                t,
+                &format!("You wrote this, Reeve did not check it: {list}"),
+                &format!("Anda yang menulis, tidak diperiksa Reeve: {list}"),
+            )
+            .to_string()
+        })
     }
 
     /// Why words that are not for people cannot be made into a plan, in plain words, or `None`.
@@ -751,9 +834,29 @@ impl Core {
             ]));
         }
         let mut next = telling.clone();
+        let figures = self.figure_question(&telling, Tongue::En);
         let time = self.plan_of_telling(&telling).ok().flatten();
         let time = time.and_then(|plan| self.time_question(&plan, Tongue::En));
-        if let (Some(answer), Some(question)) = (&said.answer, &time) {
+        if let (Some(answer), Some(question)) = (&said.answer, &figures) {
+            if !question.options.iter().any(|o| o.answer == *answer) {
+                return Err(No::not_accepted([
+                    "That is not one of the answers.",
+                    "Itu bukan salah satu jawabannya.",
+                ]));
+            }
+            if answer == "no" {
+                self.settle_telling();
+                return Ok(());
+            }
+            next.figures_ok = self.figures_to_confirm(&telling);
+            next.figures_text = self
+                .first_plan(&telling)
+                .and_then(|mut plan| {
+                    self.apply(&mut plan, &telling.change).ok()?;
+                    Some(plan.message().to_string())
+                })
+                .unwrap_or_default();
+        } else if let (Some(answer), Some(question)) = (&said.answer, &time) {
             if !question.options.iter().any(|o| o.answer == *answer) {
                 return Err(No::not_accepted([
                     "That is not one of the answers.",
@@ -824,7 +927,12 @@ impl Core {
                 people: c.people.or(next.change.people),
             };
             let before = self.rival_ids(&telling)?;
-            let plan = self.plan_of_telling(&next)?;
+            // A text with a figure of the owner's is asked about, not refused.
+            let plan = if self.figures_to_confirm(&next).is_empty() {
+                self.plan_of_telling(&next)?
+            } else {
+                None
+            };
             if let (Some(_), Some(plan)) = (&change.time, &plan) {
                 self.fits_the_hours(plan)?;
                 self.fits_the_link(plan)?;
@@ -957,6 +1065,14 @@ impl Core {
             view.message = pick(t, "One question first.", "Satu pertanyaan dulu.").into();
             view.question = Some(question);
             return Some(view);
+        }
+        if waiting.is_none() {
+            if let Some(question) = self.figure_question(telling, t) {
+                view.step = TellStep::Question;
+                view.message = pick(t, "One question first.", "Satu pertanyaan dulu.").into();
+                view.question = Some(question);
+                return Some(view);
+            }
         }
         let plan = match waiting.and_then(|a| a.waiting.as_ref()) {
             Some(w) => w.version.plan(),
@@ -1092,6 +1208,7 @@ impl Core {
             .collect();
         let mut notes: Vec<String> = notes.iter().map(|n| n.text(t)).collect();
         let schedule = plan.parts.when.schedule(plan.parts.minute, t);
+        notes.extend(Core::figures_line(plan, t));
         notes.extend(self.rival_notes(plan, t));
         notes.extend(self.may_mean_somebody(plan, t));
         for a in plan.people() {
