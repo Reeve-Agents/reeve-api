@@ -78,6 +78,14 @@ impl Thing {
         }
     }
 
+    fn first_id(&self) -> String {
+        let first = &self.names[0];
+        id_of(Called {
+            place: &first.place,
+            name: &first.name,
+        })
+    }
+
     /// What one piece cost on this day. `None`: nobody said it. It is not Rp0.
     pub fn cost_on(&self, day: Day) -> Option<Says> {
         let before = self.costs.iter().take_while(|c| c.from <= day);
@@ -120,6 +128,17 @@ impl Things {
 
     pub fn by_id(&self, id: &str) -> Option<&Thing> {
         self.0.iter().find(|t| t.id == id)
+    }
+
+    /// Every name as `clean` gives it back: for the erase of a customer whose name is in one. The id
+    /// is made from the name, so it changes with it.
+    pub fn rename(&mut self, clean: impl Fn(&str) -> String) {
+        for thing in &mut self.0 {
+            for n in &mut thing.names {
+                n.name = clean(&n.name);
+            }
+            thing.id = thing.first_id();
+        }
     }
 
     /// The thing with this name, kept from now on.
@@ -191,12 +210,7 @@ impl Things {
             return Err(No::OnlyName);
         }
         let gone = thing.names.remove(at);
-        // The id is the one of the first name.
-        let first = &thing.names[0];
-        thing.id = id_of(Called {
-            place: &first.place,
-            name: &first.name,
-        });
+        thing.id = thing.first_id();
         thing.said_at = now;
         let mut alone = Thing::new(name);
         (alone.costs, alone.said_at) = (gone.was, now);

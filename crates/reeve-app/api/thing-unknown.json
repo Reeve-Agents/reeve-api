@@ -1,0 +1,16 @@
+{
+  "method": "POST",
+  "path": "/api/v1/things/thing-b279b7de5a96",
+  "request": {
+    "unknown": true
+  },
+  "status": 200,
+  "en": {
+    "message": "Written down as not known. Reeve asks again in 30 days, and until then it says so.",
+    "revision": 31
+  },
+  "id": {
+    "message": "Dicatat sebagai belum tahu. Reeve bertanya lagi 30 hari lagi, dan sampai itu menyebutnya belum tahu.",
+    "revision": 31
+  }
+}
