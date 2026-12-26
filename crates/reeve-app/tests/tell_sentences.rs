@@ -82,6 +82,8 @@ fn label(note: &Note) -> &'static str {
         Note::SecondWish { .. } => "second",
         Note::Unused { .. } => "unused",
         Note::TextAsSaid => "as said",
+        Note::TimeAssumed { .. } => "time",
+        Note::NoBuying { .. } => "no buying",
     }
 }
 
@@ -343,7 +345,8 @@ fn the_days_and_the_time_are_read_the_way_people_say_them() {
             Some(3),
             "12:00",
         ),
-        ("remind tenants about rent at 6", None, "08:00"),
+        // "6" alone is 06:00 or 18:00: the likely one stands until the owner is asked (see tell_hours).
+        ("remind tenants about rent at 6", None, "18:00"),
         ("remind tenants about rent", None, "08:00"),
         ("ingatkan penyewa soal sewa H-5", Some(5), "08:00"),
         (

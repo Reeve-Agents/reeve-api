@@ -22,10 +22,8 @@ pub const TERMS_DAYS: i64 = 90;
 /// The most characters of an id (it is also the name of a folder).
 pub const ID_MAX: usize = 64;
 
-/// What a person's field looks like by its name: kept, such a field is refused.
-const PERSON_WORDS: [&str; 21] = [
-    "name",
-    "nama",
+/// Words that say that a field holds a person, whatever else its name says.
+const PERSON_WORDS: [&str; 19] = [
     "phone",
     "telp",
     "hp",
@@ -45,6 +43,33 @@ const PERSON_WORDS: [&str; 21] = [
     "contact",
     "kontak",
     "username",
+];
+
+/// "name" and "nama" say it only when the name is not the name of a thing.
+const NAME_WORDS: [&str; 2] = ["name", "nama"];
+
+/// Words that make a "name" the name of a thing, a place or a service and not of a person.
+const THING_WORDS: [&str; 20] = [
+    "product",
+    "produk",
+    "item",
+    "barang",
+    "warehouse",
+    "gudang",
+    "provider",
+    "carrier",
+    "courier",
+    "kurir",
+    "shipping",
+    "shop",
+    "store",
+    "toko",
+    "sku",
+    "category",
+    "kategori",
+    "variation",
+    "brand",
+    "channel",
 ];
 
 /// Words that make a heading a figure: a person's name is never an amount.
@@ -277,8 +302,11 @@ pub fn looks_like_a_person(name: &str) -> bool {
     words.push(word);
     // "Shipping Fee Paid by Buyer" is money that a buyer paid, not a buyer: a heading with a word of
     // money in it holds an amount.
-    let money = words.iter().any(|w| MONEY_WORDS.contains(&w.as_str()));
-    !money && words.iter().any(|w| PERSON_WORDS.contains(&w.as_str()))
+    let has = |list: &[&str]| words.iter().any(|w| list.contains(&w.as_str()));
+    if has(&MONEY_WORDS) {
+        return false;
+    }
+    has(&PERSON_WORDS) || (has(&NAME_WORDS) && !has(&THING_WORDS))
 }
 
 fn blank(text: &str) -> bool {

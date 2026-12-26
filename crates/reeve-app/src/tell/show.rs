@@ -228,6 +228,29 @@ impl Note {
                 "I watch every row of your stock list, also the ones you add later.",
                 "Saya memantau semua baris daftar stok Anda, juga yang Anda tambahkan nanti.",
             ),
+            Note::TimeAssumed { took, other } => pick(
+                t,
+                &format!("I could not tell if you meant {other} or {took}, so I took {took}. Say \"morning\" or \"afternoon\" with the hour if you meant the other."),
+                &format!("Saya tidak tahu apakah maksud Anda {other} atau {took}, jadi saya pakai {took}. Sebut \"pagi\" atau \"sore\" bersama jamnya jika maksud Anda yang lain."),
+            ),
+            Note::NoBuying { items } => {
+                let what = items.join(", ");
+                if items.is_empty() {
+                    pick(
+                        t,
+                        "Reeve does not order and does not buy. It does only what is written here, and you order yourself.",
+                        "Reeve tidak memesan dan tidak membeli. Reeve hanya melakukan yang tertulis di sini, dan Anda sendiri yang memesan.",
+                    )
+                    .to_string()
+                } else {
+                    pick(
+                        t,
+                        &format!("Reeve does not order and does not buy. It tells you when {what} is nearly gone, and you order."),
+                        &format!("Reeve tidak memesan dan tidak membeli. Reeve memberi tahu Anda kalau {what} hampir habis, lalu Anda yang memesan."),
+                    )
+                    .to_string()
+                }
+            }
             Note::PartLater(what) => {
                 let (en, id) = match what {
                     Later::Orders => (
@@ -263,6 +286,35 @@ impl Note {
                 format!("{base} {more}")
             }
         }
+    }
+}
+
+/// An hour as the owner says it: "3 in the afternoon" or "jam 3 sore", with the half hours.
+pub(super) fn say_hour(hm: Hm, t: Tongue) -> String {
+    let twelve = match hm.hour % 12 {
+        0 => 12,
+        h => h,
+    };
+    let part = |en: &str, id: &str| pick(t, en, id);
+    let part = match hm.hour {
+        1..=10 => part(
+            if hm.hour >= 5 {
+                "in the morning"
+            } else {
+                "at night"
+            },
+            "pagi",
+        ),
+        11..=14 => part("at noon", "siang"),
+        15..=17 => part("in the afternoon", "sore"),
+        18..=21 => part("in the evening", "malam"),
+        _ => part("at night", "malam"),
+    };
+    match t {
+        Tongue::En if hm.minute == 0 => format!("{twelve} {part}"),
+        Tongue::En => format!("{twelve}:{:02} {part}", hm.minute),
+        Tongue::Id if hm.minute == 0 => format!("jam {twelve} {part}"),
+        Tongue::Id => format!("jam {twelve}.{:02} {part}", hm.minute),
     }
 }
 
@@ -366,6 +418,32 @@ impl Draft {
                             answer: days.to_string(),
                             label: pick(t, en, id),
                             recommended: *days == usual,
+                        })
+                        .collect(),
+                    can_write: false,
+                })
+            }
+            Missing::Time => {
+                let [a, b] = self.time_choice?;
+                let (one, two) = (say_hour(a, t), say_hour(b, t));
+                let question = match t {
+                    Tongue::En => format!("Do you mean {one} or {two}?"),
+                    Tongue::Id => {
+                        let mut first = one.clone();
+                        if let Some(c) = first.get_mut(..1) {
+                            c.make_ascii_uppercase();
+                        }
+                        format!("{first} atau {two}?")
+                    }
+                };
+                Some(Question {
+                    question,
+                    options: [(a, one, true), (b, two, false)]
+                        .into_iter()
+                        .map(|(hm, label, recommended)| Choice {
+                            answer: hm.text(),
+                            label,
+                            recommended,
                         })
                         .collect(),
                     can_write: false,

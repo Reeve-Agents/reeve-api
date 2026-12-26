@@ -1,0 +1,3 @@
+Statement Date,Statement ID,Settlement Amount,Revenue,Fees,Adjustment,Status,Payout ID
+2026-12-01,ST1,475000,500000,-25000,0,Paid,PAY-ST1
+2026-12-08,ST2,287000,300000,-15000,2000,Paid,PAY-ST2
