@@ -72,14 +72,28 @@ step() {
   no "$what with main $(short "$main"): $(grep -m1 -E '^ *(error|FAIL|Error)' "$log" | cut -c1-200) (all of it: $log)"
 }
 
-# The packages of the screens come from a folder that has exactly those of this package-lock.json.
+# Are the packages in this folder the ones of the package-lock.json of the merged tree? npm writes down
+# what it installed; every package must be there in the version of the lock.
+has_packages() {
+  [ -x "$1/node_modules/.bin/vitest" ] && node -e '
+    const { readFileSync } = require("node:fs");
+    const read = (file) => JSON.parse(readFileSync(file, "utf8")).packages;
+    const [want, have] = process.argv.slice(1).map(read);
+    const fits = ([name, p]) => !name || p.link || !name.startsWith("node_modules/") ||
+      (have[name] ? have[name].version === p.version : p.optional === true);
+    process.exit(Object.entries(want).every(fits) ? 0 : 1);
+  ' "$tree/package-lock.json" "$1/node_modules/.package-lock.json" 2>/dev/null
+}
+
+# The packages of the screens come from a folder that has them: yours, or any other worktree. Nothing is
+# installed, and nothing is written there.
 link_packages() {
   [ -d "$tree/node_modules" ] && [ ! -L "$tree/node_modules" ] && return 0
-  for from in "$root" "$home"; do
-    [ -x "$from/node_modules/.bin/vitest" ] && cmp -s "$from/package-lock.json" "$tree/package-lock.json" &&
-      { ln -sfn "$from/node_modules" "$tree/node_modules"; return 0; }
-  done
-  no "no folder has the packages of its package-lock.json; run npm ci in yours"
+  from=$({ echo "$root"; git worktree list --porcelain | sed -n 's/^worktree //p'; } | while IFS= read -r folder; do
+    [ "$folder" != "$tree" ] && has_packages "$folder" && { echo "$folder"; break; }
+  done)
+  [ -n "$from" ] || no "no worktree has the packages of its package-lock.json; one needs npm ci"
+  ln -sfn "$from/node_modules" "$tree/node_modules"
 }
 
 # Does the PR still hold together with this main? Nothing to do when it has all of it already.
