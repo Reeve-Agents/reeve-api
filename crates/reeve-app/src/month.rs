@@ -143,6 +143,7 @@ impl Core {
                     .named
                     .clone()
                     .unwrap_or_else(|| self.name_of(&p.person));
+                let name = self.no_code(name, t);
                 let what = format!("{name}, {}", p.what);
                 let mut r = row(&what, part.day, i64::try_from(part.amount).unwrap_or(0), t);
                 r.words = Some(pick(t, "from what they owed", "dari catatan belum masuk").into());
@@ -168,7 +169,8 @@ impl Core {
                         .paid_kept
                         .get(due)
                         .map_or((p.amount, p.name.as_str()), |k| (k.amount, k.name.as_str()));
-                    let mut r = row(name, d, i64::try_from(amount).unwrap_or(0), t);
+                    let name = self.no_code(name.to_string(), t);
+                    let mut r = row(&name, d, i64::try_from(amount).unwrap_or(0), t);
                     // Both were written down for this person: each says which one it is, so that
                     // the same money twice is seen.
                     if parts_of.contains(p.alias.as_str()) {
@@ -495,7 +497,7 @@ fn amount_of(amount: u64) -> Result<i64, No> {
 }
 
 /// One block of the plain text: its title and total, then one line for each row.
-fn block(out: &mut String, title: &str, part: &MonthPart, always: bool) {
+fn block(out: &mut String, title: &str, part: &MonthPart, always: bool, t: Tongue) {
     if part.rows.is_empty() && !always {
         return;
     }
@@ -506,31 +508,39 @@ fn block(out: &mut String, title: &str, part: &MonthPart, always: bool) {
             .as_deref()
             .map(|w| format!(" ({w})"))
             .unwrap_or_default();
-        out.push_str(&format!("  {} {}: {}{tag}\n", r.day, r.what, r.amount_text));
+        // The day in words, as on the screen: the month and the year head the text.
+        let on = iso(&r.day).map_or_else(
+            || r.day.clone(),
+            |d| format!("{} {}", d.day, month_word(d.month, lang(t))),
+        );
+        out.push_str(&format!("  {on} {}: {}{tag}\n", r.what, r.amount_text));
     }
 }
 
 /// The page in plain words, to copy.
 fn month_text_of(p: &MonthPage, t: Tongue) -> String {
     let mut out = format!("{}\n", p.month_text);
-    block(&mut out, pick(t, "Came in", "Masuk"), &p.came_in, true);
+    block(&mut out, pick(t, "Came in", "Masuk"), &p.came_in, true, t);
     block(
         &mut out,
         pick(t, "Went out, bills", "Keluar, tagihan"),
         &p.went_out_bills,
         true,
+        t,
     );
     block(
         &mut out,
         pick(t, "Went out, pay", "Keluar, gaji"),
         &p.went_out_pay,
         true,
+        t,
     );
     block(
         &mut out,
         pick(t, "Went out, advances", "Keluar, kasbon"),
         &p.went_out_advances,
         true,
+        t,
     );
     out.push_str(&format!(
         "{}: {}\n{}: {}\n",
@@ -544,6 +554,7 @@ fn month_text_of(p: &MonthPage, t: Tongue) -> String {
         pick(t, "Still open, bills", "Masih terbuka, tagihan"),
         &p.open_bills,
         false,
+        t,
     );
     block(
         &mut out,
@@ -554,6 +565,7 @@ fn month_text_of(p: &MonthPage, t: Tongue) -> String {
         ),
         &p.open_pay,
         false,
+        t,
     );
     out.push_str(&format!(
         "{}: {}\n",
@@ -573,6 +585,7 @@ fn month_text_of(p: &MonthPage, t: Tongue) -> String {
         ),
         &p.staff_owe,
         false,
+        t,
     );
     out.push_str(&p.says);
     out

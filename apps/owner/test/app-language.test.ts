@@ -119,3 +119,25 @@ describe("from the start window into the program", () => {
     expect(await screens("#key=k&lang=id", "en-US", running)).toContain("English");
   });
 });
+
+// Two lines with one name in a list of words: the later one silently takes the place of the earlier
+// one, and a "choose the day" turns into "the day is a number from 1 to 31".
+describe("the words", () => {
+  it("has each name once in its list", () => {
+    const open: { indent: number; name: string }[] = [];
+    const seen = new Set<string>();
+    const twice: string[] = [];
+    for (const line of fs.readFileSync(path.resolve(import.meta.dirname, "../app/words.js"), "utf8").split("\n")) {
+      const found = /^( +)([A-Za-z_]\w*):/.exec(line);
+      if (!found) continue;
+      const indent = found[1]!.length;
+      while (open.length && open[open.length - 1]!.indent >= indent) open.pop();
+      const full = [...open.map((o) => o.name), found[2]!].join(".");
+      if (seen.has(full)) twice.push(full);
+      seen.add(full);
+      if (line.trimEnd().endsWith("{")) open.push({ indent, name: found[2]! });
+    }
+    expect(seen.size).toBeGreaterThan(500);
+    expect(twice).toEqual([]);
+  });
+});

@@ -104,8 +104,8 @@ const STARTS: [(StartKind, [&str; 2], [&str; 2]); 4] = [
         StartKind::Owed,
         ["Write down who has not paid", "Catat siapa yang belum bayar"],
         [
-            "You see who owes what and since when, with a text ready for each.",
-            "Anda lihat siapa belum bayar berapa dan sejak kapan, dengan teks siap untuk tiap orang.",
+            "You see who owes what and since when, with a message ready for each.",
+            "Anda lihat siapa belum bayar berapa dan sejak kapan, dengan pesan siap untuk tiap orang.",
         ],
     ),
     (
@@ -129,7 +129,7 @@ const STARTS: [(StartKind, [&str; 2], [&str; 2]); 4] = [
     ),
     (
         StartKind::Own,
-        ["Say what you want in your own words", "Bilang sendiri maumu"],
+        ["Say what you want in your own words", "Bilang sendiri mau Anda"],
         [
             "Reeve proposes how to do it, and you decide.",
             "Reeve mengusulkan caranya, dan Anda yang memutuskan.",
@@ -201,8 +201,8 @@ impl Core {
         let next = match ask {
             Some(ask) => ask.question,
             None => match t {
-                Tongue::En => format!("A text can be prepared for {}.", ready.len()),
-                Tongue::Id => format!("Teks bisa disiapkan untuk {} orang.", ready.len()),
+                Tongue::En => format!("A message can be prepared for {}.", ready.len()),
+                Tongue::Id => format!("Pesan bisa disiapkan untuk {} orang.", ready.len()),
             },
         };
         Some(Thing {
@@ -243,8 +243,8 @@ impl Core {
                 id: first.id.clone(),
                 kind: DeskKind::Hand,
                 title: match t {
-                    Tongue::En => format!("Did you send the text to {names}?"),
-                    Tongue::Id => format!("Teks untuk {names} sudah Anda kirim?"),
+                    Tongue::En => format!("Did you send the message to {names}?"),
+                    Tongue::Id => format!("Pesan untuk {names} sudah Anda kirim?"),
                 },
                 line: match t {
                     Tongue::En => format!("You opened it on {on}. Reeve cannot see it."),
@@ -255,8 +255,8 @@ impl Core {
                 id: "hand".into(),
                 kind: DeskKind::Hand,
                 title: match t {
-                    Tongue::En => format!("{n} texts: did you send them?"),
-                    Tongue::Id => format!("{n} teks: sudah dikirim?"),
+                    Tongue::En => format!("{n} messages: did you send them?"),
+                    Tongue::Id => format!("{n} pesan: sudah dikirim?"),
                 },
                 line: match (t, more) {
                     (Tongue::En, 0) => format!("To {names}. Reeve cannot see it."),

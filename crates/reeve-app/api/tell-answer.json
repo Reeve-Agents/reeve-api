@@ -17,7 +17,7 @@
       "goal": "Remind the tenants who have not paid, three days before the rent is due.",
       "does_alone": [
         "Looks who has not paid",
-        "Writes the reminder from your text"
+        "Writes the reminder from your words"
       ],
       "asks_first": [
         "Sends the reminders of that day",
@@ -77,7 +77,7 @@
       "goal": "Mengingatkan penyewa yang belum bayar, tiga hari sebelum sewa jatuh tempo.",
       "does_alone": [
         "Melihat siapa yang belum bayar",
-        "Menulis pengingat dari teks Anda"
+        "Menulis pengingat dari kata-kata Anda"
       ],
       "asks_first": [
         "Mengirim pengingat hari itu",

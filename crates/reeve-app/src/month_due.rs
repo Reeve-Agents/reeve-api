@@ -270,8 +270,8 @@ impl Core {
             both(|t| {
                 pick(
                     t,
-                    "An approved reminder is about this now, so no text by hand goes with it.",
-                    "Pengingat yang disetujui sedang mengurus ini, jadi tidak ada teks manual bersamanya.",
+                    "An approved reminder is about this now, so no message by hand goes with it.",
+                    "Pengingat yang disetujui sedang mengurus ini, jadi tidak ada pesan manual bersamanya.",
                 )
                 .into()
             })

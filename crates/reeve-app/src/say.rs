@@ -131,8 +131,8 @@ pub(crate) fn does_alone(plan: &Plan, t: Tongue) -> Vec<String> {
     };
     let write = match plan.parts.place {
         Place::Chat => (
-            "Writes the reminder from your text",
-            "Menulis pengingat dari teks Anda",
+            "Writes the reminder from your words",
+            "Menulis pengingat dari kata-kata Anda",
         ),
         Place::Page => (
             "Prepares the post from your text",
@@ -229,8 +229,8 @@ pub(crate) fn approval(place: Place, names: &str, by_hand: bool) -> About {
                 "Jumlah atau tanggal yang salah di daftar Anda akan muncul di rancangan yang Anda lihat sebelum Anda mengirimnya.",
             ),
             explain: Both::new(
-                "Reeve looks at your list each day and gets the reminders of that day ready. You send each one yourself. It only writes to the people named here, with this text.",
-                "Reeve melihat daftar Anda setiap hari dan menyiapkan pengingat hari itu. Anda sendiri yang mengirim tiap pesan. Reeve hanya menulis untuk orang yang disebut di sini, dengan teks ini.",
+                "Reeve looks at your list each day and gets the reminders of that day ready. You send each one yourself. It only writes to the people named here, with this message.",
+                "Reeve melihat daftar Anda setiap hari dan menyiapkan pengingat hari itu. Anda sendiri yang mengirim tiap pesan. Reeve hanya menulis untuk orang yang disebut di sini, dengan pesan ini.",
             ),
         },
         Place::Chat => About {
@@ -244,8 +244,8 @@ pub(crate) fn approval(place: Place, names: &str, by_hand: bool) -> About {
                 "Jumlah atau tanggal yang salah di daftar Anda akan muncul di rancangan yang Anda lihat sebelum dikirim.",
             ),
             explain: Both::new(
-                "Reeve looks at your list each day and prepares the reminders of that day. It can only reach the people named here, with this text. Your answers to these customers go out under the same approval.",
-                "Reeve melihat daftar Anda setiap hari dan menyiapkan pengingat hari itu. Reeve hanya bisa menghubungi orang yang disebut di sini, dengan teks ini. Jawaban Anda kepada mereka terkirim di bawah persetujuan yang sama.",
+                "Reeve looks at your list each day and prepares the reminders of that day. It can only reach the people named here, with this message. Your answers to these customers go out under the same approval.",
+                "Reeve melihat daftar Anda setiap hari dan menyiapkan pengingat hari itu. Reeve hanya bisa menghubungi orang yang disebut di sini, dengan pesan ini. Jawaban Anda kepada mereka terkirim di bawah persetujuan yang sama.",
             ),
         },
         Place::Page => About {
@@ -320,8 +320,8 @@ pub(crate) fn run(on_page: bool, by_hand: bool) -> Run {
     if by_hand && !on_page {
         return Run {
             impact: (
-                "Ten minutes after your yes this exact text is ready for you to send.",
-                "Sepuluh menit setelah Anda setuju, teks ini siap untuk Anda kirim.",
+                "Ten minutes after your yes this exact message is ready for you to send.",
+                "Sepuluh menit setelah Anda setuju, pesan ini siap untuk Anda kirim.",
             ),
             risk: (
                 "If someone paid and it is not marked yet, a reminder is ready that is not needed.",
@@ -348,7 +348,7 @@ pub(crate) fn run(on_page: bool, by_hand: bool) -> Run {
                 "Semua orang yang membuka halaman bisa membacanya.",
             ),
             explain: (
-                "The text is the one you approved. Reeve only fills in the date.",
+                "The message is the one you approved. Reeve only fills in the date.",
                 "Teksnya yang Anda setujui. Reeve hanya mengisi tanggalnya.",
             ),
             yes: ("Post it", "Pasang"),
@@ -362,15 +362,15 @@ pub(crate) fn run(on_page: bool, by_hand: bool) -> Run {
             "Mereka jatuh tempo dan belum ditandai lunas.",
         ),
         impact: (
-            "They get exactly this text ten minutes after your yes.",
-            "Mereka menerima persis teks ini sepuluh menit setelah Anda setuju.",
+            "They get exactly this message ten minutes after your yes.",
+            "Mereka menerima persis pesan ini sepuluh menit setelah Anda setuju.",
         ),
         risk: (
             "If someone paid and it is not marked yet, they get a reminder they do not need.",
             "Jika ada yang sudah bayar tetapi belum ditandai, mereka menerima pengingat yang tidak perlu.",
         ),
         explain: (
-            "The names, amounts and days come from your people list. The text is the one you approved.",
+            "The names, amounts and days come from your people list. The message is the one you approved.",
             "Nama, jumlah, dan tanggal berasal dari daftar orang Anda. Teksnya yang Anda setujui.",
         ),
         yes: ("Send", "Kirim"),

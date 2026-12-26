@@ -127,17 +127,17 @@ impl Core {
             let on = day(rest.until, t).text;
             let Some(m) = other else {
                 return match t {
-                    Tongue::En => format!("A text to this person was opened less than three days ago. The next one can go from {on}."),
-                    Tongue::Id => format!("Teks untuk orang ini dibuka kurang dari tiga hari lalu. Berikutnya bisa mulai {on}."),
+                    Tongue::En => format!("A message to this person was opened less than three days ago. The next one can go from {on}."),
+                    Tongue::Id => format!("Pesan untuk orang ini dibuka kurang dari tiga hari lalu. Berikutnya bisa mulai {on}."),
                 };
             };
             let name = self.name_of(&m.person);
             let number = code.as_ref().is_some_and(|c| m.to.contains(c));
             match (t, number) {
-                (Tongue::En, true) => format!("This number just got a text for {name}. The next one can go from {on}."),
-                (Tongue::Id, true) => format!("Nomor ini baru dapat teks untuk {name}. Berikutnya bisa mulai {on}."),
-                (Tongue::En, false) => format!("{name} has the same number or email and just got a text. The next one can go from {on}."),
-                (Tongue::Id, false) => format!("{name} memakai nomor atau email yang sama dan baru dapat teks. Berikutnya bisa mulai {on}."),
+                (Tongue::En, true) => format!("This number just got a message for {name}. The next one can go from {on}."),
+                (Tongue::Id, true) => format!("Nomor ini baru dapat pesan untuk {name}. Berikutnya bisa mulai {on}."),
+                (Tongue::En, false) => format!("{name} has the same number or email and just got a message. The next one can go from {on}."),
+                (Tongue::Id, false) => format!("{name} memakai nomor atau email yang sama dan baru dapat pesan. Berikutnya bisa mulai {on}."),
             }
         })
     }
@@ -146,8 +146,8 @@ impl Core {
     fn no_text_for(&self, person: &str, now: u64) -> Option<No> {
         if self.paused() {
             return Some(No::changed([
-                "Everything is paused, so Reeve prepares no text.",
-                "Semua sedang dijeda, jadi Reeve tidak menyiapkan teks.",
+                "Everything is paused, so Reeve prepares no message.",
+                "Semua sedang dijeda, jadi Reeve tidak menyiapkan pesan.",
             ]));
         }
         if self.state.promises.look_first.contains(person) {
@@ -166,7 +166,7 @@ impl Core {
         }
         if self.state.promises.answered != Some(wib_day(now).0) {
             return Some(No::changed([
-                "First say what has come in today. Then Reeve prepares the text.",
+                "First say what has come in today. Then Reeve prepares the message.",
                 "Katakan dulu apa yang sudah masuk hari ini. Setelah itu Reeve menyiapkan teksnya.",
             ]));
         }
@@ -261,10 +261,12 @@ impl Core {
                 };
                 match t {
                     Tongue::En => {
-                        format!("{n} is in the text and not on your list for this person.")
+                        format!("{n} is in the message and not on your list for this person.")
                     }
                     Tongue::Id => {
-                        format!("{n} ada di teks, tetapi tidak ada di daftar Anda untuk orang ini.")
+                        format!(
+                            "{n} ada di pesan, tetapi tidak ada di daftar Anda untuk orang ini."
+                        )
                     }
                 }
             });
@@ -287,21 +289,21 @@ impl Core {
         };
         Err(No::not_accepted(match hit.rule {
             "R19" => [
-                "The text is too long. Shorten it.",
+                "The message is too long. Shorten it.",
                 "Teksnya terlalu panjang. Persingkat.",
             ],
             "R22" => [
-                "There is a web address in the text. Take it out.",
+                "There is a web address in the message. Take it out.",
                 "Ada alamat web di teksnya. Hapus dulu.",
             ],
             _ => [
-                "There is a number in the text that looks like a phone, a card or an identity number. Take it out.",
-                "Ada nomor di teks yang mirip nomor HP, kartu, atau NIK. Hapus dulu.",
+                "There is a number in the message that looks like a phone, a card or an identity number. Take it out.",
+                "Ada nomor di pesan yang mirip nomor HP, kartu, atau NIK. Hapus dulu.",
             ],
         }))
     }
 
-    /// "Rina says this is wrong: foto nikah. The text leaves it out."
+    /// "Rina says this is wrong: foto nikah. The message leaves it out."
     fn left_out_of(&self, person: &str, t: Tongue) -> Option<String> {
         let all = self.state.promises.promises.iter();
         let wrong: Vec<&str> = all
@@ -311,7 +313,7 @@ impl Core {
         let name = self.name_of(person);
         (!wrong.is_empty()).then(|| match t {
             Tongue::En => format!(
-                "{name} says this is wrong: {}. The text leaves it out.",
+                "{name} says this is wrong: {}. The message leaves it out.",
                 wrong.join(", ")
             ),
             Tongue::Id => format!(
@@ -357,12 +359,12 @@ impl Core {
         }
         match (out, ready) {
             (true, _) => Some(Both::new(
-                "A text that you opened names it. It may be out already.",
-                "Ada teks yang sudah Anda buka dan menyebut ini. Mungkin sudah terkirim.",
+                "A message that you opened names it. It may be out already.",
+                "Ada pesan yang sudah Anda buka dan menyebut ini. Mungkin sudah terkirim.",
             )),
             (false, Some(_)) => Some(Both::new(
-                "The text that was ready does not name it any more. Read it again.",
-                "Teks yang sudah siap tidak menyebut ini lagi. Baca lagi teksnya.",
+                "The message that was ready does not name it any more. Read it again.",
+                "Pesan yang sudah siap tidak menyebut ini lagi. Baca lagi pesannya.",
             )),
             (false, None) => None,
         }
@@ -380,12 +382,20 @@ impl Core {
         let due = self.due_from(person, now);
         let text = match said.text.as_deref().map(str::trim) {
             None => self.promise_words(person, &due),
-            Some("") => return Err(No::not_accepted(["The text is empty.", "Teksnya kosong."])),
+            Some("") => {
+                return Err(No::not_accepted([
+                    "The message is empty.",
+                    "Teksnya kosong.",
+                ]))
+            }
             // The words about how to stop are Reeve's, put under the text: not checked as theirs.
             Some(own) => self.without_stop_words(own),
         };
         if text.is_empty() {
-            return Err(No::not_accepted(["The text is empty.", "Teksnya kosong."]));
+            return Err(No::not_accepted([
+                "The message is empty.",
+                "Teksnya kosong.",
+            ]));
         }
         self.check_promise_text(&text, person, &due, &said.numbers)?;
         let about: Vec<String> = due.iter().map(|p| p.id.clone()).collect();
@@ -399,12 +409,12 @@ impl Core {
         });
         let message = if self.way_of(person) == crate::api::Way::Email {
             Both::new(
-                "The text is ready. Read it, then press Send by email. It goes after ten minutes, and you can take it back until then.",
+                "The message is ready. Read it, then press Send by email. It goes after ten minutes, and you can take it back until then.",
                 "Teksnya siap. Baca dulu, lalu tekan Kirim lewat email. Email dikirim setelah sepuluh menit, dan Anda bisa membatalkannya sampai saat itu.",
             )
         } else {
             Both::new(
-                "The text is ready. Read it, then open it in your chat app and send it yourself.",
+                "The message is ready. Read it, then open it in your chat app and send it yourself.",
                 "Teksnya siap. Baca dulu, lalu buka di aplikasi chat Anda dan kirim sendiri.",
             )
         };
@@ -476,10 +486,13 @@ impl Core {
                     (_, Tongue::Id) => "Email: belum tahu apakah terkirim".into(),
                 }
             }
-            (HandState::Closed, _) => {
-                pick(t, "Text is not right any more", "Teks sudah tidak tepat").into()
-            }
-            (HandState::Ready, _) => pick(t, "Text is ready", "Teks siap").into(),
+            (HandState::Closed, _) => pick(
+                t,
+                "Message is not right any more",
+                "Pesan sudah tidak tepat",
+            )
+            .into(),
+            (HandState::Ready, _) => pick(t, "Message is ready", "Pesan siap").into(),
             (HandState::Opened, Tongue::En) => {
                 format!("Opened on {}, not known if sent", on(m.opened_at))
             }

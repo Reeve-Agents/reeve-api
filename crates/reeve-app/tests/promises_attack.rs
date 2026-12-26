@@ -272,7 +272,7 @@ fn while_paused_nothing_is_asked_nothing_is_prepared_and_nothing_leaves() {
     let (status, body) = open(&p, &id);
     assert_eq!(status, 422, "{body}");
     let (_, why) = p.refused("/promise-text", json!({"person": "K02"}));
-    assert!(why.contains("prepares no text"), "{why}");
+    assert!(why.contains("prepares no message"), "{why}");
     assert_eq!(ready_for(&p), json!([]));
 }
 
@@ -416,7 +416,7 @@ fn many_texts_are_one_thing_on_the_desk_and_the_money_stays() {
     let desk = p.get("/desk");
     assert_eq!(kinds(&desk), ["promises", "hand"], "{desk}");
     let title = desk["things"][1]["title"].as_str().unwrap();
-    assert!(title.starts_with("3 texts"), "{desk}");
+    assert!(title.starts_with("3 messages"), "{desk}");
     let line = desk["things"][1]["line"].as_str().unwrap();
     for name in ["Rina", "Kopi Tiga"] {
         assert!(line.contains(name), "{desk}");
@@ -880,7 +880,7 @@ fn it_is_taken_back_in_the_last_second_and_not_after_it_went() {
 }
 
 /// Two entries with one email, written in another way: one text, whoever is pressed first and by
-/// whichever way the second is tried. Both texts were ready before anything was pressed.
+/// whichever way the second is tried. Both messages were ready before anything was pressed.
 #[test]
 fn two_entries_with_one_email_get_one_text() {
     for second_by_chat in [false, true] {

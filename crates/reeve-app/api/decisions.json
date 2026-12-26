@@ -38,7 +38,7 @@
         "reason": "It does what you wrote, and it asks you again before every run.",
         "impact": "The first run is on Friday 26 February, 08:00.",
         "risk": "A wrong amount or day in your list would be in the draft you see before it is sent.",
-        "explain": "Reeve looks at your list each morning and prepares the reminders of that day. It can only reach the people named here, with this text.",
+        "explain": "Reeve looks at your list each morning and prepares the reminders of that day. It can only reach the people named here, with this message.",
         "options": [
           {
             "answer": "approve",
@@ -114,7 +114,7 @@
         "reason": "Both have not paid and their rent is due in three days.",
         "impact": "They get the message ten minutes after your yes.",
         "risk": "If someone paid and it is not marked yet, they get a reminder they do not need.",
-        "explain": "The names, amounts and days come from your people list. The text is the one you approved.",
+        "explain": "The names, amounts and days come from your people list. The message is the one you approved.",
         "options": [
           {
             "answer": "send",
@@ -297,7 +297,7 @@
         "reason": "It is Friday, the day you chose.",
         "impact": "Exactly this text goes on your page ten minutes after your yes.",
         "risk": "Everyone who opens the page can read it.",
-        "explain": "The text is the one you approved. Reeve only fills in the date.",
+        "explain": "The message is the one you approved. Reeve only fills in the date.",
         "options": [
           {
             "answer": "send",
@@ -345,7 +345,7 @@
           },
           {
             "label": "What stays",
-            "text": "Only these people, this text and this time; anything else still asks you."
+            "text": "Only these people, this message and this time; anything else still asks you."
           },
           {
             "label": "Taking it back",
@@ -540,7 +540,7 @@
         "reason": "Ini sesuai yang Anda tulis, dan Reeve bertanya lagi sebelum setiap pengiriman.",
         "impact": "Pengiriman pertama Jumat 26 Februari, 08:00.",
         "risk": "Jumlah atau tanggal yang salah di daftar Anda akan muncul di rancangan yang Anda lihat sebelum dikirim.",
-        "explain": "Reeve melihat daftar Anda setiap pagi dan menyiapkan pengingat hari itu. Reeve hanya bisa menghubungi orang yang disebut di sini, dengan teks ini.",
+        "explain": "Reeve melihat daftar Anda setiap pagi dan menyiapkan pengingat hari itu. Reeve hanya bisa menghubungi orang yang disebut di sini, dengan pesan ini.",
         "options": [
           {
             "answer": "approve",
@@ -847,7 +847,7 @@
           },
           {
             "label": "Yang tetap",
-            "text": "Hanya orang, teks, dan jam ini; selain itu tetap ditanyakan."
+            "text": "Hanya orang, pesan, dan jam ini; selain itu tetap ditanyakan."
           },
           {
             "label": "Membatalkan",

@@ -144,7 +144,7 @@ fn nothing_is_one_line_and_money_is_the_first_thing() {
     assert!(
         line.as_str()
             .unwrap()
-            .ends_with("A text can be prepared for 1."),
+            .ends_with("A message can be prepared for 1."),
         "{line}"
     );
 }
@@ -158,7 +158,7 @@ fn texts_that_wait_for_an_answer_are_one_line_for_three_days() {
     assert_eq!(ids(&p.get("/desk")), ["hand"]);
     assert_eq!(
         one(&p),
-        json!({"id": "hand", "kind": "hand", "title": "4 texts: did you send them?",
+        json!({"id": "hand", "kind": "hand", "title": "4 messages: did you send them?",
             "line": "To Budi Contoh, Kopi Tiga, Dewi Contoh and 1 more. Reeve cannot see it."})
     );
     let (_, id) = p.call(
@@ -167,12 +167,12 @@ fn texts_that_wait_for_an_answer_are_one_line_for_three_days() {
         reeve_app::api::Tongue::Id,
         Value::Null,
     );
-    assert_eq!(id["things"][0]["title"], "4 teks: sudah dikirim?");
+    assert_eq!(id["things"][0]["title"], "4 pesan: sudah dikirim?");
     for n in 1..=3 {
         p.post(&format!("/hand/hand-{n}/answer"), json!({"answer": "sent"}));
     }
     assert_eq!(one(&p)["id"], "hand-4");
-    assert_eq!(one(&p)["title"], "Did you send the text to Rina Contoh?");
+    assert_eq!(one(&p)["title"], "Did you send the message to Rina Contoh?");
     // On the fourth day it is not asked here any more. The list says that it is not known.
     for (day, asked) in [(4, true), (5, false)] {
         on_day(&p, day);

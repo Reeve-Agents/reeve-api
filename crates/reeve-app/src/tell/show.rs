@@ -402,8 +402,8 @@ impl Draft {
                 info.looks.get(t).to_string(),
                 pick(
                     t,
-                    "Writes the reminder from your text",
-                    "Menulis pengingat dari teks Anda",
+                    "Writes the reminder from your words",
+                    "Menulis pengingat dari kata-kata Anda",
                 ),
             ],
             asks_first: vec![

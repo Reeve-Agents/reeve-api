@@ -161,8 +161,8 @@ impl Core {
                 pick(t, "What others wrote about them", "Yang ditulis orang lain tentang mereka"),
                 pick(
                     t,
-                    "In what other people wrote, their name, number and email become [dihapus]. A text that waits to leave and names them is closed and made again without them.",
-                    "Di tulisan orang lain, nama, nomor dan email mereka menjadi [dihapus]. Teks yang menunggu dikirim dan menyebut mereka ditutup dan dibuat lagi tanpa mereka.",
+                    "In what other people wrote, their name, number and email become [dihapus]. A message that waits to leave and names them is closed and made again without them.",
+                    "Di tulisan orang lain, nama, nomor dan email mereka menjadi [dihapus]. Pesan yang menunggu dikirim dan menyebut mereka ditutup dan dibuat lagi tanpa mereka.",
                 )
                 .into(),
             ),

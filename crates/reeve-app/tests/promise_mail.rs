@@ -388,7 +388,7 @@ fn br_032_two_entries_with_one_email_get_one_mail() {
     let two = p.post("/promise-text", json!({"person": "K02"}))["id"].clone();
     let two = two.as_str().unwrap();
     p.post(&format!("/hand/{one}/email"), json!({}));
-    let why = "Rina Contoh has the same number or email and just got a text. The next one can go from Friday 5 March.";
+    let why = "Rina Contoh has the same number or email and just got a message. The next one can go from Friday 5 March.";
     for minutes in [0, 10] {
         after(&p, minutes * 60);
         assert_eq!(p.refused(&format!("/hand/{two}/email"), json!({})).1, why);

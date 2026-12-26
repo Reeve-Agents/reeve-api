@@ -369,21 +369,21 @@ impl Count {
         let (gets, out) = (self.gets, self.out());
         if self.by_hand && night.is_none() {
             return match t {
-                Tongue::En => format!("Ten minutes after your yes this exact text is ready for you to send, for {gets}."),
-                Tongue::Id => format!("Sepuluh menit setelah Anda setuju, teks ini siap untuk Anda kirim ke {gets} orang."),
+                Tongue::En => format!("Ten minutes after your yes this exact message is ready for you to send, for {gets}."),
+                Tongue::Id => format!("Sepuluh menit setelah Anda setuju, pesan ini siap untuk Anda kirim ke {gets} orang."),
             };
         }
         match (night, t) {
             (Some(night), Tongue::En) => format!("{night} Not to the {out} left out above."),
             (Some(night), Tongue::Id) => format!("{night} Tidak untuk {out} orang yang dilewati."),
             (None, Tongue::En) if gets == 1 => {
-                "1 person gets exactly this text ten minutes after your yes.".into()
+                "1 person gets exactly this message ten minutes after your yes.".into()
             }
             (None, Tongue::En) => {
-                format!("{gets} people get exactly this text ten minutes after your yes.")
+                format!("{gets} people get exactly this message ten minutes after your yes.")
             }
             (None, Tongue::Id) => {
-                format!("{gets} orang menerima persis teks ini sepuluh menit setelah Anda setuju.")
+                format!("{gets} orang menerima persis pesan ini sepuluh menit setelah Anda setuju.")
             }
         }
     }

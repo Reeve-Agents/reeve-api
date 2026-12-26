@@ -626,6 +626,15 @@ impl Core {
         }
     }
 
+    /// `name` as the owner reads it. Of somebody who was erased only the code is left in the lists,
+    /// and a code is no word for an owner.
+    pub(crate) fn no_code(&self, name: String, t: Tongue) -> String {
+        match self.state.gone.iter().any(|p| p.erased && p.alias == name) {
+            true => pick(t, "Erased person", "Orang yang dihapus").into(),
+            false => name,
+        }
+    }
+
     pub(crate) fn name_of(&self, alias: &str) -> String {
         let all = self.state.people.iter().chain(&self.state.gone);
         all.into_iter()
@@ -1071,11 +1080,11 @@ impl Core {
             format!("refused:{run_id}:{}", item.to),
             Both {
                 en: format!(
-                    "The text for {} did not pass the check, so it is not used.",
+                    "The message for {} did not pass the check, so it is not used.",
                     name.en
                 ),
                 id: format!(
-                    "Teks untuk {} tidak lolos pemeriksaan, jadi tidak dipakai.",
+                    "Pesan untuk {} tidak lolos pemeriksaan, jadi tidak dipakai.",
                     name.id
                 ),
             },
