@@ -40,7 +40,10 @@ impl Said {
 }
 
 fn id_of(parts: &[&str]) -> String {
-    format!("ask-{}", &sha256_hex(parts.join("\n").as_bytes())[..12])
+    format!(
+        "ask-{}",
+        short_id(&sha256_hex(parts.join("\n").as_bytes()), 12)
+    )
 }
 
 fn refund_id(place: &str, sum: &str, amount: u64) -> String {
