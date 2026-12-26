@@ -366,13 +366,33 @@ impl Drop for Program {
     }
 }
 
+/// A hash or an id made from one. A phone number has digits only, so it is never taken for one.
+fn is_hash(word: &str) -> bool {
+    let hex = word.bytes().all(|b| b.is_ascii_hexdigit());
+    word.len() >= 12 && hex && word.bytes().any(|b| b.is_ascii_alphabetic())
+}
+
+/// The text with every hash left out. A search for "0812" finds it in a random hash about once in a
+/// hundred runs, and that is no phone number.
+pub fn without_hashes(text: &str) -> String {
+    let words = text.split_inclusive(|c: char| !c.is_ascii_alphanumeric());
+    let kept = words.map(|w| {
+        let word = w.trim_end_matches(|c: char| !c.is_ascii_alphanumeric());
+        if is_hash(word) {
+            &w[word.len()..]
+        } else {
+            w
+        }
+    });
+    kept.collect()
+}
+
 fn collect(value: &Value, words: &mut BTreeSet<String>) {
     match value {
         Value::String(text) => {
-            let hex = |w: &str| w.len() >= 12 && w.bytes().all(|b| b.is_ascii_hexdigit());
             let all = text.split(|c: char| !c.is_alphanumeric());
             words.extend(
-                all.filter(|w| !w.is_empty() && !hex(w))
+                all.filter(|w| !w.is_empty() && !is_hash(w))
                     .map(str::to_lowercase),
             );
         }

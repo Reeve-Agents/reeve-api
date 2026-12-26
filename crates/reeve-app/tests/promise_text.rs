@@ -625,6 +625,7 @@ fn br_033_a_bare_number_is_asked_about_once_and_is_kept_nowhere() {
     // Not asked again at the button.
     open(&p, said["id"].as_str().unwrap());
     let receipts = std::fs::read_to_string(p.folder.join("receipts.jsonl")).unwrap();
+    let receipts = common::without_hashes(&receipts);
     assert!(!receipts.contains("1234567890") && !receipts.contains("4455"));
 }
 
