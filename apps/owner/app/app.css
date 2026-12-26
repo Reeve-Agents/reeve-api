@@ -173,3 +173,5 @@ details > p, details > ul { padding-bottom: 0.5rem; }
   .decision .bubble { padding: 0.5rem 0.75rem; font-size: 1rem; line-height: 1.4; }
   .decision .tick { min-height: 44px; }
 }
+/* The box a refusal is about. */
+input[aria-invalid="true"], select[aria-invalid="true"], textarea[aria-invalid="true"] { border: 2px solid #ffd9d9; background: #3a1418; }

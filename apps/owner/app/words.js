@@ -1,4 +1,7 @@
 // The screens' own words. Everything else comes from the core, already in the chosen language.
+
+/** The words that really are the same in both languages. Any other that is, was not translated. */
+export const SAME_IN_BOTH = ["total", "Total", "Chat", "Email", "Bonus"];
 export const WORDS = {
   en: {
     switchTo: "Bahasa ID",
@@ -446,7 +449,7 @@ export const WORDS = {
     saveNew: "Save the new one",
     keepOld: "Keep the old one",
     addSeveral: "Add several",
-    severalLabel: "Satu orang tiap baris: nama, tanggal, jumlah. Boleh diikuti nomor telepon atau email.",
+    severalLabel: "One person per line: name, date, amount. A phone number or an email can follow.",
     severalHint: "Paste from a chat or a sheet. For example: Budi, 5, 1.500.000",
     showRead: "Show what Reeve reads",
     needLines: "Paste or type the lines first.",
@@ -496,6 +499,7 @@ export const WORDS = {
     resume: "Switch Reeve on again",
     ownWords: "Or in your own words",
     useMine: "Use my words",
+    useGuess: "Use my guess",
     needsList: "Fill in your list",
     goOn: "That is everything, go on",
     when: "When",
@@ -1064,6 +1068,7 @@ export const WORDS = {
     resume: "Nyalakan Reeve lagi",
     ownWords: "Atau dengan kata-kata Anda sendiri",
     useMine: "Pakai kata-kata saya",
+    useGuess: "Pakai tebakan saya",
     needsList: "Isi daftar Anda",
     goOn: "Sudah semua, lanjutkan",
     when: "Kapan",

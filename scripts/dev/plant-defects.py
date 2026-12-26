@@ -25,6 +25,8 @@ RUN = {
     "money": "sh scripts/dev/rust-queue.sh test -p reeve-app --locked --test all -- money_attack::",
     "audit5": "sh scripts/dev/rust-queue.sh test -p reeve-app --locked --test all -- audit_inc5::",
     "figures": "sh scripts/dev/rust-queue.sh test -p reeve-app --locked --test all -- audit_inc4r:: tell_figures::",
+    # T-VF-755, with SPECS=docs/06-design/delivery/INC-11-planted-defects.jsonl: the book computed twice.
+    "book": "sh scripts/dev/rust-queue.sh test -p reeve-app --locked --test all -- book_attack::",
     "control": "cargo test -p reeve-control --locked --test all",
     "verify": "cargo test -p reeve-verify --locked",
     # The suites of T-VF-940 alone: a defect is only counted when one of them turns red.

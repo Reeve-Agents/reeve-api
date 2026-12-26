@@ -173,9 +173,9 @@ describe("the lists with numbers (T-UX-956)", () => {
     const form = (number: string, limit = "") => rowBody({ name: "Flour", number, unit: "kg", limit }, true);
     expect(form("0").body.number).toBe(0);
     expect(form("2.500.000").body.number).toBe(2500000);
-    for (const number of ["", "eight", "1,5", "-3", "8kg"]) expect(form(number)).toEqual({ missing: "needNumber" });
-    expect(form("8", "a few")).toEqual({ missing: "needLimit" });
-    expect(rowBody({ name: " ", number: "1" }, false)).toEqual({ missing: "needRowName" });
+    for (const number of ["", "eight", "1,5", "-3", "8kg"]) expect(form(number)).toEqual({ missing: "needNumber", field: "number" });
+    expect(form("8", "a few")).toEqual({ missing: "needLimit", field: "limit" });
+    expect(rowBody({ name: " ", number: "1" }, false)).toEqual({ missing: "needRowName", field: "name" });
   });
 
   it("keeps hostile words in a name and a unit as text", () => {

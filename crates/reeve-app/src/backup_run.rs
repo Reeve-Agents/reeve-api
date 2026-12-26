@@ -551,6 +551,7 @@ impl Core {
                 id: format!("Lihat lagi yang Anda tulis. Sisa percobaan: {left}."),
             },
             why: None,
+            field: None,
         })
     }
 
@@ -678,5 +679,6 @@ fn locked_words(secs: u64) -> No {
         ),
         next: crate::decide::try_again(minutes),
         why: None,
+        field: None,
     }
 }

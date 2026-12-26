@@ -24,7 +24,7 @@ export function box(c, heading = "h1", { ready = [], open = false, rest = null }
     const words = (c.value("tell-words") || "").trim();
     if (!words) return c.refuse("tell", "needWords");
     const pasted = (c.value("tell-pasted") || "").trim() || null;
-    if (await c.send("tell", "/tell", { words, pasted }, ["tell-words", "tell-pasted"])) c.go("tell");
+    if (await c.send("tell", "/tell", { words, pasted }, [], ["tell-words", "tell-pasted"])) c.go("tell");
   };
   const sentences = ready.length > 0 && h("ul", { class: "plain" }, ready.map((words, i) => h("li", {}, sentence(c, `ready-${i}`, words))));
   return h("div", { class: "card" },
@@ -161,13 +161,20 @@ function proposal(c, t, answer) {
 /** `current` is what `GET /tell` says the owner was busy with, or null. */
 export function tell(current, people, c, lists = [], { ready, rest } = {}) {
   const t = current;
+  const { w } = c;
   if (!t || t.step === "dropped") return h("section", { class: "stack" }, box(c, "h1", { ready, rest }));
   const answer = (body, part = "tell") => c.send(part, `/tell/${encodeURIComponent(t.id)}`, body);
   const own = h("p", { class: "quiet" }, `${c.w.youSaid} ${t.words}`);
   const drop = button(c, "tell-drop", c.w.drop, () => answer({ drop: true }));
   let step;
-  // After a "not yet", what does work is shown at once.
-  if (t.step === "not_possible") return h("section", { class: "stack" }, own, h("p", { class: "card" }, t.message), box(c, "h1", { ready, open: true }));
+  // After a "not yet", what does work is shown at once. A sentence Reeve guessed is one press: it
+  // is told as if the owner had typed it, so nothing is on before the yes on its card (W6-4R-8).
+  const guess = async () => {
+    if (await c.send("tell", "/tell", { words: t.guess, pasted: null })) c.go("tell");
+  };
+  if (t.step === "not_possible") return h("section", { class: "stack" }, own,
+    h("div", { class: "card" }, h("p", {}, t.message), t.guess && button(c, "tell-guess", w.useGuess, guess, "btn btn-main")),
+    box(c, "h1", { ready, open: true }));
   if (t.step === "question") step = question(c, t, answer);
   else if (t.step === "needs_people") step = needsPeople(c, t, people, answer);
   else if (t.step === "needs_list") step = needsList(c, t, lists, answer);

@@ -72,7 +72,8 @@ function spoken() {
     for (const hidden of without.querySelectorAll("[aria-hidden=true]")) hidden.remove();
     return without.textContent.trim();
   };
-  const quiet = [...document.querySelectorAll("#app .problem")].filter((e) => e.getClientRects().length && read(e) && !document.getElementById("alert")?.textContent.includes(read(e)));
+  // Words that came earlier and still stand were read then; the box holds only what is new.
+  const quiet = [...document.querySelectorAll("#app .problem")].filter((e) => e.getClientRects().length && read(e) && !e.closest("[data-alert]") && !document.getElementById("alert")?.textContent.includes(read(e)));
   return [
     ...drawn.map((e) => `"${e.innerText.slice(0, 40)}" would be read out again each time the screen is drawn`),
     ...quiet.map((e) => `"${read(e).slice(0, 60)}" is not read out`),
@@ -116,4 +117,21 @@ function contrast() {
 export async function unseen(page) {
   const nodes = await tree(page);
   return [...names(nodes), ...headings(nodes), ...(await page.eval(`(${spoken})()`)), ...(await page.eval(`(${contrast})()`))];
+}
+
+/**
+ * Labels of the other language on the screen (W6-4R-10). `words` are the screens' own tables and
+ * `same` the few words that are the same in both.
+ */
+export async function otherLanguage(page, words, same) {
+  const lang = await page.eval("document.documentElement.lang");
+  const others = new Set();
+  const all = (value) => {
+    if (typeof value === "string") others.add(value.trim());
+    else if (value && typeof value === "object") Object.values(value).forEach(all);
+  };
+  all(words[lang === "en" ? "id" : "en"]);
+  for (const word of same) others.delete(word);
+  const shown = await page.eval(`[...document.querySelectorAll("#app :is(label, button, summary, h1, h2, h3, h4, legend, option, th, dt, p, small, a, b, [placeholder], [aria-label])")].flatMap((e) => [e.textContent, e.getAttribute("placeholder"), e.getAttribute("aria-label")]).filter(Boolean).map((t) => t.trim())`);
+  return [...new Set(shown.filter((text) => others.has(text)))];
 }
