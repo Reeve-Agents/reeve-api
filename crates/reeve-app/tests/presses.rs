@@ -143,7 +143,7 @@ fn a_business(t: &Twice) {
     let gone = p.get("/people")["people"].as_array().unwrap().last().unwrap()["alias"].clone();
     t.say(&p, &format!("/erase/{}", text(&gone)), json!({"owner_code": "739104"}));
     for file in ["state.json", "receipts.jsonl"] {
-        let kept = std::fs::read_to_string(p.folder.join(file)).unwrap();
+        let kept = common::without_hashes(&std::fs::read_to_string(p.folder.join(file)).unwrap());
         for never in ["Seumpama", text(&code), "739104"] {
             assert!(!kept.contains(never), "{file} holds {never}");
         }

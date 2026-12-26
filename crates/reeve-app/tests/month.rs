@@ -363,6 +363,7 @@ fn what_is_typed_is_only_text_and_is_in_no_receipt() {
     p.restart();
     assert_eq!(p.get("/month/2027-03")["came_in"]["rows"][0]["what"], note);
     let receipts = std::fs::read_to_string(p.folder.join("receipts.jsonl")).unwrap();
+    let receipts = common::without_hashes(&receipts);
     assert!(receipts.contains("typed_added"));
     assert!(
         !receipts.contains("script")

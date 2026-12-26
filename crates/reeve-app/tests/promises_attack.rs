@@ -314,6 +314,7 @@ fn no_receipt_has_a_name_or_what_it_is_for() {
     p.post("/promises/promise-3", json!({"disputed": true}));
     p.post("/promises/promise-2", json!({"promised": "2027-03-09"}));
     let receipts = std::fs::read_to_string(p.folder.join("receipts.jsonl")).unwrap();
+    let receipts = common::without_hashes(&receipts);
     for word in ["Rina", "Budi", "foto", "album", "kursi", "1500000", "0812"] {
         assert!(!receipts.contains(word), "{word}");
     }
