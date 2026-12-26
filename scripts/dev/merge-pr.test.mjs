@@ -4,7 +4,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -53,7 +53,7 @@ function setUp({ state = "OPEN false main MERGEABLE", check = "SUCCESS", run = "
   program(join(at, "bin/gh"), GH);
   program(join(repo, "scripts/dev/rust-queue.sh"), QUEUE);
   program(join(repo, "node_modules/.bin/vitest"), VITEST);
-  copyFileSync(script, join(repo, "scripts/dev/merge-pr.sh"));
+  program(join(repo, "scripts/dev/merge-pr.sh"), readFileSync(script, "utf8"));
   put(".gitignore", "node_modules/\n"); put("package-lock.json", "{}\n");
   put("crates/a.rs", "one\n"); put("crates/b.rs", "one\n"); put("apps/owner/app/x.js", "fine\n"); put("note.md", "a\n");
   execFileSync("git", ["init", "-q", "--bare", "-b", "main", origin], { env });
@@ -201,7 +201,10 @@ cases("two merges at the same moment go one after the other", async (make) => {
   const order = join(r.at, "order");
   r.w("during", `echo in >> ${order}; sleep 1; echo out >> ${order}\n`);
   const first = r.start();
-  while (!existsSync(order)) await new Promise((go) => setTimeout(go, 20));
+  for (let n = 0; !existsSync(order); n += 1) {
+    assert.ok(n < 500, "the first one never compiled");
+    await new Promise((go) => setTimeout(go, 20));
+  }
   const second = await r.start();
   await first;
   assert.match(second.said, /another merge is on its way/);
