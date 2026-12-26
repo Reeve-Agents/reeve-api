@@ -41,6 +41,15 @@ export async function walkAuditScreens(world, { step, snap, fail, CODE }) {
     await page.until(`document.querySelector("main").innerText.length > 20`, hash);
     await page.eval(`document.querySelectorAll("main details").forEach((d) => (d.open = true))`);
   };
+  /** After a refusal: every box as typed, the cursor in the refused one, and the reason with it (W6-4R-9). */
+  const refusedAt = async (box, typed) => {
+    const seen = await page.eval(
+      `(() => { const e = document.activeElement; return { at: e.dataset?.keep, invalid: e.getAttribute("aria-invalid"), why: document.getElementById(e.getAttribute("aria-describedby"))?.textContent, read: document.getElementById("alert").textContent, kept: Object.fromEntries(${JSON.stringify(Object.keys(typed))}.map((k) => [k, document.querySelector('[data-keep="' + k + '"]').value])) }; })()`,
+    );
+    for (const [keep, value] of Object.entries(typed)) if (seen.kept[keep] !== value) fail(`after the refusal ${keep} holds "${seen.kept[keep]}", typed was "${value}"`);
+    if (seen.at !== box || seen.invalid !== "true") fail(`the cursor is on ${seen.at}, not marked in ${box}`);
+    if (!seen.why || !seen.read.includes(seen.why.trim())) fail(`the reason is not read out: "${seen.why}" / "${seen.read}"`);
+  };
   const say = async (words) => {
     const current = (await api("/tell")).data.current;
     if (current?.id) await api(`/tell/${current.id}`, { drop: true });
@@ -79,14 +88,7 @@ export async function walkAuditScreens(world, { step, snap, fail, CODE }) {
     await page.until(`!!document.querySelector("main .problem")`, "the words about a hostile address");
     await clean("tell, a hostile address");
     await snap(world, "02-bad-address");
-    const kept = await page.eval(`document.querySelector('[data-keep="add-name"]').value`);
-    if (!kept) {
-      known("add a person: after the program refuses one field, everything typed is gone (finding W6-4R-9)");
-      await page.type("add-name", HOSTILE.slice(0, 60));
-      await page.type("add-day", "5");
-      await page.type("add-amount", "1500000");
-      await page.choose("add-agreed", "said_so");
-    }
+    await refusedAt("add-phone", { "add-name": HOSTILE.slice(0, 60), "add-day": "5", "add-amount": "1500000", "add-phone": MARKUP, "add-agreed": "said_so" });
     await page.type("add-phone", "081200000011");
     await page.click("add-person");
     await page.waitKept("tell-go-on");
@@ -109,11 +111,14 @@ export async function walkAuditScreens(world, { step, snap, fail, CODE }) {
   await step("a post without words says so; a guess it speaks of can be pressed (T-UX-951, T-WF-957)", async () => {
     await say("post every Monday");
     await page.waitText("post something new at our shop every Monday");
-    const guess = await page.eval(
-      `[...document.querySelectorAll("main button")].some((b) => b.textContent.includes("post something new at our shop"))`,
-    );
-    if (!guess) known("tell: the answer says 'Use my guess' and there is no button with the guess (finding W6-4R-8)");
     await snap(world, "05-post-without-words");
+    await page.waitKept("tell-guess");
+    await page.click("tell-guess");
+    await page.until(`!document.querySelector('[data-keep="tell-guess"]')`, "what came of the guess");
+    const told = (await api("/tell")).data.current;
+    if (!told?.proposal && !told?.question) fail(`the guess was not taken as typed: ${JSON.stringify(told)}`);
+    if ((await api("/home")).data.automations.length) fail("the guess turned something on without a yes");
+    await snap(world, "05-post-from-the-guess");
   });
 
   await step("Add several: markup in a line, and a box changed after the preview adds only what was shown (T-UX-961)", async () => {
@@ -200,6 +205,7 @@ export async function walkAuditScreens(world, { step, snap, fail, CODE }) {
     await page.click("add-stock");
     await page.until(`!!document.querySelector("main .problem")`, "the words about a number with letters");
     if ((await api("/lists")).data.lists.some((l) => l.rows.length)) fail("a number with letters was taken");
+    await refusedAt("add-stock-number", { "add-stock-name": HOSTILE.slice(0, 40), "add-stock-number": "12abc", "add-stock-unit": "<b>X</b>" });
     await page.type("add-stock-number", "1");
     await page.type("add-stock-limit", "5");
     await page.click("add-stock");

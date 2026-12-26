@@ -3,7 +3,7 @@
 //! that a permission was written down or taken back, with the person's code and nothing else.
 
 use crate::address::{self, shown};
-use crate::api::{AddressChange, AgreeAll, AgreedHow, ChangePerson, Consent, Tongue};
+use crate::api::{AddressChange, AgreeAll, AgreedHow, ChangePerson, Consent, Field, Tongue};
 use crate::core::Core;
 use crate::owner::plain_line;
 use crate::plan::{Agreement, Both, Person};
@@ -19,18 +19,22 @@ const MAX_HOW: usize = 200;
 fn checked(
     words: &str,
     form: fn(&str) -> Option<String>,
+    field: Field,
     why: [&str; 2],
 ) -> Result<Option<String>, No> {
     if words.trim().is_empty() {
         return Ok(None);
     }
-    form(words).map(Some).ok_or_else(|| No::not_accepted(why))
+    form(words)
+        .map(Some)
+        .ok_or_else(|| No::not_accepted(why).at(field))
 }
 
 pub(crate) fn phone_of(words: &str) -> Result<Option<String>, No> {
     checked(
         words,
         address::phone,
+        Field::Phone,
         [
             "This does not look like a phone number. Write it like 0812-3456-7890, or with + for another country.",
             "Ini tidak terlihat seperti nomor telepon. Tulis seperti 0812-3456-7890, atau pakai + untuk negara lain.",
@@ -42,6 +46,7 @@ pub(crate) fn email_of(words: &str) -> Result<Option<String>, No> {
     checked(
         words,
         address::email,
+        Field::Email,
         [
             "This does not look like an email address.",
             "Ini tidak terlihat seperti alamat email.",
@@ -57,6 +62,7 @@ pub(crate) fn agreement(how: AgreedHow, words: Option<&str>, now: u64) -> Result
                     "Say in a few words how they agreed.",
                     "Tulis singkat bagaimana mereka setuju.",
                 ])
+                .at(Field::Words)
             },
         )?),
         _ => None,

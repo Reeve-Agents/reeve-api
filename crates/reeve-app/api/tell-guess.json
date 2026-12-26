@@ -1,0 +1,33 @@
+{
+  "method": "POST",
+  "path": "/api/v1/tell",
+  "request": {
+    "words": "post every Monday",
+    "pasted": null
+  },
+  "status": 200,
+  "en": {
+    "revision": 2,
+    "id": "tell-1",
+    "words": "post every Monday",
+    "step": "not_possible",
+    "message": "I cannot tell what the post should say. Nothing was set up. Use my guess, or tell me again in your own words: \"post something new at our shop every Monday\"",
+    "question": null,
+    "proposal": null,
+    "decision": null,
+    "list": null,
+    "guess": "post something new at our shop every Monday"
+  },
+  "id": {
+    "revision": 2,
+    "id": "tell-1",
+    "words": "post every Monday",
+    "step": "not_possible",
+    "message": "Saya tidak tahu apa isi unggahannya. Belum ada yang disiapkan. Pakai tebakan saya, atau sampaikan lagi dengan kata Anda sendiri: \"post something new at our shop every Monday\"",
+    "question": null,
+    "proposal": null,
+    "decision": null,
+    "list": null,
+    "guess": "post something new at our shop every Monday"
+  }
+}

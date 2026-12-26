@@ -9,9 +9,9 @@
 //! Plan: `docs/06-design/delivery/INC-5-plan.md`.
 
 use crate::api::{
-    AdvanceRow, ApprovePay, ChangeAdvance, ChangeCorrection, ChangePay, GiveAdvance, MarkPaid,
-    NewCorrection, NewPayLine, PayCheck, PayCorrection, PayLine, PayModeIn, PayMonthView, PayRow,
-    PayState, PayTotals, ReopenPay, SlipLine, SlipView, Tongue,
+    AdvanceRow, ApprovePay, ChangeAdvance, ChangeCorrection, ChangePay, Field, GiveAdvance,
+    MarkPaid, NewCorrection, NewPayLine, PayCheck, PayCorrection, PayLine, PayModeIn, PayMonthView,
+    PayRow, PayState, PayTotals, ReopenPay, SlipLine, SlipView, Tongue,
 };
 use crate::core::Core;
 use crate::parts::ListId;
@@ -1036,6 +1036,7 @@ impl Core {
                     "A correction is at least Rp1, in whole rupiah.",
                     "Koreksi paling sedikit Rp1, dalam rupiah penuh.",
                 ])
+                .at(Field::Amount)
             })?;
         // The reason becomes the reason of a line, with the month in front of it, and a line takes
         // as much as any line takes: it is checked now, so that it can always be put in later.
@@ -1047,6 +1048,7 @@ impl Core {
                     &format!("A correction needs a reason of 3 to {longest} characters."),
                     &format!("Koreksi butuh alasan 3 sampai {longest} huruf."),
                 ])
+                .at(Field::Reason)
             })?;
         let same = |c: &Correction| {
             c.person == new.person
@@ -1260,6 +1262,7 @@ impl Core {
                     "Every line needs a reason of 3 to 120 characters.",
                     "Setiap baris butuh alasan 3 sampai 120 huruf.",
                 ])
+                .at(Field::Reason)
             })?;
             kind_of(kind).ok_or_else(|| {
                 No::not_accepted([
@@ -1407,12 +1410,14 @@ impl Core {
                     "An advance is at least Rp1, in whole rupiah.",
                     "Uang muka paling sedikit Rp1, dalam rupiah penuh.",
                 ])
+                .at(Field::Amount)
             })?;
         let reason = reason_of(&new.reason).ok_or_else(|| {
             No::not_accepted([
                 "Write why, in 3 to 120 characters.",
                 "Tulis alasannya, 3 sampai 120 huruf.",
             ])
+            .at(Field::Reason)
         })?;
         let today = wib_day(now).0;
         let day = match new.date.as_deref().map(str::trim).filter(|d| !d.is_empty()) {
@@ -1429,6 +1434,7 @@ impl Core {
                         "The day is today or before, written like 2027-03-08.",
                         "Harinya hari ini atau sebelumnya, ditulis seperti 2027-03-08.",
                     ])
+                    .at(Field::Date)
                 })?,
         };
         let same = self.state.pay.advances.iter();

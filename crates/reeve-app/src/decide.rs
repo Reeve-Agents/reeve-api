@@ -662,6 +662,7 @@ impl Core {
                     id: format!("Coba lagi. Sisa percobaan: {left}."),
                 },
                 why: None,
+                field: None,
             },
             CodeError::Closed { until } => No {
                 code: ErrorCode::CodeLocked,
@@ -671,6 +672,7 @@ impl Core {
                 ),
                 next: try_again((until - real).div_ceil(60)),
                 why: None,
+                field: None,
             },
         })
     }

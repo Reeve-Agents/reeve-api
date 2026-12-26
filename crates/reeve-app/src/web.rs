@@ -80,6 +80,7 @@ impl Reply {
                 next_step: one(next),
                 reason: None,
                 ask: None,
+                field: None,
             },
         };
         Reply::json(status_of(code), &refusal)

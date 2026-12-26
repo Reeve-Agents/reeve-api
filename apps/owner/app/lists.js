@@ -11,12 +11,12 @@ export function whole(written) {
 export function rowBody(form, hasLimit) {
   const name = (form.name || "").trim();
   const number = whole(form.number);
-  if (!name) return { missing: "needRowName" };
-  if (number === null) return { missing: "needNumber" };
+  if (!name) return { missing: "needRowName", field: "name" };
+  if (number === null) return { missing: "needNumber", field: "number" };
   if (!hasLimit) return { body: { name, number, unit: null, limit: null } };
   const written = (form.limit || "").trim();
   const limit = written ? whole(written) : null;
-  if (written && limit === null) return { missing: "needLimit" };
+  if (written && limit === null) return { missing: "needLimit", field: "limit" };
   return { body: { name, number, unit: (form.unit || "").trim() || null, limit } };
 }
 
@@ -48,8 +48,8 @@ function addRow(c, list) {
   const id = `add-${list.id}`;
   const add = () => {
     const made = rowBody(read(c, id), list.has_limit);
-    if (made.missing) return c.refuse(id, made.missing);
-    return c.send(id, `/lists/${list.id}`, made.body, ["name", "number", "unit", "limit"].map((key) => `${id}-${key}`));
+    if (made.missing) return c.refuse(id, made.missing, made.field);
+    return c.send(id, `/lists/${list.id}`, made.body, [], ["name", "number", "unit", "limit"].map((key) => `${id}-${key}`));
   };
   return h("div", { class: "card" }, h("h3", {}, `${c.w.addTo} ${list.name}`), fields(c, id, list), refusal(c, id), button(c, id, c.w.add, add));
 }
@@ -60,7 +60,7 @@ function item(c, list, row) {
   const change = (body) => c.send(id, `/lists/${list.id}/${encodeURIComponent(row.id)}`, body);
   const save = () => {
     const made = rowBody(read(c, id), list.has_limit);
-    return made.missing ? c.refuse(id, made.missing) : change(made.body);
+    return made.missing ? c.refuse(id, made.missing, made.field) : change(made.body);
   };
   return h("li", { class: "card" },
     h("h3", {}, row.name),

@@ -1,6 +1,6 @@
 // The screens of Runnable Reeve: how to call the core, what to show and when to look again.
 // The shapes are in crates/reeve-app/src/api.rs.
-import { h, mount, hush } from "./ui.js";
+import { h, mount, hush, atFault, markRefused } from "./ui.js";
 import { WORDS } from "./words.js";
 import { decide, inbox } from "./inbox.js";
 import { languageFor, setup, setupBody } from "./setup.js";
@@ -287,9 +287,12 @@ async function look(again) {
 
 const kept = (name) => root.querySelector(`[data-keep="${CSS.escape(name)}"]`);
 
+/** The boxes read since the screen was last drawn: at a press, the boxes of its form. */
+const typed = new Set();
+
 /** What the screens can ask for. Every change is one call after the owner pressed a button. */
 const actions = {
-  value: (name) => kept(name)?.value,
+  value: (name) => (typed.add(name), kept(name)?.value),
   checked: (name) => kept(name)?.checked === true,
   /** Puts words in a box and the cursor after them. Nothing is sent. */
   fill(name, value) {
@@ -328,12 +331,15 @@ const actions = {
     render();
     kept(`text-${id}`)?.focus();
   },
+  /** `field` is the box by its `data-keep`, or what it is called. Left out: the first empty one. */
   refuse(id, word, field) {
-    state.problem = { id, text: WORDS[state.lang][word] };
+    const read = [...typed].filter((name) => kept(name));
+    const box = (field && kept(field) ? field : atFault(field, read)) ?? read.find((name) => !kept(name).value.trim());
+    state.problem = { id, text: WORDS[state.lang][word], box };
     hush();
     render();
     showRefusal();
-    if (field) kept(field)?.focus();
+    if (box) kept(box)?.focus();
   },
   /** What Reeve read from a paste of people, kept for the screen until another press. */
   keepSeveral(value) {
@@ -402,11 +408,13 @@ const actions = {
     render();
   },
   /**
-   * `id` says which part of the screen shows a refusal. `secrets` are fields to empty after. Gives
+   * `id` says which part of the screen shows a refusal. `codes` are emptied after, whatever the
+   * answer; `emptied` only when it went through, so a refusal loses nothing. Gives
    * back what the program answered, or `false`. The same money of the same thing a moment ago is a
    * question first: what was pressed goes on, or not, when the owner has answered it.
    */
-  async send(id, path, body, secrets = []) {
+  async send(id, path, body, codes = [], emptied = []) {
+    const read = [...typed].filter((name) => kept(name));
     state.problem = null;
     state.busy = true;
     said.textContent = "";
@@ -414,10 +422,11 @@ const actions = {
     render();
     let got = false;
     let again = null;
+    let refused = {};
     try {
       const done = await call(path, body);
       // An owner code is not kept in the page, right or wrong.
-      for (const name of secrets) if (kept(name)) kept(name).value = "";
+      for (const name of [...codes, ...(done.ok ? emptied : [])]) if (kept(name)) kept(name).value = "";
       if (state.lock) {
         state.busy = false;
         await lookAtLock();
@@ -429,7 +438,10 @@ const actions = {
       // The same for a list of people: what Reeve read, and what it added, is on the screen.
       said.classList.toggle("unseen", path.startsWith("/tell") || path === "/people-lines" || path === "/promise-lines" || path === "/bills" || path === "/bills/read");
       if (done.ok) said.textContent = done.data.message || "";
-      else state.problem = { id, text: `${done.data.error.message} ${done.data.error.next_step}`.trim(), ask: done.data.error.ask };
+      else {
+        refused = done.data.error;
+        state.problem = { id, text: `${done.data.error.message} ${done.data.error.next_step}`.trim(), ask: done.data.error.ask };
+      }
       if (state.problem?.ask === "again") again = new Promise((answer) => (state.problem.other = answer));
     } catch (_lost) {
       // The change may be done or not: the page says it as soon as the program answers.
@@ -437,13 +449,18 @@ const actions = {
     }
     state.busy = false;
     await look(true);
+    // What was typed or the code was not accepted: that box is marked and gets the cursor. After any
+    // other refusal the cursor is in the code's field, where there is one, for the next try.
+    const about = refused.code === "not_accepted" || refused.code === "code_wrong";
+    const box = state.problem && !again ? ((about ? atFault(refused.field, read) : null) ?? codes[0]) : null;
+    if (box && about) state.problem.box = box;
     render();
     if (!got) showRefusal();
-    // A refused owner code: stay in its field, so the next try is one step away.
-    if (!got && secrets.length) kept(secrets[0])?.focus();
+    if (box) kept(box)?.focus();
     if (!again) return got;
     kept("same-money")?.focus();
-    if (await again) return actions.send(id, path, { ...body, again: true }, secrets);
+    for (const name of read) typed.add(name);
+    if (await again) return actions.send(id, path, { ...body, again: true }, codes, emptied);
     state.problem = null;
     said.textContent = WORDS[state.lang].sameMoneySaid;
     render();
@@ -583,6 +600,13 @@ const head = (w, business) =>
     h("button", { type: "button", class: "switch", "data-keep": "language", onclick: () => actions.language(state.lang === "en" ? "id" : "en") }, w.switchTo));
 
 function render() {
+  paint();
+  const box = state.problem?.box && kept(state.problem.box);
+  if (box) markRefused(root, box);
+  typed.clear();
+}
+
+function paint() {
   const w = WORDS[state.lang];
   document.documentElement.lang = state.lang;
   if (state.lock) {

@@ -1,6 +1,6 @@
 //! Everything the program knows besides its receipts (`state.json`), and the words for a refusal.
 
-use crate::api::{Change, DecisionKind, ErrorCode, Tongue};
+use crate::api::{Change, DecisionKind, ErrorCode, Field, Tongue};
 use crate::owner_code::OwnerCode;
 use crate::plan::{Both, Person, Plan, Row};
 use crate::plan_check::plan_of;
@@ -373,6 +373,9 @@ pub struct No {
     /// [`ErrorCode::Asked`] it is the number the owner is asked about, and goes only to the owner.
     /// Boxed so that a refusal stays small.
     pub why: Option<Box<str>>,
+    /// The box of the form that is refused: the screen puts the cursor there (W6-4R-9). `None` when
+    /// no one box is at fault.
+    pub field: Option<Field>,
 }
 
 impl No {
@@ -382,7 +385,14 @@ impl No {
             message: Both::new(message[0], message[1]),
             next: Both::new(next[0], next[1]),
             why: None,
+            field: None,
         }
+    }
+
+    /// The refusal is about this box of the form.
+    pub fn at(mut self, field: Field) -> No {
+        self.field = Some(field);
+        self
     }
 
     pub fn not_accepted(message: [&str; 2]) -> No {

@@ -2,8 +2,8 @@
 //! tell Reeve, stop and pause.
 
 use crate::api::{
-    AddPerson, AutomationAction, Change, ChangePerson, Choice, ErrorCode, Proposal, Question,
-    ScheduleKind, Setup, Tell, TellAnswer, TellStep, Telling as TellingView, Tongue,
+    AddPerson, AutomationAction, Change, ChangePerson, Choice, ErrorCode, Field, Proposal,
+    Question, ScheduleKind, Setup, Tell, TellAnswer, TellStep, Telling as TellingView, Tongue,
 };
 use crate::contact::{consent, email_of, phone_of};
 use crate::core::Core;
@@ -64,6 +64,7 @@ impl Core {
                 "The business needs a name of at most 60 letters.",
                 "Usaha perlu nama, paling banyak 60 huruf.",
             ])
+            .at(Field::Name)
         })?;
         let owner_code = self.choose_owner_code(&s.owner_code)?;
         self.state.setup = Some(Settings {
@@ -85,11 +86,13 @@ impl Core {
             ChoiceError::Digits => No::not_accepted([
                 "The owner code needs six digits or more, and only digits.",
                 "Kode pemilik perlu enam angka atau lebih, dan hanya angka.",
-            ]),
+            ])
+            .at(Field::Code),
             ChoiceError::TooEasy => No::not_accepted([
                 "That code is easy to guess. Please choose another one.",
                 "Kode itu mudah ditebak. Mohon pilih yang lain.",
-            ]),
+            ])
+            .at(Field::Code),
         })
     }
 
@@ -107,6 +110,7 @@ impl Core {
                 "A name has 1 to 60 letters.",
                 "Nama terdiri dari 1 sampai 60 huruf.",
             ])
+            .at(Field::Name)
         })?;
         let scanner = PiiScanner::new([name.as_str()]);
         let known = self.ledger.as_ref().map_or(&[][..], |l| l.store().known());
@@ -115,7 +119,8 @@ impl Core {
             return Err(No::not_accepted([
                 "Reeve uses this word or code in its own records. Please write the full name, or put a word before it.",
                 "Kata atau kode ini dipakai Reeve di catatannya sendiri. Mohon tulis nama lengkapnya, atau tambahkan satu kata di depannya.",
-            ]));
+            ])
+            .at(Field::Name));
         }
         Ok(name)
     }
@@ -127,7 +132,8 @@ impl Core {
         Err(No::not_accepted([
             "The due day is a day of the month, 1 to 31.",
             "Tanggal jatuh tempo adalah tanggal dalam bulan, 1 sampai 31.",
-        ]))
+        ])
+        .at(Field::DueDay))
     }
 
     fn check_amount(amount: u64) -> Result<u64, No> {
@@ -137,7 +143,8 @@ impl Core {
         Err(No::not_accepted([
             "Write the amount in whole rupiah, more than 0.",
             "Tulis jumlahnya dalam rupiah bulat, lebih dari 0.",
-        ]))
+        ])
+        .at(Field::Amount))
     }
 
     /// Adds a person. Two people can have the same name; the code tells them apart.
@@ -454,7 +461,8 @@ impl Core {
             return Err(No::not_accepted([
                 "Write what you want in a few sentences.",
                 "Tulis yang Anda mau dalam beberapa kalimat.",
-            ]));
+            ])
+            .at(Field::Words));
         }
         let stock: Vec<(String, String)> = self
             .state
@@ -636,6 +644,7 @@ impl Core {
         if let Some(time) = &change.time {
             plan.parts.minute = minutes(time).ok_or_else(|| {
                 No::not_accepted(["Write the time as 08:00.", "Tulis jamnya seperti 08:00."])
+                    .at(Field::Time)
             })?;
         }
         if let Some(new) = &change.message {
@@ -679,7 +688,8 @@ impl Core {
             return Err(No::not_accepted([
                 "The post has the name of somebody on your lists in it. Everyone can read the page, so please write it without the name.",
                 "Unggahannya memuat nama orang dari daftar Anda. Semua orang bisa membaca halaman itu, jadi mohon tulis tanpa nama.",
-            ]));
+            ])
+            .at(Field::Message));
         }
         Ok(Some(plan))
     }
@@ -1085,6 +1095,7 @@ impl Core {
             proposal: None,
             decision: None,
             list: None,
+            guess: None,
         };
         let reading = self.reading_now(telling);
         let (question, notes) = match &*reading {
@@ -1092,6 +1103,9 @@ impl Core {
             Reading::Parts { notes, .. } => (None, notes),
             Reading::Cannot(why) => {
                 view.message = why.message(t);
+                if let Cannot::AskText { guess, .. } = why {
+                    view.guess = Some(guess.clone());
+                }
                 return Some(view);
             }
         };

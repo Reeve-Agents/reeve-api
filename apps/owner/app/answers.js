@@ -71,7 +71,7 @@ function addFact(c) {
     const name = (c.value("fact-name") || "").trim();
     const value = (c.value("fact-value") || "").trim();
     if (!name || !value) return c.refuse("add-fact", "needFact");
-    return c.send("add-fact", "/facts", { name, value }, ["fact-name", "fact-value"]);
+    return c.send("add-fact", "/facts", { name, value }, [], ["fact-name", "fact-value"]);
   };
   return h("div", { class: "card" },
     h("h3", {}, c.w.addFact),
