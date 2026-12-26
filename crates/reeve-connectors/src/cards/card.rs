@@ -186,6 +186,11 @@ pub struct FileRead {
     /// of `columns`, one key for each language. A kept field of `keep` is a column that is not
     /// `nothing`; a field of `drop` is not in `columns`, because it is cut before anything is read.
     pub form: serde_json::Value,
+    /// Another way to write a heading of `form` or `drop`, for example in the other language of the
+    /// file: the heading of the file, then the heading of the form that it is. A form has one column
+    /// for each role, so a heading in two languages is one column and one alias.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub aliases: std::collections::BTreeMap<String, String>,
     /// Sheets of the file that hold no rows of this thing (a page of notes).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub skip_sheets: Vec<String>,

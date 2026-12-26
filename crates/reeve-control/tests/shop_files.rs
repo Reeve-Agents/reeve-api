@@ -304,6 +304,7 @@ fn small_reader() -> Reader {
         "Subtotal": {"money": {"kind": "sale", "sign": "plus"}}
     });
     file["unseen"] = json!([]);
+    file["aliases"] = json!({});
     value["read"][0]["keep"] = json!([
         {"name": "Order ID", "kind": "id"}, {"name": "Created", "kind": "day"},
         {"name": "Status", "kind": "text"}, {"name": "Subtotal", "kind": "money"}
@@ -353,9 +354,7 @@ fn a_cell_that_is_unsure_a_formula_without_a_result_or_a_long_number_is_never_mo
             .read(&book(vec![head_row(), data(order, d, sub)]), None)
             .unwrap_err();
         match &why {
-            Refused::Unsure { column: c, at } => {
-                assert_eq!((c.as_str(), at.len() > 3), (column, true));
-            }
+            Refused::Form(f) => assert_eq!((f.why, f.column.as_str()), (Why::Unsure, column)),
             other => panic!("{column}: {other:?}"),
         }
         assert!(why.words(Lang::Indonesian).contains(column));
@@ -567,7 +566,7 @@ fn the_check_of_a_card_judges_the_form_with_the_reader_and_never_lets_a_buyer_in
     let mut v = base.clone();
     v["read"][0]["file"]["form"]["place"] =
         json!({"column": {"name": "Created", "words": {"x": "y"}}});
-    assert!(more(&v).contains("the place is read from"));
+    assert!(more(&v).contains("the form:"), "{}", more(&v));
     // The source of the headings is said, and it is a page that anybody can open.
     let mut v = base.clone();
     v["read"][0]["file"]["sources"] = json!([]);
@@ -633,4 +632,92 @@ fn the_six_recorded_answers_of_the_card_give_what_their_kind_says() {
     assert_eq!(hostile.cut, 5);
     let all = format!("{hostile:?}");
     assert!(!all.contains("0812") && !all.contains("satpam") && !all.contains("Pembeli"));
+}
+
+#[test]
+fn a_heading_in_the_other_language_is_an_alias_and_two_of_one_column_are_twice() {
+    let base: Value = serde_json::from_str(&card_text(INVENTED)).unwrap();
+    let today = parse_day("2026-12-26").unwrap();
+    let has = |v: &Value, words: &str| {
+        judge_with(&v.to_string(), None, today, &check_form)
+            .refusals
+            .iter()
+            .any(|r| r.why.contains(words))
+    };
+    // An alias points to a heading of the form or of `drop`, and is none itself.
+    let mut v = base.clone();
+    v["read"][0]["file"]["aliases"]["Harga Baru"] = json!("No Such Heading");
+    assert!(has(&v, "points to `No Such Heading`"));
+    let mut v = base.clone();
+    v["read"][0]["file"]["aliases"]["Order ID"] = json!("Created");
+    assert!(has(&v, "is a heading of the form already"));
+    // The file in the other language is read, and the lines are the same as in the first one.
+    let head_en = "Order ID,Created,Product,Status,Subtotal,Seller voucher,Shipping fee,Refund,Payment method";
+    let head_id = "No. Pesanan,Dibuat,Produk,Status Pesanan,Subtotal Produk,Voucher Penjual,Ongkos Kirim,Pengembalian Dana,Metode Bayar";
+    let body = |status: &str| format!("INV-1,2026-12-03,Kaos,{status},150000,0,0,0,Transfer\n");
+    let en = reader()
+        .read(
+            &open_csv(&format!("{head_en}\n{}", body("Completed"))),
+            None,
+        )
+        .unwrap();
+    let id = reader()
+        .read(&open_csv(&format!("{head_id}\n{}", body("Selesai"))), None)
+        .unwrap();
+    assert_eq!(seen(&en.lines), seen(&id.lines));
+    // Two headings of one column in one file: the same column twice.
+    let twice = format!(
+        "{head_en},Metode Bayar\n{}x\n",
+        body("Completed").trim_end()
+    );
+    assert!(matches!(
+        reader().read(&open_csv(&twice), None),
+        Err(Refused::Twice { .. })
+    ));
+}
+
+#[test]
+fn the_unit_of_the_card_and_the_columns_in_thousands_are_one_statement() {
+    let today = parse_day("2026-12-26").unwrap();
+    let base: Value = serde_json::from_str(&card_text(INVENTED)).unwrap();
+    let said = |v: &Value| {
+        judge_with(&v.to_string(), None, today, &check_form)
+            .refusals
+            .iter()
+            .any(|r| {
+                r.why
+                    .contains("`in_thousands` of the form say different things")
+            })
+    };
+    assert!(!said(&base));
+    // The card says thousands and the form says nothing, or the form says it and the card does not.
+    let mut v = base.clone();
+    v["money"]["unit"] = json!("thousand_rupiah");
+    assert!(said(&v));
+    let mut v = base.clone();
+    v["read"][0]["file"]["form"]["in_thousands"] = json!(["Subtotal"]);
+    assert!(said(&v));
+    // Both say it, for every money column: good.
+    let mut v = base;
+    v["money"]["unit"] = json!("thousand_rupiah");
+    v["read"][0]["file"]["form"]["in_thousands"] =
+        json!(["Subtotal", "Seller voucher", "Shipping fee", "Refund"]);
+    assert!(!said(&v));
+}
+
+#[test]
+fn an_unsure_column_is_a_question_until_the_owner_has_said_what_it_is() {
+    let day: One = ("2026-12-03", CellKind::Day("2026-12-03".into()), false);
+    let order: One = ("INV-1", CellKind::Text, false);
+    let amount: One = ("150000", CellKind::Number, true);
+    let file = book(vec![head_row(), data(order, day, amount)]);
+    let reader = small_reader();
+    match reader.read(&file, None) {
+        Err(Refused::Form(f)) => assert_eq!((f.why, f.column.as_str()), (Why::Unsure, "Subtotal")),
+        other => panic!("{other:?}"),
+    }
+    // The owner said that the column is money: the same file is read, and the other columns are
+    // still not taken on trust.
+    let sure = reader.with_sure_columns(["Subtotal".to_string()]);
+    assert_eq!(sure.read(&file, None).unwrap().lines.len(), 1);
 }
