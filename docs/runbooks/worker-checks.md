@@ -97,7 +97,7 @@ Several projects use Rust on the same Mac, and Hans wants to work on it meanwhil
 Each worktree keeps its own Rust `target` folder, often 1 to 5 GB. On 2026-12-23 the project folder held 130 GB of build output in 142 folders.
 
 - Reuse your worktree for the next task. Make a new one only when two branches must be open at once.
-- When a PR is merged and you will not use that worktree again, run `cargo clean` in it. In a worktree you keep, do the same between two tasks once `target` is over 10 GB.
+- When a PR is merged and you will not use that worktree again, run `cargo clean` in it. In a worktree you keep, `scripts/dev/rust-queue.sh` does it for you: before a build it removes what older builds of our own crates left, once more than about 10 GB lies there. The packages from outside stay, so the next build costs about a minute more. (The rule "clean by hand over 10 GB" stood here since 2026-12-23 and nobody did it: on 2026-12-26 five worktrees held 137 GB.)
 - Only `target` in your own worktree. Never code, `.env`, `.git`, a database, a video, a worktree itself, or another worker's folder. Check first that no `cargo` or `node` process uses it.
 - A daily OpenBot routine of the orchestrator clears what is left in the project folder: build output of worktrees whose PR is merged and that nobody used for 24 hours. It skips folders in use, key files, committed folders and ready-made installers. (Hans left this choice to the orchestrator, 2026-12-23)
 

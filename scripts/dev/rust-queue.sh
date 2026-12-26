@@ -9,6 +9,10 @@
 # (CARGO_BUILD_JOBS and REEVE_TEST_THREADS change that for one command).
 # The queue file is shared with the other projects of this Mac. A build that does not use the queue is
 # seen by its compiler, and we wait for it too, at most REEVE_QUEUE_WAIT seconds (300).
+# Cargo never removes what an older build left behind: five worktrees held 137 GB of it (2026-12-26). So
+# before a build this script removes the output of our own crates when too much of it lies there; what the
+# packages from outside made stays, and the next build costs about a minute more.
+# REEVE_BUILD_LEFTOVERS changes the number of folders that is too much (250, about 10 GB); 0 never cleans.
 queue="$HOME/.cargo/antre.lock"
 
 folder() { lsof -a -p "$1" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p' | sed "s#^$HOME/##"; }
@@ -43,12 +47,30 @@ wait_for_others() {
   echo "rust-queue: waited long enough, building anyway" >&2
 }
 
+# Runs inside the queue, so nobody compiles into this folder now. A running program of it, as in a walk
+# through the screens, still needs its file: then the next build cleans.
+clean_leftovers() {
+  most="${REEVE_BUILD_LEFTOVERS:-250}"; [ "$most" -gt 0 ] || return 0
+  root=$(cargo locate-project --workspace --message-format plain 2>/dev/null) && root=${root%/Cargo.toml} || return 0
+  # Only the folder that belongs to these crates, never one that several projects share.
+  [ -z "$CARGO_TARGET_DIR" ] && [ -d "$root/target" ] && [ ! -L "$root/target" ] || return 0
+  left() { ls "$root/target/debug/incremental" 2>/dev/null | wc -l; }
+  n=$(left); [ "$n" -gt "$most" ] || return 0
+  pgrep -f "^$root/target/" >/dev/null && return 0
+  echo "rust-queue: removing what older builds left in target ($((n)) folders)" >&2
+  cargo clean --offline --workspace >/dev/null 2>&1
+  # Tests that no longer exist have no crate that would remove them.
+  [ "$(left)" -le "$most" ] || cargo clean --offline >/dev/null 2>&1
+  return 0
+}
+
 case "$1" in
-  "") sed -n '2,12p' "$0"; exit 2 ;;
+  "") sed -n '2,16p' "$0"; exit 2 ;;
   --who) who; exit 0 ;;
   --inside)
     shift
     wait_for_others
+    clean_leftovers
     export REEVE_HAS_QUEUE=1 CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-3}"
     exec cargo "$@"
     ;;
