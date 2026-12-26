@@ -10,6 +10,7 @@
 pub mod accepted;
 mod card;
 pub mod check;
+pub mod usual;
 
 pub use card::{
     Ask, Author, Card, Change, Columns, Cost, Count, Counting, Deduction, Demand, FileForm,
