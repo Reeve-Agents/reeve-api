@@ -81,6 +81,7 @@ Several projects use Rust on the same Mac, and Hans wants to work on it meanwhil
 | Looks at the run on `main` until its Rust step is through | "MAIN IS RED": repairing it comes before new work; tell the orchestrator |
 
 - It compiles and does not run the Rust tests again. When something landed that changes how a part behaves that your PR calls, merge `main` first and let "check" run again.
+- For the tests of the screens it takes the packages of any worktree on this Mac that has exactly those of `package-lock.json` (npm's own list of what is installed says so). It installs nothing.
 - `../wt-merge` belongs to the script alone: do not work there, it is reset at every run. Its first compile takes some minutes.
 - Its own test, with stand-ins for GitHub and the compiler: `npm run check:merge:test`.
 

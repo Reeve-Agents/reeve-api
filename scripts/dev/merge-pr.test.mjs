@@ -4,7 +4,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -39,6 +39,10 @@ grep -q broken apps/owner/app/x.js && { echo " FAIL x.test"; exit 1; }
 exit 0
 `;
 
+const LOCK = (version) => `${JSON.stringify({ packages: {
+  "": { name: "x" }, "node_modules/vitest": { version }, "node_modules/@reeve/a": { resolved: "packages/a", link: true },
+  "node_modules/only-linux": { version: "1.0.0", optional: true } } })}\n`;
+
 function setUp({ state = "OPEN false main MERGEABLE", check = "SUCCESS", run = "success|success|" } = {}) {
   const at = realpathSync(mkdtempSync(join(tmpdir(), "merge-pr-")));
   const origin = join(at, "origin.git");
@@ -54,7 +58,7 @@ function setUp({ state = "OPEN false main MERGEABLE", check = "SUCCESS", run = "
   program(join(repo, "scripts/dev/rust-queue.sh"), QUEUE);
   program(join(repo, "node_modules/.bin/vitest"), VITEST);
   program(join(repo, "scripts/dev/merge-pr.sh"), readFileSync(script, "utf8"));
-  put(".gitignore", "node_modules/\n"); put("package-lock.json", "{}\n");
+  put(".gitignore", "node_modules/\n"); put("package-lock.json", LOCK("4.1.0")); put("node_modules/.package-lock.json", LOCK("4.1.0"));
   put("crates/a.rs", "one\n"); put("crates/b.rs", "one\n"); put("apps/owner/app/x.js", "fine\n"); put("note.md", "a\n");
   execFileSync("git", ["init", "-q", "--bare", "-b", "main", origin], { env });
   git("init", "-q", "-b", "main"); git("remote", "add", "origin", origin);
@@ -149,6 +153,29 @@ cases("the screens are tested when they changed, and a red one stops it", async 
   const { code, said } = await s.start();
   assert.equal(code, 1);
   assert.match(said, /not merged: the screens fail with main .*FAIL x\.test/);
+});
+
+cases("the packages come from any worktree that has those of the lock, and from no other", async (make) => {
+  const screens = (r) => { r.pr({ "apps/owner/app/x.js": "better\n" }); r.main({ "note.md": "b\n" }); };
+  // Mine has none: the one of somebody else is taken, and stays as it is.
+  const r = make();
+  screens(r);
+  r.git("worktree", "add", "-q", "--detach", join(r.at, "other"));
+  renameSync(join(r.at, "repo/node_modules"), join(r.at, "other/node_modules"));
+  const took = await r.start();
+  assert.equal(took.code, 0, took.said);
+  assert.equal(count(r.calls(), "vitest run apps/owner"), 1);
+  assert.equal(readlinkSync(join(r.at, "wt-merge/node_modules")), join(r.at, "other/node_modules"));
+  // An older package than the lock says is not taken, and neither is a missing one.
+  for (const installed of [LOCK("4.0.9"), JSON.stringify({ packages: {} })]) {
+    const s = make();
+    screens(s);
+    writeFileSync(join(s.at, "repo/node_modules/.package-lock.json"), installed);
+    const { code, said } = await s.start();
+    assert.equal(code, 1);
+    assert.match(said, /no worktree has the packages of its package-lock\.json/);
+    assert.equal(count(s.calls(), "gh pr merge"), 0);
+  }
 });
 
 cases("only words changed: nothing is compiled", async (make) => {
