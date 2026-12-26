@@ -39,7 +39,7 @@ Amounts are whole rupiah. An amount is never negative; its kind says the directi
 | **Promise** | id; person (code); for what (up to 80 characters); kind of source (service, trip, brand work, pre-order, rent, other); amount; day due; promised day; parts that came (amount, day, receipt); state |
 | **Import** | the head of its file: form of the file, hash of the owner's file, **source** (id and version of the card), how its rows count (`rows` or `orders`), the day the file was made, how many lines |
 | **Money line** | **kind**; amount; day it counts; day it was paid out; order number; thing; the name the file gives it (for the kinds "other"); **place**; origin (sheet and cell, or rule name with the cells it used). Its number is its place in the import; the source and the hash are in the head |
-| **Thing** | id; name; names it has in each place; costs with the first day of each |
+| **Thing** | id (made from its first name); names it has in each place; costs with the first day of each; when the owner did not know |
 | **Ad spend** | place; first and last day; amount; by thing, or "spread"; from file or typed |
 | **Trial** | id; what changes; old state; measured by which figure; limit; floor; days or cases needed; day of the answer; state; result; receipts |
 | **Lesson** | one sentence; kind (measured, said, tried); source; since; asked again on; used in |
@@ -101,13 +101,26 @@ One code for a shop, a web shop, a service, a trip, content and rent (`crates/re
 |---|---|
 | `source`, `version`, `once` | The card: its id, its version, and whether a file counts by `rows` or by `orders` |
 | `place` | `{"fixed": "shopee"}`, or `{"column": {"name": "Channel", "words": {"Tokopedia": "tokopedia"}}}` |
-| `columns` | Every column by its heading, with its use: `order`, `thing`, `day`, `paid_out`, `place`, `nothing`, `paid` (what was paid out for the row), `{"status": {"Completed": "counts", "Canceled": "called_off"}}`, `{"money": {"kind": "platform_fee", "sign": "minus"}}`, or for a form with one amount in each row `{"amount": {"signed": true}}` with `{"what": {"charge": "sale"}}` |
+| `columns` | Every column by its heading, with its use: `order`, `thing`, `variant` (the thing is "Totebag, Merah" then), `pieces`, `day`, `paid_out`, `place`, `nothing`, `paid` (what was paid out for the row), `{"status": {"Completed": "counts", "Canceled": "called_off"}}`, `{"money": {"kind": "platform_fee", "sign": "minus"}}`, or for a form with one amount in each row `{"amount": {"signed": true}}` with `{"what": {"charge": "sale"}}` |
 | `days` | `day_first` or `month_first`, for days that are text. Left out: only real days and `2026-12-03` |
 | `thousands` | `.` or `,`, for amounts that are text. Left out: asked |
 | `in_thousands` | The columns that are in thousands of rupiah |
+| `one_each` | `true` when every sale in the file is one job, one seat or one room. Without it and without a column of `pieces` the number is not known, never one |
 | `bank` | `true` for a statement of an account (BR-034) |
 
 **The payout is the judge** (`payout.rs`). What the lines of an order, or of a whole payout, come to is compared with what the file says was paid out. What is off is a line `difference` or `difference_more`, from the rule `payout_check` (one row) or `payout_total` (the whole), with the cells it was computed from. So the book always comes to the money that came, and one missing rupiah is found.
+
+### What a thing costs (T-DP-756)
+
+`crates/reeve-control/src/book/costs.rs` and `shares.rs`. A thing is a name in a place. The owner says what one piece costs and from which day; a later cost leaves the sales before it as they were.
+
+| Question | Answer |
+|---|---|
+| Which money belongs to a thing? | A line that names it. The money of an order in a payout is shared out to the things that the order file has in it, by what each was sold for, in whole rupiah; what is left goes to the largest |
+| What is asked? | Things without a cost, what sold most first: sales less refunds in the 30 days up to the last sale in the book. At most ten for each file that is read; an answer takes one of the ten |
+| "I do not know" | Kept with its day, asked again after 30 days. Unknown is never Rp0, and a day before the first cost is unknown too |
+| No cost of its own | A service, an hour of work. Another word than Rp0 |
+| Two names, one thing | Only when the owner says so. The costs of the one it is joined to hold for both; taken apart, each has what it had |
 
 ### Who gets a text (INC-10)
 

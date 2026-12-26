@@ -19,6 +19,7 @@ fn lines(orders: impl IntoIterator<Item = String>) -> Vec<Line> {
         order: Some(order),
         thing: Some("Kaos polos hitam, L".into()),
         name: None,
+        pieces: None,
         place: "shopee".into(),
         origin: Origin::Cell("Orders!B7".into()),
     };

@@ -534,3 +534,36 @@ fn a_form_says_what_is_wrong_with_itself() {
         v["columns"]["PPh 23"] = json!("nothing");
     }, "no column is money");
 }
+
+/// How many pieces were sold is in the file or not known, and a variant is a thing of its own.
+#[test]
+fn pieces_and_variants_come_from_their_columns_and_are_never_one_by_itself() {
+    let (form, _) = shop_orders();
+    let mut value = serde_json::to_value(&form).unwrap();
+    value["columns"]["Variation"] = json!("variant");
+    value["columns"]["Quantity"] = json!("pieces");
+    let with = self::form(value);
+    assert_eq!(with.faults(), Vec::<String>::new());
+    let rows = |variant: &str, quantity: &str| {
+        let row = format!("5800-1 | Tokopedia | 2026-12-01 | Totebag | {variant} | {quantity} | Completed | 90000 | -5000");
+        table("Orders", &format!("Order ID | Channel | Created | Product | Variation | Quantity | Status | Subtotal | Seller voucher\n {row}"))
+    };
+    let sale = |variant: &str, quantity: &str| {
+        let made = made(&with, &rows(variant, quantity)).unwrap();
+        // The voucher is not sold by the piece.
+        assert_eq!(made.lines[1].pieces, None);
+        (made.lines[0].thing.clone().unwrap(), made.lines[0].pieces)
+    };
+    assert_eq!(sale("Merah", "3"), ("Totebag, Merah".into(), Some(3)));
+    assert_eq!(sale("-", "2.0"), ("Totebag".into(), Some(2)));
+    assert_eq!(sale("", ""), ("Totebag".into(), None));
+    for (quantity, why) in [("1.5", Why::Pieces), ("-1", Why::Pieces), ("two", Why::Pieces), ("?2", Why::Unsure), ("=A1", Why::NoResult)] {
+        assert_eq!(made_fault(&with, &rows("", quantity)).why, why, "{quantity}");
+    }
+    // Without the column nobody knows, unless the card says that every row is one job or one seat.
+    let (mut jobs, rows) = service();
+    let pieces = |form: &Form| made(form, &rows).unwrap().lines.iter().map(|l| l.pieces).collect::<Vec<_>>();
+    assert_eq!(pieces(&jobs), [None, None, None]);
+    jobs.one_each = true;
+    assert_eq!(pieces(&jobs), [None, Some(1), None], "a deposit and a cost are no pieces");
+}

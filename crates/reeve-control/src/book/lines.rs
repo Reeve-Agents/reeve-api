@@ -55,6 +55,10 @@ pub struct Form {
     /// never guessed. Left out: whole rupiah.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub in_thousands: BTreeSet<String>,
+    /// Every sale in this file is one piece: a job, a seat, a room for a month. Left out, and without a
+    /// column of pieces, the number is not known.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub one_each: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -91,6 +95,10 @@ pub enum Sign {
 pub enum Use {
     Order,
     Thing,
+    /// Colour, size, day of a trip: the thing is "Totebag, Merah" then.
+    Variant,
+    /// How many pieces the row is about: a whole number.
+    Pieces,
     /// The day it counts.
     Day,
     /// The day it was paid out. Empty: not yet.
@@ -135,6 +143,8 @@ pub enum Why {
     Day,
     /// Not an amount.
     Amount,
+    /// Not a whole number of pieces.
+    Pieces,
     /// Not whole rupiah.
     Parts,
     /// The amount is text with dots or commas, and the card does not say which are thousands.
@@ -178,6 +188,10 @@ impl Fault {
             Why::Amount => (
                 format!("Cell {at} (\"{c}\") is not an amount that Reeve can read."),
                 format!("Sel {at} (\"{c}\") bukan jumlah uang yang bisa dibaca Reeve."),
+            ),
+            Why::Pieces => (
+                format!("Cell {at} (\"{c}\") is not a whole number of pieces."),
+                format!("Sel {at} (\"{c}\") bukan jumlah barang yang bulat."),
             ),
             Why::Parts => (
                 format!("Cell {at} (\"{c}\") is not in whole rupiah."),
@@ -262,6 +276,8 @@ impl Form {
         for (what, columns) in [
             ("the order", with(|u| *u == Use::Order)),
             ("the thing", with(|u| *u == Use::Thing)),
+            ("the variant", with(|u| *u == Use::Variant)),
+            ("how many pieces", with(|u| *u == Use::Pieces)),
             ("the day", with(|u| *u == Use::Day)),
             ("the day it was paid out", with(|u| *u == Use::PaidOut)),
             (
@@ -302,6 +318,12 @@ impl Form {
         }
         if self.once == Once::Orders && with(|u| *u == Use::Order).is_empty() {
             out.push("a file of orders needs the column of the order".into());
+        }
+        if self.one_each && !with(|u| *u == Use::Pieces).is_empty() {
+            out.push("a column says how many pieces, so not every row is one".into());
+        }
+        if with(|u| *u == Use::Thing).is_empty() && !with(|u| *u == Use::Variant).is_empty() {
+            out.push("a variant needs the column of the thing".into());
         }
         let places = with(|u| *u == Use::Place);
         match &self.place {
@@ -359,6 +381,15 @@ impl Form {
         };
         let order = of(|u| *u == Use::Order).map(words).transpose()?;
         let thing = of(|u| *u == Use::Thing).map(words).transpose()?;
+        let variant = of(|u| *u == Use::Variant).map(words).transpose()?;
+        let thing = match (thing, variant) {
+            (Some(thing), Some(variant)) => Some(format!("{thing}, {variant}")),
+            (thing, variant) => thing.or(variant),
+        };
+        let pieces = match of(|u| *u == Use::Pieces) {
+            Some(c) => Some(pieces(can_be_read(c)?).ok_or_else(|| fault(c, Why::Pieces))?),
+            None => self.one_each.then_some(1),
+        };
         let mut called_off = false;
         if let Some(c) = of(|u| matches!(u, Use::Status(_))) {
             let Use::Status(known) = &self.columns[&c.column] else {
@@ -432,6 +463,7 @@ impl Form {
             order: order.clone(),
             thing: thing.clone(),
             name,
+            pieces: pieces.filter(|_| kind == Kind::Sale),
             place: place.clone(),
             origin: Origin::Cell(at.into()),
         };
@@ -556,6 +588,13 @@ fn turned(kind: Kind, usual: i64, called: &str) -> (Kind, Option<String>) {
         (_, true) if kind.way() == Way::In => (Kind::OtherOut, name),
         (_, true) => (Kind::OtherIn, name),
     }
+}
+
+/// `3`, `3.0`. Nothing is half a piece, and an empty cell says nothing (it is not here).
+fn pieces(c: &Named) -> Option<u32> {
+    let whole = matches!(c.kind, CellKind::Number | CellKind::Text);
+    let n = number(&c.text, 0).ok().filter(|n| whole && *n >= 0);
+    n.and_then(|n| u32::try_from(n).ok())
 }
 
 /// A number as a sheet keeps it: `13000`, `-13000.0`, `1.3E4`. `zeros`: 3 for thousands of rupiah.
