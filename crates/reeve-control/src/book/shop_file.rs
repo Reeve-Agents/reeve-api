@@ -33,6 +33,7 @@ use reeve_connectors::forms::sheet::{
     Book, Cell, CellKind, Kind as FileKind, Row, Sheet, SheetKind,
 };
 use reeve_verify::Lang;
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// How many rows from the top may hold the headings.
@@ -56,6 +57,69 @@ pub struct Reader {
     /// A plain sheet (`plain_sheet.rs`): the owner chose the columns, so a cell under no heading is
     /// cut like the others, and a chosen text column that holds a person is refused.
     plain: Option<Plain>,
+    /// Of the text of a line of a statement (`Form::bank`), what stays. Left alone: nothing.
+    keep: Keep,
+}
+
+/// Which part of the text of a bank line stays (T-CN-758). The rest is cut before any cell exists:
+/// a bank writes the name of whoever paid into that text. Whatever is chosen, a word with six
+/// digits or more (an account, a phone) and an address of mail never stays.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum Keep {
+    /// No text at all: the line says how much and when.
+    #[default]
+    Nothing,
+    /// The first words, as many as 1 to 8: `TRSF E-BANKING CR`.
+    First(u8),
+    /// Only these words, wherever they stand, in any case: `TRSF`, `QRIS`, `BIAYA`.
+    Words(BTreeSet<String>),
+}
+
+/// The most words that `Keep::First` may keep.
+const MOST_WORDS: u8 = 8;
+/// The longest text a line keeps.
+const LONGEST_TEXT: usize = 60;
+
+/// The words of a text of a bank line, in order, without what is never kept.
+pub fn words_of_text(text: &str) -> Vec<&str> {
+    let digits = |w: &str| w.chars().filter(char::is_ascii_digit).count();
+    text.split(|c: char| c.is_whitespace() || "/,;:|*".contains(c))
+        .filter(|w| !w.is_empty() && !w.contains('@') && digits(w) < 6)
+        .collect()
+}
+
+impl Keep {
+    /// Whether the choice can be used.
+    pub fn fits(&self) -> bool {
+        match self {
+            Keep::Nothing => true,
+            Keep::First(n) => (1..=MOST_WORDS).contains(n),
+            Keep::Words(w) => !w.is_empty() && w.len() <= 40 && w.iter().all(|x| !x.trim().is_empty()),
+        }
+    }
+
+    /// The part of the text that stays, possibly nothing.
+    pub fn cut(&self, text: &str) -> String {
+        let words = words_of_text(text);
+        let kept: Vec<&str> = match self {
+            Keep::Nothing => Vec::new(),
+            Keep::First(n) => words.into_iter().take(usize::from(*n)).collect(),
+            Keep::Words(chosen) => {
+                let chosen: BTreeSet<String> = chosen.iter().map(|w| w.trim().to_uppercase()).collect();
+                words.into_iter().filter(|w| chosen.contains(&w.to_uppercase())).collect()
+            }
+        };
+        let mut out = kept.join(" ");
+        if out.len() > LONGEST_TEXT {
+            let mut end = LONGEST_TEXT;
+            while !out.is_char_boundary(end) {
+                end -= 1;
+            }
+            out.truncate(end);
+        }
+        out
+    }
 }
 
 /// What a reader of a plain sheet adds.
@@ -181,6 +245,7 @@ impl Reader {
             skip_sheets: file.skip_sheets.iter().cloned().collect(),
             rows_after_heading: file.rows_after_heading as usize,
             plain: None,
+            keep: Keep::Nothing,
         })
     }
 
@@ -198,7 +263,14 @@ impl Reader {
             skip_sheets: BTreeSet::new(),
             rows_after_heading: 0,
             plain: Some(Plain { signed }),
+            keep: Keep::Nothing,
         }
+    }
+
+    /// The part of the text of a line of a statement that stays (only for `Form::bank`).
+    pub fn with_keep(mut self, keep: Keep) -> Reader {
+        self.keep = keep;
+        self
     }
 
     fn known(&self, heading: &str) -> bool {
@@ -380,6 +452,21 @@ impl Reader {
         // lines of each row (`payout.rs`).
         let made = payout::made(&self.form, &rows).map_err(Refused::Form)?;
         (out.lines, out.differences) = (made.lines, made.differences);
+        if self.form.bank {
+            // The text of a line is shown by the name of the line; what tells two lines of one day
+            // apart (a reference, the balance after it) is not an order number of anybody, and no
+            // buyer is in it: it stays out of the judging of order numbers.
+            let mut orders: Vec<Option<String>> = Vec::with_capacity(out.lines.len());
+            for l in &mut out.lines {
+                l.name = l.thing.take();
+                orders.push(l.order.take());
+            }
+            out.left_out = leave_out(&mut out.lines, are_orders).map_err(Refused::Buyer)?;
+            for (l, order) in out.lines.iter_mut().zip(orders) {
+                l.order = order;
+            }
+            return Ok(out);
+        }
         out.left_out = leave_out(&mut out.lines, are_orders).map_err(Refused::Buyer)?;
         Ok(out)
     }
@@ -415,12 +502,28 @@ impl Reader {
             if empty {
                 continue;
             }
+            // The text of a line of a statement: only the part that the owner chose is read.
+            let text = if self.form.bank && self.form.columns.get(heading) == Some(&Use::Thing) {
+                let kept = self.keep.cut(&c.text);
+                out.cut += usize::from(kept != c.text.trim());
+                if kept.is_empty() {
+                    continue;
+                }
+                kept
+            } else {
+                c.text.clone()
+            };
             // What the owner chose as words must not hold a person.
             let words_column = matches!(
                 self.form.columns.get(heading),
                 Some(Use::Thing | Use::Order | Use::Status(_))
             );
-            if self.plain.is_some() && words_column && looks_like_person_data(&c.text) {
+            let person = if self.form.bank && self.form.columns.get(heading) == Some(&Use::Order) {
+                text.contains('@')
+            } else {
+                looks_like_person_data(&text)
+            };
+            if self.plain.is_some() && words_column && person {
                 let column = heading.clone();
                 return Err(Refused::Person { column, at });
             }
@@ -432,7 +535,7 @@ impl Reader {
             named.push(Named {
                 column,
                 at,
-                text: c.text.clone(),
+                text,
                 unsure: c.unsure && !self.sure.contains(heading),
                 kind: if dotted {
                     CellKind::Text

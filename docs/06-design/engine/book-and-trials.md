@@ -157,6 +157,19 @@ A file that no card knows is no dead end. `plain_sheet.rs` gives back its headin
 
 The library has no screen and keeps nothing: `columns` → `Choice` → `questions` → `read`, with `recall` and `Remembered::of` to look the choice up. Where a remembered choice is kept is for the app. Not covered: a sheet whose rows carry a buyer's name in a column the owner chose as the thing (only phones, emails and addresses are recognised, a bare name is not).
 
+### A statement of a bank account (T-CN-758, second PR)
+
+A statement is a file whose lines are money that came in or went out and whose text holds the name of whoever paid. Two cards (`mandiri-statement-file`, `bri-statement-file`, every heading unseen) and a plain sheet with `bank: Some(keep)` read it the same way: `Form::bank` is set, so the lines are other money in and out and the statement confirms and adds none (BR-034, `once::book` puts them in `bank`).
+
+| Rule | How it holds | Test (`bank_statement::`) |
+|---|---|---|
+| Names in the text of a line are cut to the part the owner chose | `Keep::Nothing` (the default), `Keep::First(1 to 8)` or `Keep::Words(list)`, applied to the cell before it exists; a word with six digits or more and a word with `@` never stay, whatever is chosen; at most 60 characters; what was cut is counted. `common_words` gives the words that come at least twice in a column, so that the owner picks the kinds of transfer and not a name | `the_text_of_a_line_is_cut_to_the_part_the_owner_chose`, `a_second_description_column_is_cut_before_it_is_read` |
+| Two statements that overlap count each line once | The balance after a line (or a reference) is the order of the line, so two equal transfers of one day stay two and the second file adds none. The order of the lines is kept out of the judging of order numbers | `two_statements_that_overlap_count_each_line_once` |
+| The statement confirms and does not add | The head says `bank`; the lines are in `Book::bank`, in no sum | `the_statement_confirms_and_adds_nothing` |
+| A statement in a plain sheet | `Choice.bank`; no fee, status or pieces; a reference with a mail is refused | `a_statement_in_a_plain_sheet_is_read_the_same_way` |
+
+The part of the text that the owner chose is part of what the statements have in common: a statement read with another choice than an earlier one has other texts, and its lines count as other lines. Not covered: real statements (no heading has been seen), BCA, BNI, BSI and the other banks, pdf statements.
+
 ### Who gets a text (INC-10)
 
 ```text

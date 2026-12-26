@@ -30,6 +30,7 @@ fn choice() -> Choice {
         place: "toko".into(),
         days: None,
         thousands: None,
+        bank: None,
     }
 }
 
