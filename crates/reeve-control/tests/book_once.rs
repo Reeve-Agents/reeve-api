@@ -25,6 +25,7 @@ fn line(kind: Kind, amount: u64, on: u32, paid_out: Option<u32>, order: &str) ->
         order: (!order.is_empty()).then(|| order.into()),
         thing: None,
         name: None,
+        pieces: None,
         place: "shopee".into(),
         origin: Origin::Cell("A!B2".into()),
     }

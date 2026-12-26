@@ -71,8 +71,18 @@ Several projects use Rust on the same Mac, and Hans wants to work on it meanwhil
 
 - Leave `docs/06-design/delivery/coverage.md` and `CHANGELOG.md` out of your PR. They change in every task, so they made every open PR conflict with every other one. Write one line that starts with "Changelog:" in the PR text; the orchestrator updates both files on `main` in batches.
 - In a backlog, change only your own row.
-- If `main` moved after your push and your "check" is green, look at what landed. When it touches no module that your PR changes or calls, and there is no conflict, merge. When it does, merge `main` first and run the tests again.
-- Look at the check on `main` after your merge. If it is red, fixing it comes before new work.
+- **Merge only with `scripts/dev/merge-pr.sh <number>`** (Hans's Mac; since 2026-12-26). Start it when the PR is open and let it run; not `gh pr merge`, not the button on GitHub. GitHub checks a PR with the `main` of that moment. Four times in one night two PRs were green alone and did not compile together.
+
+| What the script does | What it means for you |
+|---|---|
+| Waits for a green "check" on the last commit | Nothing to watch |
+| `main` has moved since your branch took it in, and either side touched Rust or the screens: it makes the merged tree in `../wt-merge`, compiles all crates through the queue and runs the tests of the screens. `main` moves again meanwhile: once more | "not merged: does not compile with main ...": merge `main` into your branch, repair, push, start it again |
+| Squash-merges exactly that commit, one merge at a time on this Mac | A second one waits for its turn |
+| Looks at the run on `main` until its Rust step is through | "MAIN IS RED": repairing it comes before new work; tell the orchestrator |
+
+- It compiles and does not run the Rust tests again. When something landed that changes how a part behaves that your PR calls, merge `main` first and let "check" run again.
+- `../wt-merge` belongs to the script alone: do not work there, it is reset at every run. Its first compile takes some minutes.
+- Its own test, with stand-ins for GitHub and the compiler: `npm run check:merge:test`.
 
 ## When you audit
 
