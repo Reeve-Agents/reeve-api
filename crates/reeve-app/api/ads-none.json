@@ -1,0 +1,18 @@
+{
+  "method": "POST",
+  "path": "/api/v1/ads/tiktok",
+  "request": {
+    "from": "2027-01-08",
+    "no_ads": true,
+    "to": "2027-01-08"
+  },
+  "status": 200,
+  "en": {
+    "message": "Written down: no ads, 8 January 2027.",
+    "revision": 31
+  },
+  "id": {
+    "message": "Dicatat: tidak pasang iklan, 8 Januari 2027.",
+    "revision": 31
+  }
+}

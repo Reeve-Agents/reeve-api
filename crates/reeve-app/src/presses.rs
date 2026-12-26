@@ -83,7 +83,7 @@ fn about_money(call: &Call, id: &str) -> Option<Doing> {
         .split_once('/')
         .map_or((path, None), |(r, m)| (r, Some(m)));
     let money = match (room, more) {
-        ("promises" | "promise-lines" | "came-in" | "pay" | "month", _) => true,
+        ("promises" | "promise-lines" | "came-in" | "pay" | "month" | "ads", _) => true,
         ("bills", more) => more != Some("read"),
         ("people" | "things", more) => more.is_some(),
         ("hand", Some(more)) => more.ends_with("/came-in"),

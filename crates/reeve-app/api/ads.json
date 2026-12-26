@@ -1,0 +1,205 @@
+{
+  "method": "GET",
+  "path": "/api/v1/ads",
+  "status": 200,
+  "en": {
+    "periods": [
+      {
+        "amount": null,
+        "before_ads": true,
+        "from": "2027-01-01",
+        "month": "2027-01",
+        "month_text": "January 2027",
+        "place": "shopee",
+        "state": "not_said",
+        "taken": 200000,
+        "taken_text": "Rp200,000",
+        "text": "before ads",
+        "to": "2027-01-20",
+        "told": []
+      },
+      {
+        "amount": null,
+        "before_ads": true,
+        "from": "2027-01-08",
+        "month": "2027-01",
+        "month_text": "January 2027",
+        "place": "tiktok",
+        "state": "not_said",
+        "taken": 0,
+        "taken_text": "Rp0",
+        "text": "before ads",
+        "to": "2027-01-08",
+        "told": []
+      },
+      {
+        "amount": 750000,
+        "before_ads": false,
+        "from": "2026-12-01",
+        "month": "2026-12",
+        "month_text": "December 2026",
+        "place": "shopee",
+        "state": "known",
+        "taken": 0,
+        "taken_text": "Rp0",
+        "text": "Rp750,000",
+        "to": "2026-12-31",
+        "told": [
+          {
+            "amount": 750000,
+            "days_text": "1 to 31 December 2026",
+            "from": "2026-12-01",
+            "text": "Rp750,000",
+            "to": "2026-12-31"
+          }
+        ]
+      },
+      {
+        "amount": 0,
+        "before_ads": false,
+        "from": "2026-11-03",
+        "month": "2026-11",
+        "month_text": "November 2026",
+        "place": "shopee",
+        "state": "no_ads",
+        "taken": 0,
+        "taken_text": "Rp0",
+        "text": "no ads",
+        "to": "2026-11-30",
+        "told": [
+          {
+            "amount": null,
+            "days_text": "3 to 30 November 2026",
+            "from": "2026-11-03",
+            "text": "no ads",
+            "to": "2026-11-30"
+          }
+        ]
+      }
+    ],
+    "questions": [
+      {
+        "can_be_none": false,
+        "from": "2027-01-01",
+        "month": "2027-01",
+        "no_ads_since": "2026-11-03",
+        "no_ads_since_text": "3 November 2026",
+        "place": "shopee",
+        "to": "2027-01-20",
+        "words": "Your payouts of that month took Rp200,000 for ads of shopee. How much did you spend on ads, 1 to 20 January 2027, all together, that included?"
+      },
+      {
+        "can_be_none": true,
+        "from": "2027-01-08",
+        "month": "2027-01",
+        "no_ads_since": "2027-01-08",
+        "no_ads_since_text": "8 January 2027",
+        "place": "tiktok",
+        "to": "2027-01-08",
+        "words": "Did you buy ads for tiktok, 8 January 2027? How much, all together?"
+      }
+    ],
+    "revision": 31,
+    "says": "What you pay for ads yourself is in no file of a shop. Until you say it, a figure is \"before ads\"."
+  },
+  "id": {
+    "periods": [
+      {
+        "amount": null,
+        "before_ads": true,
+        "from": "2027-01-01",
+        "month": "2027-01",
+        "month_text": "Januari 2027",
+        "place": "shopee",
+        "state": "not_said",
+        "taken": 200000,
+        "taken_text": "Rp200.000",
+        "text": "sebelum iklan",
+        "to": "2027-01-20",
+        "told": []
+      },
+      {
+        "amount": null,
+        "before_ads": true,
+        "from": "2027-01-08",
+        "month": "2027-01",
+        "month_text": "Januari 2027",
+        "place": "tiktok",
+        "state": "not_said",
+        "taken": 0,
+        "taken_text": "Rp0",
+        "text": "sebelum iklan",
+        "to": "2027-01-08",
+        "told": []
+      },
+      {
+        "amount": 750000,
+        "before_ads": false,
+        "from": "2026-12-01",
+        "month": "2026-12",
+        "month_text": "Desember 2026",
+        "place": "shopee",
+        "state": "known",
+        "taken": 0,
+        "taken_text": "Rp0",
+        "text": "Rp750.000",
+        "to": "2026-12-31",
+        "told": [
+          {
+            "amount": 750000,
+            "days_text": "1 sampai 31 Desember 2026",
+            "from": "2026-12-01",
+            "text": "Rp750.000",
+            "to": "2026-12-31"
+          }
+        ]
+      },
+      {
+        "amount": 0,
+        "before_ads": false,
+        "from": "2026-11-03",
+        "month": "2026-11",
+        "month_text": "November 2026",
+        "place": "shopee",
+        "state": "no_ads",
+        "taken": 0,
+        "taken_text": "Rp0",
+        "text": "tidak pasang iklan",
+        "to": "2026-11-30",
+        "told": [
+          {
+            "amount": null,
+            "days_text": "3 sampai 30 November 2026",
+            "from": "2026-11-03",
+            "text": "tidak pasang iklan",
+            "to": "2026-11-30"
+          }
+        ]
+      }
+    ],
+    "questions": [
+      {
+        "can_be_none": false,
+        "from": "2027-01-01",
+        "month": "2027-01",
+        "no_ads_since": "2026-11-03",
+        "no_ads_since_text": "3 November 2026",
+        "place": "shopee",
+        "to": "2027-01-20",
+        "words": "Uang cair bulan itu dipotong Rp200.000 untuk iklan shopee. Berapa semua biaya iklan, 1 sampai 20 Januari 2027, termasuk potongan itu?"
+      },
+      {
+        "can_be_none": true,
+        "from": "2027-01-08",
+        "month": "2027-01",
+        "no_ads_since": "2027-01-08",
+        "no_ads_since_text": "8 Januari 2027",
+        "place": "tiktok",
+        "to": "2027-01-08",
+        "words": "Anda pasang iklan untuk tiktok, 8 Januari 2027? Berapa semuanya?"
+      }
+    ],
+    "revision": 31,
+    "says": "Iklan yang Anda bayar sendiri tidak ada di file toko mana pun. Sampai Anda mengisinya, angkanya \"sebelum iklan\"."
+  }
+}

@@ -123,6 +123,9 @@ fn every_example_has_the_shape_of_its_route() {
     both::<ChangeClass, Done>(seen, "answer-class");
     both::<AddFact, Done>(seen, "facts-add");
     both::<ChangeFact, Done>(seen, "facts-change");
+    answer::<Ads>(seen, "ads");
+    both::<SayAds, Done>(seen, "ads-amount");
+    both::<SayAds, Done>(seen, "ads-none");
     answer::<Things>(seen, "things");
     both::<SayThing, Done>(seen, "thing-cost");
     both::<SayThing, Refusal>(seen, "thing-nothing");
