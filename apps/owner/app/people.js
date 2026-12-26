@@ -11,7 +11,7 @@ export function personBody(form, had) {
   const name = (form.name || "").trim();
   // Somebody who owes once has no monthly amount: nothing is asked of a day or an amount they do not have.
   if (had?.no_monthly && !(form.amount || "").replace(/[0\s.,]/g, "")) {
-    if (!name) return { missing: "needPersonName" };
+    if (!name) return { missing: "needPersonName", field: "name" };
     const body = { name };
     for (const key of ["phone", "email"]) {
       const value = (form[key] || "").trim();
@@ -22,9 +22,9 @@ export function personBody(form, had) {
   const due_day = Number(form.day);
   const written = (form.amount || "").trim();
   const amount = /^\d{1,3}([.,]\d{3})*$|^\d+$/.test(written) ? Number(written.replace(/[.,]/g, "")) : 0;
-  if (!name) return { missing: "needPersonName" };
-  if (!Number.isInteger(due_day) || due_day < 1 || due_day > 31) return { missing: "needDayNumber" };
-  if (!amount) return { missing: "needAmount" };
+  if (!name) return { missing: "needPersonName", field: "name" };
+  if (!Number.isInteger(due_day) || due_day < 1 || due_day > 31) return { missing: "needDayNumber", field: "due_day" };
+  if (!amount) return { missing: "needAmount", field: "amount" };
   const body = { name, due_day, amount };
   for (const key of ["phone", "email"]) {
     const value = (form[key] || "").trim();
@@ -72,12 +72,12 @@ const button = (c, keep, label, act, kind = "btn") =>
 export function addPerson(c) {
   const add = () => {
     const made = personBody(read(c, "add"));
-    if (made.missing) return c.refuse("add", made.missing);
+    if (made.missing) return c.refuse("add", made.missing, made.field);
     const said = chosen(c, "add-agreed");
     if (said.missing) return c.refuse("add", said.missing);
     const body = said.agreed ? { ...made.body, agreed: said.agreed } : made.body;
     const boxes = ["name", "day", "amount", "phone", "email", "agreed", "agreed-words"].map((key) => `add-${key}`);
-    return c.send("add", "/people", body, boxes);
+    return c.send("add", "/people", body, [], boxes);
   };
   return h("div", { class: "card" }, h("h2", {}, c.w.addSomeone), fields(c, "add"),
     choose(c, "add-agreed", c.w.agreedQ), refusal(c, "add"), button(c, "add-person", c.w.add, add));
@@ -88,7 +88,7 @@ function row(c, p) {
   const change = (body) => c.send(p.alias, `/people/${encodeURIComponent(p.alias)}`, body);
   const save = async () => {
     const made = personBody(read(c, p.alias), p);
-    if (made.missing) return c.refuse(p.alias, made.missing);
+    if (made.missing) return c.refuse(p.alias, made.missing, made.field);
     const done = await change(made.body);
     // An address that would change comes back to be looked at, and nothing is changed yet.
     if (done) c.keepCheck(done.check?.length ? { alias: p.alias, check: done.check, body: made.body } : null);

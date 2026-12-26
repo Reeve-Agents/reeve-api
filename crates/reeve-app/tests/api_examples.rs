@@ -70,6 +70,7 @@ fn every_example_has_the_shape_of_its_route() {
     both::<TellAnswer, Telling>(seen, "tell-post");
     both::<Tell, Telling>(seen, "tell-draft");
     both::<Tell, Telling>(seen, "tell-stock");
+    both::<Tell, Telling>(seen, "tell-guess");
     answer::<People>(seen, "people");
     both::<AddPerson, PersonDone>(seen, "people-add");
     both::<ChangePerson, PersonDone>(seen, "people-change");

@@ -104,10 +104,10 @@ describe("people (T-UX-951)", () => {
     expect(personBody({ name: request.name, day: "1", amount: "1.400.000" })).toEqual({ body: request });
     expect(personBody({ name: "Rina Umpama", day: "1", amount: "1,400,000" })).toEqual({ body: request });
     for (const amount of ["", "1.5", "-5", "12abc", "0"]) {
-      expect(personBody({ name: "Rina Umpama", day: "1", amount })).toEqual({ missing: "needAmount" });
+      expect(personBody({ name: "Rina Umpama", day: "1", amount })).toEqual({ missing: "needAmount", field: "amount" });
     }
-    expect(personBody({ name: "Rina Umpama", day: "32", amount: "5" })).toEqual({ missing: "needDayNumber" });
-    expect(personBody({ name: " ", day: "1", amount: "5" })).toEqual({ missing: "needPersonName" });
+    expect(personBody({ name: "Rina Umpama", day: "32", amount: "5" })).toEqual({ missing: "needDayNumber", field: "due_day" });
+    expect(personBody({ name: " ", day: "1", amount: "5" })).toEqual({ missing: "needPersonName", field: "name" });
   });
 
   it("lists everyone, says who wrote STOP, and marks as paid with the frozen call", async () => {

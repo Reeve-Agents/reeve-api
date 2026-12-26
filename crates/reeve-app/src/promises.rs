@@ -8,7 +8,7 @@
 //! Design: `docs/06-design/engine/book-and-trials.md`, rows: `docs/06-design/delivery/INC-10-backlog.md`.
 
 use crate::api::{
-    AddPromise, ChangePromise, ErrorCode, PromiseDone, PromiseKind, PromisePart, PromiseRow,
+    AddPromise, ChangePromise, ErrorCode, Field, PromiseDone, PromiseKind, PromisePart, PromiseRow,
     PromiseState, Promises, Tongue,
 };
 use crate::bills::UNDO_SECS;
@@ -175,6 +175,7 @@ fn no_such_day() -> No {
         "Write the day with its month and year, at most three years from now.",
         "Tulis tanggal dengan bulan dan tahunnya, paling jauh tiga tahun dari sekarang.",
     ])
+    .at(Field::Day)
 }
 
 fn a_day(text: &str, today: Date) -> Result<Date, No> {
@@ -190,7 +191,8 @@ fn an_amount(amount: u64) -> Result<u64, No> {
     Err(No::not_accepted([
         "Write the amount in whole rupiah, more than 0.",
         "Tulis jumlahnya dalam rupiah bulat, lebih dari 0.",
-    ]))
+    ])
+    .at(Field::Amount))
 }
 
 fn a_thing(what: &str) -> Result<String, No> {
@@ -199,6 +201,7 @@ fn a_thing(what: &str) -> Result<String, No> {
             "Write what it is for, in at most 80 letters.",
             "Tulis untuk apa, paling banyak 80 huruf.",
         ])
+        .at(Field::What)
     })
 }
 
@@ -496,7 +499,8 @@ impl Core {
             _ => Err(No::not_accepted([
                 "Choose somebody from your list, or write a new name.",
                 "Pilih orang dari daftar Anda, atau tulis nama baru.",
-            ])),
+            ])
+            .at(Field::Name)),
         }
     }
 
@@ -632,7 +636,8 @@ impl Core {
             return Err(No::not_accepted([
                 "That day is still to come. Write it down when the money is there.",
                 "Tanggal itu belum tiba. Catat kalau uangnya sudah ada.",
-            ]));
+            ])
+            .at(Field::Day));
         }
         let part = p.parts.iter().map(|x| x.id).max().unwrap_or(0) + 1;
         let left = open - amount;
@@ -710,7 +715,8 @@ impl Core {
                     return Err(No::not_accepted([
                         "The day they named is today or later.",
                         "Tanggal yang dijanjikan adalah hari ini atau sesudahnya.",
-                    ]));
+                    ])
+                    .at(Field::Day));
                 }
                 Some(d)
             }

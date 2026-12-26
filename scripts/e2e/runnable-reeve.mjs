@@ -26,7 +26,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { walkMonth } from "./walk-month.mjs";
-import { unseen } from "./a11y.mjs";
+import { otherLanguage, unseen } from "./a11y.mjs";
 import { walkEmail } from "./walk-email.mjs";
 import { walkMoneyMonth } from "./walk-money-month.mjs";
 import { walkTwoWeeks } from "./walk-two-weeks.mjs";
@@ -34,7 +34,7 @@ import { walkHostile } from "./walk-hostile.mjs";
 import { walkAuditByHand, walkAuditScreens } from "./walk-audit-screens.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-const { WORDS } = await import(pathToFileURL(path.join(ROOT, "apps/owner/app/words.js")).href);
+const { WORDS, SAME_IN_BOTH } = await import(pathToFileURL(path.join(ROOT, "apps/owner/app/words.js")).href);
 
 const args = process.argv.slice(2);
 const flag = (name) => args.includes(`--${name}`);
@@ -1130,6 +1130,7 @@ async function snap(world, name) {
   const raw = await world.page.eval(`(() => { const m = document.querySelector("main")?.cloneNode(true); if (!m) return ""; for (const box of m.querySelectorAll("textarea")) box.remove(); return (m.textContent.match(/\\b20\\d\\d-\\d\\d-\\d\\d\\b/) || [])[0] || ""; })()`);
   if (raw) world.findings.push(`the screen "${name}" shows a date as numbers: ${raw}`);
   for (const what of await unseen(world.page)) world.findings.push(`on "${name}" without seeing it: ${what}`);
+  for (const text of await otherLanguage(world.page, WORDS, SAME_IN_BOTH)) world.findings.push(`on "${name}" words of the other language: ${text}`);
   // After a press the cursor is somewhere a reader can go on from, not back at the top of nothing.
   if (world.page.pressed && (await world.page.eval(`document.activeElement === document.body`))) world.findings.push(`on "${name}" without seeing it: the cursor is nowhere after a press`);
   world.page.pressed = false;

@@ -13,7 +13,7 @@
 //! It is not books, not a tax figure and not advice, and says so. Reeve moves no money.
 //! Plan: `docs/06-design/delivery/INC-5-plan.md`, "The month page of day 31".
 
-use crate::api::{AddTyped, ChangeTyped, MonthPage, MonthPart, MonthRow, Tongue};
+use crate::api::{AddTyped, ChangeTyped, Field, MonthPage, MonthPart, MonthRow, Tongue};
 use crate::core::Core;
 use crate::parts::ListId;
 use crate::pay::{month_key, parse_month};
@@ -379,6 +379,7 @@ impl Core {
                         "The day has to be in this month, written like 2027-03-17.",
                         "Harinya harus di bulan ini, ditulis seperti 2027-03-17.",
                     ])
+                    .at(Field::Day)
                 })?,
             None if today.year == y && today.month == m => today,
             None if days_from_civil(today) > days_from_civil(end) => end,
@@ -479,7 +480,8 @@ fn note_of(words: &str) -> Result<String, No> {
         return Err(No::not_accepted([
             "A note is 3 to 80 characters, on one line.",
             "Catatan 3 sampai 80 karakter, dalam satu baris.",
-        ]));
+        ])
+        .at(Field::Note));
     }
     Ok(note.to_string())
 }
@@ -493,6 +495,7 @@ fn amount_of(amount: u64) -> Result<i64, No> {
                 "An amount is at least Rp1, in whole rupiah.",
                 "Jumlah paling sedikit Rp1, dalam rupiah penuh.",
             ])
+            .at(Field::Amount)
         })
 }
 

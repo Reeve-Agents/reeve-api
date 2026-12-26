@@ -118,6 +118,32 @@ function nameControls(root) {
   for (const i of items) if (i.used) i.e.setAttribute("aria-label", full(i));
 }
 
+// ---- the box that is refused (W6-4R-9) ----
+
+/** What else a screen calls the box the program names so. */
+const ALSO = { amount: ["came", "number"], due_day: ["day"], day: ["due", "named", "on", "date"] };
+
+/**
+ * Which box is at fault, of the ones the press read (`read`, their `data-keep`): the one called
+ * `field`; else the only one there is; else none.
+ */
+export function atFault(field, read) {
+  const called = (word) => read.find((name) => `-${name}-`.includes(`-${word.replaceAll("_", "-")}-`));
+  const found = field && [field, ...(ALSO[field] || [])].map(called).find(Boolean);
+  return found || (read.length === 1 ? read[0] : null);
+}
+
+/** Marks that box, so it is seen and read out with the reason, and opens the folds it is in. */
+export function markRefused(root, box) {
+  const said = root.querySelector("main .problem");
+  if (said) {
+    said.id = "refused";
+    box.setAttribute("aria-describedby", "refused");
+  }
+  box.setAttribute("aria-invalid", "true");
+  for (let fold = box.closest("details"); fold; fold = fold.parentElement.closest("details")) fold.open = true;
+}
+
 /** Draws again without losing what the owner typed, ticked or opened, or where they are. */
 export function mount(root, node) {
   const before = new Map();
