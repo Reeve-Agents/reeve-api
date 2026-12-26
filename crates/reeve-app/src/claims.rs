@@ -57,6 +57,10 @@ const DISCOUNT: &[&str] = &[
 const DISCOUNT_PAIRS: &[(&str, &str)] = &[
     ("half", "price"),
     ("setengah", "harga"),
+    ("separuh", "harga"),
+    ("harga", "separuh"),
+    ("harga", "setengah"),
+    ("half", "off"),
     ("potong", "harga"),
     ("price", "cut"),
     ("money", "off"),
