@@ -1,6 +1,6 @@
 {
   "id": "tiktok-order-file",
-  "version": 1,
+  "version": 2,
   "lane": 1,
   "right": {
     "who": "The seller, who downloads the orders file from the own Seller Center of TikTok Shop.",
@@ -44,6 +44,18 @@
         {
           "name": "Created Time",
           "kind": "day"
+        },
+        {
+          "name": "Variation",
+          "kind": "text"
+        },
+        {
+          "name": "Quantity",
+          "kind": "number"
+        },
+        {
+          "name": "SKU Unit Original Price",
+          "kind": "money"
         }
       ],
       "drop": [
@@ -82,10 +94,10 @@
             "SKU ID": "nothing",
             "Seller SKU": "nothing",
             "Product Name": "thing",
-            "Variation": "nothing",
-            "Quantity": "nothing",
+            "Variation": "variant",
+            "Quantity": "pieces",
             "Sku Quantity of return": "nothing",
-            "SKU Unit Original Price": "nothing",
+            "SKU Unit Original Price": "unit",
             "SKU Subtotal Before Discount": {
               "money": {
                 "kind": "sale",
