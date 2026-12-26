@@ -3106,6 +3106,80 @@ pub struct SayAds {
     pub take_back: bool,
 }
 
+// ---- Money in more than one file (BR-034) ----
+
+/// `GET /book-questions`: what only the owner can settle about the files, and what was answered.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BookQuestions {
+    pub revision: u64,
+    /// Until one is answered the book counts less, and the figures of the month say so.
+    pub questions: Vec<BookQuestion>,
+    pub answered: Vec<BookAnswered>,
+    /// Always the same plain sentence.
+    pub says: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BookQuestionKind {
+    /// Days without an order in any file. A new file is an answer too.
+    Orders,
+    /// Money that a payout took away: a refund that the order file has already?
+    Refund,
+    /// Two files that may tell about the same money. The one read later does not count until then.
+    SameMoney,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BookQuestion {
+    /// The address for `POST /book-questions/{id}`. Another one when the days change.
+    pub id: String,
+    pub kind: BookQuestionKind,
+    /// The code of the place, and its name.
+    pub place: String,
+    pub place_text: String,
+    pub words: String,
+    pub days: Vec<BookDays>,
+    pub choices: Vec<BookChoice>,
+    /// The owner said "not now": do not show it by itself, only where the owner looks for it.
+    pub put_aside: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BookDays {
+    /// `YYYY-MM-DD`, both of them in it.
+    pub from: String,
+    pub to: String,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BookChoice {
+    /// Send this back as `answer`: `yes`, `no`, `none` or `later`.
+    pub answer: String,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BookAnswered {
+    /// `POST /book-questions/{id}` with `take_back` takes it away.
+    pub id: String,
+    pub text: String,
+}
+
+/// `POST /book-questions/{id}`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SayBook {
+    /// One of the `choices` of the question, or `take_back` for an answer.
+    pub answer: String,
+}
+
 // ---- What is left (T-DP-758) ----
 
 /// `GET /earned`: the newest month with a sale. `GET /earned/{YYYY-MM}`: that month.

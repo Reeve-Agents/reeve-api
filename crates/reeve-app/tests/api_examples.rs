@@ -130,6 +130,8 @@ fn every_example_has_the_shape_of_its_route() {
     answer::<Earned>(seen, "earned");
     answer::<Earned>(seen, "earned-month");
     answer::<EarnedFrom>(seen, "earned-from");
+    answer::<BookQuestions>(seen, "book-questions");
+    both::<SayBook, Done>(seen, "book-answer");
     answer::<Things>(seen, "things");
     both::<SayThing, Done>(seen, "thing-cost");
     both::<SayThing, Refusal>(seen, "thing-nothing");

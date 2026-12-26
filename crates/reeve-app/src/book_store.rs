@@ -146,11 +146,11 @@ impl Book {
         counted(&all)
     }
 
-    /// The same lines, each in its place: what counts, what stands beside it, and the bank.
-    pub fn book(&self) -> once::Book<'_> {
+    /// The same lines, each in its place: what counts, what does not, and what the owner is asked.
+    pub fn book(&self, answers: &once::Answers) -> once::Book<'_> {
         let files = self.files.iter();
         let all: Vec<Import> = files.map(|(head, lines)| Import { head, lines }).collect();
-        once::book(&all)
+        once::book_with(&all, answers)
     }
 }
 

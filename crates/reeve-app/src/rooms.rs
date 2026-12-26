@@ -8,7 +8,7 @@ use crate::api::{
     ChangeTyped, Decide, Done, EraseCall, ErrorCode, GiveAdvance, HandAnswerIn, HandCameIn,
     HandEmailIn, HandOpenIn, LanguageChoice, LockCall, MarkPaid, NewCorrection, Pause, PeopleLines,
     PersonDone, Problem, ReadBill, Recover, Refusal, ReopenPay, RestoreCall, RowDone, Say, SayAds,
-    SayThing, Setup, Skip, Tell, TellAnswer, Tongue, WeekLimit,
+    SayBook, SayThing, Setup, Skip, Tell, TellAnswer, Tongue, WeekLimit,
 };
 use crate::api::{CameIn, MakeText, PromiseLines};
 use crate::core::Core;
@@ -50,6 +50,7 @@ pub const ROUTES: &[(Method, &str, bool)] = &[
     (Method::Get, "month", true),
     (Method::Get, "pay", true),
     (Method::Get, "things", false),
+    (Method::Get, "book-questions", false),
     (Method::Get, "earned", false),
     (Method::Get, "earned", true),
     (Method::Get, "ads", false),
@@ -87,6 +88,7 @@ pub const ROUTES: &[(Method, &str, bool)] = &[
     (Method::Post, "month", true),
     (Method::Post, "pay", true),
     (Method::Post, "things", true),
+    (Method::Post, "book-questions", true),
     (Method::Post, "ads", true),
     (Method::Post, "decisions", true),
     (Method::Post, "automations", true),
@@ -263,6 +265,9 @@ fn answer(core: &mut Core, call: &Call) -> Result<Reply, No> {
                 Some((month, id)) => Ok(Reply::json(200, &core.earned_from(month, id, t)?)),
             }
         }
+        (Method::Get, "book-questions", None) => {
+            return Ok(Reply::json(200, &core.book_questions(t)?))
+        }
         (Method::Get, "things", None) => return Ok(Reply::json(200, &core.things_view(t)?)),
         (Method::Get, "month", Some(month)) => {
             return Ok(Reply::json(200, &core.month_page(month, t)?))
@@ -325,6 +330,11 @@ fn answer(core: &mut Core, call: &Call) -> Result<Reply, No> {
         (Method::Post, "ads", Some(place)) => {
             let said: SayAds = read(call)?;
             let step = core.change(|c, now| c.say_ads(place, &said, now));
+            ok(core, step)
+        }
+        (Method::Post, "book-questions", Some(id)) => {
+            let said: SayBook = read(call)?;
+            let step = core.change(|c, now| c.say_book(id, &said, now));
             ok(core, step)
         }
         (Method::Post, "things", Some(id)) => {

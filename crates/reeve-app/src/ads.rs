@@ -76,7 +76,7 @@ impl Core {
     /// `GET /ads`. It changes nothing.
     pub fn ads_view(&self, t: Tongue) -> Result<View, No> {
         let files = self.money_book()?;
-        let all = periods(&files.book());
+        let all = periods(&files.book(&self.state.same_money.answers));
         let since = |place: &str| {
             let mine = all.iter().filter(|p| p.place == place);
             mine.map(|p| p.from).min()
@@ -170,7 +170,7 @@ impl Core {
         let mut ads = self.state.ads.clone();
         if let Some(says) = says {
             let files = self.money_book()?;
-            let all = periods(&files.book());
+            let all = periods(&files.book(&self.state.same_money.answers));
             if all.iter().all(|p| p.place != place) {
                 return Err(No::not_here());
             }

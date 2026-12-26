@@ -347,7 +347,7 @@ impl Core {
     /// `GET /earned` and `GET /earned/{month}`. It changes nothing.
     pub fn earned_view(&self, month: Option<&str>, t: Tongue) -> Result<View, No> {
         let files = self.money_book()?;
-        let book = files.book();
+        let book = files.book(&self.state.same_money.answers);
         let all = earned(&book, &self.state.things, &self.state.ads);
         let shown = match month {
             Some(m) => Some(asked(m)?),
@@ -382,7 +382,7 @@ impl Core {
     /// `GET /earned/{month}/{id}`: what is behind a figure.
     pub fn earned_from(&self, month: &str, id: &str, t: Tongue) -> Result<EarnedFrom, No> {
         let files = self.money_book()?;
-        let book = files.book();
+        let book = files.book(&self.state.same_money.answers);
         let all = earned(&book, &self.state.things, &self.state.ads);
         let key = asked(month)?;
         let of = all.get(&key).ok_or_else(No::not_here)?;

@@ -314,7 +314,7 @@ fn a_bank_statement_of_the_same_money_adds_nothing() {
     s.keep(got, "tiktok-order-file", once, false).unwrap();
     let figures = |s: &mut Shop| {
         let book = s.core.money_book().unwrap();
-        let book = book.book();
+        let book = book.book(&Default::default());
         let show = |c: &reeve_control::book::count::Counted| {
             format!("{} {:?} {}", c.line.day, c.line.kind, c.line.amount)
         };

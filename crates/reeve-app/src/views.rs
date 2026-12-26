@@ -552,6 +552,14 @@ fn in_words(e: &Entry, t: Tongue) -> String {
                 "You took away what you had said about ads",
                 "Anda menghapus isian soal iklan",
             ),
+            "same_money_said" => (
+                "You answered a question about money in more than one file",
+                "Anda menjawab pertanyaan soal uang di lebih dari satu file",
+            ),
+            "same_money_taken_back" => (
+                "You took back an answer about money in more than one file",
+                "Anda menghapus jawaban soal uang di lebih dari satu file",
+            ),
             "thing_cost" => (
                 "You said what a thing costs you",
                 "Anda mengisi modal satu barang",

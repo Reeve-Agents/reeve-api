@@ -70,6 +70,7 @@ mod reopen;
 pub mod replace;
 pub mod restore;
 pub mod rooms;
+mod same_money;
 pub mod say;
 pub mod screens;
 pub mod start;

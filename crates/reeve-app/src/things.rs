@@ -161,7 +161,7 @@ impl Core {
     /// `GET /things`. It changes nothing.
     pub fn things_view(&self, t: Tongue) -> Result<View, No> {
         let files = self.money_book()?;
-        let book = files.book();
+        let book = files.book(&self.state.same_money.answers);
         let things = &self.state.things;
         let sold = sold(&book, things);
         let read = self.state.book.imports.last();
@@ -348,7 +348,7 @@ impl Core {
         let files = self.money_book()?;
         let mut things = self.state.things.clone();
         let (me, other) = {
-            let book = files.book();
+            let book = files.book(&self.state.same_money.answers);
             let known = Known {
                 sold: &sold(&book, &things),
                 things: &things,

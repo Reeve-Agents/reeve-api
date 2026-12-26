@@ -180,6 +180,41 @@ impl Program {
         self.add_import(head, made)
     }
 
+    /// Lines of one file of a place as they are, with where they come from. "Order X" and "Sum X" say
+    /// what the number is; without one the file has no numbers.
+    pub fn read_as(&mut self, place: &str, source: &str, lines: &[(&str, Kind, u64, &str)]) -> String {
+        let day = |d: &str| Day::try_from(d.to_string()).unwrap();
+        let one = |(n, (number, kind, amount, on)): (usize, &(&str, Kind, u64, &str))| {
+            let sum = number.strip_prefix("Sum ").map(String::from);
+            Line {
+                kind: *kind,
+                amount: *amount,
+                day: day(on),
+                paid_out: sum.is_some().then(|| day(on)),
+                order: number.strip_prefix("Order ").map(String::from),
+                thing: (sum.is_none() && *kind == Kind::Sale).then(|| "Totebag".into()),
+                name: matches!(kind, Kind::OtherIn | Kind::OtherOut).then(|| "Adjustment".into()),
+                sum,
+                pieces: None,
+                place: place.into(),
+                origin: Origin::Cell(format!("A!B{}", n + 2)),
+            }
+        };
+        let made: Vec<Line> = lines.iter().enumerate().map(one).collect();
+        let orders = made.iter().any(|l| l.order.is_some());
+        let head = Head {
+            format: FORMAT,
+            file: reeve_receipts::sha256_hex(format!("{place}{source}{lines:?}").as_bytes()),
+            source: source.into(),
+            version: 1,
+            once: if orders { Once::Orders } else { Once::Rows },
+            bank: false,
+            as_of: made.iter().map(|l| l.day).max().unwrap(),
+            lines: made.len() as u32,
+        };
+        self.add_import(head, made)
+    }
+
     /// An import that was read from a file goes into the book, and the program starts again.
     pub fn add_import(&mut self, head: Head, lines: Vec<Line>) -> String {
         let new = NewImport { head, lines, are_orders: Some(true) };
