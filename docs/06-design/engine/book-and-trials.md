@@ -109,6 +109,25 @@ One code for a shop, a web shop, a service, a trip, content and rent (`crates/re
 
 **The payout is the judge** (`payout.rs`). What the lines of an order, or of a whole payout, come to is compared with what the file says was paid out. What is off is a line `difference` or `difference_more`, from the rule `payout_check` (one row) or `payout_total` (the whole), with the cells it was computed from. So the book always comes to the money that came, and one missing rupiah is found.
 
+### The file of a place, read as its card says (T-CN-757)
+
+`crates/reeve-control/src/book/shop_file.rs` takes a sheet from `forms::sheet` and a card, and gives named rows to the one form of `lines.rs`. It adds nothing to the form:
+
+| In the file | What happens |
+|---|---|
+| Rows above the headings (a title) | Skipped. The headings are the first row of the first 30 that names two or more known columns and half of its cells |
+| A heading row again later (a page, a second table) | Taken: the columns are read from it from there on |
+| A heading that the card does not know, also with all its cells empty | The file is refused with the name of the heading and its cell |
+| A role that the form needs (the day, the order, an amount) and no heading has | Refused with the name of the first heading of that role |
+| The same heading twice, a cell under no heading | Refused, by cell |
+| A column of `drop` (a buyer) | Its cells are cut before any named cell exists; only the count of cut cells is kept |
+| `150.000` in a csv file | Words, not 150: the card says what the dot is (`thousands`), or the owner is asked. A number cell of a workbook is a number |
+| A cell whose style could not be read, used as an order number, a day or an amount | The owner is asked what it is |
+| A formula without a result, a sheet error, a long number | Refused by the form, with what to do |
+| A sheet with cells and no heading row | Refused, by the name of the sheet, unless the card skips it |
+
+Which card fits a file is decided by the headings alone (`recognise`): one card fits, several fit (the owner says), or none fits and the headings it does not know are named. Nothing is chosen by the position of a column or by likeness. Files of Shopee and of TikTok Shop with Tokopedia are read by their cards (`cards/shopee-*`, `cards/tiktok-*`); the headings of a card that no real file has shown are listed in the card as `unseen`.
+
 ### Who gets a text (INC-10)
 
 ```text
