@@ -22,15 +22,7 @@
           "kind": "id"
         },
         {
-          "name": "No. Pesanan",
-          "kind": "id"
-        },
-        {
           "name": "Created",
-          "kind": "day"
-        },
-        {
-          "name": "Dibuat",
           "kind": "day"
         },
         {
@@ -38,15 +30,7 @@
           "kind": "text"
         },
         {
-          "name": "Produk",
-          "kind": "text"
-        },
-        {
           "name": "Status",
-          "kind": "text"
-        },
-        {
-          "name": "Status Pesanan",
           "kind": "text"
         },
         {
@@ -54,15 +38,7 @@
           "kind": "money"
         },
         {
-          "name": "Subtotal Produk",
-          "kind": "money"
-        },
-        {
           "name": "Seller voucher",
-          "kind": "money"
-        },
-        {
-          "name": "Voucher Penjual",
           "kind": "money"
         },
         {
@@ -70,29 +46,16 @@
           "kind": "money"
         },
         {
-          "name": "Ongkos Kirim",
-          "kind": "money"
-        },
-        {
           "name": "Refund",
-          "kind": "money"
-        },
-        {
-          "name": "Pengembalian Dana",
           "kind": "money"
         }
       ],
       "drop": [
         "Buyer name",
-        "Nama Pembeli",
         "Phone",
-        "Telepon",
         "Address",
-        "Alamat",
         "Note",
-        "Catatan",
-        "Username",
-        "Username Pembeli"
+        "Username"
       ],
       "file": {
         "form": {
@@ -103,22 +66,9 @@
           "thousands": ".",
           "columns": {
             "Order ID": "order",
-            "No. Pesanan": "order",
             "Created": "day",
-            "Dibuat": "day",
             "Product": "thing",
-            "Produk": "thing",
             "Status": {
-              "status": {
-                "Completed": "counts",
-                "Selesai": "counts",
-                "Returned": "counts",
-                "Dikembalikan": "counts",
-                "Canceled": "called_off",
-                "Dibatalkan": "called_off"
-              }
-            },
-            "Status Pesanan": {
               "status": {
                 "Completed": "counts",
                 "Selesai": "counts",
@@ -134,19 +84,7 @@
                 "sign": "plus"
               }
             },
-            "Subtotal Produk": {
-              "money": {
-                "kind": "sale",
-                "sign": "plus"
-              }
-            },
             "Seller voucher": {
-              "money": {
-                "kind": "voucher",
-                "sign": "plus"
-              }
-            },
-            "Voucher Penjual": {
               "money": {
                 "kind": "voucher",
                 "sign": "plus"
@@ -158,26 +96,13 @@
                 "sign": "plus"
               }
             },
-            "Ongkos Kirim": {
-              "money": {
-                "kind": "shipping",
-                "sign": "plus"
-              }
-            },
             "Refund": {
               "money": {
                 "kind": "refund",
                 "sign": "plus"
               }
             },
-            "Pengembalian Dana": {
-              "money": {
-                "kind": "refund",
-                "sign": "plus"
-              }
-            },
-            "Payment method": "nothing",
-            "Metode Bayar": "nothing"
+            "Payment method": "nothing"
           }
         },
         "sources": [
@@ -192,7 +117,23 @@
           "Voucher Penjual",
           "Ongkos Kirim",
           "Pengembalian Dana"
-        ]
+        ],
+        "aliases": {
+          "No. Pesanan": "Order ID",
+          "Dibuat": "Created",
+          "Produk": "Product",
+          "Status Pesanan": "Status",
+          "Subtotal Produk": "Subtotal",
+          "Voucher Penjual": "Seller voucher",
+          "Ongkos Kirim": "Shipping fee",
+          "Pengembalian Dana": "Refund",
+          "Metode Bayar": "Payment method",
+          "Nama Pembeli": "Buyer name",
+          "Telepon": "Phone",
+          "Alamat": "Address",
+          "Catatan": "Note",
+          "Username Pembeli": "Username"
+        }
       }
     }
   ],

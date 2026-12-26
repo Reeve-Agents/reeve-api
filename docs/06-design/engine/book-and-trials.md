@@ -135,7 +135,8 @@ One code for a shop, a web shop, a service, a trip, content and rent (`crates/re
 | The same heading twice, a cell under no heading | Refused, by cell |
 | A column of `drop` (a buyer) | Its cells are cut before any named cell exists; only the count of cut cells is kept |
 | `150.000` in a csv file | Words, not 150: the card says what the dot is (`thousands`), or the owner is asked. A number cell of a workbook is a number |
-| A cell whose style could not be read, used as an order number, a day or an amount | The owner is asked what it is |
+| A cell whose style could not be read, used as an order number, a day or an amount | The form refuses it (`unsure`) until the owner has said what the column is |
+| A heading in the other language of the file | An alias of the heading of the form; two aliases of one column in one file are the same column twice |
 | A formula without a result, a sheet error, a long number | Refused by the form, with what to do |
 | A sheet with cells and no heading row | Refused, by the name of the sheet, unless the card skips it |
 
