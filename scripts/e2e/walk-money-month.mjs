@@ -172,8 +172,8 @@ export async function walkMoneyMonth(world, parts, { step, snap, fail, begin, CO
       compare("day 22, still open", 150_000, (await bill("J-88")).open);
       await page.type(`bill-pay-${id}`, "200000");
       await page.click(`bill-pay-${id}-some`);
-      await page.until(`!!document.querySelector('main [role=alert]')`, "the refusal");
-      compare("day 22, the refusal says", rupiah(150_000), (await page.eval(`document.querySelector('main [role=alert]').innerText`)).match(/Rp[\d.,]*\d/)?.[0]);
+      await page.until(`!!document.querySelector('main [data-alert]')`, "the refusal");
+      compare("day 22, the refusal says", rupiah(150_000), (await page.eval(`document.querySelector('main [data-alert]').innerText`)).match(/Rp[\d.,]*\d/)?.[0]);
       await picture("more-than-open");
       await page.type(`bill-pay-${id}`, "");
     }),
