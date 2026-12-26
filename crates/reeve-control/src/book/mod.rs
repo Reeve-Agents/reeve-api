@@ -10,6 +10,7 @@
 //! | [`count`] | Which lines count when several files tell about the same rows |
 //! | [`shares`] | Shares the money of an order out to the things that were in it |
 //! | [`costs`] | What a thing costs the owner, since when, and what to ask next |
+//! | [`shop_file`] | Reads the file of a place as its card says: headings found, buyers cut, new columns named |
 //! | [`once`] | Which source is in a sum when an order file, a payout and the bank tell about the same money |
 //!
 //! **The fact that makes it safe:** a file of an import holds everything that was read, also what an
@@ -27,3 +28,4 @@ pub mod lines;
 pub mod once;
 pub mod payout;
 pub mod shares;
+pub mod shop_file;

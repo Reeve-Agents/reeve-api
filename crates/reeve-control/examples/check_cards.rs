@@ -1,8 +1,11 @@
 //! `check_cards check <folder>` and `check_cards accept <folder>`: the check of the cards of a folder
-//! and the receipts in `accepted.json` (T-CN-755). All rules are in `reeve_connectors::cards`; this
-//! program only gives it the day and prints what it says. Exit code 1 when anything failed.
+//! and the receipts in `accepted.json` (T-CN-755, T-CN-757). The rules of a card are in
+//! `reeve_connectors::cards`; those of the form of a file need `reeve-control` and come in as
+//! `check_form`. This program only gives them the day and prints what they say. Exit code 1 when
+//! anything failed.
 
-use reeve_connectors::cards::accepted::{accept_folder, check};
+use reeve_connectors::cards::accepted::{accept_folder_with, check_with};
+use reeve_control::book::shop_file::check_form;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -18,8 +21,8 @@ fn main() {
     let today = i64::try_from(secs / 86_400).unwrap_or(0);
     let folder = PathBuf::from(folder);
     let report = match what.as_str() {
-        "check" => check(&folder, today),
-        "accept" => accept_folder(&folder, today),
+        "check" => check_with(&folder, today, &check_form),
+        "accept" => accept_folder_with(&folder, today, &check_form),
         other => {
             eprintln!("unknown word {other:?}: check or accept");
             std::process::exit(2);

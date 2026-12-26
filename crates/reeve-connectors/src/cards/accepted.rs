@@ -7,7 +7,7 @@
 //! The recorded answers are not in the hash: the card says which files it has, and the check looks
 //! that they are there.
 
-use super::check::{judge_file, Refusal, Verdict};
+use super::check::{judge_file_with, More, Refusal, Verdict};
 use super::Card;
 use reeve_receipts::{canonical_json, sha256_hex};
 use serde::{Deserialize, Serialize};
@@ -191,7 +191,7 @@ fn say(report: &mut Report, ok: bool, line: String) {
         .push(format!("{}  {line}", if ok { "ok  " } else { "FAIL" }));
 }
 
-fn judge_all(dir: &Path, today: i64, report: &mut Report) -> Result<Vec<Card>, String> {
+fn judge_all(dir: &Path, today: i64, more: More, report: &mut Report) -> Result<Vec<Card>, String> {
     let mut real = Vec::new();
     let examples = dir.join(EXAMPLES);
     let mut files: Vec<(PathBuf, bool)> = files_of(dir)?.into_iter().map(|p| (p, true)).collect();
@@ -204,7 +204,7 @@ fn judge_all(dir: &Path, today: i64, report: &mut Report) -> Result<Vec<Card>, S
             .unwrap_or(&path)
             .display()
             .to_string();
-        let verdict: Verdict = judge_file(&path, today);
+        let verdict: Verdict = judge_file_with(&path, today, more);
         for r in &verdict.refusals {
             say(report, false, format!("{name}: {r}"));
         }
@@ -233,11 +233,16 @@ fn read_accepted(dir: &Path) -> Result<Accepted, String> {
 /// `check`: every card of the folder is good, and is as it was accepted. The age of the terms is a
 /// line of information here and never a failure: it is judged by Reeve's clock when Reeve runs.
 pub fn check(dir: &Path, today: i64) -> Report {
+    check_with(dir, today, &|_| Vec::new())
+}
+
+/// [`check`] with more rules of a crate that knows more (the form of a file).
+pub fn check_with(dir: &Path, today: i64, more: More) -> Report {
     let mut report = Report {
         lines: Vec::new(),
         ok: true,
     };
-    let real = match judge_all(dir, today, &mut report) {
+    let real = match judge_all(dir, today, more, &mut report) {
         Ok(real) => real,
         Err(e) => {
             say(&mut report, false, e);
@@ -266,11 +271,16 @@ pub fn check(dir: &Path, today: i64) -> Report {
 /// `accept`: writes `accepted.json` for the cards that are good. Nothing is written when one card is
 /// not good, or has a new hash with an old version.
 pub fn accept_folder(dir: &Path, today: i64) -> Report {
+    accept_folder_with(dir, today, &|_| Vec::new())
+}
+
+/// [`accept_folder`] with more rules.
+pub fn accept_folder_with(dir: &Path, today: i64, more: More) -> Report {
     let mut report = Report {
         lines: Vec::new(),
         ok: true,
     };
-    let real = match judge_all(dir, today, &mut report) {
+    let real = match judge_all(dir, today, more, &mut report) {
         Ok(real) => real,
         Err(e) => {
             say(&mut report, false, e);

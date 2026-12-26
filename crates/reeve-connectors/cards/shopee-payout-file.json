@@ -1,0 +1,238 @@
+{
+  "id": "shopee-payout-file",
+  "version": 1,
+  "lane": 1,
+  "right": {
+    "who": "The seller, who downloads the income file from the own Seller Centre.",
+    "proof": "The file comes from the own Seller Centre of the seller: nobody else can download it."
+  },
+  "way": {
+    "kind": "file",
+    "form": "xlsx",
+    "addresses": [],
+    "demands": []
+  },
+  "asks": [],
+  "read": [
+    {
+      "thing": "payout",
+      "keep": [
+        {
+          "name": "Order Creation Date",
+          "kind": "day"
+        },
+        {
+          "name": "Product Price",
+          "kind": "money"
+        },
+        {
+          "name": "Shipping Fee Paid by Buyer",
+          "kind": "money"
+        },
+        {
+          "name": "Shipping Fee Rebate From Shopee",
+          "kind": "money"
+        },
+        {
+          "name": "Reverse Shipping Fee",
+          "kind": "money"
+        },
+        {
+          "name": "Commission Fee",
+          "kind": "money"
+        },
+        {
+          "name": "Transaction Fee",
+          "kind": "money"
+        },
+        {
+          "name": "Service Fee",
+          "kind": "money"
+        },
+        {
+          "name": "Refund Amount to Buyer",
+          "kind": "money"
+        },
+        {
+          "name": "Seller Voucher",
+          "kind": "money"
+        },
+        {
+          "name": "Voucher & Subsidy Shopee",
+          "kind": "money"
+        },
+        {
+          "name": "Lost Package Compensation",
+          "kind": "money"
+        },
+        {
+          "name": "Final Amount",
+          "kind": "money"
+        }
+      ],
+      "drop": [],
+      "file": {
+        "form": {
+          "place": {
+            "fixed": "shopee"
+          },
+          "columns": {
+            "Order Creation Date": "day",
+            "Product Price": {
+              "money": {
+                "kind": "sale",
+                "sign": "plus"
+              }
+            },
+            "Shipping Fee Paid by Buyer": {
+              "money": {
+                "kind": "other_in",
+                "sign": "plus"
+              }
+            },
+            "Shipping Fee Rebate From Shopee": {
+              "money": {
+                "kind": "other_in",
+                "sign": "plus"
+              }
+            },
+            "Reverse Shipping Fee": {
+              "money": {
+                "kind": "shipping",
+                "sign": "minus"
+              }
+            },
+            "Commission Fee": {
+              "money": {
+                "kind": "platform_fee",
+                "sign": "minus"
+              }
+            },
+            "Transaction Fee": {
+              "money": {
+                "kind": "platform_fee",
+                "sign": "minus"
+              }
+            },
+            "Service Fee": {
+              "money": {
+                "kind": "platform_fee",
+                "sign": "minus"
+              }
+            },
+            "Refund Amount to Buyer": {
+              "money": {
+                "kind": "refund",
+                "sign": "minus"
+              }
+            },
+            "Seller Voucher": {
+              "money": {
+                "kind": "voucher",
+                "sign": "minus"
+              }
+            },
+            "Voucher & Subsidy Shopee": {
+              "money": {
+                "kind": "other_in",
+                "sign": "plus"
+              }
+            },
+            "Lost Package Compensation": {
+              "money": {
+                "kind": "other_in",
+                "sign": "plus"
+              }
+            },
+            "Final Amount": "paid"
+          }
+        },
+        "sources": [
+          {
+            "link": "https://help.bigseller.pro/en_US/detailPage/10/1/8346/content",
+            "read_on": "2026-12-26",
+            "by": "third_party"
+          }
+        ],
+        "unseen": [
+          "Order Creation Date",
+          "Product Price",
+          "Shipping Fee Paid by Buyer",
+          "Shipping Fee Rebate From Shopee",
+          "Reverse Shipping Fee",
+          "Commission Fee",
+          "Transaction Fee",
+          "Service Fee",
+          "Refund Amount to Buyer",
+          "Seller Voucher",
+          "Voucher & Subsidy Shopee",
+          "Lost Package Compensation",
+          "Final Amount"
+        ]
+      }
+    }
+  ],
+  "change": [],
+  "count": {
+    "by": "rows",
+    "unique": [
+      "Order Creation Date"
+    ],
+    "newer": "Order Creation Date"
+  },
+  "money": {
+    "unit": "rupiah",
+    "deductions": [],
+    "unknown_deduction": "count_and_show_by_name"
+  },
+  "usual": {
+    "columns": "exact"
+  },
+  "cost": {
+    "kind": "free"
+  },
+  "terms": {
+    "link": "https://help.shopee.co.id/",
+    "read_on": "2026-12-26",
+    "rule": "The owner downloads the file; Reeve calls nothing at Shopee. [AWAITING DATA: the terms of Shopee about exporting the income file were not read]"
+  },
+  "gone": "The file stays where the owner keeps it. Reeve keeps the lines that were read.",
+  "recorded": {
+    "good": [
+      "good-1.csv"
+    ],
+    "empty": [
+      "empty-1.csv"
+    ],
+    "broken": [
+      "broken-1.csv"
+    ],
+    "repeated": [
+      "repeated-1.csv"
+    ],
+    "late": [
+      "late-1.csv"
+    ],
+    "hostile": [
+      "hostile-1.csv"
+    ]
+  },
+  "words": [
+    {
+      "en": "The seller, who downloads the income file from the own Seller Centre.",
+      "id": "Penjual, yang mengunduh file penghasilan dari Seller Centre miliknya sendiri."
+    },
+    {
+      "en": "The file comes from the own Seller Centre of the seller: nobody else can download it.",
+      "id": "File berasal dari Seller Centre milik penjual sendiri: tidak ada orang lain yang bisa mengunduhnya."
+    },
+    {
+      "en": "The owner downloads the file; Reeve calls nothing at Shopee. [AWAITING DATA: the terms of Shopee about exporting the income file were not read]",
+      "id": "Pemilik mengunduh file; Reeve tidak memanggil apa pun di Shopee. [AWAITING DATA: ketentuan Shopee tentang ekspor file penghasilan belum dibaca]"
+    },
+    {
+      "en": "The file stays where the owner keeps it. Reeve keeps the lines that were read.",
+      "id": "File tetap di tempat pemilik menyimpannya. Reeve menyimpan baris yang sudah dibaca."
+    }
+  ]
+}

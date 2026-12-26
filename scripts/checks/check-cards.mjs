@@ -8,7 +8,7 @@ import { root, report } from "./lib.mjs";
 
 const CARDS = "crates/reeve-connectors/cards";
 /** What the check of the cards is made of: a change here is the only reason to build it again. */
-export const WATCHED = ["crates/reeve-connectors", "crates/reeve-receipts"];
+export const WATCHED = ["crates/reeve-connectors", "crates/reeve-receipts", "crates/reeve-control/src/book", "crates/reeve-control/examples"];
 
 /**
  * Whether the program has to be built now. On GitHub (and on a computer that is not a Mac) always. On a
@@ -42,7 +42,7 @@ export function run(now = { platform: process.platform, env: process.env, change
   // Through the queue of this Mac: one Rust build at a time. On other computers it is plain cargo.
   const build = spawnSync(
     "sh",
-    ["scripts/dev/rust-queue.sh", "build", "--locked", "-q", "-p", "reeve-connectors", "--example", "check_cards"],
+    ["scripts/dev/rust-queue.sh", "build", "--locked", "-q", "-p", "reeve-control", "--example", "check_cards"],
     { cwd: root, encoding: "utf8" },
   );
   if (build.status !== 0) {
