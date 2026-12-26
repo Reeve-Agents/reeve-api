@@ -102,6 +102,20 @@ Frozen in the first PR of T-CN-755 (`crates/reeve-connectors/src/cards/card.rs`;
 
 Two invented cards freeze the shapes and are used by the tests: `crates/reeve-connectors/cards/examples/invented-payout-file.json` (a file place, lane 1, counted by rows) and `invented-key-shop.json` (a place with a key, lane 2, counted by orders, with a change, speed and a cost), each with six recorded answers in a folder of its own name. The real cards go in `crates/reeve-connectors/cards/` and not in `examples/`. The column names in them are invented until a real file was seen: `[AWAITING DATA: one real payout file of each platform, buyers removed]`.
 
+### The form of a file (`read[].file`)
+
+A card of a place that gives files (T-CN-757) holds, for each thing it reads, how a file of it is read. It is one object, `file`, inside `read[]`:
+
+| Field | What it holds |
+|---|---|
+| `form` | The `Form` of `crates/reeve-control/src/book/lines.rs` as JSON, without `source`, `version` and `once`: those are the `id`, the `version` and `count.by` of the card, so nothing is said twice. `columns` has one key for each heading as the file writes it, one for each language. `place`, `days` and `thousands` are the form's own |
+| `skip_sheets` | Sheets that hold no rows of this thing (a page of notes) |
+| `rows_after_heading` | Rows under the headings that only explain a column |
+| `sources` | Where the headings were taken from: `link` (a public `https://` page), `read_on` (a day), `by` (`platform` or `third_party`). At least one |
+| `unseen` | Headings that no real file has shown. A card with such headings may read and show, says so on the screen, and changes nothing (`Verdict::unseen`, `Verdict::changing` is false) |
+
+Rules of the check, besides the ones below: `keep` is exactly the columns of `form` that are not `nothing`; a field of `drop` is not a column of `form` (it is cut before anything is read); every `unseen` heading is a column of `form`; `file` only for a way that is a file; and, from the reader, a column whose name says that it holds a person is never in the form, also not as "known and not needed". The reader is `crates/reeve-control/src/book/shop_file.rs`; the check of the cards runs it through `scripts/checks/check-cards.mjs` (the program `check_cards` is in `reeve-control` for that).
+
 ### The check
 
 `crates/reeve-connectors/src/cards/check.rs` is the one place that decides whether a card is good; `scripts/checks/check-cards.mjs` (third PR) only runs it. A card is refused by the name of the part, with a sentence for a builder, and nothing is repaired. One test for each part is in `crates/reeve-connectors/tests/cards_check.rs`.

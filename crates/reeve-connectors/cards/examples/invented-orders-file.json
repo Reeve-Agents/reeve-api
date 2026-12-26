@@ -1,0 +1,262 @@
+{
+  "id": "invented-orders-file",
+  "version": 1,
+  "lane": 1,
+  "right": {
+    "who": "The seller, who downloads the file from the own seller pages.",
+    "proof": "The file comes from the own pages of the seller: nobody else can download it."
+  },
+  "way": {
+    "kind": "file",
+    "form": "either",
+    "addresses": [],
+    "demands": []
+  },
+  "asks": [],
+  "read": [
+    {
+      "thing": "orders",
+      "keep": [
+        {
+          "name": "Order ID",
+          "kind": "id"
+        },
+        {
+          "name": "No. Pesanan",
+          "kind": "id"
+        },
+        {
+          "name": "Created",
+          "kind": "day"
+        },
+        {
+          "name": "Dibuat",
+          "kind": "day"
+        },
+        {
+          "name": "Product",
+          "kind": "text"
+        },
+        {
+          "name": "Produk",
+          "kind": "text"
+        },
+        {
+          "name": "Status",
+          "kind": "text"
+        },
+        {
+          "name": "Status Pesanan",
+          "kind": "text"
+        },
+        {
+          "name": "Subtotal",
+          "kind": "money"
+        },
+        {
+          "name": "Subtotal Produk",
+          "kind": "money"
+        },
+        {
+          "name": "Seller voucher",
+          "kind": "money"
+        },
+        {
+          "name": "Voucher Penjual",
+          "kind": "money"
+        },
+        {
+          "name": "Shipping fee",
+          "kind": "money"
+        },
+        {
+          "name": "Ongkos Kirim",
+          "kind": "money"
+        },
+        {
+          "name": "Refund",
+          "kind": "money"
+        },
+        {
+          "name": "Pengembalian Dana",
+          "kind": "money"
+        }
+      ],
+      "drop": [
+        "Buyer name",
+        "Nama Pembeli",
+        "Phone",
+        "Telepon",
+        "Address",
+        "Alamat",
+        "Note",
+        "Catatan",
+        "Username",
+        "Username Pembeli"
+      ],
+      "file": {
+        "form": {
+          "place": {
+            "fixed": "invented-shop"
+          },
+          "days": "day_first",
+          "thousands": ".",
+          "columns": {
+            "Order ID": "order",
+            "No. Pesanan": "order",
+            "Created": "day",
+            "Dibuat": "day",
+            "Product": "thing",
+            "Produk": "thing",
+            "Status": {
+              "status": {
+                "Completed": "counts",
+                "Selesai": "counts",
+                "Returned": "counts",
+                "Dikembalikan": "counts",
+                "Canceled": "called_off",
+                "Dibatalkan": "called_off"
+              }
+            },
+            "Status Pesanan": {
+              "status": {
+                "Completed": "counts",
+                "Selesai": "counts",
+                "Returned": "counts",
+                "Dikembalikan": "counts",
+                "Canceled": "called_off",
+                "Dibatalkan": "called_off"
+              }
+            },
+            "Subtotal": {
+              "money": {
+                "kind": "sale",
+                "sign": "plus"
+              }
+            },
+            "Subtotal Produk": {
+              "money": {
+                "kind": "sale",
+                "sign": "plus"
+              }
+            },
+            "Seller voucher": {
+              "money": {
+                "kind": "voucher",
+                "sign": "plus"
+              }
+            },
+            "Voucher Penjual": {
+              "money": {
+                "kind": "voucher",
+                "sign": "plus"
+              }
+            },
+            "Shipping fee": {
+              "money": {
+                "kind": "shipping",
+                "sign": "plus"
+              }
+            },
+            "Ongkos Kirim": {
+              "money": {
+                "kind": "shipping",
+                "sign": "plus"
+              }
+            },
+            "Refund": {
+              "money": {
+                "kind": "refund",
+                "sign": "plus"
+              }
+            },
+            "Pengembalian Dana": {
+              "money": {
+                "kind": "refund",
+                "sign": "plus"
+              }
+            },
+            "Payment method": "nothing",
+            "Metode Bayar": "nothing"
+          }
+        },
+        "sources": [
+          {
+            "link": "https://example.invalid/export-help",
+            "read_on": "2026-12-26",
+            "by": "platform"
+          }
+        ],
+        "unseen": [
+          "Subtotal Produk",
+          "Voucher Penjual",
+          "Ongkos Kirim",
+          "Pengembalian Dana"
+        ]
+      }
+    }
+  ],
+  "change": [],
+  "count": {
+    "by": "orders",
+    "unique": [
+      "Order ID"
+    ],
+    "newer": "Created"
+  },
+  "money": {
+    "unit": "rupiah",
+    "deductions": [],
+    "unknown_deduction": "count_and_show_by_name"
+  },
+  "usual": {
+    "columns": "at_least"
+  },
+  "cost": {
+    "kind": "free"
+  },
+  "terms": {
+    "link": "https://example.invalid/terms",
+    "read_on": "2026-12-26",
+    "rule": "Nothing in the terms forbids the owner to read the own file."
+  },
+  "gone": "The file stays where the owner keeps it. Reeve keeps the lines that were read.",
+  "recorded": {
+    "good": [
+      "good-1.csv"
+    ],
+    "empty": [
+      "empty-1.csv"
+    ],
+    "broken": [
+      "broken-1.csv"
+    ],
+    "repeated": [
+      "repeated-1.csv"
+    ],
+    "late": [
+      "late-1.csv"
+    ],
+    "hostile": [
+      "hostile-1.csv"
+    ]
+  },
+  "words": [
+    {
+      "en": "The seller, who downloads the file from the own seller pages.",
+      "id": "Penjual, yang mengunduh file dari halaman penjual miliknya sendiri."
+    },
+    {
+      "en": "The file comes from the own pages of the seller: nobody else can download it.",
+      "id": "File berasal dari halaman milik penjual sendiri: tidak ada orang lain yang bisa mengunduhnya."
+    },
+    {
+      "en": "Nothing in the terms forbids the owner to read the own file.",
+      "id": "Tidak ada aturan yang melarang pemilik membaca file miliknya sendiri."
+    },
+    {
+      "en": "The file stays where the owner keeps it. Reeve keeps the lines that were read.",
+      "id": "File tetap di tempat pemilik menyimpannya. Reeve menyimpan baris yang sudah dibaca."
+    }
+  ]
+}

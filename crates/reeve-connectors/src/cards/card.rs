@@ -171,6 +171,58 @@ pub struct Read {
     /// The fields that are dropped while reading, by the name in the file. A field that can hold a
     /// person is here, never in `keep`.
     pub drop: Vec<String>,
+    /// How a file of this thing is read, for a place that gives files (T-CN-757).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<FileRead>,
+}
+
+/// How a file is read: what each column is, where the form was taken from, and which of its columns
+/// no real file has shown yet.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FileRead {
+    /// The `Form` of `reeve-control` (`book/lines.rs`) without `source`, `version` and `once`: those
+    /// are the id and the version of the card and `count.by`. The headings of the file are the keys
+    /// of `columns`, one key for each language. A kept field of `keep` is a column that is not
+    /// `nothing`; a field of `drop` is not in `columns`, because it is cut before anything is read.
+    pub form: serde_json::Value,
+    /// Sheets of the file that hold no rows of this thing (a page of notes).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub skip_sheets: Vec<String>,
+    /// Rows under the headings that explain a column and hold no data.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub rows_after_heading: u32,
+    /// Where the headings were taken from, one entry for each page. At least one.
+    pub sources: Vec<Source>,
+    /// Headings that no real file has shown: they are in `form`, and the card says so on the screen.
+    /// A card with such headings may read and show, and changes nothing.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unseen: Vec<String>,
+}
+
+fn is_zero(n: &u32) -> bool {
+    *n == 0
+}
+
+/// A public page that a form was taken from.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Source {
+    /// `https://`, a page that anybody can open without signing in.
+    pub link: String,
+    /// The day it was read, `YYYY-MM-DD`.
+    pub read_on: String,
+    /// Who wrote the page.
+    pub by: Author,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Author {
+    /// The platform itself.
+    Platform,
+    /// Somebody else (a tool for sellers, a template).
+    ThirdParty,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
