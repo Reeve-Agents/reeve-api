@@ -198,6 +198,9 @@ pub enum Question {
     DayOrder { column: String, examples: Vec<String> },
     /// `1.500`: thousands or a point? Two examples.
     Thousands { column: String, examples: Vec<String> },
+    /// An ad report with the spend twice, with and without tax: which column is what was really
+    /// paid? `column` is the one chosen, `other` the one that differs only by a word of tax.
+    Tax { column: String, other: String },
 }
 
 const MONTHS_EN: [&str; 12] = [
@@ -271,6 +274,10 @@ impl Question {
                         .collect::<Vec<_>>()
                         .join(" ")
                 ),
+            ),
+            Question::Tax { column, other } => (
+                format!("The report has \"{column}\" and \"{other}\": which of them is what was really paid, tax included?"),
+                format!("Laporan punya \"{column}\" dan \"{other}\": mana yang benar-benar dibayar, termasuk pajak?"),
             ),
         };
         match lang {
@@ -396,7 +403,7 @@ fn thousands_proof(cells: &[&str]) -> Sign {
 }
 
 /// The column of a sheet by its heading: its cells, as text.
-fn cells_of<'a>(book: &'a Book, columns: &Columns, heading: &str) -> Vec<&'a str> {
+pub(crate) fn cells_of<'a>(book: &'a Book, columns: &Columns, heading: &str) -> Vec<&'a str> {
     let Some(sheet) = book.sheets.iter().find(|s| s.name == columns.sheet) else {
         return Vec::new();
     };
@@ -413,6 +420,13 @@ fn cells_of<'a>(book: &'a Book, columns: &Columns, heading: &str) -> Vec<&'a str
         .map(|c| c.text.trim())
         .filter(|t| !t.is_empty())
         .collect()
+}
+
+/// A word of the owner for a place: small letters, digits and dashes.
+pub(crate) fn place_is_fine(place: &str) -> bool {
+    !place.is_empty()
+        && place.len() <= 30
+        && place.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
 }
 
 fn money_columns(m: &Money) -> Vec<&str> {
@@ -455,13 +469,7 @@ impl Choice {
                 return Err(Mistake::Twice(name.to_string()));
             }
         }
-        let place_ok = !self.place.is_empty()
-            && self.place.len() <= 30
-            && self
-                .place
-                .chars()
-                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
-        if !place_ok {
+        if !place_is_fine(&self.place) {
             return Err(Mistake::Place);
         }
         if let Some(s) = &self.status {
@@ -544,9 +552,9 @@ impl Choice {
 /// What a file says about itself that the owner did not: the order of day and month, and the sign
 /// between thousands. The answer of the owner stands where the file proves nothing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Settled {
-    days: Option<DaysAs>,
-    thousands: Option<char>,
+pub(crate) struct Settled {
+    pub(crate) days: Option<DaysAs>,
+    pub(crate) thousands: Option<char>,
 }
 
 /// Why the choice cannot be read yet.
@@ -564,29 +572,44 @@ pub enum Stop {
 }
 
 fn settle(book: &Book, columns: &Columns, choice: &Choice) -> Result<(Settled, Vec<Question>), Stop> {
+    let money: Vec<&str> = money_columns(&choice.money).into_iter().chain(choice.fee.as_deref()).collect();
+    settle_columns(book, columns, &[&choice.day], &money, (choice.days, choice.thousands))
+}
+
+/// What the file proves or the owner answered about the days of these columns and the amounts of
+/// those. The questions are asked once for all of them. `answers`: the owner's (days, thousands).
+pub(crate) fn settle_columns(
+    book: &Book,
+    columns: &Columns,
+    day_columns: &[&str],
+    money: &[&str],
+    answers: (Option<DaysAs>, Option<char>),
+) -> Result<(Settled, Vec<Question>), Stop> {
+    let (answered_days, answered_thousands) = answers;
     let mut asks = Vec::new();
-    let days_cells = cells_of(book, columns, &choice.day);
+    let first = day_columns.first().copied().unwrap_or_default().to_string();
+    let days_cells: Vec<&str> = day_columns.iter().flat_map(|c| cells_of(book, columns, c)).collect();
     let days = match day_proof(&days_cells) {
-        Proof::Mixed => return Err(Stop::Mixed(choice.day.clone())),
-        Proof::Settled(proved) => match (proved, choice.days) {
-            (Some(p), Some(o)) if p != o => return Err(Stop::Mixed(choice.day.clone())),
+        Proof::Mixed => return Err(Stop::Mixed(first)),
+        Proof::Settled(proved) => match (proved, answered_days) {
+            (Some(p), Some(o)) if p != o => return Err(Stop::Mixed(first)),
             (p, o) => o.or(p),
         },
         Proof::Ask(examples) => {
-            if choice.days.is_none() {
-                asks.push(Question::DayOrder { column: choice.day.clone(), examples });
+            if answered_days.is_none() {
+                asks.push(Question::DayOrder { column: first, examples });
             }
-            choice.days
+            answered_days
         }
     };
     let mut thousands: Option<char> = None;
     let mut sign_asks: Vec<Question> = Vec::new();
-    for name in money_columns(&choice.money).into_iter().chain(choice.fee.as_deref()) {
+    for name in money.iter().copied() {
         let cells = cells_of(book, columns, name);
         match thousands_proof(&cells) {
             Sign::Mixed => return Err(Stop::Mixed(name.to_string())),
             Sign::Settled(Some(c)) => {
-                if thousands.is_some_and(|t| t != c) || choice.thousands.is_some_and(|t| t != c) {
+                if thousands.is_some_and(|t| t != c) || answered_thousands.is_some_and(|t| t != c) {
                     return Err(Stop::Mixed(name.to_string()));
                 }
                 thousands = Some(c);
@@ -595,7 +618,7 @@ fn settle(book: &Book, columns: &Columns, choice: &Choice) -> Result<(Settled, V
             Sign::Ask(examples) => sign_asks.push(Question::Thousands { column: name.to_string(), examples }),
         }
     }
-    let thousands = thousands.or(choice.thousands);
+    let thousands = thousands.or(answered_thousands);
     if thousands.is_none() {
         // Asked once for the whole sheet, with the examples of the first column that needs it.
         asks.extend(sign_asks.into_iter().take(1));

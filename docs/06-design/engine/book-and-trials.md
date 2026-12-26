@@ -181,6 +181,21 @@ A statement is a file whose lines are money that came in or went out and whose t
 
 The part of the text that the owner chose is part of what the statements have in common: a statement read with another choice than an earlier one has other texts, and its lines count as other lines. Not covered: real statements (no heading has been seen), BCA, BNI, BSI and the other banks, pdf statements.
 
+### The report of the ads of a place (T-CN-758, third PR)
+
+`ad_report.rs` reads the ads report of a place by the owner's choice of columns (as for a plain sheet) and gives `AdReport { covers, spent }` for `ads.rs` (T-DP-757, agreed with its maker). It makes no line of the book and not `Kind::Ad`, which means "taken from the payout".
+
+| Rule | How it holds | Test (`ad_report::`) |
+|---|---|---|
+| What was spent for which place and period | One `AdSpend {place, from, to, amount, thing, origin}` for each row with money above zero, whole rupiah | `one_row_a_day_gives_what_was_spent_and_no_period_nobody_stated` |
+| The period only when the report states it | `covers` is the span of the rows when each row has a first and a last day, else `None`: a day with no row is Rp0 only if the report says it covers that day. Rows of Rp0 make no `AdSpend`, so `covers` is never longer than the truth | same, and `a_row_that_is_a_period_states_the_period_and_a_total_over_two_months_stays_one_row` |
+| A total over two months is one row | Not split here; `ads.rs` refuses an amount over two months and asks the owner | same |
+| Never a campaign | Only the chosen columns are read; a column of products is cleaned of buyers like `Line.thing`; a phone or an address there is refused with the heading | `only_a_product_column_gives_a_thing_and_a_buyer_in_it_is_refused` |
+| Tax | Two spend columns that differ only by a word of tax are asked (`Question::Tax`) until the owner confirms which one was really paid | `spend_with_and_without_tax_is_asked_until_the_owner_says_which_was_paid` |
+| Day and amount forms | Asked once with two examples, never guessed | `days_and_amounts_are_asked_once_with_two_examples_in_both_ways` |
+
+Not covered: a period stated only in a title above the table; real ad reports of any place (no public page lists their headings, so there is no card); putting an `AdReport` into the `AdBook` (T-DP-757).
+
 ### Who gets a text (INC-10)
 
 ```text
