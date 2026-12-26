@@ -5,6 +5,8 @@
 mod common;
 
 use common::{Program, CODE};
+use reeve_app::api::Tongue;
+use reeve_app::web::Method;
 use serde_json::{json, Value};
 use std::sync::atomic::Ordering;
 
@@ -214,4 +216,45 @@ fn paid_is_written_down_after_the_yes_taken_back_for_ten_minutes_and_a_paid_pers
     let receipts = p.get("/receipts").to_string();
     assert!(receipts.contains("wrote down that you paid a person"));
     assert!(!receipts.contains("Budi"));
+}
+
+/// Somebody who was forgotten is seen by neither computation (T-VF-973), so the draft says who was in
+/// the last month with a yes and is not in this one, and who is new. It holds nothing back.
+#[test]
+fn a_draft_says_who_is_missing_and_who_is_new_since_the_last_yes() {
+    let p = program();
+    let said = |p: &Program, month: &str, t: Tongue| {
+        let (status, v) = p.call(Method::Get, &format!("/pay/{month}"), t, Value::Null);
+        assert_eq!(status, 200);
+        v["who_changed"].as_str().map(String::from)
+    };
+    // No month with a yes yet, and the same people afterwards: nothing to say.
+    assert_eq!(said(&p, "2027-03", Tongue::En), None);
+    yes(&p);
+    assert_eq!(said(&p, "2027-03", Tongue::En), None);
+    assert_eq!(said(&p, "2027-04", Tongue::En), None);
+    p.post("/lists/pay/pay-2", json!({"remove": true}));
+    p.post("/lists/pay", json!({"name": "Tia", "number": 1_000_000}));
+    let id = "Bulan lalu juga ada Budi. Ia tidak ada di draf ini. Baru di bulan ini: Tia.";
+    let en = "Last month Budi was there too. They are not in this draft. New this month: Tia.";
+    assert_eq!(said(&p, "2027-04", Tongue::Id).as_deref(), Some(id));
+    assert_eq!(said(&p, "2027-04", Tongue::En).as_deref(), Some(en));
+    // Not the month before: its name is said. The month with the yes itself, and one before it, say nothing.
+    let may = said(&p, "2027-05", Tongue::Id).unwrap();
+    assert!(may.starts_with("Di Maret 2027 juga ada Budi. "), "{may}");
+    assert_eq!(said(&p, "2027-03", Tongue::Id), None);
+    assert_eq!(said(&p, "2027-02", Tongue::Id), None);
+    // Written down again under the same name, somebody is not missing and not new.
+    p.post("/lists/pay", json!({"name": "budi", "number": 1_500_000}));
+    assert_eq!(said(&p, "2027-04", Tongue::Id).as_deref(), Some("Baru di bulan ini: Tia."));
+    for name in ["Ayu", "Citra", "Edi", "Fitri", "Gita"] {
+        p.post("/lists/pay", json!({"name": name, "number": 1_000_000}));
+    }
+    assert_eq!(said(&p, "2027-04", Tongue::Id).as_deref(), Some("Baru di bulan ini: Tia, Ayu, Citra, Edi dan 2 orang lain."));
+    // It is a word, not a hold.
+    assert_eq!(p.get("/pay/2027-04")["ready"], true);
+    p.clock.fetch_add(10 * 86_400, Ordering::SeqCst);
+    let body = json!({"hash": p.get("/pay/2027-04")["hash"], "owner_code": CODE});
+    p.post("/pay/2027-04/approve", body);
+    assert_eq!(said(&p, "2027-05", Tongue::Id), None);
 }
