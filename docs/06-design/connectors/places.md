@@ -158,6 +158,15 @@ Rules of the check, besides the ones below: `keep` is exactly the columns of `fo
 
 No real card ships yet: `accepted.json` is empty until T-CN-757 adds the first ones.
 
+### Cards that ship (T-CN-757)
+
+The headings of these cards come from public pages that anybody can open without signing in. A heading that no real file has shown is listed in `unseen`: the card reads and shows, says so on the screen, and changes nothing. Until the first real file of an owner is read (header row only is enough), every heading of every card here is unseen.
+
+| Card | File | Where its headings come from | Day it was read | What is missing |
+|---|---|---|---|---|
+| `shopee-payout-file` | Income file of the Seller Centre of Shopee | Names of the fields of the Shopee statement in the help pages of BigSeller (a tool for sellers, English) | 2026-12-26 | The real heading row (the real file is probably in Indonesian: such a file is refused by naming its first heading, never guessed), how a day and an amount are written, the sign of a fee, the buyer's columns |
+| `shopee-order-file` | Order file of Shopee (`Order.all`) | **None.** No public page lists its headings (searched 2026-12-26: Shopee's own help pages show no text without a sign-in; the help pages of other tools name only a few fields) | none | The whole heading row. There is no card until one owner sends the first row of a real file (headings only, no rows, no personal data) |
+
 ## Life of a place
 
 ```mermaid

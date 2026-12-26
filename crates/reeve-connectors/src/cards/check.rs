@@ -47,6 +47,13 @@ const PERSON_WORDS: [&str; 21] = [
     "username",
 ];
 
+/// Words that make a heading a figure: a person's name is never an amount.
+const MONEY_WORDS: [&str; 22] = [
+    "fee", "fees", "amount", "price", "total", "subtotal", "paid", "refund", "discount", "voucher",
+    "rebate", "cost", "charge", "tax", "taxes", "harga", "biaya", "jumlah", "potongan", "ongkir",
+    "ongkos", "tarif",
+];
+
 /// One reason for refusing a card: the part, as named in `PARTS` (or `card` for what is wrong with
 /// the file as a whole), and a sentence.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -268,7 +275,10 @@ pub fn looks_like_a_person(name: &str) -> bool {
         word.push(c.to_ascii_lowercase());
     }
     words.push(word);
-    words.iter().any(|w| PERSON_WORDS.contains(&w.as_str()))
+    // "Shipping Fee Paid by Buyer" is money that a buyer paid, not a buyer: a heading with a word of
+    // money in it holds an amount.
+    let money = words.iter().any(|w| MONEY_WORDS.contains(&w.as_str()));
+    !money && words.iter().any(|w| PERSON_WORDS.contains(&w.as_str()))
 }
 
 fn blank(text: &str) -> bool {

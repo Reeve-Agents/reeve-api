@@ -63,6 +63,8 @@ pub struct Col {
     /// The same column in the other language of the file, when the card has one.
     pub other: Option<String>,
     pub role: Role,
+    /// +1: the file writes the amount as it goes, -1: with a minus when it goes its usual way.
+    pub sign: i64,
 }
 
 /// A form with the roles of its columns: what the generator needs, from the card itself.
@@ -71,6 +73,17 @@ pub struct Template {
     pub cols: Vec<Col>,
     pub status_done: Vec<String>,
     pub status_off: Vec<String>,
+}
+
+fn sign_of(v: &Value) -> i64 {
+    match v
+        .get("money")
+        .and_then(|m| m.get("sign"))
+        .and_then(Value::as_str)
+    {
+        Some("minus") => -1,
+        _ => 1,
+    }
 }
 
 fn role_of(v: &Value) -> Role {
@@ -117,6 +130,7 @@ impl Template {
                 head: head.clone(),
                 other: other(head),
                 role: role_of(role),
+                sign: sign_of(role),
             });
         }
         let words = |what: &str| -> Vec<String> {
@@ -141,6 +155,7 @@ impl Template {
                 head: h.clone(),
                 other: other(h),
                 role: Role::Buyer,
+                sign: 1,
             });
         }
         Template {
@@ -401,4 +416,104 @@ pub fn wanted(made: &Made) -> BTreeMap<(String, u64, String, String), usize> {
         *all.entry(key).or_insert(0) += 1;
     }
     all
+}
+
+/// The file of a payout: one row for each payout, the amounts as the form says they are written, and
+/// what was paid out as the lines come to it. `off` is added to what the first row says was paid out:
+/// the file is the judge, so one line `difference` is expected for it.
+pub fn payouts(template: &Template, plan: &Plan, dice: &mut Dice, off: i64) -> Made {
+    let heading: Vec<String> = template
+        .cols
+        .iter()
+        .enumerate()
+        .map(|(i, c)| match &c.other {
+            Some(o) if plan.other_language[i] => o.clone(),
+            _ => c.head.clone(),
+        })
+        .collect();
+    let mut order: Vec<usize> = (0..heading.len()).collect();
+    if plan.shuffle {
+        for i in (1..order.len()).rev() {
+            order.swap(i, dice.next(i as u64 + 1) as usize);
+        }
+    }
+    let shown: Vec<String> = order.iter().map(|i| heading[*i].clone()).collect();
+    let mut made = Made {
+        headings: shown.clone(),
+        ..Made::default()
+    };
+    let mut text = csv_line(&shown) + "\n";
+    for r in 0..plan.orders {
+        let (_, day) = day_written(dice.next(300), 2);
+        let id = format!("PO-{}-{r}", 100 + dice.next(899));
+        let mut values: BTreeMap<usize, String> = BTreeMap::new();
+        let mut net: i64 = 0;
+        for (i, c) in template.cols.iter().enumerate() {
+            match &c.role {
+                Role::Money(kind) => {
+                    let n = if *kind == Kind::Sale {
+                        1_000 * (100 + dice.next(300))
+                    } else if dice.yes(3) {
+                        0
+                    } else {
+                        1_000 * (1 + dice.next(19))
+                    };
+                    let written = write(n, plan.money);
+                    values.insert(
+                        i,
+                        if c.sign < 0 && n > 0 {
+                            format!("-{written}")
+                        } else {
+                            written
+                        },
+                    );
+                    if n > 0 {
+                        made.lines.push((*kind, n, String::new(), day.clone()));
+                        net += if kind.way() == reeve_control::book::line::Way::In {
+                            n as i64
+                        } else {
+                            -(n as i64)
+                        };
+                    }
+                }
+                Role::Day => {
+                    values.insert(i, day.clone());
+                }
+                Role::Order => {
+                    values.insert(i, id.clone());
+                }
+                Role::Nothing => {
+                    values.insert(i, "x".into());
+                }
+                Role::Buyer if plan.with_buyers => {
+                    made.buyer_cells += 1;
+                    values.insert(i, PLANTED[dice.next(PLANTED.len() as u64) as usize].into());
+                }
+                _ => {}
+            }
+        }
+        let paid = net + if r == 0 { off } else { 0 };
+        for (i, c) in template.cols.iter().enumerate() {
+            if c.role == Role::Paid {
+                values.insert(i, write(paid.unsigned_abs(), plan.money));
+            }
+        }
+        let row: Vec<String> = order
+            .iter()
+            .map(|i| values.get(i).cloned().unwrap_or_default())
+            .collect();
+        text += &(csv_line(&row) + "\n");
+        made.rows += 1;
+        if r == 0 && off != 0 {
+            let kind = if off < 0 {
+                Kind::Difference
+            } else {
+                Kind::DifferenceMore
+            };
+            made.lines
+                .push((kind, off.unsigned_abs(), String::new(), day.clone()));
+        }
+    }
+    made.text = text;
+    made
 }

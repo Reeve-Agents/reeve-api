@@ -24,7 +24,8 @@
 
 use super::buyers::{leave_out, LeftOut};
 use super::line::{self, Line};
-use super::lines::{Fault, Form, Named, Paid, Use, Why};
+use super::lines::{Fault, Form, Named, Use, Why};
+use super::payout;
 use reeve_connectors::cards::check::{looks_like_a_person, Refusal};
 use reeve_connectors::cards::{Card, Counting};
 use reeve_connectors::forms::sheet::{
@@ -53,8 +54,9 @@ pub struct Reader {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Imported {
     pub lines: Vec<Line>,
-    /// What the file says was paid out, one for each row that says it.
-    pub paid: Vec<Paid>,
+    /// Rows that say what was paid out and do not add up: a line `difference` was written for each
+    /// ([`payout`]); the file is the judge.
+    pub differences: u32,
     /// Rows that held data.
     pub rows: usize,
     /// Cells of the columns of `drop`, cut before they were read. Counted, never kept.
@@ -281,6 +283,7 @@ impl Reader {
     /// Reads a file. `are_orders` is the owner's answer to [`Refused::Buyer`] with `Why::Ask`.
     pub fn read(&self, book: &Book, are_orders: Option<bool>) -> Result<Imported, Refused> {
         let mut out = Imported::default();
+        let mut rows: Vec<Vec<Named>> = Vec::new();
         for sheet in &book.sheets {
             let skipped = self.skip_sheets.contains(&sheet.name);
             if sheet.kind != SheetKind::Cells || skipped || sheet.rows.is_empty() {
@@ -304,12 +307,23 @@ impl Reader {
                     out.more_headings += 1;
                     continue;
                 }
-                self.row(sheet, row, &heads, book.kind == FileKind::Csv, &mut out)?;
+                self.row(
+                    sheet,
+                    row,
+                    &heads,
+                    book.kind == FileKind::Csv,
+                    &mut out,
+                    &mut rows,
+                )?;
             }
         }
         if out.rows == 0 {
             return Err(Refused::Nothing);
         }
+        // The rows go through the form together, so that what the file says was paid out judges the
+        // lines of each row (`payout.rs`).
+        let made = payout::made(&self.form, &rows).map_err(Refused::Form)?;
+        (out.lines, out.differences) = (made.lines, made.differences);
         out.left_out = leave_out(&mut out.lines, are_orders).map_err(Refused::Buyer)?;
         Ok(out)
     }
@@ -321,6 +335,7 @@ impl Reader {
         heads: &Heads,
         csv: bool,
         out: &mut Imported,
+        rows: &mut Vec<Vec<Named>>,
     ) -> Result<(), Refused> {
         let mut named: Vec<Named> = Vec::new();
         for c in &row.cells {
@@ -359,9 +374,7 @@ impl Reader {
             return Ok(());
         }
         out.rows += 1;
-        let read = self.form.row(&named).map_err(Refused::Form)?;
-        out.lines.extend(read.lines);
-        out.paid.extend(read.paid);
+        rows.push(named);
         Ok(())
     }
 }
