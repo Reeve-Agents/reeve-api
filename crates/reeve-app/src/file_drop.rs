@@ -25,7 +25,23 @@ const HEADINGS: usize = 30;
 
 /// The accepted cards that read files (`cards/accepted.json`), with what the owner reads for each.
 /// A test fails when an accepted card is missing here.
-const CARDS: [(&str, &str, [&str; 2]); 3] = [
+const CARDS: [(&str, &str, [&str; 2]); 5] = [
+    (
+        "bri-statement-file",
+        include_str!("../../reeve-connectors/cards/bri-statement-file.json"),
+        [
+            "BRI: the statement of your account",
+            "BRI: mutasi rekening Anda",
+        ],
+    ),
+    (
+        "mandiri-statement-file",
+        include_str!("../../reeve-connectors/cards/mandiri-statement-file.json"),
+        [
+            "Mandiri: the statement of your account",
+            "Mandiri: mutasi rekening Anda",
+        ],
+    ),
     (
         "shopee-payout-file",
         include_str!("../../reeve-connectors/cards/shopee-payout-file.json"),
@@ -53,7 +69,7 @@ const CARDS: [(&str, &str, [&str; 2]); 3] = [
 ];
 
 /// The accepted card ids, for the test that none is left out.
-pub fn card_ids() -> [&'static str; 3] {
+pub fn card_ids() -> [&'static str; 5] {
     CARDS.map(|(id, _, _)| id)
 }
 

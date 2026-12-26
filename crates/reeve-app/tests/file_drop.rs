@@ -106,3 +106,17 @@ fn every_accepted_card_that_reads_a_file_is_one_the_program_knows() {
         assert!(reeve_app::file_drop::card_ids().contains(&id), "{id} is accepted and not known to the screen");
     }
 }
+
+#[test]
+fn a_statement_of_an_account_is_known_and_keeps_its_lines() {
+    let p = program();
+    for (card, bytes) in [
+        ("bri-statement-file", &include_bytes!("../../reeve-connectors/cards/bri-statement-file/good-1.csv")[..]),
+        ("mandiri-statement-file", &include_bytes!("../../reeve-connectors/cards/mandiri-statement-file/good-1.csv")[..]),
+    ] {
+        let seen = look(&p, "file/look/mutasi.csv", bytes);
+        assert_eq!(seen["cards"][0]["id"], card, "{seen}");
+        let (status, kept) = p.file(&format!("/file/keep/{card}/lines/ask/mutasi.csv"), bytes, Tongue::En);
+        assert_eq!(status, 200, "{kept}");
+    }
+}
