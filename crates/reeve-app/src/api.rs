@@ -52,6 +52,36 @@ pub struct Problem {
     /// Only for `asked`: the number the question is about, as it stands in the text.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ask: Option<String>,
+    /// The box of the form that is refused (`name`, `phone`, `amount`, ...), when one is. The
+    /// screens mark it and put the cursor there; what was typed stays in every box.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub field: Option<Field>,
+}
+
+/// A box of a form that a refusal can be about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Field {
+    Name,
+    DueDay,
+    Amount,
+    Phone,
+    Email,
+    /// What the owner typed as words: how somebody agreed, or a wish.
+    Words,
+    /// An owner code being chosen.
+    Code,
+    Number,
+    Limit,
+    Unit,
+    Value,
+    Note,
+    Day,
+    Date,
+    What,
+    Reason,
+    Time,
+    Message,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -381,6 +411,11 @@ pub struct Telling {
     pub decision: Option<String>,
     /// Set at `needs_list`: the list to show and fill in.
     pub list: Option<ListId>,
+    /// Set at `not_possible` when `message` offers "Use my guess": the whole sentence that guess
+    /// is. The screen sends it to `POST /tell` as if the owner had typed it, so it still ends at the
+    /// card with the yes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub guess: Option<String>,
 }
 
 /// `GET /tell`: what the owner was busy with, also after a restart.

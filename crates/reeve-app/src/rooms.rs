@@ -186,6 +186,7 @@ pub(crate) fn refuse(no: &No, t: Tongue) -> Reply {
                 next_step: no.next.get(lang(t)).into(),
                 reason,
                 ask,
+                field: no.field,
             },
         },
     )

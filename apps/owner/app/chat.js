@@ -19,7 +19,7 @@ export function chat(data, c) {
   const say = async () => {
     const text = (c.value(`say-${alias}`) || "").trim();
     if (!text) return c.refuse("chat", "needMessage");
-    if (await c.send("chat", `/chat/${encodeURIComponent(alias)}`, { text, message_id: messageId(alias, text) }, [`say-${alias}`])) {
+    if (await c.send("chat", `/chat/${encodeURIComponent(alias)}`, { text, message_id: messageId(alias, text) }, [], [`say-${alias}`])) {
       sent(alias, text);
     }
   };

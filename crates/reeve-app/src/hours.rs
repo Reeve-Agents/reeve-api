@@ -14,7 +14,7 @@
 //!
 //! Open: the two other time zones of Indonesia, and holidays.
 
-use crate::api::{Choice, Fact, Question, Tongue};
+use crate::api::{Choice, Fact, Field, Question, Tongue};
 use crate::core::Core;
 use crate::parts::Place;
 use crate::plan::{Both, Plan};
@@ -123,7 +123,7 @@ impl Core {
                 let hours = self.hours();
                 Err(No {
                     message: both(|t| hours.refusal(t)),
-                    ..No::not_accepted(["", ""])
+                    ..No::not_accepted(["", ""]).at(Field::Time)
                 })
             }
         }
@@ -154,7 +154,8 @@ impl Core {
                     "Pesan ini terlalu panjang untuk tautan WhatsApp (lebih dari {} karakter, dengan nama, jumlah, dan baris tentang STOP). Persingkat kata-kata Anda.",
                     crate::hand::LINK_TEXT_MAX
                 ),
-            ]));
+            ])
+            .at(Field::Message));
         }
         Ok(())
     }

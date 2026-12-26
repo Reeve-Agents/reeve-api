@@ -1,7 +1,7 @@
 //! The lists with a number for each row (T-PL-958): what is in stock, and the pay of the people who
 //! work here. The owner writes them; Reeve counts nothing by itself.
 
-use crate::api::{AddRow, ChangeRow, ListRow, Lists, NumberList, Tongue};
+use crate::api::{AddRow, ChangeRow, Field, ListRow, Lists, NumberList, Tongue};
 use crate::core::Core;
 use crate::owner::{plain_line, MAX_AMOUNT, MAX_NAME};
 use crate::parts::{ListId, What, When, LISTS};
@@ -106,6 +106,7 @@ impl Core {
                 "A name has 1 to 60 letters.",
                 "Nama terdiri dari 1 sampai 60 huruf.",
             ])
+            .at(Field::Name)
         })?;
         row.name = match list {
             ListId::Stock => name,
@@ -120,7 +121,8 @@ impl Core {
                     return Err(No::not_accepted([
                         "A unit is a short word, such as kg or pcs.",
                         "Satuan adalah kata pendek, misalnya kg atau pcs.",
-                    ]))
+                    ])
+                    .at(Field::Unit))
                 }
             };
         }
@@ -131,12 +133,17 @@ impl Core {
             ]));
         }
         let least = u64::from(list == ListId::Pay);
-        if !(least..=MAX_AMOUNT).contains(&row.number) || row.limit.is_some_and(|l| l > MAX_AMOUNT)
-        {
+        let number_fits = (least..=MAX_AMOUNT).contains(&row.number);
+        if !number_fits || row.limit.is_some_and(|l| l > MAX_AMOUNT) {
             return Err(No::not_accepted([
                 "Write a whole number without marks.",
                 "Tulis angka bulat tanpa tanda baca.",
-            ]));
+            ])
+            .at(if number_fits {
+                Field::Limit
+            } else {
+                Field::Number
+            }));
         }
         // A text may not name an amount of money that Reeve does not know.
         let shown = match list {
@@ -154,7 +161,8 @@ impl Core {
             return Err(No::not_accepted([
                 "Reeve would read this as an amount of money. Please use another name or unit.",
                 "Reeve akan membacanya sebagai jumlah uang. Mohon pakai nama atau satuan lain.",
-            ]));
+            ])
+            .at(Field::Name));
         }
         Ok(())
     }

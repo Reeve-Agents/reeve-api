@@ -12,7 +12,7 @@
 
 use crate::api::{
     AddFact, AnswerClass, AnswerState, Answers, ChangeAnswer, ChangeClass, ChangeFact, ClassAction,
-    Decide, Decision, DecisionKind, Draft, Fact as Line, KnownFact, SavedAnswer, Tongue,
+    Decide, Decision, DecisionKind, Draft, Fact as Line, Field, KnownFact, SavedAnswer, Tongue,
 };
 use crate::core::{Core, ANSWER_SECS};
 use crate::decide::{choices, with_label};
@@ -1375,13 +1375,15 @@ impl Core {
             let t = t.trim();
             !t.is_empty() && t.chars().count() <= most && !t.chars().any(char::is_control)
         };
-        if name.is_none_or(|n| fits(n, 80)) && fits(value, 200) {
+        let name_fits = name.is_none_or(|n| fits(n, 80));
+        if name_fits && fits(value, 200) {
             return Ok(());
         }
         Err(No::not_accepted([
             "Write a name of up to 80 letters and what is so in up to 200.",
             "Tulis nama sampai 80 huruf dan isinya sampai 200 huruf.",
-        ]))
+        ])
+        .at(if name_fits { Field::Value } else { Field::Name }))
     }
 
     pub fn add_fact(&mut self, new: &AddFact, now: u64) -> Result<Both, No> {
@@ -1397,7 +1399,8 @@ impl Core {
             return Err(No::not_accepted([
                 "You already have a fact with this name. Change that one.",
                 "Sudah ada fakta dengan nama ini. Ubah yang itu.",
-            ]));
+            ])
+            .at(Field::Name));
         }
         if book.facts.len() >= MOST_FACTS {
             return Err(No::not_accepted([
