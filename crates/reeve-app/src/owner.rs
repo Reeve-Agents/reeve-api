@@ -17,7 +17,7 @@ use crate::plan_check::{version, NoVersion, SUITE};
 use crate::reopen::Reply;
 use crate::say;
 use crate::state::{Automation, No, Settings, Telling, Version, Waiting};
-use crate::tell::{days_phrase, read_with, Cannot, Draft, Kind, Missing, Note, Reading, KINDS};
+use crate::tell::{days_phrase, read_with, Cannot, Draft, Hm, Kind, Missing, Note, Reading, KINDS};
 use crate::words::{both, lang, minutes, moment, pick, start_of};
 use reeve_api::requests::wib_timestamp;
 use reeve_control::autonomy::RunOutcome;
@@ -1515,6 +1515,23 @@ fn fill_in(draft: &mut Draft, answer: &str) -> Result<(), No> {
     match draft.missing() {
         Some(Missing::Kind) => draft.kind = Kind::of_answer(answer),
         Some(Missing::Days) => draft.days_before = answer.parse().ok(),
+        Some(Missing::Time) => {
+            let hm = answer.split_once(':').and_then(|(h, m)| {
+                Some(Hm {
+                    hour: h.parse().ok()?,
+                    minute: m.parse().ok()?,
+                })
+            });
+            if let Some(hm) = hm {
+                draft.time_choice = None;
+                draft.time = if hm.secs() < Hm::EARLIEST.secs() {
+                    draft.notes.push(Note::EarlyTimeMoved);
+                    Hm::EARLIEST
+                } else {
+                    hm
+                };
+            }
+        }
         None => {}
     }
     Ok(())

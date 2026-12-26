@@ -1,3 +1,9 @@
 {
-  "cards": []
+  "cards": [
+    {
+      "id": "shopee-payout-file",
+      "version": 1,
+      "hash": "914f535e9b170139a9c49fd56720559251c301976b07901c233c171436a8da69"
+    }
+  ]
 }

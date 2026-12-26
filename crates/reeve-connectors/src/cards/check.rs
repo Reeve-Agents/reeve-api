@@ -7,8 +7,8 @@
 //! number, so that the clock is Reeve's own at run time and never `npm run check`'s.
 
 use super::{
-    Ask, Card, Change, Cost, Count, Lane, Money, Read, Recorded, Right, Speed, Terms, Usual, Way,
-    WayKind, Word, FIELDS, PARTS,
+    Ask, Card, Change, Cost, Count, FileRead, Lane, Money, Read, Recorded, Right, Speed, Terms,
+    Usual, Way, WayKind, Word, FIELDS, PARTS,
 };
 use serde::Deserialize;
 use serde_json::Value;
@@ -47,6 +47,13 @@ const PERSON_WORDS: [&str; 21] = [
     "username",
 ];
 
+/// Words that make a heading a figure: a person's name is never an amount.
+const MONEY_WORDS: [&str; 22] = [
+    "fee", "fees", "amount", "price", "total", "subtotal", "paid", "refund", "discount", "voucher",
+    "rebate", "cost", "charge", "tax", "taxes", "harga", "biaya", "jumlah", "potongan", "ongkir",
+    "ongkos", "tarif",
+];
+
 /// One reason for refusing a card: the part, as named in `PARTS` (or `card` for what is wrong with
 /// the file as a whole), and a sentence.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -70,6 +77,9 @@ pub struct Verdict {
     pub refusals: Vec<Refusal>,
     /// Things to know that refuse nothing (a card that is due).
     pub notes: Vec<String>,
+    /// Headings of the card that no real file has shown (`read[].file.unseen`), by the name of the
+    /// thing and the heading. The card may read and show; the screen says so. It changes nothing.
+    pub unseen: Vec<(String, String)>,
     /// Reading may start: the card is good and its lane is not off.
     pub reading: bool,
     /// A change may be made: the card is good, it may read, and its terms are 90 days old at most.
@@ -247,7 +257,7 @@ fn address_problem(url: &str, path: bool) -> Option<String> {
 }
 
 /// Whether a name of a field says that it can hold a person.
-fn looks_like_a_person(name: &str) -> bool {
+pub fn looks_like_a_person(name: &str) -> bool {
     let mut words = Vec::new();
     let mut word = String::new();
     let mut last_lower = false;
@@ -265,7 +275,10 @@ fn looks_like_a_person(name: &str) -> bool {
         word.push(c.to_ascii_lowercase());
     }
     words.push(word);
-    words.iter().any(|w| PERSON_WORDS.contains(&w.as_str()))
+    // "Shipping Fee Paid by Buyer" is money that a buyer paid, not a buyer: a heading with a word of
+    // money in it holds an amount.
+    let money = words.iter().any(|w| MONEY_WORDS.contains(&w.as_str()));
+    !money && words.iter().any(|w| PERSON_WORDS.contains(&w.as_str()))
 }
 
 fn blank(text: &str) -> bool {
@@ -273,8 +286,14 @@ fn blank(text: &str) -> bool {
 }
 
 /// The card, the folder with the folders of recorded answers (`None`: not looked at), and the day.
-fn rules(card: &Card, folder: Option<&Path>, today: i64, out: &mut Vec<Refusal>) -> Vec<String> {
+fn rules(
+    card: &Card,
+    folder: Option<&Path>,
+    today: i64,
+    out: &mut Vec<Refusal>,
+) -> (Vec<String>, Vec<(String, String)>) {
     let mut notes = Vec::new();
+    let mut unseen = Vec::new();
     let id_part = PARTS[0];
 
     // id, version, lane: three fields.
@@ -427,6 +446,14 @@ fn rules(card: &Card, folder: Option<&Path>, today: i64, out: &mut Vec<Refusal>)
                     ),
                 ));
             }
+        }
+    }
+
+    // How a file is read (T-CN-757).
+    for thing in &card.read {
+        if let Some(file) = &thing.file {
+            file_rules(card, thing, file, today, out);
+            unseen.extend(file.unseen.iter().map(|h| (thing.thing.clone(), h.clone())));
         }
     }
 
@@ -591,7 +618,7 @@ fn rules(card: &Card, folder: Option<&Path>, today: i64, out: &mut Vec<Refusal>)
     // words
     words(card, out);
 
-    notes
+    (notes, unseen)
 }
 
 /// The sentence of a way back, and whether it is the word that there is none.
@@ -599,6 +626,100 @@ fn back_of(change: &Change) -> (&str, bool) {
     match &change.back {
         super::WayBack::Undo(s) => (s, false),
         super::WayBack::None(s) => (s, true),
+    }
+}
+
+/// `read[].file`: the form of a file, taken from public pages, and what it says about itself.
+fn file_rules(card: &Card, thing: &Read, file: &FileRead, today: i64, out: &mut Vec<Refusal>) {
+    let name = &thing.thing;
+    let mut say = |why: String| out.push(refuse("read", format!("`{name}`: {why}")));
+    if card.way.kind != WayKind::File {
+        say("`file` is for a place that gives files".into());
+    }
+    if file.sources.is_empty() {
+        say("`file` says nowhere where its form was taken from".into());
+    }
+    for source in &file.sources {
+        if let Some(why) = address_problem(&source.link, true) {
+            say(format!("source: {why}"));
+        }
+        match parse_day(&source.read_on) {
+            None => say(format!(
+                "source `{}`: `read_on` is a day as YYYY-MM-DD",
+                source.link
+            )),
+            Some(day) if day > today + 1 => {
+                say(format!(
+                    "source `{}`: `read_on` is a day that has not come",
+                    source.link
+                ));
+            }
+            Some(_) => {}
+        }
+    }
+    if file.skip_sheets.iter().any(|s| blank(s)) {
+        say("`skip_sheets` names sheets".into());
+    }
+    let Some(form) = file.form.as_object() else {
+        say("`form` is one object".into());
+        return;
+    };
+    for own in ["source", "version", "once"] {
+        if form.contains_key(own) {
+            say(format!(
+                "`form` has no `{own}`: it is the id, the version and `count.by` of the card"
+            ));
+        }
+    }
+    let Some(columns) = form.get("columns").and_then(Value::as_object) else {
+        say("`form` has `columns`".into());
+        return;
+    };
+    if columns.is_empty() {
+        say("`form` has at least one column".into());
+    }
+    let used: BTreeSet<&str> = columns
+        .iter()
+        .filter(|(_, v)| v.as_str() != Some("nothing"))
+        .map(|(k, _)| k.as_str())
+        .collect();
+    let kept: BTreeSet<&str> = thing.keep.iter().map(|k| k.name.as_str()).collect();
+    for field in kept.difference(&used) {
+        say(format!(
+            "`{field}` is kept but is not a column of the form that is used"
+        ));
+    }
+    for field in used.difference(&kept) {
+        say(format!(
+            "the column `{field}` is used by the form and is not in `keep`"
+        ));
+    }
+    for field in &thing.drop {
+        if columns.contains_key(field) {
+            say(format!("`{field}` is dropped and also a column of the form: a dropped field is cut before anything is read"));
+        }
+    }
+    // An alias is another way to write a heading of the form or of `drop`.
+    for (alias, target) in &file.aliases {
+        if columns.contains_key(alias) || thing.drop.contains(alias) {
+            say(format!(
+                "the alias `{alias}` is a heading of the form already"
+            ));
+        }
+        if !columns.contains_key(target) && !thing.drop.contains(target) {
+            say(format!("the alias `{alias}` points to `{target}`, which is no heading of the form or of `drop`"));
+        }
+    }
+    let mut once = BTreeSet::new();
+    for heading in &file.unseen {
+        if !columns.contains_key(heading) && !file.aliases.contains_key(heading) {
+            say(format!(
+                "`{heading}` is said to be unseen and is no heading of the form"
+            ));
+        }
+        if !once.insert(heading.as_str()) {
+            say(format!("`{heading}` is unseen twice"));
+        }
     }
 }
 
@@ -688,9 +809,32 @@ impl Card {
 /// Judges a card that was read: the rules of every part. `folder` holds the folders of the recorded
 /// answers (`None`: the files are not looked at); `today` is the day number of Reeve's clock.
 pub fn judge_card(card: Card, folder: Option<&Path>, today: i64) -> Verdict {
+    judge_card_with(card, folder, today, &no_more)
+}
+
+/// More rules from a crate that knows more than this one (the `Form` of a file is in
+/// `reeve-control`): each one gives the refusals of a card.
+pub type More<'a> = &'a dyn Fn(&Card) -> Vec<Refusal>;
+
+fn no_more(_: &Card) -> Vec<Refusal> {
+    Vec::new()
+}
+
+/// [`judge_card`] with more rules.
+pub fn judge_card_with(card: Card, folder: Option<&Path>, today: i64, more: More) -> Verdict {
     let mut refusals = Vec::new();
-    let notes = rules(&card, folder, today, &mut refusals);
-    finish(Some(card), refusals, notes, today)
+    let (mut notes, unseen) = rules(&card, folder, today, &mut refusals);
+    refusals.extend(more(&card));
+    if !unseen.is_empty() {
+        notes.push(format!(
+            "{} heading(s) have not been seen in a real file: the card reads and shows, and changes nothing",
+            unseen.len()
+        ));
+    }
+    let mut verdict = finish(Some(card), refusals, notes, today);
+    verdict.unseen = unseen;
+    verdict.changing &= verdict.unseen.is_empty();
+    verdict
 }
 
 fn finish(card: Option<Card>, refusals: Vec<Refusal>, notes: Vec<String>, today: i64) -> Verdict {
@@ -711,6 +855,7 @@ fn finish(card: Option<Card>, refusals: Vec<Refusal>, notes: Vec<String>, today:
         card,
         refusals,
         notes,
+        unseen: Vec::new(),
         reading,
         changing: reading && fresh,
     }
@@ -719,8 +864,13 @@ fn finish(card: Option<Card>, refusals: Vec<Refusal>, notes: Vec<String>, today:
 /// Judges the text of a card file. A file that is not a card, or that lacks a part, is refused by the
 /// name of the part.
 pub fn judge(text: &str, folder: Option<&Path>, today: i64) -> Verdict {
+    judge_with(text, folder, today, &no_more)
+}
+
+/// [`judge`] with more rules.
+pub fn judge_with(text: &str, folder: Option<&Path>, today: i64, more: More) -> Verdict {
     match parse(text) {
-        Ok(card) => judge_card(card, folder, today),
+        Ok(card) => judge_card_with(card, folder, today, more),
         Err(refusals) => finish(None, refusals, Vec::new(), today),
     }
 }
@@ -728,6 +878,11 @@ pub fn judge(text: &str, folder: Option<&Path>, today: i64) -> Verdict {
 /// Judges a card file in its folder: the recorded answers lie in a folder of the name of the card
 /// beside it, and the file is named after the card.
 pub fn judge_file(path: &Path, today: i64) -> Verdict {
+    judge_file_with(path, today, &no_more)
+}
+
+/// [`judge_file`] with more rules.
+pub fn judge_file_with(path: &Path, today: i64, more: More) -> Verdict {
     let text = match std::fs::read_to_string(path) {
         Ok(text) => text,
         Err(e) => {
@@ -735,7 +890,7 @@ pub fn judge_file(path: &Path, today: i64) -> Verdict {
             return finish(None, vec![why], Vec::new(), today);
         }
     };
-    let mut verdict = judge(&text, path.parent(), today);
+    let mut verdict = judge_with(&text, path.parent(), today, more);
     let stem = path.file_stem().and_then(|s| s.to_str());
     if let (Some(card), false) = (
         &verdict.card,
