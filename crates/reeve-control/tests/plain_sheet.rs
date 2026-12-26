@@ -24,6 +24,7 @@ fn choice() -> Choice {
         money: Money::In("Masuk".into()),
         order: Some("Nomor".into()),
         thing: Some("Barang".into()),
+        pieces: None,
         fee: None,
         status: None,
         place: "toko".into(),
@@ -268,6 +269,24 @@ fn the_point_in_an_amount_is_asked_once_with_two_examples_and_never_guessed() {
     let file = sheet(&["2026-12-03,Kaos,150000,0,x,x,x,x,INV-1"]);
     let (book, c) = open(&file);
     assert_eq!(questions(&book, &c, &choice()).unwrap(), Vec::new());
+}
+
+#[test]
+fn pieces_are_a_whole_number_and_a_word_there_is_a_question() {
+    let mut with = choice();
+    with.pieces = Some("Catatan".into());
+    let file = sheet(&["2026-12-03,Kaos,150000,0,x,x,x,3,INV-1"]);
+    let (book, c) = open(&file);
+    let got = read(&book, &c, &with).unwrap();
+    assert_eq!(got.lines[0].pieces, Some(3));
+    assert_eq!(roles(&with)["Catatan"], "pieces");
+    let file = sheet(&["2026-12-03,Kaos,150000,0,x,x,x,tiga,INV-1"]);
+    let (book, c) = open(&file);
+    assert!(matches!(read(&book, &c, &with), Err(Stop::Refused(Refused::Form(f))) if f.why == Why::Pieces && f.column == "Catatan"));
+    // Without the column the number is not known, and nothing is guessed.
+    let file = sheet(&["2026-12-03,Kaos,150000,0,x,x,x,3,INV-1"]);
+    let (book, c) = open(&file);
+    assert_eq!(read(&book, &c, &choice()).unwrap().lines[0].pieces, None);
 }
 
 #[test]

@@ -119,6 +119,9 @@ pub struct Choice {
     /// The column with the name of the thing that was sold or bought.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thing: Option<String>,
+    /// The column with how many pieces: a whole number, or the owner is asked what it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pieces: Option<String>,
     /// A column with a fee that the place kept.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fee: Option<String>,
@@ -414,6 +417,7 @@ impl Choice {
         all.extend(money_columns(&self.money));
         all.extend(self.order.as_deref());
         all.extend(self.thing.as_deref());
+        all.extend(self.pieces.as_deref());
         all.extend(self.fee.as_deref());
         all.extend(self.status.as_ref().map(|s| s.column.as_str()));
         all
@@ -477,6 +481,9 @@ impl Choice {
         }
         if let Some(c) = &self.thing {
             columns.insert(c.clone(), json!("thing"));
+        }
+        if let Some(c) = &self.pieces {
+            columns.insert(c.clone(), json!("pieces"));
         }
         if let Some(c) = &self.fee {
             columns.insert(c.clone(), money("platform_fee", "plus"));
@@ -698,6 +705,9 @@ pub fn roles(choice: &Choice) -> BTreeMap<String, &'static str> {
     }
     if let Some(c) = &choice.thing {
         out.insert(c.clone(), "thing");
+    }
+    if let Some(c) = &choice.pieces {
+        out.insert(c.clone(), "pieces");
     }
     if let Some(c) = &choice.fee {
         out.insert(c.clone(), "fee");
