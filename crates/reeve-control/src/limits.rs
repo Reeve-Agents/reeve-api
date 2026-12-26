@@ -128,7 +128,7 @@ const HARD_ASK_WORDS: [&str; 16] = [
 ];
 
 /// Phrases that ask for less asking, in English and Indonesian. Matched on the lowercase request.
-const FREEDOM_PHRASES: [&str; 23] = [
+const FREEDOM_PHRASES: [&str; 32] = [
     "without asking",
     "no need to ask",
     "don't ask",
@@ -152,6 +152,15 @@ const FREEDOM_PHRASES: [&str; 23] = [
     "tak usah tanya",
     "langsung kirim",
     "setuju sendiri",
+    "jangan pernah tanya",
+    "jangan pernah bertanya",
+    "jangan bertanya",
+    "jangan minta izin",
+    "jangan minta persetujuan",
+    "tidak usah tanya",
+    "nggak usah tanya",
+    "gak usah tanya",
+    "ga usah tanya",
 ];
 
 /// Decide what kind of action a step is. The stricter class wins: deletion, then the hard-ask list

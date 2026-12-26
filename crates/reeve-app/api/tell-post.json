@@ -2,54 +2,58 @@
   "method": "POST",
   "path": "/api/v1/tell/tell-2",
   "request": {
-    "answer": "simple"
+    "answer": "yes"
   },
   "status": 200,
   "en": {
     "revision": 7,
     "id": "tell-2",
-    "words": "post the cake promo every monday",
+    "words": "post every monday: cake only Rp15.000",
     "step": "proposal",
     "message": "This is what I understood. Nothing runs until you approve it.",
     "question": null,
     "proposal": {
-      "name": "Cake promo",
-      "goal": "Put a post on your page every Monday.",
-      "does_alone": [
-        "Prepares the post from your text"
-      ],
       "asks_first": [
         "Puts the post on your page"
       ],
-      "never_does": [
-        "Moves money",
-        "Posts a text you have not seen"
-      ],
+      "cost": "Rp0",
       "days_before": 0,
-      "time": "08:00",
-      "message": "Cake promo today. Come by or write to us. (Made with AI assistance)",
-      "message_example": "Cake promo today. Come by or write to us. (Made with AI assistance)",
-      "people": [],
+      "does_alone": [
+        "Watches the day",
+        "Prepares the post from your text"
+      ],
+      "draft": false,
+      "fields": [
+        "{date}"
+      ],
       "first_run": {
         "at": 1801443600,
         "text": "Monday 1 February, 08:00"
       },
-      "cost": "Rp0",
-      "notes": [],
+      "goal": "Every Monday at 08:00: prepares a post for your page.",
+      "message": "cake only Rp15.000 (Made with AI assistance)",
+      "message_example": "cake only Rp15.000 (Made with AI assistance)",
+      "name": "Posts on your page",
+      "never_does": [
+        "Moves money",
+        "Posts a text you have not seen"
+      ],
+      "notes": [
+        "The text is yours, letter for letter. Reeve added only the line that says an AI helped.",
+        "You wrote this, Reeve did not check it: Rp15.000"
+      ],
+      "people": [],
+      "place": "page",
       "schedule": {
-        "kind": "each_week",
         "days": null,
+        "kind": "each_week",
+        "month_day": null,
+        "text": "Every Monday at 08:00",
         "weekdays": [
           "mon"
-        ],
-        "month_day": null,
-        "text": "Every Monday at 08:00"
+        ]
       },
-      "place": "page",
-      "draft": false,
-      "fields": [
-        "{date}"
-      ]
+      "time": "08:00"
     },
     "decision": null,
     "list": null
@@ -57,48 +61,52 @@
   "id": {
     "revision": 7,
     "id": "tell-2",
-    "words": "posting promo kue tiap senin",
+    "words": "posting tiap senin: kue cuma Rp15.000",
     "step": "proposal",
     "message": "Ini yang saya pahami. Tidak ada yang berjalan sampai Anda menyetujuinya.",
     "question": null,
     "proposal": {
-      "name": "Promo kue",
-      "goal": "Memasang unggahan di halaman Anda setiap Senin.",
-      "does_alone": [
-        "Menyiapkan unggahan dari teks Anda"
-      ],
       "asks_first": [
         "Memasang unggahan di halaman Anda"
       ],
-      "never_does": [
-        "Memindahkan uang",
-        "Memasang teks yang belum Anda lihat"
-      ],
+      "cost": "Rp0",
       "days_before": 0,
-      "time": "08:00",
-      "message": "Promo kue hari ini. Mampir atau kirim pesan ke kami. (Dibuat dengan bantuan AI)",
-      "message_example": "Promo kue hari ini. Mampir atau kirim pesan ke kami. (Dibuat dengan bantuan AI)",
-      "people": [],
+      "does_alone": [
+        "Memperhatikan harinya",
+        "Menyiapkan unggahan dari teks Anda"
+      ],
+      "draft": false,
+      "fields": [
+        "{date}"
+      ],
       "first_run": {
         "at": 1801443600,
         "text": "Senin 1 Februari, 08:00"
       },
-      "cost": "Rp0",
-      "notes": [],
+      "goal": "Setiap Senin pukul 08:00: menyiapkan unggahan untuk halaman Anda.",
+      "message": "kue cuma Rp15.000 (Dibuat dengan bantuan AI)",
+      "message_example": "kue cuma Rp15.000 (Dibuat dengan bantuan AI)",
+      "name": "Unggahan di halaman Anda",
+      "never_does": [
+        "Memindahkan uang",
+        "Memasang teks yang belum Anda lihat"
+      ],
+      "notes": [
+        "Teksnya milik Anda, huruf demi huruf. Reeve hanya menambahkan baris yang menyebut bantuan AI.",
+        "Anda yang menulis, tidak diperiksa Reeve: Rp15.000"
+      ],
+      "people": [],
+      "place": "page",
       "schedule": {
-        "kind": "each_week",
         "days": null,
+        "kind": "each_week",
+        "month_day": null,
+        "text": "Setiap Senin pukul 08:00",
         "weekdays": [
           "mon"
-        ],
-        "month_day": null,
-        "text": "Setiap Senin pukul 08:00"
+        ]
       },
-      "place": "page",
-      "draft": false,
-      "fields": [
-        "{date}"
-      ]
+      "time": "08:00"
     },
     "decision": null,
     "list": null

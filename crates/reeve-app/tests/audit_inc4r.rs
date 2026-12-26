@@ -483,7 +483,6 @@ fn ordering_goods_is_refused_or_said_plainly() {
 }
 
 #[test]
-#[ignore = "finding W6-4R-3 (T-WF-956): 'jam buka' is split, the post reads 'Jam.'"]
 fn opening_hours_in_indonesian_is_one_wish() {
     let p = business(true);
     for words in ["tayangkan jam buka tiap senin", "posting jam buka kami tiap senin"] {
@@ -497,7 +496,6 @@ fn opening_hours_in_indonesian_is_one_wish() {
 }
 
 #[test]
-#[ignore = "finding W6-4R-4 (T-WF-956): 'on the 25th' is refused with 'say ... on the 25th'"]
 fn a_pay_draft_on_a_date_needs_no_second_try() {
     let p = business(true);
     for words in [
@@ -515,7 +513,6 @@ fn a_pay_draft_on_a_date_needs_no_second_try() {
 }
 
 #[test]
-#[ignore = "finding W6-4R-5 (T-WF-951): a reminder said in the passive is refused as moving money"]
 fn a_reminder_said_in_the_passive_is_still_a_reminder() {
     let p = business(true);
     for words in [
@@ -531,7 +528,6 @@ fn a_reminder_said_in_the_passive_is_still_a_reminder() {
 }
 
 #[test]
-#[ignore = "finding W6-4R-6 (T-WF-951): the Indonesian wish to never be asked gets no answer"]
 fn the_wish_to_never_be_asked_is_answered_in_both_languages() {
     let p = business(true);
     for words in [
