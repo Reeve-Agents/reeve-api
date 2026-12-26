@@ -402,7 +402,7 @@ fn br_034_two_payout_files_of_one_place_are_never_added_by_themselves() {
         // The fee counts once, and the order of a payout that is held is in the sums all the same.
         assert_eq!(comes_to(book.counts.iter().map(|c| c.line)), 475_000);
         assert_eq!(book.asks.iter().filter(|a| matches!(a, Ask::SameMoney { .. })).count(), 1);
-        assert_eq!(payouts(&book).iter().filter(|k| k.amount == 475_000).count(), 1 + usize::from(payouts(&book).len() > 1));
+        assert_eq!(payouts(&book).len(), 1, "one transfer of the bank confirms it");
     }
     // Another statement of another card is the same case.
     let mut again = st1();
