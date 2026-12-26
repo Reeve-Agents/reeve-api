@@ -94,6 +94,9 @@ pub enum Sign {
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum Use {
     Order,
+    /// The number of a row that is a sum of many orders: a statement of a place. It makes the row
+    /// count once, and is never an order (BR-034).
+    Sum,
     Thing,
     /// Colour, size, day of a trip: the thing is "Totebag, Merah" then.
     Variant,
@@ -139,6 +142,8 @@ pub enum Why {
     NewColumn,
     /// A column that the card needs is not in the row.
     NoColumn,
+    /// A row that is a sum of orders has no number.
+    NoNumber,
     /// The day is missing or is not a day.
     Day,
     /// Not an amount.
@@ -180,6 +185,10 @@ impl Fault {
             Why::NoColumn => (
                 format!("The column \"{c}\" is missing."),
                 format!("Kolom \"{c}\" tidak ada."),
+            ),
+            Why::NoNumber => (
+                format!("The row of cell {at} has nothing in \"{c}\", so Reeve cannot tell this payout from another."),
+                format!("Baris sel {at} tidak punya isi di \"{c}\", jadi Reeve tidak bisa membedakan pencairan ini dari yang lain."),
             ),
             Why::Day => (
                 format!("Cell {at} (\"{c}\") is not a day that Reeve can read."),
@@ -247,6 +256,7 @@ pub struct Paid {
     pub at: String,
     pub day: Day,
     pub order: Option<String>,
+    pub sum: Option<String>,
     pub place: String,
 }
 
@@ -275,6 +285,7 @@ impl Form {
         };
         for (what, columns) in [
             ("the order", with(|u| *u == Use::Order)),
+            ("the sum of orders", with(|u| *u == Use::Sum)),
             ("the thing", with(|u| *u == Use::Thing)),
             ("the variant", with(|u| *u == Use::Variant)),
             ("how many pieces", with(|u| *u == Use::Pieces)),
@@ -318,6 +329,21 @@ impl Form {
         }
         if self.once == Once::Orders && with(|u| *u == Use::Order).is_empty() {
             out.push("a file of orders needs the column of the order".into());
+        }
+        // A row is an order or a sum of many. A sum names no order and no thing.
+        let of_one = |u: &Use| {
+            use Use::{Order, Pieces, Status, Thing, Variant};
+            matches!(u, Order | Thing | Variant | Pieces | Status(_))
+        };
+        let sum = !with(|u| *u == Use::Sum).is_empty();
+        if sum && (self.once == Once::Orders || self.bank || self.one_each) {
+            out.push("a row that is a sum of orders counts by rows, and is no statement of an account and no single piece".into());
+        }
+        if sum && !with(of_one).is_empty() {
+            let columns = with(of_one).join(", ");
+            out.push(format!(
+                "a sum of orders has no order and no thing of its own: {columns}"
+            ));
         }
         if self.one_each && !with(|u| *u == Use::Pieces).is_empty() {
             out.push("a column says how many pieces, so not every row is one".into());
@@ -380,6 +406,7 @@ impl Form {
             None => paid_out,
         };
         let order = of(|u| *u == Use::Order).map(words).transpose()?;
+        let sum = of(|u| *u == Use::Sum).map(words).transpose()?;
         let thing = of(|u| *u == Use::Thing).map(words).transpose()?;
         let variant = of(|u| *u == Use::Variant).map(words).transpose()?;
         let thing = match (thing, variant) {
@@ -443,6 +470,15 @@ impl Form {
             });
         }
 
+        // A sum without its number could be counted twice, or be taken for a sale.
+        let needs = self.columns.iter().find(|(_, u)| **u == Use::Sum);
+        if let (Some((column, _)), None) = (needs, &sum) {
+            return Err(Fault {
+                why: Why::NoNumber,
+                column: column.clone(),
+                at: row.first().map_or(String::new(), |c| c.at.clone()),
+            });
+        }
         let place = self.place(row, words)?;
         let missing = || {
             let is_day = |(_, u): &(&String, &Use)| **u == Use::Day || **u == Use::PaidOut;
@@ -461,6 +497,7 @@ impl Form {
             day: counts,
             paid_out,
             order: order.clone(),
+            sum: sum.clone(),
             thing: thing.clone(),
             name,
             pieces: pieces.filter(|_| kind == Kind::Sale),
@@ -491,6 +528,7 @@ impl Form {
                 at: c.at.clone(),
                 day: paid_out.unwrap_or(counts),
                 order: order.clone(),
+                sum: sum.clone(),
                 place: place.clone(),
             }),
         })

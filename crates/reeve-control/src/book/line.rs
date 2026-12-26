@@ -167,6 +167,10 @@ pub struct Line {
     /// The number the place gives: of the order, of the payout, or of the line of a bank statement.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub order: Option<String>,
+    /// The number of a sum of many orders: a statement of a place. It names none of them, so it is
+    /// never an order, and such a line has no thing (BR-034).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sum: Option<String>,
     /// What was sold, as the place writes it. Two names for one thing are joined later, by the owner.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thing: Option<String>,
@@ -334,6 +338,8 @@ pub fn check(head: &Head, lines: &[Line]) -> Result<(), Fault> {
         }
         let thing = l.thing.as_deref();
         let named = l.order.as_deref().is_none_or(is_order)
+            && l.sum.as_deref().is_none_or(is_order)
+            && !(l.sum.is_some() && (l.order.is_some() || thing.is_some()))
             && thing.is_none_or(|x| is_text(x, MAX_THING))
             && l.name.as_deref().is_none_or(|x| is_text(x, MAX_THING))
             && is_code(&l.place);

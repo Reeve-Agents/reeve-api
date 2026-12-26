@@ -44,6 +44,8 @@ pub fn card(id: &str) -> Card {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Role {
     Order,
+    /// The number of a sum of orders.
+    Sum,
     Day,
     Thing,
     Status,
@@ -90,6 +92,7 @@ fn role_of(v: &Value) -> Role {
     match v {
         Value::String(s) => match s.as_str() {
             "order" => Role::Order,
+            "sum" => Role::Sum,
             "day" => Role::Day,
             "thing" => Role::Thing,
             "paid_out" => Role::PaidOut,
@@ -340,7 +343,7 @@ pub fn orders(template: &Template, plan: &Plan, dice: &mut Dice) -> Made {
             for (i, _) in &cols {
                 let c = &template.cols[*i];
                 row.push(match &c.role {
-                    Role::Order => id.clone(),
+                    Role::Order | Role::Sum => id.clone(),
                     Role::Day => day_text.clone(),
                     Role::Thing => format!("Barang {}-{p}", dice.next(50)),
                     Role::Status => status.clone(),
@@ -396,7 +399,7 @@ pub fn seen(
         let key = (
             format!("{:?}", l.kind),
             l.amount,
-            l.order.clone().unwrap_or_default(),
+            l.order.clone().or(l.sum.clone()).unwrap_or_default(),
             l.day.to_string(),
         );
         *all.entry(key).or_insert(0) += 1;
@@ -441,7 +444,8 @@ pub fn payouts(template: &Template, plan: &Plan, dice: &mut Dice, off: i64) -> M
     for r in 0..plan.orders {
         let (_, day) = day_written(dice.next(300), 2);
         let id = format!("PO-{}-{r}", 100 + dice.next(899));
-        let expect_order = if template.cols.iter().any(|c| c.role == Role::Order) {
+        let numbered = |c: &Col| matches!(c.role, Role::Order | Role::Sum);
+        let expect_order = if template.cols.iter().any(numbered) {
             id.clone()
         } else {
             String::new()
@@ -477,10 +481,10 @@ pub fn payouts(template: &Template, plan: &Plan, dice: &mut Dice, off: i64) -> M
                         };
                     }
                 }
-                Role::Day => {
+                Role::Day | Role::PaidOut => {
                     values.insert(i, day.clone());
                 }
-                Role::Order => {
+                Role::Order | Role::Sum => {
                     values.insert(i, id.clone());
                 }
                 Role::Nothing => {

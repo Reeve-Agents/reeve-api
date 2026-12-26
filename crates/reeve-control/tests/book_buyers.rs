@@ -17,6 +17,7 @@ fn lines(orders: impl IntoIterator<Item = String>) -> Vec<Line> {
         day: Day::new(day).unwrap(),
         paid_out: None,
         order: Some(order),
+        sum: None,
         thing: Some("Kaos polos hitam, L".into()),
         name: None,
         pieces: None,

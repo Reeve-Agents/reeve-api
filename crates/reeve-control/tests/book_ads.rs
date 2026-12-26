@@ -21,6 +21,7 @@ fn line(kind: Kind, amount: u64, on: &str, place: &str) -> Line {
         day: day(on),
         paid_out: Some(day(on)),
         order: None,
+        sum: None,
         thing: (kind == Kind::Sale).then(|| "Kue Lapis".into()),
         name: None,
         pieces: None,

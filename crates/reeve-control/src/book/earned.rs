@@ -10,6 +10,9 @@
 //! [`Entry`]s, and each one is a line of a file (or the share of a thing in it) or a named rule with
 //! what the owner said. What is not known makes the figure `None`; there is no way to write it as Rp0.
 //!
+//! A sum of orders ([`super::once`]) names no order: its fees are of the month of the sum, over what was
+//! sold there in that month. What is not known of its orders is in [`Missing`] and [`Open`].
+//!
 //! An order belongs to the month in which it was sold, with everything that comes for it later. A
 //! refund in December for a sale in November changes November, and says so ([`Earned::late`]).
 
@@ -17,7 +20,7 @@ use super::ads::{periods, AdBook, Ads, Month};
 use super::costs::{id_of, Says, Things};
 use super::count::Counted;
 use super::line::{Day, Kind, Origin, Way};
-use super::once::Book;
+use super::once::{Ask, Book};
 use super::shares::{sales, shares, split, Called};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
@@ -97,7 +100,7 @@ impl Entry<'_> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Mark {
     Sure,
-    /// Something of it is not paid out yet, or the file does not say that it was.
+    /// It can still change ([`Open`]).
     Provisional,
     Unknown,
 }
@@ -113,6 +116,27 @@ pub enum Missing {
     Name,
     /// The payout does not come to what its lines say.
     Payout,
+    /// Days of this month are in no order file, and a sum of orders was paid out for them.
+    Orders,
+    /// All that is known of the month is money that may be the same as other money.
+    SameMoney,
+}
+
+/// Why a figure can still change.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Open {
+    /// Something of it is not paid out yet, or no file says that it was.
+    NotPaid,
+    /// Only the sum of its orders is known: no thing, and no cost.
+    NoDetails,
+    /// Some days have no order in any file.
+    Gap,
+    /// Its fees may belong to orders of the month before.
+    Before,
+    /// Money that a sum took away: perhaps a refund that the order file has already.
+    Adjustment,
+    /// Another source may tell about the same money, and is held.
+    SameMoney,
 }
 
 /// One thing in one month, or what belongs to no thing.
@@ -126,8 +150,7 @@ pub struct Earned<'a> {
     pub pieces: Option<u64>,
     pub entries: Vec<Entry<'a>>,
     pub missing: BTreeSet<Missing>,
-    /// Something of it is not paid out yet.
-    pub open: bool,
+    pub open: BTreeSet<Open>,
     /// The ads of a place where it was sold are not known for the whole month.
     pub before_ads: bool,
     /// Refunds that came after the sale had been paid out: they changed this month afterwards.
@@ -200,16 +223,16 @@ impl<'a> Earned<'a> {
             pieces: Some(0),
             entries: Vec::new(),
             missing: BTreeSet::new(),
-            open: false,
+            open: BTreeSet::new(),
             before_ads: false,
             late: Vec::new(),
         }
     }
 
     pub fn mark(&self) -> Mark {
-        match (self.missing.is_empty(), self.open) {
+        match (self.missing.is_empty(), self.open.is_empty()) {
             (false, _) => Mark::Unknown,
-            (_, true) => Mark::Provisional,
+            (_, false) => Mark::Provisional,
             _ => Mark::Sure,
         }
     }
@@ -281,6 +304,7 @@ pub fn earned<'a>(
 
     // 1. The money, shared out to the things.
     let mut ad_lines: Vec<Counted<'a>> = Vec::new();
+    let mut fee_lines: Vec<(Part, Counted<'a>)> = Vec::new();
     for s in shares(book) {
         let l = s.of.line;
         let Some(part) = part_of(l.kind).filter(|_| l.amount > 0) else {
@@ -293,6 +317,12 @@ pub fn earned<'a>(
             }
             continue;
         }
+        // A fee of the place that is of no order: of everything that was sold there in the month.
+        let whole = matches!(part, Part::Fees | Part::Shipping | Part::Tax);
+        if whole && l.order.is_none() && s.thing.is_none() {
+            fee_lines.push((part, s.of));
+            continue;
+        }
         let thing = s.thing.map(&mut id);
         let e = entry(&mut months, month_of(&s.of), thing);
         e.names.extend(s.thing);
@@ -303,6 +333,10 @@ pub fn earned<'a>(
             source: Source::Line(s.of),
         });
         match part {
+            // A sum of orders with no order file: known, but not what was in it.
+            Part::Sales if l.sum.is_some() => {
+                e.open.insert(Open::NoDetails);
+            }
             Part::Sales if s.thing.is_none() => {
                 e.missing.insert(Missing::Name);
             }
@@ -318,7 +352,21 @@ pub fn earned<'a>(
             _ => {}
         }
         // A cost in a sheet of the owner is no money of a payout.
-        e.open |= l.paid_out.is_none() && part != Part::Cost;
+        if l.paid_out.is_none() && part != Part::Cost {
+            e.open.insert(Open::NotPaid);
+        }
+    }
+
+    for (part, line) in fee_lines {
+        let (l, month) = (line.line, Month::of(line.line.day));
+        spread(
+            &mut months,
+            &l.place,
+            month,
+            part,
+            l.amount,
+            Source::Line(line),
+        );
     }
 
     // 2. What was sold cost something: what the file says in the same row, or what the owner said.
@@ -398,21 +446,24 @@ pub fn earned<'a>(
             month,
             whole,
         };
-        spread(&mut months, place, month, whole, source);
+        spread(&mut months, place, month, Part::Ads, whole, source);
     }
     for line in ad_lines {
         let (place, month) = (line.line.place.as_str(), Month::of(line.line.day));
         // The amount of the owner holds what the payout took.
         if !matches!(known.get(&(place, month)), Some(Ads::Known(_))) {
+            let source = Source::Line(line);
             spread(
                 &mut months,
                 place,
                 month,
+                Part::Ads,
                 line.line.amount,
-                Source::Line(line),
+                source,
             );
         }
     }
+    unsure(book, &mut months);
     let mut out = BTreeMap::new();
     for (month, of) in months {
         let mut all: Vec<Earned> = of.into_values().collect();
@@ -452,9 +503,80 @@ fn place_in<'a>(book: &Book<'a>, place: &str) -> &'a str {
     all.find(|p| *p == place).unwrap_or("")
 }
 
-/// Shares an amount for ads out to what was sold in this place and month. Without a sale it belongs
+/// What the book itself is not sure of: days without orders, adjustments, money that may be the same.
+fn unsure<'a>(book: &Book<'a>, months: &mut Months<'a>) {
+    let here = |e: &Earned, place: &str| {
+        e.entries.iter().any(|x| match x.source {
+            Source::Line(c) | Source::Cost { sale: c, .. } => c.line.place == place,
+            Source::Ads { place: p, .. } => p == place,
+        })
+    };
+    for c in &book.cover {
+        let Some(of) = months.get_mut(&c.month) else {
+            continue;
+        };
+        let mine: Vec<&mut Earned> = of.values_mut().filter(|e| here(e, c.place)).collect();
+        let sold = mine.iter().any(|e| e.sold() > 0);
+        for e in mine {
+            // Fees with no sale beside them are no loss: their orders are in another month.
+            if (c.has_sum || !c.missing.is_empty()) && (!sold || c.has_sum && !c.missing.is_empty())
+            {
+                e.missing.insert(Missing::Orders);
+            }
+            if !(c.missing.is_empty() && c.gaps.is_empty()) {
+                e.open.insert(Open::Gap);
+            }
+            if c.before && c.has_sum {
+                e.open.insert(Open::Before);
+            }
+        }
+    }
+    for ask in &book.asks {
+        match ask {
+            Ask::Orders { .. } => {}
+            Ask::Refund { line, .. } => {
+                let of = months.entry(Month::of(line.line.day)).or_default();
+                let mine = of
+                    .values_mut()
+                    .filter(|e| e.entries.iter().any(|x| x.source == Source::Line(*line)));
+                mine.for_each(|e| {
+                    e.open.insert(Open::Adjustment);
+                });
+            }
+            Ask::SameMoney { place, later, .. } => {
+                let held = book
+                    .aside
+                    .iter()
+                    .filter(|c| c.line.place == *place && book.sources[c.import] == *later);
+                let days: BTreeSet<Month> = held.map(|c| Month::of(c.line.day)).collect();
+                for month in days {
+                    let of = months.entry(month).or_default();
+                    let mut mine: Vec<&mut Earned> =
+                        of.values_mut().filter(|e| here(e, place)).collect();
+                    mine.iter_mut().for_each(|e| {
+                        e.open.insert(Open::SameMoney);
+                    });
+                    if mine.is_empty() {
+                        entry(months, month, None)
+                            .missing
+                            .insert(Missing::SameMoney);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Shares an amount out to what was sold in this place and month. Without a sale it belongs
 /// to no thing.
-fn spread<'a>(months: &mut Months<'a>, place: &str, month: Month, amount: u64, source: Source<'a>) {
+fn spread<'a>(
+    months: &mut Months<'a>,
+    place: &str,
+    month: Month,
+    part: Part,
+    amount: u64,
+    source: Source<'a>,
+) {
     let of = months.entry(month).or_default();
     let mut sold: Vec<(Option<String>, u64)> = of
         .values()
@@ -473,13 +595,19 @@ fn spread<'a>(months: &mut Months<'a>, place: &str, month: Month, amount: u64, s
     }
     let weights: Vec<u64> = sold.iter().map(|(_, n)| *n).collect();
     for ((thing, _), amount) in sold.into_iter().zip(split(amount, &weights)) {
-        if amount > 0 {
-            entry(months, month, thing).entries.push(Entry {
-                part: Part::Ads,
-                way: Way::Out,
-                amount,
-                source,
-            });
+        if amount == 0 {
+            continue;
         }
+        let e = entry(months, month, thing);
+        let paid = |c: &Counted| c.line.paid_out.is_some();
+        if part != Part::Ads && !matches!(&source, Source::Line(c) if paid(c)) {
+            e.open.insert(Open::NotPaid);
+        }
+        e.entries.push(Entry {
+            part,
+            way: Way::Out,
+            amount,
+            source,
+        });
     }
 }
