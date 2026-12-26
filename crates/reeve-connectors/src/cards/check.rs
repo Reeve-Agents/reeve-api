@@ -47,6 +47,13 @@ const PERSON_WORDS: [&str; 21] = [
     "username",
 ];
 
+/// Words that make a heading a figure: a person's name is never an amount.
+const MONEY_WORDS: [&str; 22] = [
+    "fee", "fees", "amount", "price", "total", "subtotal", "paid", "refund", "discount", "voucher",
+    "rebate", "cost", "charge", "tax", "taxes", "harga", "biaya", "jumlah", "potongan", "ongkir",
+    "ongkos", "tarif",
+];
+
 /// One reason for refusing a card: the part, as named in `PARTS` (or `card` for what is wrong with
 /// the file as a whole), and a sentence.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -268,7 +275,10 @@ pub fn looks_like_a_person(name: &str) -> bool {
         word.push(c.to_ascii_lowercase());
     }
     words.push(word);
-    words.iter().any(|w| PERSON_WORDS.contains(&w.as_str()))
+    // "Shipping Fee Paid by Buyer" is money that a buyer paid, not a buyer: a heading with a word of
+    // money in it holds an amount.
+    let money = words.iter().any(|w| MONEY_WORDS.contains(&w.as_str()));
+    !money && words.iter().any(|w| PERSON_WORDS.contains(&w.as_str()))
 }
 
 fn blank(text: &str) -> bool {
@@ -689,11 +699,22 @@ fn file_rules(card: &Card, thing: &Read, file: &FileRead, today: i64, out: &mut 
             say(format!("`{field}` is dropped and also a column of the form: a dropped field is cut before anything is read"));
         }
     }
+    // An alias is another way to write a heading of the form or of `drop`.
+    for (alias, target) in &file.aliases {
+        if columns.contains_key(alias) || thing.drop.contains(alias) {
+            say(format!(
+                "the alias `{alias}` is a heading of the form already"
+            ));
+        }
+        if !columns.contains_key(target) && !thing.drop.contains(target) {
+            say(format!("the alias `{alias}` points to `{target}`, which is no heading of the form or of `drop`"));
+        }
+    }
     let mut once = BTreeSet::new();
     for heading in &file.unseen {
-        if !columns.contains_key(heading) {
+        if !columns.contains_key(heading) && !file.aliases.contains_key(heading) {
             say(format!(
-                "`{heading}` is said to be unseen and is no column of the form"
+                "`{heading}` is said to be unseen and is no heading of the form"
             ));
         }
         if !once.insert(heading.as_str()) {
