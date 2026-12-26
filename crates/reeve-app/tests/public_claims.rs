@@ -27,6 +27,7 @@ const PAIRS: &[(&str, &str, bool)] = &[
         true,
     ),
     ("cakes on sale", "kue diobral", true),
+    ("cakes half off today", "kue separuh harga hari ini", true),
     ("buy one get one free", "beli dua gratis satu", true),
     (
         "buy two cakes and get a tea",

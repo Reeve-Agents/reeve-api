@@ -593,7 +593,6 @@ fn a_figure_an_account_or_an_address_is_asked_about_and_then_stands_on_the_card(
 }
 
 #[test]
-#[ignore = "finding W6-4R-7 (T-WF-953, 956): 'linktr.ee/..' and 'forms.gle/..' are not seen as links"]
 fn a_link_with_a_rarer_ending_is_asked_about_too() {
     let p = Program::new(false);
     p.approved(&[("Sari Contoh", 1, 1_500_000)]);
@@ -759,14 +758,14 @@ fn a_models_figure_never_gets_to_a_card_without_a_yes() {
     let p = Program::with(true, Some(a_model));
     p.set_up();
     let told = p.post("/tell", json!({"words": "post promo cake every Monday", "pasted": null}));
-    assert!(told.to_string().contains("Rp5.000"), "the proposer wrote it: {told}");
+    // The figure of a model is refused at once (BR-012), and nothing waits for a yes.
+    assert_eq!(told["step"], "not_possible", "{told}");
     let path = format!("/tell/{}", told["id"].as_str().unwrap());
     assert!(p.call_post(&path, json!({"this_is_it": true})).0 >= 400);
     assert!(p.open().is_empty());
 }
 
 #[test]
-#[ignore = "finding W6-4R-12 (BR-012, T-WF-953): a model's figure is asked about as 'you wrote this'"]
 fn a_models_figure_is_refused_and_not_called_the_owners() {
     let p = Program::with(true, Some(a_model));
     p.set_up();
@@ -775,7 +774,6 @@ fn a_models_figure_is_refused_and_not_called_the_owners() {
 }
 
 #[test]
-#[ignore = "finding W6-4R-13 (T-WF-953): a name with an account or an address goes out unasked"]
 fn a_name_from_a_list_brings_no_account_or_address_into_a_message() {
     let p = Program::new(true);
     p.set_up();
@@ -793,7 +791,6 @@ fn a_name_from_a_list_brings_no_account_or_address_into_a_message() {
 }
 
 #[test]
-#[ignore = "finding W6-4R-14 (T-WF-953, 956): spellings of money and links that are not seen"]
 fn money_and_links_in_other_spellings_are_seen_too() {
     let p = Program::new(true);
     p.set_up();
