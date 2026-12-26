@@ -356,3 +356,23 @@ fn a_correction_for_no_month_or_below_nothing_is_refused() {
     assert!(amount >= 0, "{status} {said} {pay}");
     assert!(status != 200 || pay["ready"] == false, "{said} {pay}");
 }
+
+/// T-PL-971: a figure of an approved month changed in the saved text is not believed. (A hand edit
+/// that also rewrites the file's own checksum is not noticed: `workspace.rs` says so.)
+#[test]
+fn a_figure_of_an_approved_month_changed_in_the_saved_text_is_not_believed() {
+    let mut p = payday();
+    yes(&p);
+    let was = p.get(M)["totals"]["pay"].clone();
+    // One more save, so that the state before this one holds the yes too.
+    p.post("/lists/pay", json!({"name": "Budi", "number": 1}));
+    p.off();
+    let text = std::fs::read_to_string(p.folder.join("state.json")).unwrap();
+    let changed = text.replace("2000000", "9000000");
+    assert_ne!(text, changed);
+    std::fs::write(p.folder.join("state.json"), changed).unwrap();
+    p.restart();
+    assert_eq!(p.get(M)["totals"]["pay"], was);
+    let status = p.get("/status");
+    assert!(!status["notices"].as_array().unwrap().is_empty(), "{status}");
+}
