@@ -9,6 +9,7 @@
 //! No wage rule, rate or tax is in here: that is [AWAITING HANS: legal check].
 //! Plan: `docs/06-design/delivery/INC-5-plan.md`.
 
+use crate::seen::seen;
 use reeve_verify::Lang;
 
 /// The largest amount, as for the lists.
@@ -111,12 +112,11 @@ fn fine(n: i64) -> bool {
     (1..=MAX_AMOUNT).contains(&n)
 }
 
-/// The words of a reason, or `None` when it is shorter than 3 or longer than 120 characters.
+/// The words of a reason, or `None` when fewer than 3 characters of it can be seen, or when it has more
+/// than 120.
 pub fn reason_of(words: &str) -> Option<String> {
     let r = words.split_whitespace().collect::<Vec<_>>().join(" ");
-    (MIN_REASON..=MAX_REASON)
-        .contains(&r.chars().count())
-        .then_some(r)
+    (seen(&r) >= MIN_REASON && r.chars().count() <= MAX_REASON).then_some(r)
 }
 
 pub fn base_of(mode: Mode, days_in_month: u32) -> Result<i64, PayFault> {

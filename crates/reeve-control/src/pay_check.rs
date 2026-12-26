@@ -1,6 +1,6 @@
 //! The second computation of a month's pay (T-DP-972). It is written from the pay rules in
-//! `INC-5-plan.md` and shares no code with the first one: a draft whose two computations differ
-//! is held and cannot be approved. It takes what the owner typed and gives every figure again.
+//! `INC-5-plan.md` and shares no code of a figure with the first one (only how many characters of a
+//! reason can be seen, `seen.rs`): a draft whose two computations differ is held and cannot be approved. It takes what the owner typed and gives every figure again.
 //!
 //! Where the plan can be read in two ways, it is said here:
 //! - Cuts that come to more than was earned: the plan says pay is never below Rp0 and what is taken
@@ -60,6 +60,8 @@ pub struct Figures {
     /// What each typed line adds or takes off, in the order they were typed: the pay is the base
     /// with these.
     pub lines: Vec<i64>,
+    /// What was typed on each line. Only an advance line can take less than that.
+    pub typed: Vec<i64>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -138,7 +140,8 @@ fn one(person: &Person, days: u32) -> Result<Figures, Fault> {
     let (mut extra, mut cut, mut advance) = (0i128, 0i128, 0i128);
     for line in &person.lines {
         let words: Vec<&str> = line.reason.split_whitespace().collect();
-        if !REASON.contains(&words.join(" ").chars().count()) {
+        let words = words.join(" ");
+        if crate::seen::seen(&words) < *REASON.start() || words.chars().count() > *REASON.end() {
             return Err(Fault::Reason);
         }
         let amount = i128::from(typed_amount(line.amount)?);
@@ -180,6 +183,7 @@ fn one(person: &Person, days: u32) -> Result<Figures, Fault> {
         advance_left: keep(i128::from(person.advance_open) - taken)?,
         pay,
         lines,
+        typed: person.lines.iter().map(|l| l.amount).collect(),
     })
 }
 
