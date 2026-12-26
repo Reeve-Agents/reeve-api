@@ -332,18 +332,21 @@ fn a_month_approved_before_the_lines_said_what_was_taken_off_keeps_its_hash_and_
     }
     assert_eq!(yes(&p, "2027-03").0, 200);
     // Also when that Reeve was so old that it kept no copy of the month.
-    for change in [|_: &mut Value| {}, forget_kept] {
+    // Then the sum that was open is not known: that hash never held it.
+    for (forgets, open) in [(false, "Rp200,000"), (true, "not kept")] {
         edit_state(&mut p, |state| {
             // What that Reeve kept: today the advances that are open are in the hash too (T-VF-973).
             state["pay"]["months"][0]["approved"]["hash"] = json!(WAS);
-            change(state);
+            if forgets {
+                forget_kept(state);
+            }
         });
         let view = p.get("/pay/2027-03");
         assert_eq!((&view["hash"], &view["state"]), (&json!(WAS), &json!("approved")));
         assert_eq!(view["totals"]["pay"], 3_706_661);
         let rina = &view["people"][2];
         assert_eq!(rina["pay_text"], "Rp0");
-        assert_eq!(rina["advance_open_after_text"], "Rp200,000");
+        assert_eq!(rina["advance_open_after_text"], open);
         assert_eq!(rina["lines"][0]["amount_text"], "Rp400,000");
         assert_eq!(rina["lines"][0]["typed_text"], "of Rp600,000");
         assert!(p.get("/status")["notices"].as_array().unwrap().is_empty());

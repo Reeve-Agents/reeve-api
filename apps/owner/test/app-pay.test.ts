@@ -208,3 +208,13 @@ describe("who is missing or new since the last yes", () => {
     expect(text(screen(context()))).not.toContain("was there too");
   });
 });
+
+describe("a month of an older program", () => {
+  it("says once that the open advances were not kept, and shows no figure for them", () => {
+    const note = "What was open of the advances at that time was not kept.";
+    const people = month.en.people.map((p: object) => ({ ...p, advance_open_text: "not kept", advance_open_after_text: "not kept" }));
+    const shown = text(screen(context(), { ...month.en, people, advances_note: note }));
+    expect(shown.split(note).length - 1).toBe(1);
+    expect(shown.split("not kept").length - 1).toBe(1);
+  });
+});
