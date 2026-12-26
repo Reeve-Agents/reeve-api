@@ -171,6 +171,8 @@ fn name_of(call: &Call) -> Option<&'static str> {
         .unwrap_or((call.path.trim_start_matches('/'), ""));
     Some(match (call.method, first, rest.is_empty()) {
         (Method::Get, "status", true) => "status",
+        (Method::Post, "file", false) if rest.starts_with("look/") => "file-look",
+        (Method::Post, "file", false) => "file-keep",
         (Method::Get, "home", true) => "home",
         (Method::Get, "tell", true) => "tell-now",
         (Method::Get, "ready", true) => "ready",

@@ -223,6 +223,23 @@ impl Program {
         (reply.status, serde_json::from_slice(&reply.body).unwrap())
     }
 
+    /// A file, sent as the screen sends it: the path names it, the body is its bytes.
+    pub fn file(&self, path: &str, bytes: &[u8], lang: Tongue) -> (u16, Value) {
+        let n = PRESSES.fetch_add(1, Ordering::SeqCst);
+        self.press_file(&format!("press-{n:06}"), path, bytes, lang)
+    }
+
+    pub fn press_file(&self, id: &str, path: &str, bytes: &[u8], lang: Tongue) -> (u16, Value) {
+        let reply = self.house.as_ref().unwrap().answer(&Call {
+            method: Method::Post,
+            path: path.into(),
+            lang,
+            press: Some(id.into()),
+            body: bytes.to_vec(),
+        });
+        (reply.status, serde_json::from_slice(&reply.body).unwrap())
+    }
+
     pub fn get(&self, path: &str) -> Value {
         let (status, body) = self.call(Method::Get, path, Tongue::En, Value::Null);
         assert_eq!(status, 200, "{path}: {body}");

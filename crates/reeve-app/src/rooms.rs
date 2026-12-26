@@ -32,6 +32,7 @@ pub struct House {
 /// test that goes through this list has seen all of them.
 pub const ROUTES: &[(Method, &str, bool)] = &[
     (Method::Get, "status", false),
+    (Method::Post, "file", true),
     (Method::Get, "lock", false),
     (Method::Get, "backup", false),
     (Method::Get, "restore", false),
@@ -214,6 +215,7 @@ fn answer(core: &mut Core, call: &Call) -> Result<Reply, No> {
     let ok = |core: &mut Core, step: Result<Both, No>| step.map(|m| done(core, &m, t));
     match (call.method, room, id) {
         (Method::Get, "status", None) => return Ok(Reply::json(200, &core.status(Some(t)))),
+        (Method::Post, "file", Some(rest)) => return crate::file_drop::answer(core, call, rest),
         (Method::Get, "lock", None) => return Ok(Reply::json(200, &core.lock_view(t))),
         (Method::Post, "lock", None) => {
             let said: LockCall = read(call)?;
@@ -630,6 +632,10 @@ impl Rooms for House {
         let mut core = enter(&self.core);
         if let Some(no) = shut(&mut core, call) {
             return refuse(&no, call.lang);
+        }
+        // Looking at a file keeps nothing, so it is not even remembered as a press.
+        if call.path.starts_with("/file/look/") {
+            return act(&mut core, call);
         }
         core.once(call)
     }

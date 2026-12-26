@@ -1,0 +1,65 @@
+{
+  "method": "POST",
+  "path": "/api/v1/file/look/pesanan%20Desember.csv",
+  "status": 200,
+  "en": {
+    "already": null,
+    "cards": [
+      {
+        "days": {
+          "first": "2026-12-01",
+          "last": "2026-12-02",
+          "words": "1 December 2026 to 2 December 2026"
+        },
+        "id": "tiktok-order-file",
+        "lines": 3,
+        "orders_question": null,
+        "thing": "orders",
+        "why_not": null,
+        "words": "TikTok Shop and Tokopedia: your orders"
+      }
+    ],
+    "headings": [],
+    "name": "pesanan Desember.csv",
+    "revision": 2,
+    "sheets": [
+      {
+        "hidden": false,
+        "name": "",
+        "rows": 3
+      }
+    ],
+    "what": "card",
+    "words": "TikTok Shop and Tokopedia: your orders"
+  },
+  "id": {
+    "already": null,
+    "cards": [
+      {
+        "days": {
+          "first": "2026-12-01",
+          "last": "2026-12-02",
+          "words": "1 Desember 2026 sampai 2 Desember 2026"
+        },
+        "id": "tiktok-order-file",
+        "lines": 3,
+        "orders_question": null,
+        "thing": "orders",
+        "why_not": null,
+        "words": "TikTok Shop dan Tokopedia: pesanan Anda"
+      }
+    ],
+    "headings": [],
+    "name": "pesanan Desember.csv",
+    "revision": 2,
+    "sheets": [
+      {
+        "hidden": false,
+        "name": "",
+        "rows": 3
+      }
+    ],
+    "what": "card",
+    "words": "TikTok Shop dan Tokopedia: pesanan Anda"
+  }
+}

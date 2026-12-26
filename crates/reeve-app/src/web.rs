@@ -368,19 +368,24 @@ fn handle<R: Rooms>(
         if press.is_none() {
             return bad(lang);
         }
-        let json = matches!(head.one("content-type"), Ok(Some(t))
-            if t.split(';').next().is_some_and(|t| t.trim().eq_ignore_ascii_case("application/json")));
+        // A file is sent as it is; every other call is JSON and small.
+        let (form, most) = match path.starts_with("/file/") {
+            true => ("application/octet-stream", crate::file_drop::MAX_FILE),
+            false => ("application/json", MAX_BODY),
+        };
+        let typed = matches!(head.one("content-type"), Ok(Some(t))
+            if t.split(';').next().is_some_and(|t| t.trim().eq_ignore_ascii_case(form)));
         let length = match head.one("content-length") {
             Ok(Some(n)) if n.bytes().all(|b| b.is_ascii_digit()) => n.parse::<usize>().ok(),
             _ => None,
         };
-        let Some(length) = length.filter(|n| *n <= MAX_BODY) else {
+        let Some(length) = length.filter(|n| *n <= most) else {
             return bad(lang);
         };
-        if !json || head.one("transfer-encoding") != Ok(None) {
+        if !typed || head.one("transfer-encoding") != Ok(None) {
             return bad(lang);
         }
-        let mut part = [0u8; 4096];
+        let mut part = vec![0u8; if most > MAX_BODY { MAX_BODY } else { 4096 }];
         while body.len() < length {
             match read_some(stream, end, &mut part) {
                 Some(n) if n > 0 => body.extend_from_slice(&part[..n]),
