@@ -142,6 +142,21 @@ One code for a shop, a web shop, a service, a trip, content and rent (`crates/re
 
 Which card fits a file is decided by the headings alone (`recognise`): one card fits, several fit (the owner says), or none fits and the headings it does not know are named. Nothing is chosen by the position of a column or by likeness. Files of Shopee and of TikTok Shop with Tokopedia are read by their cards (`cards/shopee-*`, `cards/tiktok-*`); the headings of a card that no real file has shown are listed in the card as `unseen`.
 
+### A file that fits no card: the plain sheet (T-CN-758, first PR)
+
+A file that no card knows is no dead end. `plain_sheet.rs` gives back its headings (names only, never a cell), the owner says which column is the day, the amount, the thing, the order number, the pieces, the fee and what became of a row, and only those are read.
+
+| Rule | How it holds | Test (`plain_sheet::`) |
+|---|---|---|
+| Only the chosen columns are read | Every other heading is a dropped heading of the reader before any cell is made; a cell under no heading is cut; both are counted in `cut` | `only_the_chosen_columns_are_read_and_every_other_one_is_cut_before_any_cell_exists`, `a_cell_under_no_heading_is_cut_and_a_file_with_no_rows_is_refused` |
+| Phones, emails, addresses | A chosen column of words (thing, order, status) whose cell looks like one is refused with its heading, never its cell | `a_chosen_column_that_holds_phones_emails_or_addresses_is_refused_with_its_heading` |
+| Day and amount forms | Asked once, with two examples of the file: "03/04/2026: 3 April or 4 March?", "1.500: one thousand five hundred, or one and a half?". What the file proves (a 13 in the day place, two points in a number) is not asked, and an answer against the proof is refused | the two tests on the order of day and month and the point in an amount |
+| The choice is remembered | For exactly the same set of headings (`Remembered`, plain data to keep in the owner's settings). One more, one less or one renamed: asked again, and the new and the gone headings are named | `the_choice_is_remembered_for_the_same_headings_and_a_change_is_named` |
+| Close to a card | `near` says which card shares most headings and which are new; the file is still read by the owner's choice only | `a_file_close_to_a_card_says_so_and_is_still_read_by_the_choice_only` |
+| Money | In, out, both in two columns, or one column where a minus or brackets mean out; a fee becomes a platform fee. A row called off makes no line | `money_in_money_out_both_or_in_one_column_with_a_minus`, `a_status_column_has_its_words_and_a_word_nobody_said_is_asked` |
+
+The library has no screen and keeps nothing: `columns` → `Choice` → `questions` → `read`, with `recall` and `Remembered::of` to look the choice up. Where a remembered choice is kept is for the app. Not covered: a sheet whose rows carry a buyer's name in a column the owner chose as the thing (only phones, emails and addresses are recognised, a bare name is not).
+
 ### Who gets a text (INC-10)
 
 ```text
