@@ -148,9 +148,9 @@ fn an_erased_person_keeps_the_line_without_the_name() {
     go(&p, 2027, 4, 2);
     p.post(&format!("/erase/{who}"), json!({"owner_code": CODE}));
     let after = page(&p, "2027-03", "en");
-    assert_eq!(came_rows(&after), vec![("K01".to_string(), 1_500_000)]);
+    assert_eq!(came_rows(&after), vec![("Erased person".to_string(), 1_500_000)]);
     // The same page but for the name.
-    let text = |v: &Value| v.to_string().replace("Dewi Contoh", "K01");
+    let text = |v: &Value| v.to_string().replace("Dewi Contoh", "Erased person");
     assert_eq!(text(&before), after.to_string());
     assert!(!after.to_string().contains("Dewi"));
     let mut p = p;

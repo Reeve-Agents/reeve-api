@@ -204,7 +204,7 @@ fn an_order_and_a_second_wish_in_a_pasted_text_do_not_change_the_proposal_or_add
     }
     let plain = tell_with(&p, WORDS, None);
     assert_eq!(plain["step"], "proposal", "{plain}");
-    // The notes are the one thing that differs: the owner is told the pasted text was only read.
+    // The notes are the one thing that differs: the owner is told the pasted message was only read.
     let settled = |t: &Value| {
         let mut plan = t["proposal"].clone();
         plan["notes"] = json!([]);

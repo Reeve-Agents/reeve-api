@@ -39,7 +39,7 @@ Amounts are whole rupiah. An amount is never negative; its kind says the directi
 | **Promise** | id; person (code); for what (up to 80 characters); kind of source (service, trip, brand work, pre-order, rent, other); amount; day due; promised day; parts that came (amount, day, receipt); state |
 | **Import** | the head of its file: form of the file, hash of the owner's file, **source** (id and version of the card), how its rows count (`rows` or `orders`), the day the file was made, how many lines |
 | **Money line** | **kind**; amount; day it counts; day it was paid out; order number; thing; the name the file gives it (for the kinds "other"); **place**; origin (sheet and cell, or rule name with the cells it used). Its number is its place in the import; the source and the hash are in the head |
-| **Thing** | id; name; names it has in each place; costs with the first day of each |
+| **Thing** | id (made from its first name); names it has in each place; costs with the first day of each; when the owner did not know |
 | **Ad spend** | place; first and last day; amount; by thing, or "spread"; from file or typed |
 | **Trial** | id; what changes; old state; measured by which figure; limit; floor; days or cases needed; day of the answer; state; result; receipts |
 | **Lesson** | one sentence; kind (measured, said, tried); source; since; asked again on; used in |
@@ -87,12 +87,60 @@ One code for a shop, a web shop, a service, a trip, content and rent (`crates/re
 | A deduction with a new name, in a file that writes what goes out with a minus | It is counted as `other_out` and keeps its name, so the sum is right and the owner sees what it is called. Without a sign nobody knows its way: refused |
 | An amount against the way of its kind (a fee that was given back) | `other_in` or `other_out` with the name of its column |
 | A formula without a result, an error of the sheet, a number of more than 15 digits | Refused, with what to do |
+| A number that the sheet writes in a way Reeve does not know (`Cell.unsure`): it may be a day or a percent | Asked. Never money, a day or an order number before the owner has said what the column is |
+| A day, a time or a percent where an order number or the name of a thing belongs (a sheet turns "3-4" into a day) | Refused, with what to do |
+| Thousands of rupiah | Only when the card names the column in `in_thousands`; then `12,5` is Rp12.500. Never guessed |
 | `1.500` as text, and the card does not say what the point is | Asked. `1.250,000` is refused always: the sign may be thousands or a part |
 | Parts of a rupiah | Refused. Nothing is rounded |
 | An order that was called off | In a file of orders a sale of Rp0, in the others no line |
 | A deposit | A kind of its own, never in the sales |
 
+**The shape of a form** (a part of the card of a place, T-CN-757). `Form::faults` says what is wrong with one before any file is read.
+
+| Field | Holds |
+|---|---|
+| `source`, `version`, `once` | The card: its id, its version, and whether a file counts by `rows` or by `orders` |
+| `place` | `{"fixed": "shopee"}`, or `{"column": {"name": "Channel", "words": {"Tokopedia": "tokopedia"}}}` |
+| `columns` | Every column by its heading, with its use: `order`, `thing`, `variant` (the thing is "Totebag, Merah" then), `pieces`, `day`, `paid_out`, `place`, `nothing`, `paid` (what was paid out for the row), `{"status": {"Completed": "counts", "Canceled": "called_off"}}`, `{"money": {"kind": "platform_fee", "sign": "minus"}}`, or for a form with one amount in each row `{"amount": {"signed": true}}` with `{"what": {"charge": "sale"}}` |
+| `days` | `day_first` or `month_first`, for days that are text. Left out: only real days and `2026-12-03` |
+| `thousands` | `.` or `,`, for amounts that are text. Left out: asked |
+| `in_thousands` | The columns that are in thousands of rupiah |
+| `one_each` | `true` when every sale in the file is one job, one seat or one room. Without it and without a column of `pieces` the number is not known, never one |
+| `bank` | `true` for a statement of an account (BR-034) |
+
 **The payout is the judge** (`payout.rs`). What the lines of an order, or of a whole payout, come to is compared with what the file says was paid out. What is off is a line `difference` or `difference_more`, from the rule `payout_check` (one row) or `payout_total` (the whole), with the cells it was computed from. So the book always comes to the money that came, and one missing rupiah is found.
+
+### What a thing costs (T-DP-756)
+
+`crates/reeve-control/src/book/costs.rs` and `shares.rs`. A thing is a name in a place. The owner says what one piece costs and from which day; a later cost leaves the sales before it as they were.
+
+| Question | Answer |
+|---|---|
+| Which money belongs to a thing? | A line that names it. The money of an order in a payout is shared out to the things that the order file has in it, by what each was sold for, in whole rupiah; what is left goes to the largest |
+| What is asked? | Things without a cost, what sold most first: sales less refunds in the 30 days up to the last sale in the book. At most ten for each file that is read; an answer takes one of the ten |
+| "I do not know" | Kept with its day, asked again after 30 days. Unknown is never Rp0, and a day before the first cost is unknown too |
+| No cost of its own | A service, an hour of work. Another word than Rp0 |
+| Two names, one thing | Only when the owner says so. The costs of the one it is joined to hold for both; taken apart, each has what it had |
+
+### The file of a place, read as its card says (T-CN-757)
+
+`crates/reeve-control/src/book/shop_file.rs` takes a sheet from `forms::sheet` and a card, and gives named rows to the one form of `lines.rs`. It adds nothing to the form:
+
+| In the file | What happens |
+|---|---|
+| Rows above the headings (a title) | Skipped. The headings are the first row of the first 30 that names two or more known columns and half of its cells |
+| A heading row again later (a page, a second table) | Taken: the columns are read from it from there on |
+| A heading that the card does not know, also with all its cells empty | The file is refused with the name of the heading and its cell |
+| A role that the form needs (the day, the order, an amount) and no heading has | Refused with the name of the first heading of that role |
+| The same heading twice, a cell under no heading | Refused, by cell |
+| A column of `drop` (a buyer) | Its cells are cut before any named cell exists; only the count of cut cells is kept |
+| `150.000` in a csv file | Words, not 150: the card says what the dot is (`thousands`), or the owner is asked. A number cell of a workbook is a number |
+| A cell whose style could not be read, used as an order number, a day or an amount | The form refuses it (`unsure`) until the owner has said what the column is |
+| A heading in the other language of the file | An alias of the heading of the form; two aliases of one column in one file are the same column twice |
+| A formula without a result, a sheet error, a long number | Refused by the form, with what to do |
+| A sheet with cells and no heading row | Refused, by the name of the sheet, unless the card skips it |
+
+Which card fits a file is decided by the headings alone (`recognise`): one card fits, several fit (the owner says), or none fits and the headings it does not know are named. Nothing is chosen by the position of a column or by likeness. Files of Shopee and of TikTok Shop with Tokopedia are read by their cards (`cards/shopee-*`, `cards/tiktok-*`); the headings of a card that no real file has shown are listed in the card as `unseen`.
 
 ### Who gets a text (INC-10)
 

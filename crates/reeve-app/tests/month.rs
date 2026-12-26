@@ -183,6 +183,7 @@ fn the_month_of_ibu_sari_comes_to_the_figures_of_the_plan() {
         .unwrap()
         .contains("not your books, not a tax figure and not advice"));
     let text = page["text"].as_str().unwrap();
+    assert!(!text.contains("  2027-"), "a day is written in words: {text}");
     assert!(
         text.contains("Went out together: Rp6,543,661") && text.contains("typed, not checked"),
         "{text}"

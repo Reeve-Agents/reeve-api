@@ -172,7 +172,7 @@ fn check(hold: Hold, what: &str, reason: &str) {
     };
     after(&p);
     if let Hold::Crash(_) = hold {
-        // The yes was in the receipts, but its text was lost with the state: asked again.
+        // The yes was in the receipts, but its message was lost with the state: asked again.
         for card in p.open() {
             if card["kind"] == "send_messages" {
                 p.decide(&card, json!({"answer": "send"}));
@@ -201,7 +201,7 @@ fn check(hold: Hold, what: &str, reason: &str) {
             assert!(to.contains(&"K02"), "{place}");
             let about = card["about"].to_string();
             assert!(about.contains("could not leave on its day"), "{place}");
-            assert_eq!(about.contains("with the new text"), new_words, "{place}");
+            assert_eq!(about.contains("with the new message"), new_words, "{place}");
             p.decide(card, json!({"answer": "send"}));
             after(&p);
             if hold.long() == 20 * HOUR {

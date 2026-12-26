@@ -553,7 +553,7 @@ fn rent_an_approved_reminder_and_a_text_by_hand_never_go_together() {
         .collect();
     assert_eq!(asked, ["K01", "K02", "K04"]);
     p.post("/came-in", json!({"day": "2027-03-07", "came": []}));
-    let why = "An approved reminder is about this now, so no text by hand goes with it.";
+    let why = "An approved reminder is about this now, so no message by hand goes with it.";
     assert_eq!(p.refused("/promise-text", json!({"person": "K03"})).1, why);
     assert_eq!(row(&p, "month-K03-2027-03-05")["waits"], why);
     p.post("/promise-text", json!({"person": "K02"}));

@@ -3,7 +3,7 @@
 //! has answered. Without an answer nothing is prepared, on that day and on the next one: this is
 //! stricter than `who_paid.rs`, where an approved automation goes as approved.
 //!
-//! Rule: `docs/06-design/engine/book-and-trials.md`, "Who gets a text".
+//! Rule: `docs/06-design/engine/book-and-trials.md`, "Who gets a message".
 
 use crate::api::{CameIn, Done, PromiseAsk, PromiseAsked, PromiseState, PromiseTexts, Tongue};
 use crate::core::Core;
@@ -75,20 +75,20 @@ impl Core {
         } else if self.paused() {
             Some(pick(
                 t,
-                "Everything is paused, so Reeve prepares no text.",
-                "Semua sedang dijeda, jadi Reeve tidak menyiapkan teks.",
+                "Everything is paused, so Reeve prepares no message.",
+                "Semua sedang dijeda, jadi Reeve tidak menyiapkan pesan.",
             ))
         } else if self.state.promises.answered != Some(today) {
             Some(pick(
                 t,
-                "Reeve has prepared no text, because it does not know yet who has paid.",
-                "Reeve belum menyiapkan teks, karena belum tahu siapa yang sudah bayar.",
+                "Reeve has prepared no message, because it does not know yet who has paid.",
+                "Reeve belum menyiapkan pesan, karena belum tahu siapa yang sudah bayar.",
             ))
         } else if !self.hours().open(now) {
             Some(pick(
                 t,
-                "It is outside your hours for messages. Reeve prepares texts again when they begin.",
-                "Sekarang di luar jam pesan Anda. Reeve menyiapkan teks lagi saat jamnya mulai.",
+                "It is outside your hours for messages. Reeve prepares messages again when they begin.",
+                "Sekarang di luar jam pesan Anda. Reeve menyiapkan pesan lagi saat jamnya mulai.",
             ))
         } else {
             None

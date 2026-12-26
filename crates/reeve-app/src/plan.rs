@@ -281,15 +281,15 @@ impl PlanError {
                 "Reeve tidak mengirim apa pun sebelum pukul 08:00. Pilih waktu mulai 08:00.",
             ),
             PlanError::Text => (
-                "The text is empty or too long, or the line that says it was made with AI assistance is gone.",
+                "The message is empty or too long, or the line that says it was made with AI assistance is gone.",
                 "Teksnya kosong atau terlalu panjang, atau baris yang menyebut bantuan AI hilang.",
             ),
             PlanError::Place => (
-                "The text has something between braces that Reeve cannot fill in here.",
+                "The message has something between braces that Reeve cannot fill in here.",
                 "Teksnya memuat sesuatu di dalam kurung kurawal yang tidak bisa diisi Reeve di sini.",
             ),
             PlanError::Claim => (
-                "The text has an amount, a link or a claim that Reeve cannot check. For a reminder, use {amount} for the amount.",
+                "The message has an amount, a link or a claim that Reeve cannot check. For a reminder, use {amount} for the amount.",
                 "Teksnya memuat jumlah, tautan, atau klaim yang tidak bisa diperiksa Reeve. Untuk pengingat, pakai {amount} untuk jumlahnya.",
             ),
             PlanError::NoPeople => (

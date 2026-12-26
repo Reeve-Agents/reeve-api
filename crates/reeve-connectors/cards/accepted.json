@@ -1,3 +1,19 @@
 {
-  "cards": []
+  "cards": [
+    {
+      "id": "shopee-payout-file",
+      "version": 1,
+      "hash": "914f535e9b170139a9c49fd56720559251c301976b07901c233c171436a8da69"
+    },
+    {
+      "id": "tiktok-order-file",
+      "version": 1,
+      "hash": "6ee409d9430b8aae495d83213a7783ca8794649c731ee88c7dbbefcf47151d16"
+    },
+    {
+      "id": "tiktok-payout-file",
+      "version": 1,
+      "hash": "82fd69cb81f6cbd718a4484094ab3e2a4e5c3e9961bc5750b5550c413478ab50"
+    }
+  ]
 }

@@ -147,7 +147,7 @@ function card(c, view, p, main) {
       h("dt", {}, w.pay.added), h("dd", {}, p.extra_text),
       h("dt", {}, w.pay.takenOff), h("dd", {}, p.taken_off_text),
       h("dt", {}, h("b", {}, w.pay.pay)), h("dd", {}, h("b", {}, p.pay_text))),
-    p.advance_open_text !== "Rp0" && h("p", {}, p.advance_open_text === p.advance_open_after_text
+    !view.advances_note && p.advance_open_text !== "Rp0" && h("p", {}, p.advance_open_text === p.advance_open_after_text
       ? w.pay.advanceLeft.replace("{after}", p.advance_open_after_text)
       : w.pay.advanceOpen.replace("{before}", p.advance_open_text).replace("{after}", p.advance_open_after_text)),
     p.advance_clipped && h("p", { class: "attend" }, w.pay.clipped),
@@ -250,6 +250,7 @@ export function pay(view, c) {
       ? [h("p", {}, w.pay.noList), button(c, "pay-to-lists", w.pay.toLists, () => c.go("lists"), true)]
       : [
           view.who_changed && h("p", { class: "attend" }, view.who_changed),
+          view.advances_note && h("p", { class: "quiet" }, view.advances_note),
           waiting(c, view),
           h("ul", { class: "plain stack" }, view.people.map((p) => card(c, view, p, p === next))),
           total(c, view),

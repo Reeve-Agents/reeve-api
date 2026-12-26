@@ -12,8 +12,8 @@
 //! are never made up beyond the owner's own words: no number, no price, no link.
 
 use super::read::{
-    after_due, days_before, has_any, time_of, tokens_of, Cannot, Doubt, Hm, Later, Note, Reading,
-    Request,
+    after_due, clock_of, days_before, has_any, tokens_of, Cannot, Clock, Doubt, Hm, Later, Note,
+    Reading, Request,
 };
 use super::said::{self, Left, Said};
 use crate::parts::{ListId, Parts, Place, Rows, Weekday, What, When, Whom, WEEK};
@@ -497,13 +497,26 @@ pub(super) fn weekday(t: &str) -> Option<Weekday> {
 
 /// The time of day, and what to tell when it is moved.
 fn minute(lower: &str, notes: &mut Vec<Note>) -> u16 {
-    let at = match time_of(lower) {
-        Some(t) if t.secs() < Hm::EARLIEST.secs() => {
+    let at = match clock_of(lower) {
+        Clock::At(t) if t.secs() < Hm::EARLIEST.secs() => {
             notes.push(Note::EarlyTimeMoved);
             Hm::EARLIEST
         }
-        Some(t) => t,
-        None => Hm::EARLIEST,
+        Clock::At(t) => t,
+        // Nobody is asked here: the likely time is taken, and the owner is told which and why.
+        Clock::Either(a, b) => {
+            notes.push(Note::TimeAssumed {
+                took: a.text(),
+                other: b.text(),
+            });
+            if a.secs() < Hm::EARLIEST.secs() {
+                notes.push(Note::EarlyTimeMoved);
+                Hm::EARLIEST
+            } else {
+                a
+            }
+        }
+        Clock::None => Hm::EARLIEST,
     };
     u16::from(at.hour) * 60 + u16::from(at.minute)
 }

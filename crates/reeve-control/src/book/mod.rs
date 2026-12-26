@@ -8,6 +8,9 @@
 //! | [`lines`] | Turns the named rows of a file into money lines, as the card of the form says |
 //! | [`payout`] | Compares them with what was paid out, to the rupiah |
 //! | [`count`] | Which lines count when several files tell about the same rows |
+//! | [`shares`] | Shares the money of an order out to the things that were in it |
+//! | [`costs`] | What a thing costs the owner, since when, and what to ask next |
+//! | [`shop_file`] | Reads the file of a place as its card says: headings found, buyers cut, new columns named |
 //! | [`once`] | Which source is in a sum when an order file, a payout and the bank tell about the same money |
 //!
 //! **The fact that makes it safe:** a file of an import holds everything that was read, also what an
@@ -18,8 +21,11 @@
 //! No clock, no disk, no network. Keeping the files is `reeve_app::book_store`.
 
 pub mod buyers;
+pub mod costs;
 pub mod count;
 pub mod line;
 pub mod lines;
 pub mod once;
 pub mod payout;
+pub mod shares;
+pub mod shop_file;

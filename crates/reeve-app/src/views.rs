@@ -292,7 +292,14 @@ impl Core {
                 .enumerate()
                 .rev()
                 .take(200)
-                .map(|(n, e)| receipt(n as u64, e, t))
+                .map(|(n, e)| {
+                    let mut line = receipt(n as u64, e, t);
+                    for p in self.state.gone.iter().filter(|p| p.erased) {
+                        let gone = pick(t, "(erased person)", "(orang yang dihapus)");
+                        line.text = line.text.replace(&format!("({})", p.alias), gone);
+                    }
+                    line
+                })
                 .collect(),
         }
     }
@@ -376,10 +383,12 @@ fn in_words(e: &Entry, t: Tongue) -> String {
             ("schedule_started", _) => ("A run started", "Satu pengiriman dimulai"),
             ("schedule_skipped", "missed") => ("A run was missed", "Satu pengiriman terlewat"),
             ("schedule_skipped", _) => ("A run was not started", "Satu pengiriman tidak dimulai"),
-            ("validator_passed", _) => ("A text passed the check", "Satu teks lolos pemeriksaan"),
+            ("validator_passed", _) => {
+                ("A message passed the check", "Satu pesan lolos pemeriksaan")
+            }
             ("validator_failed", _) => (
-                "A text did not pass the check",
-                "Satu teks tidak lolos pemeriksaan",
+                "A message did not pass the check",
+                "Satu pesan tidak lolos pemeriksaan",
             ),
             ("outbox_staged", "by_itself") => (
                 "A usual message waits ten minutes and then leaves by itself",

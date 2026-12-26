@@ -64,7 +64,7 @@ fn br_033_without_an_answer_there_is_no_text_on_that_day_and_on_the_next() {
     let why = p.get("/promises")["texts"]["why_not"].clone();
     assert_eq!(
         why,
-        "Reeve has prepared no text, because it does not know yet who has paid."
+        "Reeve has prepared no message, because it does not know yet who has paid."
     );
     at(&p, 4, 9);
     p.restart();

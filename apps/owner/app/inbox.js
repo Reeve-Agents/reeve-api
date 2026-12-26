@@ -195,7 +195,7 @@ export function inbox(data, view, w, actions) {
   const others = open.filter((d) => d !== shown);
   return h("section", { class: "stack" },
     h("h1", { tabindex: "-1" }, data.title),
-    h("p", { class: "quiet" }, shown ? data.summary : w.nothing),
+    h("p", { class: "quiet" }, shown ? data.summary : `${w.nothing} ${w.nothingYet}`),
     shown && card(shown, view, w, actions),
     others.length > 0 && h("section", { class: "stack" },
       h("h2", { class: "label" }, w.also),

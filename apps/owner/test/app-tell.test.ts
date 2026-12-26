@@ -106,7 +106,7 @@ describe("people (T-UX-951)", () => {
     for (const amount of ["", "1.5", "-5", "12abc", "0"]) {
       expect(personBody({ name: "Rina Umpama", day: "1", amount })).toEqual({ missing: "needAmount" });
     }
-    expect(personBody({ name: "Rina Umpama", day: "32", amount: "5" })).toEqual({ missing: "needDay" });
+    expect(personBody({ name: "Rina Umpama", day: "32", amount: "5" })).toEqual({ missing: "needDayNumber" });
     expect(personBody({ name: " ", day: "1", amount: "5" })).toEqual({ missing: "needPersonName" });
   });
 

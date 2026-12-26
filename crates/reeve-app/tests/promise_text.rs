@@ -143,7 +143,7 @@ fn the_story_of_two_weeks_ends_with_its_figures() {
     assert_eq!(view["without_receipt"], 0);
     assert_eq!(
         view["after_text"],
-        "Rp2,000,000 came in within 14 days after a text you sent."
+        "Rp2,000,000 came in within 14 days after a message you sent."
     );
     let week = &view["weeks"][0];
     assert_eq!(
@@ -207,22 +207,22 @@ fn an_amount_that_is_not_on_the_list_a_link_and_a_number_are_held() {
     for (words, why) in [
         (
             "Halo Rina, sisa foto Rp1.600.000 ya",
-            "Rp1,600,000 is in the text",
+            "Rp1,600,000 is in the message",
         ),
         (
             "Halo Rina, sisa foto 1,6jt ya",
-            "Rp1,600,000 is in the text",
+            "Rp1,600,000 is in the message",
         ),
         (
             "Halo Rina, sisa foto 15.000.000 ya",
-            "Rp15,000,000 is in the text",
+            "Rp15,000,000 is in the message",
         ),
         (
             "Halo Rina, bayar di bayar-cepat.xyz ya",
             "There is a web address",
         ),
         ("Halo Rina, hubungi 081200000099 ya", "There is a number"),
-        ("   ", "The text is empty"),
+        ("   ", "The message is empty"),
     ] {
         let (_, said) = p.refused("/promise-text", json!({"person": "K01", "text": words}));
         assert!(said.starts_with(why), "{words}: {said}");
@@ -361,7 +361,7 @@ fn br_032_br_033_paused_there_is_no_question_no_text_and_no_link() {
         (&all["ask"], &all["texts"]["people"]),
         (&Value::Null, &json!([]))
     );
-    let paused = "Everything is paused, so Reeve prepares no text.";
+    let paused = "Everything is paused, so Reeve prepares no message.";
     assert_eq!(all["texts"]["why_not"], paused);
     // The old link, and a new text.
     let (_, why) = p.refused(&format!("/hand/{id}/open"), json!({"again": false}));
@@ -375,7 +375,7 @@ fn br_032_br_033_paused_there_is_no_question_no_text_and_no_link() {
     p.post("/pause", json!({"on": false, "owner_code": common::CODE}));
     came_in(&p, 3, &[]);
     let (_, why) = p.refused(&format!("/hand/{id}/open"), json!({"again": false}));
-    assert!(why.starts_with("This text was for another day."), "{why}");
+    assert!(why.starts_with("This message was for another day."), "{why}");
     let id = text(&p, "K01");
     open(&p, &id);
 }
@@ -409,7 +409,7 @@ fn a_disputed_thing_is_held_and_not_the_person() {
     let done = p.post("/promises/promise-1", json!({"disputed": true}));
     assert_eq!(
         done["message"],
-        "No text names this until you decide. The text that was ready does not name it any more. Read it again."
+        "No message names this until you decide. The message that was ready does not name it any more. Read it again."
     );
     p.restart();
     let hand = p.get("/hand")["messages"][0].clone();
@@ -419,7 +419,7 @@ fn a_disputed_thing_is_held_and_not_the_person() {
         "Hello Rina Contoh, this is Kost Contoh. Not paid yet: album, Rp400,000, due 1 March 2027. If you have already paid, please let us know. Thank you.\nThis is Kost Contoh. Reply STOP if you do not want more messages."
     );
     // The owner reads what is left out before the button, also when the text is made again.
-    let left_out = "Rina Contoh says this is wrong: foto nikah. The text leaves it out.";
+    let left_out = "Rina Contoh says this is wrong: foto nikah. The message leaves it out.";
     let texts = p.get("/promises")["texts"].clone();
     assert_eq!(
         texts["left_out"],
@@ -577,7 +577,7 @@ fn br_033_an_amount_in_any_way_of_writing_has_to_be_on_the_list() {
         let (status, said) = own(&p, words, json!({}));
         assert_eq!((status, &said["error"]["code"]), (422, &json!("not_accepted")), "{words}: {said}");
         let why = said["error"]["message"].as_str().unwrap();
-        assert!(why.ends_with("is in the text and not on your list for this person."), "{words}: {why}");
+        assert!(why.ends_with("is in the message and not on your list for this person."), "{words}: {why}");
     }
     for words in [
         "1500rb",
@@ -684,7 +684,7 @@ fn moves(p: &Program, person: &str, to: Value) {
     p.call_post("/people-agreed", agreed);
 }
 
-const RESTS: &str = "This number just got a text for Rina Umpama. The next one can go from Friday 5 March.";
+const RESTS: &str = "This number just got a message for Rina Umpama. The next one can go from Friday 5 March.";
 
 /// Neither the list, nor a new text, nor the button lets a text go to this person.
 fn rests(p: &Program, person: &str, why: &str) {
@@ -713,12 +713,12 @@ fn br_032_the_rest_is_of_the_number_when_a_text_is_made() {
     );
     assert_eq!(
         said.1["error"]["message"],
-        "Nomor ini baru dapat teks untuk Rina Umpama. Berikutnya bisa mulai Jumat 5 Maret."
+        "Nomor ini baru dapat pesan untuk Rina Umpama. Berikutnya bisa mulai Jumat 5 Maret."
     );
     // Budi has another number. The person itself reads the words about itself, and no "waits".
     open(&p, &text(&p, "K03"));
     let (_, why) = p.refused("/promise-text", json!({"person": "K01"}));
-    assert!(why.starts_with("A text to this person was opened"), "{why}");
+    assert!(why.starts_with("A message to this person was opened"), "{why}");
     assert_eq!(p.get("/promises")["rows"][0]["waits"], Value::Null);
     for (day, free) in [(4, false), (5, true)] {
         on_day(&p, day);
@@ -750,7 +750,7 @@ fn br_032_two_prepared_texts_to_one_number_cannot_both_go() {
     say(&p, &one, "not_sent");
     open(&p, &two);
     let (_, why) = p.refused(&format!("/hand/{one}/open"), json!({"again": false}));
-    assert!(why.starts_with("This number just got a text for Kantor Umpama."), "{why}");
+    assert!(why.starts_with("This number just got a message for Kantor Umpama."), "{why}");
 }
 
 #[test]
@@ -762,7 +762,7 @@ fn br_032_two_texts_to_one_person_cannot_both_go() {
     let two = text(&p, "K01");
     open(&p, &one);
     let (_, why) = p.refused(&format!("/hand/{two}/open"), json!({"again": false}));
-    assert!(why.starts_with("A text to this person was opened"), "{why}");
+    assert!(why.starts_with("A message to this person was opened"), "{why}");
 }
 
 #[test]
@@ -795,7 +795,7 @@ fn br_032_the_same_email_is_the_same_person() {
     moves(&p, "K02", json!({"phone": "0812-0000-0200", "email": "rina@example.test", "seen": true}));
     moves(&p, "K01", json!({"email": "rina@example.test", "seen": true}));
     open(&p, &text(&p, "K01"));
-    let why = "Rina Umpama has the same number or email and just got a text. The next one can go from Friday 5 March.";
+    let why = "Rina Umpama has the same number or email and just got a message. The next one can go from Friday 5 March.";
     rests(&p, "K02", why);
 }
 

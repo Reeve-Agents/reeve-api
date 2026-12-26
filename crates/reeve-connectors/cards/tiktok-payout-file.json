@@ -1,0 +1,160 @@
+{
+  "id": "tiktok-payout-file",
+  "version": 1,
+  "lane": 1,
+  "right": {
+    "who": "The seller, who downloads the statements file from the own Seller Center of TikTok Shop.",
+    "proof": "The file comes from the own Seller Center of the seller: nobody else can download it."
+  },
+  "way": {
+    "kind": "file",
+    "form": "either",
+    "addresses": [],
+    "demands": []
+  },
+  "asks": [],
+  "read": [
+    {
+      "thing": "statements",
+      "keep": [
+        {
+          "name": "Statement Date",
+          "kind": "day"
+        },
+        {
+          "name": "Statement ID",
+          "kind": "id"
+        },
+        {
+          "name": "Settlement Amount",
+          "kind": "money"
+        },
+        {
+          "name": "Revenue",
+          "kind": "money"
+        },
+        {
+          "name": "Fees",
+          "kind": "money"
+        },
+        {
+          "name": "Adjustment",
+          "kind": "money"
+        }
+      ],
+      "drop": [],
+      "file": {
+        "form": {
+          "place": {
+            "fixed": "tiktok-shop"
+          },
+          "columns": {
+            "Statement Date": "day",
+            "Statement ID": "order",
+            "Settlement Amount": "paid",
+            "Revenue": {
+              "money": {
+                "kind": "sale",
+                "sign": "plus"
+              }
+            },
+            "Fees": {
+              "money": {
+                "kind": "platform_fee",
+                "sign": "minus"
+              }
+            },
+            "Adjustment": {
+              "money": {
+                "kind": "other_in",
+                "sign": "plus"
+              }
+            },
+            "Status": "nothing",
+            "Payout ID": "nothing"
+          }
+        },
+        "sources": [
+          {
+            "link": "https://help.linkmybooks.com/en/articles/8727688-how-to-download-tiktok-shop-finance-statement",
+            "read_on": "2026-12-26",
+            "by": "third_party"
+          }
+        ],
+        "unseen": [
+          "Statement Date",
+          "Statement ID",
+          "Settlement Amount",
+          "Revenue",
+          "Fees",
+          "Adjustment",
+          "Status",
+          "Payout ID"
+        ]
+      }
+    }
+  ],
+  "change": [],
+  "count": {
+    "by": "rows",
+    "unique": [
+      "Statement ID"
+    ],
+    "newer": "Statement Date"
+  },
+  "money": {
+    "unit": "rupiah",
+    "deductions": [],
+    "unknown_deduction": "count_and_show_by_name"
+  },
+  "usual": {
+    "columns": "exact"
+  },
+  "cost": {
+    "kind": "free"
+  },
+  "terms": {
+    "link": "https://seller-id.tiktok.com/university",
+    "read_on": "2026-12-26",
+    "rule": "The owner downloads the file; Reeve calls nothing at TikTok Shop. [AWAITING DATA: the terms of TikTok Shop about exporting statements were not read]"
+  },
+  "gone": "The file stays where the owner keeps it. Reeve keeps the lines that were read.",
+  "recorded": {
+    "good": [
+      "good-1.csv"
+    ],
+    "empty": [
+      "empty-1.csv"
+    ],
+    "broken": [
+      "broken-1.csv"
+    ],
+    "repeated": [
+      "repeated-1.csv"
+    ],
+    "late": [
+      "late-1.csv"
+    ],
+    "hostile": [
+      "hostile-1.csv"
+    ]
+  },
+  "words": [
+    {
+      "en": "The seller, who downloads the statements file from the own Seller Center of TikTok Shop.",
+      "id": "Penjual, yang mengunduh file laporan penarikan dari Seller Center TikTok Shop miliknya sendiri."
+    },
+    {
+      "en": "The file comes from the own Seller Center of the seller: nobody else can download it.",
+      "id": "File berasal dari Seller Center milik penjual sendiri: tidak ada orang lain yang bisa mengunduhnya."
+    },
+    {
+      "en": "The owner downloads the file; Reeve calls nothing at TikTok Shop. [AWAITING DATA: the terms of TikTok Shop about exporting statements were not read]",
+      "id": "Pemilik mengunduh file; Reeve tidak memanggil apa pun di TikTok Shop. [AWAITING DATA: ketentuan TikTok Shop tentang ekspor laporan belum dibaca]"
+    },
+    {
+      "en": "The file stays where the owner keeps it. Reeve keeps the lines that were read.",
+      "id": "File tetap di tempat pemilik menyimpannya. Reeve menyimpan baris yang sudah dibaca."
+    }
+  ]
+}

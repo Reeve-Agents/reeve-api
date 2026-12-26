@@ -134,6 +134,7 @@ fn payouts(days: std::ops::RangeInclusive<i64>) -> NewImport {
         order: Some(format!("2701{on:02}ABCDEF")),
         thing: None,
         name: None,
+        pieces: None,
         place: "shopee".into(),
         origin: Origin::Cell(format!("Income!{column}{}", on + 6)),
     };

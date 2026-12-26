@@ -12,7 +12,11 @@ use serde_json::{json, Value};
 /// A cell as a sheet has it: a number, or words. `=` is a formula without a result, `!` an error of
 /// the sheet, `~` a long number, `@` a real day.
 fn cell(column: &str, at: String, text: &str) -> Named {
+    // `?` is a number written in a way that nobody knows, `%` a percent.
+    let unsure = text.starts_with('?');
+    let text = text.trim_start_matches('?');
     let (kind, text) = match text.chars().next() {
+        Some('%') => (CellKind::Percent(text[1..].into()), "0.1"),
         Some('=') => (CellKind::Formula, text),
         Some('!') => (CellKind::SheetError, &text[1..]),
         Some('~') => (CellKind::LongNumber, &text[1..]),
@@ -26,6 +30,7 @@ fn cell(column: &str, at: String, text: &str) -> Named {
         at,
         text: text.into(),
         kind,
+        unsure,
     }
 }
 
@@ -442,4 +447,123 @@ fn an_amount_is_read_in_every_way_of_writing_it_and_never_half() {
     for text in ["1.5", "1.25E1", "1e99", "NaN", "0.1"] {
         assert!(amount(&form, text, CellKind::Number).is_err(), "{text}");
     }
+}
+
+/// A cell that nobody can tell apart is never money, a day or an order number. It is asked about, and
+/// the owner's answer for the column is all that is needed.
+#[test]
+fn a_cell_nobody_can_tell_apart_is_asked_about_and_never_taken() {
+    let (form, _) = shop_payout();
+    let row = |order: &str, day: &str, price: &str| {
+        table("Income", &format!("Order | Paid out | Price\n {order} | {day} | {price}"))
+    };
+    for (order, day, price, why, at) in [
+        ("2412-A1", "2026-12-05", "?200000", Why::Unsure, "Income!C2"),
+        ("?241205", "2026-12-05", "200000", Why::Unsure, "Income!A2"),
+        ("2412-A1", "?46000", "200000", Why::Unsure, "Income!B2"),
+        // "3-4" that a sheet turned into a day, a formula without its result, digits that are lost.
+        ("@2026-04-03", "2026-12-05", "200000", Why::Name, "Income!A2"),
+        ("%10%", "2026-12-05", "200000", Why::Name, "Income!A2"),
+        ("=A1", "2026-12-05", "200000", Why::NoResult, "Income!A2"),
+        ("~2412051234567890", "2026-12-05", "200000", Why::LongNumber, "Income!A2"),
+        ("2412-A1", "2026-12-05", "%10%", Why::Amount, "Income!C2"),
+        ("2412-A1", "2026-12-05", "@2026-12-05", Why::Amount, "Income!C2"),
+        ("2412-A1", "46000", "200000", Why::Day, "Income!B2"),
+    ] {
+        let fault = made_fault(&form, &row(order, day, price));
+        assert_eq!((fault.why, fault.at.as_str()), (why, at), "{order} {day} {price}");
+    }
+    let mut answered = row("2412-A1", "2026-12-05", "?200000");
+    answered[0][2].unsure = false;
+    assert_eq!(comes_to(&made(&form, &answered).unwrap().lines), 200_000);
+    // In a column that is not needed it does not matter.
+    let (orders, _) = shop_orders();
+    let note = table("Orders", "Order ID | Channel | Created | Note | Status | Subtotal\n 5800-1 | Tokopedia | 2026-12-01 | ?12 | Completed | 1000");
+    assert_eq!(made(&orders, &note).unwrap().lines.len(), 1);
+}
+
+/// Thousands of rupiah are a word of the card, for each column of its own.
+#[test]
+fn thousands_of_rupiah_are_said_by_the_card_and_by_nothing_else() {
+    let (mut form, _) = shop_payout();
+    let row = |price: &str, fee: &str| {
+        let rows = format!("Order | Paid out | Price | Commission\n A1 | 2026-12-05 | {price} | {fee}");
+        table("Income", &rows)
+    };
+    let amounts = |form: &Form, price: &str, fee: &str| -> Result<Vec<u64>, Why> {
+        let made = made(form, &row(price, fee)).map_err(|f| f.why)?;
+        Ok(made.lines.iter().map(|l| l.amount).collect())
+    };
+    assert_eq!(amounts(&form, "200", "-13"), Ok(vec![200, 13]));
+    form.in_thousands.insert("Price".into());
+    assert_eq!(amounts(&form, "200", "-13"), Ok(vec![200_000, 13]));
+    assert_eq!(amounts(&form, "12.5", "-13"), Ok(vec![12_500, 13]));
+    assert_eq!(amounts(&form, "0.001", "-13"), Ok(vec![1, 13]));
+    assert_eq!(amounts(&form, "0.0001", "-13"), Err(Why::Parts));
+    form.thousands = Some('.');
+    for (text, n) in [("Rp1.250", 1_250_000), ("12,5", 12_500), ("Rp 12,75", 12_750), ("007", 7_000)] {
+        assert_eq!(amounts(&form, text, "-13"), Ok(vec![n, 13]), "{text}");
+    }
+    assert_eq!(amounts(&form, "12,125", "-13"), Err(Why::Amount), "three digits may be thousands too");
+    assert!(amounts(&form, "9999999999999999.000", "-13").is_err());
+}
+
+/// The check of a card asks the form what is wrong with it.
+#[test]
+fn a_form_says_what_is_wrong_with_itself() {
+    for (form, _) in [shop_orders(), shop_payout(), web_shop(), service(), trip(), content(), rent()] {
+        assert_eq!(form.faults(), Vec::<String>::new(), "{}", form.source);
+    }
+    let says = |of: Source, change: fn(&mut Value), words: &str| {
+        let mut value = serde_json::to_value(of.0).unwrap();
+        change(&mut value);
+        let faults = form(value).faults();
+        assert!(faults.iter().any(|f| f.contains(words)), "{words}: {faults:?}");
+    };
+    says(shop_payout(), |v| v["columns"]["Ordered"] = json!("order"), "two columns say the order: Order, Ordered");
+    says(content(), |v| v["columns"]["Paid on"] = json!("nothing"), "no column says the day");
+    says(web_shop(), |v| v["columns"]["Type"] = json!("nothing"), "belong together");
+    says(shop_payout(), |v| v["in_thousands"] = json!(["Order"]), "in_thousands names \"Order\"");
+    says(shop_payout(), |v| v["in_thousands"] = json!(["Prize"]), "in_thousands names \"Prize\"");
+    says(shop_orders(), |v| v["columns"]["Order ID"] = json!("nothing"), "needs the column of the order");
+    says(shop_orders(), |v| v["columns"]["Channel"] = json!("nothing"), "the column of the place is \"Channel\"");
+    says(shop_payout(), |v| v["columns"]["Ordered"] = json!("place"), "a column says it too");
+    says(service(), |v| v["thousands"] = json!("'"), "the sign between thousands");
+    says(content(), |v| {
+        v["columns"]["Fee"] = json!("nothing");
+        v["columns"]["PPh 23"] = json!("nothing");
+    }, "no column is money");
+}
+
+/// How many pieces were sold is in the file or not known, and a variant is a thing of its own.
+#[test]
+fn pieces_and_variants_come_from_their_columns_and_are_never_one_by_itself() {
+    let (form, _) = shop_orders();
+    let mut value = serde_json::to_value(&form).unwrap();
+    value["columns"]["Variation"] = json!("variant");
+    value["columns"]["Quantity"] = json!("pieces");
+    let with = self::form(value);
+    assert_eq!(with.faults(), Vec::<String>::new());
+    let rows = |variant: &str, quantity: &str| {
+        let row = format!("5800-1 | Tokopedia | 2026-12-01 | Totebag | {variant} | {quantity} | Completed | 90000 | -5000");
+        table("Orders", &format!("Order ID | Channel | Created | Product | Variation | Quantity | Status | Subtotal | Seller voucher\n {row}"))
+    };
+    let sale = |variant: &str, quantity: &str| {
+        let made = made(&with, &rows(variant, quantity)).unwrap();
+        // The voucher is not sold by the piece.
+        assert_eq!(made.lines[1].pieces, None);
+        (made.lines[0].thing.clone().unwrap(), made.lines[0].pieces)
+    };
+    assert_eq!(sale("Merah", "3"), ("Totebag, Merah".into(), Some(3)));
+    assert_eq!(sale("-", "2.0"), ("Totebag".into(), Some(2)));
+    assert_eq!(sale("", ""), ("Totebag".into(), None));
+    for (quantity, why) in [("1.5", Why::Pieces), ("-1", Why::Pieces), ("two", Why::Pieces), ("?2", Why::Unsure), ("=A1", Why::NoResult)] {
+        assert_eq!(made_fault(&with, &rows("", quantity)).why, why, "{quantity}");
+    }
+    // Without the column nobody knows, unless the card says that every row is one job or one seat.
+    let (mut jobs, rows) = service();
+    let pieces = |form: &Form| made(form, &rows).unwrap().lines.iter().map(|l| l.pieces).collect::<Vec<_>>();
+    assert_eq!(pieces(&jobs), [None, None, None]);
+    jobs.one_each = true;
+    assert_eq!(pieces(&jobs), [None, Some(1), None], "a deposit and a cost are no pieces");
 }

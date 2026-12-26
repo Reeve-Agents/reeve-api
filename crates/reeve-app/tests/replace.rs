@@ -170,7 +170,7 @@ fn the_old_one_asked_today_and_its_card_is_taken_back_with_the_yes() {
     assert!(about.contains("Sari Contoh: a card to send"), "{about}");
     assert!(about.contains("Budi Contoh: a card to send"), "{about}");
     assert!(
-        about.contains("Today's reminder goes out with the new text"),
+        about.contains("Today's reminder goes out with the new message"),
         "{about}"
     );
     // Until the yes the old card is open, and answering it sends.

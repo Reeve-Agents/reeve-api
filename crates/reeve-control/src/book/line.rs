@@ -174,6 +174,10 @@ pub struct Line {
     /// knows is counted, and shown by this name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    /// How many pieces were sold, for what they cost. `None`: the file does not say, and then nobody
+    /// knows; it is not one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pieces: Option<u32>,
     /// Where it was sold or paid: `tokopedia`, `shopee`, `bank-1`. Not the same as the source: an
     /// order of Tokopedia arrives in a file of TikTok Shop.
     pub place: String,

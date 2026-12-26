@@ -1,0 +1,203 @@
+{
+  "id": "invented-orders-file",
+  "version": 1,
+  "lane": 1,
+  "right": {
+    "who": "The seller, who downloads the file from the own seller pages.",
+    "proof": "The file comes from the own pages of the seller: nobody else can download it."
+  },
+  "way": {
+    "kind": "file",
+    "form": "either",
+    "addresses": [],
+    "demands": []
+  },
+  "asks": [],
+  "read": [
+    {
+      "thing": "orders",
+      "keep": [
+        {
+          "name": "Order ID",
+          "kind": "id"
+        },
+        {
+          "name": "Created",
+          "kind": "day"
+        },
+        {
+          "name": "Product",
+          "kind": "text"
+        },
+        {
+          "name": "Status",
+          "kind": "text"
+        },
+        {
+          "name": "Subtotal",
+          "kind": "money"
+        },
+        {
+          "name": "Seller voucher",
+          "kind": "money"
+        },
+        {
+          "name": "Shipping fee",
+          "kind": "money"
+        },
+        {
+          "name": "Refund",
+          "kind": "money"
+        }
+      ],
+      "drop": [
+        "Buyer name",
+        "Phone",
+        "Address",
+        "Note",
+        "Username"
+      ],
+      "file": {
+        "form": {
+          "place": {
+            "fixed": "invented-shop"
+          },
+          "days": "day_first",
+          "thousands": ".",
+          "columns": {
+            "Order ID": "order",
+            "Created": "day",
+            "Product": "thing",
+            "Status": {
+              "status": {
+                "Completed": "counts",
+                "Selesai": "counts",
+                "Returned": "counts",
+                "Dikembalikan": "counts",
+                "Canceled": "called_off",
+                "Dibatalkan": "called_off"
+              }
+            },
+            "Subtotal": {
+              "money": {
+                "kind": "sale",
+                "sign": "plus"
+              }
+            },
+            "Seller voucher": {
+              "money": {
+                "kind": "voucher",
+                "sign": "plus"
+              }
+            },
+            "Shipping fee": {
+              "money": {
+                "kind": "shipping",
+                "sign": "plus"
+              }
+            },
+            "Refund": {
+              "money": {
+                "kind": "refund",
+                "sign": "plus"
+              }
+            },
+            "Payment method": "nothing"
+          }
+        },
+        "sources": [
+          {
+            "link": "https://example.invalid/export-help",
+            "read_on": "2026-12-26",
+            "by": "platform"
+          }
+        ],
+        "unseen": [
+          "Subtotal Produk",
+          "Voucher Penjual",
+          "Ongkos Kirim",
+          "Pengembalian Dana"
+        ],
+        "aliases": {
+          "No. Pesanan": "Order ID",
+          "Dibuat": "Created",
+          "Produk": "Product",
+          "Status Pesanan": "Status",
+          "Subtotal Produk": "Subtotal",
+          "Voucher Penjual": "Seller voucher",
+          "Ongkos Kirim": "Shipping fee",
+          "Pengembalian Dana": "Refund",
+          "Metode Bayar": "Payment method",
+          "Nama Pembeli": "Buyer name",
+          "Telepon": "Phone",
+          "Alamat": "Address",
+          "Catatan": "Note",
+          "Username Pembeli": "Username"
+        }
+      }
+    }
+  ],
+  "change": [],
+  "count": {
+    "by": "orders",
+    "unique": [
+      "Order ID"
+    ],
+    "newer": "Created"
+  },
+  "money": {
+    "unit": "rupiah",
+    "deductions": [],
+    "unknown_deduction": "count_and_show_by_name"
+  },
+  "usual": {
+    "columns": "at_least"
+  },
+  "cost": {
+    "kind": "free"
+  },
+  "terms": {
+    "link": "https://example.invalid/terms",
+    "read_on": "2026-12-26",
+    "rule": "Nothing in the terms forbids the owner to read the own file."
+  },
+  "gone": "The file stays where the owner keeps it. Reeve keeps the lines that were read.",
+  "recorded": {
+    "good": [
+      "good-1.csv"
+    ],
+    "empty": [
+      "empty-1.csv"
+    ],
+    "broken": [
+      "broken-1.csv"
+    ],
+    "repeated": [
+      "repeated-1.csv"
+    ],
+    "late": [
+      "late-1.csv"
+    ],
+    "hostile": [
+      "hostile-1.csv"
+    ]
+  },
+  "words": [
+    {
+      "en": "The seller, who downloads the file from the own seller pages.",
+      "id": "Penjual, yang mengunduh file dari halaman penjual miliknya sendiri."
+    },
+    {
+      "en": "The file comes from the own pages of the seller: nobody else can download it.",
+      "id": "File berasal dari halaman milik penjual sendiri: tidak ada orang lain yang bisa mengunduhnya."
+    },
+    {
+      "en": "Nothing in the terms forbids the owner to read the own file.",
+      "id": "Tidak ada aturan yang melarang pemilik membaca file miliknya sendiri."
+    },
+    {
+      "en": "The file stays where the owner keeps it. Reeve keeps the lines that were read.",
+      "id": "File tetap di tempat pemilik menyimpannya. Reeve menyimpan baris yang sudah dibaca."
+    }
+  ]
+}

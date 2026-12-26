@@ -16,6 +16,7 @@
     "check": "node scripts/check.mjs",
     "check:design:test": "node --test scripts/checks/check-design.test.mjs",
     "check:cards:test": "node --test scripts/checks/check-cards.test.mjs",
+    "check:merge:test": "node --test scripts/dev/merge-pr.test.mjs",
     "design:coverage": "node scripts/design/coverage.mjs",
     "design:coverage:test": "node --test scripts/design/coverage.test.mjs",
     "hooks:install": "git config core.hooksPath .githooks && echo \"hooks on: .githooks\"",

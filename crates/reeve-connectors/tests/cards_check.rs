@@ -316,6 +316,13 @@ fn read_refuses_a_field_that_can_hold_a_person_unless_it_is_dropped() {
         "payment_fee",
         "named_total_x",
         "hpp",
+        "Shipping Fee Paid by Buyer",
+        "Refund Amount to Buyer",
+        "Total Paid by Customer",
+        "Product Name",
+        "Shipping Provider Name",
+        "Warehouse Name",
+        "Nama Produk",
     ] {
         good(&changed(shop(), |v| {
             v["read"][0]["keep"][4] = json!({"name": name, "kind": "text"});

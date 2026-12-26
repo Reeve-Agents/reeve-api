@@ -182,7 +182,7 @@ describe("the way a person gets texts, on the screen of the people", () => {
   it("shows chat for the usual way and lets the owner choose email when there is an address", async () => {
     const c = context("en", { message: "Changed.", check: [] });
     const shown = people(withWay("en", {}), c);
-    expect(text(shown)).toContain("Texts reach them by:");
+    expect(text(shown)).toContain("Messages reach them by:");
     expect(text(shown)).toContain("Chat");
     await find(shown, "way-email-K01")!.attrs.onclick();
     expect(c.done).toEqual([["/people/K01", { way: "email" }]]);
@@ -199,7 +199,7 @@ describe("the way a person gets texts, on the screen of the people", () => {
   it("shows email and a way back to chat for a person who gets email", async () => {
     const c = context("id", { message: "Diubah." });
     const shown = people(withWay("id", { way: "email" }), c);
-    expect(text(shown)).toContain("Teks sampai ke mereka lewat:");
+    expect(text(shown)).toContain("Pesan sampai ke mereka lewat:");
     expect(find(shown, "way-email-K01")).toBeUndefined();
     await find(shown, "way-chat-K01")!.attrs.onclick();
     expect(c.done).toEqual([["/people/K01", { way: "chat" }]]);
