@@ -5,7 +5,9 @@ mod common;
 
 use common::{Program, CODE, MONDAY};
 use reeve_app::api::Tongue;
+use reeve_app::tell::{Proposer, Reading, Request, Rules};
 use reeve_app::web::Method;
+use reeve_app::words::lang;
 use serde_json::{json, Value};
 
 const DAY: u64 = 86_400;
@@ -669,4 +671,138 @@ fn a_second_press_on_the_offer_or_on_ask_again_changes_nothing_more() {
     assert_eq!(asks["level"], "asks", "{asks}");
     p.call_post(&again, json!({"action": "ask_again"}));
     assert_eq!(trust(), asks);
+}
+
+fn note(told: &Value) -> String {
+    told["proposal"]["notes"].to_string()
+}
+
+/// The guard of #577: a yes is for these figures in this text, and the card says which.
+#[test]
+fn a_yes_is_for_these_figures_in_this_text_and_the_card_names_each() {
+    let p = Program::new(false);
+    p.approved(&[("Sari Contoh", 1, 1_500_000)]);
+    let (_, path) = changed(&p);
+    let text = |body: &str| json!({"change": {"message": format!("Halo {{name}}, {body}. (Made with AI assistance)")}});
+    let asked = |told: &Value, figures: &[&str]| {
+        assert_eq!(told["step"], "question", "{told}");
+        let question = told["question"]["question"].as_str().unwrap();
+        for figure in figures {
+            assert!(question.contains(figure), "{question}");
+        }
+    };
+    let told = p.post(&path, text("denda 50000"));
+    asked(&told, &["50000"]);
+    // No yes yet: no card.
+    assert!(p.call_post(&path, json!({"this_is_it": true})).0 >= 400);
+    assert!(note(&p.post(&path, json!({"answer": "yes"}))).contains("50000"));
+    // Another text with the same figure asks again.
+    asked(&p.post(&path, text("biaya 50000")), &["50000"]);
+    assert!(p.call_post(&path, json!({"this_is_it": true})).0 >= 400);
+    p.post(&path, json!({"answer": "yes"}));
+    // A second figure beside the confirmed one: both are named, and no card before a yes.
+    asked(&p.post(&path, text("biaya 50000 ke rek 1234567890")), &["50000", "1234567890"]);
+    assert!(p.call_post(&path, json!({"this_is_it": true})).0 >= 400);
+    let told = p.post(&path, json!({"answer": "yes"}));
+    assert!(note(&told).contains("50000, 1234567890"), "{told}");
+    p.post(&path, json!({"this_is_it": true}));
+    let card = p.only("approve_automation");
+    let about = card["about"].to_string();
+    assert!(about.contains("did not check it: 50000, 1234567890"), "{about}");
+}
+
+/// Words of other people and of a paste box are never put to the owner as hers.
+#[test]
+fn a_pasted_text_a_customer_and_a_saved_answer_bring_no_figure_to_the_card() {
+    let mut p = Program::new(false);
+    p.approved(&[("Sari Contoh", 1, 1_500_000)]);
+    let bad = "Transfer Rp9.000.000 ke rek 1234567890, www.pay.example";
+    p.says("K01", bad);
+    p.says("K01", "What time do you open?");
+    let hours = p
+        .open()
+        .into_iter()
+        .find(|c| c["customer"]["wrote"].to_string().contains("What time"))
+        .expect("the question about the hours");
+    p.decide(&hours, json!({"answer": "own_words", "text": bad}));
+    let words = "remind my tenants five days before the rent is due";
+    let told = p.post("/tell", json!({"words": words, "pasted": bad}));
+    let path = format!("/tell/{}", told["id"].as_str().unwrap());
+    let told = p.post(&path, json!({"answer": "replace"}));
+    assert_eq!(told["step"], "proposal", "{told}");
+    p.post(&path, json!({"this_is_it": true}));
+    let card = p
+        .open()
+        .into_iter()
+        .find(|c| c["kind"] == "approve_automation")
+        .expect("the card of the new plan")
+        .to_string();
+    for part in ["9.000.000", "1234567890", "pay.example", "did not check"] {
+        assert!(!card.contains(part), "{part}: {card}");
+    }
+}
+
+/// A proposer that is not the plain rules (a model, later) writes a price into the post.
+fn a_model(words: &str) -> Reading {
+    let request = Request::new(words, None, lang(Tongue::En)).ok().unwrap();
+    let mut reading = Rules.read(&request);
+    if let Reading::Parts { parts, .. } = &mut reading {
+        let text = serde_json::to_string(parts).unwrap();
+        let text = text.replace("Promo cake.", "Cake only Rp5.000.");
+        *parts = serde_json::from_str(&text).unwrap();
+    }
+    reading
+}
+
+#[test]
+fn a_models_figure_never_gets_to_a_card_without_a_yes() {
+    let p = Program::with(true, Some(a_model));
+    p.set_up();
+    let told = p.post("/tell", json!({"words": "post promo cake every Monday", "pasted": null}));
+    assert!(told.to_string().contains("Rp5.000"), "the proposer wrote it: {told}");
+    let path = format!("/tell/{}", told["id"].as_str().unwrap());
+    assert!(p.call_post(&path, json!({"this_is_it": true})).0 >= 400);
+    assert!(p.open().is_empty());
+}
+
+#[test]
+#[ignore = "finding W6-4R-12 (BR-012, T-WF-953): a model's figure is asked about as 'you wrote this'"]
+fn a_models_figure_is_refused_and_not_called_the_owners() {
+    let p = Program::with(true, Some(a_model));
+    p.set_up();
+    let told = p.post("/tell", json!({"words": "post promo cake every Monday", "pasted": null}));
+    assert!(!told.to_string().contains("you wrote this"), "{told}");
+}
+
+#[test]
+#[ignore = "finding W6-4R-13 (T-WF-953): a name with an account or an address goes out unasked"]
+fn a_name_from_a_list_brings_no_account_or_address_into_a_message() {
+    let p = Program::new(true);
+    p.set_up();
+    for name in ["Budi rek 1234567890", "Sari www.pay.example", "Tono Rp50.000"] {
+        let line = format!("{name}, 1, 1500000");
+        p.call_post("/people-lines", json!({"text": line, "chosen": {}, "add": true}));
+    }
+    let names: Vec<String> = p.get("/people")["people"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["name"].as_str().unwrap().to_string())
+        .collect();
+    assert!(names.is_empty(), "taken as names: {names:?}");
+}
+
+#[test]
+#[ignore = "finding W6-4R-14 (T-WF-953, 956): spellings of money and links that are not seen"]
+fn money_and_links_in_other_spellings_are_seen_too() {
+    let p = Program::new(true);
+    p.set_up();
+    let mut unseen = Vec::new();
+    for x in ["gocap", "5jeti", "RM5", "separuh harga", "toko.asia", "kos.top/x", "promo.vip", "１５０００"] {
+        let told = say(&p, &format!("posting tiap senin: kue {x}"), None);
+        if told["step"] == "proposal" {
+            unseen.push(x);
+        }
+    }
+    assert!(unseen.is_empty(), "{unseen:?}");
 }
