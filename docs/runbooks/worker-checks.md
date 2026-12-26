@@ -65,7 +65,7 @@ Several projects use Rust on the same Mac, and Hans wants to work on it meanwhil
 - One cargo command of yours at a time, no background loops. In a run with planted faults, take the queue once per fault.
 - The script takes the shared queue, then also waits for a build that did not use the queue, at most five minutes. A plain `cargo test` waits in the same queue for each test program.
 - Never put `cargo run` or a server in the queue. Never stop the build of another project.
-- `npm run check` builds one small Rust program, the check of the cards (`scripts/checks/check-cards.mjs`), through this queue. The first time in a new worktree it compiles the connectors crate; after that it takes about a second.
+- `npm run check` also checks the cards of the places with one small Rust program (`scripts/checks/check-cards.mjs`). On a Mac it builds it, through this queue, only when something under `crates/reeve-connectors/` or `crates/reeve-receipts/` differs from `origin/main` (committed or not); otherwise it says "nothing changed, GitHub checks it". On GitHub it always builds. `npm run check:cards:test` tests both roads.
 
 ## Landing without blocking others
 
