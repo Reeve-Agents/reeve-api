@@ -154,6 +154,10 @@ pub enum Note {
     },
     /// The text of the post is the owner's own, letter for letter. Reeve added only the AI label.
     TextAsSaid,
+    /// The hour fits two times of the day and the words do not say which: this one was taken.
+    TimeAssumed { took: String, other: String },
+    /// The words order or buy goods. Reeve does not; `items` are the rows it watches instead.
+    NoBuying { items: Vec<String> },
 }
 
 /// A draft in progress. It has no way to start anything.
@@ -169,6 +173,9 @@ pub struct Draft {
     #[serde(default = "before")]
     pub side: Side,
     pub time: Hm,
+    /// The hour fits two times of the day: the owner is asked which (the first is the likely one).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub time_choice: Option<[Hm; 2]>,
     pub notes: Vec<Note>,
 }
 
@@ -181,6 +188,7 @@ fn before() -> Side {
 pub enum Missing {
     Kind,
     Days,
+    Time,
 }
 
 impl Draft {
@@ -224,6 +232,8 @@ impl Draft {
             Some(Missing::Kind)
         } else if self.days_before.is_none() {
             Some(Missing::Days)
+        } else if self.time_choice.is_some() {
+            Some(Missing::Time)
         } else {
             None
         }
@@ -294,6 +304,33 @@ pub struct Rules;
 
 impl Proposer for Rules {
     fn read(&self, request: &Request) -> Reading {
+        let mut reading = self.read_wishes(request);
+        // Reeve never orders or buys for the owner (BR-004): where such words became a note about stock
+        // or something else, the first line says so, and the yes stands under it.
+        let words = request.words();
+        let tokens = tokens_of(words);
+        if !has_any(&tokens, &REMIND) && buys_goods(&tokens, &words.to_lowercase()) {
+            if let Reading::Parts { parts, notes } = &mut reading {
+                let items = match &parts.when {
+                    When::Low { rows } => rows
+                        .only
+                        .iter()
+                        .map(|id| {
+                            let known = request.stock.iter().find(|(code, _)| code == id);
+                            known.map_or_else(|| id.clone(), |(_, name)| name.clone())
+                        })
+                        .collect(),
+                    _ => Vec::new(),
+                };
+                notes.insert(0, Note::NoBuying { items });
+            }
+        }
+        reading
+    }
+}
+
+impl Rules {
+    fn read_wishes(&self, request: &Request) -> Reading {
         let words = request.words();
         // A text that is dictated ("every Monday: Fresh bread is here, order now!") is taken as
         // it stands, before anything in it can be read as a wish, a day or a joiner.
@@ -389,13 +426,23 @@ impl Rules {
             // After the due day it is the first day at the earliest.
             d.clamp(u32::from(after), u32::from(MAX_DAYS_BEFORE_DUE)) as u8
         });
-        let time = match time_of(&lower) {
-            Some(t) if t.secs() < Hm::EARLIEST.secs() => {
+        let mut time_choice = None;
+        let time = match clock_of(&lower) {
+            Clock::At(t) if t.secs() < Hm::EARLIEST.secs() => {
                 notes.push(Note::EarlyTimeMoved);
                 Hm::EARLIEST
             }
-            Some(t) => t,
-            None => Hm::EARLIEST,
+            Clock::At(t) => t,
+            // Asked: until the owner says, the likely one stands.
+            Clock::Either(a, b) => {
+                time_choice = Some([a, b]);
+                if a.secs() < Hm::EARLIEST.secs() {
+                    Hm::EARLIEST
+                } else {
+                    a
+                }
+            }
+            Clock::None => Hm::EARLIEST,
         };
         if let Some(removed) = request.pasted_removed {
             notes.push(Note::PastedInfoOnly { removed });
@@ -406,6 +453,7 @@ impl Rules {
             days_before: days,
             side: if after { Side::After } else { Side::Before },
             time,
+            time_choice,
             notes,
         })
     }
@@ -614,53 +662,18 @@ pub(super) fn days_before(tokens: &[String], lower: &str) -> Option<u32> {
     ON_THE_DAY.iter().any(|p| lower.contains(p)).then_some(0)
 }
 
-/// The time of day the owner named, as it was said. 24 hour clock.
-pub(super) fn time_of(lower: &str) -> Option<Hm> {
-    let chars: Vec<char> = lower.chars().collect();
-    let mut i = 0;
-    while i < chars.len() {
-        if !chars[i].is_ascii_digit() || (i > 0 && chars[i - 1].is_ascii_digit()) {
-            i += 1;
-            continue;
-        }
-        let mut j = i;
-        while j < chars.len() && chars[j].is_ascii_digit() && j - i < 2 {
-            j += 1;
-        }
-        let hour: u32 = chars[i..j].iter().collect::<String>().parse().ok()?;
-        let mut minute = 0;
-        let mut colon = false;
-        if j + 2 < chars.len()
-            && matches!(chars[j], ':' | '.')
-            && chars[j + 1].is_ascii_digit()
-            && chars[j + 2].is_ascii_digit()
-        {
-            colon = chars[j] == ':';
-            minute = chars[j + 1..j + 3]
-                .iter()
-                .collect::<String>()
-                .parse()
-                .ok()?;
-            j += 3;
-        }
-        let before: String = chars[..i].iter().collect();
-        let before = before.trim_end();
-        let marked = ["at", "jam", "pukul", "@"].iter().any(|m| {
-            before.ends_with(m)
-                && !before[..before.len() - m.len()].ends_with(char::is_alphanumeric)
-        });
-        let after: String = chars[j..].iter().take(22).collect();
-        let after = after.trim_start();
-        let part = day_part(after);
-        if colon || marked || part.is_some() {
-            return to_24(hour, minute, part);
-        }
-        i = j;
-    }
-    None
+/// What the words say about the time of day.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Clock {
+    /// No time of day is said.
+    None,
+    At(Hm),
+    /// The hour fits two times of the day: 3 is 03:00 or 15:00, and "pagi jam 7 malam" says both. The
+    /// first is the one that suits sending.
+    Either(Hm, Hm),
 }
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum Part {
     Morning,
     Noon,
@@ -668,43 +681,278 @@ enum Part {
     Evening,
 }
 
-fn day_part(after: &str) -> Option<Part> {
-    let starts =
-        |w: &str| after.starts_with(w) && !after[w.len()..].starts_with(char::is_alphabetic);
-    if starts("am") || starts("a.m") || starts("pagi") || after.starts_with("in the morning") {
-        Some(Part::Morning)
-    } else if starts("siang") {
-        Some(Part::Noon)
-    } else if starts("pm")
-        || starts("p.m")
-        || starts("sore")
-        || starts("malam")
-        || after.starts_with("in the afternoon")
-        || after.starts_with("in the evening")
-        || after.starts_with("at night")
-    {
-        Some(if starts("sore") || after.starts_with("in the afternoon") {
-            Part::Afternoon
+#[derive(Debug, Clone, PartialEq)]
+enum Piece {
+    Num {
+        value: u32,
+        digits: usize,
+        minute: Option<u32>,
+        colon: bool,
+    },
+    Word(String),
+}
+
+/// Words in front of an hour that say how it is said, and that are not a part of the day.
+const MARKERS: [&str; 4] = ["at", "jam", "pukul", "@"];
+const FILLER: [&str; 15] = [
+    "sekitar", "kira", "around", "about", "nanti", "pada", "di", "in", "the", "at", "on", "this",
+    "ini", "besok", "tomorrow",
+];
+/// A number in front of one of these is a count and not an hour: "3 hari", "2 jam".
+const UNITS: [&str; 18] = [
+    "hari", "day", "days", "minggu", "week", "weeks", "bulan", "month", "months", "tahun", "year",
+    "years", "jam", "hour", "hours", "menit", "minutes", "minute",
+];
+
+fn part_of(word: &str) -> Option<Part> {
+    Some(match word {
+        "pagi" | "subuh" | "morning" | "am" => Part::Morning,
+        "siang" | "noon" | "midday" => Part::Noon,
+        "sore" | "afternoon" | "pm" => Part::Afternoon,
+        "malam" | "night" | "evening" | "tonight" => Part::Evening,
+        _ => return None,
+    })
+}
+
+fn pieces_of(lower: &str) -> Vec<Piece> {
+    let chars: Vec<char> = lower.chars().collect();
+    let mut out: Vec<Piece> = Vec::new();
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        if c.is_ascii_digit() {
+            let mut j = i;
+            while j < chars.len() && chars[j].is_ascii_digit() {
+                j += 1;
+            }
+            let digits = j - i;
+            let value: u32 = chars[i..j]
+                .iter()
+                .collect::<String>()
+                .parse()
+                .unwrap_or(u32::MAX);
+            let (mut minute, mut colon) = (None, false);
+            if digits <= 2
+                && j + 2 < chars.len()
+                && matches!(chars[j], ':' | '.')
+                && chars[j + 1].is_ascii_digit()
+                && chars[j + 2].is_ascii_digit()
+                && !chars.get(j + 3).is_some_and(char::is_ascii_digit)
+            {
+                colon = chars[j] == ':';
+                minute = chars[j + 1..j + 3].iter().collect::<String>().parse().ok();
+                j += 3;
+            }
+            out.push(Piece::Num {
+                value,
+                digits,
+                minute,
+                colon,
+            });
+            i = j;
+        } else if c.is_alphabetic() {
+            let mut j = i;
+            while j < chars.len() && (chars[j].is_alphabetic() || (chars[j] == '\'' && j > i)) {
+                j += 1;
+            }
+            let word: String = chars[i..j].iter().collect();
+            // "a.m" and "p.m" are two letters in a row.
+            match (out.last(), word.as_str()) {
+                (Some(Piece::Word(w)), "m") if w == "a" || w == "p" => {
+                    let joined = format!("{w}m");
+                    out.pop();
+                    out.push(Piece::Word(joined));
+                }
+                _ => out.push(Piece::Word(word)),
+            }
+            i = j;
         } else {
-            Part::Evening
-        })
-    } else {
-        None
+            if c == '@' {
+                out.push(Piece::Word("@".into()));
+            }
+            i += 1;
+        }
+    }
+    out
+}
+
+fn at_part(hour: u32, part: Part) -> u32 {
+    match part {
+        Part::Morning if hour == 12 => 0,
+        Part::Noon if hour <= 6 => hour + 12,
+        Part::Afternoon | Part::Evening if hour < 12 => hour + 12,
+        _ => hour,
     }
 }
 
-fn to_24(hour: u32, minute: u32, part: Option<Part>) -> Option<Hm> {
-    if minute > 59 || hour > 23 {
-        return None;
-    }
-    let hour = match part {
-        Some(Part::Morning) if hour == 12 => 0,
-        Some(Part::Noon) if hour <= 6 => hour + 12,
-        Some(Part::Afternoon | Part::Evening) if hour < 12 => hour + 12,
-        _ => hour,
-    };
-    Some(Hm {
+fn hm(hour: u32, minute: u32) -> Hm {
+    Hm {
         hour: hour as u8,
         minute: minute as u8,
+    }
+}
+
+/// Reads the time of day from the words. An hour is read when something says it is one: a marker in
+/// front of it (at, jam, pukul), a colon, "o'clock", or a part of the day next to it, on either side
+/// and a few words away ("nanti malam jam 7", "in the evening at 7", "7 in the evening").
+pub(super) fn clock_of(lower: &str) -> Clock {
+    let t = pieces_of(lower);
+    let word = |i: usize| match t.get(i) {
+        Some(Piece::Word(w)) => Some(w.as_str()),
+        _ => None,
+    };
+    for (i, piece) in t.iter().enumerate() {
+        let Piece::Num {
+            value,
+            digits,
+            minute,
+            colon,
+        } = piece
+        else {
+            continue;
+        };
+        if *digits > 2 || *value > 23 {
+            continue;
+        }
+        // "jam setengah 4" is half past three; "jam 3 lewat 15" is a quarter past; "jam 4 kurang 15" a
+        // quarter to.
+        let half = i >= 1 && word(i - 1) == Some("setengah");
+        let lead = if half { i - 1 } else { i };
+        let marker = lead >= 1 && word(lead - 1).is_some_and(|w| MARKERS.contains(&w));
+        let oclock = matches!(word(i + 1), Some("o'clock" | "oclock"));
+        let (mut hour, mut mins, mut end) = (*value, minute.unwrap_or(0), i + 1);
+        if half {
+            if hour == 0 {
+                continue;
+            }
+            hour -= 1;
+            mins = 30;
+        } else if let (
+            Some(rel @ ("lewat" | "lebih" | "kurang")),
+            Some(Piece::Num { value: n, .. }),
+        ) = (word(i + 1), t.get(i + 2))
+        {
+            if *n < 60 {
+                if rel == "kurang" {
+                    hour = hour.checked_sub(1).unwrap_or(23);
+                    mins = 60 - *n;
+                } else {
+                    mins = *n;
+                }
+                end = i + 3;
+                if matches!(word(end), Some("menit" | "minutes" | "minute")) {
+                    end += 1;
+                }
+            }
+        }
+        if !marker && !colon && !oclock && word(i + 1).is_some_and(|w| UNITS.contains(&w)) {
+            continue;
+        }
+        // The parts of the day a few words behind the hour, and a few in front of its marker.
+        let mut parts: Vec<Part> = Vec::new();
+        let mut next_to = false;
+        let from = if marker { lead - 1 } else { lead };
+        for (step, k) in (0..from).rev().take(3).enumerate() {
+            match word(k) {
+                Some(w) if part_of(w).is_some() => {
+                    next_to |= step == 0;
+                    parts.extend(part_of(w));
+                }
+                Some(w) if FILLER.contains(&w) => {}
+                _ => break,
+            }
+        }
+        for (step, k) in (end..t.len()).take(3).enumerate() {
+            match word(k) {
+                Some(w) if part_of(w).is_some() => {
+                    next_to |= step == 0 || parts.is_empty();
+                    parts.extend(part_of(w));
+                }
+                Some(w) if FILLER.contains(&w) => {}
+                _ => break,
+            }
+        }
+        let evidence = *colon || marker || oclock || next_to || (*value >= 13 && minute.is_some());
+        if !evidence {
+            continue;
+        }
+        if hour >= 13 || hour == 0 {
+            return Clock::At(hm(hour, mins));
+        }
+        let mut seen: Vec<u32> = Vec::new();
+        for part in &parts {
+            let h = at_part(hour, *part);
+            if !seen.contains(&h) {
+                seen.push(h);
+            }
+        }
+        return match seen.as_slice() {
+            [] if (1..=7).contains(&hour) => Clock::Either(hm(hour + 12, mins), hm(hour, mins)),
+            [] => Clock::At(hm(hour, mins)),
+            [one] => Clock::At(hm(*one, mins)),
+            [..] => {
+                // Two that disagree. The one inside the hours for sending comes first.
+                let inside = |h: &&u32| (8..=20).contains(*h);
+                let first = seen.iter().filter(inside).max().or(seen.first()).copied();
+                let first = first.unwrap_or(hour);
+                let other = seen.iter().copied().find(|h| *h != first).unwrap_or(hour);
+                Clock::Either(hm(first, mins), hm(other, mins))
+            }
+        };
+    }
+    Clock::None
+}
+
+/// Words that order or buy goods: from a supplier, or as the first thing a wish says. "Pesan" is also a
+/// message in Indonesian: "pesan untuk penghuni" is not an order.
+fn buys_goods(tokens: &[String], lower: &str) -> bool {
+    const SUPPLIER: [&str; 7] = [
+        "supplier",
+        "suppliers",
+        "vendor",
+        "vendors",
+        "wholesaler",
+        "pemasok",
+        "grosir",
+    ];
+    const ORDER: [&str; 9] = [
+        "order", "orders", "ordering", "buy", "purchase", "beli", "pesan", "pesanan", "belikan",
+    ];
+    const VERBS: [&str; 7] = [
+        "order", "buy", "purchase", "beli", "belikan", "pesan", "pesankan",
+    ];
+    const STARTS: [&str; 9] = [
+        "please", "tolong", "then", "lalu", "terus", "and", "dan", "also", "juga",
+    ];
+    const MESSAGE: [&str; 9] = [
+        "untuk",
+        "ke",
+        "kepada",
+        "ini",
+        "itu",
+        "singkat",
+        "otomatis",
+        "pengingat",
+        "terima",
+    ];
+    if has_any(tokens, &SUPPLIER) && has_any(tokens, &ORDER) {
+        return true;
+    }
+    VERBS.iter().any(|verb| {
+        let message =
+            |next: Option<&str>| *verb == "pesan" && next.is_none_or(|n| MESSAGE.contains(&n));
+        let first = tokens.iter().enumerate().any(|(at, t)| {
+            t == verb
+                && (at == 0 || STARTS.contains(&tokens[at - 1].as_str()))
+                && at + 1 < tokens.len()
+                && !message(tokens.get(at + 1).map(String::as_str))
+        });
+        let after_comma = [", ", "; ", ". "].iter().any(|b| {
+            lower.match_indices(&format!("{b}{verb} ")).any(|(at, _)| {
+                let rest = lower[at + b.len() + verb.len()..].trim_start();
+                !(*verb == "pesan" && MESSAGE.iter().any(|m| rest.starts_with(m)))
+            })
+        });
+        first || after_comma
     })
 }

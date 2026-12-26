@@ -195,6 +195,48 @@ fn day_part(low: &str) -> bool {
     matches!(low, "am" | "pm" | "pagi" | "siang" | "sore" | "malam")
 }
 
+/// The words that say the part of the day a few words away from the hour at `i`, with the little words
+/// between: "7 in the evening", "nanti malam jam 7", "at night 7 o'clock". Empty when there are none.
+fn part_words(t: &[Tok], after: usize, lead: usize, marker: bool) -> Vec<usize> {
+    const PARTS: [&str; 12] = [
+        "pagi",
+        "siang",
+        "sore",
+        "malam",
+        "subuh",
+        "morning",
+        "noon",
+        "afternoon",
+        "evening",
+        "night",
+        "tonight",
+        "midday",
+    ];
+    const SKIP: [&str; 10] = [
+        "nanti", "besok", "sekitar", "around", "about", "in", "the", "at", "di", "pada",
+    ];
+    let mut found = Vec::new();
+    let after = (after..t.len()).take(3);
+    let before_from = if marker { lead.saturating_sub(1) } else { lead };
+    let before = (0..before_from).rev().take(3);
+    for side in [after.collect::<Vec<_>>(), before.collect::<Vec<_>>()] {
+        let mut between = Vec::new();
+        for k in side {
+            let low = t[k].low.as_str();
+            if PARTS.contains(&low) {
+                found.extend(between);
+                found.push(k);
+                break;
+            } else if SKIP.contains(&low) {
+                between.push(k);
+            } else {
+                break;
+            }
+        }
+    }
+    found
+}
+
 /// Which words say the day, the date and the time of day.
 pub(super) fn marks(t: &[Tok]) -> Vec<Mark> {
     let n = t.len();
@@ -253,13 +295,47 @@ pub(super) fn marks(t: &[Tok]) -> Vec<Mark> {
             low(i + 1),
         );
         if let Some(tail) = clock_of(this) {
+            // "jam setengah 4": half past three, with "setengah" between the marker and the hour.
+            let half = prev == Some("setengah")
+                && i >= 2
+                && matches!(t[i - 2].low.as_str(), "jam" | "pukul" | "at");
             let marker = prev.is_some_and(|p| matches!(p, "at" | "jam" | "pukul"))
-                || (i > 0 && t[i - 1].raw == "@");
-            let part = !tail.is_empty() || next.is_some_and(day_part);
-            if this.contains(':') || marker || part {
+                || (i > 0 && t[i - 1].raw == "@")
+                || half;
+            let lead = if half { i - 1 } else { i };
+            let minutes = matches!(next, Some("lewat" | "lebih" | "kurang"))
+                && low(i + 2).is_some_and(|x| x.chars().all(|c| c.is_ascii_digit()));
+            let after = match (minutes, low(i + 3)) {
+                (true, Some("menit")) => i + 4,
+                (true, _) => i + 3,
+                _ => i + 1,
+            };
+            let around = part_words(t, after, lead, marker);
+            let part = !tail.is_empty() || next.is_some_and(day_part) || !around.is_empty();
+            // "15.30": a dot after an hour that is only an hour on the 24 hour clock.
+            let late = this
+                .split_once('.')
+                .is_some_and(|(h, _)| h.parse::<u32>().is_ok_and(|h| h >= 13));
+            if this.contains(':') || late || marker || part {
                 m[i] = Mark::Clock;
+                for k in around {
+                    if m[k] == Mark::No {
+                        m[k] = Mark::Clock;
+                    }
+                }
                 if marker && m[i - 1] == Mark::No {
                     m[i - 1] = Mark::Clock;
+                }
+                if half && m[i - 2] == Mark::No {
+                    m[i - 2] = Mark::Clock;
+                }
+                // "jam 3 lewat 15 menit": the minutes after the hour belong to it.
+                if minutes {
+                    m[i + 1] = Mark::Clock;
+                    m[i + 2] = Mark::Clock;
+                    if matches!(low(i + 3), Some("menit")) {
+                        m[i + 3] = Mark::Clock;
+                    }
                 }
                 if tail.is_empty() && next.is_some_and(day_part) {
                     m[i + 1] = Mark::Clock;
