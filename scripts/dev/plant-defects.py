@@ -18,6 +18,9 @@ RUN = {
     "desk": "sh scripts/dev/rust-queue.sh test -p reeve-app --locked --test all -- desk::",
     # T-PL-969, with SPECS=docs/06-design/delivery/INC-4R-planted-defects.jsonl.
     "erase": "sh scripts/dev/rust-queue.sh test -p reeve-app --locked --test all -- erase_attack::",
+    # T-VF-973, with SPECS=docs/06-design/delivery/INC-5-pay-planted-defects.jsonl: the pay computed twice.
+    # The pay tests of both crates; the chain stops at the first test that turns red.
+    "pay": "sh scripts/dev/rust-queue.sh test -p reeve-control --locked --lib -- pay_ && sh scripts/dev/rust-queue.sh test -p reeve-control --locked --test all -- pay_ && sh scripts/dev/rust-queue.sh test -p reeve-app --locked --test all -- pay ${SKIP:+--skip pay_random:: --skip pay_hold::}",
     # T-VF-975, with SPECS=docs/06-design/delivery/INC-5-planted-defects.jsonl.
     "money": "sh scripts/dev/rust-queue.sh test -p reeve-app --locked --test all -- money_attack::",
     "control": "cargo test -p reeve-control --locked --test all",
