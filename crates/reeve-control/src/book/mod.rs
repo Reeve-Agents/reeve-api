@@ -9,6 +9,7 @@
 //! | [`payout`] | Compares them with what was paid out, to the rupiah |
 //! | [`count`] | Which lines count when several files tell about the same rows |
 //! | [`shop_file`] | Reads the file of a place as its card says: headings found, buyers cut, new columns named |
+//! | [`plain_sheet`] | A file that fits no card: the owner chooses the columns, the rest is cut |
 //! | [`once`] | Which source is in a sum when an order file, a payout and the bank tell about the same money |
 //!
 //! **The fact that makes it safe:** a file of an import holds everything that was read, also what an
@@ -24,4 +25,5 @@ pub mod line;
 pub mod lines;
 pub mod once;
 pub mod payout;
+pub mod plain_sheet;
 pub mod shop_file;

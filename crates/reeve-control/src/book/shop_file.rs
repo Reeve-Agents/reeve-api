@@ -23,7 +23,7 @@
 //!   long number are refused by the form too.
 //! - **Which card fits a file** is decided by the headings alone ([`recognise`]).
 
-use super::buyers::{leave_out, LeftOut};
+use super::buyers::{holds_buyer, leave_out, LeftOut};
 use super::line::{self, Line};
 use super::lines::{Fault, Form, Named, Use, Why};
 use super::payout;
@@ -53,6 +53,17 @@ pub struct Reader {
     sure: BTreeSet<String>,
     skip_sheets: BTreeSet<String>,
     rows_after_heading: usize,
+    /// A plain sheet (`plain_sheet.rs`): the owner chose the columns, so a cell under no heading is
+    /// cut like the others, and a chosen text column that holds a person is refused.
+    plain: Option<Plain>,
+}
+
+/// What a reader of a plain sheet adds.
+#[derive(Debug, Clone)]
+struct Plain {
+    /// One column holds money in and out in one: a minus (or brackets) is out. The heading of the
+    /// money in, and the key of the form for the money out.
+    signed: Option<(String, String)>,
 }
 
 /// What a file gave.
@@ -85,6 +96,8 @@ pub enum Refused {
     Twice { column: String, at: String },
     /// A cell under no heading.
     Unnamed { at: String },
+    /// A column that the owner chose holds phone numbers, emails or addresses.
+    Person { column: String, at: String },
     /// No row with data in the whole file.
     Nothing,
     /// What the order numbers look like ([`leave_out`]).
@@ -108,6 +121,10 @@ impl Refused {
             Refused::Unnamed { at } => (
                 format!("Cell {at} is under no column name."),
                 format!("Sel {at} tidak punya nama kolom."),
+            ),
+            Refused::Person { column, at } => (
+                format!("The column \"{column}\" holds what looks like a phone number, an email or an address (cell {at}). Reeve keeps nothing about people, so choose another column."),
+                format!("Kolom \"{column}\" berisi yang tampak seperti nomor telepon, email, atau alamat (sel {at}). Reeve tidak menyimpan apa pun tentang orang, jadi pilih kolom lain."),
             ),
             Refused::Nothing => (
                 "There is no row with data in this file.".into(),
@@ -163,13 +180,41 @@ impl Reader {
             sure: BTreeSet::new(),
             skip_sheets: file.skip_sheets.iter().cloned().collect(),
             rows_after_heading: file.rows_after_heading as usize,
+            plain: None,
         })
+    }
+
+    /// A reader for a plain sheet: the form that the owner's choice made, and every other heading
+    /// cut. `signed`: the heading of a column with money in and out, and the key of its money out.
+    pub fn plain(form: Form, drop: BTreeSet<String>, signed: Option<(String, String)>) -> Reader {
+        Reader {
+            id: form.source.clone(),
+            version: form.version,
+            thing: "sheet".into(),
+            form,
+            drop,
+            aliases: BTreeMap::new(),
+            sure: BTreeSet::new(),
+            skip_sheets: BTreeSet::new(),
+            rows_after_heading: 0,
+            plain: Some(Plain { signed }),
+        }
     }
 
     fn known(&self, heading: &str) -> bool {
         self.form.columns.contains_key(heading)
             || self.drop.contains(heading)
             || self.aliases.contains_key(heading)
+    }
+
+    /// Whether a heading is one that this reader knows: a column, a dropped one or an alias.
+    pub fn knows(&self, heading: &str) -> bool {
+        self.known(heading)
+    }
+
+    /// How many headings this reader knows.
+    pub fn heading_count(&self) -> usize {
+        self.form.columns.len() + self.drop.len() + self.aliases.len()
     }
 
     /// The heading of the form that a heading of the file is.
@@ -239,8 +284,10 @@ impl Reader {
         let present: BTreeSet<&str> = heads.values().map(String::as_str).collect();
         let mut roles: Vec<&Use> = Vec::new();
         let mut missing = Vec::new();
+        // The money out of a signed column is the same column, so no heading holds it.
+        let out_key = self.plain.as_ref().and_then(|p| p.signed.as_ref()).map(|(_, k)| k);
         for (heading, role) in &self.form.columns {
-            if *role == Use::Nothing || roles.contains(&role) {
+            if *role == Use::Nothing || roles.contains(&role) || Some(heading) == out_key {
                 continue;
             }
             roles.push(role);
@@ -354,6 +401,11 @@ impl Reader {
                 if empty {
                     continue;
                 }
+                // Under no heading: a plain sheet cuts it, a card refuses it.
+                if self.plain.is_some() {
+                    out.cut += 1;
+                    continue;
+                }
                 return Err(Refused::Unnamed { at });
             };
             if self.drop.contains(heading) {
@@ -363,9 +415,22 @@ impl Reader {
             if empty {
                 continue;
             }
-            let dotted = csv && self.is_money(heading) && thousands_like(&c.text);
+            // What the owner chose as words must not hold a person.
+            let words_column = matches!(
+                self.form.columns.get(heading),
+                Some(Use::Thing | Use::Order | Use::Status(_))
+            );
+            if self.plain.is_some() && words_column && looks_like_person_data(&c.text) {
+                let column = heading.clone();
+                return Err(Refused::Person { column, at });
+            }
+            let column = match self.plain.as_ref().and_then(|p| p.signed.as_ref()) {
+                Some((h, out_key)) if h == heading && is_out(&c.text) => out_key.clone(),
+                _ => heading.clone(),
+            };
+            let dotted = csv && self.is_money(&column) && thousands_like(&c.text);
             named.push(Named {
-                column: heading.clone(),
+                column,
                 at,
                 text: c.text.clone(),
                 unsure: c.unsure && !self.sure.contains(heading),
@@ -383,6 +448,43 @@ impl Reader {
         rows.push(named);
         Ok(())
     }
+}
+
+/// A minus before the number, or brackets round it: money out in a column with both.
+fn is_out(text: &str) -> bool {
+    let t = text.trim();
+    let t = t
+        .strip_prefix("Rp")
+        .or_else(|| t.strip_prefix("IDR"))
+        .map_or(t, str::trim_start);
+    t.starts_with('-') || t.starts_with('(')
+}
+
+/// Words that say that a text is an address.
+const ADDRESS_WORDS: [&str; 17] = [
+    "jalan", "jl", "jln", "gang", "gg", "kecamatan", "kec", "kelurahan", "kel", "desa", "kabupaten",
+    "kab", "kodepos", "street", "avenue", "road", "blok",
+];
+
+/// Whether a text looks like a phone number, an email or an address: an address has a word of
+/// the street or the district and a number, or two of those words.
+pub fn looks_like_person_data(text: &str) -> bool {
+    if holds_buyer(text) {
+        return true;
+    }
+    let lower = text.to_lowercase();
+    let words: Vec<&str> = lower
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect();
+    let mut address = words.iter().filter(|w| ADDRESS_WORDS.contains(w)).count();
+    // "RT 03", "RW 02".
+    address += words
+        .windows(2)
+        .filter(|p| matches!(p[0], "rt" | "rw") && p[1].bytes().all(|b| b.is_ascii_digit()))
+        .count();
+    let digit = text.chars().any(|c| c.is_ascii_digit());
+    address >= 2 || (address == 1 && digit)
 }
 
 /// `150.000`, `-1.250`: one to three digits, a dot and exactly three digits.
