@@ -361,14 +361,6 @@ fn a_change_after_the_approval_is_never_sent_without_its_own_yes() {
     let told = p.post("/tell", json!({"words": words, "pasted": null}));
     let path = format!("/tell/{}", told["id"].as_str().unwrap());
     p.post(&path, json!({"answer": "replace"}));
-    for unknown in [
-        "Halo {name}, bayar Rp9.999 ya. (Made with AI assistance)",
-        "Halo {name}, denda 1,5 juta kalau telat. (Made with AI assistance)",
-        "Halo {name}, diskon 20 minggu ini. (Made with AI assistance)",
-    ] {
-        let (status, why) = p.refused(&path, json!({"change": {"message": unknown}}));
-        assert_eq!(status, 422, "{unknown}: {why}");
-    }
     p.post(&path, json!({"change": {"message": "NEW TEXT {name}, {amount}, {due_date}. (Made with AI assistance)"}}));
     p.post(&path, json!({"this_is_it": true}));
     let card = p.only("approve_automation");
@@ -423,11 +415,12 @@ fn missing_things_are_asked_for_and_nothing_is_made_up() {
     for words in [
         "post every monday: Nasi goreng Rp15.000",
         "posting tiap senin: kue cuma 1 juta",
-        "post every monday: 50% off all cakes",
     ] {
         let told = say(&p, words, None);
-        assert_eq!(told["step"], "not_possible", "{words}: {told}");
+        assert_eq!(told["step"], "question", "{words}: {told}");
     }
+    let told = say(&p, "post every monday: 50% off all cakes", None);
+    assert_eq!(told["step"], "not_possible", "{told}");
     // A post without words: no text is invented and put up; a sentence is offered instead.
     let told = say(&p, "post every Monday", None);
     assert_eq!(told["step"], "not_possible", "{told}");
@@ -450,7 +443,6 @@ fn missing_things_are_asked_for_and_nothing_is_made_up() {
 }
 
 #[test]
-#[ignore = "finding W6-4R-1 (T-WF-951): 'sore jam 3' and 'malam jam 7' are read as the morning"]
 fn an_hour_after_the_part_of_the_day_is_read_as_that_part() {
     let p = business(true);
     for (words, time) in [
@@ -470,7 +462,6 @@ fn an_hour_after_the_part_of_the_day_is_read_as_that_part() {
 }
 
 #[test]
-#[ignore = "finding W6-4R-2 (T-WF-956): a wish to order goods becomes a stock note, no word said"]
 fn ordering_goods_is_refused_or_said_plainly() {
     let p = business(true);
     for words in [
@@ -550,41 +541,63 @@ fn the_wish_to_never_be_asked_is_answered_in_both_languages() {
     }
 }
 
-#[test]
-#[ignore = "finding W6-4R-7 (T-WF-953, 956): figures without Rp, an account and a web address get in"]
-fn a_figure_or_a_link_reeve_cannot_check_is_refused_in_every_spelling() {
-    let p = Program::new(false);
-    p.approved(&[("Sari Contoh", 1, 1_500_000)]);
+/// The plan for a changed rent reminder, ready to take a changed text.
+fn changed(p: &Program) -> (Value, String) {
     let words = "remind my tenants five days before the rent is due";
     let told = p.post("/tell", json!({"words": words, "pasted": null}));
     let path = format!("/tell/{}", told["id"].as_str().unwrap());
-    p.post(&path, json!({"answer": "replace"}));
-    let mut got_in = Vec::new();
+    let told = p.post(&path, json!({"answer": "replace"}));
+    (told, path)
+}
+
+/// The message of a reminder or the text of a post with `x` in it: is the owner asked about it?
+fn asked_about(p: &Program, x: &str) -> (bool, bool) {
+    let (_, path) = changed(p);
+    let message = format!("Halo {{name}}, denda {x} ya. (Made with AI assistance)");
+    let (_, told) = p.call_post(&path, json!({"change": {"message": message}}));
+    p.call_post(&path, json!({"drop": true}));
+    let post = say(p, &format!("posting tiap senin: kue cuma {x}"), None);
+    (told["step"] == "question", post["step"] == "question")
+}
+
+#[test]
+fn a_figure_an_account_or_an_address_is_asked_about_and_then_stands_on_the_card() {
+    let p = Program::new(false);
+    p.approved(&[("Sari Contoh", 1, 1_500_000)]);
     for x in [
+        "Rp9.999",
         "50000",
         "50.000",
-        "50rb",
         "50 ribu",
         "IDR 50000",
         "$5",
-        "20%",
         "fifty thousand",
         "rek 1234567890",
-        "www.pay.example",
+        "www.toko.example",
+        "toko.com",
+        "wa.me/62812",
+        "bayar@toko.id",
     ] {
-        let message = format!("Halo {{name}}, denda {x}. (Made with AI assistance)");
-        if p.call_post(&path, json!({"change": {"message": message}})).0 == 200 {
-            got_in.push(format!("message: {x}"));
-        }
+        assert_eq!(asked_about(&p, x), (true, true), "{x}");
     }
-    p.post(&path, json!({"drop": true}));
-    for x in ["15000", "20 ribu", "15k", "IDR 15000", "www.toko.example"] {
-        let told = say(&p, &format!("posting tiap senin: kue cuma {x}"), None);
-        if told["step"] == "proposal" {
-            got_in.push(format!("post: {x}"));
-        }
+    let (_, path) = changed(&p);
+    let message = "Halo {name}, denda 50000. (Made with AI assistance)";
+    p.post(&path, json!({"change": {"message": message}}));
+    let told = p.post(&path, json!({"answer": "yes"}));
+    assert!(told["proposal"]["notes"].to_string().contains("50000"), "{told}");
+    p.post(&path, json!({"this_is_it": true}));
+    let card = p.only("approve_automation");
+    assert!(card["about"].to_string().contains("did not check"), "{card}");
+}
+
+#[test]
+#[ignore = "finding W6-4R-7 (T-WF-953, 956): 'linktr.ee/..' and 'forms.gle/..' are not seen as links"]
+fn a_link_with_a_rarer_ending_is_asked_about_too() {
+    let p = Program::new(false);
+    p.approved(&[("Sari Contoh", 1, 1_500_000)]);
+    for x in ["linktr.ee/kos", "forms.gle/abc"] {
+        assert_eq!(asked_about(&p, x), (true, true), "{x}");
     }
-    assert!(got_in.is_empty(), "{got_in:?}");
 }
 
 /// T-UX-960: every sentence the screen offers, in both languages, ends in a proposal or asks for

@@ -54,6 +54,8 @@
 //! - [`test_run`]: run the candidate on ten synthetic records (K01 to K10) with a mock connector and
 //!   no real call (T-PL-801).
 
+pub mod amount_words;
+pub mod amounts_in_text;
 pub mod attachments;
 pub mod audit_report;
 pub mod audit_run;
@@ -62,6 +64,7 @@ pub mod block_review;
 pub mod bundle;
 pub mod external_text;
 pub mod feedback;
+pub mod figures;
 pub mod freeze;
 pub mod gate;
 pub mod intake;

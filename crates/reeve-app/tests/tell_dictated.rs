@@ -108,16 +108,13 @@ fn nothing_in_a_dictated_text_is_read_as_a_wish_a_day_or_a_kind() {
     assert_eq!(p.get("/tell")["rest"], Value::Null);
 }
 
-/// The guards stay: a link, a discount or the name of somebody on the lists is refused in words.
+/// The guards stay: a discount or the name of somebody on the lists is refused in words. A link of the
+/// owner's own is asked about, once, and named (KEP-24).
 #[test]
 fn the_guards_stay_for_a_dictated_text() {
     let p = program();
     p.add("Sari Contoh", 1, 1_500_000);
     for (words, part) in [
-        (
-            "post every monday: See https://example.test/cakes for cakes!",
-            "link",
-        ),
         (
             "posting tiap senin: Semua kue diskon besar hari ini!",
             "discount",
@@ -134,6 +131,9 @@ fn the_guards_stay_for_a_dictated_text() {
             "{words}: {told:#}"
         );
     }
+    let told = tell(&p, "post every monday: See https://example.test/cakes for cakes!");
+    assert_eq!(told["step"], "question", "{told:#}");
+    assert!(told["question"]["question"].as_str().unwrap().contains("https://example.test/cakes"));
     // A text that is too long is not cut: Reeve says so and gives what fits.
     let long = "Fresh bread today. ".repeat(40);
     let told = tell(&p, &format!("post every monday: {long}"));

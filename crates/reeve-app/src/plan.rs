@@ -18,6 +18,8 @@ use reeve_control::outbox::class_name;
 pub use reeve_control::schedule::month_word;
 use reeve_control::schedule::{due_date, reminder_date, wib_day, Date, QUIET_UNTIL_SECS};
 use reeve_control::workflow_scope::{ApprovedScope, ScopeLimits};
+use reeve_verify::amounts_in_text::amounts_in;
+use reeve_verify::figures::figures_in;
 use reeve_verify::validator::{validate, Facts, AI_LABEL, AI_LABEL_EN};
 use reeve_verify::Lang;
 use serde::{Deserialize, Serialize};
@@ -74,6 +76,10 @@ pub struct Plan {
     /// but the page or the owner.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub by: Option<String>,
+    /// Figures and links in the text that the owner wrote and said yes to: Reeve cannot check them
+    /// (T-WF-953, KEP-24). The card says so. A text with a figure that is not here is refused.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub figures: Vec<String>,
 }
 
 /// What a paid mark kept at the moment of the press.
@@ -369,6 +375,19 @@ impl Plan {
         }
     }
 
+    /// The figures and links in the text that Reeve cannot check, as they are written. The places of
+    /// the program (`{amount}`, `{due_date}`) are filled in from what it knows and are no figure.
+    pub fn unchecked_figures(&self) -> Vec<String> {
+        let rest = self
+            .parts
+            .places()
+            .iter()
+            .fold(self.message().to_string(), |text, place| {
+                text.replace(place, "")
+            });
+        figures_in(&rest).into_iter().map(|f| f.said).collect()
+    }
+
     /// Everything about the plan that does not depend on today or on the lists.
     pub fn check(&self) -> Result<(), PlanError> {
         let slug = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-';
@@ -425,11 +444,23 @@ impl Plan {
         {
             return Err(PlanError::Text);
         }
-        // The text without its places may not name any figure or claim.
-        if !validate(&rest, &self.facts(&[]), self.rules()).is_empty() {
+        // The text without its places may not name any figure or claim. A figure that the owner wrote
+        // and said yes to stands; the rest of the text is checked without it.
+        if self
+            .unchecked_figures()
+            .iter()
+            .any(|f| !self.figures.contains(f))
+        {
             return Err(PlanError::Claim);
         }
-        // What the page may not say, in either language (BR-012).
+        if !self
+            .claims_in(&rest, self.facts_with_figures(&[]), self.rules())
+            .is_empty()
+        {
+            return Err(PlanError::Claim);
+        }
+        // What the page may not say, in either language (BR-012). A percentage stays what a post may not
+        // say, also when the owner wrote it and said yes.
         if self.parts.whom == Whom::Page && !crate::claims::public(&rest).is_empty() {
             return Err(PlanError::Claim);
         }
@@ -437,6 +468,48 @@ impl Plan {
             return Err(PlanError::NoPeople);
         }
         Ok(())
+    }
+
+    /// What the Validator finds in a text. Every rule reads the whole text, except the three about
+    /// figures (a price that is not listed, a link, a long number): those read it without the figures
+    /// that the owner wrote and said yes to, which the card names. A figure that is not among them is
+    /// found as before, also when it stands next to one that is.
+    pub fn claims_in(
+        &self,
+        text: &str,
+        facts: Facts,
+        rules: Option<&[&str]>,
+    ) -> Vec<reeve_verify::validator::Hit> {
+        let about_figures = |rule: &str| matches!(rule, "R10" | "R22" | "R24");
+        let mut hits: Vec<_> = validate(text, &facts, rules)
+            .into_iter()
+            .filter(|hit| self.figures.is_empty() || !about_figures(hit.rule))
+            .collect();
+        if !self.figures.is_empty() {
+            let rest = self.figures.iter().fold(text.to_string(), |text, said| {
+                text.replace(said.as_str(), " ")
+            });
+            hits.extend(
+                validate(&rest, &facts, rules)
+                    .into_iter()
+                    .filter(|hit| about_figures(hit.rule)),
+            );
+        }
+        hits
+    }
+
+    /// The facts for a text of this run: these amounts, and the prices the owner wrote and said yes to
+    /// stand as the prices that a discount is measured from.
+    pub fn facts_with_figures(&self, amounts: &[u64]) -> Facts {
+        let mut facts = self.facts(amounts);
+        facts.original_prices = self
+            .figures
+            .iter()
+            .flat_map(|said| amounts_in(said))
+            .flat_map(|found| found.ways)
+            .filter_map(|n| i64::try_from(n).ok())
+            .collect();
+        facts
     }
 
     /// What the Validator may accept in a text of this run: exactly these amounts.

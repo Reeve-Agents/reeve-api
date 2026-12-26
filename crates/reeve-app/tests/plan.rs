@@ -24,6 +24,7 @@ fn plan(id: &str, when: When, whom: Whom, what: What) -> Plan {
             what,
         },
         by: None,
+        figures: Vec::new(),
     }
 }
 

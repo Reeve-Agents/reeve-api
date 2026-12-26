@@ -322,6 +322,7 @@ impl Core {
         for typed in &mut state.month.typed {
             typed.note = words(&typed.note);
         }
+        state.things.rename(words);
         for p in state.people.iter_mut().chain(&mut state.gone) {
             if p.alias != alias {
                 if let Some(agreed) = &mut p.agreed {

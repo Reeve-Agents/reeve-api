@@ -1677,6 +1677,7 @@ impl Core {
                 .replace("{c}", &w.caught.to_string()),
             ),
         ]);
+        about.extend(Core::figures_line(&plan, t).map(|line| fact("Figures", "Angka", line)));
         Some(Decision {
             id: approve_id(a, w),
             kind: DecisionKind::ApproveAutomation,

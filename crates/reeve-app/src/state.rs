@@ -38,6 +38,12 @@ pub struct State {
     /// The files the owner read in: what they come to and which file holds the lines (T-PL-755).
     #[serde(default, skip_serializing_if = "crate::book_store::BookList::is_empty")]
     pub book: crate::book_store::BookList,
+    /// What the owner said that things cost, and which names are one thing (T-DP-756).
+    #[serde(
+        default,
+        skip_serializing_if = "reeve_control::book::costs::Things::is_empty"
+    )]
+    pub things: reeve_control::book::costs::Things,
     /// The last presses of the owner with their answers, so that none counts twice (T-VF-975).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub presses: Vec<crate::presses::Press>,
@@ -310,6 +316,13 @@ pub struct Telling {
     /// What the owner answered to "should this take the place of the one you have?".
     #[serde(default)]
     pub replace: Option<crate::replace::Replace>,
+    /// The figures and links in the text that the owner wrote and said yes to: Reeve cannot check them.
+    /// Only the answer to that question puts something here; a changed text asks again.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub figures_ok: Vec<String>,
+    /// The text the yes was for: another text, even with the same figures, asks again.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub figures_text: String,
 }
 
 /// Something that happened, for the owner.
