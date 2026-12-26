@@ -102,6 +102,25 @@ fn a_cost_has_a_first_day_and_stays_after_a_new_start() {
 }
 
 #[test]
+fn ten_questions_for_a_file_and_ten_more_after_the_next_one() {
+    let mut p = Program::new(false);
+    p.set_up();
+    let names: Vec<String> = (1..=15).map(|n| format!("Kue nomor {n}")).collect();
+    let lines: Vec<_> = names.iter().map(|n| (n.as_str(), Kind::Sale, 50_000, "2027-01-10")).collect();
+    p.read_in("shopee", &lines);
+    let asked = |p: &Program| p.get("/things")["questions"].as_array().unwrap().len();
+    assert_eq!(asked(&p), 10);
+    p.clock.fetch_add(60, std::sync::atomic::Ordering::SeqCst);
+    p.post(&path(&names[0]), json!({"cost": 5_000, "from": "2027-01-10"}));
+    p.post(&path(&names[1]), json!({"unknown": true}));
+    // An answer does not bring an eleventh question.
+    assert_eq!(asked(&p), 8);
+    p.clock.fetch_add(60, std::sync::atomic::Ordering::SeqCst);
+    p.read_in("tiktok", &[("Lapis", Kind::Sale, 70_000, "2027-01-11")]);
+    assert_eq!(asked(&p), 10);
+}
+
+#[test]
 fn nothing_is_a_cost_only_after_one_more_question_and_unknown_is_never_nothing() {
     let p = shop();
     let zero = json!({"cost": 0, "from": "2027-01-01"});
