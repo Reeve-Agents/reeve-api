@@ -108,13 +108,14 @@ A card of a place that gives files (T-CN-757) holds, for each thing it reads, ho
 
 | Field | What it holds |
 |---|---|
-| `form` | The `Form` of `crates/reeve-control/src/book/lines.rs` as JSON, without `source`, `version` and `once`: those are the `id`, the `version` and `count.by` of the card, so nothing is said twice. `columns` has one key for each heading as the file writes it, one for each language. `place`, `days` and `thousands` are the form's own |
+| `form` | The `Form` of `crates/reeve-control/src/book/lines.rs` as JSON, without `source`, `version` and `once`: those are the `id`, the `version` and `count.by` of the card, so nothing is said twice. `columns` has one key for each heading as the file writes it (one column for each role; the other language is an alias). `place`, `days` and `thousands` are the form's own |
+| `aliases` | Another way to write a heading of `form` or `drop` (the other language of the file): the heading of the file, then the heading of the form that it is. The form has one column for each role, so a heading in two languages is one column and one alias. An alias is also unseen until a real file shows it |
 | `skip_sheets` | Sheets that hold no rows of this thing (a page of notes) |
 | `rows_after_heading` | Rows under the headings that only explain a column |
 | `sources` | Where the headings were taken from: `link` (a public `https://` page), `read_on` (a day), `by` (`platform` or `third_party`). At least one |
 | `unseen` | Headings that no real file has shown. A card with such headings may read and show, says so on the screen, and changes nothing (`Verdict::unseen`, `Verdict::changing` is false) |
 
-Rules of the check, besides the ones below: `keep` is exactly the columns of `form` that are not `nothing`; a field of `drop` is not a column of `form` (it is cut before anything is read); every `unseen` heading is a column of `form`; `file` only for a way that is a file; and, from the reader, a column whose name says that it holds a person is never in the form, also not as "known and not needed". The reader is `crates/reeve-control/src/book/shop_file.rs`; the check of the cards runs it through `scripts/checks/check-cards.mjs` (the program `check_cards` is in `reeve-control` for that).
+Rules of the check, besides the ones below: `keep` is exactly the columns of `form` that are not `nothing`; a field of `drop` is not a column of `form` (it is cut before anything is read); every `unseen` heading is a column or an alias of the form; the form passes `Form::faults()`; `money.unit` and `in_thousands` of the form say the same; `file` only for a way that is a file; and, from the reader, a column whose name says that it holds a person is never in the form, also not as "known and not needed". The reader is `crates/reeve-control/src/book/shop_file.rs`; the check of the cards runs it through `scripts/checks/check-cards.mjs` (the program `check_cards` is in `reeve-control` for that).
 
 ### The check
 

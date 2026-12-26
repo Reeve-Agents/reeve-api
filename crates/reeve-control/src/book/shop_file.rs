@@ -17,9 +17,10 @@
 //!   number; in a money column of a csv file a dot and exactly three digits is how Indonesia writes
 //!   thousands, so the cell is read as text, and the form says what the dot is (or the owner is
 //!   asked). A real number cell of a workbook is a number.
-//! - **A cell that is unsure** (its style could not be read) is never an amount, a day or an order
-//!   number without a question; a formula without a result, a sheet error and a long number are
-//!   refused by the form itself.
+//! - **A cell that is unsure** (its style could not be read) is passed on as such: the form refuses
+//!   it as an amount, a day or an order number, with its own sentence, until the owner has said what
+//!   the column is ([`Reader::with_sure_columns`]). A formula without a result, a sheet error and a
+//!   long number are refused by the form too.
 //! - **Which card fits a file** is decided by the headings alone ([`recognise`]).
 
 use super::buyers::{leave_out, LeftOut};
@@ -46,6 +47,10 @@ pub struct Reader {
     pub thing: String,
     pub form: Form,
     drop: BTreeSet<String>,
+    /// Another way to write a heading, by the heading of the form that it is.
+    aliases: BTreeMap<String, String>,
+    /// Columns of which the owner said what they are: their cells are not unsure any more.
+    sure: BTreeSet<String>,
     skip_sheets: BTreeSet<String>,
     rows_after_heading: usize,
 }
@@ -80,9 +85,6 @@ pub enum Refused {
     Twice { column: String, at: String },
     /// A cell under no heading.
     Unnamed { at: String },
-    /// The style of a cell could not be read, so nobody can say whether it is an amount, a day or a
-    /// number: the owner is asked.
-    Unsure { column: String, at: String },
     /// No row with data in the whole file.
     Nothing,
     /// What the order numbers look like ([`leave_out`]).
@@ -106,10 +108,6 @@ impl Refused {
             Refused::Unnamed { at } => (
                 format!("Cell {at} is under no column name."),
                 format!("Sel {at} tidak punya nama kolom."),
-            ),
-            Refused::Unsure { column, at } => (
-                format!("Reeve cannot tell what cell {at} (\"{column}\") is: a number, a day or an amount. Which is it?"),
-                format!("Reeve tidak bisa tahu sel {at} (\"{column}\") itu apa: angka, tanggal, atau jumlah uang. Yang mana?"),
             ),
             Refused::Nothing => (
                 "There is no row with data in this file.".into(),
@@ -161,13 +159,32 @@ impl Reader {
             thing: thing.into(),
             form,
             drop: read.drop.iter().cloned().collect(),
+            aliases: file.aliases.clone(),
+            sure: BTreeSet::new(),
             skip_sheets: file.skip_sheets.iter().cloned().collect(),
             rows_after_heading: file.rows_after_heading as usize,
         })
     }
 
     fn known(&self, heading: &str) -> bool {
-        self.form.columns.contains_key(heading) || self.drop.contains(heading)
+        self.form.columns.contains_key(heading)
+            || self.drop.contains(heading)
+            || self.aliases.contains_key(heading)
+    }
+
+    /// The heading of the form that a heading of the file is.
+    fn canon(&self, heading: &str) -> String {
+        self.aliases
+            .get(heading)
+            .map_or(heading, String::as_str)
+            .to_string()
+    }
+
+    /// The columns of which the owner said what they are: a cell of them that is unsure is taken as
+    /// the form says (`Named::unsure`).
+    pub fn with_sure_columns(mut self, columns: impl IntoIterator<Item = String>) -> Reader {
+        self.sure = columns.into_iter().collect();
+        self
     }
 
     /// The text of the cells of a row, when every cell is words.
@@ -196,7 +213,7 @@ impl Reader {
             };
             let matches = words.iter().filter(|(_, t)| self.known(t)).count();
             if matches >= 2 && matches * 2 >= words.len() {
-                return Some((i, words.iter().map(|(c, t)| (*c, t.to_string())).collect()));
+                return Some((i, words.iter().map(|(c, t)| (*c, self.canon(t))).collect()));
             }
         }
         None
@@ -206,7 +223,7 @@ impl Reader {
     fn heading_row(&self, row: &Row) -> Option<Heads> {
         let words = Reader::words_of(row)?;
         let all = words.len() >= 2 && words.iter().all(|(_, t)| self.known(t));
-        all.then(|| words.iter().map(|(c, t)| (*c, t.to_string())).collect())
+        all.then(|| words.iter().map(|(c, t)| (*c, self.canon(t))).collect())
     }
 
     /// The headings that the card does not know, by the cell they stand in.
@@ -269,14 +286,6 @@ impl Reader {
         matches!(
             self.form.columns.get(heading),
             Some(Use::Money { .. } | Use::Amount { .. } | Use::Paid)
-        )
-    }
-
-    /// Whether the style of the cell has to be known: it is an order number, a day, or money.
-    fn needs_style(&self, heading: &str) -> bool {
-        !matches!(
-            self.form.columns.get(heading),
-            None | Some(Use::Nothing | Use::Thing | Use::Place | Use::Status(_) | Use::What(_))
         )
     }
 
@@ -354,15 +363,12 @@ impl Reader {
             if empty {
                 continue;
             }
-            if c.unsure && self.needs_style(heading) {
-                let column = heading.clone();
-                return Err(Refused::Unsure { column, at });
-            }
             let dotted = csv && self.is_money(heading) && thousands_like(&c.text);
             named.push(Named {
                 column: heading.clone(),
                 at,
                 text: c.text.clone(),
+                unsure: c.unsure && !self.sure.contains(heading),
                 kind: if dotted {
                     CellKind::Text
                 } else {
@@ -480,23 +486,28 @@ pub fn check_form(card: &Card) -> Vec<Refusal> {
                 ),
             );
         }
-        let uses = |wanted: fn(&Use) -> bool| form.columns.values().any(wanted);
-        if card.count.by == Counting::Orders && !uses(|u| *u == Use::Order) {
+        // What is wrong with the form in itself, said by the form.
+        for why in form.faults() {
+            no(thing, format!("the form: {why}"));
+        }
+        // The unit of the card and the columns in thousands are one statement.
+        let money: Vec<&String> = form
+            .columns
+            .iter()
+            .filter(|(_, u)| matches!(u, Use::Money { .. } | Use::Amount { .. } | Use::Paid))
+            .map(|(h, _)| h)
+            .collect();
+        let thousand = card
+            .money
+            .as_ref()
+            .is_some_and(|m| m.unit == reeve_connectors::cards::Unit::ThousandRupiah);
+        let all_in = money.iter().all(|h| form.in_thousands.contains(*h));
+        let none_in = money.iter().all(|h| !form.in_thousands.contains(*h));
+        if (thousand && !all_in) || (!thousand && !none_in) {
             no(
                 thing,
-                "a file of orders has a column for the order number".into(),
+                "`money.unit` and `in_thousands` of the form say different things: thousands of rupiah in all money columns, or in none".into(),
             );
-        }
-        if !uses(|u| matches!(u, Use::Day | Use::PaidOut)) {
-            no(thing, "the form has a column for the day".into());
-        }
-        if !uses(|u| matches!(u, Use::Money { .. } | Use::Amount { .. } | Use::Paid)) {
-            no(thing, "the form has a column with money".into());
-        }
-        if let super::lines::Place::Column { name, words } = &form.place {
-            if form.columns.get(name) != Some(&Use::Place) || words.is_empty() {
-                no(thing, format!("the place is read from `{name}`, which is a column of the place with words"));
-            }
         }
         for (heading, role) in &form.columns {
             match role {

@@ -107,25 +107,18 @@ fn role_of(v: &Value) -> Role {
 }
 
 impl Template {
-    /// `pairs`: the same heading in two languages, when the card has both.
-    pub fn of(card: &Card, pairs: &[(&str, &str)]) -> Template {
+    /// The pairs are the aliases of the card: the same heading in the other language of the file.
+    pub fn of(card: &Card, _pairs: &[(&str, &str)]) -> Template {
         let read = &card.read[0];
         let file = read.file.as_ref().unwrap();
         let columns = file.form["columns"].as_object().unwrap();
         let reader = Reader::from_card(card, &read.thing).unwrap();
         let other = |h: &str| {
-            let found = pairs.iter().find(|(a, b)| *a == h || *b == h);
-            found.map(|(a, b)| if *a == h { *b } else { *a }.to_string())
+            let found = file.aliases.iter().find(|(_, target)| target.as_str() == h);
+            found.map(|(alias, _)| alias.clone())
         };
         let mut cols = Vec::new();
         for (head, role) in columns {
-            // One entry for a pair: the first language that comes up is the main one.
-            if cols
-                .iter()
-                .any(|c: &Col| c.other.as_deref() == Some(head.as_str()))
-            {
-                continue;
-            }
             cols.push(Col {
                 head: head.clone(),
                 other: other(head),
@@ -147,10 +140,6 @@ impl Template {
             out
         };
         for h in &read.drop {
-            // One entry for a pair.
-            if cols.iter().any(|c| c.other.as_deref() == Some(h.as_str())) {
-                continue;
-            }
             cols.push(Col {
                 head: h.clone(),
                 other: other(h),

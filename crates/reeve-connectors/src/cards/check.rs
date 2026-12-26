@@ -699,11 +699,22 @@ fn file_rules(card: &Card, thing: &Read, file: &FileRead, today: i64, out: &mut 
             say(format!("`{field}` is dropped and also a column of the form: a dropped field is cut before anything is read"));
         }
     }
+    // An alias is another way to write a heading of the form or of `drop`.
+    for (alias, target) in &file.aliases {
+        if columns.contains_key(alias) || thing.drop.contains(alias) {
+            say(format!(
+                "the alias `{alias}` is a heading of the form already"
+            ));
+        }
+        if !columns.contains_key(target) && !thing.drop.contains(target) {
+            say(format!("the alias `{alias}` points to `{target}`, which is no heading of the form or of `drop`"));
+        }
+    }
     let mut once = BTreeSet::new();
     for heading in &file.unseen {
-        if !columns.contains_key(heading) {
+        if !columns.contains_key(heading) && !file.aliases.contains_key(heading) {
             say(format!(
-                "`{heading}` is said to be unseen and is no column of the form"
+                "`{heading}` is said to be unseen and is no heading of the form"
             ));
         }
         if !once.insert(heading.as_str()) {
