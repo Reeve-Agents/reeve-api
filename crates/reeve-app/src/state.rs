@@ -310,6 +310,13 @@ pub struct Telling {
     /// What the owner answered to "should this take the place of the one you have?".
     #[serde(default)]
     pub replace: Option<crate::replace::Replace>,
+    /// The figures and links in the text that the owner wrote and said yes to: Reeve cannot check them.
+    /// Only the answer to that question puts something here; a changed text asks again.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub figures_ok: Vec<String>,
+    /// The text the yes was for: another text, even with the same figures, asks again.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub figures_text: String,
 }
 
 /// Something that happened, for the owner.
