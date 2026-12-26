@@ -329,6 +329,10 @@ pub struct Telling {
     /// The text the yes was for: another text, even with the same figures, asks again.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub figures_text: String,
+    /// The text before the last change of the text: nothing when that change was the first (then the
+    /// text is the one that came from the words). A "no" to the question about figures goes back to it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message_before: Option<Vec<String>>,
 }
 
 /// Something that happened, for the owner.

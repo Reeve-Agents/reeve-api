@@ -68,6 +68,13 @@ fn a_figure_in_a_reminder_is_asked_once_and_named() {
         assert!(question.contains(named), "{figure}: {question}");
         assert!(question.contains("Reeve cannot check it"), "{question}");
         assert!(question.contains("{amount}"), "{question}");
+        let labels: Vec<&str> = told["question"]["options"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|o| o["label"].as_str().unwrap())
+            .collect();
+        assert_eq!(labels[1], "No, use the text from before", "{labels:?}");
         let answers: Vec<&str> = told["question"]["options"]
             .as_array()
             .unwrap()
@@ -75,9 +82,11 @@ fn a_figure_in_a_reminder_is_asked_once_and_named() {
             .map(|o| o["answer"].as_str().unwrap())
             .collect();
         assert_eq!(answers, ["yes", "no"]);
-        // No: nothing was set up.
-        let gone = answer(&p, &told, "no");
-        assert!(gone["step"] != "proposal" && gone["id"].is_null() || gone["step"] == "not_possible" || gone.is_null() || true);
+        // No, after the text was changed: back to the proposal, with the text from before the change.
+        let back = answer(&p, &told, "no");
+        assert_eq!(back["step"], "proposal", "{figure}: {back}");
+        assert!(!back.to_string().contains("denda"), "{figure}: {back}");
+        p.post(&path(&back), json!({"drop": true}));
         assert!(p.get("/tell")["current"].is_null(), "{figure}");
     }
 }
@@ -211,4 +220,41 @@ fn reminder_with_plain(p: &Program, text: &str) -> Value {
     let (status, said) = say(p, &told, json!({"message": message}));
     assert_eq!(status, 200, "{said}");
     p.get("/tell")["current"].clone()
+}
+
+#[test]
+fn no_after_a_change_goes_back_to_the_text_before_it_and_the_yes_before_stays() {
+    let p = program();
+    let told = reminder_with(&p, "Rp50.000");
+    let told = answer(&p, &told, "yes");
+    assert_eq!(told["step"], "proposal", "{told}");
+    // A second text with a figure of its own: asked, and "no" goes back to the first one, which stands.
+    let (status, _) = say(
+        &p,
+        &told,
+        json!({"message": format!("Halo {{name}}, denda Rp75.000 kalau telat. {AI}")}),
+    );
+    assert_eq!(status, 200);
+    let asked = p.get("/tell")["current"].clone();
+    assert_eq!(asked["step"], "question", "{asked}");
+    let back = answer(&p, &asked, "no");
+    assert_eq!(back["step"], "proposal", "{back}");
+    let said = back.to_string();
+    assert!(said.contains("Rp50.000") && !said.contains("Rp75.000"), "{said}");
+    assert!(said.contains("You wrote this, Reeve did not check it: Rp50.000"), "{said}");
+    // Still a telling that can be sent: the owner did not lose it.
+    let sent = p.post(&path(&back), json!({"this_is_it": true}));
+    assert_eq!(sent["step"], "waiting_for_yes", "{sent}");
+}
+
+#[test]
+fn no_for_words_told_the_first_time_drops_them_and_a_post_has_no_place_for_amount() {
+    let p = program();
+    let told = tell(&p, "posting tiap senin: kue cuma Rp15.000");
+    assert_eq!(told["step"], "question", "{told}");
+    let question = told["question"]["question"].as_str().unwrap();
+    assert!(!question.contains("{amount}") && !question.contains("{due_date}"), "{question}");
+    assert_eq!(told["question"]["options"][1]["label"], "No, leave it", "{told}");
+    answer(&p, &told, "no");
+    assert!(p.get("/tell")["current"].is_null());
 }

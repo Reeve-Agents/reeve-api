@@ -485,6 +485,7 @@ impl Core {
             replace: None,
             figures_ok: Vec::new(),
             figures_text: String::new(),
+            message_before: None,
         });
         Ok(())
     }
@@ -718,12 +719,26 @@ impl Core {
             [first @ .., last] => format!("{} {} {last}", first.join(", "), pick(t, "and", "dan")),
             [] => return None,
         };
+        // A post has no places for a figure that is not the same for everybody.
+        let for_all = self.first_plan(telling).is_some_and(|mut plan| {
+            self.apply(&mut plan, &telling.change).is_ok() && plan.parts.whom != Whom::Page
+        });
         let question = match t {
             Tongue::En => format!(
-                "{list}: you wrote this. Reeve cannot check it. Is that right? For a figure that is not the same for everybody, use {{amount}} or {{due_date}}."
+                "{list}: you wrote this. Reeve cannot check it. Is that right?{}",
+                if for_all {
+                    " For a figure that is not the same for everybody, use {amount} or {due_date}."
+                } else {
+                    ""
+                }
             ),
             Tongue::Id => format!(
-                "{list} ini Anda yang menulis. Reeve tidak bisa memeriksanya. Benar begitu? Untuk angka yang tidak sama untuk semua orang, pakai {{amount}} atau {{due_date}}."
+                "{list} ini Anda yang menulis. Reeve tidak bisa memeriksanya. Benar begitu?{}",
+                if for_all {
+                    " Untuk angka yang tidak sama untuk semua orang, pakai {amount} atau {due_date}."
+                } else {
+                    ""
+                }
             ),
         };
         Some(Question {
@@ -736,7 +751,16 @@ impl Core {
                 },
                 Choice {
                     answer: "no".into(),
-                    label: pick(t, "No, leave it", "Tidak, tinggalkan").into(),
+                    label: if telling.message_before.is_some() {
+                        pick(
+                            t,
+                            "No, use the text from before",
+                            "Tidak, pakai teks sebelumnya",
+                        )
+                    } else {
+                        pick(t, "No, leave it", "Tidak, tinggalkan")
+                    }
+                    .into(),
                     recommended: false,
                 },
             ],
@@ -845,17 +869,25 @@ impl Core {
                 ]));
             }
             if answer == "no" {
-                self.settle_telling();
-                return Ok(());
+                // After a change of the text, back to the proposal with the text from before it.
+                // Only words told for the first time are put away.
+                let Some(before) = &telling.message_before else {
+                    self.settle_telling();
+                    return Ok(());
+                };
+                next.change.message = before.first().cloned();
+                next.message_before = None;
+            } else {
+                next.message_before = None;
+                next.figures_ok = self.figures_to_confirm(&telling);
+                next.figures_text = self
+                    .first_plan(&telling)
+                    .and_then(|mut plan| {
+                        self.apply(&mut plan, &telling.change).ok()?;
+                        Some(plan.message().to_string())
+                    })
+                    .unwrap_or_default();
             }
-            next.figures_ok = self.figures_to_confirm(&telling);
-            next.figures_text = self
-                .first_plan(&telling)
-                .and_then(|mut plan| {
-                    self.apply(&mut plan, &telling.change).ok()?;
-                    Some(plan.message().to_string())
-                })
-                .unwrap_or_default();
         } else if let (Some(answer), Some(question)) = (&said.answer, &time) {
             if !question.options.iter().any(|o| o.answer == *answer) {
                 return Err(No::not_accepted([
@@ -917,6 +949,9 @@ impl Core {
                 ]));
             }
             let c = change.clone();
+            if c.message.is_some() {
+                next.message_before = Some(telling.change.message.iter().cloned().collect());
+            }
             next.change = Change {
                 days_before: c.days_before.or(next.change.days_before),
                 days_after: c.days_after.or(next.change.days_after),
