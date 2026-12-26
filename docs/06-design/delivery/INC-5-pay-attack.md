@@ -16,7 +16,7 @@ Row: T-VF-973 (F-VF-01, BR-030). The pay of a month is worked twice, by two prog
 | The shown text | The second reads the digits of what the first shows, line by line | `pay_second.rs:107` |
 | Not compared at all | `advance_clipped`, the sentence "of Rp600,000, the pay is used up", names, and what is open before the lines | `pay_second.rs:123` |
 
-What both would get wrong together is therefore what is typed or stored wrongly, a person missing from the list, an advance reserved by the wrong rule, and a rule of the plan that was read the same wrong way twice. The hold sees none of these; only a test with a number or a third computation does (planted `f15`, a person left out, is caught by the numbers and not by the hold).
+(Since then the draft says who was in the last month with a yes and is missing now, and who is new: `who_changed`.) What both would get wrong together is therefore what is typed or stored wrongly, a person missing from the list, an advance reserved by the wrong rule, and a rule of the plan that was read the same wrong way twice. The hold sees none of these; only a test with a number or a third computation does (planted `f15`, a person left out, is caught by the numbers and not by the hold).
 
 ## What was planted
 

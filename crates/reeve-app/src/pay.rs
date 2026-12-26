@@ -239,6 +239,21 @@ fn mode_of(m: Option<SavedMode>, list_amount: u64) -> Mode {
     }
 }
 
+/// "Budi", "Budi dan Tia", "Ayu, Budi, Citra dan 4 orang lain".
+fn some_names(all: &[&str], t: Tongue) -> String {
+    const SHOWN: usize = 5;
+    let and = pick(t, "and", "dan");
+    match all {
+        [one] => (*one).to_string(),
+        [first @ .., last] if all.len() <= SHOWN => format!("{} {and} {last}", first.join(", ")),
+        _ => {
+            let others = all.len() - (SHOWN - 1);
+            let names = all[..SHOWN - 1].join(", ");
+            format!("{names} {and} {others} {}", pick(t, "others", "orang lain"))
+        }
+    }
+}
+
 /// The lines as the owner reads them. `taken` is what was really taken off of advances: the first
 /// line is taken off first, and where less than the typed amount is taken, that amount stands
 /// beside it. `None` when no pay could be made: then the lines are as typed.
@@ -532,6 +547,10 @@ impl Core {
             )
             .into(),
             suggested: self.corrections_for(&key, t),
+            who_changed: stored
+                .is_none_or(|p| p.approved.is_none())
+                .then(|| self.who_changed(&key, t))
+                .flatten(),
         })
     }
 
@@ -639,7 +658,62 @@ impl Core {
             )
             .into(),
             suggested: self.corrections_for(&p.month, t),
+            who_changed: None,
         }
+    }
+
+    /// "Bulan lalu juga ada Budi. Ia tidak ada di draf ini. Baru di bulan ini: Tia." Compared with the
+    /// last month before this one that has a yes and a copy.
+    fn who_changed(&self, key: &str, t: Tongue) -> Option<String> {
+        let months = self.state.pay.months.iter();
+        let said_yes = months.filter(|p| p.month.as_str() < key && p.approved.is_some());
+        let last = said_yes.max_by(|a, b| a.month.cmp(&b.month))?;
+        let then = &last.kept.as_ref()?.people;
+        let now = self.rows(ListId::Pay);
+        // Taken off the list and written down again, somebody has another id and the same name.
+        let same = |id: &str, name: &str, k: &KeptPerson| {
+            k.id == id || crate::promises::same_words(name, &k.name)
+        };
+        let gone = then
+            .iter()
+            .filter(|k| !now.iter().any(|r| same(&r.id, &r.name, k)));
+        let gone: Vec<&str> = gone.map(|k| k.name.as_str()).collect();
+        let new = now
+            .iter()
+            .filter(|r| !then.iter().any(|k| same(&r.id, &r.name, k)));
+        let new: Vec<&str> = new.map(|r| r.name.as_str()).collect();
+        let (y, m) = parse_month(&last.month).ok()?;
+        let next = if m == 12 {
+            month_key(y + 1, 1)
+        } else {
+            month_key(y, m + 1)
+        };
+        let when = match (next == key, t) {
+            (true, _) => pick(t, "Last month", "Bulan lalu").to_string(),
+            (false, Tongue::En) => format!("In {} {y}", month_word(m, lang(t))),
+            (false, Tongue::Id) => format!("Di {} {y}", month_word(m, lang(t))),
+        };
+        let mut says = Vec::new();
+        if !gone.is_empty() {
+            let (names, one) = (some_names(&gone, t), gone.len() == 1);
+            says.push(match (t, one) {
+                (Tongue::En, true) => {
+                    format!("{when} {names} was there too. They are not in this draft.")
+                }
+                (Tongue::En, false) => {
+                    format!("{when} {names} were there too. They are not in this draft.")
+                }
+                (Tongue::Id, true) => format!("{when} juga ada {names}. Ia tidak ada di draf ini."),
+                (Tongue::Id, false) => {
+                    format!("{when} juga ada {names}. Mereka tidak ada di draf ini.")
+                }
+            });
+        }
+        if !new.is_empty() {
+            let new_here = pick(t, "New this month", "Baru di bulan ini");
+            says.push(format!("{new_here}: {}.", some_names(&new, t)));
+        }
+        (!says.is_empty()).then(|| says.join(" "))
     }
 
     /// The month as the pay list gives it now, to keep at the yes.
