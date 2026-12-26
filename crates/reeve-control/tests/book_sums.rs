@@ -80,8 +80,10 @@ fn days_file(all: &[(String, String, u64)]) -> File {
     orders(&all)
 }
 
+type Sum<'a> = (&'a str, &'a str, &'a [(Kind, u64)]);
+
 /// A statement: its number, its day, and the money in it.
-fn statement(all: &[(&str, &str, &[(Kind, u64)])]) -> File {
+fn statement(all: &[Sum]) -> File {
     let mut lines = Vec::new();
     for (id, on, money) in all {
         for (kind, n) in *money {
@@ -118,7 +120,10 @@ fn months<'a>(book: &Book<'a>) -> BTreeMap<Month, Vec<Earned<'a>>> {
 fn month(of: &[Earned]) -> (i64, Mark, Vec<Missing>, Vec<Open>) {
     let mut missing: Vec<Missing> = of.iter().flat_map(|e| e.missing.iter().copied()).collect();
     let mut open: Vec<Open> = of.iter().flat_map(|e| e.open.iter().copied()).collect();
-    (missing.sort_unstable(), missing.dedup(), open.sort_unstable(), open.dedup());
+    missing.sort_unstable();
+    missing.dedup();
+    open.sort_unstable();
+    open.dedup();
     // The cost is not what these cases are about.
     missing.retain(|m| *m != Missing::Cost);
     let parts: i64 = sum(of).parts.values().sum();

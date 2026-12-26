@@ -456,7 +456,8 @@ pub fn payouts(book: &Book) -> Vec<Known> {
     let all = book.counts.iter().chain(sums).map(|c| (false, c));
     let all = all.chain(book.aside.iter().map(|c| (true, c)));
     // Held money last, so that a payout that two sources tell about is there once.
-    let mut days: BTreeMap<(bool, &str, Day, Option<&str>, &str), Vec<&Line>> = BTreeMap::new();
+    type Payout<'p> = (bool, &'p str, Day, Option<&'p str>, &'p str);
+    let mut days: BTreeMap<Payout, Vec<&Line>> = BTreeMap::new();
     for (held, c) in all {
         let l = c.line;
         if let Some(day) = l.paid_out {
