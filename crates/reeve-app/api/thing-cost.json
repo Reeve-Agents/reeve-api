@@ -1,0 +1,17 @@
+{
+  "method": "POST",
+  "path": "/api/v1/things/thing-b279b7de5a96",
+  "request": {
+    "cost": 35000,
+    "from": "2026-12-28"
+  },
+  "status": 200,
+  "en": {
+    "message": "Written down: Rp35,000 for one, since 28 December 2026. Sales before that day stay as they were.",
+    "revision": 31
+  },
+  "id": {
+    "message": "Dicatat: Rp35.000 per buah, sejak 28 Desember 2026. Penjualan sebelum hari itu tetap seperti semula.",
+    "revision": 31
+  }
+}

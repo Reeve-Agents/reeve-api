@@ -14,6 +14,9 @@ use reeve_app::rooms::ROUTES;
 use reeve_app::tell::Rules;
 use reeve_app::web::Method;
 use reeve_control::autonomy::MESSAGE_CLEAN_RUNS;
+use reeve_control::book::costs::id_of;
+use reeve_control::book::line::Kind;
+use reeve_control::book::shares::Called;
 use serde_json::{json, Value};
 use std::cell::RefCell;
 use std::collections::BTreeSet;
@@ -85,6 +88,7 @@ fn the_same_press_twice_changes_nothing_the_second_time_on_every_route() {
     by_hand(&t);
     a_kind_that_answers_by_itself(&t);
     put_back(&t);
+    what_things_cost(&t);
     // Every route that changes something was here. One that is added has to come here too.
     let all = ROUTES.iter().filter(|(m, ..)| *m == Method::Post);
     let all: BTreeSet<_> = all.map(|(_, room, more)| (room.to_string(), *more)).collect();
@@ -139,7 +143,7 @@ fn a_business(t: &Twice) {
     let gone = p.get("/people")["people"].as_array().unwrap().last().unwrap()["alias"].clone();
     t.say(&p, &format!("/erase/{}", text(&gone)), json!({"owner_code": "739104"}));
     for file in ["state.json", "receipts.jsonl"] {
-        let kept = std::fs::read_to_string(p.folder.join(file)).unwrap();
+        let kept = common::without_hashes(&std::fs::read_to_string(p.folder.join(file)).unwrap());
         for never in ["Seumpama", text(&code), "739104"] {
             assert!(!kept.contains(never), "{file} holds {never}");
         }
@@ -210,6 +214,27 @@ fn a_kind_that_answers_by_itself(t: &Twice) {
     t.say(&p, "/answer-classes/hours", json!({"action": "ask_again"}));
     t.say(&p, "/facts/fact-1", json!({"value": "09:00 sampai 17:00"}));
     t.say(&p, "/answers/answer-1", json!({"remove": true}));
+}
+
+/// What a thing costs: said, not known, two names for one thing, and all of it taken back.
+fn what_things_cost(t: &Twice) {
+    let mut p = Program::new(false);
+    p.set_up();
+    p.read_in("shopee", &[("Kue Lapis", Kind::Sale, 90_000, "2027-01-10"), ("Nastar", Kind::Sale, 60_000, "2027-01-11")]);
+    let at = |name| format!("/things/{}", id_of(Called { place: "shopee", name }));
+    t.say(&p, &at("Kue Lapis"), json!({"cost": 41_000, "from": "2027-01-10"}));
+    t.say(&p, &at("Nastar"), json!({"unknown": true}));
+    t.say(&p, &at("Nastar"), json!({"same_as": id_of(Called { place: "shopee", name: "Kue Lapis" })}));
+    t.say(&p, &at("Kue Lapis"), json!({"apart": {"place": "shopee", "name": "Nastar"}}));
+    t.say(&p, &at("Kue Lapis"), json!({"take_back": "2027-01-10"}));
+    let days = |more: Value| {
+        let mut said = json!({"from": "2027-01-10", "to": "2027-01-11"});
+        said.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        said
+    };
+    t.say(&p, "/ads/shopee", days(json!({"amount": 25_000})));
+    t.say(&p, "/ads/shopee", days(json!({"take_back": true})));
+    t.say(&p, "/ads/shopee", days(json!({"no_ads": true})));
 }
 
 /// The card of a Reeve that was put back from a copy.

@@ -1,0 +1,18 @@
+{
+  "method": "POST",
+  "path": "/api/v1/ads/shopee",
+  "request": {
+    "amount": 500000,
+    "from": "2027-01-01",
+    "to": "2027-01-20"
+  },
+  "status": 200,
+  "en": {
+    "message": "Written down: Rp500,000 for ads, 1 to 20 January 2027. It is divided over what was sold in that month, by sales.",
+    "revision": 31
+  },
+  "id": {
+    "message": "Dicatat: iklan Rp500.000, 1 sampai 20 Januari 2027. Dibagi ke barang yang terjual bulan itu, menurut penjualannya.",
+    "revision": 31
+  }
+}

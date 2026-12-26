@@ -1,0 +1,25 @@
+{
+  "method": "POST",
+  "path": "/api/v1/things/thing-b279b7de5a96",
+  "request": {
+    "cost": 0,
+    "from": "2026-12-28"
+  },
+  "status": 422,
+  "en": {
+    "error": {
+      "ask": "nothing",
+      "code": "asked",
+      "message": "It costs you nothing? Say \"I do not know\" when you are not sure.",
+      "next_step": ""
+    }
+  },
+  "id": {
+    "error": {
+      "ask": "nothing",
+      "code": "asked",
+      "message": "Modalnya memang Rp0? Pilih \"Belum tahu\" kalau belum pasti.",
+      "next_step": ""
+    }
+  }
+}

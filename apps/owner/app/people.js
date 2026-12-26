@@ -103,7 +103,7 @@ function row(c, p) {
     h("p", { class: "quiet" }, p.paid ? w.paid : w.notPaid),
     // The date that just passed, for a reminder after the due day.
     p.last_due && h("p", { class: "quiet" }, `${w.lastDue} ${p.last_due.text}: ${p.last_paid ? w.paidShort : w.notPaid}`),
-    p.stopped && h("p", { class: "problem" }, w.saidStop),
+    p.stopped && h("p", { class: "attend" }, w.saidStop),
     (p.phone || p.email) && h("p", {}, [p.phone, p.email].filter(Boolean).join(" · ")),
     (p.phone || p.email) && way(c, p, change),
     h("p", { class: p.agreed ? "quiet" : "attend" }, p.permission_text),

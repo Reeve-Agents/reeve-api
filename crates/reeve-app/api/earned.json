@@ -1,0 +1,223 @@
+{
+  "method": "GET",
+  "path": "/api/v1/earned",
+  "status": 200,
+  "en": {
+    "month": {
+      "month": "2027-01",
+      "text": "January 2027"
+    },
+    "months": [
+      {
+        "month": "2027-01",
+        "text": "January 2027"
+      },
+      {
+        "month": "2026-12",
+        "text": "December 2026"
+      }
+    ],
+    "payout": {
+      "matches": true,
+      "off": 0,
+      "words": "Matches the payouts: yes, to the rupiah."
+    },
+    "revision": 31,
+    "says": "What is left after everything that Reeve knows of: fees, refunds, shipping, tax the place took, ads and what it cost you. It is not a tax figure. An order counts in the month in which it was sold.",
+    "things": [
+      {
+        "before_ads": true,
+        "each": 9400,
+        "each_text": "Rp9,400",
+        "id": "thing-7a3ae3cdb0ef",
+        "left": 9400,
+        "loss": false,
+        "mark": "sure",
+        "mark_text": "Sure",
+        "name": "Kue Lapis",
+        "notes": [
+          "Before ads: what you spent on ads is not known for the whole month."
+        ],
+        "parts": [
+          {
+            "amount": 60000,
+            "label": "Sold",
+            "part": "sales",
+            "text": "Rp60,000"
+          },
+          {
+            "amount": -4600,
+            "label": "Fees of the place",
+            "part": "fees",
+            "text": "-Rp4,600"
+          },
+          {
+            "amount": -5000,
+            "label": "Ads",
+            "part": "ads",
+            "text": "-Rp5,000"
+          },
+          {
+            "amount": -41000,
+            "label": "What it cost you",
+            "part": "cost",
+            "text": "-Rp41,000"
+          }
+        ],
+        "pieces": 1,
+        "text": "Rp9,400"
+      }
+    ],
+    "total": {
+      "before_ads": true,
+      "each": null,
+      "each_text": "",
+      "id": "all",
+      "left": 9400,
+      "loss": false,
+      "mark": "sure",
+      "mark_text": "Sure",
+      "name": "January 2027",
+      "notes": [
+        "Before ads: what you spent on ads is not known for the whole month."
+      ],
+      "parts": [
+        {
+          "amount": 60000,
+          "label": "Sold",
+          "part": "sales",
+          "text": "Rp60,000"
+        },
+        {
+          "amount": -4600,
+          "label": "Fees of the place",
+          "part": "fees",
+          "text": "-Rp4,600"
+        },
+        {
+          "amount": -5000,
+          "label": "Ads",
+          "part": "ads",
+          "text": "-Rp5,000"
+        },
+        {
+          "amount": -41000,
+          "label": "What it cost you",
+          "part": "cost",
+          "text": "-Rp41,000"
+        }
+      ],
+      "pieces": null,
+      "text": "Rp9,400"
+    }
+  },
+  "id": {
+    "month": {
+      "month": "2027-01",
+      "text": "Januari 2027"
+    },
+    "months": [
+      {
+        "month": "2027-01",
+        "text": "Januari 2027"
+      },
+      {
+        "month": "2026-12",
+        "text": "Desember 2026"
+      }
+    ],
+    "payout": {
+      "matches": true,
+      "off": 0,
+      "words": "Cocok dengan uang cair: ya, sampai rupiahnya."
+    },
+    "revision": 31,
+    "says": "Sisa setelah semua yang Reeve tahu: biaya, pengembalian, ongkir, pajak yang dipotong, iklan, dan modal. Ini bukan angka pajak. Pesanan dihitung di bulan terjualnya.",
+    "things": [
+      {
+        "before_ads": true,
+        "each": 9400,
+        "each_text": "Rp9.400",
+        "id": "thing-7a3ae3cdb0ef",
+        "left": 9400,
+        "loss": false,
+        "mark": "sure",
+        "mark_text": "Pasti",
+        "name": "Kue Lapis",
+        "notes": [
+          "Sebelum iklan: biaya iklan belum diketahui untuk sebulan penuh."
+        ],
+        "parts": [
+          {
+            "amount": 60000,
+            "label": "Terjual",
+            "part": "sales",
+            "text": "Rp60.000"
+          },
+          {
+            "amount": -4600,
+            "label": "Biaya tempat jualan",
+            "part": "fees",
+            "text": "-Rp4.600"
+          },
+          {
+            "amount": -5000,
+            "label": "Iklan",
+            "part": "ads",
+            "text": "-Rp5.000"
+          },
+          {
+            "amount": -41000,
+            "label": "Modal",
+            "part": "cost",
+            "text": "-Rp41.000"
+          }
+        ],
+        "pieces": 1,
+        "text": "Rp9.400"
+      }
+    ],
+    "total": {
+      "before_ads": true,
+      "each": null,
+      "each_text": "",
+      "id": "all",
+      "left": 9400,
+      "loss": false,
+      "mark": "sure",
+      "mark_text": "Pasti",
+      "name": "Januari 2027",
+      "notes": [
+        "Sebelum iklan: biaya iklan belum diketahui untuk sebulan penuh."
+      ],
+      "parts": [
+        {
+          "amount": 60000,
+          "label": "Terjual",
+          "part": "sales",
+          "text": "Rp60.000"
+        },
+        {
+          "amount": -4600,
+          "label": "Biaya tempat jualan",
+          "part": "fees",
+          "text": "-Rp4.600"
+        },
+        {
+          "amount": -5000,
+          "label": "Iklan",
+          "part": "ads",
+          "text": "-Rp5.000"
+        },
+        {
+          "amount": -41000,
+          "label": "Modal",
+          "part": "cost",
+          "text": "-Rp41.000"
+        }
+      ],
+      "pieces": null,
+      "text": "Rp9.400"
+    }
+  }
+}

@@ -3,8 +3,8 @@
 //! Library only: no network, no clock, no model calls.
 
 pub mod accessible_view;
-pub mod amount_words;
-pub mod amounts_in_text;
+pub use reeve_verify::amount_words;
+pub use reeve_verify::amounts_in_text;
 pub mod approval_hold;
 pub mod approval_settlement;
 pub mod ask_reeve;

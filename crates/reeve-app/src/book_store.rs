@@ -26,6 +26,7 @@ use reeve_control::book::count::{counted, Counted, Import};
 use reeve_control::book::line::{
     check, from_bytes, is_sha256, sums, to_bytes, Head, Line, Sums, Why,
 };
+use reeve_control::book::once;
 use reeve_receipts::{append_checked, sha256_hex, Body, DecisionBody};
 use reeve_verify::Lang;
 use serde::{Deserialize, Serialize};
@@ -143,6 +144,13 @@ impl Book {
             .map(|(head, lines)| Import { head, lines })
             .collect();
         counted(&all)
+    }
+
+    /// The same lines, each in its place: what counts, what stands beside it, and the bank.
+    pub fn book(&self) -> once::Book<'_> {
+        let files = self.files.iter();
+        let all: Vec<Import> = files.map(|(head, lines)| Import { head, lines }).collect();
+        once::book(&all)
     }
 }
 

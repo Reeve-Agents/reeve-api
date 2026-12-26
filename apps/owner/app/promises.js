@@ -144,7 +144,7 @@ function person(c, one, part, texts, list) {
   const { w, lang } = c;
   const id = `text-of-${one.person}`;
   return h("li", { class: "card" },
-    h("h3", {}, one.name),
+    h("h2", { class: "name" }, one.name),
     one.rows.length > 1 && h("p", {}, h("b", {}, w.promises.together.replace("{sum}", rupiah(one.open, lang)))),
     h("ul", { class: "plain" }, one.rows.map((row) => thing(c, row))),
     refusal(c, id),

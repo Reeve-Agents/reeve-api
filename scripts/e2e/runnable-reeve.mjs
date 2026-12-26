@@ -26,10 +26,12 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { walkMonth } from "./walk-month.mjs";
+import { unseen } from "./a11y.mjs";
 import { walkEmail } from "./walk-email.mjs";
 import { walkMoneyMonth } from "./walk-money-month.mjs";
 import { walkTwoWeeks } from "./walk-two-weeks.mjs";
 import { walkHostile } from "./walk-hostile.mjs";
+import { walkAuditByHand, walkAuditScreens } from "./walk-audit-screens.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const { WORDS } = await import(pathToFileURL(path.join(ROOT, "apps/owner/app/words.js")).href);
@@ -209,6 +211,7 @@ class Page {
 
   /** A real mouse press at a place. */
   async press({ x, y }) {
+    this.pressed = true;
     for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) {
       await this.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
     }
@@ -393,7 +396,7 @@ class World {
   }
 
   async start() {
-    const program = await startProgram(this.folder, this.port, { examples: this.name === "examples", byHand: this.name === "by-hand", closed: ["two-weeks", "month-bills", "month-pay", "month-whole"].includes(this.name) });
+    const program = await startProgram(this.folder, this.port, { examples: this.name === "examples", byHand: this.name.endsWith("by-hand"), closed: ["two-weeks", "month-bills", "month-pay", "month-whole"].includes(this.name) });
     this.programs.push(program);
     return program;
   }
@@ -622,7 +625,7 @@ async function prepare(world, { crashBeforeApproving = false } = {}) {
     const id = approval.id;
     await page.type(`code-${id}`, "111111");
     await page.click(`answer-${id}-approve`);
-    const wrong = await page.until(`document.querySelector('[role=alert]')?.innerText`, "the refusal");
+    const wrong = await page.until(`document.querySelector('[data-alert]')?.innerText`, "the refusal");
     if (!/\b4\b/.test(wrong)) fail(`the refusal does not say how many tries are left (4 of 5): ${wrong}`);
     const still = (await world.decisions()).open.find((d) => d.id === id);
     if (!still) fail("a wrong code approved the card");
@@ -1090,6 +1093,19 @@ async function examples(world) {
     // The example month has not begun on the example day: no yes yet.
     await page.waitText(world.w.pay.early);
   });
+  await step("every screen of the program is read as somebody who cannot see it, a new one too", async () => {
+    // The list is read from the program's own, so that a screen added there is looked at here.
+    const source = fs.readFileSync(path.join(ROOT, "apps/owner/app/app.js"), "utf8");
+    const list = source.slice(source.indexOf("const SCREENS = {"));
+    const screens = [...list.slice(0, list.indexOf("\n};")).matchAll(/^  (\w+): \{/gm)].map((m) => m[1]);
+    if (screens.length < 18) fail(`only ${screens.length} screens were found in the list`);
+    for (const name of screens) {
+      await page.eval(`location.hash = "${name}"`);
+      await page.until(`location.hash === "#${name}" && !!document.querySelector("main h1") && !document.querySelector("main [aria-busy]")`, `the screen ${name}`);
+      await sleep(400);
+      await snap(world, `read-${name}`);
+    }
+  });
   await step("the example program has the practice clock", async () => {
     const status = await world.status();
     if (!status.practice_clock) fail("the example program has no practice clock");
@@ -1113,6 +1129,10 @@ async function snap(world, name) {
   // What the owner typed into a box stays as typed: only the screen's own words count.
   const raw = await world.page.eval(`(() => { const m = document.querySelector("main")?.cloneNode(true); if (!m) return ""; for (const box of m.querySelectorAll("textarea")) box.remove(); return (m.textContent.match(/\\b20\\d\\d-\\d\\d-\\d\\d\\b/) || [])[0] || ""; })()`);
   if (raw) world.findings.push(`the screen "${name}" shows a date as numbers: ${raw}`);
+  for (const what of await unseen(world.page)) world.findings.push(`on "${name}" without seeing it: ${what}`);
+  // After a press the cursor is somewhere a reader can go on from, not back at the top of nothing.
+  if (world.page.pressed && (await world.page.eval(`document.activeElement === document.body`))) world.findings.push(`on "${name}" without seeing it: the cursor is nowhere after a press`);
+  world.page.pressed = false;
   if (!PICTURES) return;
   fs.mkdirSync(PICTURES, { recursive: true });
   await world.page.eval("window.scrollTo(0, 0)");
@@ -1179,7 +1199,7 @@ async function approveWish(world, { wrongFirst = false } = {}) {
   if (wrongFirst) {
     await page.type(`code-${approval.id}`, "111111");
     await page.click(`answer-${approval.id}-approve`);
-    await page.until(`document.querySelector('[role=alert]')?.innerText`, "the refusal", 40000);
+    await page.until(`document.querySelector('[data-alert]')?.innerText`, "the refusal", 40000);
   }
   await answerCard(world, approval, "approve", CODE);
   return (await get(world, "/home")).automations.length;
@@ -1584,7 +1604,7 @@ async function payWalk(world) {
   await step("the yes needs the code; after it each person is marked paid one by one, and the slip is the owner's", async () => {
     await page.type("pay-code", "111111");
     await page.click("pay-yes");
-    await page.until(`!!document.querySelector('[role=alert]')`, "the refusal", 40000);
+    await page.until(`!!document.querySelector('[data-alert]')`, "the refusal", 40000);
     await page.type("pay-code", CODE);
     await page.click("pay-yes");
     await page.waitText(w.pay.saidYes, 40000);
@@ -1646,7 +1666,7 @@ async function notInYetWalk(world) {
     await open(`${part}-note-${person}`);
     if (await page.has(`${id}-note`)) await open(`${id}-note`);
   };
-  const alert = (what) => page.until(`!!document.querySelector('main [role=alert]')`, what);
+  const alert = (what) => page.until(`!!document.querySelector('main [data-alert]')`, what);
   const settled = () => sleep(500);
   /** Nothing of the screen may be out of reach: every button and box is inside the window, and big enough to press. */
   const reach = async (name) => {
@@ -1977,10 +1997,10 @@ async function walkRuns(world) {
     await showCard(world, offer);
     await snap(world, "2-the-offer");
     await page.click(`answer-${offer.id}-approve`);
-    await page.until(`document.querySelector('[role=alert]')?.innerText`, "a refusal without the code", 40000);
+    await page.until(`document.querySelector('[data-alert]')?.innerText`, "a refusal without the code", 40000);
     await page.type(`code-${offer.id}`, "000000");
     await page.click(`answer-${offer.id}-approve`);
-    await page.until(`/\\b4\\b/.test(document.querySelector('[role=alert]')?.innerText || "")`, "the refusal with the tries left", 40000);
+    await page.until(`/\\b4\\b/.test(document.querySelector('[data-alert]')?.innerText || "")`, "the refusal with the tries left", 40000);
     if ((await trustOf(world)).level !== "asks") fail("a wrong code gave more freedom");
     await world.crash();
     await world.restart();
@@ -2188,7 +2208,7 @@ async function walkAnswers(world) {
     await snap(world, "4-the-offer");
     await page.type(`code-${offer.id}`, "000000");
     await page.click(`answer-${offer.id}-approve`);
-    await page.until(`document.querySelector('[role=alert]')`, "the refusal", 40000);
+    await page.until(`document.querySelector('[data-alert]')`, "the refusal", 40000);
     if ((await hoursTrust(world)).level !== "asks") fail("a wrong code gave more freedom");
     await answerCard(world, offer, "approve", CODE);
     if ((await hoursTrust(world)).level !== "by_itself") fail("the kind does not answer by itself after the yes");
@@ -2502,7 +2522,7 @@ async function lockWalk(world) {
 }
 
 const moneyMonth = (...parts) => (world) => walkMoneyMonth(world, parts, { step, snap, fail, begin, CODE });
-const SCENARIOS = { lock: lockWalk, examples, main: mainPath, "crash-with-cards": crashWithCards, "leave-one-out": leaveOne, "paid-and-take-back": paidAndTakeBack, pause: pauseAndResume, "no-answer": noAnswer, "two-windows": twoWindows, "walk-kinds": walkKinds, "walk-runs": walkRuns, "walk-answers": walkAnswers, "by-hand": byHandWalk, pay: payWalk, "not-in-yet": notInYetWalk, keyboard: keyboardWalk, "two-weeks": (world) => walkTwoWeeks(world, { step, snap, fail, begin }), "month-bills": moneyMonth("bills"), "month-pay": moneyMonth("pay"), "month-whole": moneyMonth("bills", "pay", "month"), "walk-month": (world) => walkMonth(world, { step, snap, fail, begin, CODE }), "walk-email": (world) => walkEmail(world, { step, snap, fail, begin }), "walk-hostile": (world) => walkHostile(world, { step, snap, fail, begin, CODE }) };
+const SCENARIOS = { lock: lockWalk, examples, main: mainPath, "crash-with-cards": crashWithCards, "leave-one-out": leaveOne, "paid-and-take-back": paidAndTakeBack, pause: pauseAndResume, "no-answer": noAnswer, "two-windows": twoWindows, "walk-kinds": walkKinds, "walk-runs": walkRuns, "walk-answers": walkAnswers, "by-hand": byHandWalk, pay: payWalk, "not-in-yet": notInYetWalk, keyboard: keyboardWalk, "two-weeks": (world) => walkTwoWeeks(world, { step, snap, fail, begin }), "month-bills": moneyMonth("bills"), "month-pay": moneyMonth("pay"), "month-whole": moneyMonth("bills", "pay", "month"), "walk-month": (world) => walkMonth(world, { step, snap, fail, begin, CODE }), "walk-email": (world) => walkEmail(world, { step, snap, fail, begin }), "walk-hostile": (world) => walkHostile(world, { step, snap, fail, begin, CODE }), "walk-audit-screens": (world) => walkAuditScreens(world, { step, snap, fail, CODE }), "walk-audit-by-hand": (world) => walkAuditByHand(world, { step, snap, fail, begin, CODE }) };
 
 async function run() {
   if (!fs.existsSync(BIN)) {

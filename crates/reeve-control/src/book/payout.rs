@@ -57,6 +57,7 @@ fn difference(rule: &str, lines: &[&Line], paid: &Paid, cells: Vec<String>) -> O
         order: paid.order.clone(),
         thing: None,
         name: None,
+        pieces: None,
         place: paid.place.clone(),
         origin: Origin::Rule {
             name: rule.into(),

@@ -46,6 +46,7 @@ use reeve_receipts::{
     append_checked, canonical_json, sha256_hex, short_id, Body, DecisionBody, Entry, GuardError,
     Ledger, PiiScanner, Store,
 };
+use reeve_verify::figures::{figures_in, Kind as FigureKind};
 use reeve_verify::validator::rupiah_in;
 use reeve_verify::Lang;
 use serde_json::json;
@@ -246,7 +247,15 @@ fn states_amount(text: &str) -> bool {
         "rp", "idr", "rupiah", "ribu", "juta", "jt", "thousand", "million", "usd", "dollar",
         "dollars", "eur", "euro", "euros", "sgd", "myr",
     ];
-    if !rupiah_in(text).is_empty() || text.contains(['$', '\u{20ac}', '\u{a3}', '\u{a5}']) {
+    if !rupiah_in(text).is_empty()
+        || figures_in(text).iter().any(|f| {
+            matches!(
+                f.kind,
+                FigureKind::Money | FigureKind::Currency | FigureKind::Percent
+            )
+        })
+        || text.contains(['$', '\u{20ac}', '\u{a3}', '\u{a5}'])
+    {
         return true;
     }
     let text = text.to_lowercase();

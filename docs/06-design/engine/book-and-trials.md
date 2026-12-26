@@ -39,7 +39,7 @@ Amounts are whole rupiah. An amount is never negative; its kind says the directi
 | **Promise** | id; person (code); for what (up to 80 characters); kind of source (service, trip, brand work, pre-order, rent, other); amount; day due; promised day; parts that came (amount, day, receipt); state |
 | **Import** | the head of its file: form of the file, hash of the owner's file, **source** (id and version of the card), how its rows count (`rows` or `orders`), the day the file was made, how many lines |
 | **Money line** | **kind**; amount; day it counts; day it was paid out; order number; thing; the name the file gives it (for the kinds "other"); **place**; origin (sheet and cell, or rule name with the cells it used). Its number is its place in the import; the source and the hash are in the head |
-| **Thing** | id; name; names it has in each place; costs with the first day of each |
+| **Thing** | id (made from its first name); names it has in each place; costs with the first day of each; when the owner did not know |
 | **Ad spend** | place; first and last day; amount; by thing, or "spread"; from file or typed |
 | **Trial** | id; what changes; old state; measured by which figure; limit; floor; days or cases needed; day of the answer; state; result; receipts |
 | **Lesson** | one sentence; kind (measured, said, tried); source; since; asked again on; used in |
@@ -101,13 +101,37 @@ One code for a shop, a web shop, a service, a trip, content and rent (`crates/re
 |---|---|
 | `source`, `version`, `once` | The card: its id, its version, and whether a file counts by `rows` or by `orders` |
 | `place` | `{"fixed": "shopee"}`, or `{"column": {"name": "Channel", "words": {"Tokopedia": "tokopedia"}}}` |
-| `columns` | Every column by its heading, with its use: `order`, `thing`, `day`, `paid_out`, `place`, `nothing`, `paid` (what was paid out for the row), `{"status": {"Completed": "counts", "Canceled": "called_off"}}`, `{"money": {"kind": "platform_fee", "sign": "minus"}}`, or for a form with one amount in each row `{"amount": {"signed": true}}` with `{"what": {"charge": "sale"}}` |
+| `columns` | Every column by its heading, with its use: `order`, `thing`, `variant` (the thing is "Totebag, Merah" then), `pieces`, `unit` (the price of one piece: pieces times it must be the sale of the row, or the file is refused by the cell, because the subtotal may be for one piece), `day`, `paid_out`, `place`, `nothing`, `paid` (what was paid out for the row), `{"status": {"Completed": "counts", "Canceled": "called_off"}}`, `{"money": {"kind": "platform_fee", "sign": "minus"}}`, or for a form with one amount in each row `{"amount": {"signed": true}}` with `{"what": {"charge": "sale"}}` |
 | `days` | `day_first` or `month_first`, for days that are text. Left out: only real days and `2026-12-03` |
 | `thousands` | `.` or `,`, for amounts that are text. Left out: asked |
 | `in_thousands` | The columns that are in thousands of rupiah |
+| `one_each` | `true` when every sale in the file is one job, one seat or one room. Without it and without a column of `pieces` the number is not known, never one |
 | `bank` | `true` for a statement of an account (BR-034) |
 
 **The payout is the judge** (`payout.rs`). What the lines of an order, or of a whole payout, come to is compared with what the file says was paid out. What is off is a line `difference` or `difference_more`, from the rule `payout_check` (one row) or `payout_total` (the whole), with the cells it was computed from. So the book always comes to the money that came, and one missing rupiah is found.
+
+### What a thing costs (T-DP-756)
+
+`crates/reeve-control/src/book/costs.rs` and `shares.rs`. A thing is a name in a place. The owner says what one piece costs and from which day; a later cost leaves the sales before it as they were.
+
+| Question | Answer |
+|---|---|
+| Which money belongs to a thing? | A line that names it. The money of an order in a payout is shared out to the things that the order file has in it, by what each was sold for, in whole rupiah; what is left goes to the largest |
+| What is asked? | Things without a cost, what sold most first: sales less refunds in the 30 days up to the last sale in the book. At most ten for each file that is read; an answer takes one of the ten |
+| "I do not know" | Kept with its day, asked again after 30 days. Unknown is never Rp0, and a day before the first cost is unknown too |
+| No cost of its own | A service, an hour of work. Another word than Rp0 |
+| Two names, one thing | Only when the owner says so. The costs of the one it is joined to hold for both; taken apart, each has what it had |
+
+### Ads (T-DP-757)
+
+`crates/reeve-control/src/book/ads.rs`. A payout file shows at most the ads that were taken from the payout. What was paid from a bank or a card, only the owner knows.
+
+| Question | Answer |
+|---|---|
+| When is a month known? | When every day of it that the files tell about is covered by an amount or by "no ads" |
+| What does the amount hold? | Everything, what the payout took included. In the figure it takes the place of the lines of the payout, it is not added to them |
+| The payout took more than was said, or something after "no ads" | "Before ads" again, and asked again |
+| To which thing does it go? | By the sales of that place and month; what is left in whole rupiah goes to the thing that sold most |
 
 ### The file of a place, read as its card says (T-CN-757)
 
@@ -128,6 +152,49 @@ One code for a shop, a web shop, a service, a trip, content and rent (`crates/re
 | A sheet with cells and no heading row | Refused, by the name of the sheet, unless the card skips it |
 
 Which card fits a file is decided by the headings alone (`recognise`): one card fits, several fit (the owner says), or none fits and the headings it does not know are named. Nothing is chosen by the position of a column or by likeness. Files of Shopee and of TikTok Shop with Tokopedia are read by their cards (`cards/shopee-*`, `cards/tiktok-*`); the headings of a card that no real file has shown are listed in the card as `unseen`.
+
+### A file that fits no card: the plain sheet (T-CN-758, first PR)
+
+A file that no card knows is no dead end. `plain_sheet.rs` gives back its headings (names only, never a cell), the owner says which column is the day, the amount, the thing, the order number, the pieces, the fee and what became of a row, and only those are read.
+
+| Rule | How it holds | Test (`plain_sheet::`) |
+|---|---|---|
+| Only the chosen columns are read | Every other heading is a dropped heading of the reader before any cell is made; a cell under no heading is cut; both are counted in `cut` | `only_the_chosen_columns_are_read_and_every_other_one_is_cut_before_any_cell_exists`, `a_cell_under_no_heading_is_cut_and_a_file_with_no_rows_is_refused` |
+| Phones, emails, addresses | A chosen column of words (thing, order, status) whose cell looks like one is refused with its heading, never its cell | `a_chosen_column_that_holds_phones_emails_or_addresses_is_refused_with_its_heading` |
+| Day and amount forms | Asked once, with two examples of the file: "03/04/2026: 3 April or 4 March?", "1.500: one thousand five hundred, or one and a half?". What the file proves (a 13 in the day place, two points in a number) is not asked, and an answer against the proof is refused | the two tests on the order of day and month and the point in an amount |
+| The choice is remembered | For exactly the same set of headings (`Remembered`, plain data to keep in the owner's settings). One more, one less or one renamed: asked again, and the new and the gone headings are named | `the_choice_is_remembered_for_the_same_headings_and_a_change_is_named` |
+| Close to a card | `near` says which card shares most headings and which are new; the file is still read by the owner's choice only | `a_file_close_to_a_card_says_so_and_is_still_read_by_the_choice_only` |
+| Money | In, out, both in two columns, or one column where a minus or brackets mean out; a fee becomes a platform fee. A row called off makes no line | `money_in_money_out_both_or_in_one_column_with_a_minus`, `a_status_column_has_its_words_and_a_word_nobody_said_is_asked` |
+
+The library has no screen and keeps nothing: `columns` → `Choice` → `questions` → `read`, with `recall` and `Remembered::of` to look the choice up. Where a remembered choice is kept is for the app. Not covered: a sheet whose rows carry a buyer's name in a column the owner chose as the thing (only phones, emails and addresses are recognised, a bare name is not).
+
+### A statement of a bank account (T-CN-758, second PR)
+
+A statement is a file whose lines are money that came in or went out and whose text holds the name of whoever paid. Two cards (`mandiri-statement-file`, `bri-statement-file`, every heading unseen) and a plain sheet with `bank: Some(keep)` read it the same way: `Form::bank` is set, so the lines are other money in and out and the statement confirms and adds none (BR-034, `once::book` puts them in `bank`).
+
+| Rule | How it holds | Test (`bank_statement::`) |
+|---|---|---|
+| Names in the text of a line are cut to the part the owner chose | `Keep::Nothing` (the default), `Keep::First(1 to 8)` or `Keep::Words(list)`, applied to the cell before it exists; a word with six digits or more and a word with `@` never stay, whatever is chosen; at most 60 characters; what was cut is counted. `common_words` gives the words that come at least twice in a column, so that the owner picks the kinds of transfer and not a name | `the_text_of_a_line_is_cut_to_the_part_the_owner_chose`, `a_second_description_column_is_cut_before_it_is_read` |
+| Two statements that overlap count each line once | The balance after a line (or a reference) is the order of the line, so two equal transfers of one day stay two and the second file adds none. The order of the lines is kept out of the judging of order numbers | `two_statements_that_overlap_count_each_line_once` |
+| The statement confirms and does not add | The head says `bank`; the lines are in `Book::bank`, in no sum | `the_statement_confirms_and_adds_nothing` |
+| A statement in a plain sheet | `Choice.bank`; no fee, status or pieces; a reference with a mail is refused | `a_statement_in_a_plain_sheet_is_read_the_same_way` |
+
+The part of the text that the owner chose is part of what the statements have in common: a statement read with another choice than an earlier one has other texts, and its lines count as other lines. Not covered: real statements (no heading has been seen), BCA, BNI, BSI and the other banks, pdf statements.
+
+### The report of the ads of a place (T-CN-758, third PR)
+
+`ad_report.rs` reads the ads report of a place by the owner's choice of columns (as for a plain sheet) and gives `AdReport { covers, spent }` for `ads.rs` (T-DP-757, agreed with its maker). It makes no line of the book and not `Kind::Ad`, which means "taken from the payout".
+
+| Rule | How it holds | Test (`ad_report::`) |
+|---|---|---|
+| What was spent for which place and period | One `AdSpend {place, from, to, amount, thing, origin}` for each row with money above zero, whole rupiah | `one_row_a_day_gives_what_was_spent_and_no_period_nobody_stated` |
+| The period only when the report states it | `covers` is the span of the rows when each row has a first and a last day, else `None`: a day with no row is Rp0 only if the report says it covers that day. Rows of Rp0 make no `AdSpend`, so `covers` is never longer than the truth | same, and `a_row_that_is_a_period_states_the_period_and_a_total_over_two_months_stays_one_row` |
+| A total over two months is one row | Not split here; `ads.rs` refuses an amount over two months and asks the owner | same |
+| Never a campaign | Only the chosen columns are read; a column of products is cleaned of buyers like `Line.thing`; a phone or an address there is refused with the heading | `only_a_product_column_gives_a_thing_and_a_buyer_in_it_is_refused` |
+| Tax | Two spend columns that differ only by a word of tax are asked (`Question::Tax`) until the owner confirms which one was really paid | `spend_with_and_without_tax_is_asked_until_the_owner_says_which_was_paid` |
+| Day and amount forms | Asked once with two examples, never guessed | `days_and_amounts_are_asked_once_with_two_examples_in_both_ways` |
+
+Not covered: a period stated only in a title above the table; real ad reports of any place (no public page lists their headings, so there is no card); putting an `AdReport` into the `AdBook` (T-DP-757).
 
 ### Who gets a text (INC-10)
 
@@ -197,6 +264,17 @@ payout check          = sum of all lines of a payout = paid out amount in the fi
 | provisional | Something is not paid out yet, or can still be returned |
 | sure | Paid out, every cost known, payout check equal |
 | before ads (beside the mark) | No amount and no "no ads" for that place and period |
+
+In code since 2026-12-26 (`crates/reeve-control/src/book/earned.rs`, T-DP-758). What the plan left open is decided like this:
+
+| Question | Answer |
+|---|---|
+| To which month does an order belong? | To the month of its sale, with every fee and refund that comes later. A refund after the payout changes that month and is said in its notes |
+| What else is in the sum? | A deduction with a name that nobody knows, and what the payout does not explain. A deposit is not: it is not earned yet |
+| Which cost counts? | A cost in the same row of the file as the sale; otherwise the one the owner said for the day of the sale, times the pieces. Never both |
+| "Can still be returned" | Taken as "not paid out yet": a marketplace pays out after its time for returns. The cost of something that came back stays counted, because no file says if it can be sold again |
+| Money with no thing | A row of its own (`rest`). A sale in it is unknown, because its cost cannot be known |
+| Who may use a figure to say keep, raise or stop? | Only what takes a `Settled`: known, and after ads. Only the rule makes one |
 
 A sum has the worst mark of its parts. "Spread" ads are divided by sales in the period; the remaining rupiah go to the largest thing, so that the parts add up. Tax withheld is read from the file and never computed. Division happens last, in whole rupiah, half up.
 

@@ -46,6 +46,11 @@ pub enum Role {
     Order,
     Day,
     Thing,
+    /// Colour or size of the thing.
+    Variant,
+    /// How many pieces, and the price of one.
+    Pieces,
+    Unit,
     Status,
     Money(Kind),
     /// Known and not needed.
@@ -92,6 +97,9 @@ fn role_of(v: &Value) -> Role {
             "order" => Role::Order,
             "day" => Role::Day,
             "thing" => Role::Thing,
+            "variant" => Role::Variant,
+            "pieces" => Role::Pieces,
+            "unit" => Role::Unit,
             "paid_out" => Role::PaidOut,
             "paid" => Role::Paid,
             "nothing" | "place" => Role::Nothing,
@@ -312,8 +320,19 @@ pub fn orders(template: &Template, plan: &Plan, dice: &mut Dice) -> Made {
         let refund = status_pick == 1;
         let parcels = if plan.parcels { 1 + dice.next(3) } else { 1 };
         for p in 0..parcels {
+            let has_role = |role: Role| template.cols.iter().any(|c| c.role == role);
+            // With the price of one piece, the sale is that price times the pieces.
+            let (pieces, unit) = if has_role(Role::Pieces) {
+                (1 + dice.next(4), 1_000 * (10 + dice.next(300)))
+            } else {
+                (1, 0)
+            };
             let (sub, voucher, ship, back) = (
-                1_000 * (10 + dice.next(300)),
+                if has_role(Role::Unit) {
+                    unit * pieces
+                } else {
+                    1_000 * (10 + dice.next(300))
+                },
                 if dice.yes(3) {
                     1_000 * (1 + dice.next(9))
                 } else {
@@ -343,6 +362,9 @@ pub fn orders(template: &Template, plan: &Plan, dice: &mut Dice) -> Made {
                     Role::Order => id.clone(),
                     Role::Day => day_text.clone(),
                     Role::Thing => format!("Barang {}-{p}", dice.next(50)),
+                    Role::Variant => ["Merah", "", "Biru"][dice.next(3) as usize].to_string(),
+                    Role::Pieces => pieces.to_string(),
+                    Role::Unit => write(unit, plan.money),
                     Role::Status => status.clone(),
                     Role::Money(Kind::Sale) => write(sub, plan.money),
                     Role::Money(Kind::Voucher) => write(voucher, plan.money),

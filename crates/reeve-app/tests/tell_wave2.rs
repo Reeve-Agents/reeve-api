@@ -579,20 +579,21 @@ fn an_empty_pay_list_a_row_without_a_limit_and_a_text_with_a_price_are_asked_or_
     );
     assert_eq!(told["step"], "needs_list", "{told:#}");
     assert_eq!(told["list"], "stock");
-    // A post whose text gets a price from the owner: refused, and nothing changes.
+    // A post whose text gets a price from the owner: asked once (KEP-24), and until the owner says yes
+    // nothing is set up.
     let told = p.post(
         "/tell",
         json!({"words": "posting promo kue tiap senin", "pasted": null}),
     );
     assert_eq!(told["step"], "proposal", "{told:#}");
     let path = format!("/tell/{}", told["id"].as_str().unwrap());
-    let before = p.get("/tell");
-    let (status, _) = p.refused(
+    let asked = p.post(
         &path,
         json!({"change": {"message": "Cakes only Rp 15.000 today! (Made with AI assistance)"}}),
     );
-    assert_eq!(status, 422);
-    assert_eq!(p.get("/tell"), before);
+    assert_eq!(asked["step"], "question", "{asked:#}");
+    assert!(asked["question"]["question"].as_str().unwrap().contains("Rp 15.000"));
+    assert!(p.open().iter().all(|c| c["kind"] != "approve_automation"));
     // The text from the words carries the label, and can be changed to another harmless one.
     let told = p.post(
         &path,

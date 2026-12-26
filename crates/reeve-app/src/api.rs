@@ -2833,6 +2833,364 @@ pub struct ChangeTyped {
     pub remove: bool,
 }
 
+// ---- What things cost (T-DP-756) ----
+
+/// `GET /things`: every thing in the files of the owner, what sells most first, and what is asked
+/// about them now.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Things {
+    pub revision: u64,
+    /// At most ten for each file that was read. Empty: nothing to ask.
+    pub questions: Vec<ThingQuestion>,
+    pub things: Vec<ThingRow>,
+    /// The file that was read last. `null`: none yet.
+    pub file: Option<FileRead>,
+    /// The day of the last sale in the files, `YYYY-MM-DD`: `sold` counts the 30 days up to it.
+    pub sold_until: Option<String>,
+    /// Always the same plain sentence.
+    pub says: String,
+}
+
+/// For the button "since the first day of this file".
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FileRead {
+    /// "Monday 25 January".
+    pub read_text: String,
+    /// `YYYY-MM-DD`, and in words.
+    pub first: String,
+    pub first_text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ThingQuestion {
+    /// The address for `POST /things/{id}`.
+    pub id: String,
+    pub words: String,
+    /// The day of its first sale in the files, `YYYY-MM-DD`, and in words.
+    pub first_day: String,
+    pub first_day_text: String,
+    /// Prices on supplier bills with the same words. A press puts one in; nothing goes in by itself.
+    pub offers: Vec<CostOffer>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CostOffer {
+    /// The bill it stands on: "B001".
+    pub bill: String,
+    /// The price of one unit of the bill, which can be another unit than the one that is sold.
+    pub amount: u64,
+    pub amount_text: String,
+    /// "Rp350,000 for one sack, on the bill of Toko Makmur of 3 January 2027 (4 sack)".
+    pub words: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ThingState {
+    /// Nothing was said about its cost yet.
+    NotSaid,
+    /// "I do not know." Never shown as Rp0.
+    Unknown,
+    Cost,
+    /// A service, an hour of work: nothing is bought for it.
+    NoCost,
+}
+
+/// A name in a place. The same thing can have more than one; only the owner says so.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ThingName {
+    /// The code of the place: `shopee`.
+    pub place: String,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ThingRow {
+    pub id: String,
+    /// The first is what it is called.
+    pub names: Vec<ThingName>,
+    /// Sales less refunds in the 30 days up to `sold_until`. Can be below zero.
+    pub sold: i64,
+    pub sold_text: String,
+    /// The first and the last day of a sale. `null`: no file has it now.
+    pub first_day: Option<String>,
+    pub last_day: Option<String>,
+    pub state: ThingState,
+    /// What it costs now, or why there is no figure: "Rp5,000", "not said yet".
+    pub text: String,
+    /// By their first day. A cost holds until the first day of the next one.
+    pub costs: Vec<CostRow>,
+    /// After "I do not know": the day from which it is asked again, in words.
+    pub asked_again: Option<String>,
+    /// Ids of things with the same words in another place: perhaps the same thing.
+    pub like: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CostRow {
+    /// `YYYY-MM-DD`, and in words.
+    pub from: String,
+    pub from_text: String,
+    /// Whole rupiah for one piece. `null`: no cost of its own.
+    pub amount: Option<u64>,
+    pub text: String,
+}
+
+/// `POST /things/{id}`: exactly one of these. An id stays the same until two things are joined or
+/// taken apart, so read `GET /things` again after that.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct SayThing {
+    /// Whole rupiah for one piece. Rp0 is asked about once more: `ask` is `nothing`.
+    pub cost: Option<u64>,
+    /// The answer to that: yes, it costs nothing.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub nothing: bool,
+    /// It has no cost of its own.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub no_cost: bool,
+    /// The first day of `cost` or `no_cost`, `YYYY-MM-DD`: today or before.
+    pub from: Option<String>,
+    /// "I do not know."
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub unknown: bool,
+    /// It is the same thing as the one with this id, whose cost then holds for both.
+    pub same_as: Option<String>,
+    /// This name is a thing of its own again.
+    pub apart: Option<ThingName>,
+    /// Takes away the cost with this first day.
+    pub take_back: Option<String>,
+}
+
+// ---- Ads (T-DP-757) ----
+
+/// `GET /ads`: for every place and month with a sale, what is known of the ads, and what is asked.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Ads {
+    pub revision: u64,
+    /// The newest month first, at most ten. Empty: nothing to ask now.
+    pub questions: Vec<AdQuestion>,
+    /// The newest month first.
+    pub periods: Vec<AdPeriod>,
+    /// Always the same plain sentence.
+    pub says: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AdQuestion {
+    /// The address for `POST /ads/{place}`.
+    pub place: String,
+    /// `YYYY-MM`.
+    pub month: String,
+    /// The days that are asked about, `YYYY-MM-DD`: send them back with the answer.
+    pub from: String,
+    pub to: String,
+    pub words: String,
+    /// `false`: the payouts took something for ads, so there is no button "no ads".
+    pub can_be_none: bool,
+    /// The first day of this place in the files. "No ads since then" is one press: `from` is this
+    /// day, `to` the one of the question.
+    pub no_ads_since: String,
+    pub no_ads_since_text: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AdState {
+    /// The owner said an amount for every day of it.
+    Known,
+    NoAds,
+    NotSaid,
+    /// Said for some of its days.
+    Part,
+    Unknown,
+    /// The payouts took more for ads than the owner said: asked again.
+    TookMore,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AdPeriod {
+    pub place: String,
+    /// `YYYY-MM`, and in words.
+    pub month: String,
+    pub month_text: String,
+    /// The days of the month that the files tell about, `YYYY-MM-DD`.
+    pub from: String,
+    pub to: String,
+    pub state: AdState,
+    /// Every figure of this place and month carries the words "before ads".
+    pub before_ads: bool,
+    /// All that was spent, together with `taken`. `null`: not known.
+    pub amount: Option<u64>,
+    /// "Rp500,000", "no ads", "before ads".
+    pub text: String,
+    /// What the place took from the payouts for ads. Known, and not all of it.
+    pub taken: u64,
+    pub taken_text: String,
+    /// What the owner said about days of this month.
+    pub told: Vec<AdTold>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AdTold {
+    /// `YYYY-MM-DD`: `take_back` takes these two days. They can go beyond the month.
+    pub from: String,
+    pub to: String,
+    pub days_text: String,
+    pub amount: Option<u64>,
+    pub text: String,
+}
+
+/// `POST /ads/{place}`: the days, and exactly one of the others.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct SayAds {
+    /// `YYYY-MM-DD`, until today at the latest. An amount is for days of one month.
+    pub from: String,
+    pub to: String,
+    /// Whole rupiah: everything that was spent, together with what the payouts took.
+    pub amount: Option<u64>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub no_ads: bool,
+    /// "I do not know."
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub unknown: bool,
+    /// Takes away what was said for exactly these days.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub take_back: bool,
+}
+
+// ---- What is left (T-DP-758) ----
+
+/// `GET /earned`: the newest month with a sale. `GET /earned/{YYYY-MM}`: that month.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Earned {
+    pub revision: u64,
+    /// Every month with money in it, the newest first. Empty: no file was read in yet.
+    pub months: Vec<EarnedMonth>,
+    /// The month that is shown. `null`: none yet, and then `things` is empty and `total` is `null`.
+    pub month: Option<EarnedMonth>,
+    /// What sold most first; what belongs to no thing last, with the id `rest`.
+    pub things: Vec<EarnedRow>,
+    /// All of them together, with the id `all`.
+    pub total: Option<EarnedRow>,
+    pub payout: Option<EarnedPayout>,
+    /// Always the same plain sentence.
+    pub says: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EarnedMonth {
+    /// `YYYY-MM`, and in words.
+    pub month: String,
+    pub text: String,
+}
+
+/// How sure a figure is. The worst of its parts wins.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EarnedMark {
+    Sure,
+    /// Something of it is not paid out yet.
+    Provisional,
+    Unknown,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EarnedRow {
+    /// `GET /earned/{YYYY-MM}/{id}` gives what is behind it.
+    pub id: String,
+    pub name: String,
+    /// How many were sold. `null`: the files do not say, or it is not one thing.
+    pub pieces: Option<u64>,
+    /// Whole rupiah; below zero is a loss. `null`: unknown, never shown as Rp0.
+    pub left: Option<i64>,
+    /// "Rp9,400", "a loss of Rp1,200", "not known yet".
+    pub text: String,
+    /// The same for one piece. Empty for `all`: several things have no "one piece".
+    pub each: Option<i64>,
+    pub each_text: String,
+    pub loss: bool,
+    pub mark: EarnedMark,
+    pub mark_text: String,
+    /// Say "before ads" beside every figure of this row, and no button to keep, raise or stop.
+    pub before_ads: bool,
+    /// Why it is not sure or not known, and what changed it afterwards.
+    pub notes: Vec<String>,
+    /// What it is made of, in this order. A part without money is left out.
+    pub parts: Vec<EarnedPart>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EarnedPart {
+    /// `sales`, `refunds`, `fees`, `shipping`, `vouchers`, `tax`, `other`, `difference`, `ads`, `cost`.
+    pub part: String,
+    pub label: String,
+    /// What goes out is below zero.
+    pub amount: i64,
+    pub text: String,
+}
+
+/// Does the month come to what was paid out?
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EarnedPayout {
+    pub matches: bool,
+    pub off: i64,
+    pub words: String,
+}
+
+/// `GET /earned/{YYYY-MM}/{id}`: every line and every rule behind a figure.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EarnedFrom {
+    pub revision: u64,
+    pub month: EarnedMonth,
+    pub row: EarnedRow,
+    /// By part, the newest first, at most 200 for each part.
+    pub sources: Vec<EarnedSource>,
+    /// What is not listed, so that the parts still add up.
+    pub more: Vec<EarnedMore>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EarnedSource {
+    pub part: String,
+    pub amount: i64,
+    pub text: String,
+    pub words: String,
+    /// `F001` and `Income!H6`: the file and the cell. `null` for a rule about what the owner said.
+    pub file: Option<String>,
+    pub cell: Option<String>,
+    /// `cost`, `spread`, `share`, `payout_check` or `payout_total`. `null`: read as it is.
+    pub rule: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EarnedMore {
+    pub part: String,
+    pub count: u64,
+    pub amount: i64,
+    pub text: String,
+}
+
 // ---- A correction of an earlier pay (T-DP-974) ----
 
 /// The pay of a month that was said yes to cannot change. A mistake in it is fixed in a later

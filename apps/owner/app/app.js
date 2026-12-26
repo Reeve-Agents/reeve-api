@@ -1,6 +1,6 @@
 // The screens of Runnable Reeve: how to call the core, what to show and when to look again.
 // The shapes are in crates/reeve-app/src/api.rs.
-import { h, mount } from "./ui.js";
+import { h, mount, hush } from "./ui.js";
 import { WORDS } from "./words.js";
 import { decide, inbox } from "./inbox.js";
 import { languageFor, setup, setupBody } from "./setup.js";
@@ -74,7 +74,7 @@ const SCREENS = {
 
 /** A "no" above or below the window is brought into it, so that a press never seems to do nothing. */
 function showRefusal() {
-  root.querySelector("main [role=alert]")?.scrollIntoView?.({ block: "nearest" });
+  root.querySelector("main [data-alert]")?.scrollIntoView?.({ block: "nearest" });
 }
 
 /** What each start on the desk opens: the screen, a fold on it, and the box for the cursor. */
@@ -330,6 +330,7 @@ const actions = {
   },
   refuse(id, word, field) {
     state.problem = { id, text: WORDS[state.lang][word] };
+    hush();
     render();
     showRefusal();
     if (field) kept(field)?.focus();
@@ -409,6 +410,7 @@ const actions = {
     state.problem = null;
     state.busy = true;
     said.textContent = "";
+    hush();
     render();
     let got = false;
     let again = null;
@@ -621,7 +623,7 @@ function render() {
   const links = status && status.mode !== "setup" &&
     h("nav", { "aria-label": w.screens, class: state.more ? "open" : null },
       shown.filter((key) => !SCREENS[key].extra).map(link),
-      h("button", { type: "button", class: SCREENS[name].extra ? "more here" : "more", "data-keep": "nav-more", "aria-expanded": state.more ? "true" : "false", onclick: () => actions.more() }, w.more),
+      h("button", { type: "button", class: SCREENS[name].extra ? "more here" : "more", "data-keep": "nav-more", "aria-current": SCREENS[name].extra ? "true" : null, "aria-expanded": state.more ? "true" : "false", onclick: () => actions.more() }, w.more),
       shown.filter((key) => SCREENS[key].extra).map(link));
   mount(root, h("div", { class: "page" },
     head(w, status?.business_name),
@@ -631,7 +633,7 @@ function render() {
       status.mode !== "setup" && ["next_event", "day"].map((to) =>
         h("button", { type: "button", class: "small", "data-keep": `skip-${to}`, disabled: context.locked, onclick: () => actions.send("skip", "/practice/skip", { to }) }, w.skip[to]))),
     state.offline && h("p", { class: "problem", role: "alert" }, state.offline === "lost" ? w.lost : w.offline),
-    (status?.notices || []).map((notice) => h("p", { class: "problem" }, notice)),
+    (status?.notices || []).map((notice) => h("p", { class: "problem", role: "alert" }, notice)),
     h("main", {}, screen)));
   if (state.typed && state.of === name) {
     const { fields, focus } = state.typed;

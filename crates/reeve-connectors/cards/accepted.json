@@ -1,14 +1,24 @@
 {
   "cards": [
     {
+      "id": "bri-statement-file",
+      "version": 1,
+      "hash": "986607e33bcdc407215d6fb5fbc1ac665ba7cb322a497cd2128d74bc9b1a01c1"
+    },
+    {
+      "id": "mandiri-statement-file",
+      "version": 1,
+      "hash": "c0dcef86adad12076f69d461aa95a96191aa0c7843ac607b31463acf7d0f62e6"
+    },
+    {
       "id": "shopee-payout-file",
       "version": 1,
       "hash": "914f535e9b170139a9c49fd56720559251c301976b07901c233c171436a8da69"
     },
     {
       "id": "tiktok-order-file",
-      "version": 1,
-      "hash": "6ee409d9430b8aae495d83213a7783ca8794649c731ee88c7dbbefcf47151d16"
+      "version": 2,
+      "hash": "e92d08b955e4bdbcfbcf95f92395438eeee17727427fe88472d6837724804b67"
     },
     {
       "id": "tiktok-payout-file",

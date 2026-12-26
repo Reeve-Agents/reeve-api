@@ -1,0 +1,146 @@
+{
+  "id": "mandiri-statement-file",
+  "version": 1,
+  "lane": 1,
+  "right": {
+    "who": "The owner of a Bank Mandiri account, who downloads the statement from the own internet banking.",
+    "proof": "The file comes from the own internet banking of the owner of the account: nobody else can download it."
+  },
+  "way": {
+    "kind": "file",
+    "form": "either",
+    "addresses": [],
+    "demands": []
+  },
+  "asks": [],
+  "read": [
+    {
+      "thing": "lines",
+      "keep": [
+        {
+          "name": "PostDate",
+          "kind": "day"
+        },
+        {
+          "name": "Remarks",
+          "kind": "text"
+        },
+        {
+          "name": "Debit",
+          "kind": "money"
+        },
+        {
+          "name": "Credit",
+          "kind": "money"
+        },
+        {
+          "name": "Balance",
+          "kind": "money"
+        }
+      ],
+      "drop": [],
+      "file": {
+        "form": {
+          "bank": true,
+          "place": {
+            "fixed": "bank-1"
+          },
+          "columns": {
+            "PostDate": "day",
+            "Remarks": "thing",
+            "Debit": {
+              "money": {
+                "kind": "other_out",
+                "sign": "plus"
+              }
+            },
+            "Credit": {
+              "money": {
+                "kind": "other_in",
+                "sign": "plus"
+              }
+            },
+            "Balance": "order"
+          }
+        },
+        "sources": [
+          {
+            "link": "https://github.com/ImamWahyudiz/Bank-statement-converter",
+            "read_on": "2026-12-26",
+            "by": "third_party"
+          }
+        ],
+        "unseen": [
+          "Balance",
+          "Credit",
+          "Debit",
+          "PostDate",
+          "Remarks"
+        ]
+      }
+    }
+  ],
+  "change": [],
+  "count": {
+    "by": "rows",
+    "unique": [
+      "Balance"
+    ],
+    "newer": "PostDate"
+  },
+  "money": {
+    "unit": "rupiah",
+    "deductions": [],
+    "unknown_deduction": "count_and_show_by_name"
+  },
+  "usual": {
+    "columns": "exact"
+  },
+  "cost": {
+    "kind": "free"
+  },
+  "terms": {
+    "link": "https://www.bi.go.id",
+    "read_on": "2026-12-26",
+    "rule": "The owner downloads the statement from the own internet banking; Reeve calls nothing at the bank. [AWAITING DATA: the terms of the bank about exporting statements were not read]"
+  },
+  "gone": "The file stays where the owner keeps it. Reeve keeps the lines that were read, and of the text of a line only the part that the owner chose.",
+  "recorded": {
+    "good": [
+      "good-1.csv"
+    ],
+    "empty": [
+      "empty-1.csv"
+    ],
+    "broken": [
+      "broken-1.csv"
+    ],
+    "repeated": [
+      "repeated-1.csv"
+    ],
+    "late": [
+      "late-1.csv"
+    ],
+    "hostile": [
+      "hostile-1.csv"
+    ]
+  },
+  "words": [
+    {
+      "en": "The owner of a Bank Mandiri account, who downloads the statement from the own internet banking.",
+      "id": "Pemilik rekening Bank Mandiri, yang mengunduh mutasi dari internet banking miliknya sendiri."
+    },
+    {
+      "en": "The file comes from the own internet banking of the owner of the account: nobody else can download it.",
+      "id": "File berasal dari internet banking milik pemilik rekening sendiri: tidak ada orang lain yang bisa mengunduhnya."
+    },
+    {
+      "en": "The owner downloads the statement from the own internet banking; Reeve calls nothing at the bank. [AWAITING DATA: the terms of the bank about exporting statements were not read]",
+      "id": "Pemilik mengunduh mutasi dari internet banking sendiri; Reeve tidak memanggil apa pun di bank. [AWAITING DATA: ketentuan bank tentang ekspor mutasi belum dibaca]"
+    },
+    {
+      "en": "The file stays where the owner keeps it. Reeve keeps the lines that were read, and of the text of a line only the part that the owner chose.",
+      "id": "File tetap di tempat pemilik menyimpannya. Reeve menyimpan baris yang sudah dibaca, dan dari teks sebuah baris hanya bagian yang dipilih pemilik."
+    }
+  ]
+}

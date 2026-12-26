@@ -7,8 +7,8 @@ use crate::api::{
     ChangeClass, ChangeCorrection, ChangeFact, ChangePay, ChangePerson, ChangePromise, ChangeRow,
     ChangeTyped, Decide, Done, EraseCall, ErrorCode, GiveAdvance, HandAnswerIn, HandCameIn,
     HandEmailIn, HandOpenIn, LanguageChoice, LockCall, MarkPaid, NewCorrection, Pause, PeopleLines,
-    PersonDone, Problem, ReadBill, Recover, Refusal, ReopenPay, RestoreCall, RowDone, Say, Setup,
-    Skip, Tell, TellAnswer, Tongue, WeekLimit,
+    PersonDone, Problem, ReadBill, Recover, Refusal, ReopenPay, RestoreCall, RowDone, Say, SayAds,
+    SayThing, Setup, Skip, Tell, TellAnswer, Tongue, WeekLimit,
 };
 use crate::api::{CameIn, MakeText, PromiseLines};
 use crate::core::Core;
@@ -49,6 +49,10 @@ pub const ROUTES: &[(Method, &str, bool)] = &[
     (Method::Get, "hand", false),
     (Method::Get, "month", true),
     (Method::Get, "pay", true),
+    (Method::Get, "things", false),
+    (Method::Get, "earned", false),
+    (Method::Get, "earned", true),
+    (Method::Get, "ads", false),
     (Method::Get, "decisions", false),
     (Method::Get, "chat", false),
     (Method::Get, "receipts", false),
@@ -82,6 +86,8 @@ pub const ROUTES: &[(Method, &str, bool)] = &[
     (Method::Post, "hand", true),
     (Method::Post, "month", true),
     (Method::Post, "pay", true),
+    (Method::Post, "things", true),
+    (Method::Post, "ads", true),
     (Method::Post, "decisions", true),
     (Method::Post, "automations", true),
     (Method::Post, "chat", true),
@@ -248,6 +254,15 @@ fn answer(core: &mut Core, call: &Call) -> Result<Reply, No> {
         (Method::Get, "came-after", None) => return Ok(Reply::json(200, &core.came_after_view(t))),
         (Method::Get, "promises", None) => return Ok(Reply::json(200, &core.promises_view(t))),
         (Method::Get, "hand", None) => return Ok(Reply::json(200, &core.hand_view(t))),
+        (Method::Get, "ads", None) => return Ok(Reply::json(200, &core.ads_view(t)?)),
+        (Method::Get, "earned", None) => return Ok(Reply::json(200, &core.earned_view(None, t)?)),
+        (Method::Get, "earned", Some(address)) => {
+            return match address.split_once('/') {
+                None => Ok(Reply::json(200, &core.earned_view(Some(address), t)?)),
+                Some((month, id)) => Ok(Reply::json(200, &core.earned_from(month, id, t)?)),
+            }
+        }
+        (Method::Get, "things", None) => return Ok(Reply::json(200, &core.things_view(t)?)),
         (Method::Get, "month", Some(month)) => {
             return Ok(Reply::json(200, &core.month_page(month, t)?))
         }
@@ -305,6 +320,16 @@ fn answer(core: &mut Core, call: &Call) -> Result<Reply, No> {
                 })
             });
             view.map(|v| Reply::json(200, &v)).ok_or_else(No::not_here)
+        }
+        (Method::Post, "ads", Some(place)) => {
+            let said: SayAds = read(call)?;
+            let step = core.change(|c, now| c.say_ads(place, &said, now));
+            ok(core, step)
+        }
+        (Method::Post, "things", Some(id)) => {
+            let said: SayThing = read(call)?;
+            let step = core.change(|c, now| c.say_thing(id, &said, now));
+            ok(core, step)
         }
         (Method::Post, "month", Some(address)) => {
             let parts: Vec<&str> = address.split('/').collect();

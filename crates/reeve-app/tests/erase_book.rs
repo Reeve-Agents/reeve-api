@@ -29,6 +29,7 @@ fn import() -> NewImport {
         order: Some(format!("2701{on:02}ABCDEF")),
         thing: Some(thing.into()),
         name: None,
+        pieces: None,
         place: "shopee".into(),
         origin: Origin::Cell(format!("Income!H{}", on + 6)),
     };

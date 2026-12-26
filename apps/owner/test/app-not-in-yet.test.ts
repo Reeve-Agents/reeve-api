@@ -90,7 +90,7 @@ describe("who owes what", () => {
       const seen = text(shown);
       expect(seen).toContain(c.data.open_text);
       expect(seen).toContain(c.data.says);
-      const cards = all(shown).filter((n) => n.tag === "h3").map(text);
+      const cards = all(shown).filter((n) => n.tag === "h2" && n.attrs.class === "name").map(text);
       expect(cards.slice(0, 4)).toEqual(["Rina Contoh", "Budi Contoh", "Kopi Tiga", "Andi Contoh"]);
       expect(seen).toContain(lang === "id" ? "Totalnya Rp1.400.000" : "Together Rp1,400,000");
       expect(text(find(shown, "ahead-box")!)).toContain("kaos");

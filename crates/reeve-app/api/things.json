@@ -1,0 +1,367 @@
+{
+  "method": "GET",
+  "path": "/api/v1/things",
+  "status": 200,
+  "en": {
+    "file": {
+      "first": "2026-12-28",
+      "first_text": "28 December 2026",
+      "read_text": "Monday 25 January"
+    },
+    "questions": [
+      {
+        "first_day": "2027-01-11",
+        "first_day_text": "11 January 2027",
+        "id": "thing-b279b7de5a96",
+        "offers": [
+          {
+            "amount": 35000,
+            "amount_text": "Rp35,000",
+            "bill": "B001",
+            "words": "Rp35,000 for one toples, on the bill of Toko Makmur of 3 January 2027 (40 toples)"
+          }
+        ],
+        "words": "Nastar (shopee) sold for Rp3,660,000 in the last 30 days of your files. What does one piece cost you?"
+      },
+      {
+        "first_day": "2027-01-20",
+        "first_day_text": "20 January 2027",
+        "id": "thing-ecf20f123c1c",
+        "offers": [],
+        "words": "Kastengel sold for Rp910,000 in the last 30 days of your files. What does one piece cost you?"
+      },
+      {
+        "first_day": "2027-01-08",
+        "first_day_text": "8 January 2027",
+        "id": "thing-4d872699d327",
+        "offers": [
+          {
+            "amount": 35000,
+            "amount_text": "Rp35,000",
+            "bill": "B001",
+            "words": "Rp35,000 for one toples, on the bill of Toko Makmur of 3 January 2027 (40 toples)"
+          }
+        ],
+        "words": "Nastar (tiktok) sold for Rp280,000 in the last 30 days of your files. What does one piece cost you?"
+      }
+    ],
+    "revision": 31,
+    "says": "The cost is what you pay for one piece, the way it is sold in the file. What you do not know stays unknown, and is never counted as Rp0.",
+    "sold_until": "2027-01-20",
+    "things": [
+      {
+        "asked_again": null,
+        "costs": [
+          {
+            "amount": 38000,
+            "from": "2026-12-28",
+            "from_text": "28 December 2026",
+            "text": "Rp38,000"
+          },
+          {
+            "amount": 41000,
+            "from": "2027-01-15",
+            "from_text": "15 January 2027",
+            "text": "Rp41,000"
+          }
+        ],
+        "first_day": "2026-12-28",
+        "id": "thing-7a3ae3cdb0ef",
+        "last_day": "2026-12-28",
+        "like": [],
+        "names": [
+          {
+            "name": "Kue Lapis",
+            "place": "shopee"
+          }
+        ],
+        "sold": 5100000,
+        "sold_text": "Rp5,100,000",
+        "state": "cost",
+        "text": "Rp41,000"
+      },
+      {
+        "asked_again": null,
+        "costs": [],
+        "first_day": "2027-01-11",
+        "id": "thing-b279b7de5a96",
+        "last_day": "2027-01-11",
+        "like": [
+          "thing-4d872699d327"
+        ],
+        "names": [
+          {
+            "name": "Nastar",
+            "place": "shopee"
+          }
+        ],
+        "sold": 3660000,
+        "sold_text": "Rp3,660,000",
+        "state": "not_said",
+        "text": "not said yet"
+      },
+      {
+        "asked_again": "Wednesday 24 February",
+        "costs": [],
+        "first_day": "2027-01-12",
+        "id": "thing-c90a0cec7a77",
+        "last_day": "2027-01-12",
+        "like": [],
+        "names": [
+          {
+            "name": "Kotak Rapat",
+            "place": "shopee"
+          }
+        ],
+        "sold": 1350000,
+        "sold_text": "Rp1,350,000",
+        "state": "unknown",
+        "text": "you do not know yet"
+      },
+      {
+        "asked_again": null,
+        "costs": [],
+        "first_day": "2027-01-20",
+        "id": "thing-ecf20f123c1c",
+        "last_day": "2027-01-20",
+        "like": [],
+        "names": [
+          {
+            "name": "Kastengel",
+            "place": "shopee"
+          }
+        ],
+        "sold": 910000,
+        "sold_text": "Rp910,000",
+        "state": "not_said",
+        "text": "not said yet"
+      },
+      {
+        "asked_again": null,
+        "costs": [],
+        "first_day": "2027-01-08",
+        "id": "thing-4d872699d327",
+        "last_day": "2027-01-08",
+        "like": [
+          "thing-b279b7de5a96"
+        ],
+        "names": [
+          {
+            "name": "Nastar",
+            "place": "tiktok"
+          }
+        ],
+        "sold": 280000,
+        "sold_text": "Rp280,000",
+        "state": "not_said",
+        "text": "not said yet"
+      },
+      {
+        "asked_again": null,
+        "costs": [
+          {
+            "amount": null,
+            "from": "2026-12-28",
+            "from_text": "28 December 2026",
+            "text": "no cost of its own"
+          }
+        ],
+        "first_day": "2027-01-12",
+        "id": "thing-884e9ce33eef",
+        "last_day": "2027-01-12",
+        "like": [],
+        "names": [
+          {
+            "name": "Ongkos Hias",
+            "place": "shopee"
+          }
+        ],
+        "sold": 250000,
+        "sold_text": "Rp250,000",
+        "state": "no_cost",
+        "text": "no cost of its own"
+      }
+    ]
+  },
+  "id": {
+    "file": {
+      "first": "2026-12-28",
+      "first_text": "28 Desember 2026",
+      "read_text": "Senin 25 Januari"
+    },
+    "questions": [
+      {
+        "first_day": "2027-01-11",
+        "first_day_text": "11 Januari 2027",
+        "id": "thing-b279b7de5a96",
+        "offers": [
+          {
+            "amount": 35000,
+            "amount_text": "Rp35.000",
+            "bill": "B001",
+            "words": "Rp35.000 per toples, di tagihan Toko Makmur tanggal 3 Januari 2027 (40 toples)"
+          }
+        ],
+        "words": "Nastar (shopee) terjual Rp3.660.000 dalam 30 hari terakhir di file Anda. Berapa modal satu buahnya?"
+      },
+      {
+        "first_day": "2027-01-20",
+        "first_day_text": "20 Januari 2027",
+        "id": "thing-ecf20f123c1c",
+        "offers": [],
+        "words": "Kastengel terjual Rp910.000 dalam 30 hari terakhir di file Anda. Berapa modal satu buahnya?"
+      },
+      {
+        "first_day": "2027-01-08",
+        "first_day_text": "8 Januari 2027",
+        "id": "thing-4d872699d327",
+        "offers": [
+          {
+            "amount": 35000,
+            "amount_text": "Rp35.000",
+            "bill": "B001",
+            "words": "Rp35.000 per toples, di tagihan Toko Makmur tanggal 3 Januari 2027 (40 toples)"
+          }
+        ],
+        "words": "Nastar (tiktok) terjual Rp280.000 dalam 30 hari terakhir di file Anda. Berapa modal satu buahnya?"
+      }
+    ],
+    "revision": 31,
+    "says": "Modal adalah yang Anda bayar untuk satu buah, seperti barang itu dijual di file. Yang belum Anda tahu tetap belum diketahui, dan tidak pernah dihitung Rp0.",
+    "sold_until": "2027-01-20",
+    "things": [
+      {
+        "asked_again": null,
+        "costs": [
+          {
+            "amount": 38000,
+            "from": "2026-12-28",
+            "from_text": "28 Desember 2026",
+            "text": "Rp38.000"
+          },
+          {
+            "amount": 41000,
+            "from": "2027-01-15",
+            "from_text": "15 Januari 2027",
+            "text": "Rp41.000"
+          }
+        ],
+        "first_day": "2026-12-28",
+        "id": "thing-7a3ae3cdb0ef",
+        "last_day": "2026-12-28",
+        "like": [],
+        "names": [
+          {
+            "name": "Kue Lapis",
+            "place": "shopee"
+          }
+        ],
+        "sold": 5100000,
+        "sold_text": "Rp5.100.000",
+        "state": "cost",
+        "text": "Rp41.000"
+      },
+      {
+        "asked_again": null,
+        "costs": [],
+        "first_day": "2027-01-11",
+        "id": "thing-b279b7de5a96",
+        "last_day": "2027-01-11",
+        "like": [
+          "thing-4d872699d327"
+        ],
+        "names": [
+          {
+            "name": "Nastar",
+            "place": "shopee"
+          }
+        ],
+        "sold": 3660000,
+        "sold_text": "Rp3.660.000",
+        "state": "not_said",
+        "text": "belum diisi"
+      },
+      {
+        "asked_again": "Rabu 24 Februari",
+        "costs": [],
+        "first_day": "2027-01-12",
+        "id": "thing-c90a0cec7a77",
+        "last_day": "2027-01-12",
+        "like": [],
+        "names": [
+          {
+            "name": "Kotak Rapat",
+            "place": "shopee"
+          }
+        ],
+        "sold": 1350000,
+        "sold_text": "Rp1.350.000",
+        "state": "unknown",
+        "text": "belum Anda tahu"
+      },
+      {
+        "asked_again": null,
+        "costs": [],
+        "first_day": "2027-01-20",
+        "id": "thing-ecf20f123c1c",
+        "last_day": "2027-01-20",
+        "like": [],
+        "names": [
+          {
+            "name": "Kastengel",
+            "place": "shopee"
+          }
+        ],
+        "sold": 910000,
+        "sold_text": "Rp910.000",
+        "state": "not_said",
+        "text": "belum diisi"
+      },
+      {
+        "asked_again": null,
+        "costs": [],
+        "first_day": "2027-01-08",
+        "id": "thing-4d872699d327",
+        "last_day": "2027-01-08",
+        "like": [
+          "thing-b279b7de5a96"
+        ],
+        "names": [
+          {
+            "name": "Nastar",
+            "place": "tiktok"
+          }
+        ],
+        "sold": 280000,
+        "sold_text": "Rp280.000",
+        "state": "not_said",
+        "text": "belum diisi"
+      },
+      {
+        "asked_again": null,
+        "costs": [
+          {
+            "amount": null,
+            "from": "2026-12-28",
+            "from_text": "28 Desember 2026",
+            "text": "tidak punya modal sendiri"
+          }
+        ],
+        "first_day": "2027-01-12",
+        "id": "thing-884e9ce33eef",
+        "last_day": "2027-01-12",
+        "like": [],
+        "names": [
+          {
+            "name": "Ongkos Hias",
+            "place": "shopee"
+          }
+        ],
+        "sold": 250000,
+        "sold_text": "Rp250.000",
+        "state": "no_cost",
+        "text": "tidak punya modal sendiri"
+      }
+    ]
+  }
+}

@@ -539,6 +539,43 @@ fn in_words(e: &Entry, t: Tongue) -> String {
                 "You read a file into your book",
                 "Anda membaca satu file ke buku Anda",
             ),
+            "ads_amount" => ("You said what you spent on ads", "Anda mengisi biaya iklan"),
+            "ads_none" => (
+                "You said that you bought no ads",
+                "Anda menyatakan tidak pasang iklan",
+            ),
+            "ads_unknown" => (
+                "You said that you do not know yet what you spent on ads",
+                "Anda menyatakan belum tahu biaya iklan",
+            ),
+            "ads_taken_back" => (
+                "You took away what you had said about ads",
+                "Anda menghapus isian soal iklan",
+            ),
+            "thing_cost" => (
+                "You said what a thing costs you",
+                "Anda mengisi modal satu barang",
+            ),
+            "thing_no_cost" => (
+                "You said that a thing has no cost of its own",
+                "Anda menyatakan satu barang tidak punya modal sendiri",
+            ),
+            "thing_unknown" => (
+                "You said that you do not know yet what a thing costs",
+                "Anda menyatakan belum tahu modal satu barang",
+            ),
+            "thing_cost_taken_back" => (
+                "You took away what a thing costs",
+                "Anda menghapus modal satu barang",
+            ),
+            "things_joined" => (
+                "You said that two names are one thing",
+                "Anda menyatakan dua nama adalah satu barang",
+            ),
+            "things_apart" => (
+                "You said that two names are two things",
+                "Anda menyatakan dua nama adalah dua barang",
+            ),
             "book_taken_out" => (
                 "You took a file out of your book",
                 "Anda mengeluarkan satu file dari buku Anda",

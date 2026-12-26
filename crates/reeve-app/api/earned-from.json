@@ -1,0 +1,339 @@
+{
+  "method": "GET",
+  "path": "/api/v1/earned/2026-12/thing-7a3ae3cdb0ef",
+  "status": 200,
+  "en": {
+    "month": {
+      "month": "2026-12",
+      "text": "December 2026"
+    },
+    "more": [],
+    "revision": 31,
+    "row": {
+      "before_ads": false,
+      "each": 9185,
+      "each_text": "Rp9,185",
+      "id": "thing-7a3ae3cdb0ef",
+      "left": 36741,
+      "loss": false,
+      "mark": "sure",
+      "mark_text": "Sure",
+      "name": "Kue Lapis",
+      "notes": [],
+      "parts": [
+        {
+          "amount": 240000,
+          "label": "Sold",
+          "part": "sales",
+          "text": "Rp240,000"
+        },
+        {
+          "amount": -18406,
+          "label": "Fees of the place",
+          "part": "fees",
+          "text": "-Rp18,406"
+        },
+        {
+          "amount": -20853,
+          "label": "Ads",
+          "part": "ads",
+          "text": "-Rp20,853"
+        },
+        {
+          "amount": -164000,
+          "label": "What it cost you",
+          "part": "cost",
+          "text": "-Rp164,000"
+        }
+      ],
+      "pieces": 4,
+      "text": "Rp36,741"
+    },
+    "sources": [
+      {
+        "amount": 60000,
+        "cell": "Income!H12",
+        "file": "F001",
+        "part": "sales",
+        "rule": null,
+        "text": "Rp60,000",
+        "words": "27 December 2026, order shopee-2026-12-27-6, Kue Lapis"
+      },
+      {
+        "amount": 60000,
+        "cell": "Income!H10",
+        "file": "F001",
+        "part": "sales",
+        "rule": null,
+        "text": "Rp60,000",
+        "words": "16 December 2026, order shopee-2026-12-16-4, Kue Lapis"
+      },
+      {
+        "amount": 60000,
+        "cell": "Income!H8",
+        "file": "F001",
+        "part": "sales",
+        "rule": null,
+        "text": "Rp60,000",
+        "words": "9 December 2026, order shopee-2026-12-09-2, Kue Lapis"
+      },
+      {
+        "amount": 60000,
+        "cell": "Income!H6",
+        "file": "F001",
+        "part": "sales",
+        "rule": null,
+        "text": "Rp60,000",
+        "words": "3 December 2026, order shopee-2026-12-03-0, Kue Lapis"
+      },
+      {
+        "amount": -4603,
+        "cell": "Income!H13",
+        "file": "F001",
+        "part": "fees",
+        "rule": null,
+        "text": "-Rp4,603",
+        "words": "27 December 2026, order shopee-2026-12-27-7, Kue Lapis"
+      },
+      {
+        "amount": -4602,
+        "cell": "Income!H11",
+        "file": "F001",
+        "part": "fees",
+        "rule": null,
+        "text": "-Rp4,602",
+        "words": "16 December 2026, order shopee-2026-12-16-5, Kue Lapis"
+      },
+      {
+        "amount": -4601,
+        "cell": "Income!H9",
+        "file": "F001",
+        "part": "fees",
+        "rule": null,
+        "text": "-Rp4,601",
+        "words": "9 December 2026, order shopee-2026-12-09-3, Kue Lapis"
+      },
+      {
+        "amount": -4600,
+        "cell": "Income!H7",
+        "file": "F001",
+        "part": "fees",
+        "rule": null,
+        "text": "-Rp4,600",
+        "words": "3 December 2026, order shopee-2026-12-03-1, Kue Lapis"
+      },
+      {
+        "amount": -20853,
+        "cell": null,
+        "file": null,
+        "part": "ads",
+        "rule": "spread",
+        "text": "-Rp20,853",
+        "words": "Rp26,500 for ads of shopee in December 2026, as you wrote, divided by sales"
+      },
+      {
+        "amount": -41000,
+        "cell": "Income!H12",
+        "file": "F001",
+        "part": "cost",
+        "rule": "cost",
+        "text": "-Rp41,000",
+        "words": "27 December 2026: 1 times Rp41,000, the cost you wrote since 1 December 2026"
+      },
+      {
+        "amount": -41000,
+        "cell": "Income!H10",
+        "file": "F001",
+        "part": "cost",
+        "rule": "cost",
+        "text": "-Rp41,000",
+        "words": "16 December 2026: 1 times Rp41,000, the cost you wrote since 1 December 2026"
+      },
+      {
+        "amount": -41000,
+        "cell": "Income!H8",
+        "file": "F001",
+        "part": "cost",
+        "rule": "cost",
+        "text": "-Rp41,000",
+        "words": "9 December 2026: 1 times Rp41,000, the cost you wrote since 1 December 2026"
+      },
+      {
+        "amount": -41000,
+        "cell": "Income!H6",
+        "file": "F001",
+        "part": "cost",
+        "rule": "cost",
+        "text": "-Rp41,000",
+        "words": "3 December 2026: 1 times Rp41,000, the cost you wrote since 1 December 2026"
+      }
+    ]
+  },
+  "id": {
+    "month": {
+      "month": "2026-12",
+      "text": "Desember 2026"
+    },
+    "more": [],
+    "revision": 31,
+    "row": {
+      "before_ads": false,
+      "each": 9185,
+      "each_text": "Rp9.185",
+      "id": "thing-7a3ae3cdb0ef",
+      "left": 36741,
+      "loss": false,
+      "mark": "sure",
+      "mark_text": "Pasti",
+      "name": "Kue Lapis",
+      "notes": [],
+      "parts": [
+        {
+          "amount": 240000,
+          "label": "Terjual",
+          "part": "sales",
+          "text": "Rp240.000"
+        },
+        {
+          "amount": -18406,
+          "label": "Biaya tempat jualan",
+          "part": "fees",
+          "text": "-Rp18.406"
+        },
+        {
+          "amount": -20853,
+          "label": "Iklan",
+          "part": "ads",
+          "text": "-Rp20.853"
+        },
+        {
+          "amount": -164000,
+          "label": "Modal",
+          "part": "cost",
+          "text": "-Rp164.000"
+        }
+      ],
+      "pieces": 4,
+      "text": "Rp36.741"
+    },
+    "sources": [
+      {
+        "amount": 60000,
+        "cell": "Income!H12",
+        "file": "F001",
+        "part": "sales",
+        "rule": null,
+        "text": "Rp60.000",
+        "words": "27 Desember 2026, pesanan shopee-2026-12-27-6, Kue Lapis"
+      },
+      {
+        "amount": 60000,
+        "cell": "Income!H10",
+        "file": "F001",
+        "part": "sales",
+        "rule": null,
+        "text": "Rp60.000",
+        "words": "16 Desember 2026, pesanan shopee-2026-12-16-4, Kue Lapis"
+      },
+      {
+        "amount": 60000,
+        "cell": "Income!H8",
+        "file": "F001",
+        "part": "sales",
+        "rule": null,
+        "text": "Rp60.000",
+        "words": "9 Desember 2026, pesanan shopee-2026-12-09-2, Kue Lapis"
+      },
+      {
+        "amount": 60000,
+        "cell": "Income!H6",
+        "file": "F001",
+        "part": "sales",
+        "rule": null,
+        "text": "Rp60.000",
+        "words": "3 Desember 2026, pesanan shopee-2026-12-03-0, Kue Lapis"
+      },
+      {
+        "amount": -4603,
+        "cell": "Income!H13",
+        "file": "F001",
+        "part": "fees",
+        "rule": null,
+        "text": "-Rp4.603",
+        "words": "27 Desember 2026, pesanan shopee-2026-12-27-7, Kue Lapis"
+      },
+      {
+        "amount": -4602,
+        "cell": "Income!H11",
+        "file": "F001",
+        "part": "fees",
+        "rule": null,
+        "text": "-Rp4.602",
+        "words": "16 Desember 2026, pesanan shopee-2026-12-16-5, Kue Lapis"
+      },
+      {
+        "amount": -4601,
+        "cell": "Income!H9",
+        "file": "F001",
+        "part": "fees",
+        "rule": null,
+        "text": "-Rp4.601",
+        "words": "9 Desember 2026, pesanan shopee-2026-12-09-3, Kue Lapis"
+      },
+      {
+        "amount": -4600,
+        "cell": "Income!H7",
+        "file": "F001",
+        "part": "fees",
+        "rule": null,
+        "text": "-Rp4.600",
+        "words": "3 Desember 2026, pesanan shopee-2026-12-03-1, Kue Lapis"
+      },
+      {
+        "amount": -20853,
+        "cell": null,
+        "file": null,
+        "part": "ads",
+        "rule": "spread",
+        "text": "-Rp20.853",
+        "words": "Iklan shopee Rp26.500 bulan Desember 2026 yang Anda isi, dibagi menurut penjualan"
+      },
+      {
+        "amount": -41000,
+        "cell": "Income!H12",
+        "file": "F001",
+        "part": "cost",
+        "rule": "cost",
+        "text": "-Rp41.000",
+        "words": "27 Desember 2026: 1 kali Rp41.000, modal yang Anda isi sejak 1 Desember 2026"
+      },
+      {
+        "amount": -41000,
+        "cell": "Income!H10",
+        "file": "F001",
+        "part": "cost",
+        "rule": "cost",
+        "text": "-Rp41.000",
+        "words": "16 Desember 2026: 1 kali Rp41.000, modal yang Anda isi sejak 1 Desember 2026"
+      },
+      {
+        "amount": -41000,
+        "cell": "Income!H8",
+        "file": "F001",
+        "part": "cost",
+        "rule": "cost",
+        "text": "-Rp41.000",
+        "words": "9 Desember 2026: 1 kali Rp41.000, modal yang Anda isi sejak 1 Desember 2026"
+      },
+      {
+        "amount": -41000,
+        "cell": "Income!H6",
+        "file": "F001",
+        "part": "cost",
+        "rule": "cost",
+        "text": "-Rp41.000",
+        "words": "3 Desember 2026: 1 kali Rp41.000, modal yang Anda isi sejak 1 Desember 2026"
+      }
+    ]
+  }
+}

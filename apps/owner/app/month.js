@@ -43,13 +43,13 @@ const line = (c, row) =>
     h("b", {}, signed(row.amount_text)),
     row.words && h("small", {}, row.words));
 
-/** A part with its count and total, and its lines when there are any. */
-function part(c, key, title, p, open) {
+/** A part with its count and total, and its lines when there are any. `tag`: its heading's level. */
+function part(c, key, title, p, open, tag = "h2") {
   const { w } = c;
   const head = `${title} · ${count(w, p.count)} · ${signed(p.total_text)}`;
   const lines = p.count === 0 ? h("p", { class: "quiet" }, w.month.noLines) : h("ul", { class: "plain" }, p.rows.map((row) => line(c, row)));
   // What matters most is in sight; the rest opens with a press and stays as the owner left it.
-  if (open) return h("div", { class: "stack" }, h("h3", {}, head), lines);
+  if (open) return h("div", { class: "stack" }, h(tag, { class: "name" }, head), lines);
   return h("details", { "data-keep": `month-${key}` }, h("summary", {}, head), lines);
 }
 
@@ -89,10 +89,10 @@ function open(c, page) {
   const { w } = c;
   return h("div", { class: "card" },
     h("h2", {}, w.month.stillOpen),
-    part(c, "open-bills", w.month.openBills, page.open_bills, true),
-    part(c, "open-pay", w.month.openPay, page.open_pay, true),
+    part(c, "open-bills", w.month.openBills, page.open_bills, true, "h3"),
+    part(c, "open-pay", w.month.openPay, page.open_pay, true, "h3"),
     h("p", {}, `${w.month.ifPaid} `, h("b", {}, signed(page.left_if_paid_text))),
-    part(c, "owe", w.month.staffOwe, page.staff_owe, true));
+    part(c, "owe", w.month.staffOwe, page.staff_owe, true, "h3"));
 }
 
 /** The money that came in and was typed: add a line, change one, take one away. */

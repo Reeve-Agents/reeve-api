@@ -133,7 +133,7 @@ select, input[type="text"], input[type="number"], input[type="time"], input[type
 /* Old and new words: beside each other when there is room, one under the other on a phone. */
 .compare { grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr)); }
 .days { display: grid; gap: 0.25rem; margin: 0; padding: 0; border: 0; }
-h3 { margin: 0; font-size: 1.125rem; font-weight: 800; }
+h3, h2.name { margin: 0; font-size: 1.125rem; font-weight: 800; letter-spacing: normal; }
 .said-by-us, .said-by-them { display: grid; gap: 0.25rem; }
 .said-by-us { padding-left: 1.5rem; }
 .said-by-them { padding-right: 1.5rem; }
@@ -146,7 +146,7 @@ summary { min-height: 48px; display: flex; align-items: center; cursor: pointer;
 details > p, details > ul { padding-bottom: 0.5rem; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 #question:focus, h1:focus { outline: none; }
-.said.unseen:not(:empty) { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.only-read, .said.unseen:not(:empty) { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* Before the buttons of a decision: label and text share a line. */
 .brief { display: grid; gap: 0.5rem; margin: 0; }

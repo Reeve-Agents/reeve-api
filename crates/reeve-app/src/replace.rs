@@ -189,6 +189,10 @@ impl Core {
 
     /// Who the telling, as it stands, would double.
     pub(crate) fn rival_ids(&self, telling: &Telling) -> Result<Vec<String>, No> {
+        // A text with a figure of the owner's that is not answered yet has no plan, and no rival.
+        if !self.figures_to_confirm(telling).is_empty() {
+            return Ok(Vec::new());
+        }
         let Some(plan) = self.plan_of_telling(telling)? else {
             return Ok(Vec::new());
         };

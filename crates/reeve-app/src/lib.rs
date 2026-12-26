@@ -9,6 +9,7 @@
 #![allow(clippy::redundant_closure)]
 
 pub mod address;
+mod ads;
 pub mod again;
 pub mod answer_check;
 pub mod answers;
@@ -31,6 +32,7 @@ pub mod contact;
 pub mod core;
 pub mod decide;
 pub mod desk;
+mod earned;
 pub mod erase;
 mod erase_codes;
 mod erase_copies;
@@ -73,6 +75,7 @@ pub mod screens;
 pub mod start;
 pub mod state;
 pub mod tell;
+mod things;
 mod trust;
 pub mod views;
 pub mod web;

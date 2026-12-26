@@ -262,6 +262,7 @@ fn without_a_server_the_mail_is_kept_in_the_practice_file_and_no_receipt_names_a
     assert_eq!(file.lines().count(), 1);
     assert!(file.contains(EMAIL) && file.contains("foto nikah"), "{file}");
     let receipts = std::fs::read_to_string(p.folder.join("receipts.jsonl")).unwrap();
+    let receipts = common::without_hashes(&receipts);
     for hidden in [EMAIL, "Rina", "foto nikah", "1.500.000", "1500000", "0812"] {
         assert!(!receipts.contains(hidden), "{hidden} is in a receipt");
     }

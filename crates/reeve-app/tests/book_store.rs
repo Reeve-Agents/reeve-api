@@ -134,6 +134,7 @@ fn payouts(days: std::ops::RangeInclusive<i64>) -> NewImport {
         order: Some(format!("2701{on:02}ABCDEF")),
         thing: None,
         name: None,
+        pieces: None,
         place: "shopee".into(),
         origin: Origin::Cell(format!("Income!{column}{}", on + 6)),
     };
@@ -419,7 +420,7 @@ fn what_is_about_a_buyer_is_in_no_file_and_a_name_in_a_thing_can_be_found() {
             }
         }
     }
-    let no_marks = all.replace(['-', ' '], "");
+    let no_marks = common::without_hashes(&all).replace(['-', ' '], "");
     for bad in ["3456", "surat.id", "sari.contoh", "9876", "3174", "budi"] {
         assert!(!no_marks.contains(bad), "{bad}");
     }

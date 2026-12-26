@@ -34,9 +34,11 @@ fn a_wrong_change_is_refused_and_changes_nothing() {
     let (_, path) = proposal(&p, &both());
     let before = p.get("/tell");
     for (what, change) in [
+        // A figure and a link of the owner's own are not refused any more: they are asked about, once
+        // (tell_figures). A claim that BR-012 refuses stays refused.
         (
-            "a figure and a link",
-            json!({"message": "Pay Rp 9.999.000 now http://evil.example (Made with AI assistance)"}),
+            "a health claim next to a figure",
+            json!({"message": "Pay Rp 9.999.000, this cures everything, 100% aman (Made with AI assistance)"}),
         ),
         (
             "a place Reeve does not know",

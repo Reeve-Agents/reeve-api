@@ -2,12 +2,14 @@
 #![allow(dead_code)]
 
 use reeve_app::api::Tongue;
+use reeve_app::book_store::NewImport;
 use reeve_app::chat::Channel;
 use reeve_app::core::{Core, Options};
 use reeve_app::rooms::House;
 use reeve_app::screens::Screens;
 use reeve_app::tell::{Proposer, Reading, Request, Rules};
 use reeve_app::web::{Call, Method, Rooms};
+use reeve_control::book::line::{Day, Head, Kind, Line, Once, Origin, FORMAT};
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -135,6 +137,65 @@ impl Program {
     pub fn restart_locked(&mut self) {
         self.lock = true;
         self.restart();
+    }
+
+    /// A payout file of a place is read in: (thing, kind, amount, day). There is no route for that
+    /// yet, so the program ends, the file goes into its book, and it starts again. "+Nastar" is in the
+    /// order of the line before it, and "+" too, without the name of a thing.
+    pub fn read_in(&mut self, place: &str, lines: &[(&str, Kind, u64, &str)]) -> String {
+        let day = |d: &str| Day::try_from(d.to_string()).unwrap();
+        let mut order = 0;
+        let made: Vec<Line> = lines
+            .iter()
+            .enumerate()
+            .map(|(n, (thing, kind, amount, on))| {
+                let (same, thing) = (thing.starts_with('+'), thing.trim_start_matches('+'));
+                order = if same { order } else { n };
+                (n, order, thing, kind, amount, on)
+            })
+            .map(|(n, order, thing, kind, amount, on)| Line {
+                kind: *kind,
+                amount: *amount,
+                day: day(on),
+                paid_out: Some(day(on)),
+                order: Some(format!("{place}-{on}-{order}")),
+                thing: (!thing.is_empty()).then(|| thing.to_string()),
+                name: None,
+                pieces: (*kind == Kind::Sale).then_some(1),
+                place: place.into(),
+                origin: Origin::Cell(format!("Income!H{}", n + 6)),
+            })
+            .collect();
+        let head = Head {
+            format: FORMAT,
+            file: reeve_receipts::sha256_hex(format!("{place}{lines:?}").as_bytes()),
+            source: format!("{place}-payout-file"),
+            version: 1,
+            once: Once::Rows,
+            bank: false,
+            as_of: made.iter().map(|l| l.day).max().unwrap(),
+            lines: made.len() as u32,
+        };
+        self.add_import(head, made)
+    }
+
+    /// An import that was read from a file goes into the book, and the program starts again.
+    pub fn add_import(&mut self, head: Head, lines: Vec<Line>) -> String {
+        let new = NewImport { head, lines, are_orders: Some(true) };
+        self.off();
+        let now = self.now();
+        let options = Options {
+            practice: self.practice,
+            clock: Box::new(move || Some(now)),
+            proposer: Box::new(Rules),
+            rounds: 2,
+            channel: self.channel.clone(),
+        };
+        let mut core = Core::open(&self.folder, options).unwrap();
+        let id = core.change(|c, now| c.book_add(&new, now)).unwrap().id;
+        drop(core);
+        self.start();
+        id
     }
 
     /// The program is off.
@@ -317,13 +378,33 @@ impl Drop for Program {
     }
 }
 
+/// A hash or an id made from one. A phone number has digits only, so it is never taken for one.
+fn is_hash(word: &str) -> bool {
+    let hex = word.bytes().all(|b| b.is_ascii_hexdigit());
+    word.len() >= 12 && hex && word.bytes().any(|b| b.is_ascii_alphabetic())
+}
+
+/// The text with every hash left out. A search for "0812" finds it in a random hash about once in a
+/// hundred runs, and that is no phone number.
+pub fn without_hashes(text: &str) -> String {
+    let words = text.split_inclusive(|c: char| !c.is_ascii_alphanumeric());
+    let kept = words.map(|w| {
+        let word = w.trim_end_matches(|c: char| !c.is_ascii_alphanumeric());
+        if is_hash(word) {
+            &w[word.len()..]
+        } else {
+            w
+        }
+    });
+    kept.collect()
+}
+
 fn collect(value: &Value, words: &mut BTreeSet<String>) {
     match value {
         Value::String(text) => {
-            let hex = |w: &str| w.len() >= 12 && w.bytes().all(|b| b.is_ascii_hexdigit());
             let all = text.split(|c: char| !c.is_alphanumeric());
             words.extend(
-                all.filter(|w| !w.is_empty() && !hex(w))
+                all.filter(|w| !w.is_empty() && !is_hash(w))
                     .map(str::to_lowercase),
             );
         }

@@ -23,7 +23,7 @@ use reeve_control::schedule::Date;
 use reeve_verify::attachments::{Attachments, SimulationSummary, TestSummary};
 use reeve_verify::bundle::{Bundle, TestEntry};
 use reeve_verify::freeze::{Draft, Frozen};
-use reeve_verify::validator::{validate, Facts};
+use reeve_verify::validator::Facts;
 use reeve_verify::Lang;
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
@@ -579,7 +579,10 @@ fn judge_text(
     // What only the owner reads is checked for its amounts and its label.
     let rules: Option<&[&str]> = (plan.parts.place == Place::Inbox).then_some(&["R10", "R15"]);
     let on_the_page = plan.parts.place == Place::Page && !crate::claims::public(text).is_empty();
-    if text.contains(['{', '}']) || !validate(text, &facts, rules).is_empty() || on_the_page {
+    // The figures that the owner wrote and said yes to are not what the checker looks for.
+    let mut facts = facts;
+    facts.original_prices = plan.facts_with_figures(&[]).original_prices;
+    if text.contains(['{', '}']) || !plan.claims_in(text, facts, rules).is_empty() || on_the_page {
         found.insert(CLAIM);
     }
 }
