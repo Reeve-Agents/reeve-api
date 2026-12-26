@@ -2,31 +2,31 @@
   "method": "POST",
   "path": "/api/v1/tell",
   "request": {
-    "words": "posting tiap senin: kue cuma Rp15.000",
+    "words": "posting promo kue tiap senin",
     "pasted": null
   },
   "status": 200,
   "en": {
     "revision": 7,
     "id": "tell-2",
-    "words": "post every monday: cake only Rp15.000",
+    "words": "post the cake promo every monday",
     "step": "question",
     "message": "One question first.",
     "question": {
-      "can_write": false,
+      "question": "What should the post say?",
       "options": [
         {
-          "answer": "yes",
-          "label": "Yes, that is right",
-          "recommended": false
+          "answer": "simple",
+          "label": "\"Cake promo today. Come by or write to us.\"",
+          "recommended": true
         },
         {
-          "answer": "no",
-          "label": "No, leave it",
+          "answer": "question",
+          "label": "\"Which cake would you like to see this week?\"",
           "recommended": false
         }
       ],
-      "question": "Rp15.000: you wrote this. Reeve cannot check it. Is that right?"
+      "can_write": true
     },
     "proposal": null,
     "decision": null,
@@ -35,24 +35,24 @@
   "id": {
     "revision": 7,
     "id": "tell-2",
-    "words": "posting tiap senin: kue cuma Rp15.000",
+    "words": "posting promo kue tiap senin",
     "step": "question",
     "message": "Satu pertanyaan dulu.",
     "question": {
-      "can_write": false,
+      "question": "Apa isi unggahannya?",
       "options": [
         {
-          "answer": "yes",
-          "label": "Ya, benar begitu",
-          "recommended": false
+          "answer": "simple",
+          "label": "\"Promo kue hari ini. Mampir atau kirim pesan ke kami.\"",
+          "recommended": true
         },
         {
-          "answer": "no",
-          "label": "Tidak, tinggalkan",
+          "answer": "question",
+          "label": "\"Kue apa yang Anda tunggu minggu ini?\"",
           "recommended": false
         }
       ],
-      "question": "Rp15.000 ini Anda yang menulis. Reeve tidak bisa memeriksanya. Benar begitu?"
+      "can_write": true
     },
     "proposal": null,
     "decision": null,
