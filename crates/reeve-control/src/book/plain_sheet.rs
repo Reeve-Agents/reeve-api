@@ -16,10 +16,15 @@
 //!   owner's choice.
 //!
 //! Money in is a sale, money out is a cost, a fee is a platform fee: the lines keep the name of the
-//! column. Nothing here is a bank statement (T-CN-758, next PR).
+//! column.
+//!
+//! **A statement of an account** is a plain sheet with `bank: Some(keep)` (T-CN-758, second PR): the
+//! money is other money in and out, the column of the thing is the text of the line and only the
+//! part that `keep` says stays (a bank writes the name of whoever paid into it), and the line
+//! confirms money and adds none (BR-034). See [`common_words`] for what the owner picks from.
 
 use super::lines::{DaysAs, Form};
-use super::shop_file::{Imported, Reader, Refused};
+use super::shop_file::{words_of_text, Imported, Keep, Reader, Refused};
 use reeve_connectors::forms::sheet::{Book, CellKind, Row, Sheet, SheetKind};
 use reeve_verify::Lang;
 use serde::{Deserialize, Serialize};
@@ -138,6 +143,10 @@ pub struct Choice {
     /// thousands, `.` or `,`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thousands: Option<char>,
+    /// A statement of an account: the column of the thing is the text of the line, and this is the
+    /// part of it that stays. No fee, status or pieces then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bank: Option<Keep>,
 }
 
 /// Which way the money goes.
@@ -176,6 +185,9 @@ pub enum Mistake {
     Place,
     /// A status with no words, or the same word on both sides.
     Words(String),
+    /// A statement of an account with a fee, a status or pieces, or a part of the text to keep that
+    /// cannot be used.
+    Bank(String),
 }
 
 /// A question that the file cannot answer itself.
@@ -425,6 +437,15 @@ impl Choice {
 
     /// The choice fits the file, and nobody is chosen twice.
     pub fn check(&self, columns: &Columns) -> Result<(), Mistake> {
+        if let Some(keep) = &self.bank {
+            let wrong = [("fee", self.fee.is_some()), ("status", self.status.is_some()), ("pieces", self.pieces.is_some())];
+            if let Some((what, _)) = wrong.iter().find(|(_, set)| *set) {
+                return Err(Mistake::Bank((*what).into()));
+            }
+            if !keep.fits() {
+                return Err(Mistake::Bank("keep".into()));
+            }
+        }
         let mut seen = BTreeSet::new();
         for name in self.chosen() {
             if !columns.names.iter().any(|n| n == name) {
@@ -456,24 +477,27 @@ impl Choice {
     fn form(&self, days: Option<DaysAs>, thousands: Option<char>) -> Result<(Form, Option<(String, String)>), String> {
         let mut columns = serde_json::Map::new();
         let mut signed = None;
+        let bank = self.bank.is_some();
         let money = |kind: &str, sign: &str| json!({"money": {"kind": kind, "sign": sign}});
+        // A statement has no sales and no costs, it has money in and out.
+        let (is_in, is_out) = if bank { ("other_in", "other_out") } else { ("sale", "cost") };
         columns.insert(self.day.clone(), json!("day"));
         match &self.money {
             Money::In(c) => {
-                columns.insert(c.clone(), money("sale", "plus"));
+                columns.insert(c.clone(), money(is_in, "plus"));
             }
             Money::Out(c) => {
-                columns.insert(c.clone(), money("cost", "plus"));
+                columns.insert(c.clone(), money(is_out, "plus"));
             }
             Money::Signed(c) => {
                 let out = format!("{c} (out)");
-                columns.insert(c.clone(), money("sale", "plus"));
-                columns.insert(out.clone(), money("cost", "minus"));
+                columns.insert(c.clone(), money(is_in, "plus"));
+                columns.insert(out.clone(), money(is_out, "minus"));
                 signed = Some((c.clone(), out));
             }
             Money::Both { came_in, went_out } => {
-                columns.insert(came_in.clone(), money("sale", "plus"));
-                columns.insert(went_out.clone(), money("cost", "plus"));
+                columns.insert(came_in.clone(), money(is_in, "plus"));
+                columns.insert(went_out.clone(), money(is_out, "plus"));
             }
         }
         if let Some(c) = &self.order {
@@ -503,6 +527,9 @@ impl Choice {
             "place": {"fixed": self.place}, "columns": columns,
         });
         let object = form.as_object_mut().expect("an object");
+        if bank {
+            object.insert("bank".into(), Value::Bool(true));
+        }
         if let Some(d) = days {
             object.insert("days".into(), serde_json::to_value(d).map_err(|e| e.to_string())?);
         }
@@ -599,7 +626,7 @@ pub fn read(book: &Book, columns: &Columns, choice: &Choice) -> Result<Imported,
         .filter(|n| !chosen.contains(n.as_str()))
         .cloned()
         .collect();
-    let reader = Reader::plain(form, drop, signed);
+    let reader = Reader::plain(form, drop, signed).with_keep(choice.bank.clone().unwrap_or_default());
     reader.read(book, None).map_err(Stop::Refused)
 }
 
@@ -725,3 +752,23 @@ pub fn status_words(book: &Book, columns: &Columns, heading: &str) -> Option<BTr
     (words.len() <= STATUS_WORDS).then_some(words)
 }
 
+
+/// The words that come again and again in the text of a column, with how often: what a bank writes
+/// for a kind of transfer (`TRSF`, `QRIS`, `BIAYA`). A word seen once is more likely a name, so only
+/// words seen at least twice are given, the most common first, at most 30. The owner picks from them
+/// what `Keep::Words` keeps. Words with digits in them (an account, a phone) are never in the list.
+pub fn common_words(book: &Book, columns: &Columns, heading: &str) -> Vec<(String, usize)> {
+    let mut seen: BTreeMap<String, usize> = BTreeMap::new();
+    for text in cells_of(book, columns, heading) {
+        for word in words_of_text(text) {
+            if word.chars().any(|c| c.is_ascii_digit()) || !word.chars().any(char::is_alphabetic) {
+                continue;
+            }
+            *seen.entry(word.to_uppercase()).or_default() += 1;
+        }
+    }
+    let mut all: Vec<(String, usize)> = seen.into_iter().filter(|(_, n)| *n >= 2).collect();
+    all.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    all.truncate(30);
+    all
+}
