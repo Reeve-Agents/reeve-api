@@ -23,7 +23,7 @@ use reeve_control::schedule::Date;
 use reeve_verify::attachments::{Attachments, SimulationSummary, TestSummary};
 use reeve_verify::bundle::{Bundle, TestEntry};
 use reeve_verify::freeze::{Draft, Frozen};
-use reeve_verify::validator::{validate, Facts};
+use reeve_verify::validator::Facts;
 use reeve_verify::Lang;
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};

@@ -36,6 +36,7 @@ use reeve_control::reply_routing::{
 use reeve_control::schedule::wib_day;
 use reeve_control::workflow_scope::{ApprovedScope, ScopeLimits};
 use reeve_receipts::{append_checked, sha256_hex, short_id, Body, DecisionBody};
+use reeve_verify::figures::{figures_in, Kind as FigureKind};
 use reeve_verify::ledger_bridge::{append_audit, AuditResult};
 use reeve_verify::sanitize::tag_untrusted;
 use reeve_verify::validator::{passes, rupiah_in, Facts};
@@ -289,7 +290,15 @@ impl Class {
                 return money;
             }
         }
-        if !rupiah_in(question).is_empty() {
+        // An amount in any spelling, in words, in another currency, or a percent is a question about a
+        // price; a plain number is not.
+        if figures_in(question).iter().any(|f| {
+            matches!(
+                f.kind,
+                FigureKind::Money | FigureKind::Currency | FigureKind::Percent
+            )
+        }) || !rupiah_in(question).is_empty()
+        {
             return Class::Price;
         }
         let mut fits = CLASSES.into_iter().filter(|c| says(*c));

@@ -470,19 +470,32 @@ impl Plan {
         Ok(())
     }
 
-    /// What the Validator finds in a text. The rules about figures (a price that is not listed, a
-    /// link, a long number) are left out for the figures that the owner wrote and said yes to: each
-    /// one of them is named on the card. Every other rule reads the whole text.
+    /// What the Validator finds in a text. Every rule reads the whole text, except the three about
+    /// figures (a price that is not listed, a link, a long number): those read it without the figures
+    /// that the owner wrote and said yes to, which the card names. A figure that is not among them is
+    /// found as before, also when it stands next to one that is.
     pub fn claims_in(
         &self,
         text: &str,
         facts: Facts,
         rules: Option<&[&str]>,
     ) -> Vec<reeve_verify::validator::Hit> {
-        validate(text, &facts, rules)
+        let about_figures = |rule: &str| matches!(rule, "R10" | "R22" | "R24");
+        let mut hits: Vec<_> = validate(text, &facts, rules)
             .into_iter()
-            .filter(|hit| self.figures.is_empty() || !matches!(hit.rule, "R10" | "R22" | "R24"))
-            .collect()
+            .filter(|hit| self.figures.is_empty() || !about_figures(hit.rule))
+            .collect();
+        if !self.figures.is_empty() {
+            let rest = self.figures.iter().fold(text.to_string(), |text, said| {
+                text.replace(said.as_str(), " ")
+            });
+            hits.extend(
+                validate(&rest, &facts, rules)
+                    .into_iter()
+                    .filter(|hit| about_figures(hit.rule)),
+            );
+        }
+        hits
     }
 
     /// The facts for a text of this run: these amounts, and the prices the owner wrote and said yes to

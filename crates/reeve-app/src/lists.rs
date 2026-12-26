@@ -9,7 +9,7 @@ use crate::plan::{Both, Plan, Row};
 use crate::state::No;
 use crate::words::{both, lang, pick};
 use reeve_control::cost_card::rupiah;
-use reeve_verify::validator::rupiah_in;
+use reeve_verify::figures::{figures_in, Kind};
 
 const MAX_ROWS: usize = 200;
 /// People in one pay month (INC-5 plan, "Limits").
@@ -146,7 +146,11 @@ impl Core {
             }
             ListId::Pay => row.name.clone(),
         };
-        if !rupiah_in(&shown).is_empty() {
+        // An amount in any spelling, a percent or a sum in another currency; a plain number is a number.
+        if figures_in(&shown)
+            .iter()
+            .any(|f| !matches!(f.kind, Kind::Number | Kind::Account | Kind::Link))
+        {
             return Err(No::not_accepted([
                 "Reeve would read this as an amount of money. Please use another name or unit.",
                 "Reeve akan membacanya sebagai jumlah uang. Mohon pakai nama atau satuan lain.",
