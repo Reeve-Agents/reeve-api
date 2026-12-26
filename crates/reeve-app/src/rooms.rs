@@ -50,6 +50,8 @@ pub const ROUTES: &[(Method, &str, bool)] = &[
     (Method::Get, "month", true),
     (Method::Get, "pay", true),
     (Method::Get, "things", false),
+    (Method::Get, "earned", false),
+    (Method::Get, "earned", true),
     (Method::Get, "ads", false),
     (Method::Get, "decisions", false),
     (Method::Get, "chat", false),
@@ -253,6 +255,13 @@ fn answer(core: &mut Core, call: &Call) -> Result<Reply, No> {
         (Method::Get, "promises", None) => return Ok(Reply::json(200, &core.promises_view(t))),
         (Method::Get, "hand", None) => return Ok(Reply::json(200, &core.hand_view(t))),
         (Method::Get, "ads", None) => return Ok(Reply::json(200, &core.ads_view(t)?)),
+        (Method::Get, "earned", None) => return Ok(Reply::json(200, &core.earned_view(None, t)?)),
+        (Method::Get, "earned", Some(address)) => {
+            return match address.split_once('/') {
+                None => Ok(Reply::json(200, &core.earned_view(Some(address), t)?)),
+                Some((month, id)) => Ok(Reply::json(200, &core.earned_from(month, id, t)?)),
+            }
+        }
         (Method::Get, "things", None) => return Ok(Reply::json(200, &core.things_view(t)?)),
         (Method::Get, "month", Some(month)) => {
             return Ok(Reply::json(200, &core.month_page(month, t)?))

@@ -126,6 +126,9 @@ fn every_example_has_the_shape_of_its_route() {
     answer::<Ads>(seen, "ads");
     both::<SayAds, Done>(seen, "ads-amount");
     both::<SayAds, Done>(seen, "ads-none");
+    answer::<Earned>(seen, "earned");
+    answer::<Earned>(seen, "earned-month");
+    answer::<EarnedFrom>(seen, "earned-from");
     answer::<Things>(seen, "things");
     both::<SayThing, Done>(seen, "thing-cost");
     both::<SayThing, Refusal>(seen, "thing-nothing");

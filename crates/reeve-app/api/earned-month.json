@@ -1,0 +1,359 @@
+{
+  "method": "GET",
+  "path": "/api/v1/earned/2026-12",
+  "status": 200,
+  "en": {
+    "month": {
+      "month": "2026-12",
+      "text": "December 2026"
+    },
+    "months": [
+      {
+        "month": "2027-01",
+        "text": "January 2027"
+      },
+      {
+        "month": "2026-12",
+        "text": "December 2026"
+      }
+    ],
+    "payout": {
+      "matches": true,
+      "off": 0,
+      "words": "Matches the payouts: yes, to the rupiah."
+    },
+    "revision": 31,
+    "says": "What is left after everything that Reeve knows of: fees, refunds, shipping, tax the place took, ads and what it cost you. It is not a tax figure. An order counts in the month in which it was sold.",
+    "things": [
+      {
+        "before_ads": false,
+        "each": 9185,
+        "each_text": "Rp9,185",
+        "id": "thing-7a3ae3cdb0ef",
+        "left": 36741,
+        "loss": false,
+        "mark": "sure",
+        "mark_text": "Sure",
+        "name": "Kue Lapis",
+        "notes": [],
+        "parts": [
+          {
+            "amount": 240000,
+            "label": "Sold",
+            "part": "sales",
+            "text": "Rp240,000"
+          },
+          {
+            "amount": -18406,
+            "label": "Fees of the place",
+            "part": "fees",
+            "text": "-Rp18,406"
+          },
+          {
+            "amount": -20853,
+            "label": "Ads",
+            "part": "ads",
+            "text": "-Rp20,853"
+          },
+          {
+            "amount": -164000,
+            "label": "What it cost you",
+            "part": "cost",
+            "text": "-Rp164,000"
+          }
+        ],
+        "pieces": 4,
+        "text": "Rp36,741"
+      },
+      {
+        "before_ads": false,
+        "each": -4375,
+        "each_text": "a loss of Rp4,375",
+        "id": "thing-b279b7de5a96",
+        "left": -4375,
+        "loss": true,
+        "mark": "sure",
+        "mark_text": "Sure",
+        "name": "Nastar",
+        "notes": [],
+        "parts": [
+          {
+            "amount": 40000,
+            "label": "Sold",
+            "part": "sales",
+            "text": "Rp40,000"
+          },
+          {
+            "amount": -2900,
+            "label": "Fees of the place",
+            "part": "fees",
+            "text": "-Rp2,900"
+          },
+          {
+            "amount": -3475,
+            "label": "Ads",
+            "part": "ads",
+            "text": "-Rp3,475"
+          },
+          {
+            "amount": -38000,
+            "label": "What it cost you",
+            "part": "cost",
+            "text": "-Rp38,000"
+          }
+        ],
+        "pieces": 1,
+        "text": "a loss of Rp4,375"
+      },
+      {
+        "before_ads": false,
+        "each": null,
+        "each_text": "not known yet",
+        "id": "thing-c90a0cec7a77",
+        "left": null,
+        "loss": false,
+        "mark": "unknown",
+        "mark_text": "Not known",
+        "name": "Kotak Rapat",
+        "notes": [
+          "What it costs you is not said yet for some or all of these sales."
+        ],
+        "parts": [
+          {
+            "amount": 25000,
+            "label": "Sold",
+            "part": "sales",
+            "text": "Rp25,000"
+          },
+          {
+            "amount": -2172,
+            "label": "Ads",
+            "part": "ads",
+            "text": "-Rp2,172"
+          }
+        ],
+        "pieces": 1,
+        "text": "not known yet"
+      }
+    ],
+    "total": {
+      "before_ads": false,
+      "each": null,
+      "each_text": "",
+      "id": "all",
+      "left": null,
+      "loss": false,
+      "mark": "unknown",
+      "mark_text": "Not known",
+      "name": "December 2026",
+      "notes": [
+        "What it costs you is not said yet for some or all of these sales."
+      ],
+      "parts": [
+        {
+          "amount": 305000,
+          "label": "Sold",
+          "part": "sales",
+          "text": "Rp305,000"
+        },
+        {
+          "amount": -21306,
+          "label": "Fees of the place",
+          "part": "fees",
+          "text": "-Rp21,306"
+        },
+        {
+          "amount": -26500,
+          "label": "Ads",
+          "part": "ads",
+          "text": "-Rp26,500"
+        },
+        {
+          "amount": -202000,
+          "label": "What it cost you",
+          "part": "cost",
+          "text": "-Rp202,000"
+        }
+      ],
+      "pieces": null,
+      "text": "not known yet"
+    }
+  },
+  "id": {
+    "month": {
+      "month": "2026-12",
+      "text": "Desember 2026"
+    },
+    "months": [
+      {
+        "month": "2027-01",
+        "text": "Januari 2027"
+      },
+      {
+        "month": "2026-12",
+        "text": "Desember 2026"
+      }
+    ],
+    "payout": {
+      "matches": true,
+      "off": 0,
+      "words": "Cocok dengan uang cair: ya, sampai rupiahnya."
+    },
+    "revision": 31,
+    "says": "Sisa setelah semua yang Reeve tahu: biaya, pengembalian, ongkir, pajak yang dipotong, iklan, dan modal. Ini bukan angka pajak. Pesanan dihitung di bulan terjualnya.",
+    "things": [
+      {
+        "before_ads": false,
+        "each": 9185,
+        "each_text": "Rp9.185",
+        "id": "thing-7a3ae3cdb0ef",
+        "left": 36741,
+        "loss": false,
+        "mark": "sure",
+        "mark_text": "Pasti",
+        "name": "Kue Lapis",
+        "notes": [],
+        "parts": [
+          {
+            "amount": 240000,
+            "label": "Terjual",
+            "part": "sales",
+            "text": "Rp240.000"
+          },
+          {
+            "amount": -18406,
+            "label": "Biaya tempat jualan",
+            "part": "fees",
+            "text": "-Rp18.406"
+          },
+          {
+            "amount": -20853,
+            "label": "Iklan",
+            "part": "ads",
+            "text": "-Rp20.853"
+          },
+          {
+            "amount": -164000,
+            "label": "Modal",
+            "part": "cost",
+            "text": "-Rp164.000"
+          }
+        ],
+        "pieces": 4,
+        "text": "Rp36.741"
+      },
+      {
+        "before_ads": false,
+        "each": -4375,
+        "each_text": "rugi Rp4.375",
+        "id": "thing-b279b7de5a96",
+        "left": -4375,
+        "loss": true,
+        "mark": "sure",
+        "mark_text": "Pasti",
+        "name": "Nastar",
+        "notes": [],
+        "parts": [
+          {
+            "amount": 40000,
+            "label": "Terjual",
+            "part": "sales",
+            "text": "Rp40.000"
+          },
+          {
+            "amount": -2900,
+            "label": "Biaya tempat jualan",
+            "part": "fees",
+            "text": "-Rp2.900"
+          },
+          {
+            "amount": -3475,
+            "label": "Iklan",
+            "part": "ads",
+            "text": "-Rp3.475"
+          },
+          {
+            "amount": -38000,
+            "label": "Modal",
+            "part": "cost",
+            "text": "-Rp38.000"
+          }
+        ],
+        "pieces": 1,
+        "text": "rugi Rp4.375"
+      },
+      {
+        "before_ads": false,
+        "each": null,
+        "each_text": "belum tahu",
+        "id": "thing-c90a0cec7a77",
+        "left": null,
+        "loss": false,
+        "mark": "unknown",
+        "mark_text": "Belum tahu",
+        "name": "Kotak Rapat",
+        "notes": [
+          "Modal untuk sebagian atau semua penjualan ini belum diisi."
+        ],
+        "parts": [
+          {
+            "amount": 25000,
+            "label": "Terjual",
+            "part": "sales",
+            "text": "Rp25.000"
+          },
+          {
+            "amount": -2172,
+            "label": "Iklan",
+            "part": "ads",
+            "text": "-Rp2.172"
+          }
+        ],
+        "pieces": 1,
+        "text": "belum tahu"
+      }
+    ],
+    "total": {
+      "before_ads": false,
+      "each": null,
+      "each_text": "",
+      "id": "all",
+      "left": null,
+      "loss": false,
+      "mark": "unknown",
+      "mark_text": "Belum tahu",
+      "name": "Desember 2026",
+      "notes": [
+        "Modal untuk sebagian atau semua penjualan ini belum diisi."
+      ],
+      "parts": [
+        {
+          "amount": 305000,
+          "label": "Terjual",
+          "part": "sales",
+          "text": "Rp305.000"
+        },
+        {
+          "amount": -21306,
+          "label": "Biaya tempat jualan",
+          "part": "fees",
+          "text": "-Rp21.306"
+        },
+        {
+          "amount": -26500,
+          "label": "Iklan",
+          "part": "ads",
+          "text": "-Rp26.500"
+        },
+        {
+          "amount": -202000,
+          "label": "Modal",
+          "part": "cost",
+          "text": "-Rp202.000"
+        }
+      ],
+      "pieces": null,
+      "text": "belum tahu"
+    }
+  }
+}

@@ -304,6 +304,10 @@ fn names_that_the_owner_joined_are_one_figure() {
     assert_eq!((lapis.pieces, lapis.names.len()), (Some(3), 2));
     // The ads of the other place are not known, so all of it is before ads.
     assert!(lapis.before_ads && !thing(&all, november(), "Nastar").before_ads);
+    // Ads of one place are paid by what was sold there: 160 of 200, and not 230 of 270.
+    let told = ads(&book, &[("2026-11-03", "2026-11-30", AdSays::Rupiah(20_000))]);
+    let all = earned(&book, &things, &told);
+    assert_eq!(thing(&all, november(), "Lapis").sum().parts[&Part::Ads], -16_000);
 }
 
 #[test]
