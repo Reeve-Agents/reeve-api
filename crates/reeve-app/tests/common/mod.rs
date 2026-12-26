@@ -140,21 +140,28 @@ impl Program {
     }
 
     /// A payout file of a place is read in: (thing, kind, amount, day). There is no route for that
-    /// yet, so the program ends, the file goes into its book, and it starts again.
+    /// yet, so the program ends, the file goes into its book, and it starts again. "+Nastar" is in the
+    /// order of the line before it, and "+" too, without the name of a thing.
     pub fn read_in(&mut self, place: &str, lines: &[(&str, Kind, u64, &str)]) -> String {
         let day = |d: &str| Day::try_from(d.to_string()).unwrap();
+        let mut order = 0;
         let made: Vec<Line> = lines
             .iter()
             .enumerate()
-            .map(|(n, (thing, kind, amount, on))| Line {
+            .map(|(n, (thing, kind, amount, on))| {
+                let (same, thing) = (thing.starts_with('+'), thing.trim_start_matches('+'));
+                order = if same { order } else { n };
+                (n, order, thing, kind, amount, on)
+            })
+            .map(|(n, order, thing, kind, amount, on)| Line {
                 kind: *kind,
                 amount: *amount,
                 day: day(on),
                 paid_out: Some(day(on)),
-                order: Some(format!("{place}-{on}-{n}")),
-                thing: Some(thing.to_string()),
+                order: Some(format!("{place}-{on}-{order}")),
+                thing: (!thing.is_empty()).then(|| thing.to_string()),
                 name: None,
-                pieces: None,
+                pieces: (*kind == Kind::Sale).then_some(1),
                 place: place.into(),
                 origin: Origin::Cell(format!("Income!H{}", n + 6)),
             })

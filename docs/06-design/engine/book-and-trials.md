@@ -250,6 +250,17 @@ payout check          = sum of all lines of a payout = paid out amount in the fi
 | sure | Paid out, every cost known, payout check equal |
 | before ads (beside the mark) | No amount and no "no ads" for that place and period |
 
+In code since 2026-12-26 (`crates/reeve-control/src/book/earned.rs`, T-DP-758). What the plan left open is decided like this:
+
+| Question | Answer |
+|---|---|
+| To which month does an order belong? | To the month of its sale, with every fee and refund that comes later. A refund after the payout changes that month and is said in its notes |
+| What else is in the sum? | A deduction with a name that nobody knows, and what the payout does not explain. A deposit is not: it is not earned yet |
+| Which cost counts? | A cost in the same row of the file as the sale; otherwise the one the owner said for the day of the sale, times the pieces. Never both |
+| "Can still be returned" | Taken as "not paid out yet": a marketplace pays out after its time for returns. The cost of something that came back stays counted, because no file says if it can be sold again |
+| Money with no thing | A row of its own (`rest`). A sale in it is unknown, because its cost cannot be known |
+| Who may use a figure to say keep, raise or stop? | Only what takes a `Settled`: known, and after ads. Only the rule makes one |
+
 A sum has the worst mark of its parts. "Spread" ads are divided by sales in the period; the remaining rupiah go to the largest thing, so that the parts add up. Tax withheld is read from the file and never computed. Division happens last, in whole rupiah, half up.
 
 ### Reason, limit, answer (INC-12)

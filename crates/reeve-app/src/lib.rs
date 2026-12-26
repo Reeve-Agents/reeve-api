@@ -32,6 +32,7 @@ pub mod contact;
 pub mod core;
 pub mod decide;
 pub mod desk;
+mod earned;
 pub mod erase;
 mod erase_codes;
 mod erase_copies;
