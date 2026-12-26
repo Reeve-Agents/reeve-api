@@ -249,6 +249,7 @@ export function pay(view, c) {
     view.people.length === 0
       ? [h("p", {}, w.pay.noList), button(c, "pay-to-lists", w.pay.toLists, () => c.go("lists"), true)]
       : [
+          view.who_changed && h("p", { class: "attend" }, view.who_changed),
           waiting(c, view),
           h("ul", { class: "plain stack" }, view.people.map((p) => card(c, view, p, p === next))),
           total(c, view),

@@ -334,7 +334,8 @@ fn a_month_approved_before_the_lines_said_what_was_taken_off_keeps_its_hash_and_
     // Also when that Reeve was so old that it kept no copy of the month.
     for change in [|_: &mut Value| {}, forget_kept] {
         edit_state(&mut p, |state| {
-            assert_eq!(state["pay"]["months"][0]["approved"]["hash"], WAS);
+            // What that Reeve kept: today the advances that are open are in the hash too (T-VF-973).
+            state["pay"]["months"][0]["approved"]["hash"] = json!(WAS);
             change(state);
         });
         let view = p.get("/pay/2027-03");

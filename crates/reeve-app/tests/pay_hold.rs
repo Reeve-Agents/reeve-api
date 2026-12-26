@@ -283,8 +283,9 @@ fn same(p: &Program, before: &str, what: &str) {
 
 /// The hashes of the two months of `two_months`, from the program of the day this was written. They
 /// are the yes of the owner: a program that works them out in another way would not open them.
-const MARCH: &str = "8b64327f166c2c76";
-const APRIL: &str = "88100cc66e1691a9";
+/// Since the open advances are in it, the hash is another one than before; the older one still opens.
+const MARCH: &str = "3006972cdee4344c";
+const APRIL: &str = "c26ec4395e7bfe8d";
 
 #[test]
 fn two_months_said_yes_to_open_with_the_same_hash_after_a_start_again_and_a_pay_list_that_moved() {
@@ -306,13 +307,31 @@ fn forget_kept(state: &mut Value) {
     }
 }
 
-/// FINDING: Dewi was given Rp300,000 on the 8th and Rp100,000 on the 27th of March. March took the first
-/// off, April the second. A program that kept no copy of March is worked out again when this program
+/// The same two months from a program that kept no copy and whose hash did not hold the open advances.
+/// The hashes are the ones that program gave.
+#[test]
+fn two_months_with_the_hashes_of_an_older_program_open_the_same() {
+    const OLD: [&str; 2] = ["8b64327f166c2c76", "88100cc66e1691a9"];
+    let mut p = two_months(true);
+    let before = pages(&p).replace(MARCH, OLD[0]).replace(APRIL, OLD[1]);
+    edit_state(&mut p, |state| {
+        forget_kept(state);
+        for (n, old) in OLD.iter().enumerate() {
+            state["pay"]["months"][n]["approved"]["hash"] = json!(old);
+        }
+    });
+    same(&p, &before, "months with an older hash");
+    assert!(p.get("/status")["notices"].as_array().unwrap().is_empty());
+    p.post("/lists/pay/pay-2", json!({"number": 9_000_000}));
+    same(&p, &before, "and after the pay list moved");
+}
+
+/// Was a finding, repaired: Dewi was given Rp300,000 on the 8th and Rp100,000 on the 27th of March.
+/// March took the first off, April the second. A program that kept no copy of March is worked out again when this program
 /// starts, with April's yes counted against it: March now says Rp300,000 of advances were open, and the
 /// Rp0 left, where Dewi had Rp400,000 open and Rp100,000 left. The pay and the hash do not move, and
 /// the wrong numbers are kept as the copy of the month from then on.
 #[test]
-#[ignore = "finding T-VF-973: a month of an older program shows other open advances when a later month took some"]
 fn two_months_of_an_older_program_without_a_kept_copy_open_the_same() {
     let mut p = two_months(false);
     let before = pages(&p);
@@ -326,13 +345,12 @@ fn two_months_of_an_older_program_without_a_kept_copy_open_the_same() {
     assert!(p.get("/status")["notices"].as_array().unwrap().is_empty());
 }
 
-/// FINDING: Rina asked for Rp600,000 of advance in March and the pay could carry Rp400,000: the rest
+/// Was a finding, repaired: Rina asked for Rp600,000 of advance in March and the pay could carry Rp400,000: the rest
 /// stayed open, and April took Rp450,000 of what was open. A month said yes to by a program that kept no
 /// copy is worked out again when this program starts, and with April's yes the advance of March is
 /// "more than is open": Rina has no pay in March, no slip, and the owner reads that March no longer
 /// matches what she said yes to. The hash is the same only because the pay is Rp0 either way.
 #[test]
-#[ignore = "finding T-VF-973: a month of an older program with a clipped advance and a later yes does not open"]
 fn a_clipped_advance_of_an_older_program_does_not_turn_the_month_into_a_fault() {
     let mut p = two_months(true);
     let before = pages(&p);
@@ -341,13 +359,12 @@ fn a_clipped_advance_of_an_older_program_does_not_turn_the_month_into_a_fault() 
     assert!(p.get("/status")["notices"].as_array().unwrap().is_empty());
 }
 
-/// FINDING: the hash of a draft holds who is paid how, the lines and the pay of each person, and not
+/// Was a finding, repaired: the hash of a draft holds who is paid how, the lines and the pay of each person, and not
 /// what is still open of the advances. Dewi looks at March (Rina has Rp200,000 open after it). In
 /// another window Rina is given another Rp100,000 on the 20th. The page now says Rp300,000, and the hash
 /// is the same: the yes with the old hash goes through and keeps Rp300,000, which the owner never saw.
 /// The pay does not move; the open advance on the slip and in the kept month does.
 #[test]
-#[ignore = "finding T-VF-973: the hash of a draft does not hold the advances that are open"]
 fn an_advance_given_between_the_look_and_the_yes_changes_the_hash() {
     let p = draft();
     let seen = view(&p, "2027-03");
@@ -359,11 +376,10 @@ fn an_advance_given_between_the_look_and_the_yes_changes_the_hash() {
     assert_ne!(now["hash"], seen["hash"], "the owner looked at another page");
 }
 
-/// FINDING: a reason is 3 to 120 characters after the spaces are made single, in both computations and
+/// Was a finding, repaired: a reason is 3 to 120 characters after the spaces are made single, in both computations and
 /// in the third. Three zero-width spaces are three characters: the line is accepted, and the owner cannot
 /// read why on the slip.
 #[test]
-#[ignore = "finding T-VF-973: a reason of invisible characters is a reason"]
 fn a_reason_that_cannot_be_seen_is_not_a_reason() {
     let p = draft();
     for reason in ["\u{200b}\u{200b}\u{200b}", "\u{1c}\u{1c}\u{1c}", "\u{200b}a\u{200b}"] {

@@ -16,7 +16,7 @@ Row: T-VF-973 (F-VF-01, BR-030). The pay of a month is worked twice, by two prog
 | The shown text | The second reads the digits of what the first shows, line by line | `pay_second.rs:107` |
 | Not compared at all | `advance_clipped`, the sentence "of Rp600,000, the pay is used up", names, and what is open before the lines | `pay_second.rs:123` |
 
-What both would get wrong together is therefore what is typed or stored wrongly, a person missing from the list, an advance reserved by the wrong rule, and a rule of the plan that was read the same wrong way twice. The hold sees none of these; only a test with a number or a third computation does (planted `f15`, a person left out, is caught by the numbers and not by the hold).
+(Since then the draft says who was in the last month with a yes and is missing now, and who is new: `who_changed`.) What both would get wrong together is therefore what is typed or stored wrongly, a person missing from the list, an advance reserved by the wrong rule, and a rule of the plan that was read the same wrong way twice. The hold sees none of these; only a test with a number or a third computation does (planted `f15`, a person left out, is caught by the numbers and not by the hold).
 
 ## What was planted
 
@@ -66,6 +66,8 @@ Two months (March with a clipped advance, April that takes what is left open) op
 `scripts/checks/pay-second.py` is written from the rules of the plan and shares nothing with the program. It plays 250 histories of an owner (a pay list of 2 to 6 people, one of 60 in every fiftieth; advances; modes and lines, also wrong ones; the yes in order and not; the yes taken back; paid marks; a changed pay list; a start again) and says after every step what the program must answer and, at 6,000 checks (the 3,000 months of 250 histories, each one at the end), every figure of the month. `crates/reeve-app/tests/pay_random.rs` plays the same steps on the real program: **0 differences**. It takes about 30 seconds; `REEVE_PAY_HISTORIES=5` plays the first five only.
 
 ## Findings
+
+**All repaired on 2026-12-26 (Worker 7); each test below runs.** (1) and (2): a month without a copy is worked out as it was at its yes: what was said yes to, or written down, afterwards is not in it, in both computations. (3): the open advances are in the hash of a draft; a month that was said yes to with the older hash still opens. (4): a reason needs 3 characters that can be seen (`crates/reeve-control/src/seen.rs`, the one piece that both computations share). The second computation now also compares `advance_clipped` and the sentence beside an advance line. Below is what was found.
 
 None of these changes the pay of a person. Each has a test that is ignored until it is fixed; the fix goes to the builder.
 

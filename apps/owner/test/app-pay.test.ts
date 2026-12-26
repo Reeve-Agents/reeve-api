@@ -198,3 +198,13 @@ describe("the pay of a month", () => {
     expect(today(Date.UTC(2027, 2, 31, 23) / 1000)).toBe("2027-04-01");
   });
 });
+
+describe("who is missing or new since the last yes", () => {
+  it("stands above the people, and only when there is something to say", () => {
+    const words = "Last month Budi was there too. They are not in this draft.";
+    const shown = text(screen(context(), { ...month.en, state: "draft", who_changed: words }));
+    expect(shown.split(words).length - 1).toBe(1);
+    expect(shown.indexOf(words)).toBeLessThan(shown.indexOf(month.en.people[0].name));
+    expect(text(screen(context()))).not.toContain("was there too");
+  });
+});

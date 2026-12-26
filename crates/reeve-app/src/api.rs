@@ -1425,6 +1425,10 @@ pub struct PayMonthView {
     /// themselves.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub suggested: Vec<PayCorrection>,
+    /// In a draft: who was in the last month with a yes and is not in this one, and who is new.
+    /// Neither computation can see that somebody was forgotten. It holds nothing back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub who_changed: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

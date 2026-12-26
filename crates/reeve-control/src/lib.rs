@@ -76,6 +76,7 @@ pub mod run_start;
 pub mod saved_answers;
 pub mod saved_work;
 pub mod schedule;
+pub mod seen;
 pub mod self_check;
 pub mod send_record;
 pub mod shared_list;
