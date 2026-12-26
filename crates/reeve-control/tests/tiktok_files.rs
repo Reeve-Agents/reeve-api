@@ -308,3 +308,65 @@ fn which_card_fits_a_file_is_decided_by_its_headings_and_the_two_forms_are_not_c
         other => panic!("{other:?}"),
     }
 }
+
+/// One order of the card with the cells that a test sets, the others empty.
+fn one_order(cells: &[(&str, &str)]) -> reeve_connectors::forms::sheet::Book {
+    let recorded = std::fs::read_to_string(folder().join("tiktok-order-file/good-1.csv")).unwrap();
+    let heads: Vec<&str> = recorded.lines().next().unwrap().split(',').collect();
+    let base = [
+        ("Order ID", "580000001"),
+        ("Order Status", "Completed"),
+        ("Product Name", "Totebag"),
+        ("Created Time", "2026-12-03"),
+    ];
+    let value = |h: &str| {
+        let own = cells.iter().find(|(k, _)| *k == h);
+        let own = own.or_else(|| base.iter().find(|(k, _)| *k == h));
+        own.map_or("", |(_, v)| *v)
+    };
+    let row: Vec<&str> = heads.iter().map(|h| value(h)).collect();
+    open_csv(&format!("{}\n{}\n", heads.join(","), row.join(",")))
+}
+
+#[test]
+fn the_quantity_and_the_variation_of_a_tiktok_order_are_read() {
+    let book = one_order(&[
+        ("Variation", "Merah"),
+        ("Quantity", "3"),
+        ("SKU Unit Original Price", "50000"),
+        ("SKU Subtotal Before Discount", "150000"),
+    ]);
+    let got = order_reader().read(&book, None).unwrap();
+    let sale = got.lines.iter().find(|l| l.kind == Kind::Sale).unwrap();
+    assert_eq!((sale.pieces, sale.thing.as_deref(), sale.amount), (Some(3), Some("Totebag, Merah"), 150_000));
+    // A file with no variation, and one with a quantity of a word.
+    let book = one_order(&[("Quantity", "1"), ("SKU Unit Original Price", "50000"), ("SKU Subtotal Before Discount", "50000")]);
+    let got = order_reader().read(&book, None).unwrap();
+    assert_eq!(got.lines[0].thing.as_deref(), Some("Totebag"));
+    let book = one_order(&[("Quantity", "dua"), ("SKU Subtotal Before Discount", "50000")]);
+    assert!(matches!(order_reader().read(&book, None), Err(Refused::Form(f)) if f.why == Why::Pieces && f.column == "Quantity"));
+}
+
+#[test]
+fn the_subtotal_is_for_the_row_only_when_the_file_proves_it_and_never_guessed() {
+    // Unit times quantity is the subtotal: for the row.
+    let book = one_order(&[("Quantity", "2"), ("SKU Unit Original Price", "75000"), ("SKU Subtotal Before Discount", "150000")]);
+    assert_eq!(order_reader().read(&book, None).unwrap().lines[0].amount, 150_000);
+    // The subtotal is the unit price with two pieces: it may be for one piece, and nobody can tell.
+    let book = one_order(&[("Quantity", "2"), ("SKU Unit Original Price", "75000"), ("SKU Subtotal Before Discount", "75000")]);
+    let why = order_reader().read(&book, None).unwrap_err();
+    assert!(matches!(&why, Refused::Form(f) if f.why == Why::Unit && f.column == "SKU Subtotal Before Discount"), "{why:?}");
+    for (lang, ask) in [(Lang::English, "one piece or for all of them"), (Lang::Indonesian, "satu barang atau untuk semuanya")] {
+        let words = why.words(lang);
+        assert!(words.contains("SKU Subtotal Before Discount") && words.contains(ask), "{words}");
+    }
+    // Neither fits.
+    let book = one_order(&[("Quantity", "3"), ("SKU Unit Original Price", "75000"), ("SKU Subtotal Before Discount", "200000")]);
+    assert!(matches!(order_reader().read(&book, None), Err(Refused::Form(f)) if f.why == Why::Unit));
+    // A quantity of one with the same price either way is no doubt.
+    let book = one_order(&[("Quantity", "1"), ("SKU Unit Original Price", "75000"), ("SKU Subtotal Before Discount", "75000")]);
+    assert!(order_reader().read(&book, None).is_ok());
+    // No price of one piece in the row: nothing to prove with, and nothing is guessed either.
+    let book = one_order(&[("Quantity", "2"), ("SKU Subtotal Before Discount", "150000")]);
+    assert_eq!(order_reader().read(&book, None).unwrap().lines[0].pieces, Some(2));
+}

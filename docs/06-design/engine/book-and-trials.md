@@ -101,7 +101,7 @@ One code for a shop, a web shop, a service, a trip, content and rent (`crates/re
 |---|---|
 | `source`, `version`, `once` | The card: its id, its version, and whether a file counts by `rows` or by `orders` |
 | `place` | `{"fixed": "shopee"}`, or `{"column": {"name": "Channel", "words": {"Tokopedia": "tokopedia"}}}` |
-| `columns` | Every column by its heading, with its use: `order`, `thing`, `variant` (the thing is "Totebag, Merah" then), `pieces`, `day`, `paid_out`, `place`, `nothing`, `paid` (what was paid out for the row), `{"status": {"Completed": "counts", "Canceled": "called_off"}}`, `{"money": {"kind": "platform_fee", "sign": "minus"}}`, or for a form with one amount in each row `{"amount": {"signed": true}}` with `{"what": {"charge": "sale"}}` |
+| `columns` | Every column by its heading, with its use: `order`, `thing`, `variant` (the thing is "Totebag, Merah" then), `pieces`, `unit` (the price of one piece: pieces times it must be the sale of the row, or the file is refused by the cell, because the subtotal may be for one piece), `day`, `paid_out`, `place`, `nothing`, `paid` (what was paid out for the row), `{"status": {"Completed": "counts", "Canceled": "called_off"}}`, `{"money": {"kind": "platform_fee", "sign": "minus"}}`, or for a form with one amount in each row `{"amount": {"signed": true}}` with `{"what": {"charge": "sale"}}` |
 | `days` | `day_first` or `month_first`, for days that are text. Left out: only real days and `2026-12-03` |
 | `thousands` | `.` or `,`, for amounts that are text. Left out: asked |
 | `in_thousands` | The columns that are in thousands of rupiah |
