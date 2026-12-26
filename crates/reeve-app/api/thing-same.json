@@ -1,0 +1,16 @@
+{
+  "method": "POST",
+  "path": "/api/v1/things/thing-4d872699d327",
+  "request": {
+    "same_as": "thing-b279b7de5a96"
+  },
+  "status": 200,
+  "en": {
+    "message": "From now on they count as one thing. You can take them apart again.",
+    "revision": 31
+  },
+  "id": {
+    "message": "Mulai sekarang dihitung sebagai satu barang. Anda bisa memisahkannya lagi.",
+    "revision": 31
+  }
+}

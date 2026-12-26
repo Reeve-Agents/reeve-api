@@ -9,6 +9,9 @@ use reeve_app::api::Tongue;
 use reeve_app::chat::Channel;
 use reeve_app::presses::full_at_the_last_save;
 use reeve_app::web::Method;
+use reeve_control::book::costs::id_of;
+use reeve_control::book::line::Kind;
+use reeve_control::book::shares::Called;
 use serde_json::{json, Value};
 
 const STATE: &str = "state.json";
@@ -43,7 +46,7 @@ fn memory(bytes: &[u8]) -> Value {
 fn money(p: &Program) -> Value {
     let all = memory(&read(p, STATE));
     let of = |k: &str| all[k].clone();
-    json!([of("promises"), of("bills"), of("pay"), of("month"), of("people")])
+    json!([of("promises"), of("bills"), of("pay"), of("month"), of("people"), of("things")])
 }
 
 fn business() -> Program {
@@ -62,6 +65,7 @@ fn business() -> Program {
     let bill = "Supplier: Toko Makmur\nNumber: M-0412\nDate: 2027-01-03\nDue: 2027-01-29\nFlour; 4 sack; 350.000; 1.400.000\nTotal: 1.400.000";
     p.post("/bills", json!({"text": bill}));
     p.post("/lists/pay", json!({"name": "Dewi", "number": 2_340_000}));
+    p.read_in("shopee", &[("Kue Lapis", Kind::Sale, 90_000, "2027-01-10")]);
     p.tick();
     p
 }
@@ -79,6 +83,7 @@ fn presses() -> Vec<(String, Value, usize)> {
         (at("/bills/B001"), json!({"pay": 400_000}), 1),
         (at("/pay/advances"), json!({"person": "pay-1", "amount": 400_000, "reason": "Advance"}), 1),
         (at("/month/2027-01/typed"), json!({"note": "Counter sales", "amount": 400_000}), 1),
+        (format!("/things/{}", id_of(Called { place: "shopee", name: "Kue Lapis" })), json!({"cost": 41_000, "from": "2027-01-10"}), 1),
         (at("/promise-lines"), json!({"text": "Andi Contoh, kue, 170rb, 30 jan\nDina Contoh, kue, 90rb, 30 jan", "kind": "preorder", "add": true}), 2),
     ]
 }

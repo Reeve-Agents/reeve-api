@@ -88,6 +88,11 @@ const EXAMPLES: &[(&str, &str)] = examples![
     "answer-class",
     "facts-add",
     "facts-change",
+    "things",
+    "thing-cost",
+    "thing-nothing",
+    "thing-unknown",
+    "thing-same",
     "decisions",
     "decision-answer",
     "decision-approve",
@@ -224,6 +229,15 @@ fn name_of(call: &Call) -> Option<&'static str> {
         (Method::Post, "answer-classes", false) => "answer-class",
         (Method::Post, "facts", true) => "facts-add",
         (Method::Post, "facts", false) => "facts-change",
+        (Method::Get, "things", true) => "things",
+        (Method::Post, "things", false) if said.contains("same_as") => "thing-same",
+        (Method::Post, "things", false) if said.contains("unknown") => "thing-unknown",
+        (Method::Post, "things", false)
+            if said.contains("\"cost\":0") && !said.contains("nothing") =>
+        {
+            "thing-nothing"
+        }
+        (Method::Post, "things", false) => "thing-cost",
         (Method::Get, "decisions", true) => "decisions",
         (Method::Get, "chat", true) => "chat",
         (Method::Get, "receipts", true) => "receipts",

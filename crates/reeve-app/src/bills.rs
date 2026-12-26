@@ -188,7 +188,7 @@ fn words_of(w: &BillWordsIn) -> BillWords {
     }
 }
 
-fn quantity_text(milli: i64, unit: &str, t: Tongue) -> String {
+pub(crate) fn quantity_text(milli: i64, unit: &str, t: Tongue) -> String {
     let (whole, frac) = (milli / 1000, milli % 1000);
     let sep = pick(t, ".", ",");
     let number = if frac == 0 {

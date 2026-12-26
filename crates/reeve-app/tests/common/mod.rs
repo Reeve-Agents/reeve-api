@@ -2,12 +2,14 @@
 #![allow(dead_code)]
 
 use reeve_app::api::Tongue;
+use reeve_app::book_store::NewImport;
 use reeve_app::chat::Channel;
 use reeve_app::core::{Core, Options};
 use reeve_app::rooms::House;
 use reeve_app::screens::Screens;
 use reeve_app::tell::{Proposer, Reading, Request, Rules};
 use reeve_app::web::{Call, Method, Rooms};
+use reeve_control::book::line::{Day, Head, Kind, Line, Once, Origin, FORMAT};
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -135,6 +137,53 @@ impl Program {
     pub fn restart_locked(&mut self) {
         self.lock = true;
         self.restart();
+    }
+
+    /// A payout file of a place is read in: (thing, kind, amount, day). There is no route for that
+    /// yet, so the program ends, the file goes into its book, and it starts again.
+    pub fn read_in(&mut self, place: &str, lines: &[(&str, Kind, u64, &str)]) -> String {
+        let day = |d: &str| Day::try_from(d.to_string()).unwrap();
+        let made: Vec<Line> = lines
+            .iter()
+            .enumerate()
+            .map(|(n, (thing, kind, amount, on))| Line {
+                kind: *kind,
+                amount: *amount,
+                day: day(on),
+                paid_out: Some(day(on)),
+                order: Some(format!("{place}-{on}-{n}")),
+                thing: Some(thing.to_string()),
+                name: None,
+                pieces: None,
+                place: place.into(),
+                origin: Origin::Cell(format!("Income!H{}", n + 6)),
+            })
+            .collect();
+        let head = Head {
+            format: FORMAT,
+            file: reeve_receipts::sha256_hex(format!("{place}{lines:?}").as_bytes()),
+            source: format!("{place}-payout-file"),
+            version: 1,
+            once: Once::Rows,
+            bank: false,
+            as_of: made.iter().map(|l| l.day).max().unwrap(),
+            lines: made.len() as u32,
+        };
+        let new = NewImport { head, lines: made, are_orders: Some(true) };
+        self.off();
+        let now = self.now();
+        let options = Options {
+            practice: self.practice,
+            clock: Box::new(move || Some(now)),
+            proposer: Box::new(Rules),
+            rounds: 2,
+            channel: self.channel.clone(),
+        };
+        let mut core = Core::open(&self.folder, options).unwrap();
+        let id = core.change(|c, now| c.book_add(&new, now)).unwrap().id;
+        drop(core);
+        self.start();
+        id
     }
 
     /// The program is off.

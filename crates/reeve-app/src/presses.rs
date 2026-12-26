@@ -85,7 +85,7 @@ fn about_money(call: &Call, id: &str) -> Option<Doing> {
     let money = match (room, more) {
         ("promises" | "promise-lines" | "came-in" | "pay" | "month", _) => true,
         ("bills", more) => more != Some("read"),
-        ("people", more) => more.is_some(),
+        ("people" | "things", more) => more.is_some(),
         ("hand", Some(more)) => more.ends_with("/came-in"),
         _ => false,
     };

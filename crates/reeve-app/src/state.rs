@@ -38,6 +38,12 @@ pub struct State {
     /// The files the owner read in: what they come to and which file holds the lines (T-PL-755).
     #[serde(default, skip_serializing_if = "crate::book_store::BookList::is_empty")]
     pub book: crate::book_store::BookList,
+    /// What the owner said that things cost, and which names are one thing (T-DP-756).
+    #[serde(
+        default,
+        skip_serializing_if = "reeve_control::book::costs::Things::is_empty"
+    )]
+    pub things: reeve_control::book::costs::Things,
     /// The last presses of the owner with their answers, so that none counts twice (T-VF-975).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub presses: Vec<crate::presses::Press>,

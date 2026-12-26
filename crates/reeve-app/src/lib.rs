@@ -73,6 +73,7 @@ pub mod screens;
 pub mod start;
 pub mod state;
 pub mod tell;
+mod things;
 mod trust;
 pub mod views;
 pub mod web;
