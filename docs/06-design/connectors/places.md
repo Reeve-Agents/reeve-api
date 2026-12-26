@@ -141,6 +141,19 @@ Rules of the check, besides the ones below: `keep` is exactly the columns of `fo
 
 **Not a refusal:** terms read more than 90 days ago. The card still reads; `Verdict::changing` is false and a line says that the card is due. The day comes in as a number, so that the age is judged at run time by Reeve's own clock and never by `npm run check`. Lane 3 with `no_price_found` is a good card that stays off (`Verdict::reading` is false).
 
+### Stop when a figure jumps (T-CN-759)
+
+`crates/reeve-connectors/src/cards/usual.rs`: `Guard::of(&card.usual)` judges a reading against the last good one, `Reading { version, prices }` (the price of each thing in whole rupiah). The middle price must not move by more than `usual.middle_price_factor` (5 when the card says nothing; 1 to 5), up or down, compared by multiplying: 4.9 times passes, exactly 5 passes, 5.1 stops, and a price of Rp0 against one that is not stops. The version staying the same is no reason to go on; a new version stops by itself (the card is checked again), and so does a reading without prices after one with prices.
+
+| Verdict | Meaning |
+|---|---|
+| `Go` | Within the factor |
+| `First` | No reading before: nothing was compared, and the owner is told so |
+| `Stopped(Jump(question))` | One question about the thing whose price moved most: "\"Kaos hitam\" was Rp15000 and now says Rp1500000. Which one is right?", in both languages |
+| `GoOnAnswer`, `Dropped` | The owner says the new figures are right (it goes on), or the old ones (the reading is dropped) |
+
+Nothing is written before the answer: `Guard::keep(last, now, write)` calls `write` only when the verdict goes on, and `Guard::answered` only for "the new figures are right". The caller keeps the last good reading and the writing; the guard has no clock, no disk and no network. Test: `cargo test -p reeve-connectors --test jump`.
+
 ### Receipts: `accepted.json`
 
 `crates/reeve-connectors/cards/accepted.json` holds one receipt for each real card: `id`, `version` and `hash`, in the order of the ids. The hash is SHA-256 of the canonical JSON of the card, the same canonical form as the receipts of the ledger (`reeve_receipts::canonical_json`), so the order of fields in the file does not matter and any change of the card changes it. The recorded answers are not in the hash: the card names its files and the check looks that they are there.
