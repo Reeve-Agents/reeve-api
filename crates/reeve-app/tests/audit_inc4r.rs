@@ -4,6 +4,8 @@
 mod common;
 
 use common::{Program, CODE, MONDAY};
+use reeve_app::api::Tongue;
+use reeve_app::web::Method;
 use serde_json::{json, Value};
 
 const DAY: u64 = 86_400;
@@ -583,4 +585,40 @@ fn a_figure_or_a_link_reeve_cannot_check_is_refused_in_every_spelling() {
         }
     }
     assert!(got_in.is_empty(), "{got_in:?}");
+}
+
+/// T-UX-960: every sentence the screen offers, in both languages, ends in a proposal or asks for
+/// a list; the second wish of a sentence is still there after a restart.
+#[test]
+fn every_ready_sentence_ends_in_a_proposal_or_a_list() {
+    for with_lists in [false, true] {
+        let mut p = if with_lists {
+            business(true)
+        } else {
+            let p = Program::new(true);
+            p.set_up();
+            p
+        };
+        let mut said = 0;
+        for tongue in [Tongue::En, Tongue::Id] {
+            let (_, ready) = p.call(Method::Get, "/ready", tongue, Value::Null);
+            for words in ready["sentences"].as_array().unwrap() {
+                let words = words.as_str().unwrap();
+                let told = say(&p, words, None);
+                let step = told["step"].as_str().unwrap();
+                assert!(
+                    ["proposal", "needs_people", "needs_list"].contains(&step),
+                    "with lists {with_lists}, {words}: {told}"
+                );
+                said += 1;
+            }
+        }
+        assert!(said >= 6, "{said}");
+        let two = "remind my tenants 3 days before rent and post our promo every Monday";
+        say(&p, two, None);
+        let rest = p.get("/tell")["rest"].clone();
+        assert!(rest.to_string().contains("post our promo"), "{rest}");
+        p.restart();
+        assert_eq!(p.get("/tell")["rest"], rest);
+    }
 }
