@@ -247,7 +247,7 @@ impl Core {
             .unwrap_or(false)
     }
 
-    /// The line of the approval about today: what goes out with the new text, when, and what no
+    /// The line of the approval about today: what goes out with the new message, when, and what no
     /// longer can. Nothing when the version takes the place of nothing that is unfinished.
     pub(crate) fn today_lines(&self, w: &Waiting, t: Tongue) -> Vec<Fact> {
         let Some(plan) = w.version.plan() else {
@@ -299,8 +299,8 @@ impl Core {
                     "{}: {}. {when}",
                     pick(
                         t,
-                        "Today's reminder goes out with the new text",
-                        "Pengingat hari ini keluar dengan teks yang baru"
+                        "Today's reminder goes out with the new message",
+                        "Pengingat hari ini keluar dengan pesan yang baru"
                     ),
                     will.join(", ")
                 ),

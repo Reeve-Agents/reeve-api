@@ -308,22 +308,47 @@ fn forget_kept(state: &mut Value) {
 }
 
 /// The same two months from a program that kept no copy and whose hash did not hold the open advances.
-/// The hashes are the ones that program gave.
+/// The hashes are the ones that program gave: they prove who was paid what, and not what was open of
+/// the advances. So every figure is as it was, and for the open advances it says that.
 #[test]
-fn two_months_with_the_hashes_of_an_older_program_open_the_same() {
+fn an_older_month_opens_with_its_figures_and_says_that_the_open_advances_were_not_kept() {
     const OLD: [&str; 2] = ["8b64327f166c2c76", "88100cc66e1691a9"];
+    const NOTE: &str = "What was open of the advances at that time was not kept.";
     let mut p = two_months(true);
-    let before = pages(&p).replace(MARCH, OLD[0]).replace(APRIL, OLD[1]);
+    let was = ["2027-03", "2027-04"].map(|m| view(&p, m));
     edit_state(&mut p, |state| {
         forget_kept(state);
         for (n, old) in OLD.iter().enumerate() {
             state["pay"]["months"][n]["approved"]["hash"] = json!(old);
         }
     });
-    same(&p, &before, "months with an older hash");
-    assert!(p.get("/status")["notices"].as_array().unwrap().is_empty());
-    p.post("/lists/pay/pay-2", json!({"number": 9_000_000}));
-    same(&p, &before, "and after the pay list moved");
+    for round in 0..2 {
+        for (n, month) in ["2027-03", "2027-04"].iter().enumerate() {
+            let mut now = view(&p, month);
+            assert_eq!((&now["hash"], &now["advances_note"]), (&json!(OLD[n]), &json!(NOTE)));
+            assert_eq!(now["totals"]["advance_open_text"], "not kept");
+            // All the rest is what it was.
+            let mut before = was[n].clone();
+            for v in [&mut now, &mut before] {
+                for key in ["hash", "advances_note", "revision"] {
+                    v.as_object_mut().unwrap().remove(key);
+                }
+                v["totals"].as_object_mut().unwrap().remove("advance_open_text");
+                for person in v["people"].as_array_mut().unwrap() {
+                    let person = person.as_object_mut().unwrap();
+                    person.remove("advance_open_text");
+                    person.remove("advance_open_after_text");
+                }
+            }
+            assert_eq!(now, before, "{month}, round {round}");
+        }
+        let slip = p.get("/pay/2027-03/slip/pay-3")["text"].as_str().unwrap().to_string();
+        assert!(slip.contains(NOTE) && !slip.contains("still open"), "{slip}");
+        assert!(p.get("/status")["notices"].as_array().unwrap().is_empty());
+        // It is kept now: the pay list moves and the months do not.
+        p.post("/lists/pay/pay-2", json!({"number": 9_000_000 + round}));
+        p.restart();
+    }
 }
 
 /// Was a finding, repaired: Dewi was given Rp300,000 on the 8th and Rp100,000 on the 27th of March.

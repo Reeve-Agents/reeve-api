@@ -176,7 +176,7 @@
     "texts": {
       "left_out": [],
       "people": [],
-      "why_not": "Reeve has prepared no text, because it does not know yet who has paid."
+      "why_not": "Reeve has prepared no message, because it does not know yet who has paid."
     }
   },
   "id": {
@@ -356,7 +356,7 @@
     "texts": {
       "left_out": [],
       "people": [],
-      "why_not": "Reeve belum menyiapkan teks, karena belum tahu siapa yang sudah bayar."
+      "why_not": "Reeve belum menyiapkan pesan, karena belum tahu siapa yang sudah bayar."
     }
   },
   "method": "GET",

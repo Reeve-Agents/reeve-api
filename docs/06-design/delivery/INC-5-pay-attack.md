@@ -67,7 +67,7 @@ Two months (March with a clipped advance, April that takes what is left open) op
 
 ## Findings
 
-**All repaired on 2026-12-26 (Worker 7); each test below runs.** (1) and (2): a month without a copy is worked out as it was at its yes: what was said yes to, or written down, afterwards is not in it, in both computations. (3): the open advances are in the hash of a draft; a month that was said yes to with the older hash still opens. (4): a reason needs 3 characters that can be seen (`crates/reeve-control/src/seen.rs`, the one piece that both computations share). The second computation now also compares `advance_clipped` and the sentence beside an advance line. Below is what was found.
+**All repaired on 2026-12-26 (Worker 7); each test below runs.** (1) and (2): a month without a copy is worked out as it was at its yes: what was said yes to, or written down, afterwards is not in it, in both computations. (3): the open advances are in the hash of a draft; a month that was said yes to with the older hash still opens. That older hash does not prove what was open of the advances, so such a month says "What was open of the advances at that time was not kept" and shows no figure for it. (4): a reason needs 3 characters that can be seen (`crates/reeve-control/src/seen.rs`, the one piece that both computations share). The second computation now also compares `advance_clipped` and the sentence beside an advance line. Below is what was found.
 
 None of these changes the pay of a person. Each has a test that is ignored until it is fixed; the fix goes to the builder.
 

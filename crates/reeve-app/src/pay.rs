@@ -129,7 +129,16 @@ pub struct KeptPay {
     pub people: Vec<KeptPerson>,
     /// The total of the second computation, which agreed at the yes.
     pub second_total: i64,
+    /// The yes is from a program that did not write down what was open of the advances. The hash
+    /// proves everything else, so that is said instead of a figure (T-VF-973).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub open_not_kept: bool,
 }
+
+const OPEN_NOT_KEPT: [&str; 2] = [
+    "What was open of the advances at that time was not kept.",
+    "Sisa kasbon pada waktu itu tidak tersimpan.",
+];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -547,6 +556,7 @@ impl Core {
             )
             .into(),
             suggested: self.corrections_for(&key, t),
+            advances_note: None,
             who_changed: stored
                 .is_none_or(|p| p.approved.is_none())
                 .then(|| self.who_changed(&key, t))
@@ -585,6 +595,10 @@ impl Core {
     fn kept_view(&self, p: &PayMonth, kept: &KeptPay, hash: &str, t: Tongue) -> PayMonthView {
         let (y, m) = parse_month(&p.month).unwrap_or((2000, 1));
         let mut totals = Totals::default();
+        let open_text = |n: i64| match kept.open_not_kept {
+            true => pick(t, "not kept", "tidak tersimpan").to_string(),
+            false => money(n, t),
+        };
         let people = kept
             .people
             .iter()
@@ -617,8 +631,8 @@ impl Core {
                     taken_off_text: money(k.taken_off, t),
                     pay: k.pay,
                     pay_text: money(k.pay, t),
-                    advance_open_text: money(k.advance_open, t),
-                    advance_open_after_text: money(k.advance_open_after, t),
+                    advance_open_text: open_text(k.advance_open),
+                    advance_open_after_text: open_text(k.advance_open_after),
                     advance_clipped: k.advance_clipped,
                     paid_on: p
                         .paid
@@ -643,7 +657,7 @@ impl Core {
                 taken_off_text: money(totals.taken_off, t),
                 pay: totals.pay,
                 pay_text: money(totals.pay, t),
-                advance_open_text: money(totals.advance_open, t),
+                advance_open_text: open_text(totals.advance_open),
             },
             advances: self.advance_rows(y, m, t, Some(kept)),
             ready: true,
@@ -659,6 +673,7 @@ impl Core {
             .into(),
             suggested: self.corrections_for(&p.month, t),
             who_changed: None,
+            advances_note: kept.open_not_kept.then(|| pick(t, OPEN_NOT_KEPT[0], OPEN_NOT_KEPT[1]).into()),
         }
     }
 
@@ -751,6 +766,7 @@ impl Core {
         Ok(KeptPay {
             people,
             second_total,
+            open_not_kept: false,
         })
     }
 
@@ -779,7 +795,11 @@ impl Core {
                 .and_then(|p| p.approved.as_ref())
                 .map(|a| a.hash.clone());
             let same = was.is_some() && hashes.contains(&was);
-            let kept = same.then(|| self.keep_month(y, m).ok()).flatten();
+            let mut kept = same.then(|| self.keep_month(y, m).ok()).flatten();
+            if let Some(kept) = &mut kept {
+                // With no advance ever given there is nothing that could be unknown.
+                kept.open_not_kept = hashes[0] != was && self.state.pay.given > 0;
+            }
             if let Some(p) = self.state.pay.months.iter_mut().find(|p| p.month == key) {
                 match kept {
                     Some(k) => p.kept = Some(k),
@@ -938,7 +958,9 @@ impl Core {
             ));
         }
         text.push_str(&format!("{}: {}\n", pick(t, "Pay", "Gaji"), row.pay_text));
-        if row.advance_open_after_text != money(0, t) {
+        if let Some(note) = &view.advances_note {
+            text.push_str(&format!("{note}\n"));
+        } else if row.advance_open_after_text != money(0, t) {
             text.push_str(&format!(
                 "{}: {}\n",
                 pick(t, "Advance still open", "Kasbon masih terbuka"),

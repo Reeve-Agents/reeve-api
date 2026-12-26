@@ -1,12 +1,12 @@
 {
   "en": {
     "after": 500000,
-    "after_text": "Rp500,000 came in within 14 days after a text you sent.",
+    "after_text": "Rp500,000 came in within 14 days after a message you sent.",
     "before_first_text": null,
     "came": 1400000,
     "came_text": "Rp1,400,000",
     "revision": 24,
-    "says": "This counts what came in after a text. Some of it would have come in without one, and Reeve does not know how much.",
+    "says": "This counts what came in after a message. Some of it would have come in without one, and Reeve does not know how much.",
     "since_first_text": {
       "middle": 0,
       "things": 1
@@ -33,12 +33,12 @@
   },
   "id": {
     "after": 500000,
-    "after_text": "Rp500.000 masuk dalam 14 hari setelah teks yang Anda kirim.",
+    "after_text": "Rp500.000 masuk dalam 14 hari setelah pesan yang Anda kirim.",
     "before_first_text": null,
     "came": 1400000,
     "came_text": "Rp1.400.000",
     "revision": 24,
-    "says": "Ini menghitung uang yang masuk setelah teks. Sebagian mungkin tetap masuk tanpa teks, dan Reeve tidak tahu berapa.",
+    "says": "Ini menghitung uang yang masuk setelah pesan. Sebagian mungkin tetap masuk tanpa pesan, dan Reeve tidak tahu berapa.",
     "since_first_text": {
       "middle": 0,
       "things": 1

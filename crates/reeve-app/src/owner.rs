@@ -1207,9 +1207,9 @@ impl Core {
                     n => Both {
                         en: format!(
                             "Stopped. Nothing more is sent; {n} waiting {} taken back.",
-                            if n == 1 { "text was" } else { "texts were" }
+                            if n == 1 { "message was" } else { "messages were" }
                         ),
-                        id: format!("Dihentikan. Tidak ada lagi yang dikirim; {n} teks yang menunggu dibatalkan."),
+                        id: format!("Dihentikan. Tidak ada lagi yang dikirim; {n} pesan yang menunggu dibatalkan."),
                     },
                 })
             }

@@ -1429,6 +1429,10 @@ pub struct PayMonthView {
     /// Neither computation can see that somebody was forgotten. It holds nothing back.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub who_changed: Option<String>,
+    /// In a month that an older program said yes to: "What was open of the advances at that time was
+    /// not kept." Then the open advances are these words and no figure.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub advances_note: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

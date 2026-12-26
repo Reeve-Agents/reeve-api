@@ -241,10 +241,10 @@ class Page {
 
   /** A real key. */
   async key(key) {
-    const code = { Enter: 13, " ": 32 }[key];
+    const code = { Enter: 13, " ": 32, Tab: 9 }[key];
     const text = { Enter: "\r", " ": " " }[key];
     const which = { key, code: key === " " ? "Space" : key, windowsVirtualKeyCode: code };
-    await this.send("Input.dispatchKeyEvent", { type: "keyDown", text, ...which });
+    await this.send("Input.dispatchKeyEvent", { type: text ? "keyDown" : "rawKeyDown", text, ...which });
     await this.send("Input.dispatchKeyEvent", { type: "keyUp", ...which });
   }
 
@@ -1110,6 +1110,9 @@ async function snap(world, name) {
     const culprits = await world.page.eval(`[...document.querySelectorAll("main *")].filter((e) => e.getBoundingClientRect().right > 391).slice(0, 3).map((e) => e.tagName + "." + e.className + " " + Math.round(e.getBoundingClientRect().right) + " [" + e.innerText.slice(0, 40).replace(/\\s+/g, " ") + "]")`);
     if (culprits.length) world.findings.push(`the screen "${name}" reaches beyond 390 px: ${culprits.join(", ")}`);
   }
+  // What the owner typed into a box stays as typed: only the screen's own words count.
+  const raw = await world.page.eval(`(() => { const m = document.querySelector("main")?.cloneNode(true); if (!m) return ""; for (const box of m.querySelectorAll("textarea")) box.remove(); return (m.textContent.match(/\\b20\\d\\d-\\d\\d-\\d\\d\\b/) || [])[0] || ""; })()`);
+  if (raw) world.findings.push(`the screen "${name}" shows a date as numbers: ${raw}`);
   if (!PICTURES) return;
   fs.mkdirSync(PICTURES, { recursive: true });
   await world.page.eval("window.scrollTo(0, 0)");
@@ -1863,6 +1866,64 @@ async function notInYetWalk(world) {
   });
 }
 
+/** Only the keyboard (T-UX-602): Tab to a thing, Enter to press it, type where the cursor is. */
+async function keyboardWalk(world) {
+  const { page } = world;
+  /** The thing that has the cursor: a fold is named by what it opens. */
+  const here = () => page.eval(`(() => { const e = document.activeElement; return e?.dataset?.keep ?? (e?.tagName === "SUMMARY" ? e.parentElement.dataset.keep : null); })()`);
+  const tabTo = async (keep) => {
+    for (let n = 0; n < 150; n++) {
+      if ((await here()) === keep) return;
+      await page.key("Tab");
+    }
+    fail(`Tab never reaches ${keep}`);
+  };
+  const press = async (keep) => { await page.waitKept(keep); await tabTo(keep); await page.key("Enter"); };
+  const type = async (keep, text) => { await tabTo(keep); await page.send("Input.insertText", { text }); };
+  const rows = async () => (await get(world, "/promises")).rows;
+  await begin(world);
+
+  await step("on an empty Reeve every screen is drawn, with money first in More", async () => {
+    await world.nav("desk");
+    await page.click("nav-more");
+    const order = await page.eval(`[...document.querySelectorAll("nav a.extra")].map((a) => a.dataset.keep.slice(4)).join()`);
+    if (order !== "bills,pay,month,people,lists,chat,page,receipts,backup,lock") fail(`More is in the order ${order}`);
+    await snap(world, "menu");
+    await page.click("nav-more");
+    for (const screen of ["today", "decisions", "promises", ...order.split(",")]) {
+      await world.nav(screen);
+      await page.until(`location.hash === "#${screen}" && !!document.querySelector("main h1, main h2")`, `the screen ${screen}`);
+      await sleep(400);
+      await snap(world, `empty-${screen}`);
+    }
+  });
+
+  await step("the first thing somebody owes is written from the desk with the keyboard only", async () => {
+    await press("nav-desk");
+    await press("start-owed");
+    await page.until(`document.activeElement?.dataset?.keep === "add-name"`, "the cursor in the name");
+    await page.send("Input.insertText", { text: "Rina Contoh" });
+    await type("add-what", "foto nikah");
+    await type("add-amount", "400000");
+    // The day is written in the browser's own date box, whose order of day and month is the computer's.
+    await tabTo("add-due");
+    await page.eval(`document.activeElement.value = new Date(Date.now() - 86400000).toISOString().slice(0, 10)`);
+    await press("add-save");
+    await page.until(`document.querySelector("main").innerText.includes("Rina Contoh")`, "the name on the list");
+    if ((await rows()).length !== 1) fail("nothing was written down");
+  });
+
+  await step("the money that came in is written with the keyboard only", async () => {
+    await sleep(500);
+    const [row] = await rows();
+    await press(`due-note-${row.person}`);
+    await press(`${row.id}-all`);
+    await page.until(`!!document.querySelector('[data-keep^="back-${row.id}-"]')`, "what just came in");
+    if ((await rows()).length) fail("it still counts as not in");
+    await snap(world, "keyboard-came-in");
+  });
+}
+
 const TENANTS = [["Sari Contoh", 10, "1500000"], ["Budi Contoh", 17, "1250000"], ["Rina Umpama", 24, "1100000"]];
 const trustOf = async (world) => (await get(world, "/home")).automations[0].trust;
 const offerCard = (world) => cardOf(world, "more_trust");
@@ -2441,7 +2502,7 @@ async function lockWalk(world) {
 }
 
 const moneyMonth = (...parts) => (world) => walkMoneyMonth(world, parts, { step, snap, fail, begin, CODE });
-const SCENARIOS = { lock: lockWalk, examples, main: mainPath, "crash-with-cards": crashWithCards, "leave-one-out": leaveOne, "paid-and-take-back": paidAndTakeBack, pause: pauseAndResume, "no-answer": noAnswer, "two-windows": twoWindows, "walk-kinds": walkKinds, "walk-runs": walkRuns, "walk-answers": walkAnswers, "by-hand": byHandWalk, pay: payWalk, "not-in-yet": notInYetWalk, "two-weeks": (world) => walkTwoWeeks(world, { step, snap, fail, begin }), "month-bills": moneyMonth("bills"), "month-pay": moneyMonth("pay"), "month-whole": moneyMonth("bills", "pay", "month"), "walk-month": (world) => walkMonth(world, { step, snap, fail, begin, CODE }), "walk-email": (world) => walkEmail(world, { step, snap, fail, begin }), "walk-hostile": (world) => walkHostile(world, { step, snap, fail, begin, CODE }) };
+const SCENARIOS = { lock: lockWalk, examples, main: mainPath, "crash-with-cards": crashWithCards, "leave-one-out": leaveOne, "paid-and-take-back": paidAndTakeBack, pause: pauseAndResume, "no-answer": noAnswer, "two-windows": twoWindows, "walk-kinds": walkKinds, "walk-runs": walkRuns, "walk-answers": walkAnswers, "by-hand": byHandWalk, pay: payWalk, "not-in-yet": notInYetWalk, keyboard: keyboardWalk, "two-weeks": (world) => walkTwoWeeks(world, { step, snap, fail, begin }), "month-bills": moneyMonth("bills"), "month-pay": moneyMonth("pay"), "month-whole": moneyMonth("bills", "pay", "month"), "walk-month": (world) => walkMonth(world, { step, snap, fail, begin, CODE }), "walk-email": (world) => walkEmail(world, { step, snap, fail, begin }), "walk-hostile": (world) => walkHostile(world, { step, snap, fail, begin, CODE }) };
 
 async function run() {
   if (!fs.existsSync(BIN)) {

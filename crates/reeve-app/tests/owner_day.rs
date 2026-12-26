@@ -842,6 +842,6 @@ fn stopping_with_one_text_waiting_says_one_text() {
     let said = p.post(&format!("/automations/{id}"), json!({"action": "stop"}));
     assert_eq!(
         said["message"],
-        "Stopped. Nothing more is sent; 1 waiting text was taken back."
+        "Stopped. Nothing more is sent; 1 waiting message was taken back."
     );
 }
