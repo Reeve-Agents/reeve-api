@@ -179,6 +179,23 @@ fn a_damaged_copy_is_refused_and_a_failed_copy_leaves_the_old_one_good() {
         .collect();
     assert!(put_back(&good, &wrong, MONDAY + DAY).is_err());
 
+    // Each fixed reason of a failure has words of its own for the owner.
+    let mut words = std::collections::BTreeSet::new();
+    for (kind, reason) in [
+        (ErrorKind::StorageFull, "disk_full"),
+        (ErrorKind::PermissionDenied, "no_right"),
+        (ErrorKind::NotFound, "folder_gone"),
+        (ErrorKind::TimedOut, "other"),
+    ] {
+        fail_at(Some((2, Fault::Error(kind))));
+        let (status, said) = p.call_post("/backup", json!({"now": true}));
+        fail_at(None);
+        assert_eq!(status, 422, "{reason}: {said}");
+        assert_eq!(p.get("/backup")["reason"], reason);
+        words.insert(said["error"]["message"].as_str().unwrap().to_string());
+    }
+    assert_eq!(words.len(), 4, "{words:?}");
+
     fail_at(None);
     p.post("/backup", json!({"now": true}));
     let steps = steps_so_far();

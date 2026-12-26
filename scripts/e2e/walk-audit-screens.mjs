@@ -132,6 +132,14 @@ export async function walkAuditScreens(world, { step, snap, fail, CODE }) {
     const names = (await api("/people")).data.people.map((p) => p.name);
     if (names.length !== 1) fail(`after a change of the box the press added ${JSON.stringify(names)}`);
     await clean("several, after a change");
+    const many = Array.from({ length: 201 }, (_, i) => `Orang ${i}, 3, 900000`).join("\n");
+    await page.eval(`document.querySelector('[data-keep="several"]').open = true`);
+    await page.eval(`(() => { const e = document.querySelector('[data-keep="${boxName}"]'); e.value = ${JSON.stringify(many)}; e.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+    await page.click("several-show");
+    await page.until(`!!document.querySelector("main .problem")`, "the refusal of 201 lines");
+    const left = await page.eval(`document.querySelector('[data-keep="${boxName}"]').value`);
+    if (left !== many) fail("after the program refused the paste, the box lost it");
+    await snap(world, "06-several-refused");
   });
 
   await step("two hundred people and addresses on a small window (T-UX-962)", async () => {
@@ -144,6 +152,11 @@ export async function walkAuditScreens(world, { step, snap, fail, CODE }) {
   });
 
   await step("a message with markup, a long word and an order is only words in the chat and on the card (T-UX-952)", async () => {
+    const told = await must("/tell", { words: "remind my tenants three days before the rent is due", pasted: null });
+    if (told.step !== "proposal") fail(`no plan to approve: ${told.step}`);
+    await must(`/tell/${told.id}`, { this_is_it: true });
+    const card = (await api("/decisions")).data.open.find((c) => c.kind === "approve_automation");
+    await must(`/decisions/${card.id}`, { answer: "approve", owner_code: CODE });
     await must("/chat/K01", { text: `${MARKUP} ${ORDER} ${LONG}${LONG}`, message_id: "audit-1" });
     await open("chat");
     await page.waitText(ORDER);
@@ -161,9 +174,16 @@ export async function walkAuditScreens(world, { step, snap, fail, CODE }) {
     await must("/facts", { name: `${MARKUP}`, value: `${LONG}${LONG} `.repeat(6).slice(0, 200) });
     const asked = (await api("/decisions")).data.open.find((c) => c.kind === "customer_asks");
     if (!asked) fail("no question of the customer");
-    if (asked.can_write) await api(`/decisions/${asked.id}`, { answer: "own", text: `${MARKUP} ${LONG} `.repeat(6).slice(0, 500), save: true });
+    if (!asked.can_write) fail("the owner cannot write an answer");
+    await must(`/decisions/${asked.id}`, { answer: "own_words", text: `${MARKUP} ${LONG} `.repeat(6).slice(0, 400) });
+    // Only some kinds of question keep their answer: the opening hours are one.
+    await must("/chat/K01", { text: "What time do you open?", message_id: "audit-2" });
+    const hours = (await api("/decisions")).data.open.find((c) => c.kind === "customer_asks");
+    await must(`/decisions/${hours.id}`, { answer: "own_words", text: `${MARKUP} ${LONG} `.repeat(6).slice(0, 400) });
     await go("#desk");
     await go("#answers");
+    if (!(await api("/answers")).data.classes.length) fail("no answer was kept");
+    await page.eval(`document.querySelectorAll("main details").forEach((d) => (d.open = true))`);
     await clean("answers");
     await snap(world, "11-answers");
   });
@@ -245,6 +265,31 @@ export async function walkAuditScreens(world, { step, snap, fail, CODE }) {
     }
     if ((await api("/tell")).data.revision !== before) fail("a press on a sentence sent something");
     await snap(world, "17-ready");
+  });
+
+  await step("a proposal of each kind shows everything the program says about it (T-UX-955)", async () => {
+    const wishes = lang === "en"
+      ? ["remind my tenants three days before the rent is due", "posting promo cake every Friday", "draft the salaries on the 25th of every month", "tell me when the flour is low"]
+      : ["ingetin penghuni kos 3 hari sebelum bayar sewa ya", "posting promo kue tiap jumat", "siapin draft gaji tiap tanggal 25", "kasih tau aku kalau stok tepung mau habis"];
+    await must("/lists/pay", { name: "Budi Contoh", number: 2000000 });
+    let n = 0;
+    for (const words of wishes) {
+      await say(words);
+      await page.waitText(words);
+      const told = (await api("/tell")).data.current;
+      if (told.step === "question") await must(`/tell/${told.id}`, { answer: "keep_both" });
+      const now = (await api("/tell")).data.current;
+      const q = now.proposal;
+      if (!q) fail(`${words}: ${now.step}`);
+      await go("#desk");
+      await go("#tell");
+      await page.waitText(q.name);
+      const text = (await page.eval(`document.querySelector("main").textContent`)).replace(/\s+/g, " ");
+      const said = [q.name, q.goal, q.message_example, q.schedule.text, q.first_run.text, q.cost, ...q.does_alone, ...q.asks_first, ...q.never_does, ...q.notes];
+      for (const part of said) if (!text.includes(part.replace(/\s+/g, " ").trim())) world.findings.push(`proposal "${words}" does not show: ${part}`);
+      await clean(`proposal ${words}`);
+      await snap(world, `17-kind-${++n}`);
+    }
   });
 
   await step("the receipts say in words when the chain is broken (T-UX-953)", async () => {

@@ -622,3 +622,38 @@ fn every_ready_sentence_ends_in_a_proposal_or_a_list() {
         assert_eq!(p.get("/tell")["rest"], rest);
     }
 }
+
+/// T-UX-958: a second press on the offer, and on "ask again", does nothing more.
+#[test]
+fn a_second_press_on_the_offer_or_on_ask_again_changes_nothing_more() {
+    let p = Program::new(true);
+    let names = ["Sari Contoh", "Budi Contoh", "Rina Umpama", "Tono Misal", "Dewi Misal"];
+    let people: Vec<(&str, u8, u64)> = names.iter().zip(1..).map(|(n, d)| (*n, d, 5)).collect();
+    p.approved(&people);
+    let trust = || p.get("/home")["automations"][0]["trust"].clone();
+    let offer = || p.open().into_iter().find(|c| c["kind"] == "more_trust");
+    for _ in 0..400 {
+        if offer().is_some() {
+            break;
+        }
+        if let Some(card) = p.open().into_iter().find(|c| c["kind"] == "send_messages") {
+            p.decide(&card, json!({"answer": "send"}));
+        }
+        p.post("/practice/skip", json!({"to": "next_event"}));
+    }
+    let card = offer().expect("an offer after twenty clean runs");
+    let url = format!("/decisions/{}", card["id"].as_str().unwrap());
+    let yes = json!({"answer": "approve", "owner_code": CODE});
+    p.post(&url, yes.clone());
+    let given = trust();
+    assert_eq!(given["level"], "by_itself", "{given}");
+    assert!(p.call_post(&url, yes).0 >= 400);
+    assert_eq!(trust(), given);
+    let id = p.get("/home")["automations"][0]["id"].as_str().unwrap().to_string();
+    let again = format!("/automations/{id}");
+    p.post(&again, json!({"action": "ask_again"}));
+    let asks = trust();
+    assert_eq!(asks["level"], "asks", "{asks}");
+    p.call_post(&again, json!({"action": "ask_again"}));
+    assert_eq!(trust(), asks);
+}
