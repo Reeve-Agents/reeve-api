@@ -99,6 +99,10 @@ pub enum Use {
     Variant,
     /// How many pieces the row is about: a whole number.
     Pieces,
+    /// The price of one piece, in whole rupiah. With the pieces it proves what a sale of the row is
+    /// for: pieces times this is the sale, or the file is refused ([`Why::Unit`]); nothing is
+    /// guessed from the likeness of two numbers.
+    Unit,
     /// The day it counts.
     Day,
     /// The day it was paid out. Empty: not yet.
@@ -145,6 +149,9 @@ pub enum Why {
     Amount,
     /// Not a whole number of pieces.
     Pieces,
+    /// The sale of the row is not the price of one piece times the number of pieces: it may be for
+    /// one piece, or for the whole row, and nobody can tell which.
+    Unit,
     /// Not whole rupiah.
     Parts,
     /// The amount is text with dots or commas, and the card does not say which are thousands.
@@ -192,6 +199,10 @@ impl Fault {
             Why::Pieces => (
                 format!("Cell {at} (\"{c}\") is not a whole number of pieces."),
                 format!("Sel {at} (\"{c}\") bukan jumlah barang yang bulat."),
+            ),
+            Why::Unit => (
+                format!("Cell {at} (\"{c}\") is not the price of one piece times the number of pieces. Is it for one piece or for all of them?"),
+                format!("Sel {at} (\"{c}\") bukan harga satu barang dikali jumlah barang. Apakah ini untuk satu barang atau untuk semuanya?"),
             ),
             Why::Parts => (
                 format!("Cell {at} (\"{c}\") is not in whole rupiah."),
@@ -278,6 +289,7 @@ impl Form {
             ("the thing", with(|u| *u == Use::Thing)),
             ("the variant", with(|u| *u == Use::Variant)),
             ("how many pieces", with(|u| *u == Use::Pieces)),
+            ("the price of one piece", with(|u| *u == Use::Unit)),
             ("the day", with(|u| *u == Use::Day)),
             ("the day it was paid out", with(|u| *u == Use::PaidOut)),
             (
@@ -321,6 +333,9 @@ impl Form {
         }
         if self.one_each && !with(|u| *u == Use::Pieces).is_empty() {
             out.push("a column says how many pieces, so not every row is one".into());
+        }
+        if with(|u| *u == Use::Pieces).is_empty() && !with(|u| *u == Use::Unit).is_empty() {
+            out.push("a price of one piece needs the column of the pieces".into());
         }
         if with(|u| *u == Use::Thing).is_empty() && !with(|u| *u == Use::Variant).is_empty() {
             out.push("a variant needs the column of the thing".into());
@@ -432,6 +447,16 @@ impl Form {
                     money.push((kind, n.unsigned_abs(), name, c));
                 }
                 _ => {}
+            }
+        }
+        // With the price of one piece the file proves what a sale is for: the pieces times it.
+        if let (Some(unit), Some(n)) = (of(|u| *u == Use::Unit), pieces) {
+            let each = self.amount(unit)?;
+            let sales = money.iter().filter(|(kind, ..)| *kind == Kind::Sale);
+            for (.., c) in sales {
+                if self.amount(c)?.checked_abs() != each.checked_mul(i64::from(n)) {
+                    return Err(fault(c, Why::Unit));
+                }
             }
         }
         let paid = of(|u| *u == Use::Paid);
