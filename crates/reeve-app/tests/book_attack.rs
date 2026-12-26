@@ -39,7 +39,7 @@ fn reader(name: &str, forms: &Value) -> (Reader, String, Once, bool) {
     let path = format!("{}/../reeve-connectors/cards/{card}.json", env!("CARGO_MANIFEST_DIR"));
     let parsed: Card = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
     let read = Reader::from_card(&parsed, &parsed.read[0].thing.clone()).unwrap();
-    let once = serde_json::from_value(serde_json::to_value(&parsed.count.by).unwrap()).unwrap();
+    let once = serde_json::from_value(serde_json::to_value(parsed.count.by).unwrap()).unwrap();
     (read, card.into(), once, name == "bank")
 }
 
@@ -224,7 +224,7 @@ fn twenty_figures_lead_down_to_the_rows_of_the_files() {
     // Every fifth set, the first thing with a figure in its last month.
     for set in sets.iter().step_by(5) {
         let p = program(set, &forms, true);
-        let month = set["months"].as_object().unwrap().keys().last().unwrap().clone();
+        let month = set["months"].as_object().unwrap().keys().next_back().unwrap().clone();
         let page = p.get(&format!("/earned/{month}"));
         let things = page["things"].as_array().unwrap();
         let row = things
@@ -337,9 +337,9 @@ fn a_statement_sum_beside_its_orders_counts_as_the_rule_says() {
     );
 }
 
-/// Two shirts sold for Rp300.000 with Rp10.000 off, each costing Rp50.000: Rp190.000 before ads.
+/// W6-755-2, found here and repaired in #592. Two shirts sold for Rp300.000 with Rp10.000 off, each
+/// costing Rp50.000: Rp190.000 before ads.
 #[test]
-#[ignore = "W6-755-2: the TikTok order card does not read Quantity, so no thing gets a figure"]
 fn a_thing_of_a_tiktok_order_file_gets_a_figure() {
     let card: Value = serde_json::from_str(include_str!(
         "../../reeve-connectors/cards/tiktok-order-file.json"

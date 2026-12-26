@@ -106,7 +106,7 @@ fn card(id: &str) -> (Reader, Once, bool) {
     let path = format!("{}/../reeve-connectors/cards/{id}.json", env!("CARGO_MANIFEST_DIR"));
     let parsed: Card = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
     let read = Reader::from_card(&parsed, &parsed.read[0].thing.clone()).unwrap();
-    let once = serde_json::from_value(serde_json::to_value(&parsed.count.by).unwrap()).unwrap();
+    let once = serde_json::from_value(serde_json::to_value(parsed.count.by).unwrap()).unwrap();
     (read, once, id.contains("statement"))
 }
 
@@ -181,9 +181,9 @@ fn a_buyer_planted_in_any_column_of_a_card_stays_out() {
     println!("stays: {stays:?}");
     // The name of a thing is kept as the file says it: a name or a street that somebody writes into
     // it cannot be told from a product. A phone, a mail address or an identity number never stays.
-    let product = ("tiktok-order-file".to_string(), "Product Name".to_string());
-    for (at, kinds) in &stays {
-        assert_eq!(at, &product, "{kinds:?}");
+    let named = ["Product Name", "Variation"].map(|c| ("tiktok-order-file".to_string(), c.to_string()));
+    assert!(stays.keys().all(|at| named.contains(at)), "{stays:?}");
+    for kinds in stays.values() {
         assert_eq!(kinds, &["name", "address"]);
     }
 }
