@@ -89,6 +89,7 @@ fn the_same_press_twice_changes_nothing_the_second_time_on_every_route() {
     a_kind_that_answers_by_itself(&t);
     put_back(&t);
     what_things_cost(&t);
+    same_money(&t);
     // Every route that changes something was here. One that is added has to come here too.
     let all = ROUTES.iter().filter(|(m, ..)| *m == Method::Post);
     let all: BTreeSet<_> = all.map(|(_, room, more)| (room.to_string(), *more)).collect();
@@ -235,6 +236,29 @@ fn what_things_cost(t: &Twice) {
     t.say(&p, "/ads/shopee", days(json!({"amount": 25_000})));
     t.say(&p, "/ads/shopee", days(json!({"take_back": true})));
     t.say(&p, "/ads/shopee", days(json!({"no_ads": true})));
+}
+
+/// Money in two files: each kind of answer, "not now", and an answer that is taken back.
+fn same_money(t: &Twice) {
+    let mut p = Program::new(false);
+    p.set_up();
+    p.read_as("tiktok-shop", "tiktok-order-file", &[("Order a1", Kind::Sale, 500_000, "2027-01-02")]);
+    p.read_as(
+        "tiktok-shop",
+        "tiktok-payout-file",
+        &[("Sum ST1", Kind::Sale, 500_000, "2027-01-20"), ("Sum ST1", Kind::OtherOut, 40_000, "2027-01-20")],
+    );
+    let at = |p: &Program, kind: &str| {
+        let all = p.get("/book-questions")["questions"].clone();
+        let one = all.as_array().unwrap().iter().find(|q| q["kind"] == kind).unwrap().clone();
+        format!("/book-questions/{}", one["id"].as_str().unwrap())
+    };
+    let refund = at(&p, "refund");
+    t.say(&p, &refund, json!({"answer": "yes"}));
+    t.say(&p, &refund, json!({"answer": "take_back"}));
+    let days = at(&p, "orders");
+    t.say(&p, &days, json!({"answer": "later"}));
+    t.say(&p, &days, json!({"answer": "none"}));
 }
 
 /// The card of a Reeve that was put back from a copy.

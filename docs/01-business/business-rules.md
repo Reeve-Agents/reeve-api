@@ -291,7 +291,7 @@ A department is one example of a workflow the user builds. These rules cover any
 - **Example:** A payout of Rp262.000 on 5 December is in the payout file, and Rp262.000 comes into the bank on 6 December. The month shows Rp262.000, "seen in the bank". Rp250.000 that nobody knows is asked about: "Rp250.000 came in on 3 December. What is it?"
 - **Exception:** none. Three days, sixty days and seven days are starting values until the first real files are known.
 - **Code:** `crates/reeve-control/src/book/once.rs`, `crates/reeve-control/src/book/count.rs`. The questions themselves, and the one about a typed line, come with the row that joins the book and the month page.
-- **Tests:** `[UNCOVERED: proved by the Rust tests in crates/reeve-control/tests/book_once.rs and crates/reeve-control/tests/book_sums.rs, whose test names start with br_034_; this check reads only TypeScript and Python tests]` `[NOT BUILT: the question about a typed line and a file of the same month; joins the month page after T-CN-758]` `[NOT BUILT: the route on which the owner answers the questions about sums and about two sources; the rule takes the answers already]`
+- **Tests:** `[UNCOVERED: proved by the Rust tests in crates/reeve-control/tests/book_once.rs and crates/reeve-control/tests/book_sums.rs, whose test names start with br_034_; this check reads only TypeScript and Python tests]` `[NOT BUILT: the question about a typed line and a file of the same month; joins the month page after T-CN-758]`
 - **Decided:** 2026-12-26 (the rule of T-DP-755; the sum of orders and the source without order numbers on the same day, after the audit found a sale twice).
 
 ## Gaps

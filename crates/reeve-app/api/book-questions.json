@@ -1,0 +1,179 @@
+{
+  "method": "GET",
+  "path": "/api/v1/book-questions",
+  "status": 200,
+  "en": {
+    "answered": [
+      {
+        "id": "ask-092dad8e8f8e",
+        "text": "TikTok Shop, ST1, Rp15,000: something else, it counts"
+      }
+    ],
+    "questions": [
+      {
+        "choices": [
+          {
+            "answer": "yes",
+            "text": "Yes, the same money"
+          },
+          {
+            "answer": "no",
+            "text": "No, other money"
+          }
+        ],
+        "days": [
+          {
+            "from": "2027-01-15",
+            "text": "15 January 2027",
+            "to": "2027-01-15"
+          }
+        ],
+        "id": "ask-a689f1e5db41",
+        "kind": "same_money",
+        "place": "shopee",
+        "place_text": "Shopee",
+        "put_aside": false,
+        "words": "Two files of Shopee may tell about the same money: the one you read on Monday 25 January, 10:00, and the one you read on Monday 25 January, 11:00 (15 January 2027). Is it the same money?"
+      },
+      {
+        "choices": [
+          {
+            "answer": "yes",
+            "text": "Yes, the order file has it"
+          },
+          {
+            "answer": "no",
+            "text": "No, it is something else"
+          }
+        ],
+        "days": [
+          {
+            "from": "2027-01-20",
+            "text": "20 January 2027",
+            "to": "2027-01-20"
+          }
+        ],
+        "id": "ask-578252dfcd74",
+        "kind": "refund",
+        "place": "tiktok-shop",
+        "place_text": "TikTok Shop",
+        "put_aside": false,
+        "words": "The payout ST1 of TikTok Shop on 20 January 2027 took away Rp40,000, called \"Adjustment\". Is that a refund that your order file has already?"
+      },
+      {
+        "choices": [
+          {
+            "answer": "none",
+            "text": "There were no orders on those days"
+          },
+          {
+            "answer": "later",
+            "text": "Not now"
+          }
+        ],
+        "days": [
+          {
+            "from": "2026-11-21",
+            "text": "21 November 2026 to 1 January 2027",
+            "to": "2027-01-01"
+          }
+        ],
+        "id": "ask-c1b0f1f80c19",
+        "kind": "orders",
+        "place": "tiktok-shop",
+        "place_text": "TikTok Shop",
+        "put_aside": true,
+        "words": "Add the order file of TikTok Shop for 21 November 2026 to 1 January 2027. Payouts can hold orders of those days, and no file has them."
+      }
+    ],
+    "revision": 31,
+    "says": "Reeve never counts the same money twice. Until you answer, it counts less and says so."
+  },
+  "id": {
+    "answered": [
+      {
+        "id": "ask-092dad8e8f8e",
+        "text": "TikTok Shop, ST1, Rp15.000: hal lain, ikut dihitung"
+      }
+    ],
+    "questions": [
+      {
+        "choices": [
+          {
+            "answer": "yes",
+            "text": "Ya, uangnya sama"
+          },
+          {
+            "answer": "no",
+            "text": "Bukan, uang yang lain"
+          }
+        ],
+        "days": [
+          {
+            "from": "2027-01-15",
+            "text": "15 Januari 2027",
+            "to": "2027-01-15"
+          }
+        ],
+        "id": "ask-a689f1e5db41",
+        "kind": "same_money",
+        "place": "shopee",
+        "place_text": "Shopee",
+        "put_aside": false,
+        "words": "Dua file dari Shopee mungkin bercerita soal uang yang sama: yang Anda baca pada Senin 25 Januari, 10:00, dan yang Anda baca pada Senin 25 Januari, 11:00 (15 Januari 2027). Apakah uangnya sama?"
+      },
+      {
+        "choices": [
+          {
+            "answer": "yes",
+            "text": "Ya, sudah ada di file pesanan"
+          },
+          {
+            "answer": "no",
+            "text": "Bukan, itu hal lain"
+          }
+        ],
+        "days": [
+          {
+            "from": "2027-01-20",
+            "text": "20 Januari 2027",
+            "to": "2027-01-20"
+          }
+        ],
+        "id": "ask-578252dfcd74",
+        "kind": "refund",
+        "place": "tiktok-shop",
+        "place_text": "TikTok Shop",
+        "put_aside": false,
+        "words": "Pencairan ST1 dari TikTok Shop pada 20 Januari 2027 dipotong Rp40.000, namanya \"Adjustment\". Apakah itu pengembalian yang sudah ada di file pesanan Anda?"
+      },
+      {
+        "choices": [
+          {
+            "answer": "none",
+            "text": "Tidak ada pesanan di hari-hari itu"
+          },
+          {
+            "answer": "later",
+            "text": "Nanti saja"
+          }
+        ],
+        "days": [
+          {
+            "from": "2026-11-21",
+            "text": "21 November 2026 sampai 1 Januari 2027",
+            "to": "2027-01-01"
+          }
+        ],
+        "id": "ask-c1b0f1f80c19",
+        "kind": "orders",
+        "place": "tiktok-shop",
+        "place_text": "TikTok Shop",
+        "put_aside": true,
+        "words": "Tambahkan file pesanan TikTok Shop untuk 21 November 2026 sampai 1 Januari 2027. Uang cair bisa berisi pesanan hari-hari itu, dan belum ada file yang memuatnya."
+      }
+    ],
+    "revision": 31,
+    "says": "Reeve tidak pernah menghitung uang yang sama dua kali. Sampai Anda menjawab, yang dihitung lebih sedikit, dan itu disebutkan."
+  }
+}

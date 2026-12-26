@@ -50,6 +50,9 @@ pub struct State {
         skip_serializing_if = "reeve_control::book::ads::AdBook::is_empty"
     )]
     pub ads: reeve_control::book::ads::AdBook,
+    /// What the owner said about money that may be in two files (BR-034).
+    #[serde(default, skip_serializing_if = "crate::same_money::Said::is_empty")]
+    pub same_money: crate::same_money::Said,
     /// The last presses of the owner with their answers, so that none counts twice (T-VF-975).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub presses: Vec<crate::presses::Press>,

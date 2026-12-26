@@ -1,0 +1,16 @@
+{
+  "method": "POST",
+  "path": "/api/v1/book-questions/ask-578252dfcd74",
+  "request": {
+    "answer": "yes"
+  },
+  "status": 200,
+  "en": {
+    "message": "Written down. It counts once, as your order file has it.",
+    "revision": 31
+  },
+  "id": {
+    "message": "Dicatat. Dihitung sekali, seperti di file pesanan Anda.",
+    "revision": 31
+  }
+}
