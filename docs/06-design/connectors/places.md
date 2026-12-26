@@ -102,6 +102,21 @@ Frozen in the first PR of T-CN-755 (`crates/reeve-connectors/src/cards/card.rs`;
 
 Two invented cards freeze the shapes and are used by the tests: `crates/reeve-connectors/cards/examples/invented-payout-file.json` (a file place, lane 1, counted by rows) and `invented-key-shop.json` (a place with a key, lane 2, counted by orders, with a change, speed and a cost), each with six recorded answers in a folder of its own name. The real cards go in `crates/reeve-connectors/cards/` and not in `examples/`. The column names in them are invented until a real file was seen: `[AWAITING DATA: one real payout file of each platform, buyers removed]`.
 
+### The form of a file (`read[].file`)
+
+A card of a place that gives files (T-CN-757) holds, for each thing it reads, how a file of it is read. It is one object, `file`, inside `read[]`:
+
+| Field | What it holds |
+|---|---|
+| `form` | The `Form` of `crates/reeve-control/src/book/lines.rs` as JSON, without `source`, `version` and `once`: those are the `id`, the `version` and `count.by` of the card, so nothing is said twice. `columns` has one key for each heading as the file writes it (one column for each role; the other language is an alias). `place`, `days` and `thousands` are the form's own |
+| `aliases` | Another way to write a heading of `form` or `drop` (the other language of the file): the heading of the file, then the heading of the form that it is. The form has one column for each role, so a heading in two languages is one column and one alias. An alias is also unseen until a real file shows it |
+| `skip_sheets` | Sheets that hold no rows of this thing (a page of notes) |
+| `rows_after_heading` | Rows under the headings that only explain a column |
+| `sources` | Where the headings were taken from: `link` (a public `https://` page), `read_on` (a day), `by` (`platform` or `third_party`). At least one |
+| `unseen` | Headings that no real file has shown. A card with such headings may read and show, says so on the screen, and changes nothing (`Verdict::unseen`, `Verdict::changing` is false) |
+
+Rules of the check, besides the ones below: `keep` is exactly the columns of `form` that are not `nothing`; a field of `drop` is not a column of `form` (it is cut before anything is read); every `unseen` heading is a column or an alias of the form; the form passes `Form::faults()`; `money.unit` and `in_thousands` of the form say the same; `file` only for a way that is a file; and, from the reader, a column whose name says that it holds a person is never in the form, also not as "known and not needed". The reader is `crates/reeve-control/src/book/shop_file.rs`; the check of the cards runs it through `scripts/checks/check-cards.mjs` (the program `check_cards` is in `reeve-control` for that).
+
 ### The check
 
 `crates/reeve-connectors/src/cards/check.rs` is the one place that decides whether a card is good; `scripts/checks/check-cards.mjs` (third PR) only runs it. A card is refused by the name of the part, with a sentence for a builder, and nothing is repaired. One test for each part is in `crates/reeve-connectors/tests/cards_check.rs`.
@@ -143,6 +158,15 @@ Two invented cards freeze the shapes and are used by the tests: `crates/reeve-co
 `check_cards check <folder>` and `check_cards accept <folder>` (`crates/reeve-connectors/examples/check_cards.rs`) are the two commands; `accept` writes nothing if one card is not good or has a new hash with an old version. `scripts/checks/check-cards.mjs` builds that example (through `scripts/dev/rust-queue.sh`), runs `check` on `crates/reeve-connectors/cards/` and has no rules of its own, so `npm run check` fails on a broken card, also on a broken invented card in `cards/examples/`. The age of the terms is judged when Reeve runs, by its own clock, never by `npm run check`: there it is only a line.
 
 No real card ships yet: `accepted.json` is empty until T-CN-757 adds the first ones.
+
+### Cards that ship (T-CN-757)
+
+The headings of these cards come from public pages that anybody can open without signing in. A heading that no real file has shown is listed in `unseen`: the card reads and shows, says so on the screen, and changes nothing. Until the first real file of an owner is read (header row only is enough), every heading of every card here is unseen.
+
+| Card | File | Where its headings come from | Day it was read | What is missing |
+|---|---|---|---|---|
+| `shopee-payout-file` | Income file of the Seller Centre of Shopee | Names of the fields of the Shopee statement in the help pages of BigSeller (a tool for sellers, English) | 2026-12-26 | The real heading row (the real file is probably in Indonesian: such a file is refused by naming its first heading, never guessed), how a day and an amount are written, the sign of a fee, the buyer's columns |
+| `shopee-order-file` | Order file of Shopee (`Order.all`) | **None.** No public page lists its headings (searched 2026-12-26: Shopee's own help pages show no text without a sign-in; the help pages of other tools name only a few fields) | none | The whole heading row. There is no card until one owner sends the first row of a real file (headings only, no rows, no personal data) |
 
 ## Life of a place
 

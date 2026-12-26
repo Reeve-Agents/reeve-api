@@ -12,9 +12,9 @@ mod card;
 pub mod check;
 
 pub use card::{
-    Ask, Card, Change, Columns, Cost, Count, Counting, Deduction, Demand, FileForm, Kept, KeptKind,
-    Lane, Limits, Money, Read, Recorded, Right, Speed, Terms, TooMuch, Unit, UnknownDeduction,
-    Usual, Way, WayBack, WayKind, Word,
+    Ask, Author, Card, Change, Columns, Cost, Count, Counting, Deduction, Demand, FileForm,
+    FileRead, Kept, KeptKind, Lane, Limits, Money, Read, Recorded, Right, Source, Speed, Terms,
+    TooMuch, Unit, UnknownDeduction, Usual, Way, WayBack, WayKind, Word,
 };
 
 /// The 15 parts of a card, by the name of the field in the file, in the order of `places.md`.

@@ -1,0 +1,528 @@
+//! T-CN-757 (BP-14.9.1.1, BP-14.9.2.1): the file of a place, read as its card says. A sheet from
+//! `reeve_connectors::forms::sheet` goes in; named rows without buyers go through the one form
+//! ([`Form`], `lines.rs`) and money lines come out, or the file is refused with the name of the
+//! column and the cell.
+//!
+//! What this part adds to the form, and nothing else:
+//!
+//! - **The heading row is found**, not assumed: the first row of the first 30 that names the columns
+//!   the card knows. A row later in the sheet that names known columns only is another heading row
+//!   (a heading repeated on each page, a second table): the columns are taken from it from there on.
+//! - **A column of a buyer is cut before anything exists.** The fields of `drop` of the card never
+//!   become a [`Named`] cell; only how many cells were cut is counted.
+//! - **A heading that nobody knows is named and asked about**, even when all its cells are empty. A
+//!   role that the form needs and no heading has is named too. Nothing is guessed from a position
+//!   or a likeness.
+//! - **`150.000` in a csv file is words, not 150.** The reader of csv calls a number with one dot a
+//!   number; in a money column of a csv file a dot and exactly three digits is how Indonesia writes
+//!   thousands, so the cell is read as text, and the form says what the dot is (or the owner is
+//!   asked). A real number cell of a workbook is a number.
+//! - **A cell that is unsure** (its style could not be read) is passed on as such: the form refuses
+//!   it as an amount, a day or an order number, with its own sentence, until the owner has said what
+//!   the column is ([`Reader::with_sure_columns`]). A formula without a result, a sheet error and a
+//!   long number are refused by the form too.
+//! - **Which card fits a file** is decided by the headings alone ([`recognise`]).
+
+use super::buyers::{leave_out, LeftOut};
+use super::line::{self, Line};
+use super::lines::{Fault, Form, Named, Use, Why};
+use super::payout;
+use reeve_connectors::cards::check::{looks_like_a_person, Refusal};
+use reeve_connectors::cards::{Card, Counting};
+use reeve_connectors::forms::sheet::{
+    Book, Cell, CellKind, Kind as FileKind, Row, Sheet, SheetKind,
+};
+use reeve_verify::Lang;
+use std::collections::{BTreeMap, BTreeSet};
+
+/// How many rows from the top may hold the headings.
+const WINDOW: usize = 30;
+
+/// A card, ready to read the files of one of its things.
+#[derive(Debug, Clone)]
+pub struct Reader {
+    /// The id and the version of the card.
+    pub id: String,
+    pub version: u32,
+    pub thing: String,
+    pub form: Form,
+    drop: BTreeSet<String>,
+    /// Another way to write a heading, by the heading of the form that it is.
+    aliases: BTreeMap<String, String>,
+    /// Columns of which the owner said what they are: their cells are not unsure any more.
+    sure: BTreeSet<String>,
+    skip_sheets: BTreeSet<String>,
+    rows_after_heading: usize,
+}
+
+/// What a file gave.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Imported {
+    pub lines: Vec<Line>,
+    /// Rows that say what was paid out and do not add up: a line `difference` was written for each
+    /// ([`payout`]); the file is the judge.
+    pub differences: u32,
+    /// Rows that held data.
+    pub rows: usize,
+    /// Cells of the columns of `drop`, cut before they were read. Counted, never kept.
+    pub cut: usize,
+    /// Heading rows after the first one.
+    pub more_headings: usize,
+    pub sheets: usize,
+    pub left_out: LeftOut,
+}
+
+/// Why a file is read in no part. Nothing of a cell is in it: only the name of a column, and where
+/// it is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Refused {
+    /// A sheet that holds cells and no row that names the columns of the card.
+    NoHeading { sheet: String },
+    /// The form does not know a heading, or needs one that the file does not have, or cannot read
+    /// a cell.
+    Form(Fault),
+    /// The same heading twice in one row.
+    Twice { column: String, at: String },
+    /// A cell under no heading.
+    Unnamed { at: String },
+    /// No row with data in the whole file.
+    Nothing,
+    /// What the order numbers look like ([`leave_out`]).
+    Buyer(line::Fault),
+}
+
+impl Refused {
+    /// What the owner reads. Nothing was kept.
+    pub fn words(&self, lang: Lang) -> String {
+        let (en, id) = match self {
+            Refused::Form(f) => return f.words(lang),
+            Refused::Buyer(f) => return f.words(lang).to_string(),
+            Refused::NoHeading { sheet } => (
+                format!("Reeve cannot find the row with the names of the columns in the sheet \"{sheet}\"."),
+                format!("Reeve tidak menemukan baris dengan nama kolom di lembar \"{sheet}\"."),
+            ),
+            Refused::Twice { column, at } => (
+                format!("The column \"{column}\" is there twice (cell {at})."),
+                format!("Kolom \"{column}\" ada dua kali (sel {at})."),
+            ),
+            Refused::Unnamed { at } => (
+                format!("Cell {at} is under no column name."),
+                format!("Sel {at} tidak punya nama kolom."),
+            ),
+            Refused::Nothing => (
+                "There is no row with data in this file.".into(),
+                "Tidak ada baris berisi data di file ini.".into(),
+            ),
+        };
+        let (en, id) = (
+            format!("{en} Nothing was read."),
+            format!("{id} Tidak ada yang dibaca."),
+        );
+        match lang {
+            Lang::English => en,
+            Lang::Indonesian => id,
+        }
+    }
+}
+
+/// The columns that a row names, by the column of the sheet.
+type Heads = BTreeMap<u32, String>;
+
+impl Reader {
+    /// The reader of one thing of a card: the form from the card, with the id, the version and
+    /// `count.by` of the card in it.
+    pub fn from_card(card: &Card, thing: &str) -> Result<Reader, String> {
+        let read = card
+            .read
+            .iter()
+            .find(|r| r.thing == thing)
+            .ok_or_else(|| format!("`{thing}` is not read by this card"))?;
+        let file = read
+            .file
+            .as_ref()
+            .ok_or_else(|| format!("`{thing}` has no `file`"))?;
+        let mut form = file.form.clone();
+        let Some(object) = form.as_object_mut() else {
+            return Err("`form` is one object".into());
+        };
+        let once = match card.count.by {
+            Counting::Rows => "rows",
+            Counting::Orders => "orders",
+        };
+        object.insert("source".into(), card.id.clone().into());
+        object.insert("version".into(), card.version.into());
+        object.insert("once".into(), once.into());
+        let form: Form = serde_json::from_value(form).map_err(|e| e.to_string())?;
+        Ok(Reader {
+            id: card.id.clone(),
+            version: card.version,
+            thing: thing.into(),
+            form,
+            drop: read.drop.iter().cloned().collect(),
+            aliases: file.aliases.clone(),
+            sure: BTreeSet::new(),
+            skip_sheets: file.skip_sheets.iter().cloned().collect(),
+            rows_after_heading: file.rows_after_heading as usize,
+        })
+    }
+
+    fn known(&self, heading: &str) -> bool {
+        self.form.columns.contains_key(heading)
+            || self.drop.contains(heading)
+            || self.aliases.contains_key(heading)
+    }
+
+    /// The heading of the form that a heading of the file is.
+    fn canon(&self, heading: &str) -> String {
+        self.aliases
+            .get(heading)
+            .map_or(heading, String::as_str)
+            .to_string()
+    }
+
+    /// The columns of which the owner said what they are: a cell of them that is unsure is taken as
+    /// the form says (`Named::unsure`).
+    pub fn with_sure_columns(mut self, columns: impl IntoIterator<Item = String>) -> Reader {
+        self.sure = columns.into_iter().collect();
+        self
+    }
+
+    /// The text of the cells of a row, when every cell is words.
+    fn words_of(row: &Row) -> Option<Vec<(u32, &str)>> {
+        let mut out = Vec::new();
+        for c in &row.cells {
+            let text = c.text.trim();
+            if text.is_empty() {
+                continue;
+            }
+            if !matches!(c.kind, CellKind::Text) {
+                return None;
+            }
+            out.push((c.column, text));
+        }
+        Some(out)
+    }
+
+    /// The first row of the first 30 that names the columns of the card: at least two known
+    /// headings, and half of its cells. It is the first one and not the best one, so that rows above a
+    /// later heading row are never skipped, and a new column in the first one is seen.
+    fn find(&self, sheet: &Sheet) -> Option<(usize, Heads)> {
+        for (i, row) in sheet.rows.iter().enumerate().take(WINDOW) {
+            let Some(words) = Reader::words_of(row) else {
+                continue;
+            };
+            let matches = words.iter().filter(|(_, t)| self.known(t)).count();
+            if matches >= 2 && matches * 2 >= words.len() {
+                return Some((i, words.iter().map(|(c, t)| (*c, self.canon(t))).collect()));
+            }
+        }
+        None
+    }
+
+    /// A later row that is a row of headings: all its cells are words that the card knows.
+    fn heading_row(&self, row: &Row) -> Option<Heads> {
+        let words = Reader::words_of(row)?;
+        let all = words.len() >= 2 && words.iter().all(|(_, t)| self.known(t));
+        all.then(|| words.iter().map(|(c, t)| (*c, self.canon(t))).collect())
+    }
+
+    /// The headings that the card does not know, by the cell they stand in.
+    fn new_headings(&self, sheet: &Sheet, row: &Row, heads: &Heads) -> Vec<(String, String)> {
+        let at = |c: &Cell| c.reference(&sheet.name, row.number);
+        let cells = row.cells.iter();
+        let cells = cells.filter(|c| heads.get(&c.column).is_some_and(|h| !self.known(h)));
+        cells.map(|c| (heads[&c.column].clone(), at(c))).collect()
+    }
+
+    /// The roles that the form needs, and no heading has: the first heading of each.
+    fn missing(&self, heads: &Heads) -> Vec<String> {
+        let present: BTreeSet<&str> = heads.values().map(String::as_str).collect();
+        let mut roles: Vec<&Use> = Vec::new();
+        let mut missing = Vec::new();
+        for (heading, role) in &self.form.columns {
+            if *role == Use::Nothing || roles.contains(&role) {
+                continue;
+            }
+            roles.push(role);
+            let all = self.form.columns.iter().filter(|(_, r)| *r == role);
+            if !all.into_iter().any(|(h, _)| present.contains(h.as_str())) {
+                missing.push(heading.clone());
+            }
+        }
+        missing
+    }
+
+    /// The headings of a sheet fit the card, or the first one that does not is named.
+    fn check_heads(&self, sheet: &Sheet, row: &Row, heads: &Heads) -> Result<(), Refused> {
+        if let Some((column, at)) = self.new_headings(sheet, row, heads).into_iter().next() {
+            return Err(Refused::Form(Fault {
+                why: Why::NewColumn,
+                column,
+                at,
+            }));
+        }
+        let mut seen = BTreeSet::new();
+        for c in &row.cells {
+            if let Some(h) = heads.get(&c.column).filter(|h| !seen.insert(h.as_str())) {
+                let at = c.reference(&sheet.name, row.number);
+                return Err(Refused::Twice {
+                    column: h.clone(),
+                    at,
+                });
+            }
+        }
+        match self.missing(heads).into_iter().next() {
+            Some(column) => Err(Refused::Form(Fault {
+                why: Why::NoColumn,
+                column,
+                at: sheet.name.clone(),
+            })),
+            None => Ok(()),
+        }
+    }
+
+    /// Whether the column holds an amount.
+    fn is_money(&self, heading: &str) -> bool {
+        matches!(
+            self.form.columns.get(heading),
+            Some(Use::Money { .. } | Use::Amount { .. } | Use::Paid)
+        )
+    }
+
+    /// Reads a file. `are_orders` is the owner's answer to [`Refused::Buyer`] with `Why::Ask`.
+    pub fn read(&self, book: &Book, are_orders: Option<bool>) -> Result<Imported, Refused> {
+        let mut out = Imported::default();
+        let mut rows: Vec<Vec<Named>> = Vec::new();
+        for sheet in &book.sheets {
+            let skipped = self.skip_sheets.contains(&sheet.name);
+            if sheet.kind != SheetKind::Cells || skipped || sheet.rows.is_empty() {
+                continue;
+            }
+            let Some((first, mut heads)) = self.find(sheet) else {
+                let sheet = sheet.name.clone();
+                return Err(Refused::NoHeading { sheet });
+            };
+            self.check_heads(sheet, &sheet.rows[first], &heads)?;
+            out.sheets += 1;
+            let mut skip = self.rows_after_heading;
+            for row in &sheet.rows[first + 1..] {
+                if skip > 0 {
+                    skip -= 1;
+                    continue;
+                }
+                if let Some(next) = self.heading_row(row) {
+                    self.check_heads(sheet, row, &next)?;
+                    (heads, skip) = (next, self.rows_after_heading);
+                    out.more_headings += 1;
+                    continue;
+                }
+                self.row(
+                    sheet,
+                    row,
+                    &heads,
+                    book.kind == FileKind::Csv,
+                    &mut out,
+                    &mut rows,
+                )?;
+            }
+        }
+        if out.rows == 0 {
+            return Err(Refused::Nothing);
+        }
+        // The rows go through the form together, so that what the file says was paid out judges the
+        // lines of each row (`payout.rs`).
+        let made = payout::made(&self.form, &rows).map_err(Refused::Form)?;
+        (out.lines, out.differences) = (made.lines, made.differences);
+        out.left_out = leave_out(&mut out.lines, are_orders).map_err(Refused::Buyer)?;
+        Ok(out)
+    }
+
+    fn row(
+        &self,
+        sheet: &Sheet,
+        row: &Row,
+        heads: &Heads,
+        csv: bool,
+        out: &mut Imported,
+        rows: &mut Vec<Vec<Named>>,
+    ) -> Result<(), Refused> {
+        let mut named: Vec<Named> = Vec::new();
+        for c in &row.cells {
+            let empty = c.text.trim().is_empty();
+            let at = c.reference(&sheet.name, row.number);
+            let Some(heading) = heads.get(&c.column) else {
+                if empty {
+                    continue;
+                }
+                return Err(Refused::Unnamed { at });
+            };
+            if self.drop.contains(heading) {
+                out.cut += usize::from(!empty);
+                continue;
+            }
+            if empty {
+                continue;
+            }
+            let dotted = csv && self.is_money(heading) && thousands_like(&c.text);
+            named.push(Named {
+                column: heading.clone(),
+                at,
+                text: c.text.clone(),
+                unsure: c.unsure && !self.sure.contains(heading),
+                kind: if dotted {
+                    CellKind::Text
+                } else {
+                    c.kind.clone()
+                },
+            });
+        }
+        if named.is_empty() {
+            return Ok(());
+        }
+        out.rows += 1;
+        rows.push(named);
+        Ok(())
+    }
+}
+
+/// `150.000`, `-1.250`: one to three digits, a dot and exactly three digits.
+fn thousands_like(text: &str) -> bool {
+    let t = text.trim().trim_start_matches('-');
+    let Some((whole, part)) = t.split_once('.') else {
+        return false;
+    };
+    let digits = |s: &str| s.bytes().all(|b| b.is_ascii_digit());
+    (1..=3).contains(&whole.len()) && part.len() == 3 && digits(whole) && digits(part)
+}
+
+/// Headings that a card does not know, each with the cell it stands in.
+pub type Headings = Vec<(String, String)>;
+
+/// What the headings of a file say about the cards.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Recognised {
+    /// This card, by its place in the list: every heading is known and nothing is missing.
+    One(usize),
+    /// More than one card fits the same headings: the owner says which.
+    Several(Vec<usize>),
+    /// No card fits. The card that is nearest, and the headings of the file that it does not know,
+    /// each by the cell, so that the owner is asked about them by name.
+    Unknown {
+        closest: Option<usize>,
+        new: Headings,
+    },
+}
+
+/// Which of the readers a file is for, by its headings and nothing else.
+pub fn recognise(readers: &[Reader], book: &Book) -> Recognised {
+    let mut fits = Vec::new();
+    let mut nearest: Option<(usize, usize, Headings)> = None;
+    for (n, reader) in readers.iter().enumerate() {
+        let sheets = book.sheets.iter().filter(|s| s.kind == SheetKind::Cells);
+        let sheets = sheets.filter(|s| !reader.skip_sheets.contains(&s.name) && !s.rows.is_empty());
+        let Some(sheet) = sheets.into_iter().next() else {
+            continue;
+        };
+        let Some((at, heads)) = reader.find(sheet) else {
+            continue;
+        };
+        let row = &sheet.rows[at];
+        let new = reader.new_headings(sheet, row, &heads);
+        let matches = heads.values().filter(|h| reader.known(h)).count();
+        if new.is_empty() && reader.missing(&heads).is_empty() {
+            fits.push(n);
+        }
+        if nearest.as_ref().is_none_or(|(_, m, _)| matches > *m) {
+            nearest = Some((n, matches, new));
+        }
+    }
+    match fits.len() {
+        1 => Recognised::One(fits[0]),
+        0 => {
+            let (closest, new) = match nearest {
+                Some((n, _, new)) => (Some(n), new),
+                None => (None, Vec::new()),
+            };
+            // Never more than a few, and never a long one: a name of a column is short.
+            let new = new.into_iter().filter(|(h, _)| h.chars().count() <= 60);
+            Recognised::Unknown {
+                closest,
+                new: new.take(5).collect(),
+            }
+        }
+        _ => Recognised::Several(fits),
+    }
+}
+
+/// The rules of a card that only this crate can judge: the form of each file must be one that
+/// [`Form`] reads, its places and its words must be there, and a column that can hold a person is
+/// never in the form, whatever it is used for: it is in `drop`.
+pub fn check_form(card: &Card) -> Vec<Refusal> {
+    let mut out = Vec::new();
+    let mut no = |thing: &str, why: String| {
+        out.push(Refusal {
+            part: "read",
+            why: format!("`{thing}`: {why}"),
+        });
+    };
+    for read in card.read.iter().filter(|r| r.file.is_some()) {
+        let thing = read.thing.as_str();
+        let reader = match Reader::from_card(card, thing) {
+            Ok(reader) => reader,
+            Err(why) => {
+                no(
+                    thing,
+                    format!("`form` is not one that the reader knows: {why}"),
+                );
+                continue;
+            }
+        };
+        let form = &reader.form;
+        for heading in form.columns.keys().filter(|h| looks_like_a_person(h)) {
+            no(
+                thing,
+                format!(
+                    "the column `{heading}` can hold a person: it goes in `drop`, not in the form"
+                ),
+            );
+        }
+        // What is wrong with the form in itself, said by the form.
+        for why in form.faults() {
+            no(thing, format!("the form: {why}"));
+        }
+        // The unit of the card and the columns in thousands are one statement.
+        let money: Vec<&String> = form
+            .columns
+            .iter()
+            .filter(|(_, u)| matches!(u, Use::Money { .. } | Use::Amount { .. } | Use::Paid))
+            .map(|(h, _)| h)
+            .collect();
+        let thousand = card
+            .money
+            .as_ref()
+            .is_some_and(|m| m.unit == reeve_connectors::cards::Unit::ThousandRupiah);
+        let all_in = money.iter().all(|h| form.in_thousands.contains(*h));
+        let none_in = money.iter().all(|h| !form.in_thousands.contains(*h));
+        if (thousand && !all_in) || (!thousand && !none_in) {
+            no(
+                thing,
+                "`money.unit` and `in_thousands` of the form say different things: thousands of rupiah in all money columns, or in none".into(),
+            );
+        }
+        for (heading, role) in &form.columns {
+            match role {
+                Use::Status(words) if words.is_empty() => {
+                    no(thing, format!("`{heading}` is a status with no words"));
+                }
+                Use::What(words) if words.is_empty() => {
+                    no(
+                        thing,
+                        format!("`{heading}` says the kind of a row with no words"),
+                    );
+                }
+                _ => {}
+            }
+        }
+    }
+    out
+}
