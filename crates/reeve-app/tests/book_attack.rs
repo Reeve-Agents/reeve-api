@@ -287,8 +287,8 @@ fn cost_of(p: &Program, place: &str, name: &str, cost: u64) {
 
 /// The figures of BR-034 and KEP-24 (`scripts/checks/book-second-sums.py`): a statement that names no
 /// orders is a sum, and never a sale beside the orders it paid. Read with the two TikTok cards.
+/// (W6-755-1, found here and repaired in #595.)
 #[test]
-#[ignore = "W6-755-1: a statement sum counts as a second sale until KEP-24 is in the program"]
 fn a_statement_sum_beside_its_orders_counts_as_the_rule_says() {
     let mut lines = SUM_SETS.lines().map(|l| serde_json::from_str::<Value>(l).unwrap());
     let forms = lines.next().unwrap()["forms"].clone();
