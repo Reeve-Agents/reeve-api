@@ -134,6 +134,8 @@ select, input[type="text"], input[type="number"], input[type="time"], input[type
 .compare { grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr)); }
 .days { display: grid; gap: 0.25rem; margin: 0; padding: 0; border: 0; }
 h3, h2.name { margin: 0; font-size: 1.125rem; font-weight: 800; letter-spacing: normal; }
+.drop { border: 2px dashed var(--label-2); }
+.drop input { max-width: 100%; min-height: 48px; font: inherit; color: var(--label); }
 .said-by-us, .said-by-them { display: grid; gap: 0.25rem; }
 .said-by-us { padding-left: 1.5rem; }
 .said-by-them { padding-right: 1.5rem; }

@@ -3235,3 +3235,78 @@ pub struct NewCorrection {
 pub struct ChangeCorrection {
     pub remove: bool,
 }
+
+// ---- POST /file/look/{name}, POST /file/keep/{card}/{thing}/{orders}/{name} (T-UX-755) ----
+// The body of both is the file itself (`application/octet-stream`), at most 50 MB. A file is read on
+// this computer only. `look` keeps nothing; `keep` keeps the money lines that one card reads.
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FileWhat {
+    /// One card reads it.
+    Card,
+    /// More than one does: the owner says which.
+    Several,
+    /// No card knows it.
+    Unknown,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FileSeen {
+    pub revision: u64,
+    pub name: String,
+    /// The sheets with cells, in the order of the file. A csv file has one, named "".
+    pub sheets: Vec<FileSheet>,
+    pub what: FileWhat,
+    /// What it is, in the owner's words, or the question, or that Reeve does not know it.
+    pub words: String,
+    pub cards: Vec<FileCard>,
+    /// Of a file that no card knows: the names of its columns, never a cell under them.
+    pub headings: Vec<String>,
+    /// "You already read this file, on …". Nothing can be kept then.
+    pub already: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FileSheet {
+    pub name: String,
+    /// Rows with anything in them, the headings too.
+    pub rows: u64,
+    pub hidden: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FileCard {
+    /// The card and the thing it reads: the two go into the address of `keep`.
+    pub id: String,
+    pub thing: String,
+    pub words: String,
+    pub days: Option<FileDays>,
+    /// Lines of money that would be kept. 0 when the card cannot read it.
+    pub lines: u64,
+    /// Why this card reads nothing of the file. Then there is nothing to keep.
+    pub why_not: Option<String>,
+    /// The order numbers look like phone or identity numbers: `keep` is told `yes` or `no`.
+    pub orders_question: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FileDays {
+    /// `YYYY-MM-DD`.
+    pub first: String,
+    pub last: String,
+    pub words: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FileKept {
+    pub revision: u64,
+    pub message: String,
+    /// The import in the book, to take out again.
+    pub id: String,
+}

@@ -89,11 +89,32 @@ fn the_same_press_twice_changes_nothing_the_second_time_on_every_route() {
     a_kind_that_answers_by_itself(&t);
     put_back(&t);
     what_things_cost(&t);
+    a_file(&t);
     // Every route that changes something was here. One that is added has to come here too.
     let all = ROUTES.iter().filter(|(m, ..)| *m == Method::Post);
     let all: BTreeSet<_> = all.map(|(_, room, more)| (room.to_string(), *more)).collect();
     let missing: Vec<_> = all.difference(&t.seen.borrow()).cloned().collect();
     assert!(missing.is_empty(), "no press was sent twice to {missing:?}");
+}
+
+/// A file that is kept: the same press again keeps nothing more (T-UX-755).
+fn a_file(t: &Twice) {
+    let p = Program::new(false);
+    p.set_up();
+    let path = "/file/keep/tiktok-order-file/orders/ask/a.csv";
+    let bytes = include_bytes!("../../reeve-connectors/cards/tiktok-order-file/good-1.csv");
+    let before = kept(&p);
+    let (status, first) = p.press_file("twice-file-0001", path, bytes, Tongue::En);
+    assert_eq!(status, 200, "{first}");
+    let after = kept(&p);
+    assert_ne!(before, after);
+    let (again, second) = p.press_file("twice-file-0001", path, bytes, Tongue::En);
+    assert_eq!(again, 409, "{second}");
+    assert!(second.to_string().contains("already done"), "{second}");
+    // Another file under the same id is another press: refused, and nothing is done.
+    assert_eq!(p.press_file("twice-file-0001", path, b"Order ID\n", Tongue::En).0, 409);
+    assert_eq!(kept(&p), after);
+    t.seen.borrow_mut().insert(("file".into(), true));
 }
 
 const AGREED: &str = "said_so";

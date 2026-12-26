@@ -1,6 +1,7 @@
 // The screens of Runnable Reeve: how to call the core, what to show and when to look again.
 // The shapes are in crates/reeve-app/src/api.rs.
 import { h, mount, hush } from "./ui.js";
+import { file, MAX_FILE } from "./file.js";
 import { WORDS } from "./words.js";
 import { decide, inbox } from "./inbox.js";
 import { languageFor, setup, setupBody } from "./setup.js";
@@ -57,6 +58,8 @@ const SCREENS = {
   // `read` as a function: the month asked for, or the month the business is in.
   pay: { read: () => [`/pay/${state.month || dayOf(state.status.now.at).slice(0, 7)}`], extra: true, view: ([data], c) => pay(data, c) },
   month: { read: () => [monthPath(state.status)], extra: true, view: ([data], c) => month(data, c) },
+  // A file is read on this computer; what is kept of it waits for a press (T-UX-755).
+  file: { read: [], extra: true, view: (_, c) => file(c) },
   people: { read: ["/people"], extra: true, view: ([data], c) => people(data, c) },
   lists: { read: ["/lists"], extra: true, view: ([data], c) => lists(data, c) },
   chat: { read: ["/chat"], extra: true, view: ([data], c) => chat(data, c) },
@@ -90,7 +93,7 @@ const said = document.getElementById("said");
 const soon = document.getElementById("soon");
 const saved = localStorage.getItem("reeve-lang");
 const route = () => (Object.hasOwn(SCREENS, location.hash.slice(1)) ? location.hash.slice(1) : "desk");
-const state = { lang: saved === "id" ? "id" : "en", status: null, data: null, of: null, error: null, offline: false, more: false, chosen: null, writing: null, problem: null, several: null, check: null, recovery: null, bill: null, restore: null, hand: null, promises: null, month: null, slip: null, begin: null, busy: false, readAt: 0,
+const state = { lang: saved === "id" ? "id" : "en", status: null, data: null, of: null, error: null, offline: false, more: false, chosen: null, writing: null, problem: null, several: null, check: null, recovery: null, bill: null, restore: null, hand: null, promises: null, month: null, slip: null, file: null, begin: null, busy: false, readAt: 0,
   // While Reeve is locked: what `GET /lock` said. Nothing else that was read is kept then.
   lock: null,
   // What the owner was typing when it locked, and where. In this window's memory and nowhere else.
@@ -110,16 +113,16 @@ const AGAIN_AFTER = [300, 900, 2700];
  * The one door to the program. Every change is a press with an id of its own (T-VF-975): when the
  * answer is lost it is sent again with the same id, and the program does nothing a second time.
  */
-async function call(path, body) {
-  const press = body === undefined ? null : newPress();
+async function call(path, body, raw) {
+  const press = body === undefined && !raw ? null : newPress();
   const ask = async () => {
     const answer = await fetch(`/api/v1${path}?lang=${state.lang}`, {
       method: press ? "POST" : "GET",
       headers: {
         "X-Reeve-Key": sessionStorage.getItem("reeve-key") || "",
-        ...(press ? { "X-Reeve-Press": press, "Content-Type": "application/json" } : {}),
+        ...(press ? { "X-Reeve-Press": press, "Content-Type": raw ? "application/octet-stream" : "application/json" } : {}),
       },
-      body: press ? JSON.stringify(body) : undefined,
+      body: raw || (press ? JSON.stringify(body) : undefined),
     });
     return { ok: answer.ok, data: await answer.json() };
   };
@@ -148,7 +151,7 @@ function shut() {
   state.typed ??= { route: route(), chosen: state.chosen, writing: state.writing, focus: document.activeElement?.dataset?.keep, fields: typedIn(root) };
   Object.assign(state, {
     lock: { business_name: state.status?.business_name, choices: [] },
-    status: null, data: null, of: null, error: null, problem: null, several: null, check: null, recovery: null, bill: null, restore: null, hand: null, promises: null, slip: null, chosen: null, writing: null, more: false, lockAt: null,
+    status: null, data: null, of: null, error: null, problem: null, several: null, check: null, recovery: null, bill: null, restore: null, hand: null, promises: null, slip: null, file: null, chosen: null, writing: null, more: false, lockAt: null,
   });
   said.textContent = "";
   soon.textContent = "";
@@ -383,6 +386,56 @@ const actions = {
     if (tab) tab.opener = null;
     return { go: (link) => (tab ? tab.location.replace(link) : location.assign(link)), drop: () => tab?.close() };
   },
+  /** A file chosen or dropped: what it is. Nothing is kept. `null`: an empty screen again. */
+  async pickFile(chosen) {
+    state.problem = null;
+    said.textContent = "";
+    state.file = chosen ? { name: chosen.name, blob: chosen, reading: true } : null;
+    if (chosen && chosen.size > MAX_FILE) {
+      state.file = null;
+      return actions.refuse("file", "fileTooLarge");
+    }
+    render();
+    if (!chosen) return;
+    const mine = state.file;
+    try {
+      const { ok, data } = await call(`/file/look/${encodeURIComponent(chosen.name)}`, undefined, chosen);
+      // Another file was chosen meanwhile: this answer is of no use.
+      if (state.file !== mine) return;
+      state.file = { ...mine, reading: false, seen: ok ? data : null };
+      if (!ok) state.problem = { id: "file", text: `${data.error.message} ${data.error.next_step}`.trim() };
+    } catch (_lost) {
+      state.file = null;
+      state.offline = true;
+    }
+    hush();
+    render();
+    if (state.problem) showRefusal();
+    else root.querySelector("#file-seen")?.focus();
+  },
+  /** The owner's press: what one card reads of the file goes into the book. */
+  async keepFile(card, orders) {
+    const mine = state.file;
+    state.problem = null;
+    state.busy = true;
+    render();
+    try {
+      const path = ["/file/keep", card.id, card.thing, orders, encodeURIComponent(mine.name)].join("/");
+      const { ok, data } = await call(path, undefined, mine.blob);
+      if (ok) {
+        state.file = { kept: data.message };
+        said.classList.add("unseen");
+        said.textContent = data.message;
+      } else state.problem = { id: "file", text: `${data.error.message} ${data.error.next_step}`.trim() };
+    } catch (_lost) {
+      state.offline = "lost";
+    }
+    state.busy = false;
+    hush();
+    render();
+    if (state.problem) showRefusal();
+    else kept("file-another")?.focus();
+  },
   /** Draws again, for a choice that brings up or takes away a box. */
   redraw() {
     render();
@@ -572,6 +625,9 @@ const actions = {
     state.check = null;
     said.textContent = "";
     state.problem = null;
+    // What the program said about a file is in the old language: it is asked again.
+    if (state.file?.blob) actions.pickFile(state.file.blob);
+    else state.file = null;
     look(true);
   },
 };
@@ -607,6 +663,7 @@ function render() {
     hand: state.hand,
     promises: state.promises,
     slip: state.slip,
+    file: state.file,
     check: state.check,
     recovery: state.recovery,
     locked: state.busy || state.offline || status?.mode === "stopped",
@@ -658,6 +715,16 @@ function begin() {
 }
 
 // Another screen: forget what belonged to the last one, and put a reader at its start.
+// A file dropped anywhere on the window is the same as one chosen on its screen. Without this the
+// window would leave Reeve and show the file.
+addEventListener("dragover", (event) => event.preventDefault());
+addEventListener("drop", (event) => {
+  event.preventDefault();
+  const dropped = event.dataTransfer?.files?.[0];
+  if (!dropped || state.lock || !state.status || state.status.mode === "setup") return;
+  location.hash = "file";
+  actions.pickFile(dropped);
+});
 addEventListener("hashchange", async () => {
   takeKey();
   // Locked, no address shows anything, the one before this one neither.

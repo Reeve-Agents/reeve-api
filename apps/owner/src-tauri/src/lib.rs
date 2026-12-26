@@ -163,6 +163,8 @@ fn open_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     let window = WebviewWindowBuilder::new(app, "main", first)
         // Nothing of the screens is kept on the disk by the window, the key least of all.
         .incognito(true)
+        // A file dropped on the window goes to the screens (T-UX-755), not to the window itself.
+        .disable_drag_drop_handler()
         .on_navigation(move |url| {
             #[cfg(desktop)]
             if for_whatsapp(url) {

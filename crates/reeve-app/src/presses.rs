@@ -41,7 +41,7 @@ pub const AGAIN: &str = "again";
 
 /// Rooms whose answer may hold a code, the link with a customer's number and text, or the name of
 /// somebody who was just erased. These are kept nowhere, so not here either.
-const NOT_KEPT: [&str; 4] = ["backup", "recover", "erase", "hand"];
+const NOT_KEPT: [&str; 5] = ["backup", "recover", "erase", "file", "hand"];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -136,8 +136,8 @@ fn what_of(call: &Call) -> String {
             without_codes(&mut body);
             body.to_string()
         }
-        // Not a call that a route can read: it changes nothing.
-        Err(_) => String::new(),
+        // A file (or a call that no route can read): its bytes are what was asked.
+        Err(_) => sha256_hex(&call.body),
     };
     sha256_hex(format!("{}\n{asked}", call.path).as_bytes())
 }

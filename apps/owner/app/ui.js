@@ -37,9 +37,9 @@ export function draw(node, doc = document, whole = false) {
 let waiting = null;
 
 /** A control's name, also for the two headings a reader can be sent to, and for the line that opens a fold. */
-const nameOf = (e) => e?.dataset?.keep || (e?.tagName === "H1" ? "title" : e?.id === "question" ? "question" : e?.tagName === "SUMMARY" && e.parentElement?.dataset?.keep ? `${FOLD}${e.parentElement.dataset.keep}` : null);
+const nameOf = (e) => e?.dataset?.keep || (e?.tagName === "H1" ? "title" : e?.id === "question" || e?.id === "file-seen" ? e.id : e?.tagName === "SUMMARY" && e.parentElement?.dataset?.keep ? `${FOLD}${e.parentElement.dataset.keep}` : null);
 const FOLD = "fold ";
-const HEADINGS = { title: "main h1", question: "#question" };
+const HEADINGS = { title: "main h1", question: "#question", "file-seen": "#file-seen" };
 
 // ---- for somebody who cannot see the screen (T-UX-602) ----
 
@@ -132,7 +132,8 @@ export function mount(root, node) {
   for (const e of root.querySelectorAll("[data-keep]")) {
     const old = before.get(e.dataset.keep);
     if (old && e.type === "checkbox") e.checked = old.checked;
-    else if (old && ["INPUT", "TEXTAREA", "SELECT"].includes(e.tagName)) e.value = old.value;
+    // A box for a file cannot be filled by a program.
+    else if (old && ["INPUT", "TEXTAREA", "SELECT"].includes(e.tagName) && e.type !== "file") e.value = old.value;
     else if (old && e.tagName === "DETAILS") e.open = old.open;
     if (e.dataset.keep === focus) same = e;
     else if (focus === `${FOLD}${e.dataset.keep}`) same = e.querySelector("summary");

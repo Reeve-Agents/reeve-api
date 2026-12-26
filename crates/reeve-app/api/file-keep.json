@@ -1,0 +1,15 @@
+{
+  "method": "POST",
+  "path": "/api/v1/file/keep/tiktok-order-file/orders/ask/pesanan%20Desember.csv",
+  "status": 200,
+  "en": {
+    "id": "F001",
+    "message": "Saved in the book: 3 lines of money.",
+    "revision": 3
+  },
+  "id": {
+    "id": "F001",
+    "message": "Disimpan di buku: 3 baris uang.",
+    "revision": 3
+  }
+}

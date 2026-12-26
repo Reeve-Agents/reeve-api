@@ -49,6 +49,9 @@ fn lock_still_here(seen: &mut BTreeSet<String>) {
 fn every_example_has_the_shape_of_its_route() {
     let seen = &mut BTreeSet::new();
     answer::<Status>(seen, "status");
+    // The body of these two is the file itself.
+    answer::<FileSeen>(seen, "file-look");
+    answer::<FileKept>(seen, "file-keep");
     both::<Setup, Done>(seen, "setup");
     both::<LanguageChoice, Done>(seen, "language");
     answer::<LockView>(seen, "lock");

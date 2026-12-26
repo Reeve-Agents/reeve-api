@@ -39,6 +39,7 @@ mod erase_copies;
 pub mod erase_files;
 mod erase_words;
 pub mod examples;
+pub mod file_drop;
 pub mod hand;
 mod hand_mail;
 pub mod hours;

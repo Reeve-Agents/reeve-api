@@ -1907,7 +1907,7 @@ async function keyboardWalk(world) {
     await world.nav("desk");
     await page.click("nav-more");
     const order = await page.eval(`[...document.querySelectorAll("nav a.extra")].map((a) => a.dataset.keep.slice(4)).join()`);
-    if (order !== "bills,pay,month,people,lists,chat,page,receipts,backup,lock") fail(`More is in the order ${order}`);
+    if (order !== "bills,pay,month,file,people,lists,chat,page,receipts,backup,lock") fail(`More is in the order ${order}`);
     await snap(world, "menu");
     await page.click("nav-more");
     for (const screen of ["today", "decisions", "promises", ...order.split(",")]) {
@@ -1941,6 +1941,80 @@ async function keyboardWalk(world) {
     await page.until(`!!document.querySelector('[data-keep^="back-${row.id}-"]')`, "what just came in");
     if ((await rows()).length) fail("it still counts as not in");
     await snap(world, "keyboard-came-in");
+  });
+}
+
+/** A file on the window (T-UX-755): what it is first, the book only on the owner's press. */
+async function filesWalk(world) {
+  const { page, w, tmp } = world;
+  const words = w.file;
+  const at = (name, bytes) => { const file = path.join(tmp, name); fs.writeFileSync(file, bytes); return file; };
+  const card = path.join(ROOT, "crates/reeve-connectors/cards/tiktok-order-file/good-1.csv");
+  const choose = async (file) => {
+    await page.waitKept("file-pick");
+    const { root } = await page.send("DOM.getDocument", {});
+    const { nodeId } = await page.send("DOM.querySelector", { nodeId: root.nodeId, selector: '[data-keep="file-pick"]' });
+    await page.send("DOM.setFileInputFiles", { nodeId, files: [file] });
+  };
+  const keepKey = "file-keep-tiktok-order-file-orders";
+  await begin(world);
+
+  await step("a file is shown for what it is, and nothing is kept by looking", async () => {
+    await world.nav("file");
+    await page.waitText(words.here);
+    await choose(at("pesanan Desember.csv", fs.readFileSync(card)));
+    await page.waitKept(keepKey);
+    await page.waitText(words.lines.replace("{n}", "3"));
+    if (fs.existsSync(path.join(world.folder, "book"))) fail("looking at a file wrote into the book");
+    await snap(world, "31-what-the-file-is");
+  });
+
+  await step("the press keeps it, and the same file again is said to be read", async () => {
+    await page.click(keepKey);
+    await page.waitKept("file-another");
+    await snap(world, "32-kept");
+    if (fs.readdirSync(path.join(world.folder, "book")).length !== 1) fail("the book does not hold one import");
+    await page.click("file-another");
+    await choose(at("pesanan lagi.csv", fs.readFileSync(card)));
+    await page.until(`!!document.querySelector("#file-seen") && !document.querySelector('[data-keep^="file-keep-"]')`, "the file, said to be read");
+    await snap(world, "33-read-already");
+  });
+
+  await step("a file that no card knows shows the names of its columns, and no cell", async () => {
+    await choose(at("catatan.csv", "Tanggal,Uang Masuk,Siapa\n2026-12-01,150000,Rina Contoh\n"));
+    await page.waitText("Uang Masuk");
+    if ((await page.text()).includes("Rina")) fail("a cell of an unknown file is on the screen");
+    await snap(world, "34-unknown");
+  });
+
+  await step("a file that cannot be read says why, in words", async () => {
+    await choose(at("kosong.csv", ""));
+    await page.until(`!!document.querySelector("main [data-alert]")`, "the reason");
+    await snap(world, "35-refused");
+  });
+
+  await step("a file of 40 MB does not stop the window, and one over the limit is not even sent", async () => {
+    await page.eval(`(() => { window.__ticks = 0; window.__timer = setInterval(() => window.__ticks++, 20); })()`);
+    const start = Date.now();
+    await choose(at("besar.csv", "2026-12-01,150000\n".repeat(Math.floor((40 * 1024 * 1024) / 18))));
+    await page.until(`document.querySelector("main [data-alert]")?.innerText.includes("100")`, "the answer about 40 MB", 30000);
+    const [ticks, ms] = [await page.eval("window.__ticks"), Date.now() - start];
+    await page.eval("clearInterval(window.__timer)");
+    // A window that stood still would have run its clock a few times at most.
+    if (ticks < ms / 100) fail(`the window stood still: ${ticks} ticks in ${ms} ms`);
+    await choose(at("terlalu.csv", Buffer.alloc(50 * 1024 * 1024 + 1, 97)));
+    await page.waitText(w.fileTooLarge);
+  });
+
+  await step("a file dropped on another screen opens here", async () => {
+    await world.nav("today");
+    await page.eval(`(() => {
+      const data = new DataTransfer();
+      data.items.add(new File(["Tanggal,Uang Masuk\\n2026-12-01,5000\\n"], "jatuh.csv"));
+      for (const type of ["dragover", "drop"]) window.dispatchEvent(new DragEvent(type, { dataTransfer: data, bubbles: true, cancelable: true }));
+    })()`);
+    await page.until(`location.hash === "#file" && document.querySelector("#file-seen")?.innerText === "jatuh.csv"`, "the dropped file");
+    await snap(world, "36-dropped");
   });
 }
 
@@ -2522,7 +2596,7 @@ async function lockWalk(world) {
 }
 
 const moneyMonth = (...parts) => (world) => walkMoneyMonth(world, parts, { step, snap, fail, begin, CODE });
-const SCENARIOS = { lock: lockWalk, examples, main: mainPath, "crash-with-cards": crashWithCards, "leave-one-out": leaveOne, "paid-and-take-back": paidAndTakeBack, pause: pauseAndResume, "no-answer": noAnswer, "two-windows": twoWindows, "walk-kinds": walkKinds, "walk-runs": walkRuns, "walk-answers": walkAnswers, "by-hand": byHandWalk, pay: payWalk, "not-in-yet": notInYetWalk, keyboard: keyboardWalk, "two-weeks": (world) => walkTwoWeeks(world, { step, snap, fail, begin }), "month-bills": moneyMonth("bills"), "month-pay": moneyMonth("pay"), "month-whole": moneyMonth("bills", "pay", "month"), "walk-month": (world) => walkMonth(world, { step, snap, fail, begin, CODE }), "walk-email": (world) => walkEmail(world, { step, snap, fail, begin }), "walk-hostile": (world) => walkHostile(world, { step, snap, fail, begin, CODE }), "walk-audit-screens": (world) => walkAuditScreens(world, { step, snap, fail, CODE }), "walk-audit-by-hand": (world) => walkAuditByHand(world, { step, snap, fail, begin, CODE }) };
+const SCENARIOS = { lock: lockWalk, examples, main: mainPath, "crash-with-cards": crashWithCards, "leave-one-out": leaveOne, "paid-and-take-back": paidAndTakeBack, pause: pauseAndResume, "no-answer": noAnswer, "two-windows": twoWindows, "walk-kinds": walkKinds, "walk-runs": walkRuns, "walk-answers": walkAnswers, "by-hand": byHandWalk, pay: payWalk, "not-in-yet": notInYetWalk, keyboard: keyboardWalk, files: filesWalk, "two-weeks": (world) => walkTwoWeeks(world, { step, snap, fail, begin }), "month-bills": moneyMonth("bills"), "month-pay": moneyMonth("pay"), "month-whole": moneyMonth("bills", "pay", "month"), "walk-month": (world) => walkMonth(world, { step, snap, fail, begin, CODE }), "walk-email": (world) => walkEmail(world, { step, snap, fail, begin }), "walk-hostile": (world) => walkHostile(world, { step, snap, fail, begin, CODE }), "walk-audit-screens": (world) => walkAuditScreens(world, { step, snap, fail, CODE }), "walk-audit-by-hand": (world) => walkAuditByHand(world, { step, snap, fail, begin, CODE }) };
 
 async function run() {
   if (!fs.existsSync(BIN)) {
